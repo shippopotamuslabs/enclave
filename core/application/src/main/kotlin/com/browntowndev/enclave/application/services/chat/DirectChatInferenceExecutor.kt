@@ -166,7 +166,16 @@ open class DirectChatInferenceExecutor
                     if (userHasImage) {
                         emit(MessageGenerationState.Processing(modelType))
                     }
-                    if (resolvedConfiguration.isLocal) {
+                    if (resolvedConfiguration.isProvided) {
+                        executeWithProvidedConfiguration(
+                            prompt = prompt,
+                            userMessageId = userMessageId,
+                            assistantMessageId = assistantMessageId,
+                            chatId = chatId,
+                            modelType = modelType,
+                            resolvedConfiguration = resolvedConfiguration,
+                        )
+                    } else if (resolvedConfiguration.isLocal) {
                         val localConfigId =
                             resolvedConfiguration.id
                                 as? com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -209,6 +218,36 @@ open class DirectChatInferenceExecutor
                     emitInferenceFailureState(e, modelType)
                 }
             }.flowOn(ioDispatcher)
+
+        private suspend fun FlowCollector<MessageGenerationState>.executeWithProvidedConfiguration(
+            prompt: String,
+            userMessageId: MessageId,
+            assistantMessageId: MessageId,
+            chatId: ChatId,
+            modelType: ModelType,
+            resolvedConfiguration: ActiveModelConfiguration,
+        ) {
+            val providedConfigId =
+                resolvedConfiguration.id
+                    as? com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
+                    ?: throw IllegalStateException(
+                        "Provided override configuration must carry a ProvidedModelConfigurationId " +
+                            "(got ${resolvedConfiguration.id::class.simpleName})",
+                    )
+            inferenceFactory.withProvidedServiceForModel(providedConfigId) { service ->
+                emitAll(
+                    turnDelegate.generateWithService(
+                        prompt = prompt,
+                        userMessageId = userMessageId,
+                        assistantMessageId = assistantMessageId,
+                        chatId = chatId,
+                        service = service,
+                        modelType = modelType,
+                        explicitConfiguration = resolvedConfiguration,
+                    ),
+                )
+            }
+        }
 
         /**
          * Resolves [modelOverride] via the active-model provider and delegates

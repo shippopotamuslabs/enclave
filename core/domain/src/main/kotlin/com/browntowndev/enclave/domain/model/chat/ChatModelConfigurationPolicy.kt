@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.chat
 
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
@@ -21,6 +22,8 @@ object ChatModelConfigurationPolicy {
     fun hasConfiguredChatModel(assignments: List<DefaultModelAssignment>): Boolean =
         assignments.any { assignment ->
             assignment.modelType in CHAT_MODEL_TYPES &&
-                (assignment.localConfigId != null || assignment.apiConfigId != null)
+                (assignment.localConfigId != null ||
+                    assignment.apiConfigId != null ||
+                    assignment.source == ModelSource.PROVIDED)
         }
 }

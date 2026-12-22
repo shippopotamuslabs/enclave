@@ -237,4 +237,18 @@ class InferenceFactoryImpl
             }
         }
 
+        override suspend fun <T> withProvidedServiceForModel(
+            configId: com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId,
+            block: suspend (LlmInferencePort) -> T,
+        ): T =
+            try {
+                localRunner.withProvidedServiceForModelImpl(configId, block)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: InferenceIOException) {
+                throw e
+            } catch (e: java.io.IOException) {
+                throw InferenceIOException(message = e.message, cause = e)
+            }
+
     }

@@ -202,6 +202,13 @@ class ChatViewModel
                     ModelOverrideSheetAssets(
                         localAssets = presets.localAssets.map(localModelAssetUiMapper::map),
                         apiAssets = presets.apiAssets.map(apiModelAssetUiMapper::map),
+                        providedAssets = presets.providedAssets.map { catalogModel ->
+                            com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi(
+                                modelId = catalogModel.modelId,
+                                displayName = catalogModel.displayName,
+                                isMultimodal = catalogModel.isMultimodal,
+                            )
+                        },
                     )
                 }.stateIn(
                     scope = viewModelScope,
@@ -447,6 +454,7 @@ internal data class UiInputs(
 internal data class ModelOverrideSheetAssets(
     val localAssets: List<com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi> = emptyList(),
     val apiAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi> = emptyList(),
+    val providedAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> = emptyList(),
 )
 
 internal data class UiInputsWithPolicy(

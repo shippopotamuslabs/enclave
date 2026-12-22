@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase
 
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
@@ -10,6 +11,7 @@ class FakeInferenceFactory : InferenceFactoryPort {
     val resolvedTypes = mutableListOf<ModelType>()
     val executedTypes = mutableListOf<ModelType>()
     val resolvedLocalOverrideConfigIds = mutableListOf<LocalModelConfigurationId>()
+    val resolvedProvidedConfigIds = mutableListOf<ProvidedModelConfigurationId>()
     var serviceToReturn: LlmInferencePort? = null
     val serviceMap = mutableMapOf<ModelType, LlmInferencePort>()
     var localOverrideService: LlmInferencePort? = null
@@ -53,6 +55,15 @@ class FakeInferenceFactory : InferenceFactoryPort {
         block: suspend (LlmInferencePort) -> T,
     ): T {
         val service = serviceToReturn ?: throw IllegalStateException("withApiServiceForConfig: service not configured")
+        return block(service)
+    }
+
+    override suspend fun <T> withProvidedServiceForModel(
+        configId: ProvidedModelConfigurationId,
+        block: suspend (LlmInferencePort) -> T,
+    ): T {
+        resolvedProvidedConfigIds.add(configId)
+        val service = serviceToReturn ?: throw IllegalStateException("withProvidedServiceForModel: service not configured")
         return block(service)
     }
 }

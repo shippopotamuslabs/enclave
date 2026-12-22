@@ -54,6 +54,8 @@ internal fun ChatOverlays(
             slotLabel = "Other",
             localAssets = uiState.modelOverrideSheetLocalAssets,
             apiAssets = uiState.modelOverrideSheetApiAssets,
+            providedAssets = uiState.modelOverrideSheetProvidedAssets,
+            selectedProvidedModelId = uiState.modelOverrideSheetSelectedProvidedModelId,
             ttsAssets = emptyList(),
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),

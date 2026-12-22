@@ -545,6 +545,53 @@ class DirectChatInferenceExecutorTest {
         }
 
     @Test
+    fun `executeWithOverride dispatches Provided config through provided factory path`() =
+        runTest {
+            val factory = FakeInferenceFactory()
+            factory.serviceToReturn = FakeLlmInferencePort()
+            val executor = createExecutor(factory)
+            val providedId =
+                com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId("openai/gpt-5")
+            val providedConfig =
+                ActiveModelConfiguration(
+                    id = providedId,
+                    isLocal = false,
+                    isProvided = true,
+                    name = "OpenAI: GPT-5",
+                    modelId = "openai/gpt-5",
+                    systemPrompt = null,
+                    temperature = null,
+                    topK = null,
+                    topP = null,
+                    maxTokens = null,
+                    minP = null,
+                    repetitionPenalty = null,
+                    contextWindow = null,
+                    thinkingEnabled = false,
+                )
+
+            val states =
+                executor
+                    .executeWithOverride(
+                        prompt = "hi",
+                        userMessageId = MessageId("u1"),
+                        assistantMessageId = MessageId("a1"),
+                        chatId = ChatId("c1"),
+                        userHasImage = false,
+                        modelOverride =
+                            com.browntowndev.enclave.domain.model.chat.ChatModelOverride.Provided(
+                                configId = providedId,
+                                displayName = "OpenAI: GPT-5",
+                            ),
+                        resolvedConfiguration = providedConfig,
+                        backgroundInferenceEnabled = false,
+                    ).toList()
+
+            assertEquals(listOf(providedId), factory.resolvedProvidedConfigIds)
+            assertTrue(states.filterIsInstance<MessageGenerationState.Failed>().isEmpty())
+        }
+
+    @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun `execute propagates CancellationException without emitting Failed`() =
         runTest {

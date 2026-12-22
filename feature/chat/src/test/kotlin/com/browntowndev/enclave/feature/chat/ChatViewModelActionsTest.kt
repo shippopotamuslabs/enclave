@@ -678,6 +678,74 @@ class ChatViewModelActionsTest {
         }
 
     @Test
+    fun `ENC-1034 — onModelOverrideSelected with Provided sets chat Provided override and sheet exposes provided assets`() =
+        runTest {
+            chatUseCases.getChatCapablePresetsUseCase.flow =
+                kotlinx.coroutines.flow.flowOf(
+                    com.browntowndev.enclave.application.usecase.chat.ChatCapablePresets(
+                        localAssets = emptyList(),
+                        apiAssets = emptyList(),
+                        providedAssets =
+                            listOf(
+                                com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel(
+                                    modelId = "openai/gpt-5",
+                                    displayName = "OpenAI: GPT-5",
+                                    isMultimodal = true,
+                                ),
+                            ),
+                    ),
+                )
+            val harness =
+                ChatViewModelTestSupport.createHarness(
+                    settingsUseCases = settingsUseCases,
+                    chatUseCases = chatUseCases,
+                    savedStateHandle = SavedStateHandle(),
+                    cancelInferenceUseCase = cancelInferenceUseCase,
+                    inferenceLockManager = inferenceLockManager,
+                    modelDisplayNamesUseCase = modelDisplayNamesUseCase,
+                    activeModelProvider = activeModelProvider,
+                    toolExecutionEventPort = toolExecutionEventPort,
+                    errorHandler = errorHandler,
+                    loggingPort = loggingPort,
+                    activeChatTurnSnapshotPort = activeChatTurnStore,
+                    playbackController = playbackController,
+                    studioRepository = studioRepository,
+                    shareChatUseCase = shareChatUseCase,
+                    chatRepository = chatRepository,
+                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
+                    stageImageAttachmentUseCase = stageImageAttachmentUseCase,
+                )
+
+            val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect { } }
+            runCurrent()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("openai/gpt-5"),
+                harness.viewModel.uiState.value.modelOverrideSheetProvidedAssets.map { it.modelId },
+            )
+
+            harness.viewModel.onModelOverrideSelected(
+                com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Provided("openai/gpt-5"),
+            )
+            runCurrent()
+
+            assertEquals(
+                ChatModelOverride.Provided(
+                    configId =
+                        com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId("openai/gpt-5"),
+                    displayName = "OpenAI: GPT-5",
+                ),
+                harness.chatInputCoordinator.selectedModelOverride.value,
+            )
+            assertEquals(
+                "openai/gpt-5",
+                harness.viewModel.uiState.value.modelOverrideSheetSelectedProvidedModelId,
+            )
+            collectJob.cancel()
+        }
+
+    @Test
     fun `pendingOutboundToolConfirmation exposes request and resolves approve or deny`() =
         runTest {
             val confirmationPort =

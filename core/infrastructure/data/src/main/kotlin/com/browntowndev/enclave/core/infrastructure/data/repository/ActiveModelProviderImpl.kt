@@ -11,6 +11,9 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
+import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,6 +52,15 @@ class ActiveModelProviderImpl
         override suspend fun getActiveConfiguration(modelType: ModelType): ActiveModelConfiguration? {
             val defaultAssignment = defaultModelRepository.getDefault(modelType) ?: return null
 
+            if (defaultAssignment.source == ModelSource.PROVIDED) {
+                val catalogId = defaultAssignment.providedModelId ?: return null
+                return buildProvidedConfiguration(
+                    catalogId = catalogId,
+                    displayName =
+                        ProvidedModelCatalog.findByModelId(catalogId)?.displayName ?: catalogId,
+                )
+            }
+
             val localConfigId = defaultAssignment.localConfigId
             if (localConfigId != null) {
                 return delegate.loadLocalDefaultConfiguration(localConfigId)
@@ -76,5 +88,41 @@ class ActiveModelProviderImpl
             when (override) {
                 is ChatModelOverride.Local -> delegate.loadLocalConfiguration(override)
                 is ChatModelOverride.Api -> apiDelegate.loadApiConfiguration(override)
+                is ChatModelOverride.Provided -> loadProvidedConfiguration(override)
             }
+
+        private fun loadProvidedConfiguration(
+            override: ChatModelOverride.Provided,
+        ): ActiveModelConfiguration =
+            buildProvidedConfiguration(
+                catalogId = override.configId.value,
+                displayName = override.displayName.takeIf { it.isNotBlank() }
+                    ?: ProvidedModelCatalog.findByModelId(override.configId.value)?.displayName
+                    ?: override.configId.value,
+            )
+
+        private fun buildProvidedConfiguration(
+            catalogId: String,
+            displayName: String,
+        ): ActiveModelConfiguration {
+            val catalogModel = ProvidedModelCatalog.findByModelId(catalogId)
+            return ActiveModelConfiguration(
+                id = ProvidedModelConfigurationId(catalogId),
+                isLocal = false,
+                name = displayName,
+                modelId = catalogId,
+                systemPrompt = null,
+                isMultimodal = catalogModel?.isMultimodal ?: false,
+                reasoningEffort = null,
+                temperature = null,
+                topK = null,
+                topP = null,
+                maxTokens = null,
+                minP = null,
+                repetitionPenalty = null,
+                contextWindow = null,
+                thinkingEnabled = false,
+                isProvided = true,
+            )
+        }
     }

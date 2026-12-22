@@ -22,8 +22,10 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
@@ -267,6 +269,48 @@ class ActiveModelProviderImplTest {
 
             // TDD Red: should resolve from explicit config id, not FAST slot
             assertEquals("Grok Beta", result?.name)
+            assertTrue(defaultModelRepository.getDefaultCalls.isEmpty())
+        }
+
+    @Test
+    @DisplayName("ENC-1034 — getActiveConfiguration resolves a PROVIDED slot assignment")
+    fun getActiveConfigurationProvidedSlot() =
+        runTest {
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "openai/gpt-5",
+                ),
+            )
+
+            val result = repository.getActiveConfiguration(ModelType.FAST)
+
+            assertEquals("OpenAI: GPT-5", result?.name)
+            assertEquals("openai/gpt-5", result?.modelId)
+            assertEquals(false, result?.isLocal)
+            assertEquals(true, result?.isProvided)
+            assertEquals(ProvidedModelConfigurationId("openai/gpt-5"), result?.id)
+            assertEquals(true, result?.isMultimodal)
+        }
+
+    @Test
+    @DisplayName("ENC-1034 — getActiveConfigurationByOverride resolves a Provided override")
+    fun getActiveConfigurationByOverrideProvided() =
+        runTest {
+            val override =
+                ChatModelOverride.Provided(
+                    configId = ProvidedModelConfigurationId("anthropic/claude-sonnet-4.5"),
+                    displayName = "Anthropic: Claude Sonnet 4.5",
+                )
+
+            val result = repository.getActiveConfigurationByOverride(override)
+
+            assertEquals("Anthropic: Claude Sonnet 4.5", result?.name)
+            assertEquals("anthropic/claude-sonnet-4.5", result?.modelId)
+            assertEquals(false, result?.isLocal)
+            assertEquals(true, result?.isProvided)
+            assertEquals(override.configId, result?.id)
             assertTrue(defaultModelRepository.getDefaultCalls.isEmpty())
         }
 

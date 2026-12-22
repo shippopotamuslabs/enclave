@@ -45,16 +45,28 @@ internal class ProvidedInferenceServiceResolver(
         val requestedIdentity =
             ServiceIdentity.Provided(modelType = modelType, modelId = catalogModelId)
         return cache.getOrCreate(modelType, requestedIdentity) {
-            val raw =
-                ProvidedInferenceServiceImpl(
-                    catalogModelId = catalogModelId,
-                    modelType = modelType,
-                    tokenPort = tokenPort,
-                    endpointPort = endpointPort,
-                    loggingPort = loggingPort,
-                    okHttpClient = httpClient,
-                )
-            rustLoopWrapperFactory.wrapWithRustLoop(raw, "PROVIDED", modelType)
+            buildProvidedService(catalogModelId = catalogModelId, modelType = modelType)
         }
+    }
+
+    /**
+     * Builds a fresh, uncached wrapped Provided service for [catalogModelId].
+     * The chat override path uses this so it never evicts a cached on-device
+     * service for any slot.
+     */
+    suspend fun buildProvidedService(
+        catalogModelId: String,
+        modelType: ModelType,
+    ): LlmInferencePort {
+        val raw =
+            ProvidedInferenceServiceImpl(
+                catalogModelId = catalogModelId,
+                modelType = modelType,
+                tokenPort = tokenPort,
+                endpointPort = endpointPort,
+                loggingPort = loggingPort,
+                okHttpClient = httpClient,
+            )
+        return rustLoopWrapperFactory.wrapWithRustLoop(raw, "PROVIDED", modelType)
     }
 }

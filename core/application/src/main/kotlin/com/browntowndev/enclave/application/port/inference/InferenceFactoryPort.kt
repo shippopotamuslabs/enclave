@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 
@@ -52,6 +53,17 @@ interface InferenceFactoryPort {
      */
     suspend fun <T> withApiServiceForConfig(
         configId: ApiModelConfigurationId,
+        block: suspend (LlmInferencePort) -> T,
+    ): T
+
+    /**
+     * Resolves a fresh, uncached agent-loop-wrapped Provided service for the
+     * catalog model in [configId] and executes [block] with it. Used by the
+     * chat model override ("Other") path for Enclave Cloud picks. Runs under
+     * the BYOK lock family and never evicts cached on-device services.
+     */
+    suspend fun <T> withProvidedServiceForModel(
+        configId: ProvidedModelConfigurationId,
         block: suspend (LlmInferencePort) -> T,
     ): T
 }
