@@ -10,7 +10,6 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.sha256Hex
 
 /**
  * API (BYOK cloud) service construction for [InferenceFactoryImpl]:
@@ -33,7 +32,6 @@ internal class ApiInferenceServiceBuilder(
     private val decryptBytesProvider: () -> ((ByteArray) -> ByteArray?)?,
 ) {
     private companion object {
-        const val GEMINI_API_VERSION = "v1alpha"
         const val HTTP_HEADER_ASCII_MIN = 32
         const val HTTP_HEADER_ASCII_MAX = 126
         const val OPENROUTER_TITLE_MAX_LENGTH = 128
@@ -90,18 +88,8 @@ internal class ApiInferenceServiceBuilder(
                     zeroDataRetention = apiConfig.openRouterRouting.zeroDataRetention,
                     preferredProvider = apiConfig.openRouterRouting.preferredProvider,
                 ),
-            googleApiVersion =
-                if (apiCredentials.provider == ApiProvider.GOOGLE) {
-                    GEMINI_API_VERSION
-                } else {
-                    null
-                },
-            headersHash =
-                requestHeaders.entries
-                    .sortedBy { it.key.lowercase() }
-                    .joinToString(separator = ",") { (key, value) -> "$key=$value" }
-                    .sha256Hex(),
-            apiKeyHash = apiKey.sha256Hex(),
+            headers = requestHeaders.toMap(),
+            apiKey = apiKey,
         )
 
     fun buildRequestHeaders(

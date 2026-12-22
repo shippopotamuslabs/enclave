@@ -32,9 +32,11 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -50,6 +52,7 @@ import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 class InferenceFactoryImplTest {
@@ -59,7 +62,8 @@ class InferenceFactoryImplTest {
     private val apiModelRepository = FakeApiModelPort()
     private val apiKeyProvider = FakeApiKeyProvider()
     private val processThinkingTokens = FakeProcessThinkingTokensUseCase()
-    private val llamaSessionManager = LlamaChatSessionManager(FakeLlamaEnginePort())
+    private val llamaEngine = FakeLlamaEnginePort()
+    private val llamaSessionManager = LlamaChatSessionManager(llamaEngine)
     private val conversationProvider: Provider<ConversationManagerPort> = providerOf(FakeConversationManager())
     private val openAiClientProvider = FakeOpenAiClientProviderPort()
     private val anthropicClientProvider = FakeAnthropicClientProviderPort()
@@ -1024,6 +1028,295 @@ class InferenceFactoryImplTest {
             assertEquals("No override asset found for config $configId", thrown?.message)
         }
 
+    private fun localAsset(
+        sha256: String,
+        fileName: String = "model.gguf",
+        id: String = "1",
+    ): com.browntowndev.enclave.domain.model.config.LocalModelAsset =
+        com.browntowndev.enclave.domain.model.config.LocalModelAsset(
+            metadata =
+                com.browntowndev.enclave.domain.model.config.LocalModelMetadata(
+                    id = LocalModelId(id),
+                    huggingFaceModelName = "test/model",
+                    remoteFileName = fileName,
+                    localFileName = fileName,
+                    sha256 = sha256,
+                    sizeInBytes = 1000L,
+                    modelFileFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.GGUF,
+                ),
+            configurations = emptyList(),
+        )
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService reuses API service on equal config`() =
+        runTest {
+            seedApiAssignment()
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertSame(first, second)
+            assertEquals(1, openAiClientProvider.getClientCalls)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService reuses API service when only display name changes`() =
+        runTest {
+            var config =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("7"),
+                    modelId = "gpt-4o",
+                    displayName = "Thinking preset",
+                )
+
+            seedApiAssignment(config = config)
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+
+            config = config.copy(displayName = "Renamed preset")
+            apiModelRepository.seedConfigurations(listOf(config))
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertSame(first, second)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService recreates API service when custom headers change`() =
+        runTest {
+            var config =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("7"),
+                    modelId = "gpt-4o",
+                    displayName = "Thinking preset",
+                )
+
+            seedApiAssignment(config = config)
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+
+            config = config.copy(customHeaders = mapOf("X-Test" to "one"))
+            apiModelRepository.seedConfigurations(listOf(config))
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertNotSame(first, second)
+            assertEquals("one", openAiClientProvider.getClientRequests.last().headers["X-Test"])
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService recreates API service when base URL changes`() =
+        runTest {
+            val config =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("7"),
+                    modelId = "gpt-4o",
+                    displayName = "Thinking preset",
+                )
+            var credentials = apiCredentials()
+
+            seedApiAssignment(credentials = credentials)
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+
+            credentials = credentials.copy(baseUrl = "https://custom.endpoint.com/v1")
+            apiModelRepository.seedCredentials(listOf(credentials))
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertNotSame(first, second)
+            assertEquals("https://custom.endpoint.com/v1", openAiClientProvider.getClientRequests.last().baseUrl)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService recreates API service when reasoning effort changes`() =
+        runTest {
+            var config =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("7"),
+                    modelId = "gpt-4o",
+                    displayName = "Thinking preset",
+                )
+
+            seedApiAssignment(config = config)
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+
+            config = config.copy(reasoningEffort = ApiReasoningEffort.HIGH)
+            apiModelRepository.seedConfigurations(listOf(config))
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertNotSame(first, second)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService recreates API service when config id changes`() =
+        runTest {
+            val config =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("7"),
+                    modelId = "gpt-4o",
+                    displayName = "Thinking preset",
+                )
+
+            seedApiAssignment(config = config)
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+
+            val renamedConfig = config.copy(id = ApiModelConfigurationId("8"))
+            defaultModelRepository.seed(
+                DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("8")),
+            )
+            apiModelRepository.seedConfigurations(listOf(renamedConfig))
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertNotSame(first, second)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService closes previous local engine when slot model changes`() =
+        runTest {
+            val configId1 = LocalModelConfigurationId("config-1")
+            val configId2 = LocalModelConfigurationId("config-2")
+
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId1))
+            localModelRepository.seedAssetForConfig(configId1, localAsset(sha256 = "11111"))
+
+            val first = factory.withInferenceService(ModelType.FAST) { it }
+            val unloadsAfterFirst = llamaEngine.unloadCount
+
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId2))
+            localModelRepository.seedAssetForConfig(configId2, localAsset(sha256 = "22222", fileName = "model2.gguf", id = "2"))
+            val second = factory.withInferenceService(ModelType.FAST) { it }
+
+            assertNotSame(first, second)
+            assertEquals(unloadsAfterFirst + 1, llamaEngine.unloadCount)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService does not close shared local engine still used by another slot`() =
+        runTest {
+            val configFast = LocalModelConfigurationId("config-fast")
+            val configThinking = LocalModelConfigurationId("config-thinking")
+
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configFast))
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.THINKING, localConfigId = configThinking))
+            localModelRepository.seedAssetForConfig(configFast, localAsset(sha256 = "12345"))
+            localModelRepository.seedAssetForConfig(configThinking, localAsset(sha256 = "12345"))
+
+            val fast = factory.withInferenceService(ModelType.FAST) { it }
+            val thinking = factory.withInferenceService(ModelType.THINKING) { it }
+            assertSame(fast, thinking)
+            val unloadsBeforeSwitch = llamaEngine.unloadCount
+
+            seedApiAssignment(
+                config =
+                    apiModelConfiguration(
+                        id = ApiModelConfigurationId("7"),
+                        modelId = "gpt-4o",
+                        displayName = "API preset",
+                    ),
+            )
+
+            val apiService = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertNotSame(fast, apiService)
+            assertEquals(unloadsBeforeSwitch, llamaEngine.unloadCount)
+            assertSame(fast, factory.withInferenceService(ModelType.FAST) { it })
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService releases lock when service resolution fails`() =
+        runTest {
+            val localConfigId = LocalModelConfigurationId("missing-asset-config")
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    localConfigId = localConfigId,
+                ),
+            )
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.FAST) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertEquals(listOf(InferenceType.ON_DEVICE), inferenceLockManager.acquiredTypes)
+            assertEquals(listOf(InferenceType.ON_DEVICE), inferenceLockManager.releasedTypes)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService throws busy without running block when lock unavailable`() =
+        runTest {
+            inferenceLockManager.acquireResult = false
+            var blockRan = false
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.FAST) {
+                        blockRan = true
+                    }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceBusyException, "expected InferenceBusyException but was $thrown")
+            assertFalse(blockRan)
+            assertTrue(inferenceLockManager.releasedTypes.isEmpty())
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService reuses then replaces Provided service on catalog model change`() =
+        runTest {
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                    providedModelId = "openai/gpt-5",
+                ),
+            )
+
+            val first = factory.withInferenceService(ModelType.MAIN) { it }
+            val second = factory.withInferenceService(ModelType.MAIN) { it }
+            assertSame(first, second)
+
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                    providedModelId = "anthropic/claude-sonnet-4",
+                ),
+            )
+            val third = factory.withInferenceService(ModelType.MAIN) { it }
+
+            assertNotSame(first, third)
+        }
+
+    private suspend fun seedApiAssignment(
+        modelType: ModelType = ModelType.THINKING,
+        config: ApiModelConfiguration =
+            apiModelConfiguration(
+                id = ApiModelConfigurationId("7"),
+                modelId = "gpt-4o",
+                displayName = "Thinking preset",
+            ),
+        credentials: ApiCredentials = apiCredentials(),
+    ) {
+        defaultModelRepository.seed(
+            DefaultModelAssignment(modelType = modelType, apiConfigId = config.id),
+        )
+        apiModelRepository.seedConfigurations(listOf(config))
+        apiModelRepository.seedCredentials(listOf(credentials))
+        apiKeyProvider.saveApiKey("alias", "secret")
+    }
+
     private fun apiCredentials(
         provider: ApiProvider = ApiProvider.OPENAI,
         baseUrl: String? = provider.defaultBaseUrl() ?: "https://api.openai.com/v1",
@@ -1059,30 +1352,26 @@ class InferenceFactoryImplTest {
         apiCredentialsId: ApiCredentialsId,
         modelId: String,
     ): com.browntowndev.enclave.application.port.inference.LlmInferencePort {
-        defaultModelRepository.seed(
-            DefaultModelAssignment(
-                modelType = modelType,
-                apiConfigId = apiConfigId,
-            ),
+        seedApiAssignment(
+            modelType = modelType,
+            config =
+                apiModelConfiguration(
+                    id = apiConfigId,
+                    apiCredentialsId = apiCredentialsId,
+                    modelId = modelId,
+                    displayName = "${provider.name} preset",
+                ),
+            credentials =
+                apiCredentials(
+                    id = apiCredentialsId,
+                    provider = provider,
+                    baseUrl =
+                        when (provider) {
+                            ApiProvider.OPENAI -> "https://api.openai.com/v1"
+                            else -> provider.defaultBaseUrl()
+                        },
+                ),
         )
-        apiModelRepository.seedConfigurations(listOf(
-            apiModelConfiguration(
-                id = apiConfigId,
-                apiCredentialsId = apiCredentialsId,
-                modelId = modelId,
-                displayName = "${provider.name} preset",
-            )))
-        apiModelRepository.seedCredentials(listOf(
-            apiCredentials(
-                id = apiCredentialsId,
-                provider = provider,
-                baseUrl =
-                    when (provider) {
-                        ApiProvider.OPENAI -> "https://api.openai.com/v1"
-                        else -> provider.defaultBaseUrl()
-                    },
-            )))
-        apiKeyProvider.saveApiKey("alias", "secret")
         return factory.withInferenceService(modelType) { it }
     }
 

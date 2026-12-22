@@ -21,7 +21,7 @@ internal class LocalInferenceServiceResolver(
     private val defaultModelRepository: DefaultModelPort,
     private val apiAssignmentResolver: ApiAssignmentResolver,
     private val cache: ActiveServiceCache,
-    private val resolveOrCreateApiService: suspend (ModelType, ApiAssignmentResolution.Resolved) -> LlmInferencePort,
+    private val apiServiceRegistry: ApiServiceRegistry,
     private val createLocalService: (String, ModelType) -> LlmInferencePort,
 ) {
     /**
@@ -80,7 +80,7 @@ internal class LocalInferenceServiceResolver(
                     throw InferenceModelNotConfiguredException(resolution.userMessage)
                 }
                 is ApiAssignmentResolution.Resolved -> {
-                    return resolveOrCreateApiService(modelType, resolution)
+                    return apiServiceRegistry.resolveOrCreate(modelType, resolution)
                 }
             }
         }
@@ -97,7 +97,7 @@ internal class LocalInferenceServiceResolver(
                     // Fallback to on-device logic below only when a local config is also assigned.
                 }
                 is ApiAssignmentResolution.Resolved -> {
-                    return resolveOrCreateApiService(modelType, resolution)
+                    return apiServiceRegistry.resolveOrCreate(modelType, resolution)
                 }
             }
         }
