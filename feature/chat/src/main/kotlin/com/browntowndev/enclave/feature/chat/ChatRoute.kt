@@ -35,6 +35,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.artifactexport.ArtifactExportWizardContent
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsBottomSheet
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsBottomSheet
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,32 +65,32 @@ fun ChatRoute(
     }
 
     LaunchedEffect(Unit) {
-        viewModel.shareUiEvents.collect { event ->
-            when (event) {
-                is ShareUiEvent.OpenShareSheet -> {
-                    val intent =
-                        Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, event.shareUrl)
-                        }
-                    context.startActivity(
-                        Intent.createChooser(intent, shareChooserTitle),
-                    )
+        launch {
+            viewModel.shareUiEvents.collect { event ->
+                when (event) {
+                    is ShareUiEvent.OpenShareSheet -> {
+                        val intent =
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, event.shareUrl)
+                            }
+                        context.startActivity(
+                            Intent.createChooser(intent, shareChooserTitle),
+                        )
+                    }
+                    is ShareUiEvent.ImportedChat -> onNavigateToImportedChat(event.chatId)
                 }
-                is ShareUiEvent.ImportedChat -> onNavigateToImportedChat(event.chatId)
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.artifactExportMessages.collect { message ->
-            onShowSnackbar(message, null, null)
+        launch {
+            viewModel.artifactExportMessages.collect { message ->
+                onShowSnackbar(message, null, null)
+            }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.chatErrorMessages.collect { messageRes ->
-            onShowSnackbar(resources.getString(messageRes), null, null)
+        launch {
+            viewModel.chatErrorMessages.collect { messageRes ->
+                onShowSnackbar(resources.getString(messageRes), null, null)
+            }
         }
     }
 
