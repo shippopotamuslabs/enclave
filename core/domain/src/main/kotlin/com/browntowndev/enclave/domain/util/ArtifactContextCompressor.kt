@@ -18,6 +18,17 @@ import kotlinx.serialization.json.jsonPrimitive
 object ArtifactContextCompressor {
     private val json = Json { ignoreUnknownKeys = true }
 
+    private const val STATUS_KEY = "status"
+    private const val STATUS_SUCCESS = "success"
+    private const val TOTAL_BLOCKS_KEY = "totalBlocks"
+    private const val MALFORMED_TOTAL_BLOCKS_REASON = "totalBlocks is not an integer"
+
+    /** Totals captured from the most recent append_blocks result in the history. */
+    private data class AppendLoopSummary(
+        val totalBlocks: Int,
+        val lastBlockText: String?,
+    )
+
     sealed interface ArtifactCompressionOutcome {
         /** Compression applied (or no artifact loop was present and history is unchanged). */
         data class Success(
@@ -43,81 +54,90 @@ object ArtifactContextCompressor {
      * pattern (success status with a totalBlocks field) but cannot be
      * extracted yields [ArtifactCompressionOutcome.Malformed] instead.
      */
-    @Suppress("NestedBlockDepth")
-    fun compress(history: List<ChatMessage>): ArtifactCompressionOutcome {
+    fun compress(history: List<ChatMessage>): ArtifactCompressionOutcome =
+        when (val scan = scanForAppendLoop(history)) {
+            ParseOutcome.NotThisFormat -> ArtifactCompressionOutcome.Success(history)
+            is ParseOutcome.Malformed -> ArtifactCompressionOutcome.Malformed(scan.reason)
+            is ParseOutcome.Parsed -> ArtifactCompressionOutcome.Success(buildCompressedHistory(history, scan.value))
+        }
+
+    /**
+     * Scans from the most recent message backwards for a successful append_blocks
+     * tool result. Every matching payload is parsed, so a malformed older payload
+     * fails the whole compression; only the most recent match contributes totals.
+     */
+    private fun scanForAppendLoop(history: List<ChatMessage>): ParseOutcome<AppendLoopSummary> {
+        var summary: AppendLoopSummary? = null
+        var scan: ParseOutcome.Malformed? = null
+        var i = history.lastIndex
+        while (i >= 0 && scan == null) {
+            val message = history[i]
+            val payload = if (message.role == Role.USER) parseArtifactResult(message.content) else null
+            if (payload != null) {
+                val totalBlocks = (payload[TOTAL_BLOCKS_KEY] as? JsonPrimitive)?.content?.toIntOrNull()
+                if (totalBlocks == null) {
+                    scan = ParseOutcome.Malformed(MALFORMED_TOTAL_BLOCKS_REASON)
+                } else if (summary == null) {
+                    summary = AppendLoopSummary(totalBlocks, extractLastBlockText(history, i))
+                }
+            }
+            i--
+        }
+        return scan ?: summary?.let { ParseOutcome.Parsed(it) } ?: ParseOutcome.NotThisFormat
+    }
+
+    /** Returns the payload when [content] is a successful result carrying a totalBlocks field. */
+    private fun parseArtifactResult(content: String): JsonObject? {
+        val payload =
+            try {
+                json.parseToJsonElement(content) as? JsonObject
+            } catch (_: Exception) {
+                // Not JSON: ordinary chat content, plain skip.
+                null
+            } ?: return null
+        val status = (payload[STATUS_KEY] as? JsonPrimitive)?.content
+        return payload.takeIf { status == STATUS_SUCCESS && payload.containsKey(TOTAL_BLOCKS_KEY) }
+    }
+
+    private fun extractLastBlockText(
+        history: List<ChatMessage>,
+        resultIndex: Int,
+    ): String? {
+        if (resultIndex == 0) return null
+        val assistantMessage = history[resultIndex - 1]
+        return if (assistantMessage.role == Role.ASSISTANT) {
+            extractLastBlockTextFromAssistant(assistantMessage.content)
+        } else {
+            null
+        }
+    }
+
+    /** Drops append-loop messages, inserting [summary] where each loop ends. */
+    private fun buildCompressedHistory(
+        history: List<ChatMessage>,
+        summary: AppendLoopSummary,
+    ): List<ChatMessage> {
         val compressed = mutableListOf<ChatMessage>()
-        var appendBlocksFound = false
-        var lastBlockText: String? = null
-        var totalBlocks = 0
-
-        // Find the most recent append_blocks result to get the last block text
-        for (i in history.indices.reversed()) {
-            val message = history[i]
-            if (message.role == Role.USER) {
-                val payload =
-                    try {
-                        json.parseToJsonElement(message.content) as? JsonObject
-                    } catch (_: Exception) {
-                        // Not JSON: ordinary chat content, plain skip.
-                        null
-                    }
-                if (payload != null &&
-                    (payload["status"] as? JsonPrimitive)?.content == "success" &&
-                    payload.containsKey("totalBlocks")
-                ) {
-                    val parsedTotalBlocks =
-                        (payload["totalBlocks"] as? JsonPrimitive)?.content?.toIntOrNull()
-                            ?: return ArtifactCompressionOutcome.Malformed("totalBlocks is not an integer")
-                    if (!appendBlocksFound) {
-                        appendBlocksFound = true
-                        totalBlocks = parsedTotalBlocks
-
-                        // Try to extract the last block text from the arguments of the matching assistant message
-                        // if it's not in the result itself.
-                        // Actually, let's look at the assistant message BEFORE this result.
-                        if (i > 0) {
-                            val assistantMessage = history[i - 1]
-                            if (assistantMessage.role == Role.ASSISTANT) {
-                                lastBlockText = extractLastBlockTextFromAssistant(assistantMessage.content)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!appendBlocksFound) return ArtifactCompressionOutcome.Success(history)
-
-        // Build the compressed history
         var inAppendLoop = false
-        for (i in history.indices) {
-            val message = history[i]
-            val isAppendBlocks = isAppendBlocksMessage(message)
-
-            if (isAppendBlocks) {
-                if (!inAppendLoop) {
-                    inAppendLoop = true
-                    // This is where we will insert the summary later
-                }
+        for (message in history) {
+            if (isAppendBlocksMessage(message)) {
+                inAppendLoop = true
                 continue // Skip these messages
-            } else {
-                if (inAppendLoop) {
-                    // Loop ended, insert summary
-                    val summary = buildSummary(totalBlocks, lastBlockText)
-                    compressed.add(ChatMessage(Role.SYSTEM, summary))
-                    inAppendLoop = false
-                }
-                compressed.add(message)
             }
+            if (inAppendLoop) {
+                // Loop ended, insert summary
+                compressed.add(ChatMessage(Role.SYSTEM, buildSummary(summary)))
+                inAppendLoop = false
+            }
+            compressed.add(message)
         }
-
-        return ArtifactCompressionOutcome.Success(compressed)
+        return compressed
     }
 
     private fun isAppendBlocksMessage(message: ChatMessage): Boolean {
         // Catch both the tool call and the success result
         return message.content.contains(ToolDefinition.APPEND_BLOCKS.name) ||
-            (message.content.contains("\"totalBlocks\"") && message.content.contains("\"success\""))
+            (message.content.contains("\"$TOTAL_BLOCKS_KEY\"") && message.content.contains("\"$STATUS_SUCCESS\""))
     }
 
     private fun extractLastBlockTextFromAssistant(content: String): String? {
@@ -142,15 +162,12 @@ object ArtifactContextCompressor {
         }
     }
 
-    private fun buildSummary(
-        totalBlocks: Int,
-        lastBlockText: String?,
-    ): String =
+    private fun buildSummary(summary: AppendLoopSummary): String =
         buildString {
             append("System Note: Previous document blocks have been saved to the local artifact database. ")
-            append("You have generated $totalBlocks blocks so far. ")
-            if (lastBlockText != null) {
-                append("The literal text of your last generated block was: \"$lastBlockText\". ")
+            append("You have generated ${summary.totalBlocks} blocks so far. ")
+            if (summary.lastBlockText != null) {
+                append("The literal text of your last generated block was: \"${summary.lastBlockText}\". ")
                 append("CONTINUE your generation seamlessly from this exact point, starting with the very next logical block. ")
             } else {
                 append("Continue your generation from where you left off. ")
