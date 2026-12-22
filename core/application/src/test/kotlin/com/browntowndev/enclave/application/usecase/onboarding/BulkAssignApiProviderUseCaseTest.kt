@@ -71,7 +71,7 @@ class BulkAssignApiProviderUseCaseTest {
             assertTrue(result.isFailure)
             assertTrue(result.exceptionOrNull() is IllegalArgumentException)
             assertTrue(result.exceptionOrNull()?.message?.contains("media-only") == true)
-            assertEquals(0, fakeSetDefault.recordedCalls.size)
+            assertEquals(0, fakeSetDefault.calls.size)
         }
 
     // -------- OB-14 --------
@@ -108,7 +108,7 @@ class BulkAssignApiProviderUseCaseTest {
             assertEquals(ApiCredentialsId("creds-abc"), result.getOrThrow())
 
             // SetDefaultModel must have been called exactly 6 times (one per TEXT_SLOT)
-            assertEquals(6, fakeSetDefault.recordedCalls.size)
+            assertEquals(6, fakeSetDefault.calls.size)
 
             // Every call must use the config-xyz id and null localConfigId
             val expectedSlots =
@@ -120,13 +120,13 @@ class BulkAssignApiProviderUseCaseTest {
                     ModelType.DRAFT_TWO,
                     ModelType.FINAL_SYNTHESIS,
                 )
-            val recordedModelTypes = fakeSetDefault.recordedCalls.map { it.modelType }
+            val recordedModelTypes = fakeSetDefault.calls.map { it.modelType }
             assertTrue(
                 recordedModelTypes.containsAll(expectedSlots),
                 "Expected all TEXT_SLOTS to be assigned, but got: $recordedModelTypes",
             )
 
-            for (call in fakeSetDefault.recordedCalls) {
+            for (call in fakeSetDefault.calls) {
                 assertEquals(
                     ApiModelConfigurationId("config-xyz"),
                     call.apiConfigId,
@@ -247,6 +247,6 @@ class BulkAssignApiProviderUseCaseTest {
                 ),
                 fakeSaveConfig.recordedConfigurations.single(),
             )
-            assertEquals(BulkAssignApiProviderUseCase.TEXT_SLOTS, fakeSetDefault.recordedCalls.map { it.modelType })
+            assertEquals(BulkAssignApiProviderUseCase.TEXT_SLOTS, fakeSetDefault.calls.map { it.modelType })
         }
 }

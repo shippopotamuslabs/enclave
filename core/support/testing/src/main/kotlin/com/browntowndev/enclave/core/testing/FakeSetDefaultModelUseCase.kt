@@ -12,10 +12,7 @@ import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 /**
  * Recording [SetDefaultModelUseCase] fake (ENC-28; consolidated under ENC-784).
  *
- * [Args]/[calls] record all six slots. [Call]/[recordedCalls] keep the legacy
- * three-field shape (model type + local/api config ids) that the
- * `:core:application` BulkAssign suites still assert on, derived from [calls]
- * so both views always agree.
+ * [Args]/[calls] record all six slots in call order.
  */
 class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
     data class Args(
@@ -27,17 +24,7 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
         val liveVoiceProviderId: LiveVoiceProviderId?,
     )
 
-    data class Call(
-        val modelType: ModelType,
-        val localConfigId: LocalModelConfigurationId?,
-        val apiConfigId: ApiModelConfigurationId?,
-    )
-
     val calls = mutableListOf<Args>()
-
-    /** Legacy three-field projection of [calls], in call order. */
-    val recordedCalls: List<Call>
-        get() = calls.map { Call(it.modelType, it.localConfigId, it.apiConfigId) }
 
     var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
 
