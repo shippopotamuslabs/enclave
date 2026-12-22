@@ -2,7 +2,6 @@ package com.browntowndev.enclave.presentation
 
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 

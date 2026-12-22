@@ -125,7 +125,7 @@ private fun MainViewModel.markCloudSyncStartFailed() {
     }
 }
 
-internal suspend fun <T> MainViewModel.withUnlockSyncProgress(block: suspend () -> T): T {
+private suspend fun <T> MainViewModel.withUnlockSyncProgress(block: suspend () -> T): T {
     val progressJob =
         vaultSession.syncProgress
             .onEach { progress ->
