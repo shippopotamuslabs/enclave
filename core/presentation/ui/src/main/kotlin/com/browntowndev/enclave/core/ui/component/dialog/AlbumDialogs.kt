@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.ui.component.dialog
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -9,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 
@@ -92,14 +90,12 @@ private fun AlbumNameDialog(
                 text = "Confirm",
                 onClick = { albumNameDialogArgs.onConfirm(trimmedName) },
                 enabled = albumNameDialogArgs.isConfirmEnabled(trimmedName),
-                modifier = Modifier.heightIn(min = 48.dp),
             )
         },
         dismissButton = {
             EnclaveTextButton(
                 text = "Cancel",
                 onClick = albumNameDialogArgs.onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
             )
         },
     )
