@@ -319,4 +319,11 @@ private fun androidx.compose.foundation.layout.BoxScope.MessageListScrollFab(
     )
 }
 
-internal fun ChatMessage.messageListHeightKey(): String = "$chatId:$id"
+/**
+ * Height/Lazy item key for a message (ENC-1029). Message ids are UUIDs, unique
+ * across chats, so the id alone is the stable key. Prefixing the chat id made
+ * the key change on a fresh list when the optimistic sentinel chat id was
+ * replaced by the persisted chat id, remounting the row and orphaning its
+ * recorded height in the tracker.
+ */
+internal fun ChatMessage.messageListHeightKey(): String = id
