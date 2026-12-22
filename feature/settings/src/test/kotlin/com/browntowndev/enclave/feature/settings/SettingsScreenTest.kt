@@ -7,29 +7,29 @@ import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class SettingsScreenTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun experienceSection_removesHapticPressAndKeepsHapticResponse() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 SettingsScreen(
                     uiState =
@@ -113,18 +113,18 @@ class SettingsScreenTest {
             }
         }
 
-        composeTestRule.onAllNodesWithText("Haptic Press").assertCountEquals(0)
+        composeExtension.onAllNodesWithText("Haptic Press").assertCountEquals(0)
         // The theme-family picker (ENC-9) and Connectors section (ENC-1086) push
         // Experience below the fold; scroll the lazy list until the row composes.
-        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("Haptic Response"))
-        composeTestRule.onNodeWithText("Haptic Response").assertIsDisplayed()
-        composeTestRule
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Haptic Response"))
+        composeExtension.onNodeWithText("Haptic Response").assertIsDisplayed()
+        composeExtension
             .onNode(hasAnySibling(hasText("Haptic Response")) and isOn(), useUnmergedTree = true)
             .assertIsOn()
         // ENC-1086: main Settings shows the Connectors entry and no GitHub section.
-        composeTestRule.onAllNodesWithText("Connect your GitHub account.").assertCountEquals(0)
-        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("Connectors"))
-        composeTestRule.onAllNodesWithText("Connectors")[0].assertExists()
+        composeExtension.onAllNodesWithText("Connect your GitHub account.").assertCountEquals(0)
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Connectors"))
+        composeExtension.onAllNodesWithText("Connectors")[0].assertExists()
     }
 
     @Test
@@ -132,10 +132,10 @@ class SettingsScreenTest {
         var opened = false
         renderWithSubscription(SubscriptionUiState.NotSubscribed) { opened = true }
 
-        composeTestRule.onNodeWithText("Enclave subscription").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Not subscribed").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Subscribe").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Subscribe").performClick()
+        composeExtension.onNodeWithText("Enclave subscription").assertIsDisplayed()
+        composeExtension.onNodeWithText("Not subscribed").assertIsDisplayed()
+        composeExtension.onNodeWithText("Subscribe").performScrollTo().assertIsDisplayed()
+        composeExtension.onNodeWithText("Subscribe").performClick()
         assert(opened)
     }
 
@@ -143,26 +143,26 @@ class SettingsScreenTest {
     fun subscribed_showsManageActionWithExpiryLabel() {
         renderWithSubscription(SubscriptionUiState.Subscribed(expiryLabel = "Active until Nov 14, 2023")) {}
 
-        composeTestRule.onNodeWithText("Enclave subscription").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Active until Nov 14, 2023").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Manage subscription").performScrollTo().assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("Subscribe", substring = false).assertCountEquals(0)
+        composeExtension.onNodeWithText("Enclave subscription").assertIsDisplayed()
+        composeExtension.onNodeWithText("Active until Nov 14, 2023").assertIsDisplayed()
+        composeExtension.onNodeWithText("Manage subscription").performScrollTo().assertIsDisplayed()
+        composeExtension.onAllNodesWithText("Subscribe", substring = false).assertCountEquals(0)
     }
 
     @Test
     fun subscriptionError_showsStatusWithoutAction() {
         renderWithSubscription(SubscriptionUiState.Error) {}
 
-        composeTestRule.onNodeWithText("Could not load subscription status.").assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("Subscribe", substring = false).assertCountEquals(0)
-        composeTestRule.onAllNodesWithText("Manage subscription", substring = false).assertCountEquals(0)
+        composeExtension.onNodeWithText("Could not load subscription status.").assertIsDisplayed()
+        composeExtension.onAllNodesWithText("Subscribe", substring = false).assertCountEquals(0)
+        composeExtension.onAllNodesWithText("Manage subscription", substring = false).assertCountEquals(0)
     }
 
     @Test
     fun hiddenSubscription_rendersNothing() {
         renderWithSubscription(SubscriptionUiState.Hidden) {}
 
-        composeTestRule.onAllNodesWithText("Enclave subscription").assertCountEquals(0)
+        composeExtension.onAllNodesWithText("Enclave subscription").assertCountEquals(0)
     }
 
     @Test
@@ -181,13 +181,13 @@ class SettingsScreenTest {
                         syncIndexingStatus = SyncIndexingStatusUi.Idle,
                     ),
             )
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 renderSyncTestScreen(uiState = idleState, onRetrySyncClick = { retryClicks++ })
             }
         }
-        composeTestRule.onAllNodesWithText("Retry", substring = false).assertCountEquals(0)
-        composeTestRule.onAllNodesWithText("Syncing", substring = true).assertCountEquals(0)
+        composeExtension.onAllNodesWithText("Retry", substring = false).assertCountEquals(0)
+        composeExtension.onAllNodesWithText("Syncing", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -197,7 +197,7 @@ class SettingsScreenTest {
                 UserProfileUi(uid = "u1", displayName = "Sean", email = "sean@example.com", photoUrl = null),
             )
         var retryClicks = 0
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 renderSyncTestScreen(
                     uiState =
@@ -212,8 +212,8 @@ class SettingsScreenTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Sync failed: timeout").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Retry").performClick()
+        composeExtension.onNodeWithText("Sync failed: timeout").assertIsDisplayed()
+        composeExtension.onNodeWithText("Retry").performClick()
         assertEquals(1, retryClicks)
     }
 
@@ -223,7 +223,7 @@ class SettingsScreenTest {
             AuthStateUi.Authenticated(
                 UserProfileUi(uid = "u1", displayName = "Sean", email = "sean@example.com", photoUrl = null),
             )
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 renderSyncTestScreen(
                     uiState =
@@ -242,8 +242,8 @@ class SettingsScreenTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Indexing data (3/10)...").assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("Retry", substring = false).assertCountEquals(0)
+        composeExtension.onNodeWithText("Indexing data (3/10)...").assertIsDisplayed()
+        composeExtension.onAllNodesWithText("Retry", substring = false).assertCountEquals(0)
     }
 
     @androidx.compose.runtime.Composable
@@ -335,7 +335,7 @@ class SettingsScreenTest {
         subscription: SubscriptionUiState,
         onOpenSubscription: () -> Unit,
     ) {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 SettingsScreen(
                     uiState =
