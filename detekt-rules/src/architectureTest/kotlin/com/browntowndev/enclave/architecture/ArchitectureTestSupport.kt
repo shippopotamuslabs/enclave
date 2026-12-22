@@ -230,6 +230,28 @@ internal object ArchitectureTestSupport {
         return resolveTypeToken(raw, packageName, imports, declaredFqNames)
     }
 
+    /** Fully-qualified name of a declaration, falling back to its simple name. */
+    fun fqNameOf(decl: KoClassAndInterfaceDeclaration): String = decl.fullyQualifiedName ?: decl.name
+
+    /**
+     * Declarations in [allDecls] carrying an annotation that resolves to
+     * [annotationFqName] (aliases included, via [resolveAnnotationFqName]).
+     * Additive shared helper for architecture gates that key on a Room
+     * annotation; `RoomIsolationKonsistTest` keeps its own query.
+     */
+    fun declarationsWithAnnotation(
+        allDecls: List<KoClassAndInterfaceDeclaration>,
+        annotationFqName: String,
+        declaredFqNames: Set<String>,
+    ): List<KoClassAndInterfaceDeclaration> =
+        allDecls.filter { decl ->
+            val packageName = decl.containingFile.packagee?.name.orEmpty()
+            val imports = collectFileImports(decl.containingFile)
+            decl.annotations.any { annotation ->
+                resolveAnnotationFqName(annotation.text, packageName, imports, declaredFqNames) == annotationFqName
+            }
+        }
+
     fun bodyTextWithoutImports(file: KoFileDeclaration): String =
         stripCommentsAndStrings(file.text)
             .lineSequence()
