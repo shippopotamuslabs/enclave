@@ -82,7 +82,7 @@ fun EnclaveOutlinedTextField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
             readOnly = readOnly,
             label = label,
@@ -102,17 +102,23 @@ fun EnclaveOutlinedTextField(
             colors = colors,
         )
     }
-    if (supportingText == null) {
-        // No wrapper: layout modifiers from the caller (e.g. RowScope.weight) must apply
-        // to this composable's root node, or two fields sharing a Row cannot split width.
+    // Stable structure: the caller [modifier] always applies to the Column root
+    // (e.g. RowScope.weight still splits a Row's width between fields), and the
+    // field itself always fillMaxWidth()s inside it. Rendering the field at the
+    // root when [supportingText] is null recreated it (lost focus/cursor/IME)
+    // whenever supporting text toggled on error.
+    Column(modifier = modifier) {
         field()
-    } else {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            field()
+        if (supportingText != null) {
             ProvideTextStyle(
                 value =
                     MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color =
+                            if (isError) {
+                                EnclaveThemeAccessor.colors.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                     ),
             ) {
                 androidx.compose.foundation.layout.Box(
@@ -151,7 +157,9 @@ fun enclaveOutlinedTextFieldColors(
         focusedBorderColor = borderColor,
         unfocusedBorderColor = borderColor,
         disabledBorderColor = borderColor,
-        errorBorderColor = borderColor,
+        errorBorderColor = colors.error,
+        errorLabelColor = colors.error,
+        errorSupportingTextColor = colors.error,
         focusedTextColor = colors.textPrimary,
         unfocusedTextColor = colors.textPrimary,
         disabledTextColor = colors.textPrimary,

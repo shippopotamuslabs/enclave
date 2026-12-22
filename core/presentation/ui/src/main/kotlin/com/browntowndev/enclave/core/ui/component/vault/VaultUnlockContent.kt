@@ -24,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,8 +48,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePasswordVisibilityToggle
 import com.browntowndev.enclave.core.ui.component.enclave.GoogleSignInButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
@@ -326,11 +324,10 @@ fun VaultUnlockContent(
                         label = { Text("Enclave Password") },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
-                            EnclaveIconButton(
-                                onClick = { passwordVisible = !passwordVisible },
-                                icon = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            EnclavePasswordVisibilityToggle(
+                                visible = passwordVisible,
+                                onToggle = { passwordVisible = !passwordVisible },
                                 contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                size = 48.dp,
                             )
                         },
                         keyboardOptions =
