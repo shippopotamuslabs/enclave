@@ -114,7 +114,10 @@ internal fun StudioGalleryList(
                 generationPlaceholderCount = generationPlaceholderCount,
             )
         }
-    val visibleGalleryRowsByGroup =
+    // Single derivation per group, partitioned once into visible rows and
+    // remaining placeholder rows; the LazyColumn body consumes these pairs
+    // instead of rebuilding the same rows inside the DSL.
+    val galleryRowsByGroup =
         remember(
             groupedGallery,
             isGenerating,
@@ -131,7 +134,7 @@ internal fun StudioGalleryList(
                 buildStudioGalleryRows(
                     group = group,
                     placeholderCount = if (isActiveGenerationGroup) generationPlaceholderCount else 0,
-                ).filter { it.mediaItems.isNotEmpty() }
+                ).partition { it.mediaItems.isNotEmpty() }
             }
         }
     val generationPlaceholderRows =
@@ -174,18 +177,8 @@ internal fun StudioGalleryList(
                 bottom = ShippopotamusSpacing.s4,
             ),
     ) {
-        groupedGallery.forEachIndexed { index, group ->
-            val isActiveGenerationGroup =
-                isStudioActiveGenerationGroup(
-                    groupPrompt = group.prompt,
-                    isGenerating = isGenerating,
-                    activeGenerationPrompt = activeGenerationPrompt,
-                )
-            val galleryRows =
-                buildStudioGalleryRows(
-                    group = group,
-                    placeholderCount = if (isActiveGenerationGroup) generationPlaceholderCount else 0,
-                )
+        groupedGallery.zip(galleryRowsByGroup).forEachIndexed { index, (group, rowsPartition) ->
+            val (visibleRows, remainingPlaceholderRows) = rowsPartition
 
             val headerKey = studioPromptHeaderKey(groupIndex = index, prompt = group.prompt)
             item(key = headerKey) {
@@ -211,7 +204,7 @@ internal fun StudioGalleryList(
             }
 
             items(
-                items = visibleGalleryRowsByGroup[index],
+                items = visibleRows,
                 key = { row -> studioGalleryRowKey(row.mediaItems) },
                 contentType = { GALLERY_ROW_CONTENT_TYPE },
             ) { row ->
@@ -224,7 +217,6 @@ internal fun StudioGalleryList(
                 )
             }
 
-            val remainingPlaceholderRows = galleryRows.filter { it.mediaItems.isEmpty() }
             if (remainingPlaceholderRows.isNotEmpty()) {
                 itemsIndexed(
                     items = remainingPlaceholderRows,
