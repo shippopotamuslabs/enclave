@@ -61,21 +61,15 @@ fun AssistantResponse(
         )
     }
 
-    var sourcesSheetShown by remember(showSources, message.webSearchSources) {
-        mutableStateOf(false)
-    }
-
     SideEffect {
-        if (showSources && !sourcesSheetShown) {
-            sourcesSheetShown = true
-            detailSheetController.show(
-                DetailBottomSheetConfig.Sources(
-                    isVisible = true,
-                    sources = message.webSearchSources,
-                    onDismiss = { showSources = false },
-                ),
-            )
-        }
+        if (!showSources) return@SideEffect
+        detailSheetController.update(
+            DetailBottomSheetConfig.Sources(
+                isVisible = true,
+                sources = message.webSearchSources,
+                onDismiss = { showSources = false },
+            ),
+        )
     }
 
     Column(modifier = modifier.fillMaxWidth()) {

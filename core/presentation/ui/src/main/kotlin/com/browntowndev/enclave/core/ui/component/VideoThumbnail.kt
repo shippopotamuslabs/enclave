@@ -45,6 +45,8 @@ fun VideoThumbnail(
     val displayBitmap = thumbnail ?: loadedBitmap
 
     if (displayBitmap != null) {
+        // Level-triggered: fires after every recomposition, so receivers must
+        // dedup unchanged ratios themselves (GalleryViewModel does).
         SideEffect {
             if (displayBitmap.width > 0 && displayBitmap.height > 0) {
                 onThumbnailMeasured?.invoke(displayBitmap.width.toFloat() / displayBitmap.height.toFloat())
