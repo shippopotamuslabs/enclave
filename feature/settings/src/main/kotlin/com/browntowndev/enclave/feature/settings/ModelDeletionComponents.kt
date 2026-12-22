@@ -62,7 +62,7 @@ fun ReassignmentView(
             ) {
                 items(reassignmentOptions, key = { option ->
                     "${option.configId}|${option.mediaProviderId}|${option.displayName}"
-                }) { option ->
+                }, contentType = { "reassignment_option" }) { option ->
                     EnclaveSelectionCard(
                         title = option.displayName,
                         isSelected = selectedOption == option,

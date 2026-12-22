@@ -132,7 +132,7 @@ public fun TosBottomSheet(onDismiss: () -> Unit) {
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            items(TOS_SECTIONS, key = { section -> section.heading }) { section ->
+            items(TOS_SECTIONS, key = { section -> section.heading }, contentType = { "tos_section" }) { section ->
                 Text(
                     text = section.heading,
                     style = EnclaveThemeAccessor.spec.typography.titleSmall,

@@ -69,7 +69,11 @@ internal fun FileImportStep(
                 fontWeight = FontWeight.Bold,
             )
             LazyColumn(modifier = Modifier.weight(1f)) {
-                itemsIndexed(selectedFileNames, key = { index, name -> "$index-$name" }) { _, name ->
+                itemsIndexed(
+                    items = selectedFileNames,
+                    key = { index, name -> "$index-$name" },
+                    contentType = { _, _ -> "imported_file_name" },
+                ) { _, name ->
                     Text(
                         text = "• ${name.substringAfterLast('/').substringAfterLast(':')}",
                         style = EnclaveThemeAccessor.spec.typography.bodyMedium,

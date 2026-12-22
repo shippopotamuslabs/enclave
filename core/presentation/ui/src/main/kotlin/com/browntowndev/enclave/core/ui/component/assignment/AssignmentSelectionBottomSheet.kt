@@ -201,7 +201,11 @@ fun AssignmentSelectionContent(
                             ) {
                                 when (currentTabTitle) {
                                     "Local Models" -> {
-                                        items(localAssets, key = { "local_${it.metadataId}" }) { asset ->
+                                        items(
+                                            items = localAssets,
+                                            key = { "local_${it.metadataId}" },
+                                            contentType = { "assignment_local_asset" },
+                                        ) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.friendlyName,
                                                 subtitle = "${asset.providerName} • ${asset.format}",
@@ -214,7 +218,11 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "API Models" -> {
-                                        items(apiAssets, key = { "api_${it.credentialsId}" }) { asset ->
+                                        items(
+                                            items = apiAssets,
+                                            key = { "api_${it.credentialsId}" },
+                                            contentType = { "assignment_api_asset" },
+                                        ) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = asset.provider.displayName,
@@ -227,7 +235,11 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "Provided Models" -> {
-                                        items(providedAssets, key = { "provided_${it.modelId}" }) { asset ->
+                                        items(
+                                            items = providedAssets,
+                                            key = { "provided_${it.modelId}" },
+                                            contentType = { "assignment_provided_asset" },
+                                        ) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = asset.modelId,
@@ -239,7 +251,7 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "TTS Providers" -> {
-                                        items(ttsAssets, key = { "tts_${it.id}" }) { asset ->
+                                        items(ttsAssets, key = { "tts_${it.id}" }, contentType = { "assignment_tts_asset" }) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
@@ -250,7 +262,11 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "Live Voice Providers" -> {
-                                        items(liveVoiceAssets, key = { "live_voice_${it.id}" }) { asset ->
+                                        items(
+                                            items = liveVoiceAssets,
+                                            key = { "live_voice_${it.id}" },
+                                            contentType = { "assignment_live_voice_asset" },
+                                        ) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
@@ -261,7 +277,11 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "Media Providers" -> {
-                                        items(mediaAssets, key = { "media_${it.id}" }) { asset ->
+                                        items(
+                                            items = mediaAssets,
+                                            key = { "media_${it.id}" },
+                                            contentType = { "assignment_media_asset" },
+                                        ) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.modelName}",
@@ -296,7 +316,7 @@ fun AssignmentSelectionContent(
                                 .padding(top = 16.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(state.asset.configurations, key = { it.id }) { config ->
+                        items(state.asset.configurations, key = { it.id }, contentType = { "assignment_local_config" }) { config ->
                             ConfigSelectionCard(
                                 label = config.displayName,
                                 isSelected = (selection as? AssignmentSelection.Local)?.id == config.id,
@@ -315,7 +335,7 @@ fun AssignmentSelectionContent(
                                 .padding(top = 16.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(state.asset.configurations, key = { it.id }) { config ->
+                        items(state.asset.configurations, key = { it.id }, contentType = { "assignment_api_config" }) { config ->
                             ConfigSelectionCard(
                                 label = config.displayName,
                                 subtitle = config.modelId.takeIf { it.isNotBlank() },

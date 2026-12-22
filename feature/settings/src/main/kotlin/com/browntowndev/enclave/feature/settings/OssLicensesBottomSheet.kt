@@ -76,6 +76,7 @@ internal fun OssLicensesContent(
         items(
             items = OssLicenses.entries,
             key = { it.name },
+            contentType = { "oss_license" },
         ) { entry ->
             OssLicenseCard(entry = entry)
         }

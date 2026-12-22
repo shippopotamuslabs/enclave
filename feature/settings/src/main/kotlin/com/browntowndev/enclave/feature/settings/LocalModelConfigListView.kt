@@ -87,7 +87,7 @@ internal fun LocalModelConfigListView(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(asset.configurations, key = { it.id }) { config ->
+            items(asset.configurations, key = { it.id }, contentType = { "local_model_config" }) { config ->
                 EnclaveSwipeToDeleteRow(
                     onDelete = { onRequestDeleteConfig(config) },
                     gesturesEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size),
