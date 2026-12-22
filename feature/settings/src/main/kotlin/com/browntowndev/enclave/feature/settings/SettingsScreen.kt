@@ -128,6 +128,7 @@ fun SettingsScreen(
     onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (String, () -> Unit) -> Unit = { _, _ -> },
     onShowTtsProvidersSheet: (Boolean) -> Unit,
     onNavigateToTtsConfigure: () -> Unit,
     onStartCreateTtsProviderAsset: () -> Unit,
@@ -375,6 +376,7 @@ fun SettingsScreen(
                 onSelectApiModelConfig = onSelectApiModelConfig,
                 onDeleteApiModelAsset = onDeleteApiModelAsset,
                 onDeleteApiModelConfig = onDeleteApiModelConfig,
+                onDeleteVaultCredential = onDeleteVaultCredential,
                 onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
                 onDismissDeletionSafety = onDismissDeletionSafety,
             )

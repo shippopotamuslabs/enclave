@@ -1,9 +1,13 @@
 package com.browntowndev.enclave.feature.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -16,6 +20,9 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottom
 import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 @Composable
@@ -153,6 +160,13 @@ internal fun ByokConfigureRoute(
                 onNavigateBack()
             })
         },
+        onStoreInVaultChange = viewModel::onStoreInVaultChange,
+        onDeleteVaultCredential = { vaultCredentialId ->
+            viewModel.onDeleteVaultCredential(vaultCredentialId) {
+                viewModel.onBackToByokList()
+                onNavigateBack()
+            }
+        },
         snackbarHostState = snackbarHostState,
     )
 }
@@ -184,6 +198,8 @@ fun ByokConfigureScreen(
     onSaveApiCredentials: () -> Unit,
     onSaveApiModelConfig: () -> Unit,
     onSaveSearchSettings: () -> Unit,
+    onStoreInVaultChange: (Boolean) -> Unit = {},
+    onDeleteVaultCredential: (String) -> Unit = {},
     snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) {
     val isSearchMode = uiState.searchSkillEditor.isEditing
@@ -296,26 +312,53 @@ fun ByokConfigureScreen(
                 },
             )
         } else {
-            CredentialsConfigurationForm(
-                asset = draftAsset,
-                reusableCredentials =
-                    reusableCredentialsForProvider(
-                        provider = draftAsset.provider,
-                        apiAssets = uiState.apiProvidersSheet.assets,
-                        mediaAssets = uiState.mediaProvidersSheet.assets,
-                        ttsAssets = uiState.ttsProvidersSheet.assets,
-                        excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() },
-                    ),
-                selectedReusableCredential = uiState.apiProviderEditor.selectedReusableCredential,
-                apiKey = uiState.currentApiKey,
-                connectionTestStatus = uiState.apiProviderEditor.connectionTestStatus,
-                onAssetChange = onApiModelAssetFieldChange,
-                onApiKeyChange = onApiKeyChange,
-                onSelectReusableCredential = onSelectReusableApiCredential,
-                onTestConnection = onTestApiProviderConnection,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                CredentialsConfigurationForm(
+                    asset = draftAsset,
+                    reusableCredentials =
+                        reusableCredentialsForProvider(
+                            provider = draftAsset.provider,
+                            apiAssets = uiState.apiProvidersSheet.assets,
+                            mediaAssets = uiState.mediaProvidersSheet.assets,
+                            ttsAssets = uiState.ttsProvidersSheet.assets,
+                            excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() },
+                        ),
+                    selectedReusableCredential = uiState.apiProviderEditor.selectedReusableCredential,
+                    apiKey = uiState.currentApiKey,
+                    connectionTestStatus = uiState.apiProviderEditor.connectionTestStatus,
+                    onAssetChange = onApiModelAssetFieldChange,
+                    onApiKeyChange = onApiKeyChange,
+                    onSelectReusableCredential = onSelectReusableApiCredential,
+                    onTestConnection = onTestApiProviderConnection,
+                )
+                if (uiState.apiProviderEditor.showVaultToggle) {
+                    EnclaveToggleRow(
+                        title = BYOK_VAULT_TOGGLE_TITLE,
+                        subtitle = BYOK_VAULT_TOGGLE_SUBTITLE,
+                        checked = uiState.apiProviderEditor.storeInVault,
+                        onCheckedChange = onStoreInVaultChange,
+                    )
+                }
+                uiState.apiProviderEditor.vaultSaveError?.let { message ->
+                    Text(
+                        text = message,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.error,
+                    )
+                }
+                draftAsset.byokVaultCredentialId?.let { vaultCredentialId ->
+                    Text(
+                        text = BYOK_VAULT_STORED_NOTE,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
+                    )
+                    EnclaveTextButton(
+                        text = BYOK_VAULT_DELETE_LABEL,
+                        onClick = { onDeleteVaultCredential(vaultCredentialId) },
+                    )
+                }
+            }
         }
-
     }
 
     if (uiState.apiProviderEditor.isOpenRouterProvidersSheetOpen && selectedConfig != null) {

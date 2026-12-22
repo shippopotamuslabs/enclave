@@ -4,13 +4,13 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsApiProvider
 import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
-import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.util.SystemClock
 
 internal fun createSettingsApiProvidersDelegate(
     apiProviderUseCases: SettingsApiProviderUseCases,
@@ -31,6 +31,8 @@ internal fun createSettingsApiProvidersDelegate(
                 loggingPort = FakeLoggingPort(),
                 emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
                 clock = SystemClock(),
+                enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
             ),
         ttsCoordinator =
             TtsProvidersCoordinator(

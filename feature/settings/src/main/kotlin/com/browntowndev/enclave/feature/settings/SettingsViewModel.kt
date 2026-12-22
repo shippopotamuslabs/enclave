@@ -440,9 +440,26 @@ internal class SettingsViewModel
             }
 
         fun onSaveApiCredentials(onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit) =
-            apiProvidersDelegate.onSaveApiCredentials(viewModelScope, _apiState, _currentApiKey, onSuccess) {
-                _snackbarMessages.trySend(it)
-            }
+            apiProvidersDelegate.onSaveApiCredentials(
+                viewModelScope,
+                _apiState,
+                _currentApiKey,
+                onSuccess,
+                { _snackbarMessages.trySend(it) },
+                isSignedIn = getAuthStateUseCase().value is AuthState.Authenticated,
+            )
+
+        fun onStoreInVaultChange(enabled: Boolean) = apiProvidersDelegate.onStoreInVaultChange(_apiState, enabled)
+
+        fun onDeleteVaultCredential(
+            vaultCredentialId: String,
+            onSuccess: () -> Unit = {},
+        ) = apiProvidersDelegate.onDeleteVaultCredential(
+            viewModelScope,
+            vaultCredentialId,
+            { _snackbarMessages.trySend(it) },
+            onSuccess,
+        )
 
         fun onStartCreateApiModelAsset() = apiProvidersDelegate.onStartCreateApiModelAsset(_apiState)
 

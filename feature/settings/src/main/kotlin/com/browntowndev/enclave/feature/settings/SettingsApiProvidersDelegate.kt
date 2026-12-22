@@ -8,9 +8,9 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetU
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import javax.inject.Inject
 
 /**
  * Facade over BYOK, TTS, and media provider coordinators for [SettingsViewModel].
@@ -118,7 +118,20 @@ internal class SettingsApiProvidersDelegate
             currentApiKey: MutableStateFlow<String>,
             onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
             onShowSnackbar: (String) -> Unit,
-        ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, onSuccess, onShowSnackbar)
+            isSignedIn: Boolean = false,
+        ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, onSuccess, onShowSnackbar, isSignedIn)
+
+        fun onStoreInVaultChange(
+            apiState: MutableStateFlow<ApiProvidersTransientState>,
+            enabled: Boolean,
+        ) = byokCoordinator.onStoreInVaultChange(apiState, enabled)
+
+        fun onDeleteVaultCredential(
+            scope: CoroutineScope,
+            vaultCredentialId: String,
+            onShowSnackbar: (String) -> Unit,
+            onSuccess: () -> Unit = {},
+        ) = byokCoordinator.onDeleteVaultCredential(scope, vaultCredentialId, onShowSnackbar, onSuccess)
 
         fun onFetchTtsModels(
             scope: CoroutineScope,
@@ -135,9 +148,8 @@ internal class SettingsApiProvidersDelegate
         fun onStartCreateTtsProviderAsset(ttsState: MutableStateFlow<TtsProvidersTransientState>) =
             ttsCoordinator.onStartCreateTtsProviderAsset(ttsState)
 
-        fun onStartCreateLiveVoiceProviderAsset(
-            liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
-        ) = liveVoiceCoordinator.onStartCreateLiveVoiceProviderAsset(liveVoiceState)
+        fun onStartCreateLiveVoiceProviderAsset(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>) =
+            liveVoiceCoordinator.onStartCreateLiveVoiceProviderAsset(liveVoiceState)
 
         fun onTtsAssetFieldChange(
             scope: CoroutineScope,

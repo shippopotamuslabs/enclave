@@ -70,6 +70,7 @@ fun ByokBottomSheet(
     onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (String, () -> Unit) -> Unit = { _, _ -> },
     onConfirmDeletionWithReassignment: (
         String?,
         String?,
@@ -117,7 +118,8 @@ fun ByokBottomSheet(
                                 }
                             },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName)
+                                pendingDeleteTarget =
+                                    ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId)
                             },
                             onEditConfig = { config ->
                                 hideAndNavigate {
@@ -148,7 +150,8 @@ fun ByokBottomSheet(
                             onDismiss = onDismiss,
                             onSelectAsset = { asset -> onSelectApiModelAsset(asset) },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName)
+                                pendingDeleteTarget =
+                                    ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId)
                             },
                             onAddAsset = {
                                 hideAndNavigate {
@@ -194,7 +197,12 @@ fun ByokBottomSheet(
                     },
                 message =
                     if (deleteTarget is ByokDeleteTarget.Asset) {
-                        "Delete ${deleteTarget.displayName}? This removes the provider and all of its presets."
+                        "Delete ${deleteTarget.displayName}? This removes the provider and all of its presets." +
+                            if (deleteTarget.vaultCredentialId != null) {
+                                " The key in your vault will also be deleted."
+                            } else {
+                                ""
+                            }
                     } else {
                         "Delete ${deleteTarget.displayName}? This preset will be removed."
                     },
@@ -202,7 +210,12 @@ fun ByokBottomSheet(
                 onConfirm = {
                     pendingDeleteTarget = null
                     when (deleteTarget) {
-                        is ByokDeleteTarget.Asset -> onDeleteApiModelAsset(deleteTarget.id, hideSheet)
+                        is ByokDeleteTarget.Asset ->
+                            if (deleteTarget.vaultCredentialId != null) {
+                                onDeleteVaultCredential(deleteTarget.vaultCredentialId, hideSheet)
+                            } else {
+                                onDeleteApiModelAsset(deleteTarget.id, hideSheet)
+                            }
                         is ByokDeleteTarget.Config -> onDeleteApiModelConfig(deleteTarget.id, hideSheet)
                     }
                 },
@@ -241,6 +254,9 @@ internal fun ByokAssetListView(
                             if (asset.configurations.any { it.isMultimodal }) {
                                 append(" • Vision")
                             }
+                            if (asset.byokVaultCredentialId != null) {
+                                append(" • Vault")
+                            }
                         }
                     SettingsProviderCard(
                         title = asset.displayName,
@@ -273,10 +289,11 @@ internal fun ByokConfigListView(
     onAddConfig: () -> Unit,
 ) {
     val presetSubtitle =
-        if (asset.configurations.any { it.isMultimodal }) {
-            "Presets • Vision"
-        } else {
-            "Presets"
+        buildString {
+            append(if (asset.configurations.any { it.isMultimodal }) "Presets • Vision" else "Presets")
+            if (asset.byokVaultCredentialId != null) {
+                append(" • Vault")
+            }
         }
 
     var menuExpanded by remember { mutableStateOf(false) }
@@ -360,6 +377,7 @@ private sealed interface ByokDeleteTarget {
     data class Asset(
         val id: String,
         override val displayName: String,
+        val vaultCredentialId: String? = null,
     ) : ByokDeleteTarget
 
     data class Config(

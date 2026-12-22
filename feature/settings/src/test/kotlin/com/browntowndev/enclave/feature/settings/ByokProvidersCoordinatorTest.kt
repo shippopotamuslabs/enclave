@@ -42,7 +42,9 @@ class ByokProvidersCoordinatorTest {
     private val loggingPort =
         com.browntowndev.enclave.core.testing
             .FakeLoggingPort()
-    private val telemetryEventPort = com.browntowndev.enclave.core.testing.FakeTelemetryEventPort()
+    private val telemetryEventPort =
+        com.browntowndev.enclave.core.testing
+            .FakeTelemetryEventPort()
 
     private lateinit var coordinator: ByokProvidersCoordinator
 
@@ -56,8 +58,13 @@ class ByokProvidersCoordinatorTest {
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
                 emitOperationOutcomeUseCase =
-                    com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase(telemetryEventPort),
-                clock = com.browntowndev.enclave.domain.util.SystemClock(),
+                    com.browntowndev.enclave.application.usecase.telemetry
+                        .EmitOperationOutcomeUseCase(telemetryEventPort),
+                clock =
+                    com.browntowndev.enclave.domain.util
+                        .SystemClock(),
+                enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
             )
     }
 

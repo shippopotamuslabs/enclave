@@ -107,6 +107,7 @@ internal fun SettingsRoute(
         onSelectApiModelConfig = viewModel::onSelectApiModelConfig,
         onDeleteApiModelAsset = { id, onSuccess -> viewModel.onDeleteApiModelAsset(ApiCredentialsId(id), onSuccess) },
         onDeleteApiModelConfig = { id, onSuccess -> viewModel.onDeleteApiModelConfig(ApiModelConfigurationId(id), onSuccess) },
+        onDeleteVaultCredential = { id, onSuccess -> viewModel.onDeleteVaultCredential(id, onSuccess) },
         onShowTtsProvidersSheet = viewModel::onShowTtsProvidersSheet,
         onNavigateToTtsConfigure = onNavigateToTtsConfigure,
         onStartCreateTtsProviderAsset = viewModel::onStartCreateTtsProviderAsset,
