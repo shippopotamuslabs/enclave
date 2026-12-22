@@ -105,7 +105,11 @@ export function isByokProviderId(value: unknown): value is ByokProviderId {
  * caller supplies a bare provider path and the proxy owns the URL join.
  */
 export function isByokProxyPathAllowed(provider: ByokProviderId, path: string): boolean {
+    const lowerPath = path.toLowerCase();
     if (
+        lowerPath.includes('%2e') ||
+        lowerPath.includes('%2f') ||
+        lowerPath.includes('%5c') ||
         path.length === 0 ||
         !path.startsWith('/') ||
         path.includes('?') ||

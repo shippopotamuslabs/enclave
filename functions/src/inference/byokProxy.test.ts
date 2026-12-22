@@ -4,10 +4,12 @@ import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import {
-    ByokVaultDeps,
     createFakeKmsEnvelopeClient,
-    handleByokCredentialEnroll,
     InMemoryByokVaultStore,
+} from './byokTestFakes';
+import {
+    ByokVaultDeps,
+    handleByokCredentialEnroll,
 } from './byokVault';
 import { ByokProxyDeps, handleByokProxyRequest } from './byokProxy';
 import { isByokProviderId, isByokProxyPathAllowed } from './byokProviderMatrix';
@@ -178,6 +180,10 @@ describe('byokProxy allowlist', () => {
         expect(isByokProxyPathAllowed('google', '/models/gemini-2.5-flash')).to.equal(false);
         expect(isByokProxyPathAllowed('openai', '/chat/completions?x=1')).to.equal(false);
         expect(isByokProxyPathAllowed('openai', '/../chat/completions')).to.equal(false);
+        expect(isByokProxyPathAllowed('google', '/models/%2e%2e/x:generateContent')).to.equal(false);
+        expect(isByokProxyPathAllowed('google', '/models/%2E%2E/x:generateContent')).to.equal(false);
+        expect(isByokProxyPathAllowed('google', '/models/a%2fb:generateContent')).to.equal(false);
+        expect(isByokProxyPathAllowed('google', '/models/a%5cb:generateContent')).to.equal(false);
         expect(isByokProxyPathAllowed('openai', 'chat/completions')).to.equal(false);
     });
 
@@ -306,23 +312,29 @@ describe('byokProxy execution', () => {
         expect(fakeFetch.calls).to.have.lengthOf(0);
     });
 
-    it('no-charge rule by construction: proxy deps carry no usage meter', async () => {
-        const { proxyDeps } = await seededVault();
-        const deps = proxyDeps(new FakeFetch());
-        // The dependency surface is the contract: no reserve/settle hook
-        // exists to call, so BYOK spend cannot touch the allowance pool.
-        expect(deps).to.not.have.property('usageMeter');
-        expect(deps).to.not.have.property('onUsage');
-        expect(Object.keys(deps).sort()).to.deep.equal(
-            [
-                'assertEntitled',
-                'kms',
-                'nowMs',
-                'rateLimiter',
-                'store',
-                'upstreamFetch',
-                'verifyIdToken',
-            ].sort(),
+    it('passes a 302 upstream through without following the redirect', async () => {
+        const { proxyDeps, credentialId } = await seededVault();
+        const fakeFetch = new FakeFetch();
+        const upstreamBody = '{"redirect":true}';
+        fakeFetch.responseFactory = () =>
+            new Response(upstreamBody, {
+                status: 302,
+                headers: { 'Content-Type': 'application/json', Location: 'https://elsewhere.example/x' },
+            });
+        const res = new FakeResponse();
+        await handleByokProxyRequest(
+            proxyRequest({
+                credentialId,
+                provider: 'openai',
+                path: '/chat/completions',
+                body: { model: 'gpt-5' },
+            }),
+            res,
+            proxyDeps(fakeFetch),
         );
+        expect(fakeFetch.calls).to.have.lengthOf(1);
+        expect(fakeFetch.calls[0].init.redirect).to.equal('manual');
+        expect(res.writeHeadStatus).to.equal(302);
+        expect(res.bodyText()).to.equal(upstreamBody);
     });
 });

@@ -27,7 +27,7 @@ export {
 } from './inference/providedSearch';
 export { providedTranscription } from './inference/providedTranscription';
 export { providedTts } from './inference/providedTts';
-export { byokCredentialEnroll, byokCredentialList, byokCredentialDelete } from './inference/byokVault';
+export { byokCredentialEnroll, byokCredentialDelete } from './inference/byokVault';
 export { byokProxy } from './inference/byokProxy';
 
 admin.initializeApp();

@@ -4,12 +4,13 @@ import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import {
-    ByokVaultDeps,
     createFakeKmsEnvelopeClient,
+    InMemoryByokVaultStore,
+} from './byokTestFakes';
+import {
+    ByokVaultDeps,
     handleByokCredentialDelete,
     handleByokCredentialEnroll,
-    handleByokCredentialList,
-    InMemoryByokVaultStore,
     openByokApiKey,
     sealByokApiKey,
 } from './byokVault';
@@ -166,6 +167,34 @@ describe('byokCredentialEnroll', () => {
         expect(await openByokApiKey(deps.kms, stored!)).to.equal(API_KEY);
     });
 
+    it('seals the trimmed key: padded key roundtrips to trimmed value', async () => {
+        const { deps, store } = makeDeps();
+        const res = new FakeResponse();
+        await handleByokCredentialEnroll(
+            enrollRequest({ provider: 'openai', apiKey: `  ${API_KEY}  ` }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(200);
+        const id = (res.jsonBody as { id: string }).id;
+        const stored = await store.get('user-a', id);
+        expect(await openByokApiKey(deps.kms, stored!)).to.equal(API_KEY);
+    });
+
+    it('rejects keys with ASCII control chars or internal spaces with 400', async () => {
+        const { deps } = makeDeps();
+        for (const apiKey of ['sk-test\u0001key', 'sk-test key', 'sk-test\tkey']) {
+            const res = new FakeResponse();
+            await handleByokCredentialEnroll(
+                enrollRequest({ provider: 'openai', apiKey }),
+                res,
+                deps,
+            );
+            expect(res.statusCode, JSON.stringify(apiKey)).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+        }
+    });
+
     it('rejects unknown provider, blank key, and over-cap key with 400', async () => {
         const { deps } = makeDeps();
         for (const body of [
@@ -238,24 +267,8 @@ describe('byokCredentialEnroll', () => {
     });
 });
 
-describe('byokCredentialList / Delete tenant isolation', () => {
-    it('list returns metadata only for the caller', async () => {
-        const { deps } = makeDeps();
-        const enrollRes = new FakeResponse();
-        await handleByokCredentialEnroll(
-            enrollRequest({ provider: 'anthropic', label: 'Claude', apiKey: API_KEY }),
-            enrollRes,
-            deps,
-        );
-        const listRes = new FakeResponse();
-        await handleByokCredentialList(new FakeRequest({ method: 'GET' }), listRes, deps);
-        expect(listRes.statusCode).to.equal(200);
-        listRes.expectNoApiKey();
-        const credentials = (listRes.jsonBody as { credentials: unknown[] }).credentials;
-        expect(credentials).to.have.lengthOf(1);
-    });
-
-    it('user B cannot list, delete, or see user A credential', async () => {
+describe('byokCredentialDelete tenant isolation', () => {
+    it('user B cannot delete or see user A credential', async () => {
         const { deps, store } = makeDeps();
         const enrollRes = new FakeResponse();
         await handleByokCredentialEnroll(
@@ -266,13 +279,7 @@ describe('byokCredentialList / Delete tenant isolation', () => {
         const id = (enrollRes.jsonBody as { id: string }).id;
         const asB = { authorization: 'Bearer token-b' };
 
-        const listRes = new FakeResponse();
-        await handleByokCredentialList(
-            new FakeRequest({ method: 'GET', headers: asB }),
-            listRes,
-            deps,
-        );
-        expect((listRes.jsonBody as { credentials: unknown[] }).credentials).to.have.lengthOf(0);
+        expect(await store.get('user-b', id)).to.equal(undefined);
 
         const deleteRes = new FakeResponse();
         await handleByokCredentialDelete(

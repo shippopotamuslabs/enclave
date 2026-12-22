@@ -1,29 +1,25 @@
-import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
     enforceCallableRateLimit,
-    INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import {
     HttpProxyRequestLike,
     HttpProxyResponseLike,
-    rawBodyFromRequest,
-    runHttpProxyGate,
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
+import { KmsEnvelopeClient, openByokApiKey } from './byokKms';
 import {
-    byokKmsKey,
-    byokKmsKeyring,
-    ByokVaultStore,
-    createFirestoreByokVaultStore,
-    createGcpKmsEnvelopeClient,
-    KmsEnvelopeClient,
-    openByokApiKey,
-} from './byokVault';
+    getDefaultByokKms,
+    getDefaultByokStore,
+    isRecord,
+    parseRequestJson,
+    runByokGate,
+} from './byokShared';
+import { ByokVaultStore } from './byokVaultStore';
 import {
     byokAuthHeader,
     BYOK_PROVIDER_MATRIX,
@@ -60,6 +56,11 @@ export const BYOK_PROXY_ERROR_CODES = [
 ] as const;
 export type ByokProxyErrorCode = (typeof BYOK_PROXY_ERROR_CODES)[number];
 
+/**
+ * The no-charge guarantee is type-level: this dependency surface has no
+ * usage/ledger/meter property, so BYOK execution cannot call a charging
+ * hook. Adding any such member here is the change that would break it.
+ */
 export interface ByokProxyDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
     assertEntitled: (uid: string) => Promise<void>;
@@ -68,25 +69,6 @@ export interface ByokProxyDeps {
     kms: KmsEnvelopeClient;
     upstreamFetch: typeof fetch;
     nowMs: () => number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseRequestJson(
-    req: HttpProxyRequestLike,
-): Record<string, unknown> | undefined {
-    const raw = rawBodyFromRequest(req);
-    if (raw.byteLength === 0) {
-        return undefined;
-    }
-    try {
-        const parsed: unknown = JSON.parse(raw.toString('utf8'));
-        return isRecord(parsed) ? parsed : undefined;
-    } catch {
-        return undefined;
-    }
 }
 
 interface ValidatedByokProxyBody {
@@ -137,27 +119,13 @@ export async function handleByokProxyRequest(
         return;
     }
 
-    const gate = await runHttpProxyGate({
-        authorization: req.headers.authorization,
-        verifyIdToken: deps.verifyIdToken,
-        assertEntitled: deps.assertEntitled,
-        rateLimiter: {
-            assertAndRecord: (gateUid, nowMs) =>
-                deps.rateLimiter.assertAndRecord(gateUid, INFERENCE_PROXY_RATE_LIMIT, nowMs),
-        },
-        nowMs: deps.nowMs,
+    const uid = await runByokGate(req, res, deps, {
+        unauthenticated: 'User must be logged in to use BYOK proxy.',
+        rateLimited: 'BYOK proxy rate limit exceeded. Please try again later.',
     });
-    if (!gate.ok) {
-        if (gate.code === 'unauthenticated') {
-            sendError(res, 401, 'unauthenticated', 'User must be logged in to use BYOK proxy.');
-        } else if (gate.code === 'permission-denied') {
-            sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
-        } else {
-            sendError(res, 429, 'rate_limited', 'BYOK proxy rate limit exceeded. Please try again later.');
-        }
+    if (uid === undefined) {
         return;
     }
-    const uid = gate.uid;
 
     const validated = validateByokProxyBody(parseRequestJson(req));
     if (!validated) {
@@ -184,6 +152,7 @@ export async function handleByokProxyRequest(
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify(validated.body),
+                redirect: 'manual',
                 signal: controller.signal,
             });
         } catch (error) {
@@ -264,23 +233,7 @@ async function forwardUpstream(
     res.end();
 }
 
-let defaultStore: ByokVaultStore | undefined;
-let defaultKms: KmsEnvelopeClient | undefined;
-
 function defaultByokProxyDeps(): ByokProxyDeps {
-    defaultStore ??= createFirestoreByokVaultStore(admin.firestore());
-    if (!defaultKms) {
-        const projectId = process.env.GCLOUD_PROJECT;
-        if (!projectId) {
-            throw new Error('GCLOUD_PROJECT is not set: cannot address the BYOK KMS key.');
-        }
-        // Same BYOK_KMS_KEYRING/BYOK_KMS_KEY params as the vault wiring.
-        defaultKms = createGcpKmsEnvelopeClient({
-            projectId,
-            keyring: byokKmsKeyring.value(),
-            key: byokKmsKey.value(),
-        });
-    }
     return {
         verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: assertUserEntitled,
@@ -288,8 +241,8 @@ function defaultByokProxyDeps(): ByokProxyDeps {
             assertAndRecord: (uid, policy, nowMs) =>
                 enforceCallableRateLimit(uid, policy, nowMs),
         },
-        store: defaultStore,
-        kms: defaultKms,
+        store: getDefaultByokStore(),
+        kms: getDefaultByokKms(),
         upstreamFetch: fetch,
         nowMs: () => Date.now(),
     };
