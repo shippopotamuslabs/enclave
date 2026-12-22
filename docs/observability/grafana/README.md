@@ -297,7 +297,7 @@ open.*
   (BigQuery panels + alerts verified against live traffic) completes
   (TELEMETRY_POLICY step 5). These OTLP alerts are the phase-1 layer; do
   not retire Crashlytics rules on the strength of this import.
-- **Expected-failure alerts are regression signals.** Route them to Linear
+- **Expected-failure alerts are regression signals.** Route them to Plane
   issue creation/tracking, **not** to a page. Expected failures never page
   at any ratio (TELEMETRY_POLICY); the 0.20 tier is a higher-threshold
   issue signal, still routed to an issue.

@@ -27,9 +27,9 @@
           },
           "annotations": {
             "summary": "Expected failure ratio above 5% for {{ $labels.operation_name }} (ENC-844, TUNABLE)",
-            "description": "Expected-failure ratio (expected failures / all outcomes, 30m window, min 20 outcomes/30m) exceeded the TUNABLE 0.05 threshold for 15m. Expected failures are handled outcomes, not crashes: route to a Linear issue (regression signal), do not page. Expected failures never page at any ratio (TELEMETRY_POLICY). See docs/observability/grafana/README.md in the enclave repo.",
+            "description": "Expected-failure ratio (expected failures / all outcomes, 30m window, min 20 outcomes/30m) exceeded the TUNABLE 0.05 threshold for 15m. Expected failures are handled outcomes, not crashes: route to a Plane issue (project ENC, workspace shippopotamus-labs; regression signal), do not page. Expected failures never page at any ratio (TELEMETRY_POLICY). See docs/observability/grafana/README.md in the enclave repo.",
             "tunable": "TUNABLE: ratio threshold 0.05, window 30m, min volume 20 outcomes/30m, for 15m. Windows are 30m minimums because telemetry uploads in 15-minute batches (TelemetryUploadScheduler); shorter windows return no data between batches. Defaults are starting points, not measured SLOs; retune from the dashboard ratio/volume panels once baseline traffic exists.",
-            "routing": "issue-not-page: create/track a Linear issue. Expected failures never page; paging is reserved for the exceptional-class rule only."
+            "routing": "issue-not-page: create/track a Plane issue (project ENC, workspace shippopotamus-labs). Expected failures never page; paging is reserved for the exceptional-class rule only."
           }
         },
         {
@@ -44,9 +44,9 @@
           },
           "annotations": {
             "summary": "Expected failure ratio above 20% for {{ $labels.operation_name }} \u2014 high tier (ENC-844, TUNABLE)",
-            "description": "Expected-failure ratio exceeded the TUNABLE 0.20 high threshold for 5m (30m window, min 20 outcomes/30m). Expected failures never page at any ratio, including this high tier (TELEMETRY_POLICY: 'expected failures never page'): route to a Linear issue. Confirm volume is real (Volume panel) rather than a tiny-denominator artifact before acting. See docs/observability/grafana/README.md in the enclave repo.",
+            "description": "Expected-failure ratio exceeded the TUNABLE 0.20 high threshold for 5m (30m window, min 20 outcomes/30m). Expected failures never page at any ratio, including this high tier (TELEMETRY_POLICY: 'expected failures never page'): route to a Plane issue (project ENC, workspace shippopotamus-labs). Confirm volume is real (Volume panel) rather than a tiny-denominator artifact before acting. See docs/observability/grafana/README.md in the enclave repo.",
             "tunable": "TUNABLE: ratio threshold 0.20, window 30m, min volume 20 outcomes/30m, for 5m. Windows are 30m minimums because telemetry uploads in 15-minute batches (TelemetryUploadScheduler). Defaults are starting points, not measured SLOs.",
-            "routing": "issue-not-page: create/track a Linear issue; verify the denominator on the dashboard Volume panel first. Expected failures never page; paging is reserved for the exceptional-class rule only."
+            "routing": "issue-not-page: create/track a Plane issue (project ENC, workspace shippopotamus-labs); verify the denominator on the dashboard Volume panel first. Expected failures never page; paging is reserved for the exceptional-class rule only."
           }
         },
         {

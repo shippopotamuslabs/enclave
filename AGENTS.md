@@ -15,7 +15,7 @@ Enclave differences.
 
 | Task | Read |
 |---|---|
-| Landing anything (PR workflow, CI gates, release, Linear lifecycle) | `contracts/WORKFLOW.md` — single source, wins on conflict |
+| Landing anything (PR workflow, CI gates, release, Plane lifecycle) | `contracts/WORKFLOW.md` — single source, wins on conflict |
 | Android architecture, modules, navigation, IME | gospel `android/architecture.md`, `android/presentation.md`, `engineering/principles.md`; local `contracts/ARCHITECTURE_RULES.md` |
 | Kotlin/Compose style | gospel `kotlin.md`, `android/compose.md`; local `contracts/CODE_STYLE_RULES.md` |
 | Room, repositories, mapping | `contracts/DATA_LAYER_RULES.md` |
@@ -85,20 +85,22 @@ verify against authoritative docs or resolved dependencies.
 - **No Google Play, ever.** Personal/portfolio sideload only: no Play lanes,
   signing-for-distribution, or Test Lab store automation in CI or docs.
 
-## 4. Linear and landing
+## 4. Plane and landing
 
-Work items live in Linear team `ENC` (MCP in-session), not GitHub issues.
+Work items live in Plane project `ENC` (Plane MCP server or the Plane API),
+not GitHub issues.
 Ticket first: create if missing (`type::feature|bug|chore|polish`), set
 **In Progress** when starting. One parent per feature; each chunk is a
 sub-issue — never batch chunks into one change. Branch name comes from the
-ticket (`gitBranchName`). PR descriptions carry `Fixes ENC-X` (moves to
-In Review on open, Merged on merge — a merge is not a deploy); use
-`Refs ENC-X` to link without moving. `Deployed/Released` are manual and
+ticket. PR descriptions carry `Fixes [ENC-X]` — the bracketed reference
+drives Plane's GitHub state automation (moves to In Review on open, Merged
+on merge — a merge is not a deploy); a plain `ENC-X` mention links without
+moving state. `Deployed/Released` are manual and
 parent-only. Landing mechanics and the status lifecycle:
 `contracts/WORKFLOW.md` only — don't restate them elsewhere.
 
 PR titles (CI-enforced, squash subject): `type(scope): imperative subject (KEY-123)`,
-lowercase, no trailing period. Types mirror Linear labels (`feature→feat`, `bug→fix`).
+lowercase, no trailing period. Types mirror Plane type labels (`feature→feat`, `bug→fix`).
 
 ## 5. Completion
 

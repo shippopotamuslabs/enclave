@@ -142,4 +142,4 @@ inside `LazyColumn`, `LazyRow`, `LazyVerticalGrid`, `LazyHorizontalGrid`,
 `./gradlew :core:domain:assembleDebug :core:application:assembleDebug`,
 `./gradlew :app:assembleDebug` for app/graph changes, `./gradlew detekt`,
 `./gradlew :detekt-rules:test :detekt-rules:architectureTest`, and
-`verifyModuleGraph` when module edges change. Issue tracking: Linear (ENC team).
+`verifyModuleGraph` when module edges change. Issue tracking: Plane (ENC project).

@@ -56,5 +56,5 @@ gate run.
 
 `release.yml` is a manual `workflow_dispatch` pipeline that builds
 `main` and produces the signed release APK. A merge is not a
-deploy: `Deployed`/`Released` in Linear are manual, parent-only
+deploy: `Deployed`/`Released` in Plane are manual, parent-only
 states (see `AGENTS.md` §4).
