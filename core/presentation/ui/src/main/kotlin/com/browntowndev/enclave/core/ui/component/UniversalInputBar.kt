@@ -15,7 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -54,7 +53,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,13 +67,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.R
@@ -150,18 +148,16 @@ fun UniversalInputBar(
                         },
                     ),
         ) {
-            BoxWithConstraints(
+            Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
             ) {
-                val contentMaxH = maxHeight
                 val density = LocalDensity.current
                 var attachmentHeight by remember { mutableStateOf(0.dp) }
                 var inputHeight by remember { mutableStateOf(0.dp) }
                 val inputScrollState = rememberScrollState()
-                val innerTopHeight by remember { derivedStateOf { attachmentHeight + inputHeight } }
 
                 LaunchedEffect(inputHeight) {
                     inputScrollState.scrollTo(Int.MAX_VALUE)
@@ -177,28 +173,35 @@ fun UniversalInputBar(
                     label = "expandFraction",
                 )
 
-                // Calculate the true collapsed height based on the current unconstrained inner content
-                val unconstrainedHeight =
-                    InputBarLayoutMetrics.topPadding + innerTopHeight + InputBarLayoutMetrics.bottomRowReserve
-                val trueCollapsedHeight =
-                    unconstrainedHeight.coerceIn(InputBarLayoutMetrics.minCollapsedHeight, maxHeightCollapsed)
-                val currentHeight = lerp(trueCollapsedHeight, contentMaxH * 0.7f, expandFraction)
-
                 Box(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .then(
-                                when (expandFraction) {
-                                    0f ->
-                                        Modifier.heightIn(
-                                            min = InputBarLayoutMetrics.minCollapsedHeight,
-                                            max = maxHeightCollapsed,
-                                        )
-                                    1f -> Modifier.fillMaxHeight(0.7f) // Reduced from 0.9f to avoid hitting TopAppBar
-                                    else -> Modifier.height(currentHeight)
-                                },
-                            ).padding(start = 16.dp, end = 16.dp),
+                            .layout { measurable, constraints ->
+                                // Height sizing lives in the Layout phase (ENC-1097):
+                                // attachmentHeight and inputHeight are written from
+                                // onSizeChanged, and expandFraction is animation
+                                // state. Reading all three here, instead of in
+                                // Composition, keeps those writes from invalidating
+                                // the Composition that sizes this node. The policy
+                                // itself is the pure helper in InputBarLayoutMetrics.
+                                // No attachment content means an effective attachment
+                                // height of 0, applied here instead of as a
+                                // Composition-phase state write.
+                                val targetConstraints =
+                                    resolveInputBarHeightConstraints(
+                                        constraints = constraints,
+                                        attachmentHeight =
+                                            if (attachmentContent != null) attachmentHeight else 0.dp,
+                                        inputHeight = inputHeight,
+                                        maxHeightCollapsed = maxHeightCollapsed,
+                                        expandFraction = expandFraction,
+                                    )
+                                val placeable = measurable.measure(targetConstraints)
+                                layout(placeable.width, placeable.height) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }.padding(start = 16.dp, end = 16.dp),
                 ) {
                     // TOP CONTENT (Pinned attachments + Scrollable input)
                     Column(
@@ -211,7 +214,9 @@ fun UniversalInputBar(
                                 ).then(if (isExpanded || expandFraction > 0f) Modifier.fillMaxHeight() else Modifier.wrapContentHeight()),
                         verticalArrangement = Arrangement.Top,
                     ) {
-                        // 1. Pinned Attachment Row
+                        // 1. Pinned Attachment Row. No attachment content means an
+                        // effective attachment height of 0, applied in the Layout
+                        // phase above instead of a Composition-phase state write.
                         if (attachmentContent != null) {
                             Column(
                                 modifier =
@@ -221,8 +226,6 @@ fun UniversalInputBar(
                             ) {
                                 attachmentContent()
                             }
-                        } else {
-                            attachmentHeight = 0.dp
                         }
 
                         // 2. Scrollable Input Area
@@ -278,7 +281,6 @@ fun UniversalInputBar(
                         }
                     }
 
-
                     // Bottom Right: Trailing Container (Mic, Send)
                     if (trailingAction != null) {
                         Row(
@@ -294,7 +296,7 @@ fun UniversalInputBar(
                         }
                     }
                 }
-            } // End BoxWithConstraints
+            }
         }
     }
 }
@@ -497,9 +499,10 @@ fun UniversalVoiceTrailingAction(
                 enter = fadeIn() + expandHorizontally(),
                 exit = fadeOut() + shrinkHorizontally(),
             ) {
-                val expandCollapseIcon = painterResource(
-                    id = if (isExpanded) R.drawable.collapse_content else R.drawable.expand_content
-                )
+                val expandCollapseIcon =
+                    painterResource(
+                        id = if (isExpanded) R.drawable.collapse_content else R.drawable.expand_content,
+                    )
                 StandardTrailingAction(
                     painter = expandCollapseIcon,
                     onClick = {
