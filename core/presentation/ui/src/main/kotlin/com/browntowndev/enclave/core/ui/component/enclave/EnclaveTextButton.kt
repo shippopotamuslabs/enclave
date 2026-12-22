@@ -3,9 +3,12 @@ package com.browntowndev.enclave.core.ui.component.enclave
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,11 +41,10 @@ fun EnclaveTextButton(
     enabled: Boolean = true,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
-    TextButton(
+    EnclaveTextButtonSurface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = ShippopotamusComponentMetrics.minTouchTarget),
+        modifier = modifier,
         enabled = enabled,
-        shape = RectangleShape,
         colors =
             ButtonDefaults.textButtonColors(
                 containerColor = Color.Transparent,
@@ -50,7 +52,6 @@ fun EnclaveTextButton(
                 disabledContainerColor = Color.Transparent,
                 disabledContentColor = color.copy(alpha = 0.38f),
             ),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
             text = text,
@@ -64,7 +65,10 @@ fun EnclaveTextButton(
  * Content-lambda variant for labels composed of more than plain text
  * (e.g. a progress indicator beside the label). Content color stays the
  * ambient [LocalContentColor] captured at this call site, enabled and
- * disabled alike, so caller-provided tints render unchanged.
+ * disabled alike, so caller-provided tints render unchanged. Caller text
+ * style is preserved: the ambient [LocalTextStyle] captured at this call
+ * site replaces the [TextButton] `labelLarge` default via
+ * [ProvideTextStyle], so bare caller `Text` keeps its call-site style.
  */
 @Composable
 fun EnclaveTextButton(
@@ -74,11 +78,11 @@ fun EnclaveTextButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val ambientColor = LocalContentColor.current
-    TextButton(
+    val ambientTextStyle = LocalTextStyle.current
+    EnclaveTextButtonSurface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = ShippopotamusComponentMetrics.minTouchTarget),
+        modifier = modifier,
         enabled = enabled,
-        shape = RectangleShape,
         colors =
             ButtonDefaults.textButtonColors(
                 containerColor = Color.Transparent,
@@ -86,6 +90,27 @@ fun EnclaveTextButton(
                 disabledContainerColor = Color.Transparent,
                 disabledContentColor = ambientColor,
             ),
+    ) {
+        ProvideTextStyle(ambientTextStyle) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun EnclaveTextButtonSurface(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    colors: ButtonColors,
+    content: @Composable RowScope.() -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = ShippopotamusComponentMetrics.minTouchTarget),
+        enabled = enabled,
+        shape = RectangleShape,
+        colors = colors,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         content = content,
     )
