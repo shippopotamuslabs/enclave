@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -375,7 +376,7 @@ class LiveVoiceCoordinator
         }
 
         internal fun dispatchLiveVoiceUiEvent(event: LiveVoiceUiEvent) {
-            _state.value = LiveVoiceUiStateReducer.reduce(_state.value, event)
+            _state.update { current -> LiveVoiceUiStateReducer.reduce(current, event) }
         }
 
         internal fun refreshLiveVoiceUiState() {
