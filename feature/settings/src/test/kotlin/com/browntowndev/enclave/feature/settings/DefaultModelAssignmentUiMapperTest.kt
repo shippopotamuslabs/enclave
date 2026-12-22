@@ -51,7 +51,7 @@ class DefaultModelAssignmentUiMapperTest {
     }
 
     @Test
-    fun `PROVIDED assignment surfaces catalog id instead of None Assigned`() {
+    fun `PROVIDED assignment surfaces catalog display name and Provided source label`() {
         val assignment =
             DefaultModelAssignment(
                 modelType = ModelType.MAIN,
@@ -64,8 +64,12 @@ class DefaultModelAssignmentUiMapperTest {
         assertEquals(ModelSourceUi.PROVIDED, ui.source)
         assertEquals(ModelSource.PROVIDED, ui.source.toDomain())
         assertEquals(ModelSource.PROVIDED.toUi(), ModelSourceUi.PROVIDED)
-        assertEquals("openai/gpt-5", ui.currentModelName)
+        assertEquals("OpenAI: GPT-5", ui.currentModelName)
+        assertEquals("OpenAI: GPT-5", ui.presetName)
+        assertEquals("Provided", ui.providerName)
         assertEquals("openai/gpt-5", ui.modelId)
+        assertEquals("OpenAI: GPT-5", ui.assignmentRowDisplay.presetName)
+        assertEquals("Provided", ui.assignmentRowDisplay.providerName)
         assertEquals("openai/gpt-5", ui.assignmentRowDisplay.modelName)
     }
 

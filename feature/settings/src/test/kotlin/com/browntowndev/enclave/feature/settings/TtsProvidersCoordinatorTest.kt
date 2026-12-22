@@ -229,7 +229,10 @@ class TtsProvidersCoordinatorTest {
             val asset = TtsProviderAssetUi(id = "tts-9", provider = google, useAsDefault = true)
             coordinator.onTtsAssetFieldChange(this, state, MutableStateFlow("k"), assignments, asset)
             advanceUntilIdle()
-            assertEquals(TtsProviderId("tts-9"), assignments.setDefaultModel.calls.single().ttsProviderId)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(TtsProviderId("tts-9")),
+                assignments.setDefaultModel.calls.single().target,
+            )
             assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
         }
 
@@ -269,7 +272,10 @@ class TtsProvidersCoordinatorTest {
             coordinator.onSaveTtsProvider(this, state, MutableStateFlow(""), assignments) { succeeded = true }
             advanceUntilIdle()
             assertEquals("reuse", ttsUseCases.saveTtsProvider.calls.single().sourceCredentialAlias)
-            assertEquals(TtsProviderId("tts-1"), assignments.setDefaultModel.calls.single().ttsProviderId)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(TtsProviderId("tts-1")),
+                assignments.setDefaultModel.calls.single().target,
+            )
             assertEquals(TtsProvidersTransientState(), state.value)
             assertTrue(succeeded)
         }

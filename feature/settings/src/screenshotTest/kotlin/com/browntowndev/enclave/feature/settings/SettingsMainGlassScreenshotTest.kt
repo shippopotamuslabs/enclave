@@ -247,7 +247,7 @@ private fun SettingsMainSample(family: ThemeFamilyUi) {
         onShowOssLicensesSheet = {},
         onShowVisionSettingsSheet = {},
         onNavigateToModelConfigure = {},
-        onSetDefaultModel = { _, _, _, _, _, _ -> },
+        onSetDefaultModel = { _, _ -> },
         onShowLocalModelsSheet = {},
         onShowByokSheet = {},
         onNavigateToByokConfigure = {},

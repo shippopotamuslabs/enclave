@@ -179,11 +179,7 @@ class SettingsMediaTasksRedTest {
                 listOf(
                     FakeSetDefaultModelUseCase.Args(
                         modelType = ModelType.IMAGE_EDIT,
-                        localConfigId = null,
-                        apiConfigId = null,
-                        mediaProviderId = MediaProviderId("edit"),
-                        ttsProviderId = null,
-                        liveVoiceProviderId = null,
+                        target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("edit")),
                     ),
                 ),
                 setDefaultModelUseCase.calls,
@@ -503,7 +499,7 @@ class SettingsMediaTasksRedTest {
                             mediaProvidersSheet = MediaProvidersSheetUiState(assets = mediaAssets),
                         ),
                     onNavigateBack = {},
-                    onSetDefaultModel = { _, _, _, _, _, _ -> },
+                    onSetDefaultModel = { _, _ -> },
                     onShowAssignmentDialog = { _, _ -> },
                 )
             }

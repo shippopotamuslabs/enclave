@@ -3,7 +3,9 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
-import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -39,38 +41,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** Recording [SetDefaultModelUseCase] fake: captures every assignment call verbatim. */
-private class RecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
-    data class Call(
-        val modelType: ModelType,
-        val localConfigId: LocalModelConfigurationId?,
-        val apiConfigId: ApiModelConfigurationId?,
-        val ttsProviderId: TtsProviderId?,
-        val mediaProviderId: MediaProviderId?,
-        val liveVoiceProviderId: LiveVoiceProviderId?,
-    )
-
-    val calls = mutableListOf<Call>()
-
-    /** Outcomes returned in order; [SetDefaultModelOutcome.Success] once exhausted. */
-    val outcomeQueue = mutableListOf<SetDefaultModelOutcome>()
-
-    override suspend fun invoke(
-        modelType: ModelType,
-        localConfigId: LocalModelConfigurationId?,
-        apiConfigId: ApiModelConfigurationId?,
-        ttsProviderId: TtsProviderId?,
-        mediaProviderId: MediaProviderId?,
-        liveVoiceProviderId: LiveVoiceProviderId?,
-    ): SetDefaultModelOutcome {
-        calls += Call(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
-        return if (outcomeQueue.isEmpty()) SetDefaultModelOutcome.Success else outcomeQueue.removeAt(0)
-    }
-}
-
 class AutoAssignLocalModelsUseCaseTest {
     private val capabilityPort = FakeLocalImageGenerationCapability()
-    private val setDefaultModelUseCase = RecordingSetDefaultModelUseCase()
+    private val setDefaultModelUseCase = FakeSetDefaultModelUseCase()
 
     @BeforeEach
     fun setupCapabilities() {
@@ -121,15 +94,15 @@ class AutoAssignLocalModelsUseCaseTest {
         ttsProviderId: TtsProviderId? = null,
         mediaProviderId: MediaProviderId? = null,
     ) {
-        val expected =
-            RecordingSetDefaultModelUseCase.Call(
-                modelType = modelType,
-                localConfigId = localConfigId,
-                apiConfigId = apiConfigId,
-                ttsProviderId = ttsProviderId,
-                mediaProviderId = mediaProviderId,
-                liveVoiceProviderId = null,
-            )
+        val target: DefaultModelTarget =
+            when {
+                localConfigId != null -> DefaultModelTarget.Local(localConfigId)
+                apiConfigId != null -> DefaultModelTarget.Api(apiConfigId)
+                ttsProviderId != null -> DefaultModelTarget.Tts(ttsProviderId)
+                mediaProviderId != null -> DefaultModelTarget.Media(mediaProviderId)
+                else -> error("assertAssigned requires a target id")
+            }
+        val expected = FakeSetDefaultModelUseCase.Args(modelType = modelType, target = target)
         assertTrue(
             expected in setDefaultModelUseCase.calls,
             "Expected setDefaultModel call $expected; recorded: ${setDefaultModelUseCase.calls}",
@@ -376,6 +349,26 @@ class AutoAssignLocalModelsUseCaseTest {
                 DefaultModelAssignment(
                     modelType = ModelType.MAIN,
                     localConfigId = localConfigId,
+                )
+            val useCase =
+                buildUseCase(
+                    localAssets = listOf(localAsset),
+                    existingAssignments = listOf(existing),
+                )
+
+            useCase()
+
+            assertNotAssigned(ModelType.MAIN)
+        }
+
+    @Test
+    fun `valid Provided assignment preserved`() =
+        runTest {
+            val existing =
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "openai/gpt-5",
                 )
             val useCase =
                 buildUseCase(

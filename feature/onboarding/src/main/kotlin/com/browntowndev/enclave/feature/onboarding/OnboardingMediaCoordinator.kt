@@ -152,9 +152,7 @@ internal class OnboardingMediaCoordinator(
             modelTypes.forEach { modelType ->
                 setDefaultModelUseCase(
                     modelType = modelType,
-                    localConfigId = null,
-                    apiConfigId = null,
-                    mediaProviderId = mediaId,
+                    target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(mediaId),
                 ).failureOrNull()?.let { throw it }
             }
         }

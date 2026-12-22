@@ -133,7 +133,7 @@ private fun ModelConfigurationSample() {
         ModelConfigurationScreen(
             uiState = MockSettingsData.baseUiState,
             onNavigateBack = {},
-            onSetDefaultModel = { _, _, _, _, _, _ -> },
+            onSetDefaultModel = { _, _ -> },
             onShowAssignmentDialog = { _, _ -> },
         )
     }
@@ -150,7 +150,7 @@ private fun AssignmentSheetSample() {
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
             onDismiss = {},
-            onSelect = { _, _, _, _, _ -> },
+            onSelect = {},
         )
     }
 }

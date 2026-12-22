@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import org.junit.Rule
 import org.junit.Test
@@ -69,12 +70,68 @@ class AssignmentSelectionBottomSheetTest {
                 liveVoiceAssets = emptyList(),
                 mediaAssets = emptyList(),
                 onDismiss = {},
-                onSelect = { _, _, _, _, _ -> },
+                onSelect = {},
             )
         }
 
         composeTestRule.onNodeWithText("Local Models").assertIsDisplayed()
         composeTestRule.onNodeWithText("API Models").assertIsDisplayed()
+    }
+
+    @Test
+    fun `F2 — stale Provided preselection does not enable Confirm until a visible row is tapped`() {
+        var emitted: AssignmentSelection? = null
+        composeTestRule.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Main",
+                localAssets = emptyList(),
+                apiAssets = emptyList(),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                providedAssets =
+                    listOf(
+                        ProvidedModelAssetUi(
+                            modelId = "openai/gpt-5",
+                            displayName = "OpenAI: GPT-5",
+                            isMultimodal = true,
+                        ),
+                    ),
+                // Stale id: not a member of providedAssets (hidden-tab case).
+                selectedProvidedModelId = "stale/model",
+                onDismiss = {},
+                onSelect = { emitted = it },
+            )
+        }
+
+        composeTestRule.onNodeWithText("Confirm").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithText("OpenAI: GPT-5").performClick()
+        composeTestRule.onNodeWithText("Confirm").assertIsEnabled().performClick()
+        org.junit.jupiter.api.Assertions.assertEquals(
+            AssignmentSelection.Provided("openai/gpt-5"),
+            emitted,
+        )
+    }
+
+    @Test
+    fun `F2 — Provided preselection with hidden tab (signed-out) does not enable Confirm`() {
+        composeTestRule.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Main",
+                localAssets = emptyList(),
+                apiAssets = emptyList(),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                providedAssets = emptyList(),
+                selectedProvidedModelId = "openai/gpt-5",
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeTestRule.onNodeWithText("Confirm").assertIsNotEnabled()
     }
 
     @Test
@@ -88,7 +145,7 @@ class AssignmentSelectionBottomSheetTest {
                 liveVoiceAssets = emptyList(),
                 mediaAssets = emptyList(),
                 onDismiss = {},
-                onSelect = { _, _, _, _, _ -> },
+                onSelect = {},
             )
         }
 

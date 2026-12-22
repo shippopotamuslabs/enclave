@@ -25,11 +25,7 @@ fun VisionSettingsBottomSheet(
     onDismiss: () -> Unit,
     onSetDefaultModel: (
         ModelTypeUi,
-        String?,
-        String?,
-        String?,
-        String?,
-        String?,
+        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -54,15 +50,8 @@ fun VisionSettingsBottomSheet(
                     mediaAssets = emptyList(),
                     onDismiss = onDismiss,
                     onBack = { isDrilledDown = false },
-                    onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId ->
-                        onSetDefaultModel(
-                            ModelTypeUi.VISION,
-                            localId,
-                            apiId,
-                            ttsId,
-                            mediaId,
-                            liveVoiceId,
-                        )
+                    onSelect = { selection ->
+                        onSetDefaultModel(ModelTypeUi.VISION, selection)
                         isDrilledDown = false
                     },
                 )

@@ -668,34 +668,6 @@ class FakeChatGetDefaultModelsUseCase : GetDefaultModelsUseCase {
     override fun invoke(): Flow<List<com.browntowndev.enclave.domain.model.config.DefaultModelAssignment>> = flow
 }
 
-/** Recording [SetDefaultModelUseCase] fake for chat tests (ENC-28). */
-class FakeChatSetDefaultModelUseCase : SetDefaultModelUseCase {
-    data class Args(
-        val modelType: ModelType,
-        val localConfigId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId?,
-        val apiConfigId: com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId?,
-        val ttsProviderId: com.browntowndev.enclave.domain.model.config.TtsProviderId?,
-        val mediaProviderId: com.browntowndev.enclave.domain.model.config.MediaProviderId?,
-        val liveVoiceProviderId: LiveVoiceProviderId?,
-    )
-
-    val calls = mutableListOf<Args>()
-
-    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
-
-    override suspend fun invoke(
-        modelType: ModelType,
-        localConfigId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId?,
-        apiConfigId: com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId?,
-        ttsProviderId: com.browntowndev.enclave.domain.model.config.TtsProviderId?,
-        mediaProviderId: com.browntowndev.enclave.domain.model.config.MediaProviderId?,
-        liveVoiceProviderId: LiveVoiceProviderId?,
-    ): SetDefaultModelOutcome {
-        calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
-        return outcomeToReturn
-    }
-}
-
 /** Recording clear-default fake for chat tests (ENC-28). */
 class FakeChatClearDefaultModelUseCase :
     com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase(FakeDefaultModelPort()) {
@@ -746,7 +718,8 @@ class FakeResolveAssignedModelSelectionUseCase :
 /** [SettingsAssignmentUseCases] fake for chat tests (ENC-28). */
 class FakeChatSettingsAssignmentUseCases(
     override val getDefaultModels: FakeChatGetDefaultModelsUseCase = FakeChatGetDefaultModelsUseCase(),
-    override val setDefaultModel: FakeChatSetDefaultModelUseCase = FakeChatSetDefaultModelUseCase(),
+    override val setDefaultModel: com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase =
+        com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase(),
     override val clearDefaultModel: FakeChatClearDefaultModelUseCase = FakeChatClearDefaultModelUseCase(),
     override val resolveAssignedModelSelection: FakeResolveAssignedModelSelectionUseCase =
         FakeResolveAssignedModelSelectionUseCase(),

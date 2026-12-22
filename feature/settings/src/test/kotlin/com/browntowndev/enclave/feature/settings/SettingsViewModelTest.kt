@@ -538,7 +538,7 @@ class SettingsViewModelTest {
             assertEquals(1, saveTtsProviderCalls.size)
             assertEquals("Google TTS", saveTtsProviderCalls.single().displayName)
             assertEquals(
-                listOf(FakeSetDefaultModelUseCase.Args(ModelType.TTS, null, null, ttsId, null, null)),
+                listOf(FakeSetDefaultModelUseCase.Args(ModelType.TTS, com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(ttsId))),
                 setDefaultModelCalls,
             )
         }
@@ -562,7 +562,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                listOf(FakeSetDefaultModelUseCase.Args(ModelType.TTS, null, null, ttsId, null, null)),
+                listOf(FakeSetDefaultModelUseCase.Args(ModelType.TTS, com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(ttsId))),
                 setDefaultModelCalls,
             )
             assertEquals(

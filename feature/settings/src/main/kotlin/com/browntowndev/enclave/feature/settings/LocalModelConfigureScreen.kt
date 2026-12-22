@@ -443,7 +443,7 @@ fun PreviewLocalModelAssignmentSelectionBottomSheet() {
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
             onDismiss = {},
-            onSelect = { _, _, _, _, _ -> },
+            onSelect = {},
         )
     }
 }

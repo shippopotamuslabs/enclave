@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
@@ -31,7 +32,7 @@ internal class LiveVoiceProvidersCoordinator
                     selectedModelIdFor = { asset -> asset.modelName?.takeIf(String::isNotBlank) },
                     filterModels = { models, provider, _ -> models.filterLiveVoiceModels(provider) },
                     setDefaultForId = { assignments, id, _ ->
-                        assignments.setDefaultModel(ModelType.LIVE_VOICE, null, null, liveVoiceProviderId = id)
+                        assignments.setDefaultModel(ModelType.LIVE_VOICE, DefaultModelTarget.LiveVoice(id))
                             .failureOrNull()?.let { throw it }
                     },
                     clearDefault = { assignments, _ -> assignments.clearDefaultModel(ModelType.LIVE_VOICE) },

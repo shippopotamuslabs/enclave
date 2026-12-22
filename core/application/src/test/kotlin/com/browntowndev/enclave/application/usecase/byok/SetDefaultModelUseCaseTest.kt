@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -31,6 +32,7 @@ import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
@@ -105,7 +107,7 @@ class SetDefaultModelUseCaseTest {
     @Test
     fun `set FAST slot to API source`() =
         runTest {
-            val outcome = useCase(ModelType.FAST, localConfigId = null, apiConfigId = ApiModelConfigurationId("5"))
+            val outcome = useCase(ModelType.FAST, target = DefaultModelTarget.Api(ApiModelConfigurationId("5")))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             val assignment = repository.getDefault(ModelType.FAST)
@@ -116,7 +118,7 @@ class SetDefaultModelUseCaseTest {
     fun `set THINKING slot back to ON_DEVICE`() =
         runTest {
             val outcome =
-                useCase(ModelType.THINKING, localConfigId = LocalModelConfigurationId("1"), apiConfigId = null)
+                useCase(ModelType.THINKING, target = DefaultModelTarget.Local(LocalModelConfigurationId("1")))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             val assignment = repository.getDefault(ModelType.THINKING)
@@ -124,11 +126,46 @@ class SetDefaultModelUseCaseTest {
         }
 
     @Test
+    fun `set MAIN chat slot to Provided catalog model`() =
+        runTest {
+            val outcome =
+                useCase(ModelType.MAIN, target = DefaultModelTarget.Provided("openai/gpt-5"))
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+            val assignment = repository.getDefault(ModelType.MAIN)
+            assertEquals(ModelSource.PROVIDED, assignment?.source)
+            assertEquals("openai/gpt-5", assignment?.providedModelId)
+            assertEquals("openai/gpt-5", assignment?.effectiveModelId)
+            assertNull(assignment?.apiConfigId)
+            assertNull(assignment?.localConfigId)
+        }
+
+    @Test
+    fun `Provided assignment is rejected for non-chat slots`() =
+        runTest {
+            val outcome =
+                useCase(ModelType.TTS, target = DefaultModelTarget.Provided("openai/gpt-5"))
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.TTS))
+        }
+
+    @Test
+    fun `Provided assignment is rejected for unknown catalog ids`() =
+        runTest {
+            val outcome =
+                useCase(ModelType.FAST, target = DefaultModelTarget.Provided("nope/unknown"))
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
     fun `set TTS slot to TTS provider`() =
         runTest {
             val ttsId = TtsProviderId("tts-1")
             val outcome =
-                useCase(ModelType.TTS, localConfigId = null, apiConfigId = null, ttsProviderId = ttsId)
+                useCase(ModelType.TTS, target = DefaultModelTarget.Tts(ttsId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             val assignment = repository.getDefault(ModelType.TTS)
@@ -141,14 +178,7 @@ class SetDefaultModelUseCaseTest {
         runTest {
             val liveVoiceId = LiveVoiceProviderId("lv-1")
             val successOutcome =
-                useCase(
-                    ModelType.LIVE_VOICE,
-                    localConfigId = null,
-                    apiConfigId = null,
-                    ttsProviderId = null,
-                    mediaProviderId = null,
-                    liveVoiceProviderId = liveVoiceId,
-                )
+                useCase(ModelType.LIVE_VOICE, target = DefaultModelTarget.LiveVoice(liveVoiceId))
 
             assertEquals(SetDefaultModelOutcome.Success, successOutcome)
             val assignment = repository.getDefault(ModelType.LIVE_VOICE)
@@ -159,14 +189,7 @@ class SetDefaultModelUseCaseTest {
             assertNull(assignment?.mediaProviderId)
 
             val outcome =
-                useCase(
-                    ModelType.LIVE_VOICE,
-                    localConfigId = null,
-                    apiConfigId = ApiModelConfigurationId("api-1"),
-                    ttsProviderId = null,
-                    mediaProviderId = null,
-                    liveVoiceProviderId = liveVoiceId,
-                )
+                useCase(ModelType.LIVE_VOICE, target = DefaultModelTarget.Api(ApiModelConfigurationId("api-1")))
             assertEquals(
                 SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only."),
                 outcome,
@@ -175,20 +198,13 @@ class SetDefaultModelUseCaseTest {
 
     @Test
     @DisplayName("LV-SETDEFAULT-002")
-    fun lvSetDefault002_liveVoiceSlotRejectsMissingProviderId() =
+    fun lvSetDefault002_liveVoiceSlotRejectsWrongProviderTarget() =
         runTest {
             val outcome =
-                useCase(
-                    ModelType.LIVE_VOICE,
-                    localConfigId = null,
-                    apiConfigId = null,
-                    ttsProviderId = null,
-                    mediaProviderId = null,
-                    liveVoiceProviderId = null,
-                )
+                useCase(ModelType.LIVE_VOICE, target = DefaultModelTarget.Tts(TtsProviderId("tts-1")))
 
             assertEquals(
-                SetDefaultModelOutcome.InvalidAssignment("Live Voice slot requires a Live Voice provider assignment."),
+                SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only."),
                 outcome,
             )
         }
@@ -211,7 +227,7 @@ class SetDefaultModelUseCaseTest {
                     members = emptyList(),
                 )
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             assertEquals(configId, repository.getDefault(ModelType.IMAGE_GENERATION)?.localConfigId)
@@ -235,7 +251,7 @@ class SetDefaultModelUseCaseTest {
                     members = emptyList(),
                 )
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.PackNotComplete(ModelPackTestFixtures.PACK_INCOMPLETE_MESSAGE),
@@ -262,7 +278,7 @@ class SetDefaultModelUseCaseTest {
                     members = emptyList(),
                 )
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertTrue(outcome is SetDefaultModelOutcome.PackNotComplete)
         }
@@ -277,7 +293,7 @@ class SetDefaultModelUseCaseTest {
                 localAsset(configId, LocalImageGenerationModelRegistry.SD15_QNN_SHA256),
             )
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.UnsupportedLocalModel(LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE),
@@ -295,7 +311,7 @@ class SetDefaultModelUseCaseTest {
                 localAsset(configId, "ordinary-chat-model-sha"),
             )
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.UnsupportedLocalModel(
@@ -332,7 +348,7 @@ class SetDefaultModelUseCaseTest {
                 ),
             )
 
-            val outcome = useCase(ModelType.VISION, localConfigId = null, apiConfigId = configId)
+            val outcome = useCase(ModelType.VISION, target = DefaultModelTarget.Api(configId))
 
             assertTrue(outcome is SetDefaultModelOutcome.UnsupportedProvider)
             assertTrue(
@@ -347,7 +363,7 @@ class SetDefaultModelUseCaseTest {
     fun `set VISION slot rejects local model assignments`() =
         runTest {
             val outcome =
-                useCase(ModelType.VISION, localConfigId = LocalModelConfigurationId("vision-local"), apiConfigId = null)
+                useCase(ModelType.VISION, target = DefaultModelTarget.Local(LocalModelConfigurationId("vision-local")))
 
             assertEquals(SetDefaultModelOutcome.InvalidAssignment("Vision slot is API-only."), outcome)
         }
@@ -378,7 +394,7 @@ class SetDefaultModelUseCaseTest {
                 ),
             )
 
-            val outcome = useCase(ModelType.MAIN, localConfigId = null, apiConfigId = configId)
+            val outcome = useCase(ModelType.MAIN, target = DefaultModelTarget.Api(configId))
 
             assertTrue(outcome is SetDefaultModelOutcome.UnsupportedProvider)
             assertTrue(
@@ -415,7 +431,7 @@ class SetDefaultModelUseCaseTest {
                 ),
             )
 
-            val outcome = useCase(ModelType.THINKING, localConfigId = null, apiConfigId = configId)
+            val outcome = useCase(ModelType.THINKING, target = DefaultModelTarget.Api(configId))
 
             assertTrue(outcome is SetDefaultModelOutcome.UnsupportedProvider)
             assertTrue(
@@ -452,7 +468,7 @@ class SetDefaultModelUseCaseTest {
                 ),
             )
 
-            val outcome = useCase(ModelType.MAIN, localConfigId = null, apiConfigId = configId)
+            val outcome = useCase(ModelType.MAIN, target = DefaultModelTarget.Api(configId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             val assignment = repository.getDefault(ModelType.MAIN)
@@ -486,7 +502,7 @@ class SetDefaultModelUseCaseTest {
                 ),
             )
 
-            val outcome = useCase(ModelType.VISION, localConfigId = null, apiConfigId = configId)
+            val outcome = useCase(ModelType.VISION, target = DefaultModelTarget.Api(configId))
 
             assertTrue(outcome is SetDefaultModelOutcome.UnsupportedProvider)
             assertTrue(
@@ -554,7 +570,7 @@ class SetDefaultModelUseCaseTest {
                         ),
                 )
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.UnsupportedLocalModel("Requires Snapdragon 8 Gen 3+ with QNN."),
@@ -591,7 +607,7 @@ class SetDefaultModelUseCaseTest {
                     members = emptyList(),
                 )
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             assertEquals(configId, repository.getDefault(ModelType.IMAGE_GENERATION)?.localConfigId)
@@ -627,7 +643,7 @@ class SetDefaultModelUseCaseTest {
                     members = emptyList(),
                 )
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.PackNotComplete(
@@ -670,7 +686,7 @@ class SetDefaultModelUseCaseTest {
                 )
             localStableDiffusionTargetResolver.launchDir = modelDir.absolutePath
 
-            val outcome = useCase(ModelType.IMAGE_EDIT, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             assertEquals(configId, repository.getDefault(ModelType.IMAGE_EDIT)?.localConfigId)
@@ -708,7 +724,7 @@ class SetDefaultModelUseCaseTest {
                 )
             localStableDiffusionTargetResolver.launchDir = modelDir.absolutePath
 
-            val outcome = useCase(ModelType.IMAGE_EDIT, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.UnsupportedLocalModel(
@@ -744,7 +760,7 @@ class SetDefaultModelUseCaseTest {
                         ),
                 )
 
-            val outcome = useCase(ModelType.IMAGE_EDIT, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.UnsupportedLocalModel("Requires Snapdragon 8 Gen 3+ with QNN."),
@@ -788,7 +804,7 @@ class SetDefaultModelUseCaseTest {
                 )
             localStableDiffusionTargetResolver.launchDir = modelDir.absolutePath
 
-            val outcome = useCase(ModelType.IMAGE_EDIT, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             assertEquals(configId, repository.getDefault(ModelType.IMAGE_EDIT)?.localConfigId)
@@ -829,7 +845,7 @@ class SetDefaultModelUseCaseTest {
                 )
             localStableDiffusionTargetResolver.launchDir = modelDir.absolutePath
 
-            val outcome = useCase(ModelType.IMAGE_EDIT, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.UnsupportedLocalModel(
@@ -843,7 +859,7 @@ class SetDefaultModelUseCaseTest {
     fun `chat slot rejects missing API configuration`() =
         runTest {
             val outcome =
-                useCase(ModelType.MAIN, localConfigId = null, apiConfigId = ApiModelConfigurationId("missing"))
+                useCase(ModelType.MAIN, target = DefaultModelTarget.Api(ApiModelConfigurationId("missing")))
 
             assertEquals(
                 SetDefaultModelOutcome.MissingApiConfiguration(
@@ -868,7 +884,7 @@ class SetDefaultModelUseCaseTest {
                 ),
             )
 
-            val outcome = useCase(ModelType.MAIN, localConfigId = null, apiConfigId = configId)
+            val outcome = useCase(ModelType.MAIN, target = DefaultModelTarget.Api(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.MissingApiCredentials("Chat slot requires valid API credentials."),
@@ -879,7 +895,7 @@ class SetDefaultModelUseCaseTest {
     @Test
     fun `vision slot rejects missing API assignment`() =
         runTest {
-            val outcome = useCase(ModelType.VISION, localConfigId = null, apiConfigId = null)
+            val outcome = useCase(ModelType.VISION, target = DefaultModelTarget.Tts(TtsProviderId("tts-1")))
 
             assertEquals(
                 SetDefaultModelOutcome.InvalidAssignment("Vision slot requires an API model assignment."),
@@ -903,7 +919,7 @@ class SetDefaultModelUseCaseTest {
                 ),
             )
 
-            val outcome = useCase(ModelType.VISION, localConfigId = null, apiConfigId = configId)
+            val outcome = useCase(ModelType.VISION, target = DefaultModelTarget.Api(configId))
 
             assertEquals(
                 SetDefaultModelOutcome.MissingApiCredentials("Vision slot requires valid API credentials."),
@@ -912,12 +928,16 @@ class SetDefaultModelUseCaseTest {
         }
 
     @Test
-    fun `TTS slot rejects missing provider assignment`() =
+    fun `TTS slot rejects non-TTS assignment`() =
         runTest {
-            val outcome = useCase(ModelType.TTS, localConfigId = null, apiConfigId = null)
+            val outcome =
+                useCase(
+                    ModelType.TTS,
+                    target = DefaultModelTarget.Local(LocalModelConfigurationId("local-1")),
+                )
 
             assertEquals(
-                SetDefaultModelOutcome.InvalidAssignment("TTS slot requires a TTS provider assignment."),
+                SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only."),
                 outcome,
             )
         }
@@ -926,36 +946,15 @@ class SetDefaultModelUseCaseTest {
     fun `TTS slot rejects API assignment`() =
         runTest {
             val outcome =
-                useCase(
-                    ModelType.TTS,
-                    localConfigId = null,
-                    apiConfigId = ApiModelConfigurationId("api-1"),
-                    ttsProviderId = TtsProviderId("tts-1"),
-                )
+                useCase(ModelType.TTS, target = DefaultModelTarget.Api(ApiModelConfigurationId("api-1")))
 
             assertEquals(SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only."), outcome)
         }
 
     @Test
-    fun `media slot rejects missing provider assignment`() =
+    fun `media slot rejects non-media assignment`() =
         runTest {
-            val outcome = useCase(ModelType.VIDEO_GENERATION, localConfigId = null, apiConfigId = null)
-
-            assertEquals(
-                SetDefaultModelOutcome.InvalidAssignment("Media generation slot requires a media provider assignment."),
-                outcome,
-            )
-        }
-
-    @Test
-    fun `media slot rejects local assignment`() =
-        runTest {
-            val outcome =
-                useCase(
-                    ModelType.MUSIC_GENERATION,
-                    localConfigId = LocalModelConfigurationId("local-1"),
-                    apiConfigId = null,
-                )
+            val outcome = useCase(ModelType.VIDEO_GENERATION, target = DefaultModelTarget.Tts(TtsProviderId("tts-1")))
 
             assertEquals(
                 SetDefaultModelOutcome.InvalidAssignment("Media generation slots are Media-only."),
@@ -964,33 +963,25 @@ class SetDefaultModelUseCaseTest {
         }
 
     @Test
-    fun `image slot rejects empty assignment`() =
+    fun `media slot rejects local assignment`() =
         runTest {
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = null, apiConfigId = null)
+            val outcome =
+                useCase(ModelType.MUSIC_GENERATION, target = DefaultModelTarget.Local(LocalModelConfigurationId("local-1")))
 
             assertEquals(
-                SetDefaultModelOutcome.InvalidAssignment(
-                    "Image generation slot requires a local model or a media provider assignment.",
-                ),
+                SetDefaultModelOutcome.InvalidAssignment("Media generation slots are Media-only."),
                 outcome,
             )
         }
 
     @Test
-    fun `image slot rejects both local and media assignments`() =
+    fun `image slot rejects API assignment in place of local or media`() =
         runTest {
-            val outcome =
-                useCase(
-                    ModelType.IMAGE_GENERATION,
-                    localConfigId = LocalModelConfigurationId("local-1"),
-                    apiConfigId = null,
-                    mediaProviderId =
-                        com.browntowndev.enclave.domain.model.config.MediaProviderId("media-1"),
-                )
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Tts(TtsProviderId("tts-1")))
 
             assertEquals(
                 SetDefaultModelOutcome.InvalidAssignment(
-                    "Image generation slot cannot assign both a local model and a media provider.",
+                    "Image generation slot accepts a local model or a media provider.",
                 ),
                 outcome,
             )
@@ -1000,11 +991,7 @@ class SetDefaultModelUseCaseTest {
     fun `image slot rejects API assignment`() =
         runTest {
             val outcome =
-                useCase(
-                    ModelType.IMAGE_EDIT,
-                    localConfigId = null,
-                    apiConfigId = ApiModelConfigurationId("api-1"),
-                )
+                useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Api(ApiModelConfigurationId("api-1")))
 
             assertEquals(
                 SetDefaultModelOutcome.InvalidAssignment(
@@ -1018,11 +1005,7 @@ class SetDefaultModelUseCaseTest {
     fun `image slot rejects unregistered local model`() =
         runTest {
             val outcome =
-                useCase(
-                    ModelType.IMAGE_GENERATION,
-                    localConfigId = LocalModelConfigurationId("unregistered"),
-                    apiConfigId = null,
-                )
+                useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(LocalModelConfigurationId("unregistered")))
 
             assertEquals(
                 SetDefaultModelOutcome.MissingLocalModel(
@@ -1043,7 +1026,7 @@ class SetDefaultModelUseCaseTest {
             val catalogFailure = RuntimeException("catalog unavailable")
             modelConfigFetcher.persistedCatalogResult = Result.failure(catalogFailure)
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertTrue(outcome is SetDefaultModelOutcome.VerificationFailed)
             assertSame(catalogFailure, (outcome as SetDefaultModelOutcome.VerificationFailed).cause)
@@ -1075,7 +1058,7 @@ class SetDefaultModelUseCaseTest {
 
             val error =
                 assertFailsWith<CancellationException> {
-                    cancellingUseCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+                    cancellingUseCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
                 }
 
             assertSame(cancellation, error)
@@ -1099,7 +1082,7 @@ class SetDefaultModelUseCaseTest {
                 )
             optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
@@ -1123,7 +1106,7 @@ class SetDefaultModelUseCaseTest {
                 )
             optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
 
-            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.IMAGE_GENERATION, target = DefaultModelTarget.Local(configId))
 
             assertTrue(outcome is SetDefaultModelOutcome.PackNotComplete)
             assertEquals(OptionalPackDecision.NOT_CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
@@ -1139,7 +1122,7 @@ class SetDefaultModelUseCaseTest {
             )
             optionalPackDecisionPort.setDecision("asset:model.gguf", OptionalPackDecision.DECLINED)
 
-            val outcome = useCase(ModelType.MAIN, localConfigId = configId, apiConfigId = null)
+            val outcome = useCase(ModelType.MAIN, target = DefaultModelTarget.Local(configId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision("asset:model.gguf"))
@@ -1176,7 +1159,7 @@ class SetDefaultModelUseCaseTest {
                     failingDecisionPort,
                 )
 
-            val outcome = resilientUseCase(ModelType.MAIN, localConfigId = configId, apiConfigId = null)
+            val outcome = resilientUseCase(ModelType.MAIN, target = DefaultModelTarget.Local(configId))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
         }

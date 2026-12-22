@@ -10,6 +10,8 @@ import com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackU
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
@@ -45,7 +47,14 @@ open class ExecuteModelDeletionWithReassignmentUseCase
                         var failure: Throwable? = null
                         for (modelType in modelTypesNeedingReassignment) {
                             val slotFailure =
-                                setDefaultModelUseCase(modelType, replacementLocalConfigId, replacementApiConfigId)
+                                setDefaultModelUseCase(
+                                    modelType,
+                                    resolveDefaultModelTarget(
+                                        localConfigId = replacementLocalConfigId,
+                                        apiConfigId = replacementApiConfigId,
+                                        mediaProviderId = replacementMediaProviderId,
+                                    ),
+                                )
                                     .failureOrNull()
                             if (slotFailure != null) {
                                 failure = slotFailure

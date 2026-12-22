@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
@@ -42,7 +43,7 @@ internal class MediaProvidersCoordinator
                     setDefaultForId = { assignments, id, asset ->
                         mediaModelTypesFor(asset.capability.toDomain(), asset.tasks.map { it.toDomain() }.toSet())
                             .forEach { modelType ->
-                                assignments.setDefaultModel(modelType, null, null, mediaProviderId = id)
+                                assignments.setDefaultModel(modelType, DefaultModelTarget.Media(id))
                                     .failureOrNull()?.let { throw it }
                             }
                     },

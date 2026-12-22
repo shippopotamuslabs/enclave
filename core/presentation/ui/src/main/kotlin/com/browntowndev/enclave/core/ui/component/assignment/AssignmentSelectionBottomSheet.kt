@@ -40,13 +40,9 @@ fun AssignmentSelectionBottomSheet(
     liveVoiceAssets: List<LiveVoiceProviderAssetUi>,
     mediaAssets: List<MediaProviderAssetUi>,
     onDismiss: () -> Unit,
-    onSelect: (
-        localId: String?,
-        apiId: String?,
-        ttsId: String?,
-        mediaId: String?,
-        liveVoiceId: String?,
-    ) -> Unit,
+    onSelect: (AssignmentSelection) -> Unit,
+    providedAssets: List<ProvidedModelAssetUi> = emptyList(),
+    selectedProvidedModelId: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -64,6 +60,8 @@ fun AssignmentSelectionBottomSheet(
             ttsAssets = ttsAssets,
             liveVoiceAssets = liveVoiceAssets,
             mediaAssets = mediaAssets,
+            providedAssets = providedAssets,
+            selectedProvidedModelId = selectedProvidedModelId,
             onDismiss = onDismiss,
             onSelect = onSelect,
         )
@@ -86,7 +84,6 @@ private sealed interface AssignmentSelectionView {
 @Suppress("CyclomaticComplexMethod")
 @Composable
 fun AssignmentSelectionContent(
-    modifier: Modifier = Modifier,
     slotLabel: String,
     localAssets: List<LocalModelAssetUi>,
     apiAssets: List<ApiModelAssetUi>,
@@ -95,31 +92,35 @@ fun AssignmentSelectionContent(
     mediaAssets: List<MediaProviderAssetUi>,
     onDismiss: () -> Unit,
     onBack: (() -> Unit)? = null,
-    onSelect: (
-        localId: String?,
-        apiId: String?,
-        ttsId: String?,
-        mediaId: String?,
-        liveVoiceId: String?,
-    ) -> Unit,
+    onSelect: (AssignmentSelection) -> Unit,
+    providedAssets: List<ProvidedModelAssetUi> = emptyList(),
+    selectedProvidedModelId: String? = null,
+    modifier: Modifier = Modifier,
 ) {
-    var selectedLocalId by remember { mutableStateOf<String?>(null) }
-    var selectedApiId by remember { mutableStateOf<String?>(null) }
-    var selectedTtsId by remember { mutableStateOf<String?>(null) }
-    var selectedMediaId by remember { mutableStateOf<String?>(null) }
-    var selectedLiveVoiceId by remember { mutableStateOf<String?>(null) }
+    // Single sealed selection (F5). Preselection is gated on visible
+    // membership (F2): a stale/signed-out Provided id never enables Confirm
+    // with an invisible selection.
+    var selection by remember(providedAssets, selectedProvidedModelId) {
+        mutableStateOf<AssignmentSelection?>(
+            selectedProvidedModelId
+                ?.takeIf { id -> providedAssets.any { it.modelId == id } }
+                ?.let { AssignmentSelection.Provided(it) },
+        )
+    }
     val hasLocalTab = localAssets.isNotEmpty()
     val hasApiTab = apiAssets.isNotEmpty()
     val hasTtsTab = ttsAssets.isNotEmpty()
     val hasLiveVoiceTab = liveVoiceAssets.isNotEmpty()
     val hasMediaTab = mediaAssets.isNotEmpty()
-    var selectedTabIndex by remember(hasLocalTab, hasApiTab, hasTtsTab, hasLiveVoiceTab, hasMediaTab) {
+    val hasProvidedTab = providedAssets.isNotEmpty()
+    var selectedTabIndex by remember(hasLocalTab, hasApiTab, hasTtsTab, hasLiveVoiceTab, hasMediaTab, hasProvidedTab) {
         mutableIntStateOf(0)
     }
     val tabs =
         buildList {
             if (hasLocalTab) add("Local Models")
             if (hasApiTab) add("API Models")
+            if (hasProvidedTab) add("Provided Models")
             if (hasTtsTab) add("TTS Providers")
             if (hasLiveVoiceTab) add("Live Voice Providers")
             if (hasMediaTab) add("Media Providers")
@@ -180,10 +181,10 @@ fun AssignmentSelectionContent(
                             targetState =
                                 when {
                                     hasLocalTab &&
-                                        (hasApiTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab) ->
+                                        (hasApiTab || hasProvidedTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab) ->
                                         selectedTabIndex
                                     hasLocalTab -> 0
-                                    hasApiTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab -> selectedTabIndex
+                                    hasApiTab || hasProvidedTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab -> selectedTabIndex
                                     else -> 0
                                 },
                             label = "AssignmentSelectionTabTransition",
@@ -206,7 +207,8 @@ fun AssignmentSelectionContent(
                                                 subtitle = "${asset.providerName} • ${asset.format}",
                                                 footer = "${asset.configurations.size} Preset(s) available",
                                                 isMultimodal = asset.isMultimodal,
-                                                isSelected = asset.configurations.any { it.id == selectedLocalId },
+                                                isSelected =
+                                                    asset.configurations.any { (selection as? AssignmentSelection.Local)?.id == it.id },
                                                 onClick = { viewState = AssignmentSelectionView.LocalConfigList(asset) },
                                             )
                                         }
@@ -218,8 +220,21 @@ fun AssignmentSelectionContent(
                                                 subtitle = asset.provider.displayName,
                                                 footer = "${asset.configurations.size} Preset(s) available",
                                                 isMultimodal = asset.configurations.any { it.isMultimodal },
-                                                isSelected = asset.configurations.any { it.id == selectedApiId },
+                                                isSelected =
+                                                    asset.configurations.any { (selection as? AssignmentSelection.Api)?.id == it.id },
                                                 onClick = { viewState = AssignmentSelectionView.ApiConfigList(asset) },
+                                            )
+                                        }
+                                    }
+                                    "Provided Models" -> {
+                                        items(providedAssets, key = { "provided_${it.modelId}" }) { asset ->
+                                            EnclaveChevronCard(
+                                                title = asset.displayName,
+                                                subtitle = asset.modelId,
+                                                footer = "Provided",
+                                                isMultimodal = asset.isMultimodal,
+                                                isSelected = (selection as? AssignmentSelection.Provided)?.modelId == asset.modelId,
+                                                onClick = { selection = AssignmentSelection.Provided(asset.modelId) },
                                             )
                                         }
                                     }
@@ -229,14 +244,8 @@ fun AssignmentSelectionContent(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
                                                 footer = "1 Preset(s) available",
-                                                isSelected = selectedTtsId == asset.id,
-                                                onClick = {
-                                                    selectedTtsId = asset.id
-                                                    selectedLocalId = null
-                                                    selectedApiId = null
-                                                    selectedMediaId = null
-                                                    selectedLiveVoiceId = null
-                                                },
+                                                isSelected = (selection as? AssignmentSelection.Tts)?.id == asset.id,
+                                                onClick = { selection = AssignmentSelection.Tts(asset.id) },
                                             )
                                         }
                                     }
@@ -246,14 +255,8 @@ fun AssignmentSelectionContent(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
                                                 footer = "1 Preset(s) available",
-                                                isSelected = selectedLiveVoiceId == asset.id,
-                                                onClick = {
-                                                    selectedLiveVoiceId = asset.id
-                                                    selectedLocalId = null
-                                                    selectedApiId = null
-                                                    selectedTtsId = null
-                                                    selectedMediaId = null
-                                                },
+                                                isSelected = (selection as? AssignmentSelection.LiveVoice)?.id == asset.id,
+                                                onClick = { selection = AssignmentSelection.LiveVoice(asset.id) },
                                             )
                                         }
                                     }
@@ -263,14 +266,8 @@ fun AssignmentSelectionContent(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.modelName}",
                                                 footer = "1 Preset(s) available",
-                                                isSelected = selectedMediaId == asset.id,
-                                                onClick = {
-                                                    selectedMediaId = asset.id
-                                                    selectedLocalId = null
-                                                    selectedApiId = null
-                                                    selectedTtsId = null
-                                                    selectedLiveVoiceId = null
-                                                },
+                                                isSelected = (selection as? AssignmentSelection.Media)?.id == asset.id,
+                                                onClick = { selection = AssignmentSelection.Media(asset.id) },
                                             )
                                         }
                                     }
@@ -302,11 +299,8 @@ fun AssignmentSelectionContent(
                         items(state.asset.configurations, key = { it.id }) { config ->
                             ConfigSelectionCard(
                                 label = config.displayName,
-                                isSelected = selectedLocalId == config.id,
-                                onClick = {
-                                    selectedLocalId = config.id
-                                    selectedApiId = null
-                                },
+                                isSelected = (selection as? AssignmentSelection.Local)?.id == config.id,
+                                onClick = { selection = AssignmentSelection.Local(config.id) },
                             )
                         }
                     }
@@ -325,11 +319,8 @@ fun AssignmentSelectionContent(
                             ConfigSelectionCard(
                                 label = config.displayName,
                                 subtitle = config.modelId.takeIf { it.isNotBlank() },
-                                isSelected = selectedApiId == config.id,
-                                onClick = {
-                                    selectedApiId = config.id
-                                    selectedLocalId = null
-                                },
+                                isSelected = (selection as? AssignmentSelection.Api)?.id == config.id,
+                                onClick = { selection = AssignmentSelection.Api(config.id) },
                             )
                         }
                     }
@@ -351,21 +342,8 @@ fun AssignmentSelectionContent(
             )
             EnclavePrimaryButton(
                 text = "Confirm",
-                onClick = {
-                    onSelect(
-                        selectedLocalId,
-                        selectedApiId,
-                        selectedTtsId,
-                        selectedMediaId,
-                        selectedLiveVoiceId,
-                    )
-                },
-                enabled =
-                    selectedLocalId != null ||
-                        selectedApiId != null ||
-                        selectedTtsId != null ||
-                        selectedMediaId != null ||
-                        selectedLiveVoiceId != null,
+                onClick = { selection?.let(onSelect) },
+                enabled = selection != null,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -400,7 +378,38 @@ private fun PreviewAssignmentSelectionContent() {
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
             onDismiss = {},
-            onSelect = { _, _, _, _, _ -> },
+            onSelect = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Assignment Selection Provided")
+@Composable
+private fun PreviewAssignmentSelectionProvided() {
+    EnclaveTheme {
+        AssignmentSelectionContent(
+            modifier = Modifier.padding(bottom = 32.dp),
+            slotLabel = "Main",
+            localAssets = emptyList(),
+            apiAssets = emptyList(),
+            ttsAssets = emptyList(),
+            liveVoiceAssets = emptyList(),
+            mediaAssets = emptyList(),
+            providedAssets =
+                listOf(
+                    ProvidedModelAssetUi(
+                        modelId = "openai/gpt-5",
+                        displayName = "OpenAI: GPT-5",
+                        isMultimodal = true,
+                    ),
+                    ProvidedModelAssetUi(
+                        modelId = "deepseek/deepseek-chat-v3.1",
+                        displayName = "DeepSeek: DeepSeek V3.1",
+                    ),
+                ),
+            selectedProvidedModelId = "openai/gpt-5",
+            onDismiss = {},
+            onSelect = {},
         )
     }
 }

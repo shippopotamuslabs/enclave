@@ -139,9 +139,7 @@ internal class OnboardingCompletionCoordinator(
                     val outcome =
                         setDefaultModelUseCase(
                             modelType = ModelType.TTS,
-                            localConfigId = null,
-                            apiConfigId = null,
-                            ttsProviderId = result.getOrThrow(),
+                            target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(result.getOrThrow()),
                         )
                     val failure = outcome.failureOrNull()
                     if (failure != null) {

@@ -666,11 +666,7 @@ class ChatViewModelActionsTest {
             runCurrent()
 
             harness.viewModel.onModelOverrideSelected(
-                localId = null,
-                apiId = "api-grok-beta",
-                ttsId = null,
-                mediaId = null,
-                liveVoiceId = null,
+                com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api("api-grok-beta"),
             )
             runCurrent()
 

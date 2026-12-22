@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
@@ -34,7 +35,7 @@ internal class TtsProvidersCoordinator
                     },
                     filterModels = { models, provider, _ -> models.filterTtsModels(provider) },
                     setDefaultForId = { assignments, id, _ ->
-                        assignments.setDefaultModel(ModelType.TTS, null, null, ttsProviderId = id)
+                        assignments.setDefaultModel(ModelType.TTS, DefaultModelTarget.Tts(id))
                             .failureOrNull()?.let { throw it }
                     },
                     clearDefault = { assignments, _ -> assignments.clearDefaultModel(ModelType.TTS) },

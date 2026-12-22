@@ -25,6 +25,7 @@ import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDefaultModelTarget
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
@@ -35,11 +36,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 
@@ -53,14 +49,10 @@ internal fun ModelConfigurationRoute(
     ModelConfigurationScreen(
         uiState = uiState,
         onNavigateBack = onNavigateBack,
-        onSetDefaultModel = { modelType, localId, apiId, ttsId, mediaId, liveVoiceId ->
+        onSetDefaultModel = { modelType, selection ->
             viewModel.onSetDefaultModel(
                 modelType.toDomain(),
-                localId?.let { LocalModelConfigurationId(it) },
-                apiId?.let { ApiModelConfigurationId(it) },
-                ttsId?.let { TtsProviderId(it) },
-                mediaId?.let { MediaProviderId(it) },
-                liveVoiceId?.let { LiveVoiceProviderId(it) },
+                selection.toDefaultModelTarget(),
             )
         },
         onShowAssignmentDialog = { show, slot -> viewModel.onShowAssignmentDialog(show, slot?.toDomain()) },
@@ -74,11 +66,7 @@ fun ModelConfigurationScreen(
     onNavigateBack: () -> Unit,
     onSetDefaultModel: (
         ModelTypeUi,
-        String?,
-        String?,
-        String?,
-        String?,
-        String?,
+        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
 ) {
@@ -214,6 +202,11 @@ fun ModelConfigurationScreen(
                     emptyList()
                 }
 
+            // Provided sourcing is computed in the ViewModel state path (F6);
+            // the screen only forwards already-computed uiState.
+            val providedAssets = uiState.assignments.providedAssets
+            val selectedProvidedModelId = uiState.assignments.selectedProvidedModelId
+
             AssignmentSelectionBottomSheet(
                 slotLabel = slotLabel,
                 localAssets = localAssets,
@@ -221,21 +214,15 @@ fun ModelConfigurationScreen(
                 ttsAssets = ttsAssets,
                 liveVoiceAssets = liveVoiceAssets,
                 mediaAssets = mediaAssets,
+                providedAssets = providedAssets,
+                selectedProvidedModelId = selectedProvidedModelId,
                 onDismiss = { onShowAssignmentDialog(false, null) },
-                onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId ->
-                    onSetDefaultModel(
-                        assignmentSlot,
-                        localId,
-                        apiId,
-                        ttsId,
-                        mediaId,
-                        liveVoiceId,
-                    )
-                },
+                onSelect = { selection -> onSetDefaultModel(assignmentSlot, selection) },
             )
         }
     }
 }
+
 
 /**
  * Local candidates for an assignment slot, filtered by slot capability family
@@ -381,7 +368,7 @@ fun PreviewModelConfigurationScreen() {
         ModelConfigurationScreen(
             uiState = MockSettingsData.baseUiState,
             onNavigateBack = {},
-            onSetDefaultModel = { _, _, _, _, _, _ -> },
+            onSetDefaultModel = { _, _ -> },
             onShowAssignmentDialog = { _, _ -> },
         )
     }
@@ -419,7 +406,7 @@ fun PreviewAssignmentSelectionContent() {
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
             onDismiss = {},
-            onSelect = { _, _, _, _, _ -> },
+            onSelect = {},
         )
     }
 }
@@ -443,6 +430,34 @@ fun PreviewAssignmentAssetCard() {
                 presetCount = 3,
                 isSelected = true,
                 onClick = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Provided Assignment Card")
+@Composable
+fun PreviewProvidedAssignmentCard() {
+    EnclaveTheme {
+        Column(modifier = Modifier.padding(16.dp)) {
+            DefaultAssignmentsCard(
+                title = "General Chat",
+                assignments =
+                    listOf(
+                        DefaultModelAssignmentUi(
+                            modelType = ModelTypeUi.MAIN,
+                            source = ModelSourceUi.PROVIDED,
+                            currentModelName = "OpenAI: GPT-5",
+                            displayLabel = "Synthesis",
+                            providerName = PROVIDED_PROVIDER_LABEL,
+                            presetName = "OpenAI: GPT-5",
+                            modelId = "openai/gpt-5",
+                        ),
+                    ),
+                onEditAssignment = {},
+                isLoading = false,
+                shimmer = EnclaveShimmer.fixed(progressState = remember { mutableStateOf(0f) }),
+                skeletonCount = 1,
             )
         }
     }

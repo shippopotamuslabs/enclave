@@ -223,7 +223,10 @@ class LiveVoiceProvidersCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(ModelType.LIVE_VOICE, assignments.setDefaultModel.calls.single().modelType)
-            assertEquals(LiveVoiceProviderId("lv-9"), assignments.setDefaultModel.calls.single().liveVoiceProviderId)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.LiveVoice(LiveVoiceProviderId("lv-9")),
+                assignments.setDefaultModel.calls.single().target,
+            )
             assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
         }
 
@@ -296,7 +299,10 @@ class LiveVoiceProvidersCoordinatorTest {
 
             assertEquals("reuse", liveVoiceUseCases.saveLiveVoiceProvider.calls.single().sourceCredentialAlias)
             assertEquals("", liveVoiceUseCases.saveLiveVoiceProvider.calls.single().apiKey)
-            assertEquals(LiveVoiceProviderId("lv-1"), assignments.setDefaultModel.calls.single().liveVoiceProviderId)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.LiveVoice(LiveVoiceProviderId("lv-1")),
+                assignments.setDefaultModel.calls.single().target,
+            )
             assertEquals(LiveVoiceProvidersTransientState(), state.value)
             assertTrue(succeeded)
         }

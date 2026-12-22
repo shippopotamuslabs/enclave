@@ -147,11 +147,7 @@ class ChatUnconfiguredEmptyStateTest {
             assertFalse(viewModel.uiState.value.isChatModelConfigured)
 
             viewModel.onModelOverrideSelected(
-                localId = null,
-                apiId = "api-1",
-                ttsId = null,
-                mediaId = null,
-                liveVoiceId = null,
+                com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api("api-1"),
             )
             advanceUntilIdle()
 

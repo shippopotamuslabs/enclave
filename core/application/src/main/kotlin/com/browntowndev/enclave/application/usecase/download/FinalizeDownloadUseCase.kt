@@ -353,8 +353,7 @@ class FinalizeDownloadUseCase
                             // a rejected assignment leaves the slot unchanged.
                             setDefaultModelUseCase(
                                 modelType = modelType,
-                                localConfigId = resolved.selectedConfig.id,
-                                apiConfigId = null,
+                                target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(resolved.selectedConfig.id),
                             )
                         }
                     } catch (e: CancellationException) {

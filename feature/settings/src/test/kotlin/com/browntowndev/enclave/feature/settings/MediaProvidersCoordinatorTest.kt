@@ -422,7 +422,7 @@ class MediaProvidersCoordinatorTest {
                 setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
                 assignments.setDefaultModel.calls.map { it.modelType }.toSet(),
             )
-            assertTrue(assignments.setDefaultModel.calls.all { it.mediaProviderId == MediaProviderId("media-9") })
+            assertTrue(assignments.setDefaultModel.calls.all { it.target == com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("media-9")) })
             assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
         }
 
@@ -504,7 +504,10 @@ class MediaProvidersCoordinatorTest {
             assertEquals("typed", savedApiKey)
             assertEquals(setOf(MediaTask.TEXT_TO_IMAGE), saved.tasks)
             assertEquals(listOf(ModelType.IMAGE_GENERATION), assignments.setDefaultModel.calls.map { it.modelType })
-            assertEquals(MediaProviderId("media-9"), assignments.setDefaultModel.calls.single().mediaProviderId)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("media-9")),
+                assignments.setDefaultModel.calls.single().target,
+            )
             assertEquals(MediaProvidersTransientState(), state.value)
             assertTrue(succeeded)
         }
