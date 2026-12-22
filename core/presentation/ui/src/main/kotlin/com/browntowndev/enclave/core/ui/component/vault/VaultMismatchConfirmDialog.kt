@@ -2,17 +2,16 @@ package com.browntowndev.enclave.core.ui.component.vault
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
@@ -80,30 +79,28 @@ fun VaultMismatchConfirmDialog(
             }
         },
         confirmButton = {
-            if (isReconciling) {
-                EnclaveTextButton(
-                    onClick = onConfirm,
-                    enabled = !isReconciling,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        EnclaveCircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = spec.colors.error,
-                        )
-                        Spacer(modifier = Modifier.height(0.dp))
-                        Text(
-                            text = "  Replacing...",
-                            color = spec.colors.error,
-                        )
-                    }
+            EnclaveTextButton(
+                onClick = onConfirm,
+                enabled = !isReconciling,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                if (isReconciling) {
+                    EnclaveCircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = spec.colors.error,
+                    )
+                    Text(
+                        text = "  Replacing...",
+                        color = spec.colors.error,
+                    )
+                } else {
+                    Text(
+                        text = "Replace local",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = spec.colors.error,
+                    )
                 }
-            } else {
-                EnclaveTextButton(
-                    text = "Replace local",
-                    onClick = onConfirm,
-                    enabled = !isReconciling,
-                    color = spec.colors.error,
-                )
             }
         },
         dismissButton = {
@@ -111,6 +108,7 @@ fun VaultMismatchConfirmDialog(
                 text = "Cancel",
                 onClick = onCancel,
                 enabled = !isReconciling,
+                modifier = Modifier.heightIn(min = 48.dp),
             )
         },
     )
