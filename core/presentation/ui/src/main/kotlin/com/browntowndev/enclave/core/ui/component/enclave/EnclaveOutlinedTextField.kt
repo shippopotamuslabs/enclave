@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.ui.component.enclave
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +30,10 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * maxLines = 4` with no `singleLine` argument) to one truncated line.
  * Callers with no line arguments keep the historic single-line rendering.
  *
+ * [isError] and [keyboardActions] are passthroughs to the Material field
+ * (defaults preserve the historic no-error / default-actions behavior);
+ * [supportingText] still renders below the field via the wrapper below.
+ *
  * When a caller explicitly passes `singleLine = false`, their `maxLines`
  * is authoritative — including an explicit `maxLines = 1` cap, which
  * renders as one line rather than becoming uncapped. A requested
@@ -54,6 +59,8 @@ fun EnclaveOutlinedTextField(
     visualTransformation: VisualTransformation = None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     colors: TextFieldColors = enclaveOutlinedTextFieldColors(),
+    isError: Boolean = false,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     // Multiline intent (see KDoc) overrides any single-line default:
     // effective values are derived once here so Material never receives a
@@ -90,6 +97,8 @@ fun EnclaveOutlinedTextField(
             textStyle = MaterialTheme.typography.bodyMedium,
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            isError = isError,
             colors = colors,
         )
     }
