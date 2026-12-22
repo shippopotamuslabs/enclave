@@ -11,6 +11,8 @@ import kotlin.math.max
  * 2) Standard "all thinking first, then answer" flows
  * 3) Tokens split across chunk boundaries
  *
+ * Redundant opposite-family tokens are dropped without state change.
+ *
  * Example:
  * "Hello <thi" + "nk>reasoning</th" + "ink> world"
  *
@@ -51,43 +53,26 @@ open class ProcessThinkingTokensUseCase
             val emitted = mutableListOf<EmittedSegment>()
 
             while (buffer.isNotEmpty()) {
-                // Search only the token family that flips state from here: start tokens
-                // while visible, end tokens while thinking. Opposite-family tokens never
-                // flip state and were dropped by the previous scan (stray end token while
-                // visible, nested start token while thinking), so they are removed from
-                // the text emitted in the current state instead of being emitted as text.
-                val transitionTokens = if (thinking) END_TOKENS else START_TOKENS
-                val droppedTokens = if (thinking) START_TOKENS else END_TOKENS
-                val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
-                val transition = earliestToken(buffer, transitionTokens)
-
-                if (transition != null) {
-                    if (transition.first > 0) {
-                        val text = removeTokens(buffer.substring(0, transition.first), droppedTokens)
-                        if (text.isNotEmpty()) {
-                            emitted += EmittedSegment(kind = kind, text = text)
-                        }
+                // Earliest token wins. Assigning state from the matched token makes
+                // opposite-family tokens no-ops (dropped without state change).
+                val match = earliestToken(buffer, ALL_TOKENS)
+                if (match != null) {
+                    if (match.first > 0) {
+                        val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
+                        emitted += EmittedSegment(kind = kind, text = buffer.substring(0, match.first))
                     }
-                    thinking = !thinking
-                    buffer = buffer.substring(transition.first + transition.second.length)
+                    thinking = match.second in START_TOKENS
+                    buffer = buffer.substring(match.first + match.second.length)
                 } else {
-                    val dropped = earliestToken(buffer, droppedTokens)
-                    if (dropped != null) {
-                        if (dropped.first > 0) {
-                            emitted += EmittedSegment(kind = kind, text = buffer.substring(0, dropped.first))
-                        }
-                        buffer = buffer.substring(dropped.first + dropped.second.length)
+                    val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
+                    val suffixToKeep = longestPossibleTokenPrefixSuffix(buffer)
+                    val safeEmitLength = buffer.length - suffixToKeep.length
+                    if (safeEmitLength > 0) {
+                        emitted += EmittedSegment(kind = kind, text = buffer.substring(0, safeEmitLength))
+                        buffer = buffer.substring(safeEmitLength)
                     } else {
-                        val suffixToKeep = longestPossibleTokenPrefixSuffix(buffer)
-
-                        val safeEmitLength = buffer.length - suffixToKeep.length
-                        if (safeEmitLength > 0) {
-                            emitted += EmittedSegment(kind = kind, text = buffer.substring(0, safeEmitLength))
-                            buffer = buffer.substring(safeEmitLength)
-                        } else {
-                            // Entire buffer could still become a token prefix, so hold it.
-                            break
-                        }
+                        // Entire buffer could still become a token prefix, so hold it.
+                        break
                     }
                 }
             }
@@ -128,31 +113,6 @@ open class ProcessThinkingTokensUseCase
                 }
             }
             return if (bestIndex >= 0) bestIndex to bestToken else null
-        }
-
-        /**
-         * Removes every complete occurrence of [tokens] from [text] in one left-to-right
-         * pass. Characters joined by a removed token are kept as plain text and are not
-         * rescanned, matching the previous scan's forward-only processing.
-         */
-        private fun removeTokens(text: String, tokens: List<String>): String {
-            val kept = StringBuilder(text.length)
-            var index = 0
-            while (index < text.length) {
-                val token =
-                    if (text[index] == '<' || text[index] == '[') {
-                        tokens.firstOrNull { text.startsWith(it, index) }
-                    } else {
-                        null
-                    }
-                if (token != null) {
-                    index += token.length
-                } else {
-                    kept.append(text[index])
-                    index++
-                }
-            }
-            return kept.toString()
         }
 
         /**
