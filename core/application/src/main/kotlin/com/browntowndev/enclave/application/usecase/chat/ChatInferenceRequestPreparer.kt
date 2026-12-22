@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
-import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
@@ -15,7 +14,6 @@ import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
-import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
@@ -54,29 +52,19 @@ class ChatInferenceRequestPreparer(
     private val settingsRepository: SettingsPort,
     private val entitlementPort: EntitlementPort,
     private val messageRepository: MessagePort,
-    private val memoriesRepository: MemoriesPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,
     private val defaultModelRepository: DefaultModelPort,
     private val mediaProviderRepository: MediaProviderPort,
     private val mediaToolDefinitionFactoryPort: MediaToolDefinitionFactoryPort,
     private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
-    private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
-    private val toolExecutor: ToolExecutorPort = DummyToolExecutor,
     private val monotonicToolActivation: MonotonicToolActivationPort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
     private val clock: Clock,
-    turnContextContributors: List<TurnContextContributor>? = null,
+    private val turnContextContributors: List<TurnContextContributor>,
 ) {
-    private val resolvedTurnContextContributors: List<TurnContextContributor> =
-        turnContextContributors
-            ?: listOf(
-                MemoryTurnContextContributor(memoriesRepository),
-                WebSearchPreRetrievalContributor(searchIntentClassifier, toolArgumentsCodecPort, toolExecutor),
-                XSearchPreRetrievalContributor(searchIntentClassifier, toolArgumentsCodecPort, toolExecutor),
-            )
 
     @Suppress("CyclomaticComplexMethod")
     suspend operator fun invoke(
@@ -175,15 +163,76 @@ class ChatInferenceRequestPreparer(
                 intentDecision = intentDecision,
                 xSearchConfigured = xSearchConfigured,
             )
+        // Local-lane contributors run first: their failures abort before
+        // any external dispatch. Embedding computation above is
+        // local-only work. Results merge in original list order.
         val contributions =
             coroutineScope {
-                resolvedTurnContextContributors.map { contributor -> async { contributor.contribute(turnContext) } }.awaitAll()
+                val slots = arrayOfNulls<TurnContextContribution>(turnContextContributors.size)
+                turnContextContributors.forEachIndexed { index, contributor ->
+                    if (contributor.lane == TurnContextLane.LOCAL) {
+                        slots[index] = contributor.contribute(turnContext)
+                    }
+                }
+                val externalIndices =
+                    turnContextContributors.mapIndexedNotNull { index, contributor ->
+                        index.takeIf { contributor.lane == TurnContextLane.EXTERNAL }
+                    }
+                val externalResults =
+                    externalIndices.map { index -> async { turnContextContributors[index].contribute(turnContext) } }.awaitAll()
+                externalIndices.forEachIndexed { position, index -> slots[index] = externalResults[position] }
+                slots.requireNoNulls()
             }
-        val coreMemories = contributions.flatMap { it.coreMemories }
-        val retrievedMemories = contributions.flatMap { it.retrievedMemories }
-        val retrievedSearchResults = contributions.firstNotNullOfOrNull { it.retrievedSearchResultJson }
-        val retrievedXSearchResults = contributions.firstNotNullOfOrNull { it.retrievedXSearchResultJson }
-        val preRetrievalSources = contributions.flatMap { it.preRetrievalSources }
+        val coreMemories =
+            contributions.flatMap { contribution ->
+                when (contribution) {
+                    is TurnContextContribution.MemoryContribution -> contribution.coreMemories
+                    TurnContextContribution.Empty,
+                    is TurnContextContribution.WebSearchContribution,
+                    is TurnContextContribution.XSearchContribution,
+                    -> emptyList()
+                }
+            }
+        val retrievedMemories =
+            contributions.flatMap { contribution ->
+                when (contribution) {
+                    is TurnContextContribution.MemoryContribution -> contribution.retrievedMemories
+                    TurnContextContribution.Empty,
+                    is TurnContextContribution.WebSearchContribution,
+                    is TurnContextContribution.XSearchContribution,
+                    -> emptyList()
+                }
+            }
+        val retrievedSearchResults =
+            contributions.firstNotNullOfOrNull { contribution ->
+                when (contribution) {
+                    is TurnContextContribution.WebSearchContribution -> contribution.resultJson
+                    TurnContextContribution.Empty,
+                    is TurnContextContribution.MemoryContribution,
+                    is TurnContextContribution.XSearchContribution,
+                    -> null
+                }
+            }
+        val retrievedXSearchResults =
+            contributions.firstNotNullOfOrNull { contribution ->
+                when (contribution) {
+                    is TurnContextContribution.XSearchContribution -> contribution.resultJson
+                    TurnContextContribution.Empty,
+                    is TurnContextContribution.MemoryContribution,
+                    is TurnContextContribution.WebSearchContribution,
+                    -> null
+                }
+            }
+        val preRetrievalSources =
+            contributions.flatMap { contribution ->
+                when (contribution) {
+                    is TurnContextContribution.WebSearchContribution -> contribution.sources
+                    is TurnContextContribution.XSearchContribution -> contribution.sources
+                    TurnContextContribution.Empty,
+                    is TurnContextContribution.MemoryContribution,
+                    -> emptyList()
+                }
+            }
 
         val strategy =
             when {
@@ -553,9 +602,6 @@ class ChatInferenceRequestPreparer(
                 ToolDefinition.X_SEARCH.name,
                 ToolDefinition.ATTACHED_IMAGE_INSPECT.name,
             )
-
-        fun parseTweetIdFromUrl(tweetUrlOrId: String): String =
-            XSearchPreRetrievalContributor.parseTweetIdFromUrl(tweetUrlOrId)
     }
 }
 
@@ -641,7 +687,7 @@ internal fun prepareChatPrompt(
     }
 }
 
-private object DummySearchIntentClassifier : SearchIntentClassifierPort {
+object DummySearchIntentClassifier : SearchIntentClassifierPort {
     override fun requiresSearch(
         embedding: FloatArray,
         threshold: Float,
@@ -650,6 +696,6 @@ private object DummySearchIntentClassifier : SearchIntentClassifierPort {
     override fun getSearchIntentProbability(embedding: FloatArray): Float = 0.0f
 }
 
-private object DummyToolExecutor : ToolExecutorPort {
+object DummyToolExecutor : ToolExecutorPort {
     override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = ToolExecutionResult(request.toolName, "{}")
 }

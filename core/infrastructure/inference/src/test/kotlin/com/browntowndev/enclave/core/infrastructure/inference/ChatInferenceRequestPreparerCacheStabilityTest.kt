@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 import com.browntowndev.enclave.application.usecase.chat.PreparedChatInferenceRequest
+import com.browntowndev.enclave.application.usecase.chat.DummyToolExecutor
+import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
 
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
@@ -107,9 +109,10 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         searchIntentClassifier: SearchIntentClassifierPort = neverSearchClassifier(),
         activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(fastConfig = apiModelConfig()),
         defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
-    ): ChatInferenceRequestPreparer =
-        ChatInferenceRequestPreparer(
-            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
+    ): ChatInferenceRequestPreparer {
+        val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
+        val memoriesRepository = fakeMemoriesRepository()
+        return ChatInferenceRequestPreparer(
             activeModelProvider = activeModelProvider,
             settingsRepository = fakeSettingsRepository(settings),
             entitlementPort =
@@ -131,7 +134,6 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                             ),
                         ),
                 ),
-            memoriesRepository = fakeMemoriesRepository(),
             embeddingEnginePort = fakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
             defaultModelRepository = defaultModelRepository,
@@ -140,7 +142,15 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = searchIntentClassifier,
             monotonicToolActivation = monotonicToolActivation,
+            turnContextContributors =
+                TurnContextContributors.defaults(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = searchIntentClassifier,
+                ),
             clock = SystemClock(),)
+    }
 
     private suspend fun invoke(
         preparer: ChatInferenceRequestPreparer,

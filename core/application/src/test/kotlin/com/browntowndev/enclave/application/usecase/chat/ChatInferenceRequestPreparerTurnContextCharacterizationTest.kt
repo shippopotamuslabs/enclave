@@ -69,6 +69,13 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
                         )
                     }
                 }
+            val classifier =
+                FakeSearchIntentClassifier().apply {
+                    requiresSearchResult = true
+                    probability = 0.9f
+                }
+            val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
+            val memoriesRepository = FakeMemoriesPort()
             val preparer =
                 ChatInferenceRequestPreparer(
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
@@ -82,20 +89,20 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
                     messageRepository = FakeMessagePort(
                         initial = listOf(Message(id = MessageId("user"), chatId = ChatId("chat"), content = Content(text = ""))),
                     ),
-                    memoriesRepository = FakeMemoriesPort(),
                     embeddingEnginePort = FakeEmbeddingEngine(),
                     promptComposer = FakePromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    searchIntentClassifier =
-                        FakeSearchIntentClassifier().apply {
-                            requiresSearchResult = true
-                            probability = 0.9f
-                        },
-                    toolExecutor = executor,
-                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
+                    searchIntentClassifier = classifier,
+                    turnContextContributors =
+                        TurnContextContributors.defaults(
+                            memoriesRepository = memoriesRepository,
+                            toolArgumentsCodecPort = toolArgumentsCodecPort,
+                            toolExecutor = executor,
+                            searchIntentClassifier = classifier,
+                        ),
                     clock = SystemClock(),
                 )
 
