@@ -30,7 +30,8 @@ import org.junit.jupiter.api.Test
  * `MessageList` recreates it via `remember(chatId)`, so the row modifier
  * must rebind to the new tracker (its remember keys include the tracker),
  * or heights keep recording into the orphaned optimistic tracker while the
- * bottom spacer queries the new one.
+ * bottom spacer queries the new one. That rebind is covered by
+ * [MessageListHeightTrackerRebindTest].
  */
 @DisplayName("ENC-1029 — MessageList height keys on fresh lists")
 class MessageListHeightKeyStabilityTest {
@@ -61,26 +62,6 @@ class MessageListHeightKeyStabilityTest {
         val persistedKey = mapper.map(persistedDomain, emptyMap()).messageListHeightKey()
 
         assertEquals(optimisticKey, persistedKey)
-    }
-
-    @Test
-    @DisplayName("fresh list — tracker replacement: height recorded in the old tracker is unmeasured in the new tracker")
-    fun freshList_trackerReplacement_heightRecordedInOldTrackerIsUnmeasuredInNewTracker() {
-        val optimisticTracker = MessageListHeightTracker()
-        val persistedTracker = MessageListHeightTracker()
-        val optimisticKey = chatMessage(id = "m1", chatId = OPTIMISTIC_PENDING_CHAT_ID).messageListHeightKey()
-        val persistedKey = chatMessage(id = "m1", chatId = REAL_CHAT_ID).messageListHeightKey()
-        optimisticTracker.recordHeight(optimisticKey, 100)
-
-        // The spacer queries the persisted tracker, where the stable key is
-        // still unmeasured (zero) until the row modifier rebinds to it and
-        // records on the next layout pass.
-        assertEquals(100, optimisticTracker.activeTurnContentHeightPx(listOf(optimisticKey), itemSpacingPx = 12f))
-        assertEquals(0, persistedTracker.activeTurnContentHeightPx(listOf(persistedKey), itemSpacingPx = 12f))
-
-        persistedTracker.recordHeight(persistedKey, 100)
-
-        assertEquals(100, persistedTracker.activeTurnContentHeightPx(listOf(persistedKey), itemSpacingPx = 12f))
     }
 
     @Test
