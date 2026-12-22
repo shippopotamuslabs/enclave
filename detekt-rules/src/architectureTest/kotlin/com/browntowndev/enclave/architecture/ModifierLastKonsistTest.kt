@@ -415,7 +415,16 @@ class ModifierLastKonsistTest {
             setOf(
                 "com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker(GitHubRepoPickerUiState,String," +
                     "GitHubRepoPickerActions,GitHubRepoPickerCopy,Modifier,List<GitHubRepoPickerSection>?," +
-                    "Boolean,(()->Unit)?,(()->Unit)?)",
+                    "Boolean,(()->Unit)?,(()->Unit)?,Boolean)",
+                "com.browntowndev.enclave.core.ui.component.StandardTrailingAction(ImageVector,()->Unit," +
+                    "Modifier,Boolean,StandardTrailingActionTint,String?)",
+                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserRow(String,()->Unit," +
+                    "Modifier,String?,()->Unit,(()->Unit)?,()->Unit)",
+                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField(String," +
+                    "(String)->Unit,String,Modifier,androidx.compose.ui.graphics.Shape)",
+                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold(Modifier,()->Unit," +
+                    "()->Unit,SnackbarHostState?,Dp,Arrangement.Vertical,Alignment.Horizontal,Boolean," +
+                    "Boolean,ColumnScope.(GlassChromePadding)->Unit)",
                 "com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox(EnclaveShimmer,Modifier,Shape," +
                     "BoxScope.()->Unit)",
                 "com.browntowndev.enclave.core.ui.component.FullscreenMediaActionButton(FullscreenMediaAction," +
