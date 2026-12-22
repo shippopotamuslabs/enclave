@@ -251,26 +251,13 @@ private fun MessageSnapshot.mergeWith(incoming: MessageSnapshot): MessageSnapsho
 /** Active turn still streaming — presentation fields must not be pinned to a prior snapshot. */
 private fun MessageSnapshot.isLiveSnapshot(): Boolean = !isComplete && messageState != MessageState.COMPLETE
 
-private fun List<ArtifactGenerationRequest>.mergeArtifacts(incoming: List<ArtifactGenerationRequest>): List<ArtifactGenerationRequest> {
-    if (incoming.isEmpty()) return this
-    val merged = mergeArtifactGenerationRequests(this, incoming)
-    return when {
-        merged == this -> this
-        merged == incoming -> incoming
-        else -> merged
-    }
-}
+private fun List<ArtifactGenerationRequest>.mergeArtifacts(
+    incoming: List<ArtifactGenerationRequest>,
+): List<ArtifactGenerationRequest> = mergeArtifactGenerationRequests(this, incoming)
 
-private fun List<String>.mergeDistinct(incoming: List<String>): List<String> {
-    if (incoming.isEmpty()) return this
-    if (isEmpty()) {
-        val distinctIncoming = incoming.distinct()
-        return if (distinctIncoming == incoming) incoming else distinctIncoming
-    }
-
-    val additions = incoming.filterNot { value -> value in this }
-    return if (additions.isEmpty()) this else this + additions
-}
+// Union in first-seen order; duplicates already present in the receiver are dropped too,
+// matching attachMedia, which distincts the full concatenation.
+private fun List<String>.mergeDistinct(incoming: List<String>): List<String> = (this + incoming).distinct()
 
 private fun MessageSnapshot.matchesWith(
     other: MessageSnapshot,

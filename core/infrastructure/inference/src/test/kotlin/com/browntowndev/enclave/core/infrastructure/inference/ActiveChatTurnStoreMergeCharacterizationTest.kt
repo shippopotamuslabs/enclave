@@ -131,7 +131,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
 
     @Test
     @Tag("characterization")
-    fun `mergeDistinct duplicates within incoming are preserved when receiver is non-empty`() =
+    fun `mergeDistinct duplicates within incoming are removed`() =
         runTest {
             val store = ActiveChatTurnStore()
             store.publish(
@@ -153,12 +153,12 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
                 ),
             )
 
-            assertEquals(listOf("u1", "u2", "u2"), mediaUris(store))
+            assertEquals(listOf("u1", "u2"), mediaUris(store))
         }
 
     @Test
     @Tag("characterization")
-    fun `mergeDistinct duplicates within receiver are preserved`() =
+    fun `mergeDistinct duplicates within receiver are removed`() =
         runTest {
             val store = ActiveChatTurnStore()
             store.publish(
@@ -180,7 +180,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
                 ),
             )
 
-            assertEquals(listOf("u1", "u1", "u2"), mediaUris(store))
+            assertEquals(listOf("u1", "u2"), mediaUris(store))
         }
 
     @Test
