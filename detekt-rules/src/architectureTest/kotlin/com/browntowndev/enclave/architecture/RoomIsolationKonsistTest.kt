@@ -65,7 +65,10 @@ class RoomIsolationKonsistTest {
         allDecls.associateBy { decl -> ArchitectureTestSupport.fqNameOf(decl) }
     }
     private val parentsByFqName: Map<String, List<String>> by lazy {
-        allDecls.associate { decl -> ArchitectureTestSupport.fqNameOf(decl) to parentFqNamesOf(decl) }
+        allDecls.associate { decl ->
+            ArchitectureTestSupport.fqNameOf(decl) to
+                ArchitectureTestSupport.parentFqNamesOf(decl, declaredFqNames)
+        }
     }
 
     @Test
@@ -367,19 +370,6 @@ class RoomIsolationKonsistTest {
             )
         }
 
-    private fun parentFqNamesOf(decl: KoClassAndInterfaceDeclaration): List<String> {
-        val packageName = decl.containingFile.packagee?.name.orEmpty()
-        val imports = ArchitectureTestSupport.cachedFileImports(decl.containingFile)
-        return decl.parents().mapNotNull { parent ->
-            val raw = parent.text.substringBefore('(').substringBefore('<').trim().split(Regex("\\s+")).firstOrNull().orEmpty()
-            if (raw.isEmpty()) {
-                null
-            } else {
-                ArchitectureTestSupport.resolveTypeToken(raw, packageName, imports, declaredFqNames)
-            }
-        }
-    }
-
     private fun typeParamBoundsOf(
         fn: KoFunctionDeclaration,
         declaringDecl: KoClassAndInterfaceDeclaration,
@@ -575,11 +565,6 @@ class RoomIsolationKonsistTest {
          * carry no other `=` in practice (generic bounds use `:`).
          */
         internal fun extractTypeAliasTarget(declarationText: String): String? =
-            Regex("""=\s*(.+)$""", setOf(RegexOption.DOT_MATCHES_ALL))
-                .find(declarationText)
-                ?.groupValues
-                ?.get(1)
-                ?.trim()
-                ?.trimEnd(';')
+            ArchitectureTestSupport.extractTypeAliasTargetText(declarationText)
     }
 }

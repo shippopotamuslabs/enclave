@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.architecture
 
 import com.lemonappdev.konsist.api.container.KoScope
-import com.lemonappdev.konsist.api.declaration.combined.KoClassAndInterfaceAndObjectDeclaration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -12,24 +11,31 @@ import org.junit.jupiter.api.Test
  *
  * Definitions (census-backed at introduction: 147 ports, 115 faked):
  * - Port: a top-level, non-sealed interface in `:core:application`
- *   `src/main` whose simple name ends with `Port`. Nested interfaces
- *   (callbacks such as `FileDownloaderPort.ProgressCallback`) and sealed
- *   interfaces (event/state payload hierarchies, never outbound service
- *   contracts) stay out of scope — the same definition
- *   `CoreArchitectureKonsistTest` uses for its `application/port/` slice;
- *   today every `*Port` interface lives under `port/`, so the census is
- *   identical either way.
+ *   `src/main` whose simple name ends with `Port` — the shared
+ *   `ArchitectureTestSupport.isOutboundPort` definition
+ *   `CoreArchitectureKonsistTest` also consumes for its
+ *   `application/port/` slice (which still flags non-`Port` interfaces
+ *   there). Nested interfaces (callbacks such as
+ *   `FileDownloaderPort.ProgressCallback`) and sealed interfaces
+ *   (event/state payload hierarchies, never outbound service
+ *   contracts) stay out of scope; today every `*Port` interface lives
+ *   under `port/`, so the census is identical either way.
  * - Matching fake: a top-level class **or object** in
  *   `:core:support:testing` `src/main` whose simple name starts with
  *   `Fake` and which directly lists the port as a supertype (resolved
  *   through the file's imports, so `FakeAuthManager : AuthManagerPort`
- *   counts even though the fake drops the `Port` suffix). Indirect
+ *   counts even though the fake drops the `Port` suffix). A typealias
+ *   supertype expands transitively to its port target. Indirect
  *   implementation (through another fake or a delegating wrapper) and
- *   constructor delegation do not count. Multiple fakes for one port are
- *   allowed. Fakes in test sources or other modules' test doubles do not
- *   count: this gate pins the shared `:core:support:testing` fake as the
- *   contract every port must ship, and several currently-pinned gaps have
- *   only module-local test doubles today.
+ *   constructor delegation do not count: a delegated supertype
+ *   (`FakeFoo(delegate) : FooPort by delegate`) forwards to another
+ *   implementation rather than providing a fake, so it is excluded via
+ *   the shared `ArchitectureTestSupport.parentFqNamesOf`. Multiple
+ *   fakes for one port are allowed. Fakes in test sources or other
+ *   modules' test doubles do not count: this gate pins the shared
+ *   `:core:support:testing` fake as the contract every port must ship,
+ *   and several currently-pinned gaps have only module-local test
+ *   doubles today.
  *
  * Ratchet: [ALLOWED_MISSING_PORTS] is the exact set of ports with no
  * matching fake, keyed by fully-qualified port name. Adding a port
@@ -50,8 +56,7 @@ class PortToFakeKonsistTest {
         val ports =
             applicationScope
                 .interfaces(includeNested = false)
-                .filter { iface -> iface.isTopLevel && !iface.hasSealedModifier }
-                .filter { iface -> iface.name.endsWith("Port") }
+                .filter { iface -> ArchitectureTestSupport.isOutboundPort(iface) }
         assertTrue(
             ports.size >= 100,
             "Expected the outbound-port census to load, found ${ports.size}",
@@ -62,8 +67,12 @@ class PortToFakeKonsistTest {
         )
         val portFqs = ports.map { iface -> ArchitectureTestSupport.fqNameOf(iface) }.toSet()
 
+        val parentAliasTargets =
+            ArchitectureTestSupport.parentTypeAliasTargets(applicationScope) +
+                ArchitectureTestSupport.parentTypeAliasTargets(testingScope)
         val declaredFqNames =
             portFqs +
+                parentAliasTargets.keys +
                 testingScope
                     .classesAndObjects(includeNested = false, includeLocal = false)
                     .mapNotNull { decl -> decl.fullyQualifiedName }
@@ -72,7 +81,14 @@ class PortToFakeKonsistTest {
             testingScope
                 .classesAndObjects(includeNested = false, includeLocal = false)
                 .filter { decl -> decl.isTopLevel && decl.name.startsWith("Fake") }
-                .flatMap { decl -> parentFqNamesOf(decl, declaredFqNames) }
+                .flatMap { decl ->
+                    ArchitectureTestSupport.parentFqNamesOf(
+                        decl = decl,
+                        declaredFqNames = declaredFqNames,
+                        aliasTargets = parentAliasTargets,
+                        includeDelegatedParents = false,
+                    )
+                }
                 .filter { fqName -> fqName in portFqs }
                 .toSet()
 
@@ -88,27 +104,91 @@ class PortToFakeKonsistTest {
         )
     }
 
-    private fun parentFqNamesOf(
-        decl: KoClassAndInterfaceAndObjectDeclaration,
-        declaredFqNames: Set<String>,
-    ): List<String> {
-        val packageName = decl.containingFile.packagee?.name.orEmpty()
-        val imports = ArchitectureTestSupport.cachedFileImports(decl.containingFile)
-        return decl.parents().mapNotNull { parent ->
-            val raw =
-                parent.text
-                    .substringBefore('(')
-                    .substringBefore('<')
-                    .trim()
-                    .split(Regex("\\s+"))
-                    .firstOrNull()
-                    .orEmpty()
-            if (raw.isEmpty()) {
-                null
-            } else {
-                ArchitectureTestSupport.resolveTypeToken(raw, packageName, imports, declaredFqNames)
-            }
-        }
+    @Test
+    fun `delegated supertypes are excluded while direct supertypes count`() {
+        // Direct, generic, and constructor-call class supertypes count.
+        assertTrue(!ArchitectureTestSupport.isDelegatedParentText("FooPort"))
+        assertTrue(!ArchitectureTestSupport.isDelegatedParentText("FooPort<String>"))
+        assertTrue(!ArchitectureTestSupport.isDelegatedParentText("BaseClass(\"a by b\")"))
+        assertTrue(!ArchitectureTestSupport.isDelegatedParentText("Wrapper<Handler>(\"x\")"))
+        // Delegation at depth zero does not count as a fake.
+        assertTrue(ArchitectureTestSupport.isDelegatedParentText("FooPort by delegate"))
+        assertTrue(ArchitectureTestSupport.isDelegatedParentText("FooPort<String> by delegate"))
+        assertTrue(ArchitectureTestSupport.isDelegatedParentText("FooPort  by  delegate()"))
+        // `by` inside a generic argument or a longer word is not delegation.
+        assertTrue(!ArchitectureTestSupport.isDelegatedParentText("FooPort<ByThing>"))
+        assertTrue(!ArchitectureTestSupport.isDelegatedParentText("FooPort bypass"))
+        // Token extraction feeding resolution keeps the head type only.
+        assertEquals("FooPort", ArchitectureTestSupport.parentTypeToken("FooPort by delegate"))
+        assertEquals("FooPort", ArchitectureTestSupport.parentTypeToken("FooPort<String>("))
+        assertEquals("BaseClass", ArchitectureTestSupport.parentTypeToken("BaseClass(1, 2)"))
+        assertEquals("pkg.FooPort", ArchitectureTestSupport.parentTypeToken("pkg.FooPort"))
+    }
+
+    @Test
+    fun `typealias supertypes expand transitively to their port`() {
+        val portFq = "com.example.port.RealPort"
+        val aliasFq = "com.example.port.PortAlias"
+        val chainedFq = "com.example.fake.ChainedAlias"
+        val declared = setOf(portFq, aliasFq, chainedFq)
+        val noImports = ArchitectureTestSupport.FileImports(emptyMap(), emptySet())
+        fun alias(fqName: String, targetText: String) =
+            ArchitectureTestSupport.ParentTypeAliasTarget(
+                targetText = targetText,
+                packageName = fqName.substringBeforeLast('.'),
+                imports = noImports,
+            )
+        val aliasTargets =
+            mapOf(
+                aliasFq to alias(aliasFq, "RealPort"),
+                chainedFq to alias(chainedFq, "com.example.port.PortAlias<String>"),
+            )
+        // One hop, chained hop through a generic target, and pass-through.
+        assertEquals(
+            portFq,
+            ArchitectureTestSupport.expandParentTypeAlias(aliasFq, aliasTargets, declared),
+        )
+        assertEquals(
+            portFq,
+            ArchitectureTestSupport.expandParentTypeAlias(chainedFq, aliasTargets, declared),
+        )
+        assertEquals(
+            portFq,
+            ArchitectureTestSupport.expandParentTypeAlias(portFq, aliasTargets, declared),
+        )
+        assertEquals(
+            null,
+            ArchitectureTestSupport.expandParentTypeAlias(null, aliasTargets, declared),
+        )
+        // A cycle terminates instead of looping, stopping at the repeat.
+        val cyclic =
+            mapOf(
+                "com.example.A" to alias("com.example.A", "B"),
+                "com.example.B" to alias("com.example.B", "A"),
+            )
+        assertEquals(
+            "com.example.A",
+            ArchitectureTestSupport.expandParentTypeAlias("com.example.A", cyclic, declared + cyclic.keys),
+        )
+        // Alias target extraction mirrors `typealias Name = Target`.
+        assertEquals(
+            "RealPort<String>",
+            ArchitectureTestSupport.extractTypeAliasTargetText("typealias P = RealPort<String>"),
+        )
+        assertEquals(
+            null,
+            ArchitectureTestSupport.extractTypeAliasTargetText("class FakePort"),
+        )
+    }
+
+    @Test
+    fun `outbound port definition requires top level non sealed Port suffix`() {
+        assertTrue(ArchitectureTestSupport.isOutboundPortName("ChatPort", isTopLevel = true, hasSealedModifier = false))
+        // Nested callbacks and sealed payloads stay out of scope.
+        assertTrue(!ArchitectureTestSupport.isOutboundPortName("ProgressCallback", isTopLevel = false, hasSealedModifier = false))
+        assertTrue(!ArchitectureTestSupport.isOutboundPortName("SealedPort", isTopLevel = true, hasSealedModifier = true))
+        // Non-Port support types under port/ are Core's slice, not ports here.
+        assertTrue(!ArchitectureTestSupport.isOutboundPortName("StudioMediaId", isTopLevel = true, hasSealedModifier = false))
     }
 
     private companion object {

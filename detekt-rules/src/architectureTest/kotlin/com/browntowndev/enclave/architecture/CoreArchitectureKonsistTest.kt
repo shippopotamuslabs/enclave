@@ -79,7 +79,7 @@ class CoreArchitectureKonsistTest {
         val ports =
             portScope
                 .interfaces(includeNested = false)
-                .filter { iface -> iface.isTopLevel && !iface.hasSealedModifier }
+                .filter { iface -> ArchitectureTestSupport.isTopLevelNonSealedInterface(iface) }
         assertTrue(
             ports.any { iface -> iface.name == "ChatPort" },
             "Expected ChatPort among port interfaces, found: ${ports.map { it.name }.sorted()}",
