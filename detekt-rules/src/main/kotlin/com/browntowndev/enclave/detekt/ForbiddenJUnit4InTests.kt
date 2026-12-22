@@ -43,6 +43,8 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * Five `:feature:settings` Compose tests migrated to the shared
  * `ComposeRuleExtension` bridge in a later ENC-903 slice; the remaining
  * settings Compose-rule files stay allowlisted.
+ * Four `:feature:chat` Compose tests migrated to the bridged
+ * JUnit 5 Compose extension in a later ENC-903 slice.
  *
  * Bridge carve-out (deliberate, not an oversight):
  * already-JUnit 5 bridged tests are NOT allowlisted: they use the shared
@@ -160,10 +162,6 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
                 "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/vault/VaultReauthBottomSheetTest.kt",
                 "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/vault/VaultUnlockContentTddRedTest.kt",
                 "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/vault/VaultUnlockContentTest.kt",
-                "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/InputBarTest.kt",
-                "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/LiveVoiceOverlayTest.kt",
-                "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/MessageBubbleTest.kt",
-                "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/MessageListKeyTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectLifecycleTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/assistantresponse/AssistantResponseActionRowTelemetryTest.kt",

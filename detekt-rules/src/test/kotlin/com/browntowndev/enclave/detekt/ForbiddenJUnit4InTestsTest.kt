@@ -107,7 +107,7 @@ class ForbiddenJUnit4InTestsTest {
         assertEquals(
             0,
             findings(
-                "feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/MessageBubbleTest.kt",
+                "feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/UnlockVaultScreenTest.kt",
                 """
                 import org.junit.Rule
                 import org.junit.Test

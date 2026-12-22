@@ -3,33 +3,33 @@ package com.browntowndev.enclave.feature.chat.components
 import android.Manifest
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.feature.chat.ChatSpeechStateUi
 import com.browntowndev.enclave.feature.chat.ChatModeUi
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(instrumentedPackages = ["androidx.loader.content"])
 @Tag("slow")
 class InputBarTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `attachment menu expands and shows options when plus clicked`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             InputBar(
                 inputText = "",
                 speechState = ChatSpeechStateUi.Idle,
@@ -55,17 +55,17 @@ class InputBarTest {
         }
 
         // Click plus button
-        composeTestRule.onNodeWithContentDescription("Show attachment options").performClick()
+        composeExtension.onNodeWithContentDescription("Show attachment options").performClick()
 
         // Verify options are displayed
-        composeTestRule.onNodeWithText("Attach Photo").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Attach File").assertIsDisplayed()
+        composeExtension.onNodeWithText("Attach Photo").assertIsDisplayed()
+        composeExtension.onNodeWithText("Attach File").assertIsDisplayed()
     }
 
     @Test
     fun `file chip is displayed when selectedFileName is provided`() {
         val fileName = "important_doc.txt"
-        composeTestRule.setContent {
+        composeExtension.setContent {
             InputBar(
                 inputText = "",
                 speechState = ChatSpeechStateUi.Idle,
@@ -91,14 +91,14 @@ class InputBarTest {
         }
 
         // Verify file chip is displayed with correct name
-        composeTestRule.onNodeWithText(fileName).assertIsDisplayed()
+        composeExtension.onNodeWithText(fileName).assertIsDisplayed()
     }
 
     @Test
     fun `when mic clicked without permission, onMicClick is not called`() {
         var onMicClickCalled = false
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             InputBar(
                 inputText = "",
                 speechState = ChatSpeechStateUi.Idle,
@@ -124,7 +124,7 @@ class InputBarTest {
         }
 
         // The description for the mic button when idle is "Voice input"
-        composeTestRule.onNodeWithContentDescription("Voice input").performClick()
+        composeExtension.onNodeWithContentDescription("Voice input").performClick()
 
         // It should request permission and NOT call onMicClick directly
         assertFalse(onMicClickCalled)
@@ -136,7 +136,7 @@ class InputBarTest {
         val application = ApplicationProvider.getApplicationContext<Application>()
         shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             InputBar(
                 inputText = "",
                 speechState = ChatSpeechStateUi.Idle,
@@ -161,7 +161,7 @@ class InputBarTest {
             )
         }
 
-        composeTestRule.onNodeWithContentDescription("Voice input").performClick()
+        composeExtension.onNodeWithContentDescription("Voice input").performClick()
 
         assertTrue(onMicClickCalled)
     }
@@ -172,7 +172,7 @@ class InputBarTest {
         // We expect the root Surface to NOT have navigationBarsPadding,
         // but its direct child Box SHOULD have it.
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             InputBar(
                 inputText = "",
                 speechState = ChatSpeechStateUi.Idle,
@@ -200,14 +200,14 @@ class InputBarTest {
         // We can't easily check for specific modifiers in Compose UI tests without custom semantics.
         // For now, this test serves as a placeholder for the "Red" state where we will
         // verify the visual "bleed" via Previews as requested by the user.
-        assertTrue("InputBar should support bleeding", true)
+        assertTrue(true, "InputBar should support bleeding")
     }
 
     @Test
     fun `when message sent from expanded input bar, it auto-collapses`() {
         var onSendCalled = false
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             InputBar(
                 inputText = "Hello World",
                 speechState = ChatSpeechStateUi.Idle,
@@ -233,21 +233,21 @@ class InputBarTest {
         }
 
         // Verify initial state is collapsed (Expand toggle is shown)
-        composeTestRule.onNodeWithContentDescription("Expand").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand").assertIsDisplayed()
 
         // Expand it
-        composeTestRule.onNodeWithContentDescription("Expand").performClick()
+        composeExtension.onNodeWithContentDescription("Expand").performClick()
 
         // Verify it is expanded (Collapse toggle is shown)
-        composeTestRule.onNodeWithContentDescription("Collapse").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Collapse").assertIsDisplayed()
 
         // Click Send button (contentDescription in UniversalVoiceTrailingAction is "Send")
-        composeTestRule.onNodeWithContentDescription("Send").performClick()
+        composeExtension.onNodeWithContentDescription("Send").performClick()
 
         // Verify onSend was invoked
         assertTrue(onSendCalled)
 
         // Verify that it is collapsed now (Expand toggle is shown)
-        composeTestRule.onNodeWithContentDescription("Expand").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand").assertIsDisplayed()
     }
 }

@@ -5,29 +5,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerKind
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.robolectric.annotation.Config
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(instrumentedPackages = ["androidx.loader.content"], qualifiers = "xlarge")
 @Tag("slow")
 class LiveVoiceOverlayTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     @DisplayName("LV-TOOL-071")
@@ -46,7 +46,7 @@ class LiveVoiceOverlayTest {
             ),
         )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LiveVoiceOverlay(
                     state = state,
@@ -56,7 +56,7 @@ class LiveVoiceOverlayTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Searching the web...").assertIsDisplayed()
+        composeExtension.onNodeWithText("Searching the web...").assertIsDisplayed()
 
         state =
             LiveVoiceUiState.Listening(
@@ -66,9 +66,9 @@ class LiveVoiceOverlayTest {
                 micLevel = 0f,
                 activeToolCallBanner = null,
             )
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.onNodeWithText("Searching the web...").assertDoesNotExist()
+        composeExtension.onNodeWithText("Searching the web...").assertDoesNotExist()
     }
 
     @Test
@@ -83,7 +83,7 @@ class LiveVoiceOverlayTest {
                 }
             }
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LiveVoiceOverlay(
                     state =
@@ -99,11 +99,11 @@ class LiveVoiceOverlayTest {
             }
         }
 
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.onNodeWithText("End").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Mute microphone").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Assistant speaking").assertIsDisplayed()
+        composeExtension.onNodeWithText("End").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Mute microphone").assertIsDisplayed()
+        composeExtension.onNodeWithText("Assistant speaking").assertIsDisplayed()
     }
 
     @Test
@@ -117,7 +117,7 @@ class LiveVoiceOverlayTest {
             }
         }
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LiveVoiceOverlay(
                     state =
@@ -133,20 +133,20 @@ class LiveVoiceOverlayTest {
             }
         }
 
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.onNodeWithContentDescription("Expand caption").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Expand caption").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription("Collapse caption").assertIsDisplayed()
-        composeTestRule.onNodeWithText("End").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Mute microphone").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand caption").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand caption").performClick()
+        composeExtension.waitForIdle()
+        composeExtension.onNodeWithContentDescription("Collapse caption").assertIsDisplayed()
+        composeExtension.onNodeWithText("End").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Mute microphone").assertIsDisplayed()
     }
 
     @Test
     @DisplayName("LV-CAPTION-074")
     fun lvCaption074_shortUserCaptionHidesExpandButton() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LiveVoiceOverlay(
                     state =
@@ -162,9 +162,9 @@ class LiveVoiceOverlayTest {
             }
         }
 
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.onNodeWithContentDescription("Expand caption").assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Expand caption").assertDoesNotExist()
     }
 
     @Test
@@ -183,7 +183,7 @@ class LiveVoiceOverlayTest {
             }
         }
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LiveVoiceOverlay(
                     state =
@@ -199,17 +199,17 @@ class LiveVoiceOverlayTest {
             }
         }
 
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.onNodeWithText("End").assertIsDisplayed()
-        composeTestRule.onNodeWithText("You").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Assistant").assertIsDisplayed()
+        composeExtension.onNodeWithText("End").assertIsDisplayed()
+        composeExtension.onNodeWithText("You").assertIsDisplayed()
+        composeExtension.onNodeWithText("Assistant").assertIsDisplayed()
     }
 
     @Test
     @DisplayName("LV-CAPTION-076")
     fun lvCaption076_blankCaptionsShowPlaceholders() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LiveVoiceOverlay(
                     state =
@@ -225,8 +225,8 @@ class LiveVoiceOverlayTest {
             }
         }
 
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.onAllNodesWithText("...").assertCountEquals(2)
+        composeExtension.onAllNodesWithText("...").assertCountEquals(2)
     }
 }

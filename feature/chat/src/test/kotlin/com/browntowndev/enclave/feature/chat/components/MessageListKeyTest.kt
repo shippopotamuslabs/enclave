@@ -4,10 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -15,11 +15,11 @@ import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageList
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Verifies that key(message.id) in the active-interaction Column causes Compose to track
@@ -33,15 +33,15 @@ import org.robolectric.RobolectricTestRunner
  * so `remember(text)` keeps the old expanded flag.  With key(), the old node is disposed
  * and a fresh node is created for the new ID.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class MessageListKeyTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `active interaction renders both user and assistant messages`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 MessageList(
                     messages =
@@ -55,8 +55,8 @@ class MessageListKeyTest {
             }
         }
 
-        composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Kotlin is a modern JVM language.").assertIsDisplayed()
+        composeExtension.onNodeWithText("What is Kotlin?").assertIsDisplayed()
+        composeExtension.onNodeWithText("Kotlin is a modern JVM language.").assertIsDisplayed()
     }
 
     @Test
@@ -68,7 +68,7 @@ class MessageListKeyTest {
             ),
         )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 MessageList(
                     messages = messages,
@@ -78,7 +78,7 @@ class MessageListKeyTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Coroutines are").assertIsDisplayed()
+        composeExtension.onNodeWithText("Coroutines are").assertIsDisplayed()
 
         messages =
             listOf(
@@ -86,7 +86,7 @@ class MessageListKeyTest {
                 assistantMessage("a1", "Coroutines are a concurrency primitive."),
             )
 
-        composeTestRule.onNodeWithText("Coroutines are a concurrency primitive.").assertIsDisplayed()
+        composeExtension.onNodeWithText("Coroutines are a concurrency primitive.").assertIsDisplayed()
     }
 
     /**
@@ -109,7 +109,7 @@ class MessageListKeyTest {
             ),
         )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 MessageList(
                     messages = messages,
@@ -120,8 +120,8 @@ class MessageListKeyTest {
         }
 
         // Expand the user message bubble.
-        composeTestRule.onNodeWithContentDescription("Expand message").performClick()
-        composeTestRule.onNodeWithContentDescription("Collapse message").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand message").performClick()
+        composeExtension.onNodeWithContentDescription("Collapse message").assertIsDisplayed()
 
         // Replace the user message with a different ID but the same text content.
         messages =
@@ -132,7 +132,7 @@ class MessageListKeyTest {
 
         // The replacement message must have fresh (collapsed) expand state, not the old
         // node's expanded state.  "Expand message" should be visible; "Collapse" should not.
-        composeTestRule.onNodeWithContentDescription("Expand message").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand message").assertIsDisplayed()
     }
 }
 
