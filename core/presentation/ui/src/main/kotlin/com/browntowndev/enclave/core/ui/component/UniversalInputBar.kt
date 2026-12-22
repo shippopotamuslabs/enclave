@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -203,7 +201,10 @@ fun UniversalInputBar(
                                 }
                             }.padding(start = 16.dp, end = 16.dp),
                 ) {
-                    // TOP CONTENT (Pinned attachments + Scrollable input)
+                    // TOP CONTENT (Pinned attachments + Scrollable input). The
+                    // fill-vs-wrap choice is deferred to the Layout phase
+                    // (ENC-1104) so expandFraction ticks relayout this subtree
+                    // instead of recomposing it.
                     Column(
                         modifier =
                             Modifier
@@ -211,7 +212,7 @@ fun UniversalInputBar(
                                 .padding(
                                     top = InputBarLayoutMetrics.topPadding,
                                     bottom = InputBarLayoutMetrics.bottomRowReserve,
-                                ).then(if (isExpanded || expandFraction > 0f) Modifier.fillMaxHeight() else Modifier.wrapContentHeight()),
+                                ).inputBarExpandHeight(isExpandedTarget = isExpanded) { expandFraction },
                         verticalArrangement = Arrangement.Top,
                     ) {
                         // 1. Pinned Attachment Row. No attachment content means an
@@ -300,6 +301,31 @@ fun UniversalInputBar(
         }
     }
 }
+
+/**
+ * Layout-phase equivalent of the former Composition-phase choice between
+ * `Modifier.fillMaxHeight()` and `Modifier.wrapContentHeight()` (ENC-1104).
+ * The fraction lambda is read inside [layout], so expand animation ticks
+ * invalidate layout for this subtree instead of recomposing it. The
+ * fill-vs-wrap policy itself is the pure helpers in
+ * InputBarLayoutMetrics, alongside the outer height policy, so this
+ * lambda only resolves, measures, and places.
+ */
+private fun Modifier.inputBarExpandHeight(
+    isExpandedTarget: Boolean,
+    expandFraction: () -> Float,
+): Modifier =
+    layout { measurable, constraints ->
+        val fillHeight = resolveInputBarExpandFillHeight(isExpandedTarget, expandFraction())
+        val targetConstraints =
+            resolveInputBarExpandHeightConstraints(constraints, fillHeight)
+        val placeable = measurable.measure(targetConstraints)
+        val placement =
+            resolveInputBarExpandPlacement(constraints, fillHeight, placeable.height)
+        layout(placeable.width, placement.reportedHeight) {
+            placeable.placeRelative(0, placement.yOffset)
+        }
+    }
 
 /**
  * Semantic tint role for [StandardTrailingAction] — the ENC-976 all-naked
