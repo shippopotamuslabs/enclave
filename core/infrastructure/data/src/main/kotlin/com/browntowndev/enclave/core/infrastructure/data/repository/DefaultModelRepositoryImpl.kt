@@ -13,11 +13,10 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.firstNonBlankModelId
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import kotlinx.coroutines.flow.Flow
@@ -56,22 +55,48 @@ class DefaultModelRepositoryImpl
 
         override suspend fun setDefault(
             modelType: ModelType,
-            localConfigId: LocalModelConfigurationId?,
-            apiConfigId: ApiModelConfigurationId?,
-            ttsProviderId: TtsProviderId?,
-            mediaProviderId: MediaProviderId?,
-            liveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+            target: DefaultModelTarget,
         ) {
             val entity =
-                DefaultModelEntity(
-                    modelType = modelType,
-                    localConfigId = localConfigId,
-                    apiConfigId = apiConfigId,
-                    ttsProviderId = ttsProviderId,
-                    mediaProviderId = mediaProviderId,
-                    liveVoiceProviderId = liveVoiceProviderId,
-                    pendingSync = 1,
-                )
+                when (target) {
+                    is DefaultModelTarget.Local ->
+                        DefaultModelEntity(
+                            modelType = modelType,
+                            localConfigId = target.configId,
+                            pendingSync = 1,
+                        )
+                    is DefaultModelTarget.Api ->
+                        DefaultModelEntity(
+                            modelType = modelType,
+                            apiConfigId = target.configId,
+                            pendingSync = 1,
+                        )
+                    is DefaultModelTarget.Tts ->
+                        DefaultModelEntity(
+                            modelType = modelType,
+                            ttsProviderId = target.providerId,
+                            pendingSync = 1,
+                        )
+                    is DefaultModelTarget.Media ->
+                        DefaultModelEntity(
+                            modelType = modelType,
+                            mediaProviderId = target.providerId,
+                            pendingSync = 1,
+                        )
+                    is DefaultModelTarget.LiveVoice ->
+                        DefaultModelEntity(
+                            modelType = modelType,
+                            liveVoiceProviderId = target.providerId,
+                            pendingSync = 1,
+                        )
+                    is DefaultModelTarget.Provided ->
+                        DefaultModelEntity(
+                            modelType = modelType,
+                            source = ModelSource.PROVIDED,
+                            providedModelId = target.catalogId,
+                            pendingSync = 1,
+                        )
+                }
             defaultModelsDao.upsert(entity)
             triggerSync()
         }
@@ -197,7 +222,9 @@ class DefaultModelRepositoryImpl
                 displayName = displayName,
                 providerName = providerName,
                 presetName = presetName,
-                modelId = modelId,
+                modelId = firstNonBlankModelId(modelId, entity.providedModelId),
+                source = entity.source,
+                providedModelId = entity.providedModelId,
             )
         }
 
@@ -301,7 +328,9 @@ class DefaultModelRepositoryImpl
                             }
                         else -> null
                     },
-                modelId = apiModelId?.takeIf { it.isNotBlank() },
+                modelId = resolveViewModelId(),
+                source = source,
+                providedModelId = providedModelId,
                 providerName =
                     when {
                         localConfigId != null -> "Local"
@@ -312,6 +341,9 @@ class DefaultModelRepositoryImpl
                         else -> null
                     },
             )
+
+        private fun DefaultModelAssignmentView.resolveViewModelId(): String? =
+            firstNonBlankModelId(apiModelId, providedModelId)
 
         private fun decryptField(
             stored: String,

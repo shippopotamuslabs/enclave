@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelsDao
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
@@ -69,7 +70,7 @@ class DefaultModelRepositorySyncTest {
         runTest {
             seedLocalConfiguration()
 
-            repository.setDefault(ModelType.FAST, LocalModelConfigurationId("id"), null, null, null)
+            repository.setDefault(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("id")))
 
             val stored = defaultModelsDao.getDefault(ModelType.FAST)
             assertEquals(1, stored?.pendingSync)
@@ -80,7 +81,7 @@ class DefaultModelRepositorySyncTest {
     fun `clearDefault triggers sync`() =
         runTest {
             seedLocalConfiguration()
-            repository.setDefault(ModelType.FAST, LocalModelConfigurationId("id"), null, null, null)
+            repository.setDefault(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("id")))
 
             repository.clearDefault(ModelType.FAST)
 

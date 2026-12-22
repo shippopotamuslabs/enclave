@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.resolveCatalogPackId
@@ -172,13 +173,18 @@ class SetDefaultModelUseCaseImpl
                 return rejection
             }
 
+            // Slot validation above has already rejected invalid shapes; the
+            // sealed target is resolved once, here at the port boundary.
             defaultModelRepository.setDefault(
                 modelType,
-                localConfigId,
-                apiConfigId,
-                ttsProviderId,
-                mediaProviderId,
-                liveVoiceProviderId,
+                target =
+                    resolveDefaultModelTarget(
+                        localConfigId = localConfigId,
+                        apiConfigId = apiConfigId,
+                        ttsProviderId = ttsProviderId,
+                        mediaProviderId = mediaProviderId,
+                        liveVoiceProviderId = liveVoiceProviderId,
+                    ),
             )
             if (localConfigId != null) {
                 recordChosenPackDecision(localConfigId)

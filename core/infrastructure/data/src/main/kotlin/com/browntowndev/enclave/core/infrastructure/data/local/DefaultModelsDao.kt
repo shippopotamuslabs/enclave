@@ -39,7 +39,9 @@ interface DefaultModelsDao {
             dm.live_voice_provider_id as liveVoiceProviderId,
             lvp.displayName as liveVoiceAssetName,
             lvp.provider as liveVoiceProviderName,
-            lvp.voiceName as liveVoiceVoiceName
+            lvp.voiceName as liveVoiceVoiceName,
+            dm.source as source,
+            dm.provided_model_id as providedModelId
         FROM default_models dm
         LEFT JOIN local_model_configurations lmc ON dm.local_config_id = lmc.id
         LEFT JOIN local_models lm ON lmc.local_model_id = lm.id

@@ -1,61 +1,41 @@
 package com.browntowndev.enclave.application.usecase.media.test
 
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
 
 /**
- * Fake [DefaultModelPort] that records every [getDefault] call by [ModelType]
- * so MD01 tests can assert that the default-slot path is never reached when an override is set.
+ * Delegating wrapper over the canonical [FakeDefaultModelPort] that records
+ * every [getDefault] call by [ModelType] so MD01 tests can assert that the
+ * default-slot path is never reached when an override is set. Storage lives
+ * in the canonical fake only (ENC-1152 consolidation).
  */
 class FakeDefaultModelRepositoryWithCalls : DefaultModelPort {
-    private val _defaults = MutableStateFlow<Map<ModelType, DefaultModelAssignment>>(emptyMap())
+    private val delegate = FakeDefaultModelPort()
     val getDefaultCalls: MutableSet<ModelType> = mutableSetOf()
 
     override suspend fun getDefault(modelType: ModelType): DefaultModelAssignment? {
         getDefaultCalls.add(modelType)
-        return _defaults.value[modelType]
+        return delegate.getDefault(modelType)
     }
 
-    override fun observeDefaults(): Flow<List<DefaultModelAssignment>> = _defaults.asStateFlow().map { it.values.toList() }
+    override fun observeDefaults(): Flow<List<DefaultModelAssignment>> = delegate.observeDefaults()
 
     override suspend fun setDefault(
         modelType: ModelType,
-        localConfigId: LocalModelConfigurationId?,
-        apiConfigId: ApiModelConfigurationId?,
-        ttsProviderId: TtsProviderId?,
-        mediaProviderId: MediaProviderId?,
-        liveVoiceProviderId: LiveVoiceProviderId?,
+        target: DefaultModelTarget,
     ) {
-        val current = _defaults.value.toMutableMap()
-        current[modelType] =
-            DefaultModelAssignment(
-                modelType = modelType,
-                localConfigId = localConfigId,
-                apiConfigId = apiConfigId,
-                ttsProviderId = ttsProviderId,
-                mediaProviderId = mediaProviderId,
-                liveVoiceProviderId = liveVoiceProviderId,
-            )
-        _defaults.value = current
+        delegate.setDefault(modelType, target)
     }
 
     override suspend fun clearDefault(modelType: ModelType) {
-        val current = _defaults.value.toMutableMap()
-        current.remove(modelType)
-        _defaults.value = current
+        delegate.clearDefault(modelType)
     }
 
     fun seed(defaults: List<DefaultModelAssignment>) {
-        _defaults.value = defaults.associateBy { it.modelType }
+        delegate.emitDefaults(defaults)
     }
 }

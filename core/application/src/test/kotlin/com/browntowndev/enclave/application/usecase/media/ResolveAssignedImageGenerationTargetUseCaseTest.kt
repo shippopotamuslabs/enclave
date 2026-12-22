@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.media
 
-import com.browntowndev.enclave.application.usecase.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort

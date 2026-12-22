@@ -35,6 +35,7 @@ import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
@@ -404,6 +405,15 @@ class FakeApiModelPort : ApiModelPort {
     private fun String?.normalizedBaseUrl(): String = this?.trim().orEmpty()
 }
 
+/**
+ * Deliberate domain-local copy of the canonical
+ * `com.browntowndev.enclave.core.testing.FakeDefaultModelPort` (ENC-1152):
+ * `:core:domain` sits inside the application port, so domain sources cannot
+ * depend on `:core:support:testing` (which depends on `:core:application`)
+ * without inverting the clean-architecture direction. Keep this copy's
+ * [setDefault] shape identical to the canonical fake's; all other modules
+ * must use the canonical fake.
+ */
 class FakeDefaultModelPort : DefaultModelPort {
     private val _defaults = MutableStateFlow<List<DefaultModelAssignment>>(emptyList())
 
@@ -413,21 +423,9 @@ class FakeDefaultModelPort : DefaultModelPort {
 
     override suspend fun setDefault(
         modelType: ModelType,
-        localConfigId: LocalModelConfigurationId?,
-        apiConfigId: ApiModelConfigurationId?,
-        ttsProviderId: TtsProviderId?,
-        mediaProviderId: MediaProviderId?,
-        liveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+        target: com.browntowndev.enclave.domain.model.config.DefaultModelTarget,
     ) {
-        val assignment =
-            DefaultModelAssignment(
-                modelType,
-                localConfigId,
-                apiConfigId,
-                ttsProviderId,
-                mediaProviderId,
-                liveVoiceProviderId,
-            )
+        val assignment = DefaultModelAssignment.fromTarget(modelType, target)
         _defaults.value = _defaults.value.filter { it.modelType != modelType } + assignment
     }
 

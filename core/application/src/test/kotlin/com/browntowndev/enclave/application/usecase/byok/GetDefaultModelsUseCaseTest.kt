@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.application.usecase.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType

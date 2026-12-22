@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.application.usecase.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 @Entity(
@@ -68,6 +69,12 @@ data class DefaultModelEntity(
     val mediaProviderId: MediaProviderId? = null,
     @ColumnInfo(name = "live_voice_provider_id")
     val liveVoiceProviderId: LiveVoiceProviderId? = null,
+    // ENC-1152 (schema v9, authorized): routing source + Provided catalog id.
+    // Null source preserves legacy resolution (ON_DEVICE/API by config id).
+    @ColumnInfo(name = "source")
+    val source: ModelSource? = null,
+    @ColumnInfo(name = "provided_model_id")
+    val providedModelId: String? = null,
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "pending_sync")
@@ -78,8 +85,20 @@ data class DefaultModelEntity(
     init {
         val nonNullCount =
             listOf(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId).count { it != null }
-        require(nonNullCount == 1) {
-            "Exactly one of localConfigId, apiConfigId, ttsProviderId, mediaProviderId, or liveVoiceProviderId must be non-null"
+        if (source == ModelSource.PROVIDED) {
+            require(nonNullCount == 0) {
+                "Provided assignments carry no local/api/tts/media/live-voice config ids"
+            }
+            require(!providedModelId.isNullOrBlank()) {
+                "Provided assignments require a catalog model id"
+            }
+        } else {
+            require(nonNullCount == 1) {
+                "Exactly one of localConfigId, apiConfigId, ttsProviderId, mediaProviderId, or liveVoiceProviderId must be non-null"
+            }
+            require(providedModelId == null) {
+                "providedModelId is only valid for Provided assignments"
+            }
         }
     }
 }

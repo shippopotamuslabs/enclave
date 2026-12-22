@@ -10,8 +10,10 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * because stacked persistence (ENC-1152) stores exactly those columns, but
  * invalid combinations are no longer representable: a [ModelSource.PROVIDED]
  * assignment requires a non-blank [providedModelId], and a non-PROVIDED
- * (or legacy null-source) assignment forbids one. A fuller sealed contract
- * would break the stacked schema, so the invariants live here instead.
+ * (or legacy null-source) assignment forbids one. The sealed write boundary
+ * is [DefaultModelTarget] (see [fromTarget]); the fields here stay because
+ * persistence (ENC-1152, schema v9) stores exactly those columns, and
+ * [target]/[effectiveModelId] are the derived single-read paths over them.
  */
 data class DefaultModelAssignment(
     val modelType: ModelType,
@@ -46,5 +48,51 @@ data class DefaultModelAssignment(
                 "providedModelId is only valid for PROVIDED assignments"
             }
         }
+    }
+
+    /**
+     * The sealed target this assignment resolves to, or null when no target
+     * id is set (display-only rows in tests/previews). Derived from the
+     * stored fields so read paths share the write boundary's shape.
+     */
+    val target: DefaultModelTarget?
+        get() =
+            when {
+                source == ModelSource.PROVIDED -> providedModelId?.let { DefaultModelTarget.Provided(it) }
+                localConfigId != null -> DefaultModelTarget.Local(localConfigId)
+                apiConfigId != null -> DefaultModelTarget.Api(apiConfigId)
+                ttsProviderId != null -> DefaultModelTarget.Tts(ttsProviderId)
+                mediaProviderId != null -> DefaultModelTarget.Media(mediaProviderId)
+                liveVoiceProviderId != null -> DefaultModelTarget.LiveVoice(liveVoiceProviderId)
+                else -> null
+            }
+
+    /**
+     * Effective catalog model id: API preset [modelId] when non-blank, else
+     * the Provided [providedModelId]. The one precedence rule — see
+     * [firstNonBlankModelId], which the repository mapping paths also use.
+     */
+    val effectiveModelId: String? get() = firstNonBlankModelId(modelId, providedModelId)
+
+    companion object {
+        /** Builds an assignment from a sealed [target]; the inverse of [target]. */
+        fun fromTarget(
+            modelType: ModelType,
+            target: DefaultModelTarget,
+        ): DefaultModelAssignment =
+            when (target) {
+                is DefaultModelTarget.Local -> DefaultModelAssignment(modelType = modelType, localConfigId = target.configId)
+                is DefaultModelTarget.Api -> DefaultModelAssignment(modelType = modelType, apiConfigId = target.configId)
+                is DefaultModelTarget.Tts -> DefaultModelAssignment(modelType = modelType, ttsProviderId = target.providerId)
+                is DefaultModelTarget.Media -> DefaultModelAssignment(modelType = modelType, mediaProviderId = target.providerId)
+                is DefaultModelTarget.LiveVoice ->
+                    DefaultModelAssignment(modelType = modelType, liveVoiceProviderId = target.providerId)
+                is DefaultModelTarget.Provided ->
+                    DefaultModelAssignment(
+                        modelType = modelType,
+                        source = ModelSource.PROVIDED,
+                        providedModelId = target.catalogId,
+                    )
+            }
     }
 }
