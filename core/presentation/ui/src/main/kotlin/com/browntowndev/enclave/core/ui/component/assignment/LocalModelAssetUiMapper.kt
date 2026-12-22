@@ -43,8 +43,7 @@ class LocalModelAssetUiMapper
 
             // Broad identity for pack id: non-null marks the asset as a diffusion model
             // (SHA pin or catalog config-id fallback when the SHA drifted).
-            val broadImageGenerationPackId = LocalImageGenerationModelRegistry.packIdFor(asset)
-            val imageGenerationPackId = broadImageGenerationPackId
+            val imageGenerationPackId = LocalImageGenerationModelRegistry.packIdFor(asset)
 
             // The persisted local registry drops each config's defaultAssignments, so derive the
             // image-gen slot membership from the descriptor; otherwise SD/SDXL/Juggernaut never
