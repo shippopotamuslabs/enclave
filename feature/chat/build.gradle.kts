@@ -83,6 +83,7 @@ dependencies {
     testImplementation(project(":core:support:testing"))
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(testFixtures(project(":core:application")))
+    testImplementation(testFixtures(project(":core:presentation:ui")))
     testImplementation(libs.turbine)
     // ENC-626: haze + :core:presentation:ui harness now come from the central
     // AGP test-suite convention in root build.gradle.kts.
