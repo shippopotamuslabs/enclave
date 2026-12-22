@@ -158,7 +158,7 @@ class PreviewMatrixKonsistTest {
     @Test
     fun `matrix preview names parse only the four way suffixes`() {
         assertEquals(
-            ComponentKey("ignored", "EnclaveSurface") to PreviewCombo(PreviewFamily.NEO, dark = true),
+            "EnclaveSurface" to PreviewCombo(PreviewFamily.NEO, dark = true),
             parseMatrixPreviewName("EnclaveSurfaceNeoDarkPreview"),
         )
         assertEquals(
@@ -266,7 +266,7 @@ class PreviewMatrixKonsistTest {
     ): Boolean {
         val arguments = THEME_CALL_REGEX.find(sanitizedText)?.groupValues?.get(1) ?: return false
         val dark =
-            DARK_THEME_REGEX.find(arguments)?.groupValues?.get(1)?.toBooleanOrNull() ?: return false
+            DARK_THEME_REGEX.find(arguments)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: return false
         val family =
             THEME_FAMILY_REGEX.find(arguments)?.groupValues?.get(1) ?: return false
         return dark == combo.dark && family == combo.family.themeIdName
