@@ -3,6 +3,8 @@ package com.browntowndev.enclave.architecture
 import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
+import com.lemonappdev.konsist.api.declaration.KoInterfaceDeclaration
+import com.lemonappdev.konsist.api.declaration.combined.KoClassAndInterfaceAndObjectDeclaration
 import com.lemonappdev.konsist.api.declaration.combined.KoClassAndInterfaceDeclaration
 import java.io.File
 
@@ -660,5 +662,173 @@ internal object ArchitectureTestSupport {
             }
         }
         return out.toString()
+    }
+
+    /**
+     * The shared top-level/non-sealed interface predicate: sealed
+     * interfaces are event/state payload hierarchies, never outbound
+     * service contracts, and nested types (callbacks) stay out of scope.
+     * Single owner for every architecture gate that slices interfaces.
+     */
+    fun isTopLevelNonSealedInterface(iface: KoInterfaceDeclaration): Boolean =
+        iface.isTopLevel && !iface.hasSealedModifier
+
+    /**
+     * Pure core of [isTopLevelNonSealedInterface] plus the `*Port`
+     * suffix rule, over plain values so gates can pin the definition
+     * with synthetic tests.
+     */
+    fun isOutboundPortName(
+        simpleName: String,
+        isTopLevel: Boolean,
+        hasSealedModifier: Boolean,
+    ): Boolean = isTopLevel && !hasSealedModifier && simpleName.endsWith("Port")
+
+    /** An outbound port: top-level, non-sealed, name ending in `Port`. */
+    fun isOutboundPort(iface: KoInterfaceDeclaration): Boolean =
+        isOutboundPortName(iface.name, iface.isTopLevel, iface.hasSealedModifier)
+
+    /**
+     * The written supertype token of a parent declaration text: the
+     * head before any constructor-call `(` or type-argument `<`,
+     * squashed to its first whitespace-delimited word. Pure so the
+     * extraction every gate shares can be pinned synthetically.
+     */
+    fun parentTypeToken(parentText: String): String =
+        parentText
+            .substringBefore('(')
+            .substringBefore('<')
+            .trim()
+            .split(Regex("\\s+"))
+            .firstOrNull()
+            .orEmpty()
+
+    /**
+     * Whether [parentText] delegates (`FooPort by delegate`,
+     * `FooPort<T> by delegate`) rather than directly implementing the
+     * supertype. Only a whitespace-bounded `by` at nesting depth zero
+     * counts, so a constructor-call supertype such as
+     * `Foo("a by b")` or a generic argument mentioning `by` never
+     * reads as delegation. Pure for synthetic tests.
+     */
+    fun isDelegatedParentText(parentText: String): Boolean {
+        var parenDepth = 0
+        var angleDepth = 0
+        var index = 0
+        while (index < parentText.length) {
+            when (parentText[index]) {
+                '(' -> parenDepth++
+                ')' -> parenDepth = (parenDepth - 1).coerceAtLeast(0)
+                '<' -> angleDepth++
+                '>' -> angleDepth = (angleDepth - 1).coerceAtLeast(0)
+            }
+            if (parenDepth == 0 && angleDepth == 0 && parentText[index].isWhitespace()) {
+                var wordStart = index + 1
+                while (wordStart < parentText.length && parentText[wordStart].isWhitespace()) wordStart++
+                if (
+                    parentText.startsWith("by", wordStart) &&
+                    (wordStart + 2 == parentText.length || parentText[wordStart + 2].isWhitespace())
+                ) {
+                    return true
+                }
+            }
+            index++
+        }
+        return false
+    }
+
+    /** Resolution inputs of one in-scope type alias, for parent alias expansion. */
+    internal data class ParentTypeAliasTarget(
+        val targetText: String,
+        val packageName: String,
+        val imports: FileImports,
+    )
+
+    /**
+     * Target type text of a `typealias Name = Target` declaration:
+     * everything after the first `=`, trimmed. Pure for synthetic tests.
+     */
+    fun extractTypeAliasTargetText(declarationText: String): String? =
+        Regex("""=\s*(.+)$""", setOf(RegexOption.DOT_MATCHES_ALL))
+            .find(declarationText)
+            ?.groupValues
+            ?.get(1)
+            ?.trim()
+            ?.trimEnd(';')
+
+    /** Every type alias declared in [scope], by fully-qualified name. */
+    fun parentTypeAliasTargets(scope: KoScope): Map<String, ParentTypeAliasTarget> =
+        scope.typeAliases.associate { alias ->
+            val pkg = alias.containingFile.packagee?.name.orEmpty()
+            val fqName = alias.fullyQualifiedName ?: if (pkg.isEmpty()) alias.name else "$pkg.${alias.name}"
+            fqName to
+                ParentTypeAliasTarget(
+                    targetText = extractTypeAliasTargetText(alias.text).orEmpty(),
+                    packageName = pkg,
+                    imports = cachedFileImports(alias.containingFile),
+                )
+        }
+
+    /**
+     * Expands a resolved typealias fully-qualified name transitively
+     * to its ultimate target (e.g. a port behind
+     * `typealias MyPort = RealPort`), resolving each target head in
+     * its alias file's own package/import context. Bounded and
+     * cycle-guarded: a cycle stops at the last name before the repeat.
+     * Non-alias names pass through unchanged. Pure for synthetic tests.
+     */
+    fun expandParentTypeAlias(
+        resolvedFqName: String?,
+        aliasTargets: Map<String, ParentTypeAliasTarget>,
+        declaredFqNames: Set<String>,
+    ): String? {
+        var resolved = resolvedFqName ?: return null
+        val seen = mutableSetOf<String>()
+        var hops = 0
+        while (resolved in aliasTargets && seen.add(resolved) && hops < MAX_PARENT_ALIAS_HOPS) {
+            hops++
+            val target = aliasTargets.getValue(resolved)
+            val head = parentTypeToken(target.targetText)
+            if (head.isEmpty()) break
+            resolved = resolveTypeToken(head, target.packageName, target.imports, declaredFqNames) ?: break
+        }
+        return resolved
+    }
+
+    private const val MAX_PARENT_ALIAS_HOPS = 16
+
+    /**
+     * Fully-qualified names of [decl]'s direct supertypes, resolved
+     * through its file's imports (see [resolveTypeToken]) and expanded
+     * through [aliasTargets]. This is the single parent-resolution
+     * owner for every architecture gate. Pass
+     * `includeDelegatedParents = false` to drop delegated supertypes
+     * (`FooPort by delegate`): a delegating wrapper forwards to
+     * another implementation instead of providing one, so gates that
+     * pin a real implementation (port-to-fake) must exclude them,
+     * while traversal gates that only need the inherited contract
+     * keep the default.
+     */
+    fun parentFqNamesOf(
+        decl: KoClassAndInterfaceAndObjectDeclaration,
+        declaredFqNames: Set<String>,
+        aliasTargets: Map<String, ParentTypeAliasTarget> = emptyMap(),
+        includeDelegatedParents: Boolean = true,
+    ): List<String> {
+        val packageName = decl.containingFile.packagee?.name.orEmpty()
+        val imports = cachedFileImports(decl.containingFile)
+        return decl.parents().mapNotNull { parent ->
+            if (!includeDelegatedParents && isDelegatedParentText(parent.text)) {
+                null
+            } else {
+                val raw = parentTypeToken(parent.text)
+                if (raw.isEmpty()) {
+                    null
+                } else {
+                    val resolved = resolveTypeToken(raw, packageName, imports, declaredFqNames)
+                    expandParentTypeAlias(resolved, aliasTargets, declaredFqNames)
+                }
+            }
+        }
     }
 }
