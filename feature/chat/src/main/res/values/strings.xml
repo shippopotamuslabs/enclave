@@ -137,6 +137,9 @@
     <string name="cac_chooser_project">Project</string>
     <string name="cac_chooser_loading">Loading environments…</string>
     <string name="cac_chooser_env_load_failed">Couldn’t load environments. Showing your saved default.</string>
+    <string name="cac_chooser_env_load_failed_short">Couldn’t load environments.</string>
+    <string name="cac_chooser_retry">Retry</string>
+    <string name="cac_chooser_from_github_subtitle">Clone a repo into a new environment</string>
     <string name="cac_chooser_no_environments">No environments listed by the daemon.</string>
     <string name="cac_chooser_start">Start session</string>
     <string name="cac_chooser_search">Search environments</string>

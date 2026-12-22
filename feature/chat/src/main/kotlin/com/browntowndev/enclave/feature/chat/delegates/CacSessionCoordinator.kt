@@ -225,7 +225,8 @@ class CacSessionCoordinator
                 state.copy(
                     chooser =
                         CacSessionChooserUiState(
-                            isLoadingEnvironments = true,
+                            // refreshChooser below flips this on; its guard deduplicates loads.
+                            isLoadingEnvironments = false,
                             selectedEnvironment = savedEnvironment,
                             project = savedProject,
                             repoPicker = GitHubRepoPickerUiState.Loading,
@@ -234,34 +235,60 @@ class CacSessionCoordinator
                         ),
                 )
             }
-            launchCacAction(
-                scope = scope,
-                operationName = "chat.cac.environments.load",
-                message = "Failed to load CAC environments",
-                userMessage = { "Connection test failed" },
-                onError = {
-                    _uiState.update { state ->
-                        state.chooser?.let { chooser ->
-                            state.copy(
-                                chooser =
-                                    chooser.copy(
-                                        isLoadingEnvironments = false,
-                                        environments = savedEnvironmentRows(savedEnvironment),
-                                        envLoadFailed = true,
-                                    ),
-                            )
-                        } ?: state
-                    }
-                },
-            ) {
-                val result = listCacEnvironmentsUseCase()
+            refreshChooser(scope, reloadEnvironments = true)
+        }
+
+        /**
+         * Silent chooser reload (ENC-1130 resume, ENC-1146 env-load retry):
+         * a no-op while the sheet is closed; the repo reload never sets
+         * Loading first, so the current picker stays put until fresh state
+         * lands. [reloadEnvironments] also re-runs the sheet-open
+         * environment load (same saved-default fallback on failure).
+         */
+        fun refreshChooser(scope: CoroutineScope, reloadEnvironments: Boolean = false) {
+            val chooser = _uiState.value.chooser ?: return
+            if (reloadEnvironments) {
+                if (chooser.isLoadingEnvironments) return
+                val savedEnvironment =
+                    settingsFlow
+                        ?.value
+                        ?.cacConfig
+                        ?.defaultEnvironment
+                        .orEmpty()
                 _uiState.update { state ->
-                    state.chooser?.let { chooser ->
-                        state.copy(chooser = chooser.withEnvironments(result, savedEnvironment))
+                    state.chooser?.let { current ->
+                        state.copy(chooser = current.copy(isLoadingEnvironments = true, envLoadFailed = false))
                     } ?: state
                 }
+                launchCacAction(
+                    scope = scope,
+                    operationName = "chat.cac.environments.load",
+                    message = "Failed to load CAC environments",
+                    userMessage = { "Connection test failed" },
+                    onError = {
+                        _uiState.update { state ->
+                            state.chooser?.let { chooser ->
+                                state.copy(
+                                    chooser =
+                                        chooser.copy(
+                                            isLoadingEnvironments = false,
+                                            environments = savedEnvironmentRows(savedEnvironment),
+                                            envLoadFailed = true,
+                                        ),
+                                )
+                            } ?: state
+                        }
+                    },
+                ) {
+                    val result = listCacEnvironmentsUseCase()
+                    _uiState.update { state ->
+                        state.chooser?.let { chooser ->
+                            state.copy(chooser = chooser.withEnvironments(result, savedEnvironment))
+                        } ?: state
+                    }
+                }
             }
-            loadRepositories(scope, savedProject)
+            loadRepositories(scope, chooser.project)
         }
 
         private fun loadRepositories(scope: CoroutineScope, savedProject: String) {
@@ -283,16 +310,6 @@ class CacSessionCoordinator
                     } ?: state
                 }
             }
-        }
-        /**
-         * Silent repo reload when the chooser sheet resumes (ENC-1130): a
-         * no-op while the sheet is closed, and loadRepositories never sets
-         * Loading first, so the current picker stays put until fresh state
-         * lands (e.g. Disconnected -> Ready after an in-place connect).
-         */
-        fun refreshRepositories(scope: CoroutineScope) {
-            val project = _uiState.value.chooser?.project ?: return
-            loadRepositories(scope, project)
         }
         fun onRepositorySelected(repository: String) = updateChooser { it.copy(project = repository) }
         fun onRepoRetry(scope: CoroutineScope) {

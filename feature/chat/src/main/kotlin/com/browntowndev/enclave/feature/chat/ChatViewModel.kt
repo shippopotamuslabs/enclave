@@ -860,7 +860,10 @@ class ChatViewModel
 
         fun onCacChooserDismiss() = cacSessionCoordinator.dismissChooser()
 
-        fun onCacChooserResume() = cacSessionCoordinator.refreshRepositories(viewModelScope)
+        fun onCacChooserResume() = cacSessionCoordinator.refreshChooser(viewModelScope)
+
+        fun onCacChooserRetryEnvironmentsLoad() =
+            cacSessionCoordinator.refreshChooser(viewModelScope, reloadEnvironments = true)
 
         fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
 

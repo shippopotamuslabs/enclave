@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.components.messagelist
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -19,8 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,7 +30,6 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.CHAT_UNCONFIGURED_BODY
 import com.browntowndev.enclave.feature.chat.CHAT_UNCONFIGURED_CTA
 import com.browntowndev.enclave.feature.chat.CHAT_UNCONFIGURED_TITLE
-import com.browntowndev.enclave.feature.chat.R
 
 @Composable
 internal fun MessageListEmptyState(modifier: Modifier = Modifier) {
@@ -43,15 +38,8 @@ internal fun MessageListEmptyState(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
         modifier = modifier.fillMaxSize(),
     ) {
-        Image(
-            painter = painterResource(R.drawable.enclave_icon),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier =
-                Modifier
-                    .width(123.dp)
-                    .height(160.dp),
-        )
+        // ENC-1146: the decorative logo behind the remote-session sheet on the
+        // empty chat was removed; the welcome line carries the empty state.
         Text(
             text = "Welcome to your Enclave",
             style = EnclaveThemeAccessor.spec.typography.headlineSmall,

@@ -24,6 +24,7 @@ fun EnclaveSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.extraSmall,
 ) {
     val borderColor = enclaveBorderColor()
     val backgroundColor = MaterialTheme.colorScheme.surface
@@ -41,7 +42,7 @@ fun EnclaveSearchField(
                     withShadow = false,
                     outlined = true,
                 ),
-        shape = MaterialTheme.shapes.extraSmall,
+        shape = shape,
         singleLine = true,
         maxLines = 1,
         textStyle = MaterialTheme.typography.bodyMedium,

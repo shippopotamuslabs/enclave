@@ -662,7 +662,7 @@ class CacSessionCoordinatorTest {
 
             gitHubPort.seededState =
                 GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one", "cac-live-test")))
-            coordinator.refreshRepositories(backgroundScope)
+            coordinator.refreshChooser(backgroundScope)
             runCurrent()
 
             assertEquals(
@@ -688,7 +688,7 @@ class CacSessionCoordinatorTest {
             gitHubPort.seededState =
                 GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one", "cac-live-test")))
             val stateBefore = coordinator.uiState.value
-            coordinator.refreshRepositories(backgroundScope)
+            coordinator.refreshChooser(backgroundScope)
             runCurrent()
 
             assertEquals(null, coordinator.uiState.value.chooser)
