@@ -24,7 +24,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedContro
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveStepper
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSurface
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
 import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
@@ -736,17 +736,14 @@ private fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val borderColor = enclaveBorderColor()
-    Box(
+    EnclaveSurface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .enclaveSurface(
-                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                    borderColor = borderColor,
-                    withShadow = false,
-                    shape = shape,
-                ).clip(shape),
+                .clip(shape),
+        color = EnclaveThemeAccessor.colors.surfaceRaised,
+        withShadow = false,
+        shape = shape,
     ) {
         content()
     }
