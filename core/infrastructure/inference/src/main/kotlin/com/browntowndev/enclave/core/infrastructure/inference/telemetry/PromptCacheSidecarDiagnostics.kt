@@ -11,7 +11,7 @@ import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
  * suspect for DeepSeek prefix-cache misses; these logs correlate wire placement,
  * text identity, and JSON byte offsets turn-to-turn.
  */
-internal object PromptCacheSidecarDiagnostics {
+object PromptCacheSidecarDiagnostics {
     /** DeepSeek block granularity is 128 tokens; ~4 chars/token as a rough byte window. */
     const val CACHE_BLOCK_CHAR_ESTIMATE = 512
 

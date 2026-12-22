@@ -17,7 +17,7 @@ import com.openai.models.chat.completions.ChatCompletionMessageParam
  * contracts, because [Turn] carries OpenAI SDK message types and internal
  * telemetry types that `:core:application` intentionally does not depend on.
  */
-internal interface PromptCacheDiagnosticsPort {
+interface PromptCacheDiagnosticsPort {
 
     /** Per-turn inputs for [logPromptCacheDiagnostics]; the scalars travel together from the single call site. */
     data class Turn(
@@ -42,7 +42,7 @@ internal interface PromptCacheDiagnosticsPort {
 
 /** No-op diagnostics: turns are accepted and discarded, with no state retained. */
 internal object NoopPromptCacheDiagnosticsPort : PromptCacheDiagnosticsPort {
-    override fun logPromptCacheDiagnostics(turn: Turn) = Unit
+    override fun logPromptCacheDiagnostics(turn: PromptCacheDiagnosticsPort.Turn) = Unit
 
     override fun clear() = Unit
 }

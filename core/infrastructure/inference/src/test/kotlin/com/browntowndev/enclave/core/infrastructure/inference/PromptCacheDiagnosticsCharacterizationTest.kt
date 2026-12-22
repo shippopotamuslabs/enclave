@@ -36,14 +36,20 @@ class PromptCacheDiagnosticsCharacterizationTest {
     @Tag("characterization")
     fun disabledProvider_emitsNoPromptCacheLogsAcrossTurns() =
         runTest {
+            // ZaiInferenceServiceImpl is final; the disabled-provider gating is
+            // provider-driven, so an anonymous Base subclass with provider "ZAI"
+            // pins the same behavior (cf. TestableBaseOpenAiSdkInferenceService).
             val service =
-                object : ZaiInferenceServiceImpl(
+                object : BaseOpenAiSdkInferenceService(
                     client = client,
                     modelId = "glm-4.6",
+                    provider = "ZAI",
                     modelType = ModelType.FAST,
+                    baseUrl = null,
                     loggingPort = loggingPort,
                     toolStreamGatePort = FakeToolStreamGatePort(),
                 ) {
+                    override val tag: String = "ZaiInferenceService"
                     override suspend fun streamChatCompletions(
                         params: ChatCompletionCreateParams,
                         chatId: ChatId?,
