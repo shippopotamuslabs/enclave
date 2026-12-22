@@ -328,7 +328,7 @@ class DownloadProgressTrackerTest {
     }
 
     private fun createFileSpec(
-        filename: ModelFileName,
+        filename: String,
         sizeBytes: Long,
         sha256: String = "abc123",
     ): DownloadFileSpec =
