@@ -310,6 +310,42 @@ fun CacChooserEnvLoadFailedNeoDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "CacChooserEnvLoadFailedNoDefault Tonal Light", showBackground = true)
+@Composable
+fun CacChooserEnvLoadFailedNoDefaultTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacChooserEnvLoadFailedNoDefaultSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserEnvLoadFailedNoDefault Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserEnvLoadFailedNoDefaultTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacChooserEnvLoadFailedNoDefaultSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserEnvLoadFailedNoDefault Neo Light", showBackground = true)
+@Composable
+fun CacChooserEnvLoadFailedNoDefaultNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacChooserEnvLoadFailedNoDefaultSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserEnvLoadFailedNoDefault Neo Dark", showBackground = true)
+@Composable
+fun CacChooserEnvLoadFailedNoDefaultNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacChooserEnvLoadFailedNoDefaultSample() }
+    }
+}
+
+@PreviewTest
 @Preview(name = "CacChooserEmptyEnvironments Tonal Light", showBackground = true)
 @Composable
 fun CacChooserEmptyEnvironmentsTonalLightPreview() {
@@ -528,6 +564,27 @@ private fun CacChooserEnvLoadFailedSample() {
                     environments = listOf(WorkbenchEnvironmentRowUi(name = "enclave")),
                     selectedEnvironment = "enclave",
                     project = "shippopotamuslabs/enclave",
+                    envLoadFailed = true,
+                    repoPicker =
+                        GitHubRepoPickerUiState.Ready(
+                            listOf("shippopotamuslabs/enclave", "shippopotamuslabs/stratum"),
+                        ),
+                ),
+            onEnvironmentSelected = {},
+            onStartClick = {},
+        )
+    }
+}
+
+@Composable
+private fun CacChooserEnvLoadFailedNoDefaultSample() {
+    EnclaveStagedSheet {
+        CacSessionChooserContent(
+            chooser =
+                CacSessionChooserUiState(
+                    environments = emptyList(),
+                    selectedEnvironment = "",
+                    project = "",
                     envLoadFailed = true,
                     repoPicker =
                         GitHubRepoPickerUiState.Ready(

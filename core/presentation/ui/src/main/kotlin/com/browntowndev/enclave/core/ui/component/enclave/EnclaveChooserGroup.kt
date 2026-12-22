@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -58,14 +59,35 @@ fun EnclaveChooserDivider(modifier: Modifier = Modifier) {
 
 /** The standard 24dp leading-icon slot for a chooser row. */
 @Composable
-fun EnclaveChooserIconSlot(modifier: Modifier = Modifier, icon: ImageVector) {
-    Box(modifier = modifier.size(24.dp), contentAlignment = Alignment.Center) {
+fun EnclaveChooserIconSlot(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier = modifier.size(24.dp), contentAlignment = Alignment.Center) { content() }
+}
+
+/** The standard 24dp leading-icon slot for a chooser row, from an [ImageVector]. */
+@Composable
+fun EnclaveChooserIconSlot(icon: ImageVector, modifier: Modifier = Modifier) {
+    EnclaveChooserIconSlot(modifier = modifier) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(24.dp),
         )
+    }
+}
+
+/**
+ * Renders [items] inside a chooser group with an [EnclaveChooserDivider]
+ * between consecutive items (never before the first).
+ */
+@Composable
+fun <T> ColumnScope.EnclaveChooserDividedItems(
+    items: List<T>,
+    itemContent: @Composable ColumnScope.(T) -> Unit,
+) {
+    items.forEachIndexed { index, item ->
+        if (index > 0) EnclaveChooserDivider()
+        itemContent(item)
     }
 }
 
@@ -91,6 +113,29 @@ fun EnclaveChooserCheck(modifier: Modifier = Modifier) {
     )
 }
 
+/** Shared chooser-row chrome: full-width 48dp-min row, 16/12dp padding, 12dp gaps, leading slot. */
+@Composable
+private fun EnclaveChooserRowScaffold(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    leading: @Composable () -> Unit = {},
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        leading()
+        content()
+    }
+}
+
 @Composable
 fun EnclaveChooserRow(
     title: String,
@@ -101,17 +146,7 @@ fun EnclaveChooserRow(
     trailing: (@Composable () -> Unit)? = null,
     titleTrailing: @Composable () -> Unit = {},
 ) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        leading()
+    EnclaveChooserRowScaffold(modifier = modifier, onClick = onClick, leading = leading) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -143,16 +178,7 @@ fun EnclaveChooserInfoRow(
     modifier: Modifier = Modifier,
     leading: @Composable () -> Unit = {},
 ) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        leading()
+    EnclaveChooserRowScaffold(modifier = modifier, leading = leading) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,

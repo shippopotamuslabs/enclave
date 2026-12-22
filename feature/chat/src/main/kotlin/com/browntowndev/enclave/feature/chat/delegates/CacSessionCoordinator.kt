@@ -107,6 +107,7 @@ class CacSessionCoordinator
         private var startJob: Job? = null
         private var bindJob: Job? = null
         private var repoLoadJob: Job? = null
+        private var envLoadJob: Job? = null
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
         private var lastBannerPhase: CacSessionPhaseUi? = null
@@ -131,6 +132,10 @@ class CacSessionCoordinator
                     if (access != CacAccessUi.Live) {
                         bindJob?.cancel()
                         bindJob = null
+                        envLoadJob?.cancel()
+                        envLoadJob = null
+                        repoLoadJob?.cancel()
+                        repoLoadJob = null
                     }
                     _uiState.update { state ->
                         state.copy(
@@ -170,6 +175,10 @@ class CacSessionCoordinator
                     startJob = null
                     bindJob?.cancel()
                     bindJob = null
+                    envLoadJob?.cancel()
+                    envLoadJob = null
+                    repoLoadJob?.cancel()
+                    repoLoadJob = null
                     lastBannerPhase = null
                     _uiState.update {
                         it.copy(
@@ -199,7 +208,7 @@ class CacSessionCoordinator
                     }
                 }.flatMapLatest { chatId ->
                     if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)
-                }.onEach { binding -> onBinding(binding) }
+                }.onEach { binding -> publishBanner(binding) }
                 .launchIn(scope)
         }
 
@@ -221,12 +230,17 @@ class CacSessionCoordinator
                     ?.cacConfig
                     ?.defaultProject
                     .orEmpty()
+            envLoadJob?.cancel()
+            envLoadJob = null
+            repoLoadJob?.cancel()
+            repoLoadJob = null
+            bindJob?.cancel()
+            bindJob = null
             _uiState.update { state ->
                 state.copy(
                     chooser =
                         CacSessionChooserUiState(
-                            // refreshChooser below flips this on; its guard deduplicates loads.
-                            isLoadingEnvironments = false,
+                            isLoadingEnvironments = true,
                             selectedEnvironment = savedEnvironment,
                             project = savedProject,
                             repoPicker = GitHubRepoPickerUiState.Loading,
@@ -235,7 +249,8 @@ class CacSessionCoordinator
                         ),
                 )
             }
-            refreshChooser(scope, reloadEnvironments = true)
+            loadEnvironments(scope)
+            loadRepositories(scope, savedProject)
         }
 
         /**
@@ -248,18 +263,32 @@ class CacSessionCoordinator
         fun refreshChooser(scope: CoroutineScope, reloadEnvironments: Boolean = false) {
             val chooser = _uiState.value.chooser ?: return
             if (reloadEnvironments) {
-                if (chooser.isLoadingEnvironments) return
-                val savedEnvironment =
-                    settingsFlow
-                        ?.value
-                        ?.cacConfig
-                        ?.defaultEnvironment
-                        .orEmpty()
-                _uiState.update { state ->
-                    state.chooser?.let { current ->
-                        state.copy(chooser = current.copy(isLoadingEnvironments = true, envLoadFailed = false))
-                    } ?: state
-                }
+                loadEnvironments(scope)
+            }
+            loadRepositories(scope, chooser.project)
+        }
+
+        /**
+         * Environment load for the chooser (sheet-open and ENC-1146 retry):
+         * a no-op while a load is already running. The job is retained so
+         * dismiss/reopen/chat-switch/access-loss can cancel it instead of
+         * letting a stale completion land in the new chooser.
+         */
+        private fun loadEnvironments(scope: CoroutineScope) {
+            _uiState.value.chooser ?: return
+            if (envLoadJob?.isActive == true) return
+            val savedEnvironment =
+                settingsFlow
+                    ?.value
+                    ?.cacConfig
+                    ?.defaultEnvironment
+                    .orEmpty()
+            _uiState.update { state ->
+                state.chooser?.let { current ->
+                    state.copy(chooser = current.copy(isLoadingEnvironments = true, envLoadFailed = false))
+                } ?: state
+            }
+            envLoadJob =
                 launchCacAction(
                     scope = scope,
                     operationName = "chat.cac.environments.load",
@@ -267,12 +296,14 @@ class CacSessionCoordinator
                     userMessage = { "Connection test failed" },
                     onError = {
                         _uiState.update { state ->
-                            state.chooser?.let { chooser ->
+                            state.chooser?.let { current ->
+                                val rows = savedEnvironmentRows(savedEnvironment)
                                 state.copy(
                                     chooser =
-                                        chooser.copy(
+                                        current.copy(
                                             isLoadingEnvironments = false,
-                                            environments = savedEnvironmentRows(savedEnvironment),
+                                            environments = rows,
+                                            selectedEnvironment = rows.firstOrNull()?.name.orEmpty(),
                                             envLoadFailed = true,
                                         ),
                                 )
@@ -282,13 +313,11 @@ class CacSessionCoordinator
                 ) {
                     val result = listCacEnvironmentsUseCase()
                     _uiState.update { state ->
-                        state.chooser?.let { chooser ->
-                            state.copy(chooser = chooser.withEnvironments(result, savedEnvironment))
+                        state.chooser?.let { current ->
+                            state.copy(chooser = current.withEnvironments(result, savedEnvironment))
                         } ?: state
                     }
                 }
-            }
-            loadRepositories(scope, chooser.project)
         }
 
         private fun loadRepositories(scope: CoroutineScope, savedProject: String) {
@@ -440,6 +469,9 @@ class CacSessionCoordinator
 
         fun dismissChooser() {
             repoLoadJob?.cancel()
+            repoLoadJob = null
+            envLoadJob?.cancel()
+            envLoadJob = null
             bindJob?.cancel()
             bindJob = null
             _uiState.update { it.copy(chooser = null) }
@@ -562,13 +594,9 @@ class CacSessionCoordinator
             }
         }
 
-        private fun onBinding(binding: CacChatBinding?) {
+        private fun publishBanner(binding: CacChatBinding?) {
             syncPolling(binding)
             lastBinding = binding
-            publishBanner(binding)
-        }
-
-        private fun publishBanner(binding: CacChatBinding?) {
             val (banner, nextDerivation) = deriveCacBanner(binding, derivation)
             derivation = nextDerivation
             lastDerivedBanner = banner
@@ -635,8 +663,8 @@ class CacSessionCoordinator
             userMessage: (Throwable) -> String,
             onError: () -> Unit = {},
             block: suspend () -> Unit,
-        ) {
-            scope.launch {
+        ): Job {
+            return scope.launch {
                 try {
                     block()
                 } catch (error: CancellationException) {
@@ -715,9 +743,11 @@ private fun CacSessionChooserUiState.withEnvironments(
 ): CacSessionChooserUiState {
     val environments = result.getOrNull()
     if (environments == null) {
+        val rows = savedEnvironmentRows(savedEnvironment)
         return copy(
             isLoadingEnvironments = false,
-            environments = savedEnvironmentRows(savedEnvironment),
+            environments = rows,
+            selectedEnvironment = rows.firstOrNull()?.name.orEmpty(),
             envLoadFailed = true,
         )
     }

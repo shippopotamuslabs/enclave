@@ -15,21 +15,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserDivider
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserDividedItems
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserGroup
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserIconSlot
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -147,31 +155,20 @@ fun GitHubRepoPicker(
                 if (sections != null && grouped) {
                     LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         readySections.forEach { section ->
-                            item(key = "section-${section.header}-${section.repositories.hashCode()}") {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    section.header?.let { header ->
-                                        Text(
-                                            text = header,
-                                            style =
-                                                EnclaveThemeAccessor.spec.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = EnclaveThemeAccessor.colors.textPrimary,
-                                            modifier = Modifier.padding(vertical = 8.dp),
-                                        )
-                                    }
-                                    EnclaveChooserGroup {
-                                        section.repositories.forEachIndexed { index, repository ->
-                                            if (index > 0) EnclaveChooserDivider()
-                                            RepoPickerReadyRow(
-                                                repository = repository,
-                                                selected = repository == selectedRepository,
-                                                radioSelection = radioSelection,
-                                                leadingIcon = leadingIcon,
-                                                grouped = grouped,
-                                                onClick = { actions.onRepositorySelected(repository) },
-                                            )
-                                        }
-                                    }
-                                }
+                            section.header?.let { header ->
+                                item(key = "section-$header") { RepoPickerSectionHeader(header) }
+                            }
+                            itemsIndexed(section.repositories, key = { _, repository -> "repo-$repository" }) { index, repository ->
+                                RepoPickerGroupedLazyRow(
+                                    repository = repository,
+                                    selected = repository == selectedRepository,
+                                    radioSelection = radioSelection,
+                                    leadingIcon = leadingIcon,
+                                    isFirst = index == 0,
+                                    isLast = index == section.repositories.lastIndex,
+                                    showDivider = index > 0,
+                                    onClick = { actions.onRepositorySelected(repository) },
+                                )
                             }
                         }
                     }
@@ -179,15 +176,7 @@ fun GitHubRepoPicker(
                     LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         readySections.forEach { section ->
                             section.header?.let { header ->
-                                item(key = "section-$header") {
-                                    Text(
-                                        text = header,
-                                        style =
-                                            EnclaveThemeAccessor.spec.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = EnclaveThemeAccessor.colors.textPrimary,
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                    )
-                                }
+                                item(key = "section-$header") { RepoPickerSectionHeader(header) }
                             }
                             items(section.repositories, key = { "repo-$it" }) { repository ->
                                 RepoPickerReadyRow(
@@ -201,25 +190,15 @@ fun GitHubRepoPicker(
                         }
                     }
                 } else if (grouped) {
-                    EnclaveChooserGroup {
-                        readySections.single().repositories.forEachIndexed { index, repository ->
-                            if (index > 0) EnclaveChooserDivider()
-                            RepoPickerReadyRow(
-                                repository = repository,
-                                selected = repository == selectedRepository,
-                                radioSelection = radioSelection,
-                                leadingIcon = leadingIcon,
-                                grouped = grouped,
-                                onClick = { actions.onRepositorySelected(repository) },
-                            )
-                        }
-                    }
+                    GroupedRepositoryRows(
+                        repositories = readySections.single().repositories,
+                        selectedRepository = selectedRepository,
+                        radioSelection = radioSelection,
+                        leadingIcon = leadingIcon,
+                        onRepositorySelected = actions.onRepositorySelected,
+                    )
                     if (selectedRepository !in state.repositories) {
-                        Text(
-                            text = copy.choosePrompt,
-                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                        )
+                        RepoPickerChoosePrompt(copy.choosePrompt)
                     }
                 } else {
                     readySections.single().repositories.forEach { repository ->
@@ -232,16 +211,95 @@ fun GitHubRepoPicker(
                         )
                     }
                     if (selectedRepository !in state.repositories) {
-                        Text(
-                            text = copy.choosePrompt,
-                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                        )
+                        RepoPickerChoosePrompt(copy.choosePrompt)
                     }
                 }
                 footer?.invoke()
             }
         }
+    }
+}
+
+@Composable
+private fun RepoPickerSectionHeader(header: String) {
+    Text(
+        text = header,
+        style = EnclaveThemeAccessor.spec.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = EnclaveThemeAccessor.colors.textPrimary,
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun RepoPickerChoosePrompt(text: String) {
+    Text(
+        text = text,
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+}
+
+/** Grouped rows in a plain (non-lazy) [EnclaveChooserGroup], divided between rows. */
+@Composable
+private fun GroupedRepositoryRows(
+    repositories: List<String>,
+    selectedRepository: String,
+    radioSelection: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    onRepositorySelected: (String) -> Unit,
+) {
+    EnclaveChooserGroup {
+        EnclaveChooserDividedItems(repositories) { repository ->
+            RepoPickerReadyRow(
+                repository = repository,
+                selected = repository == selectedRepository,
+                radioSelection = radioSelection,
+                leadingIcon = leadingIcon,
+                grouped = true,
+                onClick = { onRepositorySelected(repository) },
+            )
+        }
+    }
+}
+
+/**
+ * One lazy grouped row: surfaceVariant background with rounded corners only
+ * on the section's first/last row, plus the hairline divider above it, so a
+ * section reads as one grouped container without composing all its rows.
+ */
+@Composable
+private fun RepoPickerGroupedLazyRow(
+    repository: String,
+    selected: Boolean,
+    radioSelection: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    isFirst: Boolean,
+    isLast: Boolean,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+) {
+    val zero = CornerSize(0.dp)
+    val radius = (MaterialTheme.shapes.medium as? CornerBasedShape)?.topStart ?: zero
+    val shape =
+        RoundedCornerShape(
+            topStart = if (isFirst) radius else zero,
+            topEnd = if (isFirst) radius else zero,
+            bottomStart = if (isLast) radius else zero,
+            bottomEnd = if (isLast) radius else zero,
+        )
+    Column(
+        modifier =
+            Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        if (showDivider) EnclaveChooserDivider()
+        RepoPickerReadyRow(
+            repository = repository,
+            selected = selected,
+            radioSelection = radioSelection,
+            leadingIcon = leadingIcon,
+            grouped = true,
+            onClick = onClick,
+        )
     }
 }
 
@@ -274,7 +332,7 @@ private fun RepoPickerReadyRow(
     ) {
         if (leadingIcon != null) {
             if (grouped) {
-                Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) { leadingIcon() }
+                EnclaveChooserIconSlot { leadingIcon() }
             } else {
                 leadingIcon()
             }

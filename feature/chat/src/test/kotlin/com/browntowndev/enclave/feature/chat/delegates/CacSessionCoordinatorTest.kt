@@ -236,6 +236,105 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
+    fun `chooser env-load retry clears the failure and reloads environments to success`() =
+        runTest {
+            sessionPort.listEnvironmentsFailure = CacRemoteException.Unreachable()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            var chooser = coordinator.uiState.value.chooser
+            assertEquals(true, chooser?.envLoadFailed)
+            assertEquals(listOf("stratum"), chooser?.environments?.map { it.name })
+            assertEquals("stratum", chooser?.selectedEnvironment)
+
+            sessionPort.listEnvironmentsFailure = null
+            sessionPort.environments = listOf(env("enclave"), env("stratum"))
+            coordinator.refreshChooser(backgroundScope, reloadEnvironments = true)
+            runCurrent()
+
+            chooser = coordinator.uiState.value.chooser
+            assertEquals(false, chooser?.envLoadFailed)
+            assertEquals(false, chooser?.isLoadingEnvironments)
+            assertEquals(listOf("enclave", "stratum"), chooser?.environments?.map { it.name })
+            assertEquals("stratum", chooser?.selectedEnvironment)
+        }
+
+    @Test
+    fun `chooser env-load retry while already loading is a no-op`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            val loadsBefore = sessionPort.toolCalls.count { it == "listEnvironments" }
+
+            coordinator.openChooser(backgroundScope)
+            coordinator.refreshChooser(backgroundScope, reloadEnvironments = true)
+            runCurrent()
+
+            assertEquals(1, sessionPort.toolCalls.count { it == "listEnvironments" } - loadsBefore)
+            assertEquals(false, coordinator.uiState.value.chooser?.isLoadingEnvironments)
+            assertEquals(listOf("stratum"), coordinator.uiState.value.chooser?.environments?.map { it.name })
+        }
+
+    @Test
+    fun `chooser env-load retry failure re-applies the saved-default fallback`() =
+        runTest {
+            sessionPort.environments = listOf(env("enclave"), env("stratum"))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            assertEquals(listOf("enclave", "stratum"), coordinator.uiState.value.chooser?.environments?.map { it.name })
+
+            sessionPort.listEnvironmentsFailure = CacRemoteException.Unreachable()
+            coordinator.refreshChooser(backgroundScope, reloadEnvironments = true)
+            runCurrent()
+
+            val chooser = coordinator.uiState.value.chooser
+            assertEquals(true, chooser?.envLoadFailed)
+            assertEquals(listOf("stratum"), chooser?.environments?.map { it.name })
+            assertEquals("stratum", chooser?.selectedEnvironment)
+        }
+
+    @Test
+    fun `chooser env-load failure with no saved default clears the selection`() =
+        runTest {
+            settingsFlow.value =
+                fixture.configuredSettings.copy(
+                    cacConfig = CacConfig(defaultEnvironment = "", defaultProject = ""),
+                )
+            sessionPort.listEnvironmentsFailure = CacRemoteException.Unreachable()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            val chooser = coordinator.uiState.value.chooser
+            assertEquals(true, chooser?.envLoadFailed)
+            assertEquals(emptyList<WorkbenchEnvironmentRowUi>(), chooser?.environments)
+            assertEquals("", chooser?.selectedEnvironment)
+        }
+
+    @Test
+    fun `dismissing the chooser cancels a pending environment load`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            val loadsBefore = sessionPort.toolCalls.count { it == "listEnvironments" }
+
+            coordinator.openChooser(backgroundScope)
+            coordinator.dismissChooser()
+            runCurrent()
+
+            assertEquals(loadsBefore, sessionPort.toolCalls.count { it == "listEnvironments" })
+            assertEquals(null, coordinator.uiState.value.chooser)
+        }
+
+    @Test
     fun `chooser rows carry bound repo status version and checkpoint`() =
         runTest {
             sessionPort.environments =
