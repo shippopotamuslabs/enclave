@@ -143,8 +143,7 @@ internal data class ProviderAssetTransientState<A>(
     fun resetToEmpty(): ProviderAssetTransientState<A> = ProviderAssetTransientState()
 
     fun resolveCredentialAlias(asset: A): String? =
-        selectedReusableApiCredentialAlias?.takeIf { it.isNotBlank() }
-            ?: asset.credentialAlias.takeIf { it.isNotBlank() }
+        resolveReusableCredentialAlias(selectedReusableApiCredentialAlias, asset.credentialAlias)
 }
 
 internal typealias LiveVoiceProvidersTransientState = ProviderAssetTransientState<LiveVoiceProviderAssetUi>

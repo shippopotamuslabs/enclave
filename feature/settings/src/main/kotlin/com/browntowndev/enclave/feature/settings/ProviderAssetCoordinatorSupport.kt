@@ -41,14 +41,21 @@ internal data class ProviderAssetOps<A : ProviderAssetUi<*>, ID>(
             previous?.credentialAlias != asset.credentialAlias
     },
     val saveCredentialAlias: (String?, A, String) -> String? = { selected, _, apiKey ->
-        if (apiKey.isBlank()) selected else null
+        saveSourceCredentialAlias(selected, apiKey)
     },
     val saveDraft: suspend (A, String, String?) -> ID,
     val delete: suspend (SettingsAssignmentUseCases?, ID) -> Unit,
     val labels: ProviderAssetLabels,
 )
 
-/** Shared provider-asset lifecycle (ENC-793 slices 9-11); pinned by the TTS, LiveVoice, and Media coordinator tests. */
+/**
+ * Shared provider-asset lifecycle (ENC-793 slices 9-11); pinned by the TTS,
+ * LiveVoice, and Media coordinator tests.
+ *
+ * BYOK (slice 12) keeps its own lifecycle — preset-scoped model, connection-test
+ * fingerprints, credential-only save, deletion-helper routing — and shares only
+ * the discovery/credential primitives in ApiProviderDiscoverySupport.
+ */
 internal class ProviderAssetCoordinatorSupport<A, ID>(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val errorHandler: ViewModelErrorHandler,
@@ -71,14 +78,16 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
             try {
                 val provider = draft.provider.toDomain()
                 val result =
-                    apiProviderUseCases.discoverApiModels(
-                        ApiModelDiscoveryRequest(
-                            provider,
-                            currentApiKey.value,
-                            credentialAlias,
-                            draft.baseUrl,
-                            ops.selectedModelIdFor(draft),
-                        ),
+                    fetchDiscoveredApiModels(
+                        apiProviderUseCases = apiProviderUseCases,
+                        request =
+                            ApiModelDiscoveryRequest(
+                                provider = provider,
+                                currentApiKey = currentApiKey.value,
+                                credentialAlias = credentialAlias,
+                                baseUrl = draft.baseUrl,
+                                selectedModelId = ops.selectedModelIdFor(draft),
+                            ),
                     )
                 val models = ops.filterModels(result.models, provider, draft)
                 state.update { it.withDiscovered(models, result.scope, result.isTruncated) }
