@@ -2,39 +2,39 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.byok.DeepSeekBaseUrlField
 import com.browntowndev.enclave.core.ui.component.byok.ProviderSelectionField
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
 import kotlin.test.assertEquals
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class DeepSeekCredentialsFieldsTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `SCN-UI-002 DeepSeek base URL field is read-only official endpoint`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 DeepSeekBaseUrlField()
             }
         }
 
-        composeTestRule.onNodeWithText("Base URL", useUnmergedTree = true).assertIsDisplayed()
-        val fieldNode = composeTestRule.onNodeWithText(DeepSeekEndpoint.OFFICIAL.baseUrl, useUnmergedTree = true)
+        composeExtension.onNodeWithText("Base URL", useUnmergedTree = true).assertIsDisplayed()
+        val fieldNode = composeExtension.onNodeWithText(DeepSeekEndpoint.OFFICIAL.baseUrl, useUnmergedTree = true)
         fieldNode.assertIsDisplayed()
         assertEquals(false, fieldNode.fetchSemanticsNode().config.contains(SemanticsActions.SetText))
     }
@@ -54,7 +54,7 @@ class DeepSeekCredentialsFieldsTest {
                 configurations = emptyList(),
             )
         var updatedAsset: ApiModelAssetUi? = null
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ProviderSelectionField(
                     asset = initialAsset,
@@ -63,9 +63,9 @@ class DeepSeekCredentialsFieldsTest {
             }
         }
 
-        composeTestRule.onNodeWithText("OpenAI", useUnmergedTree = true).performClick()
-        composeTestRule.onNodeWithText("DeepSeek", useUnmergedTree = true).performClick()
-        composeTestRule.waitForIdle()
+        composeExtension.onNodeWithText("OpenAI", useUnmergedTree = true).performClick()
+        composeExtension.onNodeWithText("DeepSeek", useUnmergedTree = true).performClick()
+        composeExtension.waitForIdle()
 
         assertEquals(ApiProvider.DEEPSEEK.toAssignmentUi(), updatedAsset?.provider)
         assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, updatedAsset?.baseUrl)

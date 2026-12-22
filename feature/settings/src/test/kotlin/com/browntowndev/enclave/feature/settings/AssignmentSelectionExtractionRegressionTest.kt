@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
@@ -9,18 +8,19 @@ import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class AssignmentSelectionExtractionRegressionTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `S14 — Assignment sheet header title, tab labels, and buttons render correctly`() {
@@ -62,7 +62,7 @@ class AssignmentSelectionExtractionRegressionTest {
                 ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             AssignmentSelectionContent(
                 slotLabel = "Main",
                 localAssets = localAssets,
@@ -75,10 +75,10 @@ class AssignmentSelectionExtractionRegressionTest {
             )
         }
 
-        composeTestRule.onNodeWithText("Assign Model to Main").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Local Models").assertIsDisplayed()
-        composeTestRule.onNodeWithText("API Models").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Cancel").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Confirm").assertIsDisplayed()
+        composeExtension.onNodeWithText("Assign Model to Main").assertIsDisplayed()
+        composeExtension.onNodeWithText("Local Models").assertIsDisplayed()
+        composeExtension.onNodeWithText("API Models").assertIsDisplayed()
+        composeExtension.onNodeWithText("Cancel").assertIsDisplayed()
+        composeExtension.onNodeWithText("Confirm").assertIsDisplayed()
     }
 }
