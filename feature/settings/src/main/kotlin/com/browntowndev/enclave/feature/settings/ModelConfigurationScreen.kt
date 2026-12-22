@@ -27,7 +27,7 @@ import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
 @Composable
 internal fun ModelConfigurationRoute(
     onNavigateBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
+    viewModel: ModelConfigurationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 

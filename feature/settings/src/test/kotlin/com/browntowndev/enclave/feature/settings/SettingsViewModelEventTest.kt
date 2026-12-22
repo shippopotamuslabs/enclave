@@ -192,6 +192,7 @@ class SettingsViewModelEventTest {
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),
                 mediaHolder = MediaConfigureStateHolder(),
                 localModelHolder = LocalModelConfigureStateHolder(),
+                assignmentHolder = AssignmentStateHolder(),
             )
     }
 

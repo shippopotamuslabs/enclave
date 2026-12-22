@@ -403,6 +403,7 @@ class SettingsViewModelTest {
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),
                 mediaHolder = MediaConfigureStateHolder(),
                 localModelHolder = LocalModelConfigureStateHolder(),
+                assignmentHolder = AssignmentStateHolder(),
             )
         }
         viewModel = createUnsubscribedViewModel()

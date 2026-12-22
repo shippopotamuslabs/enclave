@@ -20,6 +20,7 @@ import com.browntowndev.enclave.feature.settings.LocalModelConfigureViewModel
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureViewModel
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
+import com.browntowndev.enclave.feature.settings.ModelConfigurationViewModel
 import com.browntowndev.enclave.feature.settings.SettingsRoute
 import com.browntowndev.enclave.feature.settings.TtsConfigureRoute
 import com.browntowndev.enclave.feature.settings.TtsConfigureViewModel
@@ -234,7 +235,6 @@ internal fun NavGraphBuilder.settingsLocalModelConfigureRoute(
 
 internal fun NavGraphBuilder.settingsModelConfigureRoute(
     onPopBackStack: () -> Unit,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
 ) {
     composable(
         route = SettingsDestination.MODEL_CONFIGURE,
@@ -259,7 +259,11 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
         EnclaveGlassHost {
             ModelConfigurationRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
+                // ENC-525: destination binds its own destination-scoped
+                // ModelConfigurationViewModel instance (plain
+                // hiltViewModel on this entry) over the shared
+                // @Singleton AssignmentStateHolder.
+                viewModel = hiltViewModel<ModelConfigurationViewModel>(),
             )
         }
     }

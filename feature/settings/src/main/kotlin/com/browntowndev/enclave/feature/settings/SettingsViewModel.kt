@@ -47,9 +47,9 @@ import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-// ENC-943 (TooManyFunctions, 99 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LargeClass, 435 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LongParameterList, 23 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (TooManyFunctions, 98 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LargeClass, 432 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LongParameterList, 24 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel
@@ -78,11 +78,11 @@ internal class SettingsViewModel
         private val liveVoiceHolder: LiveVoiceConfigureStateHolder,
         private val mediaHolder: MediaConfigureStateHolder,
         private val localModelHolder: LocalModelConfigureStateHolder,
+        private val assignmentHolder: AssignmentStateHolder,
     ) : ViewModel() {
         private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
         private val _memoriesState = MutableStateFlow(MemoriesTransientState())
         private val _feedbackText = MutableStateFlow("")
-        private val _assignmentState = MutableStateFlow(AssignmentDialogTransientState())
         private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
@@ -201,7 +201,7 @@ internal class SettingsViewModel
                         liveVoiceState = liveVoiceHolder.liveVoiceState,
                         mediaState = mediaHolder.mediaState,
                         searchSkillState = byokState.searchSkillState,
-                        assignmentsState = _assignmentState,
+                        assignmentsState = assignmentHolder.assignmentsState,
                         deletionState = byokState.deletionState,
                         memoriesState = _memoriesState,
                         dataControlsState = _dataControlsState,
@@ -553,7 +553,7 @@ internal class SettingsViewModel
 
         // --- Assignments ---
         fun onSelectModelType(modelType: ModelType) {
-            assignmentsDelegate.onShowAssignmentDialog(_assignmentState, true, modelType)
+            assignmentsDelegate.onShowAssignmentDialog(assignmentHolder.assignmentsState, true, modelType)
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
                     "settings.model.selection.resolve",
@@ -574,15 +574,10 @@ internal class SettingsViewModel
             target: com.browntowndev.enclave.domain.model.config.DefaultModelTarget,
         ) = assignmentsDelegate.onSetDefaultModel(
             viewModelScope,
-            _assignmentState,
+            assignmentHolder.assignmentsState,
             modelType,
             target,
         )
-
-        fun onShowAssignmentDialog(
-            show: Boolean,
-            modelType: ModelType?,
-        ) = assignmentsDelegate.onShowAssignmentDialog(_assignmentState, show, modelType)
 
         // --- Deletion Safety ---
         fun onConfirmDeletionWithReassignment(
@@ -606,16 +601,17 @@ internal class SettingsViewModel
         }
 
         override fun onCleared() {
-            // ENC-521: the shared BYOK, TTS, Live Voice, Media, and
-            // Local Model holders outlive this graph-scoped ViewModel
-            // only until the settings graph is popped; reset them so
-            // the next settings entry starts clean, as the old
-            // graph-scoped flows did.
+            // ENC-521: the shared BYOK, TTS, Live Voice, Media,
+            // Local Model, and Assignment holders outlive this
+            // graph-scoped ViewModel only until the settings graph is
+            // popped; reset them so the next settings entry starts
+            // clean, as the old graph-scoped flows did.
             byokState.reset()
             ttsHolder.reset()
             liveVoiceHolder.reset()
             mediaHolder.reset()
             localModelHolder.reset()
+            assignmentHolder.reset()
             super.onCleared()
         }
     }

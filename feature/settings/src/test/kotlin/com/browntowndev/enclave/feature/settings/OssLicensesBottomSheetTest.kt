@@ -613,5 +613,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         liveVoiceHolder = LiveVoiceConfigureStateHolder(),
         mediaHolder = MediaConfigureStateHolder(),
         localModelHolder = LocalModelConfigureStateHolder(),
+        assignmentHolder = AssignmentStateHolder(),
     )
 }
