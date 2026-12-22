@@ -126,6 +126,10 @@ fun EnclaveSecondaryIconButton(
  * composer trailing actions such as send/mic (use `StandardTrailingAction`,
  * the naked composer member of this family at the larger trailing-action
  * size), or labeled buttons (use the `Enclave*Button` text components).
+ *
+ * Text-field trailing icons (e.g. password visibility) ARE a supported use
+ * at [EnclaveNeoTokens.trailingActionSize] — best via
+ * [EnclavePasswordVisibilityToggle] rather than calling this directly.
  */
 @Composable
 fun EnclaveIconButton(

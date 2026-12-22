@@ -24,14 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,12 +48,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePasswordVisibilityToggle
 import com.browntowndev.enclave.core.ui.component.enclave.GoogleSignInButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOffset
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -72,9 +69,12 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * and text style reads `EnclaveThemeAccessor.spec`, except the warning
  * row's `errorContainer`/`onErrorContainer` pair, which stays bridge-fed
  * (no spec role carries it; the ENC-445 settings precedent) — the sole
- * bridge exception, since the password field's colors are now spec-fed
- * via `enclaveOutlinedTextFieldColors()` and its shape resolves from the
- * spec-installed `MaterialTheme.shapes.extraSmall`. This is a
+ * bridge exception, since the password field now renders through
+ * `EnclaveOutlinedTextField` (ENC-794 slice B1-b), which carries the same
+ * spec-fed `enclaveOutlinedTextFieldColors()` and `extraSmall` shape
+ * internally. The two unlocking `LinearProgressIndicator`s stay raw
+ * Material: no `Enclave*` linear indicator exists yet (gap recorded in
+ * the B1-b PR). This is a
  * trust surface: no glass chrome is added over or behind the credential
  * field (glass law — never haze directly behind body text).
  *
@@ -318,18 +318,17 @@ fun VaultUnlockContent(
                     }
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    OutlinedTextField(
+                    EnclaveOutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
                         label = { Text("Enclave Password") },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                )
-                            }
+                            EnclavePasswordVisibilityToggle(
+                                visible = passwordVisible,
+                                onToggle = { passwordVisible = !passwordVisible },
+                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                            )
                         },
                         keyboardOptions =
                             KeyboardOptions(
@@ -351,8 +350,6 @@ fun VaultUnlockContent(
                             } else {
                                 null
                             },
-                        shape = MaterialTheme.shapes.extraSmall,
-                        colors = enclaveOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
 
