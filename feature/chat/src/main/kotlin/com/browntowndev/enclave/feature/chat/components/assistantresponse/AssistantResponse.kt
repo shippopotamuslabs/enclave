@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.chat.components.assistantresponse
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,8 +61,13 @@ fun AssistantResponse(
         )
     }
 
-    LaunchedEffect(showSources, message.webSearchSources) {
-        if (showSources) {
+    var sourcesSheetShown by remember(showSources, message.webSearchSources) {
+        mutableStateOf(false)
+    }
+
+    SideEffect {
+        if (showSources && !sourcesSheetShown) {
+            sourcesSheetShown = true
             detailSheetController.show(
                 DetailBottomSheetConfig.Sources(
                     isVisible = true,
