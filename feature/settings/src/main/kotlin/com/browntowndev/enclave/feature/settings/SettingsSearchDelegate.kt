@@ -15,110 +15,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
-@Suppress("TooManyFunctions")
 internal class SettingsSearchDelegate
     @Inject
     constructor(
-        private val preferencesUseCases: SettingsPreferencesUseCases,
+        internal val preferencesUseCases: SettingsPreferencesUseCases,
         private val cloudSyncControlUseCase: CloudSyncControlUseCase,
-        private val errorHandler: ViewModelErrorHandler,
+        internal val errorHandler: ViewModelErrorHandler,
         private val enrollVaultCredentialByServerIdUseCase: EnrollVaultCredentialByServerIdUseCase,
         private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
         private val loggingPort: LoggingPort,
     ) {
-        fun onSearchEnabledChange(
-            searchSkillState: MutableStateFlow<SearchSkillTransientState>,
-            enabled: Boolean,
-        ) {
-            searchSkillState.update { it.copy(enabled = enabled) }
-        }
-
-        fun onTavilyApiKeyChange(
-            currentTavilyApiKey: MutableStateFlow<String>,
-            searchSkillState: MutableStateFlow<SearchSkillTransientState>,
-            tavilyKeyPresent: Boolean,
-            key: String,
-        ) {
-            currentTavilyApiKey.value = key
-            if (key.isBlank() && !tavilyKeyPresent) {
-                searchSkillState.update { it.copy(enabled = false) }
-            }
-        }
-
-        fun onClearTavilyApiKey(
-            scope: CoroutineScope,
-            currentTavilyApiKey: MutableStateFlow<String>,
-        ) {
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.search.tavilyKey.clear",
-                    "Failed to clear Tavily API key",
-                    "Failed to clear search key",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val previousVaultId = preferencesUseCases.getSettings().first().tavilyVaultCredentialId
-                preferencesUseCases.clearTavilyApiKey()
-                deleteSearchVaultCredentialBestEffort(previousVaultId)
-                currentTavilyApiKey.value = ""
-            }
-        }
-
-        fun onExaApiKeyChange(
-            currentExaApiKey: MutableStateFlow<String>,
-            searchSkillState: MutableStateFlow<SearchSkillTransientState>,
-            exaKeyPresent: Boolean,
-            key: String,
-        ) {
-            currentExaApiKey.value = key
-            if (key.isBlank() && !exaKeyPresent) {
-                searchSkillState.update { it.copy(enabled = false) }
-            }
-        }
-
-        fun onClearExaApiKey(
-            scope: CoroutineScope,
-            currentExaApiKey: MutableStateFlow<String>,
-        ) {
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.search.exaKey.clear",
-                    "Failed to clear Exa API key",
-                    "Failed to clear search key",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val previousVaultId = preferencesUseCases.getSettings().first().exaVaultCredentialId
-                preferencesUseCases.clearExaApiKey()
-                deleteSearchVaultCredentialBestEffort(previousVaultId)
-                currentExaApiKey.value = ""
-            }
-        }
-
-        fun onSearchProviderChange(
-            searchSkillState: MutableStateFlow<SearchSkillTransientState>,
-            provider: SearchProviderUi,
-        ) {
-            searchSkillState.update { it.copy(selectedProvider = provider) }
-        }
-
-        fun onUpdateShowSearchProviderSwitchAlert(
-            scope: CoroutineScope,
-            show: Boolean,
-        ) {
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.search.alerts.update",
-                    "Failed to update alert preference",
-                    "Failed to update preference",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                preferencesUseCases.updateShowSearchProviderSwitchAlert(show)
-            }
-        }
-
         // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         fun onSaveSearchSkillSettings(
@@ -304,7 +210,7 @@ internal class SettingsSearchDelegate
                 settings.xVaultCredentialId == vaultCredentialId
         }
 
-        private suspend fun deleteSearchVaultCredentialBestEffort(vaultCredentialId: String?) {
+        internal suspend fun deleteSearchVaultCredentialBestEffort(vaultCredentialId: String?) {
             deleteVaultCredentialBestEffort(
                 deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
                 loggingPort = loggingPort,

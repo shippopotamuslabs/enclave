@@ -618,13 +618,18 @@ class PresentationArchitectureKonsistTest {
                 // Temporary Settings debt tracked by ENC-887 / ENC-888 / ENC-889
                 "com.browntowndev.enclave.feature.settings.SettingsViewModel" to
                     setOf(
-                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokConfigureScreen.kt:ByokConfigureRoute(()->Unit,()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokConfigureScreen.kt:LiveVoiceConfigureRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokConfigureScreen.kt:TtsConfigureRoute(()->Unit,SettingsViewModel)",
-                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokCustomHeadersScreen.kt:ByokCustomHeadersRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/MediaConfigureScreen.kt:MediaConfigureRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ModelConfigurationScreen.kt:ModelConfigurationRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel)",
+                    ),
+                // ENC-521: BYOK configure + custom-headers routes each bind
+                // their own destination-scoped instance over the shared holder
+                "com.browntowndev.enclave.feature.settings.ByokConfigureViewModel" to
+                    setOf(
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokConfigureScreen.kt:ByokConfigureRoute(()->Unit,()->Unit,ByokConfigureViewModel)",
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokCustomHeadersScreen.kt:ByokCustomHeadersRoute(()->Unit,ByokConfigureViewModel)",
                     ),
                 // ENC-1024/ENC-1086: Connectors list + GitHub detail each bind their own destination-scoped instance
                 "com.browntowndev.enclave.feature.settings.GitHubConnectionViewModel" to

@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -172,7 +171,6 @@ internal fun NavGraphBuilder.settingsMediaConfigureRoute(
 
 internal fun NavGraphBuilder.settingsByokCustomHeadersRoute(
     onPopBackStack: () -> Unit,
-    byokConfigureEntry: (NavBackStackEntry) -> NavBackStackEntry,
 ) {
     composable(
         route = SettingsDestination.BYOK_CUSTOM_HEADERS,
@@ -180,18 +178,14 @@ internal fun NavGraphBuilder.settingsByokCustomHeadersRoute(
         exitTransition = { settingsExitTransition() },
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
-    ) { backStackEntry ->
+    ) { _ ->
         // Glass host for the BYOK custom-headers detail route (ENC-432,
         // ENC-431 precedent): one shared HazeState for the glazed back
         // header; the Neo family ignores it (glass disabled in spec).
         EnclaveGlassHost {
-            // ENC-521: scope to the BYOK configure entry (when present) so
-            // this destination shares the configure destination's
-            // ByokConfigureViewModel instance and its preset draft.
-            val byokEntry = remember(backStackEntry) { byokConfigureEntry(backStackEntry) }
             ByokCustomHeadersRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = hiltViewModel<ByokConfigureViewModel>(byokEntry),
+                viewModel = hiltViewModel<ByokConfigureViewModel>(),
             )
         }
     }

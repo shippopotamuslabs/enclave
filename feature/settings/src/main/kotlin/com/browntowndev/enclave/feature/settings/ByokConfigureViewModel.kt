@@ -13,22 +13,14 @@ import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
-import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
 import javax.inject.Inject
 
 private const val BYOK_STATE_SHARING_TIMEOUT_MS = 5_000L
@@ -36,9 +28,10 @@ private const val BYOK_STATE_SHARING_TIMEOUT_MS = 5_000L
 /**
  * Destination-scoped ViewModel for the BYOK configure destinations
  * (ENC-521 slice 1): `ByokConfigureRoute` and `ByokCustomHeadersRoute`.
- * One instance is scoped to the BYOK configure back-stack entry and shared
- * with the custom-headers destination, so the preset draft survives the
- * round trip exactly as it did under the graph-scoped [SettingsViewModel].
+ * Each BYOK destination binds its own destination-scoped instance over the
+ * shared [ByokConfigureStateHolder], so the preset draft survives the
+ * configure ↔ custom-headers round trip exactly as it did under the
+ * graph-scoped [SettingsViewModel].
  * Transient form state lives in [ByokConfigureStateHolder], shared with
  * [SettingsViewModel] for the main-sheet selection handoff; repository-backed
  * slices are collected from the same use cases and assembled through
@@ -56,9 +49,7 @@ internal class ByokConfigureViewModel
         private val errorHandler: ViewModelErrorHandler,
         internal val byokState: ByokConfigureStateHolder,
     ) : ViewModel() {
-        private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
-
-        val snackbarMessages: Flow<String> = _snackbarMessages.receiveAsFlow()
+        val snackbarMessages: Flow<String> = byokState.snackbarMessages
 
         private val persistedSettingsFlow = settingsUseCases.preferences.getSettings()
         private val apiModelAssetsFlow = settingsUseCases.apiProviders.getApiModelAssets()
@@ -69,47 +60,19 @@ internal class ByokConfigureViewModel
 
         val uiState: StateFlow<SettingsUiState> =
             combine(
-                settingsUiStateFactory.observeUiState(
-                    SettingsUiStateSources(
-                        persistedSettings = persistedSettingsFlow,
-                        localAssets = flowOf(emptyList()),
-                        apiAssets = apiModelAssetsFlow,
-                        ttsAssets = ttsProviderAssetsFlow,
-                        liveVoiceAssets = liveVoiceProviderAssetsFlow,
-                        mediaAssets = mediaProviderAssetsFlow,
-                        defaultModels = settingsUseCases.assignments.getDefaultModels(),
-                        authState = settingsUseCases.auth.getAuthState(),
-                        sheetVisibility = MutableStateFlow(SheetVisibilityState()),
-                        memories = flowOf(emptyList()),
-                        feedbackText = MutableStateFlow(""),
-                        localModelsState = MutableStateFlow(LocalModelsTransientState()),
-                        apiState = byokState.apiState,
-                        ttsState = MutableStateFlow(TtsProvidersTransientState()),
-                        liveVoiceState = MutableStateFlow(LiveVoiceProvidersTransientState()),
-                        mediaState = MutableStateFlow(MediaProvidersTransientState()),
-                        searchSkillState = byokState.searchSkillState,
-                        assignmentsState = MutableStateFlow(AssignmentDialogTransientState()),
-                        deletionState = byokState.deletionState,
-                        memoriesState = MutableStateFlow(MemoriesTransientState()),
-                        dataControlsState = MutableStateFlow(DataControlsTransientState()),
-                        currentTavilyApiKey = byokState.currentTavilyApiKey,
-                        currentExaApiKey = byokState.currentExaApiKey,
-                        currentXApiKey = MutableStateFlow(""),
-                        xSearchState = MutableStateFlow(XSearchTransientState()),
-                        vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden),
-                        usageSpendSummary =
-                            flowOf(
-                                UsageSpendSummary(
-                                    period = UsagePeriod.LIFETIME,
-                                    periodStartUtcMs = null,
-                                    periodEndUtcMs = null,
-                                    totalCostUsd = BigDecimal.ZERO,
-                                    telemetryBackedTurnCount = 0,
-                                    missingCostTurnCount = 0,
-                                    providerBreakdown = emptyList(),
-                                ),
-                            ),
-                    ),
+                settingsUiStateFactory.observeDestinationUiState(
+                    persistedSettings = persistedSettingsFlow,
+                    apiAssets = apiModelAssetsFlow,
+                    ttsAssets = ttsProviderAssetsFlow,
+                    liveVoiceAssets = liveVoiceProviderAssetsFlow,
+                    mediaAssets = mediaProviderAssetsFlow,
+                    defaultModels = settingsUseCases.assignments.getDefaultModels(),
+                    authState = settingsUseCases.auth.getAuthState(),
+                    apiState = byokState.apiState,
+                    searchSkillState = byokState.searchSkillState,
+                    deletionState = byokState.deletionState,
+                    currentTavilyApiKey = byokState.currentTavilyApiKey,
+                    currentExaApiKey = byokState.currentExaApiKey,
                 ),
                 byokState.currentApiKey,
             ) { state, apiKey ->
@@ -130,30 +93,14 @@ internal class ByokConfigureViewModel
             apiProvidersDelegate.onApiKeyChange(byokState.apiState, byokState.currentApiKey, key)
         }
 
-        fun onTavilyApiKeyChange(key: String) {
-            byokState.currentTavilyApiKey.value = key
-            if (key.isBlank()) {
-                viewModelScope.launch(
-                    errorHandler.coroutineExceptionHandler(
-                        "settings.search.tavilyKey.change",
-                        "Failed to update Tavily API key",
-                        "",
-                        classification = FailureClassification.EXPECTED,
-                    ),
-                ) {
-                    val persisted = persistedSettingsFlow.first()
-                    val latestKey = byokState.currentTavilyApiKey.value
-                    if (latestKey.isBlank()) {
-                        searchDelegate.onTavilyApiKeyChange(
-                            byokState.currentTavilyApiKey,
-                            byokState.searchSkillState,
-                            persisted.tavilyKeyPresent,
-                            latestKey,
-                        )
-                    }
-                }
-            }
-        }
+        fun onTavilyApiKeyChange(key: String) =
+            searchDelegate.onTavilyApiKeyChange(
+                viewModelScope,
+                byokState.currentTavilyApiKey,
+                byokState.searchSkillState,
+                persistedSettingsFlow,
+                key,
+            )
 
         fun onSelectReusableApiCredential(credentialAlias: String?) {
             val provider =
@@ -214,39 +161,23 @@ internal class ByokConfigureViewModel
                 byokState.apiState,
                 byokState.currentApiKey,
                 onSuccess,
-                { _snackbarMessages.trySend(it) },
+                { byokState.snackbarChannel.trySend(it) },
                 isSignedIn = getAuthStateUseCase().value is AuthState.Authenticated,
             )
 
         fun onSaveApiModelConfig(onSuccess: () -> Unit) =
             apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, byokState.apiState, onSuccess)
 
-        fun onSaveSearchSkillSettings(onSuccess: () -> Unit) {
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.search.skill.save",
-                    "Failed to save search skill settings",
-                    "Failed to save search settings",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val persisted = persistedSettingsFlow.first()
-                searchDelegate.onSaveSearchSkillSettings(
-                    viewModelScope,
-                    buildSearchSkillEditorState(
-                        persisted,
-                        byokState.searchSkillState.value,
-                        byokState.currentTavilyApiKey.value,
-                        byokState.currentExaApiKey.value,
-                    ),
-                    byokState.searchSkillState,
-                    byokState.currentTavilyApiKey,
-                    byokState.currentExaApiKey,
-                    getAuthStateUseCase().value is AuthState.Authenticated,
-                    onSuccess,
-                )
-            }
-        }
+        fun onSaveSearchSkillSettings(onSuccess: () -> Unit) =
+            searchDelegate.onSaveSearchSkillSettings(
+                viewModelScope,
+                persistedSettingsFlow,
+                byokState.searchSkillState,
+                byokState.currentTavilyApiKey,
+                byokState.currentExaApiKey,
+                getAuthStateUseCase().value is AuthState.Authenticated,
+                onSuccess,
+            )
 
         fun onDeleteVaultedApiModelAsset(
             id: ApiCredentialsId,
@@ -257,7 +188,7 @@ internal class ByokConfigureViewModel
             byokState.deletionState,
             id,
             vaultCredentialId,
-            { _snackbarMessages.trySend(it) },
+            { byokState.snackbarChannel.trySend(it) },
             onSuccess,
         )
 
@@ -273,7 +204,7 @@ internal class ByokConfigureViewModel
         val onTestApiProviderConnection: () -> Unit =
             {
                 apiProvidersDelegate.onTestApiProviderConnection(viewModelScope, byokState.apiState, byokState.currentApiKey) {
-                    _snackbarMessages.trySend(it)
+                    byokState.snackbarChannel.trySend(it)
                 }
             }
 

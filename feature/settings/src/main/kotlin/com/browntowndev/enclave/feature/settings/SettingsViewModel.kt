@@ -32,7 +32,6 @@ import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,7 +42,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -92,11 +90,10 @@ internal class SettingsViewModel
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
         private val _usageSpendPeriod = MutableStateFlow(UsagePeriodUi.LIFETIME)
         private val _providedUsageOpenRequests = MutableStateFlow(0)
-        private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
 
         private val _currentXApiKey = MutableStateFlow("")
 
-        val snackbarMessages: Flow<String> = _snackbarMessages.receiveAsFlow()
+        val snackbarMessages: Flow<String> = byokState.snackbarMessages
 
         private val localModelUseCases = settingsUseCases.localModels
         private val assignmentUseCases = settingsUseCases.assignments
@@ -320,16 +317,16 @@ internal class SettingsViewModel
         fun onAutomaticErrorTrackingChange(enabled: Boolean) = dataControlsDelegate.onAutomaticErrorTrackingChange(viewModelScope, enabled)
 
         fun onConfirmDeleteAllChats() =
-            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, _dataControlsState) { byokState.snackbarChannel.trySend(it) }
 
         fun onConfirmDeleteAllMedia() =
-            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, _dataControlsState) { byokState.snackbarChannel.trySend(it) }
 
         fun onConfirmDeleteAllMemories() =
-            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, _dataControlsState) { byokState.snackbarChannel.trySend(it) }
 
         fun onConfirmDeleteAllArtifacts() =
-            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, _dataControlsState) { byokState.snackbarChannel.trySend(it) }
 
         fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, _dataControlsState)
 
@@ -405,7 +402,7 @@ internal class SettingsViewModel
             byokState.deletionState,
             id,
             vaultCredentialId,
-            { _snackbarMessages.trySend(it) },
+            { byokState.snackbarChannel.trySend(it) },
             onSuccess,
         )
 
@@ -745,30 +742,14 @@ internal class SettingsViewModel
 
         fun onSearchEnabledChange(enabled: Boolean) = searchDelegate.onSearchEnabledChange(byokState.searchSkillState, enabled)
 
-        fun onTavilyApiKeyChange(key: String) {
-            byokState.currentTavilyApiKey.value = key
-            if (key.isBlank()) {
-                viewModelScope.launch(
-                    errorHandler.coroutineExceptionHandler(
-                        "settings.search.tavilyKey.change",
-                        "Failed to update Tavily API key",
-                        "",
-                        classification = FailureClassification.EXPECTED,
-                    ),
-                ) {
-                    val persisted = persistedSettingsFlow.first()
-                    val latestKey = byokState.currentTavilyApiKey.value
-                    if (latestKey.isBlank()) {
-                        searchDelegate.onTavilyApiKeyChange(
-                            byokState.currentTavilyApiKey,
-                            byokState.searchSkillState,
-                            persisted.tavilyKeyPresent,
-                            latestKey,
-                        )
-                    }
-                }
-            }
-        }
+        fun onTavilyApiKeyChange(key: String) =
+            searchDelegate.onTavilyApiKeyChange(
+                viewModelScope,
+                byokState.currentTavilyApiKey,
+                byokState.searchSkillState,
+                persistedSettingsFlow,
+                key,
+            )
 
         fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, byokState.currentTavilyApiKey)
 
@@ -804,32 +785,16 @@ internal class SettingsViewModel
         fun onUpdateShowSearchProviderSwitchAlert(show: Boolean) =
             searchDelegate.onUpdateShowSearchProviderSwitchAlert(viewModelScope, show)
 
-        fun onSaveSearchSkillSettings(onSuccess: () -> Unit) {
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.search.skill.save",
-                    "Failed to save search skill settings",
-                    "Failed to save search settings",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val persisted = persistedSettingsFlow.first()
-                searchDelegate.onSaveSearchSkillSettings(
-                    viewModelScope,
-                    buildSearchSkillEditorState(
-                        persisted,
-                        byokState.searchSkillState.value,
-                        byokState.currentTavilyApiKey.value,
-                        byokState.currentExaApiKey.value,
-                    ),
-                    byokState.searchSkillState,
-                    byokState.currentTavilyApiKey,
-                    byokState.currentExaApiKey,
-                    getAuthStateUseCase().value is AuthState.Authenticated,
-                    onSuccess,
-                )
-            }
-        }
+        fun onSaveSearchSkillSettings(onSuccess: () -> Unit) =
+            searchDelegate.onSaveSearchSkillSettings(
+                viewModelScope,
+                persistedSettingsFlow,
+                byokState.searchSkillState,
+                byokState.currentTavilyApiKey,
+                byokState.currentExaApiKey,
+                getAuthStateUseCase().value is AuthState.Authenticated,
+                onSuccess,
+            )
 
         fun onXSearchEnabledChange(enabled: Boolean) = searchDelegate.onXSearchEnabledChange(_xSearchState, enabled)
 

@@ -24,11 +24,14 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import java.math.BigDecimal
 import javax.inject.Inject
 
 internal data class SheetVisibilityState(
@@ -264,5 +267,70 @@ class SettingsUiStateFactory
                 )
             }
 
+        /**
+         * Destination-scoped variant (ENC-521): builds the full sources from
+         * only the slices a configure destination owns. Every other slice
+         * gets an inert default here, once, instead of per-destination fake
+         * flows at each call site.
+         */
+        // ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
+        internal fun observeDestinationUiState(
+            persistedSettings: Flow<SettingsData>,
+            apiAssets: Flow<List<ApiModelAsset>>,
+            ttsAssets: Flow<List<TtsProviderAsset>>,
+            liveVoiceAssets: Flow<List<LiveVoiceProviderAsset>>,
+            mediaAssets: Flow<List<MediaProviderAsset>>,
+            defaultModels: Flow<List<DefaultModelAssignment>>,
+            authState: Flow<AuthState>,
+            apiState: StateFlow<ApiProvidersTransientState>,
+            searchSkillState: StateFlow<SearchSkillTransientState>,
+            deletionState: StateFlow<DeletionTransientState>,
+            currentTavilyApiKey: StateFlow<String>,
+            currentExaApiKey: StateFlow<String>,
+        ): Flow<SettingsUiState> =
+            observeUiState(
+                SettingsUiStateSources(
+                    persistedSettings = persistedSettings,
+                    localAssets = flowOf(emptyList()),
+                    apiAssets = apiAssets,
+                    ttsAssets = ttsAssets,
+                    liveVoiceAssets = liveVoiceAssets,
+                    mediaAssets = mediaAssets,
+                    defaultModels = defaultModels,
+                    authState = authState,
+                    sheetVisibility = MutableStateFlow(SheetVisibilityState()),
+                    memories = flowOf(emptyList()),
+                    feedbackText = MutableStateFlow(""),
+                    localModelsState = MutableStateFlow(LocalModelsTransientState()),
+                    apiState = apiState,
+                    ttsState = MutableStateFlow(TtsProvidersTransientState()),
+                    liveVoiceState = MutableStateFlow(LiveVoiceProvidersTransientState()),
+                    mediaState = MutableStateFlow(MediaProvidersTransientState()),
+                    searchSkillState = searchSkillState,
+                    assignmentsState = MutableStateFlow(AssignmentDialogTransientState()),
+                    deletionState = deletionState,
+                    memoriesState = MutableStateFlow(MemoriesTransientState()),
+                    dataControlsState = MutableStateFlow(DataControlsTransientState()),
+                    currentTavilyApiKey = currentTavilyApiKey,
+                    currentExaApiKey = currentExaApiKey,
+                    currentXApiKey = MutableStateFlow(""),
+                    xSearchState = MutableStateFlow(XSearchTransientState()),
+                    vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden),
+                    usageSpendSummary = flowOf(zeroUsageSpendSummary()),
+                ),
+            )
+
         internal fun create(args: SettingsUiStateCreateArgs): SettingsUiState = assembler.create(args)
     }
+
+private fun zeroUsageSpendSummary(): UsageSpendSummary =
+    UsageSpendSummary(
+        period = UsagePeriod.LIFETIME,
+        periodStartUtcMs = null,
+        periodEndUtcMs = null,
+        totalCostUsd = BigDecimal.ZERO,
+        telemetryBackedTurnCount = 0,
+        missingCostTurnCount = 0,
+        providerBreakdown = emptyList(),
+    )

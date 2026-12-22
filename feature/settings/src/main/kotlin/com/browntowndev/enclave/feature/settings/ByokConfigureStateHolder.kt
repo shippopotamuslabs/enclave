@@ -1,6 +1,9 @@
 package com.browntowndev.enclave.feature.settings
 
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -14,6 +17,16 @@ import javax.inject.Singleton
  * to the pre-split graph-scoped ViewModel, while [ByokConfigureViewModel]
  * stays destination-scoped. [SettingsViewModel.onCleared] resets the holder
  * when the settings graph is popped, matching the old graph-scoped lifetime.
+ *
+ * Lifetime precondition: the MAIN destination composes the graph-scoped
+ * [SettingsViewModel] before any configure destination reads this holder,
+ * and [SettingsViewModel.onCleared] owns [reset]. The holder outlives a
+ * destination-scoped configure ViewModel, so a graph pop with in-flight
+ * configure delegate work can leave stale transient state for the next
+ * settings entry. The main sheet overwrites the selection draft before
+ * configure opens again, so the residual exposure is stale discovery state.
+ * [reset] never closes the snackbar channel, so messages queued before a
+ * destination pops still deliver when MAIN recomposes.
  */
 @Singleton
 internal class ByokConfigureStateHolder
@@ -25,6 +38,8 @@ internal class ByokConfigureStateHolder
         val currentApiKey = MutableStateFlow("")
         val currentTavilyApiKey = MutableStateFlow("")
         val currentExaApiKey = MutableStateFlow("")
+        val snackbarChannel = Channel<String>(Channel.BUFFERED)
+        val snackbarMessages: Flow<String> = snackbarChannel.receiveAsFlow()
 
         fun reset() {
             apiState.value = ApiProvidersTransientState()

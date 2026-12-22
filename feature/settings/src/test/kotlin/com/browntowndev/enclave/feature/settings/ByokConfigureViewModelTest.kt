@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
@@ -435,5 +436,65 @@ class ByokConfigureViewModelTest {
                 viewModel.uiState.value.apiProviderEditor.assetDraft
                     ?.provider,
             )
+        }
+
+    @Test
+    fun `holder reset restores transient flows and keeps snackbar channel open`() =
+        runTest {
+            val received = mutableListOf<String>()
+            backgroundScope.launch { byokState.snackbarMessages.collect { received += it } }
+
+            byokState.apiState.value = ApiProvidersTransientState(isSheetOpen = true)
+            byokState.searchSkillState.value = SearchSkillTransientState(enabled = true)
+            byokState.deletionState.value = DeletionTransientState(showLastModelAlert = true)
+            byokState.currentApiKey.value = "api-key"
+            byokState.currentTavilyApiKey.value = "tavily-key"
+            byokState.currentExaApiKey.value = "exa-key"
+
+            byokState.reset()
+
+            assertEquals(ApiProvidersTransientState(), byokState.apiState.value)
+            assertEquals(SearchSkillTransientState(), byokState.searchSkillState.value)
+            assertEquals(DeletionTransientState(), byokState.deletionState.value)
+            assertEquals("", byokState.currentApiKey.value)
+            assertEquals("", byokState.currentTavilyApiKey.value)
+            assertEquals("", byokState.currentExaApiKey.value)
+
+            byokState.snackbarChannel.trySend("after-reset")
+            advanceUntilIdle()
+            assertEquals(listOf("after-reset"), received)
+        }
+
+    @Test
+    fun `snackbar messages sent to holder channel deliver through viewModel flow`() =
+        runTest {
+            val received = mutableListOf<String>()
+            backgroundScope.launch { viewModel.snackbarMessages.collect { received += it } }
+
+            byokState.snackbarChannel.trySend("from-holder")
+            advanceUntilIdle()
+
+            assertEquals(listOf("from-holder"), received)
+        }
+
+    @Test
+    fun `custom header handlers mutate holder preset draft`() =
+        runTest {
+            val preset = MockSettingsData.apiModels.first().configurations.first()
+            byokState.apiState.value = ApiProvidersTransientState(presetDraft = preset.copy(customHeaders = emptyList()))
+
+            viewModel.onAddCustomHeader()
+            assertEquals(1, byokState.apiState.value.presetDraft?.customHeaders?.size)
+
+            viewModel.onCustomHeaderChange(0, CustomHeaderUi(key = "X-Api-Key", value = "secret"))
+            assertEquals("X-Api-Key", byokState.apiState.value.presetDraft?.customHeaders?.firstOrNull()?.key)
+            assertEquals("secret", byokState.apiState.value.presetDraft?.customHeaders?.firstOrNull()?.value)
+
+            viewModel.onAddCustomHeader()
+            viewModel.onCleanupCustomHeaders()
+            assertEquals(1, byokState.apiState.value.presetDraft?.customHeaders?.size)
+
+            viewModel.onDeleteCustomHeader(0)
+            assertEquals(0, byokState.apiState.value.presetDraft?.customHeaders?.size)
         }
 }
