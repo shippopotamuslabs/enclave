@@ -131,6 +131,49 @@ internal object ArchitectureTestSupport {
         return loadScopes(dirs)
     }
 
+    /**
+     * Source directories of one module: `src/main` plus, when
+     * [includeTestSources] is set, `src/test`, each under both the
+     * `kotlin` and `java` layouts (same layout rule as [sourceDirs]).
+     * This is the single definition of a module scope; the
+     * `architectureTest` Gradle inputs mirror these patterns.
+     */
+    fun moduleSourceDirs(
+        root: File,
+        moduleDir: String,
+        includeTestSources: Boolean,
+    ): List<File> {
+        val module = File(root, moduleDir)
+        val sourceSets = if (includeTestSources) listOf("main", "test") else listOf("main")
+        return sourceSets.flatMap { sourceSet ->
+            listOf("kotlin", "java").mapNotNull { layout ->
+                val dir = File(module, "src/$sourceSet/$layout")
+                if (dir.isDirectory && (layout == "kotlin" || dir.walkTopDown().any { it.extension == "kt" })) {
+                    dir
+                } else {
+                    null
+                }
+            }
+        }
+    }
+
+    fun loadModuleScope(
+        moduleDir: String,
+        includeTestSources: Boolean = true,
+    ): KoScope {
+        val root = repoRoot()
+        val dirs = moduleSourceDirs(root, moduleDir, includeTestSources)
+        require(dirs.isNotEmpty()) { "No source directories found for module $moduleDir under ${root.absolutePath}" }
+        return loadScopes(dirs)
+    }
+
+    /** Text of a repo-relative file, with existence checked. */
+    fun repoFileText(repoRelativePath: String): String {
+        val file = File(repoRoot(), repoRelativePath)
+        require(file.isFile) { "Expected file at $repoRelativePath" }
+        return file.readText()
+    }
+
     private fun sourceDirs(
         root: File,
         roots: Set<ModuleRoot>,

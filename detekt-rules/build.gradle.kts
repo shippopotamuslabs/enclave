@@ -56,8 +56,10 @@ tasks.register<Test>("architectureTest") {
                 "core/*/*/src/main/**/*.java",
                 "feature/*/src/main/**/*.kt",
                 "feature/*/src/main/**/*.java",
-                // ENC-784 slice 3: SourceGuardKonsistTest also reads the
-                // inference module's test sources and its build file.
+                // ENC-784 slice 3: the inference module scope (see
+                // ArchitectureTestSupport.loadModuleScope, the single
+                // definition) also reads that module's test sources and
+                // its build file.
                 "core/infrastructure/inference/src/test/**/*.kt",
                 "core/infrastructure/inference/src/test/**/*.java",
                 "core/infrastructure/inference/build.gradle.kts",
