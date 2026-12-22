@@ -273,6 +273,7 @@ fun ChatScreen(
                     onRepoPickerContinueClick = cacSessionActions.onRepoPickerContinueClick,
                     onManualEnvironmentClick = cacSessionActions.onManualEnvironmentClick,
                     onChooserResume = cacSessionActions.onChooserResume,
+                    onRetryEnvironmentsLoad = cacSessionActions.onChooserRetryEnvironmentsLoad,
                 )
             }
 

@@ -575,5 +575,6 @@ data class CacSessionActions(
     val onChooserStartClick: () -> Unit = {},
     val onChooserDismiss: () -> Unit = {},
     val onChooserResume: () -> Unit = {},
+    val onChooserRetryEnvironmentsLoad: () -> Unit = {},
     val onEnvironmentApprovalClick: (String) -> Unit = {},
 )
