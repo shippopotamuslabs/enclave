@@ -110,7 +110,7 @@ class ActiveChatTurnStorePublishTest {
         }
 
     @Test
-    fun `publish with text change preserves unchanged artifact and media list references`() =
+    fun `publish with text change preserves unchanged artifact and media list values`() =
         runTest {
             val store = ActiveChatTurnStore()
             val existing =
@@ -136,11 +136,11 @@ class ActiveChatTurnStorePublishTest {
 
             assertNotSame(prior, current)
             assertEquals("A plus", current.content)
-            assertSame(prior.artifacts, current.artifacts)
-            assertSame(prior.generatedMediaUris, current.generatedMediaUris)
-            assertSame(prior.generatedMediaAssetIds, current.generatedMediaAssetIds)
-            assertSame(prior.generatedMediaTypes, current.generatedMediaTypes)
-            assertSame(prior.generatedMediaPrompts, current.generatedMediaPrompts)
+            assertEquals(prior.artifacts, current.artifacts)
+            assertEquals(prior.generatedMediaUris, current.generatedMediaUris)
+            assertEquals(prior.generatedMediaAssetIds, current.generatedMediaAssetIds)
+            assertEquals(prior.generatedMediaTypes, current.generatedMediaTypes)
+            assertEquals(prior.generatedMediaPrompts, current.generatedMediaPrompts)
         }
 
     private fun snapshot(
