@@ -1,32 +1,14 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheDiagnosticsContext
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCachePrefixDiagnostics
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheSidecarDiagnostics
-import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
-import com.openai.models.chat.completions.ChatCompletionMessageParam
 
 /** Prompt-cache diagnostic log for one OpenAI-SDK service instance. */
 internal class OpenAiPromptCacheLog(
     private val host: OpenAiPromptCacheHost,
-) {
+) : PromptCacheDiagnosticsPort {
     private val loggingPort get() = host.loggingPort
     private val tag get() = host.tag
-
-    /** Per-turn inputs for [logPromptCacheDiagnostics]; the scalars travel together from the single call site. */
-    data class Turn(
-        val sequenceIndex: Int,
-        val inputTokens: Int?,
-        val cacheReadInputTokens: Int?,
-        val messages: List<ChatCompletionMessageParam>,
-        val allowToolCall: Boolean,
-        val toolCalls: List<AgentRawToolCall>,
-        val appendOnlyClears: Int,
-        val appendOnlyLastClearReason: String?,
-        val diagnosticsContext: PromptCacheDiagnosticsContext,
-        val wireJsonBody: String,
-        val sidecarCapture: PromptCacheSidecarDiagnostics.SidecarWireCapture,
-    )
 
     private data class PromptCacheDiagnosticsState(
         val shape: PromptCachePrefixDiagnostics.PrefixShape,
@@ -38,11 +20,11 @@ internal class OpenAiPromptCacheLog(
 
     private val promptCacheDiagnosticsState = mutableMapOf<String, PromptCacheDiagnosticsState>()
 
-    fun clear() {
+    override fun clear() {
         promptCacheDiagnosticsState.clear()
     }
 
-    fun logPromptCacheDiagnostics(turn: Turn) {
+    override fun logPromptCacheDiagnostics(turn: PromptCacheDiagnosticsPort.Turn) {
         val sequenceIndex = turn.sequenceIndex
         val inputTokens = turn.inputTokens
         val cacheReadInputTokens = turn.cacheReadInputTokens

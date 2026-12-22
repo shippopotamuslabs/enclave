@@ -18,6 +18,7 @@ class ApiInferenceServiceImpl(
     telemetrySupport: InferenceTelemetrySupport? = null,
     telemetryEventPort: TelemetryEventPort? = null,
     decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    promptCacheDiagnostics: PromptCacheDiagnosticsPort? = null,
 ) : BaseOpenAiSdkInferenceService(
         client = client,
         modelId = modelId,
@@ -29,6 +30,7 @@ class ApiInferenceServiceImpl(
         telemetrySupport = telemetrySupport,
         telemetryEventPort = telemetryEventPort,
         decryptBytes = decryptBytes,
+        promptCacheDiagnostics = promptCacheDiagnostics,
     ) {
     override val tag: String = "ApiInferenceService"
 }

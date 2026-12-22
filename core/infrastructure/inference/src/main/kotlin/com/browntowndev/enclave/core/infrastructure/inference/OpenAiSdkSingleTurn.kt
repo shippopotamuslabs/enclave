@@ -21,7 +21,7 @@ import kotlinx.coroutines.CancellationException
 /** One OpenAI-SDK model turn: assemble the request, stream it, and record telemetry. */
 internal class OpenAiSdkSingleTurn(
     private val host: OpenAiSingleTurnHost,
-    private val promptCache: OpenAiPromptCacheLog,
+    private val promptCache: PromptCacheDiagnosticsPort,
     private val assembler: OpenAiChatRequestAssembler,
 ) {
     private val modelId get() = host.modelId
@@ -103,7 +103,7 @@ internal class OpenAiSdkSingleTurn(
                     sessionMessageCount = sessionMessages.size,
                 )
             promptCache.logPromptCacheDiagnostics(
-                OpenAiPromptCacheLog.Turn(
+                PromptCacheDiagnosticsPort.Turn(
                     sequenceIndex = options.telemetrySequenceIndex,
                     inputTokens = response.inputTokens,
                     cacheReadInputTokens = response.cacheReadInputTokens,

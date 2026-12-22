@@ -48,6 +48,7 @@ abstract class BaseOpenAiSdkInferenceService(
     private val telemetrySupport: InferenceTelemetrySupport? = null,
     private val telemetryEventPort: TelemetryEventPort? = null,
     protected val decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    promptCacheDiagnostics: PromptCacheDiagnosticsPort? = null,
 ) : RustCompatibleInferenceService {
     companion object {
         internal const val TOOL_REPLAY_PLACEHOLDER_CONTENT = "."
@@ -343,7 +344,8 @@ abstract class BaseOpenAiSdkInferenceService(
         }
 
     private val appendOnlySession = OpenAiAppendOnlySession(turnHost)
-    private val promptCacheLog = OpenAiPromptCacheLog(turnHost)
+    private val promptCacheLog: PromptCacheDiagnosticsPort =
+        promptCacheDiagnostics ?: OpenAiPromptCacheLog(turnHost)
     private val chatRequestAssembler = OpenAiChatRequestAssembler(turnHost, appendOnlySession)
     private val turnStream = OpenAiSdkTurnStream(turnHost)
     private val singleTurn =

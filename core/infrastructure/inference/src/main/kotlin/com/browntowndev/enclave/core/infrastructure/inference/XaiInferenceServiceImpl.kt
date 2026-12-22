@@ -26,6 +26,7 @@ open class XaiInferenceServiceImpl(
     telemetrySupport: InferenceTelemetrySupport? = null,
     telemetryEventPort: TelemetryEventPort? = null,
     decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    promptCacheDiagnostics: PromptCacheDiagnosticsPort? = null,
 ) : BaseOpenAiSdkInferenceService(
         client = client,
         modelId = modelId,
@@ -37,6 +38,7 @@ open class XaiInferenceServiceImpl(
         telemetrySupport = telemetrySupport,
         telemetryEventPort = telemetryEventPort,
         decryptBytes = decryptBytes,
+        promptCacheDiagnostics = promptCacheDiagnostics,
     ) {
     override val tag: String = "XaiInferenceService"
 
