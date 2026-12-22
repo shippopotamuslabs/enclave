@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
@@ -82,11 +83,20 @@ data class MediaProviderAssetUi(
 data class ApiModelAssetUi(
     val credentialsId: String,
     val displayName: String,
-    val provider: ApiProviderUi,
-    val baseUrl: String?,
-    val credentialAlias: String,
+    override val provider: ApiProviderUi,
+    override val baseUrl: String?,
+    override val credentialAlias: String,
     val configurations: List<ApiModelConfigUi>,
-) {
+) : ProviderAssetUi<ApiCredentialsId> {
+    // BYOK assets carry neither a coordinator-level default (assignment is
+    // preset-level, handled outside the provider-asset lifecycle) nor an
+    // asset-level model (the preset draft carries it); the constant
+    // projections keep shared lifecycle helpers away from those paths.
+    override val id: String get() = credentialsId
+    override val assetId: ApiCredentialsId get() = ApiCredentialsId(credentialsId)
+    override val useAsDefault: Boolean get() = false
+    override val modelName: String? get() = null
+
     init {
         // Enforcement of the invariant above (ENC-788): construction or copy
         // with an unmigrated closed-set URL fails fast instead of silently

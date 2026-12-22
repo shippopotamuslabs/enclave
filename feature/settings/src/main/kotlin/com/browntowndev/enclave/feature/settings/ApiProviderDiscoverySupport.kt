@@ -13,9 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 internal fun resolveApiCredentialAlias(
     state: ApiProvidersTransientState,
     asset: ApiModelAssetUi,
-): String? =
-    state.selectedReusableApiCredentialAlias?.takeIf { it.isNotBlank() }
-        ?: asset.credentialAlias.takeIf { it.isNotBlank() }
+): String? = resolveReusableCredentialAlias(state.selectedReusableApiCredentialAlias, asset.credentialAlias)
 
 internal fun ApiProvidersTransientState.discoveredModelFor(preset: ApiModelConfigUi?): DiscoveredApiModel? =
     discoveredApiModels.find { it.id == preset?.modelId }

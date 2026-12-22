@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
@@ -258,14 +257,9 @@ internal class ByokProvidersCoordinator
             ) {
                 try {
                     val result =
-                        apiProviderUseCases.discoverApiModels(
-                            ApiModelDiscoveryRequest(
-                                provider = assetDraft.provider.toDomain(),
-                                currentApiKey = currentApiKey.value,
-                                credentialAlias = credentialAlias,
-                                baseUrl = assetDraft.baseUrl,
-                                selectedModelId = presetDraft.modelId.takeIf(String::isNotBlank),
-                            ),
+                        fetchDiscoveredApiModels(
+                            apiProviderUseCases, assetDraft.provider.toDomain(), currentApiKey.value,
+                            credentialAlias, assetDraft.baseUrl, presetDraft.modelId.takeIf(String::isNotBlank),
                         )
                     apiState.update { state ->
                         state.copy(
@@ -290,11 +284,7 @@ internal class ByokProvidersCoordinator
         ) {
             val assetDraft = apiState.value.assetDraft ?: return
             val sourceCredentialAlias =
-                if (currentApiKey.value.isBlank()) {
-                    apiState.value.selectedReusableApiCredentialAlias
-                } else {
-                    null
-                }
+                saveSourceCredentialAlias(apiState.value.selectedReusableApiCredentialAlias, currentApiKey.value)
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
@@ -518,14 +508,9 @@ internal class ByokProvidersCoordinator
                 ),
             ) {
                 val result =
-                    apiProviderUseCases.discoverApiModels(
-                        ApiModelDiscoveryRequest(
-                            provider = asset.provider.toDomain(),
-                            currentApiKey = currentApiKey.value,
-                            credentialAlias = credentialAlias,
-                            baseUrl = asset.baseUrl,
-                            selectedModelId = preset.modelId,
-                        ),
+                    fetchDiscoveredApiModels(
+                        apiProviderUseCases, asset.provider.toDomain(), currentApiKey.value,
+                        credentialAlias, asset.baseUrl, preset.modelId,
                     )
                 apiState.update { state ->
                     state.copy(
@@ -564,14 +549,9 @@ internal class ByokProvidersCoordinator
             ) {
                 try {
                     val result =
-                        apiProviderUseCases.discoverApiModels(
-                            ApiModelDiscoveryRequest(
-                                provider = asset.provider.toDomain(),
-                                currentApiKey = currentApiKey.value,
-                                credentialAlias = credentialAlias,
-                                baseUrl = asset.baseUrl,
-                                selectedModelId = preset.modelId.takeIf(String::isNotBlank),
-                            ),
+                        fetchDiscoveredApiModels(
+                            apiProviderUseCases, asset.provider.toDomain(), currentApiKey.value,
+                            credentialAlias, asset.baseUrl, preset.modelId.takeIf(String::isNotBlank),
                         )
                     apiState.update { current ->
                         current.copy(

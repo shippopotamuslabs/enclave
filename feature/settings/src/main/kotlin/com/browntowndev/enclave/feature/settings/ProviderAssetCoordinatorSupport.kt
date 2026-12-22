@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.component.assignment.ProviderAssetUi
@@ -15,6 +16,31 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal data class ProviderAssetLabel(val operation: String, val devMessage: String, val userMessage: String)
+
+/**
+ * Reusable credential wins over the draft's own alias; blank aliases never
+ * resolve. Shared by the generic transient state and the BYOK coordinator,
+ * whose state carries extra preset/connection fields (ENC-793 slice 12).
+ */
+internal fun resolveReusableCredentialAlias(selectedReusableAlias: String?, assetCredentialAlias: String): String? =
+    selectedReusableAlias?.takeIf { it.isNotBlank() } ?: assetCredentialAlias.takeIf { it.isNotBlank() }
+
+/** Source alias for a save: the selected reusable credential only when no fresh key was typed. */
+internal fun saveSourceCredentialAlias(selectedReusableAlias: String?, currentApiKey: String): String? =
+    if (currentApiKey.isBlank()) selectedReusableAlias else null
+
+/** Single discovery-request construction shared by the generic lifecycle and BYOK fetch paths. */
+internal suspend fun fetchDiscoveredApiModels(
+    apiProviderUseCases: SettingsApiProviderUseCases,
+    provider: ApiProvider,
+    currentApiKey: String,
+    credentialAlias: String?,
+    baseUrl: String?,
+    selectedModelId: String?,
+): ApiModelDiscoveryResult =
+    apiProviderUseCases.discoverApiModels(
+        ApiModelDiscoveryRequest(provider, currentApiKey, credentialAlias, baseUrl, selectedModelId),
+    )
 
 internal data class ProviderAssetLabels(
     val fetch: ProviderAssetLabel,
@@ -41,14 +67,21 @@ internal data class ProviderAssetOps<A : ProviderAssetUi<*>, ID>(
             previous?.credentialAlias != asset.credentialAlias
     },
     val saveCredentialAlias: (String?, A, String) -> String? = { selected, _, apiKey ->
-        if (apiKey.isBlank()) selected else null
+        saveSourceCredentialAlias(selected, apiKey)
     },
     val saveDraft: suspend (A, String, String?) -> ID,
     val delete: suspend (SettingsAssignmentUseCases?, ID) -> Unit,
     val labels: ProviderAssetLabels,
 )
 
-/** Shared provider-asset lifecycle (ENC-793 slices 9-11); pinned by the TTS, LiveVoice, and Media coordinator tests. */
+/**
+ * Shared provider-asset lifecycle (ENC-793 slices 9-11); pinned by the TTS,
+ * LiveVoice, and Media coordinator tests.
+ *
+ * BYOK (slice 12) keeps its own lifecycle — preset-scoped model, connection-test
+ * fingerprints, credential-only save, deletion-helper routing — and shares only
+ * the discovery/credential primitives above.
+ */
 internal class ProviderAssetCoordinatorSupport<A, ID>(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val errorHandler: ViewModelErrorHandler,
@@ -71,14 +104,9 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
             try {
                 val provider = draft.provider.toDomain()
                 val result =
-                    apiProviderUseCases.discoverApiModels(
-                        ApiModelDiscoveryRequest(
-                            provider,
-                            currentApiKey.value,
-                            credentialAlias,
-                            draft.baseUrl,
-                            ops.selectedModelIdFor(draft),
-                        ),
+                    fetchDiscoveredApiModels(
+                        apiProviderUseCases, provider, currentApiKey.value, credentialAlias, draft.baseUrl,
+                        ops.selectedModelIdFor(draft),
                     )
                 val models = ops.filterModels(result.models, provider, draft)
                 state.update { it.withDiscovered(models, result.scope, result.isTruncated) }
