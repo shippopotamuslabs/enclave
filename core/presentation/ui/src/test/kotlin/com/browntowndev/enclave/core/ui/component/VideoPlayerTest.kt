@@ -10,34 +10,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import android.os.Looper
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class VideoPlayerTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun mutedByDefault_toggleUpdatesPlaybackHandleAndControls() {
         lateinit var playbackHandle: FakeVideoPlaybackHandle
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VideoPlayer(
                     localUri = "file:///preview-video.mp4",
@@ -61,26 +61,26 @@ class VideoPlayerTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("Unmute video").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Unmute video").assertIsDisplayed()
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             assertEquals(0f, playbackHandle.volume)
             assertFalse(playbackHandle.playWhenReady)
         }
 
-        composeTestRule.onNodeWithContentDescription("Unmute video").performClick()
+        composeExtension.onNodeWithContentDescription("Unmute video").performClick()
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             assertEquals(1f, playbackHandle.volume)
         }
-        composeTestRule.onNodeWithContentDescription("Mute video").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Mute video").assertIsDisplayed()
 
-        composeTestRule.onNodeWithContentDescription("Play video").performClick()
+        composeExtension.onNodeWithContentDescription("Play video").performClick()
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             assertTrue(playbackHandle.playWhenReady)
         }
-        composeTestRule.onNodeWithContentDescription("Pause video").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Pause video").assertIsDisplayed()
     }
 
     @Test
@@ -88,7 +88,7 @@ class VideoPlayerTest {
         val handles = linkedMapOf<String, FakeVideoPlaybackHandle>()
         var localUri by mutableStateOf("file:///clip-1.mp4")
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VideoPlayer(
                     localUri = localUri,
@@ -114,21 +114,21 @@ class VideoPlayerTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("Unmute video").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Unmute video").performClick()
+        composeExtension.onNodeWithContentDescription("Unmute video").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Unmute video").performClick()
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             assertEquals(1f, handles.getValue("file:///clip-1.mp4").volume)
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             localUri = "file:///clip-2.mp4"
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.onNodeWithContentDescription("Unmute video").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Unmute video").assertIsDisplayed()
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             assertEquals(0f, handles.getValue("file:///clip-2.mp4").volume)
             assertTrue(handles.getValue("file:///clip-1.mp4").released)
         }

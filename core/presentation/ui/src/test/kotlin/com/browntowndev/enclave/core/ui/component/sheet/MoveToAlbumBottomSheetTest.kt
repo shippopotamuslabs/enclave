@@ -1,25 +1,25 @@
 package com.browntowndev.enclave.core.ui.component.sheet
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.browntowndev.enclave.core.ui.model.AlbumSelectionItem
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class MoveToAlbumBottomSheetTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun sheetShowsNeoHeaderCreateButtonAndAlbumRows() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 MoveToAlbumBottomSheet(
                     albums =
@@ -39,10 +39,10 @@ class MoveToAlbumBottomSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Save to Album").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Create New Album").assertIsDisplayed()
-        composeTestRule.onNodeWithText("EXISTING ALBUMS").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Vacation").assertIsDisplayed()
-        composeTestRule.onNodeWithText("3 items").assertIsDisplayed()
+        composeExtension.onNodeWithText("Save to Album").assertIsDisplayed()
+        composeExtension.onNodeWithText("Create New Album").assertIsDisplayed()
+        composeExtension.onNodeWithText("EXISTING ALBUMS").assertIsDisplayed()
+        composeExtension.onNodeWithText("Vacation").assertIsDisplayed()
+        composeExtension.onNodeWithText("3 items").assertIsDisplayed()
     }
 }

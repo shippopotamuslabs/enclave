@@ -7,23 +7,23 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class FullscreenMediaDetailTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun partitionFullscreenMediaActions_splitsPrimaryAndSheetActions() {
@@ -51,7 +51,7 @@ class FullscreenMediaDetailTest {
 
     @Test
     fun fullscreenMediaActionsOverlay_showsPrimaryIconsAndHidesSheetLabelsUntilMore() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 FullscreenMediaActionsOverlay(
                     prompt = "Cinematic mountain lake",
@@ -80,21 +80,21 @@ class FullscreenMediaDetailTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Cinematic mountain lake").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Share").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Save").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription(FULLSCREEN_MEDIA_MORE_ACTIONS_LABEL).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Share").assertIsNotDisplayed()
-        composeTestRule.onNodeWithText("Edit").assertIsNotDisplayed()
+        composeExtension.onNodeWithText("Cinematic mountain lake").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Share").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Save").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription(FULLSCREEN_MEDIA_MORE_ACTIONS_LABEL).assertIsDisplayed()
+        composeExtension.onNodeWithText("Share").assertIsNotDisplayed()
+        composeExtension.onNodeWithText("Edit").assertIsNotDisplayed()
 
-        composeTestRule.onNodeWithContentDescription(FULLSCREEN_MEDIA_MORE_ACTIONS_LABEL).performClick()
-        composeTestRule.onNodeWithText("Edit").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Actions").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription(FULLSCREEN_MEDIA_MORE_ACTIONS_LABEL).performClick()
+        composeExtension.onNodeWithText("Edit").assertIsDisplayed()
+        composeExtension.onNodeWithText("Actions").assertIsDisplayed()
     }
 
     @Test
     fun fullscreenMediaActionsOverlay_listsDestructiveActionsLastInSheet() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 FullscreenMediaActionsOverlay(
                     prompt = "Prompt",
@@ -124,8 +124,8 @@ class FullscreenMediaDetailTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription(FULLSCREEN_MEDIA_MORE_ACTIONS_LABEL).performClick()
-        composeTestRule.onNodeWithText("Edit").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Delete").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription(FULLSCREEN_MEDIA_MORE_ACTIONS_LABEL).performClick()
+        composeExtension.onNodeWithText("Edit").assertIsDisplayed()
+        composeExtension.onNodeWithText("Delete").assertIsDisplayed()
     }
 }
