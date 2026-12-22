@@ -43,14 +43,19 @@ tasks.register<Test>("architectureTest") {
     systemProperty("enclave.repoRoot", rootProject.projectDir.absolutePath)
     inputs.files(
         rootProject.fileTree(rootProject.projectDir) {
+            // Mirror the ArchitectureTestSupport production walk exactly:
+            // app + every core child/grandchild + every feature module,
+            // under both src/main/kotlin and src/main/java layouts, so any
+            // directory the loader scans also invalidates this task.
             include(
                 "app/src/main/**/*.kt",
+                "app/src/main/**/*.java",
+                "core/*/src/main/**/*.kt",
+                "core/*/src/main/**/*.java",
+                "core/*/*/src/main/**/*.kt",
+                "core/*/*/src/main/**/*.java",
                 "feature/*/src/main/**/*.kt",
-                "core/domain/src/main/**/*.kt",
-                "core/application/src/main/**/*.kt",
-                "core/infrastructure/*/src/main/**/*.kt",
-                "core/presentation/ui/src/main/**/*.kt",
-                "core/support/*/src/main/**/*.kt",
+                "feature/*/src/main/**/*.java",
             )
         },
     )
