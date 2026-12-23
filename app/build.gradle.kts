@@ -10,6 +10,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.hilt)
+    // ENC-1115: consumer side of Baseline Profile generation. The producer
+    // is :macrobenchmark; generation is the manual device task
+    // :app:generateBaselineProfile (see the baselineProfile block below).
+    alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
     // ENC-625: standalone screenshot plugin removed; AGP test suite is
@@ -117,8 +121,17 @@ android {
                 rootProject.file("config/proguard/dont-obfuscate.pro"),
             )
             installation {
-                // Disable for dev testing on Android 15+ to avoid INSTALL_BASELINE_PROFILE_FAILED
-                // Re-enable for final Google Play release for production performance
+                // ENC-1115: stays false, deliberately. AGP's
+                // enableBaselineProfile only controls install-time
+                // generation during a local `installRelease` ("generate
+                // per-SDK level baseline profiles to install with an APK",
+                // ApplicationInstallation); on Android 15+ that path fails
+                // with INSTALL_BASELINE_PROFILE_FAILED. It does not gate
+                // packaging: the committed
+                // src/main/generated/baselineProfiles/baseline-prof.txt is
+                // compiled into assets/dexopt/baseline.prof in every
+                // sideloaded APK regardless, which is how the profile ships
+                // without Google Play delivery.
                 enableBaselineProfile = false
             }
         }
@@ -144,6 +157,21 @@ android {
             excludes += "META-INF/NOTICE.md"
         }
     }
+}
+
+// ENC-1115: Enclave has a single flavor-less release variant and ships by
+// sideload, so merge every generated profile into the one main-source-set
+// file (app/src/main/generated/baselineProfiles/baseline-prof.txt, plus
+// startup-prof.txt for the includeInStartupProfile rules). That file is
+// what AGP compiles into the APK; the Gradle task is therefore the merged
+// :app:generateBaselineProfile, not a per-variant generateRelease* task.
+// saveInSrc stays at its default (true) so generation writes back into
+// src/. automaticGenerationDuringBuild stays false (the default): release
+// CI builds the sideload APK with no attached device, so generation is a
+// manual on-device step and the generated file is committed.
+baselineProfile {
+    mergeIntoMain = true
+    automaticGenerationDuringBuild = false
 }
 
 tasks.withType<Test> {
@@ -183,6 +211,12 @@ dependencies {
     implementation(project(":feature:studio"))
     implementation(project(":feature:studio-generation-service"))
     implementation(project(":core:infrastructure:docgen"))
+    // ENC-1115: applies the in-APK baseline profile on device (and is what
+    // Macrobenchmark needs to capture/reset profiles on the target).
+    implementation(libs.androidx.profileinstaller)
+    // ENC-1115: Baseline Profile producer; consumed only by the
+    // generateBaselineProfile task, never packaged into the APK.
+    baselineProfile(project(":macrobenchmark"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.biometric)
