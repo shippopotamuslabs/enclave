@@ -18,14 +18,7 @@ class ChatMessageUiMapperCacheTest {
 
     @Test
     fun `returns same ChatMessage instance when domain message reference is unchanged`() {
-        val message =
-            Message(
-                id = MessageId("m1"),
-                chatId = ChatId("c1"),
-                role = Role.USER,
-                content = Content(text = "hello"),
-                messageState = MessageState.COMPLETE,
-            )
+        val message = userMessage()
 
         val first = mapper.map(message, displayNames)
         val second = mapper.map(message, displayNames)
@@ -35,34 +28,21 @@ class ChatMessageUiMapperCacheTest {
 
     @Test
     fun `returns same ChatMessage instance when domain message is structurally equal but distinct`() {
-        val message =
-            Message(
-                id = MessageId("m1"),
-                chatId = ChatId("c1"),
-                role = Role.USER,
-                content = Content(text = "hello"),
-                messageState = MessageState.COMPLETE,
-            )
-        val equalMessage = message.copy()
+        val message = userMessage()
+        val equalMessage = message.copy(content = message.content.copy())
 
         val first = mapper.map(message, displayNames)
         val second = mapper.map(equalMessage, displayNames)
 
         assertNotSame(message, equalMessage)
+        assertNotSame(message.content, equalMessage.content)
         assertSame(first, second)
     }
 
     @Test
     fun `remaps when domain message instance changes`() {
         val id = MessageId("m1")
-        val firstMessage =
-            Message(
-                id = id,
-                chatId = ChatId("c1"),
-                role = Role.USER,
-                content = Content(text = "hello"),
-                messageState = MessageState.COMPLETE,
-            )
+        val firstMessage = userMessage(id = id)
         val secondMessage = firstMessage.copy(content = Content(text = "hello!"))
 
         val first = mapper.map(firstMessage, displayNames)
@@ -73,14 +53,7 @@ class ChatMessageUiMapperCacheTest {
 
     @Test
     fun `clears cache when active chat changes`() {
-        val message =
-            Message(
-                id = MessageId("m1"),
-                chatId = ChatId("c1"),
-                role = Role.USER,
-                content = Content(text = "hello"),
-                messageState = MessageState.COMPLETE,
-            )
+        val message = userMessage()
 
         val first = mapper.map(message, displayNames)
         mapper.onActiveChatChanged(ChatId("c2"))
@@ -88,4 +61,15 @@ class ChatMessageUiMapperCacheTest {
 
         assertNotSame(first, second)
     }
+
+    private fun userMessage(
+        id: MessageId = MessageId("m1"),
+    ): Message =
+        Message(
+            id = id,
+            chatId = ChatId("c1"),
+            role = Role.USER,
+            content = Content(text = "hello"),
+            messageState = MessageState.COMPLETE,
+        )
 }
