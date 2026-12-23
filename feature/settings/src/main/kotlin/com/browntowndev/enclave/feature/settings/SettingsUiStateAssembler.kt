@@ -425,6 +425,17 @@ val assignmentRows =
                         selectedReusableCredential = selectedReusableCredential,
                         presetDraft = normalizedPresetDraft,
                         connectionTestStatus = apiState.connectionTestStatus,
+                        showVaultToggle =
+                            apiState.assetDraft?.let { draft ->
+                                byokVaultToggleVisible(
+                                    isSignedIn = authState is AuthState.Authenticated,
+                                    provider = draft.provider.toDomain(),
+                                    credentialsId = draft.credentialsId,
+                                    vaultCredentialId = draft.byokVaultCredentialId,
+                                )
+                            } ?: false,
+                        storeInVault = apiState.storeInVault,
+                        vaultSaveError = apiState.vaultSaveError,
                         parameterSupport = parameterSupport.toUi(),
                         isOpenRouterProvidersSheetOpen = apiState.isOpenRouterProvidersSheetOpen,
                         openRouterEndpointsState =

@@ -3,6 +3,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPre
 import com.browntowndev.enclave.application.usecase.chat.DummySearchIntentClassifier
 import com.browntowndev.enclave.application.usecase.chat.DummyToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
+import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 
 import com.browntowndev.enclave.domain.util.SystemClock
 
@@ -49,34 +50,40 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -142,38 +149,44 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
-            val preparer =
-                ChatInferenceRequestPreparer(
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastVisionConfig(),
-                            visionConfig = null,
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastVisionConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository =
+                fakePreparerMessageRepository(
+                    resolvedImageTarget =
+                        ResolvedImageTarget(
+                            userMessageId = MessageId("user"),
+                            imageUris = listOf("file:///tmp/direct.jpg"),
                         ),
-                    settingsRepository = fakeSettingsRepository(SettingsData()),
-                    entitlementPort = FakeEntitlementPort(),
-                    messageRepository =
-                        fakePreparerMessageRepository(
-                            resolvedImageTarget =
-                                ResolvedImageTarget(
-                                    userMessageId = MessageId("user"),
-                                    imageUris = listOf("file:///tmp/direct.jpg"),
-                                ),
-                        ),
-                    embeddingEnginePort = fakeEmbeddingEngine(),
-                    promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
+                )
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
+            val preparer =
+                ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    settingsRepository = fakeSettingsRepository(SettingsData()),
+                    entitlementPort = FakeEntitlementPort(),
+                    embeddingEnginePort = fakeEmbeddingEngine(),
+                    promptComposer = SearchToolPromptComposer(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -200,41 +213,47 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = apiVisionConfig(),
+                )
+            val messageRepository =
+                fakePreparerMessageRepository(
+                    resolvedImageTarget =
+                        ResolvedImageTarget(
+                            userMessageId = MessageId("user"),
+                            imageUris = listOf("file:///tmp/tool.jpg"),
+                        ),
+                )
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = apiVisionConfig(),
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository =
-                        fakePreparerMessageRepository(
-                            resolvedImageTarget =
-                                ResolvedImageTarget(
-                                    userMessageId = MessageId("user"),
-                                    imageUris = listOf("file:///tmp/tool.jpg"),
-                                ),
-                        ),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -259,34 +278,40 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -306,37 +331,43 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig =
+                        fastTextConfig().copy(
+                            localModelFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.LITERTLM,
+                        ),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig =
-                                fastTextConfig().copy(
-                                    localModelFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.LITERTLM,
-                                ),
-                            visionConfig = null,
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -356,34 +387,40 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = apiVisionConfig(), // API model
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = apiVisionConfig(), // API model
-                            visionConfig = null,
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -409,37 +446,43 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig =
+                        fastTextConfig().copy(
+                            localModelFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.GGUF,
+                        ),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig =
-                                fastTextConfig().copy(
-                                    localModelFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.GGUF,
-                                ),
-                            visionConfig = null,
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -460,31 +503,37 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
-            val preparer =
-                ChatInferenceRequestPreparer(
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
-                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
-                    entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
-                    embeddingEnginePort = fakeEmbeddingEngine(),
-                    promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
+            val preparer =
+                ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
+                    embeddingEnginePort = fakeEmbeddingEngine(),
+                    promptComposer = SearchToolPromptComposer(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -513,31 +562,37 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
-            val preparer =
-                ChatInferenceRequestPreparer(
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
-                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
-                    entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
-                    embeddingEnginePort = fakeEmbeddingEngine(),
-                    promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
+            val preparer =
+                ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
+                    embeddingEnginePort = fakeEmbeddingEngine(),
+                    promptComposer = SearchToolPromptComposer(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -572,31 +627,37 @@ class ChatInferenceRequestPreparerTest {
                 FakeMemoriesPort().apply {
                     seed(coreMemories + retrievedMemories)
                 }
-            val preparer =
-                ChatInferenceRequestPreparer(
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
-                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
-                    entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
-                    embeddingEnginePort = fakeEmbeddingEngine(),
-                    promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
+            val preparer =
+                ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
+                    embeddingEnginePort = fakeEmbeddingEngine(),
+                    promptComposer = SearchToolPromptComposer(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -632,31 +693,37 @@ class ChatInferenceRequestPreparerTest {
                 FakeMemoriesPort().apply {
                     seed(coreMemories)
                 }
-            val preparer =
-                ChatInferenceRequestPreparer(
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
-                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = true)),
-                    entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
-                    embeddingEnginePort = fakeEmbeddingEngine(),
-                    promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
+            val preparer =
+                ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = true)),
+                    entitlementPort = FakeEntitlementPort(),
+                    embeddingEnginePort = fakeEmbeddingEngine(),
+                    promptComposer = SearchToolPromptComposer(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -766,31 +833,37 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
-            val preparer =
-                ChatInferenceRequestPreparer(
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = litertThinkingConfig(),
-                            visionConfig = null,
-                        ),
-                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
-                    entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
-                    embeddingEnginePort = fakeEmbeddingEngine(),
-                    promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = litertThinkingConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
+            val preparer =
+                ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
+                    embeddingEnginePort = fakeEmbeddingEngine(),
+                    promptComposer = SearchToolPromptComposer(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -809,31 +882,37 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
-            val preparer =
-                ChatInferenceRequestPreparer(
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = ggufThinkingConfig(),
-                            visionConfig = null,
-                        ),
-                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
-                    entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
-                    embeddingEnginePort = fakeEmbeddingEngine(),
-                    promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = ggufThinkingConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
+            val preparer =
+                ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
+                    embeddingEnginePort = fakeEmbeddingEngine(),
+                    promptComposer = SearchToolPromptComposer(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -852,31 +931,37 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
-            val preparer =
-                ChatInferenceRequestPreparer(
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(), // thinkingEnabled = false
-                            visionConfig = null,
-                        ),
-                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
-                    entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
-                    embeddingEnginePort = fakeEmbeddingEngine(),
-                    promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(), // thinkingEnabled = false
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
+            val preparer =
+                ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
+                    embeddingEnginePort = fakeEmbeddingEngine(),
+                    promptComposer = SearchToolPromptComposer(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -911,35 +996,41 @@ class ChatInferenceRequestPreparerTest {
 
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = executor,
+                    searchIntentClassifier = classifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     searchIntentClassifier = classifier,
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = executor,
-                            searchIntentClassifier = classifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -971,35 +1062,41 @@ class ChatInferenceRequestPreparerTest {
 
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = executor,
+                    searchIntentClassifier = classifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     searchIntentClassifier = classifier,
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = executor,
-                            searchIntentClassifier = classifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(
@@ -1021,34 +1118,40 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = fakeMemoriesRepository()
+            val activeModelProvider =
+                fakeActiveModelProvider(
+                    fastConfig = fastTextConfig(),
+                    visionConfig = null,
+                )
+            val messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null)
+            val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+                )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    turnContextDependencies = turnContextDependencies,
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider =
-                        fakeActiveModelProvider(
-                            fastConfig = fastTextConfig(),
-                            visionConfig = null,
-                        ),
                     settingsRepository =
                         fakeSettingsRepository(
                             SettingsData(xSearchEnabled = true, xApiKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelPort(),
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     turnContextContributors =
-                        TurnContextContributors.defaults(
-                            memoriesRepository = memoriesRepository,
-                            toolArgumentsCodecPort = toolArgumentsCodecPort,
-                            toolExecutor = DummyToolExecutor,
-                            searchIntentClassifier = DummySearchIntentClassifier,
-                        ),
-                    clock = SystemClock(),)
+                        TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                    clock = SystemClock())
 
             val request =
                 preparer(

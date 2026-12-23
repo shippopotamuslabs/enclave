@@ -4,9 +4,16 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import okhttp3.Response
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -101,6 +108,55 @@ internal class ProvidedSseParser(
             providerReasoningContent = reasoning.toString().takeIf { it.isNotBlank() },
         )
     }
+
+    /**
+     * Consumes a live SSE [response] body line by line until `[DONE]`
+     * or EOF and assembles the turn result. Shared by the Provided and
+     * BYOK-proxy clients (ENC-1159), which stream the same wire format.
+     */
+    suspend fun consumeSse(
+        response: Response,
+        onTextToken: suspend (String) -> Unit,
+        onThinkingToken: suspend (String) -> Unit,
+    ): AgentModelTurnResult {
+        val source = response.body.source()
+        val state = SseState()
+        try {
+            var done = false
+            while (!done) {
+                val line = readSseLine(response, source) ?: break
+                done = processSseLine(line, state, onTextToken, onThinkingToken)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw ProvidedInferenceException.StreamEndedUnexpectedly(e)
+        }
+        return state.toResult()
+    }
+
+    /**
+     * Blocking read on IO, one SSE line at a time (no full buffering).
+     * Cancellation handler closes the body immediately, unblocking the
+     * read instead of waiting for job completion.
+     */
+    private suspend fun readSseLine(
+        response: Response,
+        source: okio.BufferedSource,
+    ): String? =
+        withContext(Dispatchers.IO) {
+            suspendCancellableCoroutine<String?> { cont ->
+                cont.invokeOnCancellation {
+                    runCatching { response.body.close() }
+                    runCatching { response.close() }
+                }
+                try {
+                    if (cont.isActive) cont.resume(source.readUtf8Line()) {}
+                } catch (e: Throwable) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+            }
+        }
 
     private fun parseChunk(payload: String): JsonObject? =
         try {

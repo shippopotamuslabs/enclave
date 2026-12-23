@@ -19,11 +19,15 @@ import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
@@ -404,6 +408,12 @@ class ToolSearchWireDiscoveryTest {
                     toolSearchResolver = FakeToolSearchResolverPort(),
                 ),
             monotonicToolActivation = monotonicToolActivation,
+            compactionSummarizer = CompactionSummarizerPort.Dummy,
+            deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
+            committedInferencePrompts = NoopCommittedInferencePromptPort,
+            telemetryEventPort = null,
+            outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+            cacCodingGateWiring = CacCodingGateWiring(),
         )
 
     private fun discoveryCatalog(): List<ToolCatalogEntry> =

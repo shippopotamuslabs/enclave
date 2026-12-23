@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.test.assertFalse
@@ -1347,6 +1348,119 @@ class BaseOpenAiSdkInferenceServiceTest {
 
                 assertTrue(error!!.message!!.contains("responses unavailable"))
                 assertFalse(chatCalled)
+            }
+        }
+
+    // ── Characterization: provider branch and image cap (ENC-915 slice 2) ──────
+
+    @Test
+    @Tag("characterization")
+    fun `characterization OPENAI provider uses Responses API first via fallback provider resolution`() =
+        runTest {
+            var responseParams: ResponseCreateParams? = null
+            var chatCalled = false
+            val service =
+                createSingleTurnService(
+                    provider = "OPENAI",
+                    modelId = "gpt-5.2",
+                    response = emptyTextResponse("ok"),
+                    responseFailure = null,
+                    onResponseParams = { responseParams = it },
+                    onParams = { chatCalled = true },
+                )
+
+            val result =
+                service.completeSingleTurn(
+                    sessionMessages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "hi")),
+                    systemPrompt = "system",
+                    availableTools = emptyList(),
+                    allowToolCall = false,
+                    onTextToken = {},
+                    onThinkingToken = {},
+                    options =
+                        GenerationOptions(
+                            reasoningBudget = 0,
+                            chatId = ChatId("chat-123"),
+                        ),
+                )
+
+            assertEquals("ok", result.assistantText)
+            assertFalse(chatCalled)
+            assertTrue(
+                responseParams!!
+                    .model()
+                    .get()
+                    .toString()
+                    .contains("gpt-5.2"),
+            )
+            assertEquals("chat-123", responseParams!!.promptCacheKey().orElse(null))
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization non-OPENAI provider skips Responses API and uses Chat Completions`() =
+        runTest {
+            var responseCalled = false
+            var chatCalled = false
+            val service =
+                createSingleTurnService(
+                    provider = "OPENROUTER",
+                    modelId = "openai/gpt-5.2",
+                    response = emptyTextResponse("ok"),
+                    responseFailure = null,
+                    onResponseParams = { responseCalled = true },
+                    onParams = { chatCalled = true },
+                )
+
+            val result =
+                service.completeSingleTurn(
+                    sessionMessages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "hi")),
+                    systemPrompt = "system",
+                    availableTools = emptyList(),
+                    allowToolCall = false,
+                    onTextToken = {},
+                    onThinkingToken = {},
+                    options = GenerationOptions(reasoningBudget = 0),
+                )
+
+            assertEquals("ok", result.assistantText)
+            assertTrue(chatCalled)
+            assertFalse(responseCalled)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization completeSingleTurn caps attached images at default maxImages`() =
+        runTest {
+            var capturedParams: ChatCompletionCreateParams? = null
+            val service =
+                createSingleTurnService(
+                    onParams = { capturedParams = it },
+                    response = emptyTextResponse("ok"),
+                )
+            val imageFile = createTempPngFile()
+
+            try {
+                val imageUri = imageFile.toURI().toString()
+                service.completeSingleTurn(
+                    sessionMessages =
+                        listOf(
+                            AgentLoopMessage(id = "u1", role = Role.USER, content = "what is this?", metadataJson = "null"),
+                        ),
+                    systemPrompt = "",
+                    availableTools = emptyList(),
+                    allowToolCall = false,
+                    onTextToken = {},
+                    onThinkingToken = {},
+                    options = GenerationOptions(reasoningBudget = 0, imageUris = List(21) { imageUri }),
+                )
+
+                val messages = requireNotNull(capturedParams).messagesOrThrow()
+                val userMsg = messages.first { it.isUser() }
+                val imageParts = userMsg.asUser().contentOrThrow().asArrayOfContentParts().count { it.isImageUrl() }
+                assertEquals(20, imageParts)
+            } finally {
+                imageFile.delete()
             }
         }
 

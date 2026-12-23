@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncry
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
@@ -81,7 +82,13 @@ class SettingsRepositoryImpl
                 ).toBytes()
         }
 
-        override val settingsFlow: Flow<SettingsData> =
+        // ENC-1162: a search alias holding the vault marker carries no device
+    // key; surface its vault credential id so routing can pick the proxy
+    // BYOK branch. Real keys and missing values both yield null.
+    private fun searchVaultCredentialId(alias: String): String? =
+        apiKeyManager.get(alias)?.let { ByokVaultCredentialMarker.vaultCredentialIdFromAlias(it) }
+
+    override val settingsFlow: Flow<SettingsData> =
             dataStore.data
                 .onEach { preferences ->
                     repairLegacySettings(preferences)
@@ -129,6 +136,9 @@ class SettingsRepositoryImpl
                         xApiKeyPresent =
                             preferences[X_API_KEY_PRESENT_KEY]
                                 ?: apiKeyManager.has(ApiKeyManager.X_SEARCH_ALIAS),
+                        tavilyVaultCredentialId = searchVaultCredentialId(ApiKeyManager.TAVILY_SEARCH_ALIAS),
+                        exaVaultCredentialId = searchVaultCredentialId(ApiKeyManager.EXA_SEARCH_ALIAS),
+                        xVaultCredentialId = searchVaultCredentialId(ApiKeyManager.X_SEARCH_ALIAS),
                         showSearchProviderSwitchAlert = preferences[SHOW_SEARCH_PROVIDER_SWITCH_ALERT_KEY] ?: true,
                         backgroundInferenceEnabled = preferences[BACKGROUND_INFERENCE_ENABLED_KEY] ?: true,
                         onboardingCompleted = preferences[ONBOARDING_COMPLETED_KEY] ?: false,

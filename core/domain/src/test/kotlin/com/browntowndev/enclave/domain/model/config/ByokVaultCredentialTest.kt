@@ -1,0 +1,133 @@
+package com.browntowndev.enclave.domain.model.config
+
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class ByokVaultCredentialTest {
+    private fun credentials(
+        alias: String,
+        encryptedKey: ByteArray? = null,
+        provider: ApiProvider = ApiProvider.OPENAI,
+    ) = ApiCredentials(
+        id = ApiCredentialsId("local-1"),
+        displayName = "Main",
+        provider = provider,
+        credentialAlias = alias,
+        encryptedApiKey = encryptedKey,
+    )
+
+    @Test
+    fun `vaulted alias marker round-trips the vault id`() {
+        val creds = credentials(alias = ByokVaultCredentialMarker.aliasFor("cred-42"))
+        assertEquals("cred-42", creds.byokVaultCredentialId)
+        assertTrue(creds.isByokVaulted)
+    }
+
+    @Test
+    fun `device-key credential is not vaulted`() {
+        val creds = credentials(alias = "api-local-1", encryptedKey = byteArrayOf(1, 2, 3))
+        assertNull(creds.byokVaultCredentialId)
+        assertFalse(creds.isByokVaulted)
+    }
+
+    @Test
+    fun `vault alias with a device key blob is not vaulted`() {
+        val creds = credentials(
+            alias = ByokVaultCredentialMarker.aliasFor("cred-42"),
+            encryptedKey = byteArrayOf(9),
+        )
+        assertFalse(creds.isByokVaulted)
+    }
+
+    @Test
+    fun `blank vault id does not read as vaulted`() {
+        assertNull(ByokVaultCredentialMarker.vaultCredentialIdFromAlias("vaulted:"))
+        assertNull(ByokVaultCredentialMarker.vaultCredentialIdFromAlias("api-x"))
+    }
+
+    @Test
+    fun `provider vault ids cover the server matrix and exclude fal`() {
+        assertEquals("openai", ApiProvider.OPENAI.byokVaultProviderId)
+        assertEquals("anthropic", ApiProvider.ANTHROPIC.byokVaultProviderId)
+        assertEquals("google", ApiProvider.GOOGLE.byokVaultProviderId)
+        assertEquals("openrouter", ApiProvider.OPENROUTER.byokVaultProviderId)
+        assertEquals("xai", ApiProvider.XAI.byokVaultProviderId)
+        assertEquals("zai", ApiProvider.ZAI.byokVaultProviderId)
+        assertEquals("deepseek", ApiProvider.DEEPSEEK.byokVaultProviderId)
+        assertNull(ApiProvider.FAL.byokVaultProviderId)
+        assertNull(ApiProvider.PROVIDED.byokVaultProviderId)
+    }
+
+    @Test
+    fun `proxy eligibility needs vaulted row and proxy-chat provider`() {
+        val vaultedOpenAi = credentials(alias = ByokVaultCredentialMarker.aliasFor("cred-1"))
+        assertTrue(vaultedOpenAi.isByokVaultProxyEligible)
+
+        val vaultedAnthropic =
+            credentials(
+                alias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                provider = ApiProvider.ANTHROPIC,
+            )
+        assertFalse(vaultedAnthropic.isByokVaultProxyEligible)
+
+        // Alias-plus-local-key rows are never eligible: the device blob
+        // means the row is not vaulted at all.
+        val aliasWithLocalKey =
+            credentials(
+                alias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                encryptedKey = byteArrayOf(7),
+            )
+        assertFalse(aliasWithLocalKey.isByokVaultProxyEligible)
+
+        val plainDeviceKey = credentials(alias = "api-x", encryptedKey = byteArrayOf(7))
+        assertFalse(plainDeviceKey.isByokVaultProxyEligible)
+    }
+
+    @Test
+    fun `server id reverse lookup resolves vault providers and rejects the rest`() {
+        assertEquals(ApiProvider.OPENAI, apiProviderForByokVaultServerId("openai"))
+        assertEquals(ApiProvider.ANTHROPIC, apiProviderForByokVaultServerId("anthropic"))
+        assertEquals(ApiProvider.DEEPSEEK, apiProviderForByokVaultServerId("deepseek"))
+        assertNull(apiProviderForByokVaultServerId("fal"))
+        assertNull(apiProviderForByokVaultServerId("no-such-provider"))
+        assertNull(apiProviderForByokVaultServerId(null))
+        assertNull(apiProviderForByokVaultServerId(""))
+    }
+
+    @Test
+    fun `only OpenAI-compatible providers support vault proxy chat today`() {
+        assertTrue(ApiProvider.OPENAI.supportsByokVaultProxyChat)
+        assertTrue(ApiProvider.DEEPSEEK.supportsByokVaultProxyChat)
+        assertFalse(ApiProvider.ANTHROPIC.supportsByokVaultProxyChat)
+        assertFalse(ApiProvider.GOOGLE.supportsByokVaultProxyChat)
+        assertFalse(ApiProvider.FAL.supportsByokVaultProxyChat)
+        assertFalse(ApiProvider.PROVIDED.supportsByokVaultProxyChat)
+    }
+    @Test
+    fun `search vault providers carry the server search ids`() {
+        assertEquals("tavily", SearchProvider.TAVILY.byokVaultSearchProvider.serverId)
+        assertEquals("exa", SearchProvider.EXA.byokVaultSearchProvider.serverId)
+        assertEquals("xai-x", ByokSearchVaultProvider.X.serverId)
+        assertEquals(ByokSearchVaultProvider.TAVILY, byokSearchVaultProviderForServerId("tavily"))
+        assertEquals(ByokSearchVaultProvider.EXA, byokSearchVaultProviderForServerId("exa"))
+        assertEquals(ByokSearchVaultProvider.X, byokSearchVaultProviderForServerId("xai-x"))
+        assertNull(byokSearchVaultProviderForServerId("openai"))
+        assertNull(byokSearchVaultProviderForServerId(null))
+        // Chat reverse lookup still rejects search ids: no ApiProvider row.
+        assertNull(apiProviderForByokVaultServerId("tavily"))
+        assertNull(apiProviderForByokVaultServerId("xai-x"))
+    }
+
+    @Test
+    fun `search vault eligibility is the marker check, independent of chat providers`() {
+        assertTrue(isByokVaultSearchEligible("cred-1"))
+        assertFalse(isByokVaultSearchEligible(null))
+        assertFalse(isByokVaultSearchEligible(""))
+        assertFalse(isByokVaultSearchEligible("  "))
+    }
+}

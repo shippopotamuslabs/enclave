@@ -69,28 +69,31 @@ open class SearchToolExecutorImpl
                     SearchProvider.TAVILY -> settings.tavilyKeyPresent
                     SearchProvider.EXA -> settings.exaKeyPresent
                 }
-            val proxySearchRepository = providedSearchRepository
-            val providedRepository =
-                if (proxySearchRepository != null &&
-                    shouldUseProvidedSearch(
-                        defaultModelPort = defaultModelPort,
-                        modelType = request.modelType,
-                        byokKeyPresent = byokKeyPresent,
-                        providedSearchRepository = proxySearchRepository,
-                    )
-                ) {
-                    proxySearchRepository
-                } else {
-                    null
+            val vaultCredentialId =
+                when (settings.searchProvider) {
+                    SearchProvider.TAVILY -> settings.tavilyVaultCredentialId
+                    SearchProvider.EXA -> settings.exaVaultCredentialId
                 }
+            val proxySearchRepository = providedSearchRepository
+            val route =
+                resolveProvidedSearchRoute(
+                    defaultModelPort = defaultModelPort,
+                    modelType = request.modelType,
+                    byokKeyPresent = byokKeyPresent,
+                    vaultCredentialId = vaultCredentialId,
+                    providedSearchRepository = proxySearchRepository,
+                )
+            val providedRepository =
+                if (route != ProvidedSearchRoute.Direct) proxySearchRepository else null
+            val byokCredentialId = route.byokCredentialId(vaultCredentialId)
 
             val resultJson =
                 try {
                     when {
                         providedRepository != null ->
                             when (settings.searchProvider) {
-                                SearchProvider.TAVILY -> providedRepository.tavilySearch(query)
-                                SearchProvider.EXA -> providedRepository.exaSearch(query)
+                                SearchProvider.TAVILY -> providedRepository.tavilySearch(query, byokCredentialId)
+                                SearchProvider.EXA -> providedRepository.exaSearch(query, byokCredentialId)
                             }
 
                         else ->

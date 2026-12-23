@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
+import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 
 import com.browntowndev.enclave.domain.util.SystemClock
 
@@ -543,39 +544,45 @@ class ChatInferenceRequestPreparerIntentGatingTest {
     ): ChatInferenceRequestPreparer {
         val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
         val memoriesRepository = FakeMemoriesPort()
+        val activeModelProvider =
+            FakeActiveModelProvider(configuration = fastConfig).apply {
+                configurationsByType[ModelType.VISION] = null
+            }
+        val messageRepository =
+            FakeMessagePort(
+                initial =
+                    listOf(
+                        Message(
+                            id = MessageId("user"),
+                            chatId = ChatId("chat"),
+                            content = Content(text = ""),
+                        ),
+                    ),
+            )
+        val defaultModelRepository = FakeDefaultModelPort()
+        val turnContextDependencies =
+            TurnContextDependencies(
+                memoriesRepository = memoriesRepository,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
+                toolExecutor = toolExecutor,
+                searchIntentClassifier = classifier,
+                activeModelProvider = activeModelProvider,
+                messageRepository = messageRepository,
+                defaultModelRepository = defaultModelRepository,
+                mediaProviderRepository = FakeMediaProviderPort(),
+                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+            )
         return ChatInferenceRequestPreparer(
+            turnContextDependencies = turnContextDependencies,
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
-            activeModelProvider =
-                FakeActiveModelProvider(configuration = fastConfig).apply {
-                    configurationsByType[ModelType.VISION] = null
-                },
             settingsRepository = FakeSettingsPort(initial = settings),
             entitlementPort = entitlementPort,
-            messageRepository =
-                FakeMessagePort(
-                    initial =
-                        listOf(
-                            Message(
-                                id = MessageId("user"),
-                                chatId = ChatId("chat"),
-                                content = Content(text = ""),
-                            ),
-                        ),
-                ),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
-            defaultModelRepository = FakeDefaultModelPort(),
-            mediaProviderRepository = FakeMediaProviderPort(),
-            mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-            getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = classifier,
             turnContextContributors =
-                TurnContextContributors.defaults(
-                    memoriesRepository = memoriesRepository,
-                    toolArgumentsCodecPort = toolArgumentsCodecPort,
-                    toolExecutor = toolExecutor,
-                    searchIntentClassifier = classifier,
-                ),
+                TurnContextContributors.defaults(dependencies = turnContextDependencies),
             clock = SystemClock(),)
     }
 

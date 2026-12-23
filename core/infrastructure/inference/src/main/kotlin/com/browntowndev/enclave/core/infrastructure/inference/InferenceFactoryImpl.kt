@@ -46,6 +46,9 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
+import com.browntowndev.enclave.domain.model.config.isByokVaultProxyEligible
+import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -205,6 +208,7 @@ class InferenceFactoryImpl
                 cache = activeCache,
                 apiServiceRegistry = apiServiceRegistry,
                 localLlamaServiceFactory = localLlamaServiceFactory,
+                resolveOrCreateVaultedService = ::resolveOrCreateVaultedService,
             )
 
         override suspend fun <T> withInferenceService(
@@ -345,20 +349,42 @@ class InferenceFactoryImpl
             }
         }
 
+        /**
+         * By-config resolution result. Exactly one build path applies:
+         * vaulted rows carry [vaultCredentialId] (and a null [apiKey]) and
+         * build the BYOK proxy service directly; device-key rows carry the
+         * resolved [apiKey] and build through [ApiInferenceServiceBuilder].
+         */
         private data class ResolvedApiInputs(
             val apiConfig: ApiModelConfiguration,
             val apiCreds: ApiCredentials,
-            val apiKey: String,
+            val apiKey: String?,
             val requestHeaders: Map<String, String>,
             val resolvedBaseUrl: String?,
+            val vaultCredentialId: String? = null,
         )
+
+        private fun buildVaultedProxyService(inputs: ResolvedApiInputs): ByokProxyInferenceServiceImpl =
+            ByokProxyInferenceServiceImpl(
+                vaultCredentialId = requireNotNull(inputs.vaultCredentialId) { "Vaulted inputs must carry a vault credential id" },
+                provider = inputs.apiCreds.provider,
+                modelId = inputs.apiConfig.modelId,
+                modelType = ModelType.MAIN,
+                tokenPort = providedTokenPort,
+                endpointPort = providedEndpointPort,
+                loggingPort = loggingPort,
+                okHttpClient = providedHttpClient,
+            )
 
         private suspend fun resolveRawServiceForApiConfig(configId: ApiModelConfigurationId): RustCompatibleInferenceService {
             val inputs = resolveApiInputsForConfig(configId)
+            if (inputs.vaultCredentialId != null) {
+                return buildVaultedProxyService(inputs)
+            }
             return apiServiceBuilder.buildUncachedApiService(
                 apiConfig = inputs.apiConfig,
                 apiCreds = inputs.apiCreds,
-                apiKey = inputs.apiKey,
+                apiKey = requireNotNull(inputs.apiKey) { "Device-key inputs must carry an apiKey" },
                 requestHeaders = inputs.requestHeaders,
                 resolvedBaseUrl = inputs.resolvedBaseUrl,
                 modelType = ModelType.MAIN,
@@ -371,10 +397,17 @@ class InferenceFactoryImpl
             // sendPrompt). This mirrors the wrap applied by the slot resolution paths:
             // the builder builds the raw service, then wraps it.
             val inputs = resolveApiInputsForConfig(configId)
+            if (inputs.vaultCredentialId != null) {
+                return rustLoopWrapperFactory.wrapWithRustLoop(
+                    service = buildVaultedProxyService(inputs),
+                    provider = inputs.apiCreds.provider.name,
+                    modelType = ModelType.MAIN,
+                )
+            }
             return apiServiceBuilder.buildWrappedApiService(
                 apiConfig = inputs.apiConfig,
                 apiCreds = inputs.apiCreds,
-                apiKey = inputs.apiKey,
+                apiKey = requireNotNull(inputs.apiKey) { "Device-key inputs must carry an apiKey" },
                 requestHeaders = inputs.requestHeaders,
                 resolvedBaseUrl = inputs.resolvedBaseUrl,
                 modelType = ModelType.MAIN,
@@ -386,6 +419,12 @@ class InferenceFactoryImpl
          * credentials, and the API key, plus normalized headers and base URL.
          * Callers delegate to [ApiInferenceServiceBuilder]'s raw or wrapped
          * per-family build based on how they drive inference.
+         *
+         * Vaulted credentials (ENC-1159) branch before the device-key
+         * lookup, mirroring [ApiAssignmentResolver]: proxy-eligible rows
+         * build the BYOK proxy service; vaulted-but-unsupported providers
+         * fail with a dedicated typed mismatch, never the generic
+         * "No API key for alias=vaulted:..." error.
          */
         private suspend fun resolveApiInputsForConfig(configId: ApiModelConfigurationId): ResolvedApiInputs {
             val apiConfig =
@@ -394,6 +433,28 @@ class InferenceFactoryImpl
             val apiCreds =
                 apiModelRepository.getCredentialsById(apiConfig.apiCredentialsId)
                     ?: throw InferenceModelNotConfiguredException("No credentials for config id=$configId")
+            if (apiCreds.isByokVaulted) {
+                if (!apiCreds.isByokVaultProxyEligible) {
+                    throw InferenceModelNotConfiguredException(
+                        "${apiCreds.provider.displayName} credentials in the BYOK vault cannot be used for chat yet: " +
+                            "vault proxy chat is not supported for this provider.",
+                    )
+                }
+                val vaultCredentialId =
+                    requireNotNull(apiCreds.byokVaultCredentialId) {
+                        "Vaulted credential must carry a vault credential id"
+                    }
+                // Vaulted rows never touch the device key store; callers
+                // build the BYOK proxy service from vaultCredentialId.
+                return ResolvedApiInputs(
+                    apiConfig = apiConfig,
+                    apiCreds = apiCreds,
+                    apiKey = null,
+                    requestHeaders = emptyMap(),
+                    resolvedBaseUrl = null,
+                    vaultCredentialId = vaultCredentialId,
+                )
+            }
             val apiKey =
                 apiKeyProvider.getApiKey(apiCreds.credentialAlias)
                     ?: throw InferenceModelNotConfiguredException("No API key for alias=${apiCreds.credentialAlias}")
@@ -419,4 +480,77 @@ class InferenceFactoryImpl
             val cipher = EncryptedMediaFileCipher(manager)
             return { stored -> (cipher.decryptStored(stored) as? MediaFileReadResult.Ok)?.bytes }
         }
+        /**
+         * Vaulted API service (ENC-1159): same assignment/cache/Rust-loop
+         * discipline as ApiServiceRegistry.resolveOrCreate, but the service talks
+         * to the BYOK proxy with the vault credential id instead of a
+         * device-held key. The identity key material is the explicit
+         * `vaulted:<vaultCredentialId>` marker, so rotating the vault
+         * credential (cred-1 → cred-2 on the same row/config) changes the
+         * identity and invalidates the cached service.
+         */
+        private suspend fun resolveOrCreateVaultedService(
+            modelType: ModelType,
+            resolved: ApiAssignmentResolution.Vaulted,
+        ): LlmInferencePort =
+            resolveOrCreateCachedApiService(
+                modelType = modelType,
+                apiConfig = resolved.apiConfig,
+                apiCreds = resolved.apiCreds,
+                identityKeyMaterial = "vaulted:${resolved.vaultCredentialId}",
+            ) { _, _ ->
+                ByokProxyInferenceServiceImpl(
+                    vaultCredentialId = resolved.vaultCredentialId,
+                    provider = resolved.apiCreds.provider,
+                    modelId = resolved.apiConfig.modelId,
+                    modelType = modelType,
+                    tokenPort = providedTokenPort,
+                    endpointPort = providedEndpointPort,
+                    loggingPort = loggingPort,
+                    okHttpClient = providedHttpClient,
+                )
+            }
+
+        /**
+         * The cached vaulted-API-service path (ENC-1159): identity, cache
+         * reuse/eviction, and Rust-loop wrapping mirroring the direct
+         * device-key path in [ApiServiceRegistry.resolveOrCreate]. The
+         * identity key material is the explicit `vaulted:<id>` marker.
+         */
+        private suspend fun resolveOrCreateCachedApiService(
+            modelType: ModelType,
+            apiConfig: ApiModelConfiguration,
+            apiCreds: ApiCredentials,
+            identityKeyMaterial: String,
+            build: (requestHeaders: Map<String, String>, resolvedBaseUrl: String?) -> LlmInferencePort,
+        ): LlmInferencePort {
+            val requestHeaders = apiServiceBuilder.buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
+            val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
+            val requestedIdentity =
+                apiServiceBuilder.createApiIdentity(
+                    modelType = modelType,
+                    apiConfig = apiConfig,
+                    apiCredentials = apiCreds,
+                    apiKey = identityKeyMaterial,
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                )
+
+            return activeCache.withLock {
+                if (activeCache.identityFor(modelType) == requestedIdentity) {
+                    return@withLock requireNotNull(activeCache.serviceFor(modelType)) {
+                        "Active service for $modelType was checked present above"
+                    }
+                }
+
+                activeCache.removeServiceFor(modelType)
+
+                val newService = build(requestHeaders, resolvedBaseUrl)
+
+                val finalService = rustLoopWrapperFactory.wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
+                activeCache.store(modelType, requestedIdentity, finalService)
+                return@withLock finalService
+            }
+        }
+
     }

@@ -14,11 +14,12 @@
  * so one user can never name another user's credential document. Responses
  * carry metadata only (id/provider/label/createdAt); key material never
  * leaves the function except as the upstream Authorization header inside
- * `byokProxy`, and is never logged.
+ * the `inferenceProxy` BYOK branch, and is never logged.
  *
  * This module deliberately has NO usage-meter dependency: BYOK spend hits
  * the user's own provider quota, not the Provided allowance pool. Proxy
- * execution lives in byokProxy.ts and is likewise charge-free.
+ * execution lives in the `inferenceProxy` BYOK branch (ENC-1161) and is
+ * likewise charge-free.
  */
 
 export * from './byokKms';

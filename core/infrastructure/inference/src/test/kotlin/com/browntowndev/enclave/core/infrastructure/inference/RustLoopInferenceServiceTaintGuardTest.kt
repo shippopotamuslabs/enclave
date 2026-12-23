@@ -14,11 +14,16 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -195,6 +200,13 @@ class RustLoopInferenceServiceTaintGuardTest {
                     toolSearchResolver = FakeToolSearchResolverPort(),
                 ),
             outboundToolConfirmationPort = confirmationPort,
+            compactionSummarizer = CompactionSummarizerPort.Dummy,
+            deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
+            committedInferencePrompts = NoopCommittedInferencePromptPort,
+            committedInferenceTranscripts = NoopCommittedInferenceTranscriptPort,
+            telemetryEventPort = null,
+            monotonicToolActivation = NoopMonotonicToolActivationPort,
+            cacCodingGateWiring = CacCodingGateWiring(),
         )
 
     private class ScriptedConfirmationPort(

@@ -23,6 +23,7 @@ internal class LocalInferenceServiceResolver(
     private val cache: ActiveServiceCache,
     private val apiServiceRegistry: ApiServiceRegistry,
     private val localLlamaServiceFactory: LocalLlamaInferenceServiceFactory,
+    private val resolveOrCreateVaultedService: suspend (ModelType, ApiAssignmentResolution.Vaulted) -> LlmInferencePort,
 ) {
     /**
      * Resolves a local inference service for an explicit override config id,
@@ -82,6 +83,9 @@ internal class LocalInferenceServiceResolver(
                 is ApiAssignmentResolution.Resolved -> {
                     return apiServiceRegistry.resolveOrCreate(modelType, resolution)
                 }
+                is ApiAssignmentResolution.Vaulted -> {
+                    return resolveOrCreateVaultedService(modelType, resolution)
+                }
             }
         }
 
@@ -98,6 +102,9 @@ internal class LocalInferenceServiceResolver(
                 }
                 is ApiAssignmentResolution.Resolved -> {
                     return apiServiceRegistry.resolveOrCreate(modelType, resolution)
+                }
+                is ApiAssignmentResolution.Vaulted -> {
+                    return resolveOrCreateVaultedService(modelType, resolution)
                 }
             }
         }

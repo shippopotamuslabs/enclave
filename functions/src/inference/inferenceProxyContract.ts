@@ -19,6 +19,8 @@ export const INFERENCE_PROXY_ERROR_CODES = [
     'upstream_error',
     'internal',
     'allowance_exhausted',
+    // BYOK branch (ENC-1161): vaulted credential not found / provider mismatch.
+    'credential_not_found',
 ] as const;
 export type InferenceProxyErrorCode = (typeof INFERENCE_PROXY_ERROR_CODES)[number];
 

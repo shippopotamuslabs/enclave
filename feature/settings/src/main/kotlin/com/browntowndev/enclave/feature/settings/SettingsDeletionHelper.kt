@@ -23,6 +23,11 @@ internal class SettingsDeletionHelper
         private val reassignmentOptionUiMapper: ReassignmentOptionUiMapper,
         private val errorHandler: ViewModelErrorHandler,
     ) {
+        // Runs after a successful execute step (immediate or confirmed) for
+        // the pending reassignment target; false suppresses the immediate
+        // success callback. Cleared on dismiss/confirm.
+        private var pendingAfterExecute: (suspend () -> Boolean)? = null
+
         fun prepareDeletion(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
@@ -30,6 +35,7 @@ internal class SettingsDeletionHelper
             failureMessage: String,
             userMessage: String,
             onImmediateSuccess: (() -> Unit)? = null,
+            afterExecute: (suspend () -> Boolean)? = null,
         ) {
             // The prepare step itself is handler-covered (ENC-843): a failure
             // here never reaches the handled execute launches below, so the
@@ -65,9 +71,12 @@ internal class SettingsDeletionHelper
                                         replacementApiConfigId = null,
                                         replacementMediaProviderId = null,
                                     ).getOrThrow()
-                                onImmediateSuccess?.invoke()
+                                if (afterExecute?.invoke() ?: true) {
+                                    onImmediateSuccess?.invoke()
+                                }
                             }
                         } else {
+                            pendingAfterExecute = afterExecute
                             deletionState.value =
                                 DeletionTransientState(
                                     pendingTarget = preparedDeletion.target.toUi(),
@@ -105,11 +114,13 @@ internal class SettingsDeletionHelper
                         replacementApiConfigId = replacementApiConfigId,
                         replacementMediaProviderId = replacementMediaProviderId,
                     ).getOrThrow()
+                pendingAfterExecute?.invoke()
                 onDismissDeletionSafety(deletionState)
             }
         }
 
         fun onDismissDeletionSafety(deletionState: MutableStateFlow<DeletionTransientState>) {
+            pendingAfterExecute = null
             deletionState.value = DeletionTransientState()
         }
 

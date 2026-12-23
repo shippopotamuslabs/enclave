@@ -15,7 +15,6 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import kotlin.reflect.full.memberProperties
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -26,6 +25,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import kotlin.reflect.full.memberProperties
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
@@ -51,9 +51,14 @@ class ByokModelOnPresetSettingsRedTest {
                         .FakeLoggingPort(),
                 emitOperationOutcomeUseCase =
                     com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase(
-                        com.browntowndev.enclave.core.testing.FakeTelemetryEventPort(),
+                        com.browntowndev.enclave.core.testing
+                            .FakeTelemetryEventPort(),
                     ),
-                clock = com.browntowndev.enclave.domain.util.SystemClock(),
+                clock =
+                    com.browntowndev.enclave.domain.util
+                        .SystemClock(),
+                enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
             )
         mapper = ApiModelAssetUiMapper()
         uiStateFactory =

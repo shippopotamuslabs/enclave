@@ -1,0 +1,131 @@
+package com.browntowndev.enclave.domain.model.config
+
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.settings.SearchProvider
+
+/**
+ * Metadata for a BYOK credential held server-side in the Enclave vault
+ * (ENC-1159): the provider key itself lives only in the KMS-envelope
+ * vault; the device keeps this metadata plus a local [ApiCredentials]
+ * row whose key blob stays null. No key material ever appears here.
+ */
+data class ByokVaultCredential(
+    val id: String,
+    val provider: ApiProvider,
+    val label: String,
+    val createdAtMs: Long,
+)
+
+/**
+ * Vault marker encoding: a vaulted local credential row carries the
+ * credential alias `vaulted:<vaultCredentialId>` and a null encrypted
+ * key, so it round-trips through the existing credential table and sync
+ * with no schema change and no key material on device.
+ */
+object ByokVaultCredentialMarker {
+    const val ALIAS_PREFIX = "vaulted:"
+
+    fun aliasFor(vaultCredentialId: String): String = ALIAS_PREFIX + vaultCredentialId
+
+    fun vaultCredentialIdFromAlias(credentialAlias: String): String? =
+        credentialAlias
+            .takeIf { it.startsWith(ALIAS_PREFIX) }
+            ?.removePrefix(ALIAS_PREFIX)
+            ?.takeIf { it.isNotBlank() }
+}
+
+/** The server vault id when this credential is vault-backed, else null. */
+val ApiCredentials.byokVaultCredentialId: String?
+    get() = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentialAlias)
+
+/** True when this credential's key lives in the server vault, not on device. */
+val ApiCredentials.isByokVaulted: Boolean
+    get() = byokVaultCredentialId != null && encryptedApiKey == null
+
+/**
+ * The single vault-proxy eligibility predicate (ENC-1159): the key lives
+ * in the server vault AND the provider's chat can be driven through the
+ * BYOK proxy today. Alias-plus-local-key rows are never eligible:
+ * [isByokVaulted] is false for them (a device key blob is present), so
+ * they keep resolving through the direct device-key path.
+ */
+val ApiCredentials.isByokVaultProxyEligible: Boolean
+    get() = isByokVaulted && provider.supportsByokVaultProxyChat
+
+/** Per-provider vault facts: the server vault id plus proxy-chat support. */
+private data class ByokVaultProviderInfo(
+    val serverId: String?,
+    val supportsProxyChat: Boolean,
+)
+
+/**
+ * The one provider table behind the vault derivations below. Anthropic
+ * and Google speak native wire formats, so their vaulted chat routing
+ * joins when a native-format proxy client lands (the server allowlist
+ * already accepts their paths); fal.ai is media-only with no chat
+ * surface and cannot be vaulted at all.
+ */
+private val BYOK_VAULT_PROVIDER_INFO: Map<ApiProvider, ByokVaultProviderInfo> =
+    mapOf(
+        ApiProvider.ANTHROPIC to ByokVaultProviderInfo(serverId = "anthropic", supportsProxyChat = false),
+        ApiProvider.OPENAI to ByokVaultProviderInfo(serverId = "openai", supportsProxyChat = true),
+        ApiProvider.OPENROUTER to ByokVaultProviderInfo(serverId = "openrouter", supportsProxyChat = true),
+        ApiProvider.XAI to ByokVaultProviderInfo(serverId = "xai", supportsProxyChat = true),
+        ApiProvider.GOOGLE to ByokVaultProviderInfo(serverId = "google", supportsProxyChat = false),
+        ApiProvider.ZAI to ByokVaultProviderInfo(serverId = "zai", supportsProxyChat = true),
+        ApiProvider.DEEPSEEK to ByokVaultProviderInfo(serverId = "deepseek", supportsProxyChat = true),
+        ApiProvider.FAL to ByokVaultProviderInfo(serverId = null, supportsProxyChat = false),
+        ApiProvider.PROVIDED to ByokVaultProviderInfo(serverId = null, supportsProxyChat = false),
+    )
+
+/**
+ * Server vault provider id for the proxy allowlist, or null when the
+ * provider cannot be vaulted (fal.ai is media-only with no chat surface).
+ */
+val ApiProvider.byokVaultProviderId: String?
+    get() = BYOK_VAULT_PROVIDER_INFO[this]?.serverId
+
+/** True when this provider's chat can be driven through the BYOK proxy today. */
+val ApiProvider.supportsByokVaultProxyChat: Boolean
+    get() = BYOK_VAULT_PROVIDER_INFO[this]?.supportsProxyChat ?: false
+
+/** The provider for a server vault id, or null when the id is not a vault provider. */
+fun apiProviderForByokVaultServerId(serverId: String?): ApiProvider? =
+    serverId?.let { id -> BYOK_VAULT_PROVIDER_INFO.entries.firstOrNull { it.value.serverId == id }?.key }
+
+/**
+ * ENC-1162: vaultable search providers. Server ids mirror the
+ * functions `BYOK_SEARCH_PROVIDER_MATRIX` rows. `X` is the X
+ * recent-search API (api.x.com), distinct from the `xai` chat provider.
+ */
+enum class ByokSearchVaultProvider(
+    val serverId: String,
+) {
+    TAVILY("tavily"),
+    EXA("exa"),
+    X("xai-x"),
+}
+
+/** The vault search provider behind a web-search selection. */
+val SearchProvider.byokVaultSearchProvider: ByokSearchVaultProvider
+    get() =
+        when (this) {
+            SearchProvider.TAVILY -> ByokSearchVaultProvider.TAVILY
+            SearchProvider.EXA -> ByokSearchVaultProvider.EXA
+        }
+
+/** The search vault provider for a server id, or null when it is not a search provider. */
+fun byokSearchVaultProviderForServerId(serverId: String?): ByokSearchVaultProvider? =
+    ByokSearchVaultProvider.entries.firstOrNull { it.serverId == serverId }
+
+/**
+ * Search vault eligibility (ENC-1162): a vault marker id is present.
+ * Deliberately separate from [ApiCredentials.isByokVaultProxyEligible]:
+ * search credentials are not `ApiCredentials` rows (they live behind the
+ * search settings aliases) and their providers have no chat surface, so
+ * the chat predicate over `ApiProvider` cannot gate them. A search alias
+ * slot holds a marker XOR a device key, so a non-null id implies no
+ * device key is present for that search provider.
+ */
+fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean =
+    !vaultCredentialId.isNullOrBlank()

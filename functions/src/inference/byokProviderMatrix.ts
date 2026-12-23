@@ -19,6 +19,7 @@ export const BYOK_PROVIDER_IDS = [
     'xai',
     'zai',
     'deepseek',
+    'meta',
 ] as const;
 export type ByokProviderId = (typeof BYOK_PROVIDER_IDS)[number];
 
@@ -88,6 +89,16 @@ export const BYOK_PROVIDER_MATRIX: Record<ByokProviderId, ByokProviderSpec> = {
         exactPaths: [CHAT_COMPLETIONS],
         pathPrefixes: [],
     },
+    // ENC-1163: Meta is vaultable for speech only. The relay unwraps a
+    // `meta` credential in-process and speaks the realtime STT protocol
+    // itself; the chat proxy allowlist stays empty so no chat path can
+    // be forwarded with a meta key (chat matrix semantics unchanged).
+    meta: {
+        baseUrl: 'https://api.meta.ai/v1',
+        authHeader: 'bearer',
+        exactPaths: [],
+        pathPrefixes: [],
+    },
 };
 
 export function isByokProviderId(value: unknown): value is ByokProviderId {
@@ -136,7 +147,10 @@ export function byokAuthHeader(
     provider: ByokProviderId,
     apiKey: string,
 ): Record<string, string> {
-    const kind = BYOK_PROVIDER_MATRIX[provider].authHeader;
+    return authHeaderForKind(BYOK_PROVIDER_MATRIX[provider].authHeader, apiKey);
+}
+
+function authHeaderForKind(kind: ByokAuthHeaderKind, apiKey: string): Record<string, string> {
     switch (kind) {
         case 'bearer':
             return { Authorization: `Bearer ${apiKey}` };
@@ -145,4 +159,60 @@ export function byokAuthHeader(
         case 'x-goog-api-key':
             return { 'x-goog-api-key': apiKey };
     }
+}
+
+/**
+ * ENC-1162: search-provider rows. These join the vault (enrollment)
+ * but are deliberately NOT chat providers: `BYOK_PROVIDER_MATRIX`,
+ * `isByokProviderId`, and `isByokProxyPathAllowed` keep their chat-only
+ * semantics, so the chat proxy (`byokProxy`) still rejects a search
+ * provider id and a chat path allowlist is never loosened by a search
+ * row. Search forwarding happens only inside the Provided search
+ * functions, which pin each operation to exactly one row here.
+ * `xai-x` is the X recent-search API (api.x.com), distinct from the
+ * `xai` chat provider above.
+ */
+export const BYOK_SEARCH_PROVIDER_IDS = ['tavily', 'exa', 'xai-x'] as const;
+export type ByokSearchProviderId = (typeof BYOK_SEARCH_PROVIDER_IDS)[number];
+
+/** Every provider id the vault will enroll (chat + search). */
+export type ByokVaultProviderId = ByokProviderId | ByokSearchProviderId;
+
+export const BYOK_SEARCH_PROVIDER_MATRIX: Record<ByokSearchProviderId, ByokProviderSpec> = {
+    tavily: {
+        baseUrl: 'https://api.tavily.com',
+        authHeader: 'bearer',
+        exactPaths: ['/search', '/extract'],
+        pathPrefixes: [],
+    },
+    exa: {
+        baseUrl: 'https://api.exa.ai',
+        authHeader: 'x-api-key',
+        exactPaths: ['/search', '/contents'],
+        pathPrefixes: [],
+    },
+    'xai-x': {
+        baseUrl: 'https://api.x.com',
+        authHeader: 'bearer',
+        exactPaths: ['/2/tweets/search/recent'],
+        pathPrefixes: [],
+    },
+};
+
+export function isByokSearchProviderId(value: unknown): value is ByokSearchProviderId {
+    return (
+        typeof value === 'string' &&
+        Object.prototype.hasOwnProperty.call(BYOK_SEARCH_PROVIDER_MATRIX, value)
+    );
+}
+
+export function isByokVaultProviderId(value: unknown): value is ByokVaultProviderId {
+    return isByokProviderId(value) || isByokSearchProviderId(value);
+}
+
+export function byokSearchAuthHeader(
+    provider: ByokSearchProviderId,
+    apiKey: string,
+): Record<string, string> {
+    return authHeaderForKind(BYOK_SEARCH_PROVIDER_MATRIX[provider].authHeader, apiKey);
 }

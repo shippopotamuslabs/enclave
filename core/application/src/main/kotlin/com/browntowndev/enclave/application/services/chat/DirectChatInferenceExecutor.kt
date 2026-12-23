@@ -27,6 +27,7 @@ import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
+import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -83,30 +84,32 @@ open class DirectChatInferenceExecutor
                 messageRepository = messageRepository,
                 committedInferencePrompts = committedInferencePrompts,
             )
-        private val inferenceRequestPreparer =
-            ChatInferenceRequestPreparer(
+        private val turnContextDependencies =
+            TurnContextDependencies(
+                memoriesRepository = memoriesRepository,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
+                toolExecutor = toolExecutor,
+                searchIntentClassifier = searchIntentClassifier,
                 activeModelProvider = activeModelProvider,
-                settingsRepository = settingsRepository,
-                entitlementPort = entitlementPort,
                 messageRepository = messageRepository,
-                embeddingEnginePort = embeddingEnginePort,
-                promptComposer = promptComposer,
                 defaultModelRepository = defaultModelRepository,
                 mediaProviderRepository = mediaProviderRepository,
                 mediaToolDefinitionFactoryPort = mediaToolDefinitionFactoryPort,
                 getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
+            )
+        private val inferenceRequestPreparer =
+            ChatInferenceRequestPreparer(
+                turnContextDependencies = turnContextDependencies,
+                settingsRepository = settingsRepository,
+                entitlementPort = entitlementPort,
+                embeddingEnginePort = embeddingEnginePort,
+                promptComposer = promptComposer,
                 searchIntentClassifier = searchIntentClassifier,
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                 allowedExtractUrlStore = allowedExtractUrlStore,
                 clock = clock,
-                turnContextContributors =
-                    TurnContextContributors.defaults(
-                        memoriesRepository = memoriesRepository,
-                        toolArgumentsCodecPort = toolArgumentsCodecPort,
-                        toolExecutor = toolExecutor,
-                        searchIntentClassifier = searchIntentClassifier,
-                    ),
+                turnContextContributors = TurnContextContributors.defaults(dependencies = turnContextDependencies),
             )
 
         override fun execute(

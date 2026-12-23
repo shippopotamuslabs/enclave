@@ -33,6 +33,11 @@ data class SettingsData(
     val cacPasswordPresent: Boolean = false,
     val transcriptionMode: TranscriptionMode = TranscriptionMode.LOCAL,
     val dictationStyle: DictationStyle = DictationStyle.RAW,
+    // ENC-1162: vault credential ids for the search providers (marker
+    // alias value behind each search settings alias, no device key).
+    val tavilyVaultCredentialId: String? = null,
+    val exaVaultCredentialId: String? = null,
+    val xVaultCredentialId: String? = null,
 ) {
     /**
      * Whether the selected web-search backend can run: the toggle is on and

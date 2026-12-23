@@ -13,7 +13,10 @@ import {
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
 import { KmsEnvelopeClient, sealByokApiKey } from './byokKms';
-import { BYOK_PROVIDER_MATRIX, ByokProviderId } from './byokProviderMatrix';
+import {
+    ByokVaultProviderId,
+    isByokVaultProviderId,
+} from './byokProviderMatrix';
 import {
     getDefaultByokKms,
     getDefaultByokStore,
@@ -77,7 +80,7 @@ export async function handleByokCredentialEnroll(
     const trimmedApiKey = typeof apiKey === 'string' ? apiKey.trim() : '';
     if (
         typeof provider !== 'string' ||
-        !Object.prototype.hasOwnProperty.call(BYOK_PROVIDER_MATRIX, provider) ||
+        !isByokVaultProviderId(provider) ||
         typeof apiKey !== 'string' ||
         trimmedApiKey.length === 0 ||
         trimmedApiKey.length > MAX_API_KEY_CHARS ||
@@ -91,7 +94,7 @@ export async function handleByokCredentialEnroll(
         const sealed = await sealByokApiKey(deps.kms, trimmedApiKey);
         const record: ByokVaultCredentialRecord = {
             id: deps.newId(),
-            provider: provider as ByokProviderId,
+            provider: provider as ByokVaultProviderId,
             label,
             ...sealed,
             createdAtMs: deps.nowMs(),

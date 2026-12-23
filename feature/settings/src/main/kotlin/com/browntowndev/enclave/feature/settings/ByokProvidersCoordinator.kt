@@ -1,10 +1,12 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
@@ -14,23 +16,17 @@ import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
+import javax.inject.Inject
 
 private const val OPERATION_PROVIDERS_API_MODELS_FETCH = "settings.providers.api.models.fetch"
 
@@ -44,7 +40,28 @@ internal class ByokProvidersCoordinator
         private val loggingPort: LoggingPort,
         private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val clock: Clock,
+        private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
+        private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
     ) {
+        // Composition root for the two sub-coordinators below: they are
+        // constructed manually here and declare no @Inject constructor.
+        private val openRouterSheetCoordinator =
+            OpenRouterProvidersSheetCoordinator(
+                apiProviderUseCases = apiProviderUseCases,
+                loggingPort = loggingPort,
+                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
+                clock = clock,
+            )
+
+        private val vaultCoordinator =
+            ByokVaultProvidersCoordinator(
+                apiProviderUseCases = apiProviderUseCases,
+                apiModelAssetUiMapper = apiModelAssetUiMapper,
+                loggingPort = loggingPort,
+                enrollByokVaultCredentialUseCase = enrollByokVaultCredentialUseCase,
+                deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+            )
+
         fun onShowByokSheet(
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             show: Boolean,
@@ -61,57 +78,16 @@ internal class ByokProvidersCoordinator
             credentialAlias: String? = null,
             baseUrl: String? = null,
             onShowSnackbar: (String) -> Unit = {},
-        ) {
-            if (!show) {
-                apiState.update { it.copy(isOpenRouterProvidersSheetOpen = false) }
-                return
-            }
-
-            if (modelId.isBlank()) {
-                return
-            }
-
-            apiState.update {
-                it.copy(
-                    isOpenRouterProvidersSheetOpen = true,
-                    isLoadingEndpoints = true,
-                    endpointFetchError = false,
-                )
-            }
-
-            scope.launch {
-                val startedMs = clock.currentTimeMillis()
-                try {
-                    val endpoints =
-                        apiProviderUseCases.fetchOpenRouterModelEndpoints(
-                            modelId = modelId,
-                            currentApiKey = currentApiKey,
-                            credentialAlias = credentialAlias,
-                            baseUrl = baseUrl,
-                        )
-                    emitEndpointsFetchOutcome(startedMs, success = true)
-                    apiState.update {
-                        it.copy(
-                            isLoadingEndpoints = false,
-                            openRouterEndpoints = endpoints,
-                            endpointFetchError = false,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    emitEndpointsFetchOutcome(startedMs, success = false)
-                    loggingPort.error(COORDINATOR_TAG, "Failed to fetch OpenRouter model endpoints", e)
-                    apiState.update {
-                        it.copy(
-                            isLoadingEndpoints = false,
-                            endpointFetchError = true,
-                        )
-                    }
-                    onShowSnackbar("Failed to fetch providers")
-                }
-            }
-        }
+        ) = openRouterSheetCoordinator.onShowOpenRouterProvidersSheet(
+            scope = scope,
+            apiState = apiState,
+            show = show,
+            modelId = modelId,
+            currentApiKey = currentApiKey,
+            credentialAlias = credentialAlias,
+            baseUrl = baseUrl,
+            onShowSnackbar = onShowSnackbar,
+        )
 
         fun onSelectApiProviderAsset(
             scope: CoroutineScope,
@@ -129,6 +105,8 @@ internal class ByokProvidersCoordinator
                     discoveredApiModels = emptyList<DiscoveredApiModel>().mergeSelectedModel(it.presetDraft),
                     connectionTestStatus = ApiConnectionTestStatus.IDLE,
                     connectionTestFingerprint = null,
+                    storeInVault = asset?.byokVaultCredentialId != null,
+                    vaultSaveError = null,
                 )
             }
             currentApiKey.value = ""
@@ -163,6 +141,7 @@ internal class ByokProvidersCoordinator
                     connectionTestStatus = nextStatus,
                     connectionTestFingerprint =
                         if (nextStatus == ApiConnectionTestStatus.SUCCESS) fingerprint else null,
+                    vaultSaveError = null,
                 )
             }
         }
@@ -267,14 +246,61 @@ internal class ByokProvidersCoordinator
             )
         }
 
+        fun onStoreInVaultChange(
+            apiState: MutableStateFlow<ApiProvidersTransientState>,
+            enabled: Boolean,
+        ) {
+            apiState.update { state ->
+                // The vault proxy uses canonical provider endpoints only,
+                // so enabling the vault clears any custom base URL.
+                val draft = if (enabled) state.assetDraft?.copy(baseUrl = null) else state.assetDraft
+                state.copy(assetDraft = draft, storeInVault = enabled, vaultSaveError = null)
+            }
+        }
+
+        fun onDeleteVaultedApiModelAsset(
+            scope: CoroutineScope,
+            deletionState: MutableStateFlow<DeletionTransientState>,
+            id: ApiCredentialsId,
+            vaultCredentialId: String,
+            onShowSnackbar: (String) -> Unit,
+            onSuccess: () -> Unit = {},
+        ) {
+            deletionHelper.prepareDeletion(
+                scope = scope,
+                deletionState = deletionState,
+                target = ModelDeletionTarget.ApiProvider(id),
+                failureMessage = "Failed to delete API provider",
+                userMessage = "Failed to delete provider",
+                onImmediateSuccess = onSuccess,
+                afterExecute = {
+                    vaultCoordinator.deleteVaultCredential(vaultCredentialId, onShowSnackbar)
+                },
+            )
+        }
+
         fun onSaveApiCredentials(
             scope: CoroutineScope,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
             onShowSnackbar: (String) -> Unit,
+            isSignedIn: Boolean = false,
         ) {
             val assetDraft = apiState.value.assetDraft ?: return
+            if (
+                vaultCoordinator.onSaveVaultedCredentialsIfWanted(
+                    scope = scope,
+                    apiState = apiState,
+                    currentApiKey = currentApiKey,
+                    assetDraft = assetDraft,
+                    isSignedIn = isSignedIn,
+                    onSuccess = onSuccess,
+                    onShowSnackbar = onShowSnackbar,
+                )
+            ) {
+                return
+            }
             val sourceCredentialAlias =
                 saveSourceCredentialAlias(apiState.value.selectedReusableApiCredentialAlias, currentApiKey.value)
 
@@ -286,6 +312,33 @@ internal class ByokProvidersCoordinator
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
+                // Legacy save on a vaulted draft with a typed key or a
+                // reusable source converts it to a device credential: the
+                // server vault credential is deleted first and the row is
+                // saved under a fresh alias (blank here; the repository
+                // mints one), never under the vaulted: marker. A failed
+                // server delete aborts the save with the row untouched.
+                // A blank re-save (no key, no reusable source) falls
+                // through and keeps the vaulted row as-is.
+                val vaultCredentialId = assetDraft.byokVaultCredentialId
+                val convertsFromVault =
+                    vaultCredentialId != null &&
+                        (currentApiKey.value.isNotBlank() || sourceCredentialAlias != null)
+                if (convertsFromVault && vaultCredentialId != null) {
+                    try {
+                        deleteByokVaultCredentialUseCase(vaultCredentialId)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        loggingPort.error(
+                            COORDINATOR_TAG,
+                            "Failed to delete BYOK vault credential before device save",
+                            e,
+                        )
+                        onShowSnackbar(byokVaultErrorMessage(e, ByokVaultOperation.DELETE))
+                        return@launch
+                    }
+                }
                 val result =
                     apiProviderUseCases
                         .saveApiProviderDraft(
@@ -294,7 +347,7 @@ internal class ByokProvidersCoordinator
                                 displayName = assetDraft.displayName,
                                 provider = assetDraft.provider.toDomain(),
                                 baseUrl = assetDraft.baseUrl,
-                                credentialAlias = assetDraft.credentialAlias,
+                                credentialAlias = if (convertsFromVault) "" else assetDraft.credentialAlias,
                                 apiKey = currentApiKey.value,
                                 sourceCredentialAlias = sourceCredentialAlias,
                             ),
@@ -315,6 +368,8 @@ internal class ByokProvidersCoordinator
                         discoveredApiModelScope = updatedAsset.toDiscoveryScope(),
                         connectionTestStatus = ApiConnectionTestStatus.IDLE,
                         connectionTestFingerprint = null,
+                        storeInVault = false,
+                        vaultSaveError = null,
                     )
                 }
                 result.linkedExistingAssetDisplayName?.let { displayName ->
@@ -342,6 +397,8 @@ internal class ByokProvidersCoordinator
                     presetDraft = null,
                     connectionTestStatus = ApiConnectionTestStatus.IDLE,
                     connectionTestFingerprint = null,
+                    storeInVault = false,
+                    vaultSaveError = null,
                 )
             }
         }
@@ -424,6 +481,15 @@ internal class ByokProvidersCoordinator
             onShowSnackbar: (String) -> Unit,
         ) {
             val assetDraft = apiState.value.assetDraft ?: return
+            // A saved vault credential has no device key to test with; the
+            // vault proxy path is exercised by real chat calls, not here.
+            if (
+                assetDraft.byokVaultCredentialId != null &&
+                    currentApiKey.value.isBlank() &&
+                    apiState.value.selectedReusableApiCredentialAlias == null
+            ) {
+                return
+            }
             val credentialAlias = resolveApiCredentialAlias(apiState.value, assetDraft)
             val canTest =
                 currentApiKey.value.isNotBlank() ||
@@ -622,42 +688,6 @@ internal class ByokProvidersCoordinator
          * emitted here exactly once per attempt; emission failure
          * degrades to a local warning and never breaks the sheet flow.
          */
-        private suspend fun emitEndpointsFetchOutcome(
-            startedMs: Long,
-            success: Boolean,
-        ) {
-            val nowMs = clock.currentTimeMillis()
-            val outcome =
-                if (success) {
-                    OperationOutcome(
-                        eventId = UUID.randomUUID().toString(),
-                        timestampMs = nowMs,
-                        operationName = OPERATION_NAME,
-                        outcome = OperationOutcomeKind.SUCCESS,
-                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
-                    )
-                } else {
-                    OperationOutcome(
-                        eventId = UUID.randomUUID().toString(),
-                        timestampMs = nowMs,
-                        operationName = OPERATION_NAME,
-                        outcome = OperationOutcomeKind.FAILURE,
-                        failureClass = FailureClassification.EXPECTED,
-                        errorType = OperationErrorType.UNKNOWN,
-                        errorMessage = "openrouter_endpoints_failed",
-                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
-                    )
-                }
-            suspendRunCatching {
-                emitOperationOutcomeUseCase(outcome)
-            }.exceptionOrNull()?.let { failure ->
-                loggingPort.warning(
-                    COORDINATOR_TAG,
-                    "Failed to emit OpenRouter endpoints outcome: ${failure::class.simpleName}",
-                )
-            }
-        }
-
         private companion object {
             const val COORDINATOR_TAG = "ByokProvidersCoordinator"
             const val OPERATION_NAME = "settings.provider.openrouter.endpoints"

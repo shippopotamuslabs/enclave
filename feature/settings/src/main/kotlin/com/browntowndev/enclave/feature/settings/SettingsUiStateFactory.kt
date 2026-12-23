@@ -67,6 +67,8 @@ internal data class ApiProvidersTransientState(
     val modelSortOption: ModelSortOption = ModelSortOption.A_TO_Z,
     val connectionTestStatus: ApiConnectionTestStatus = ApiConnectionTestStatus.IDLE,
     val connectionTestFingerprint: String? = null,
+    val storeInVault: Boolean = false,
+    val vaultSaveError: String? = null,
     val isOpenRouterProvidersSheetOpen: Boolean = false,
     val isLoadingEndpoints: Boolean = false,
     val endpointFetchError: Boolean = false,
