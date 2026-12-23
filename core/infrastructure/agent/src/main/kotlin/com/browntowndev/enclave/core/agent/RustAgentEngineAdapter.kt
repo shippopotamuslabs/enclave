@@ -40,6 +40,8 @@ class RustAgentEngineAdapter
         private val loggingPort: LoggingPort,
         private val toolStreamGatePort: ToolStreamGatePort,
     ) : AgentLoopPort {
+        private val actionLoop = RustAgentActionLoop(loggingPort, toolStreamGatePort)
+
         companion object {
             private const val TAG = "RustAgentEngineAdapter"
         }
@@ -61,197 +63,72 @@ class RustAgentEngineAdapter
         ): Flow<AgentLoopEvent> =
             channelFlow {
                 val engine = createAgentEngine()
-                val messages = initialMessages.toAgentLoopMessages()
                 val session =
-                    try {
-                        val toolNames = config.io.toolCatalogNames
-                        engine.createSession(
-                            initialMessages = messages.map { it.toFfi() },
-                            config =
-                                config.agent.toFfi(
-                                    toolSemantics = ToolSemanticsFfiMapper.semanticsForExact(toolNames),
-                                    toolSpecs = ToolCatalogFfiMapper.specsForExact(toolNames),
-                                ),
-                            capabilities = config.capabilities.toFfi(),
-                            sessionContext = sessionContext.toFfi(),
-                            io = config.io.toFfi(),
-                        )
-                    } catch (e: AgentException) {
-                        send(AgentLoopEvent.Failed("Failed to create agent session: ${e.message ?: e.toString()}"))
-                        return@channelFlow
-                    } catch (e: IllegalArgumentException) {
-                        send(AgentLoopEvent.Failed("Invalid agent tool configuration: ${e.message}"))
-                        return@channelFlow
-                    }
-                if (activeSession != null) {
-                    loggingPort.warning(
-                        TAG,
-                        "execute() superseding a live agent session; manual compact and " +
-                            "context reads now target the new session",
-                    )
-                }
-                activeEngine = engine
-                activeSession = session
-                activeHost = host
-
+                    createSessionOrNull(engine, initialMessages, config, sessionContext) ?: return@channelFlow
+                registerActiveSession(engine, session, host)
                 try {
-                    // Uniform engine-failure policy (thermos): any AgentException
-                    // from an engine call in this loop surfaces as a Failed event.
-                    try {
-                    while (true) {
-                        for (ev in engine.drainEvents(session)) {
-                            AgentEventMapper.log(ev, loggingPort)
-                            AgentEventMapper.toDomain(ev)?.let { send(it) }
-                        }
-                        when (val action = engine.nextAction(session)) {
-                            is FfiAgentAction.CallModel -> {
-                                action.request.retryAfterMs?.takeIf { it > 0uL }?.let { backoffMs ->
-                                    loggingPort.info(
-                                        TAG,
-                                        "model api retry backoff ${backoffMs}ms " +
-                                            "(attempt ${action.request.modelRetryAttempt ?: 0})",
-                                    )
-                                    delay(backoffMs.toLong())
-                                }
-                                val textGate =
-                                    ModelTurnStreamGate(
-                                        toolStreamGatePort,
-                                        action.request.allowToolCall,
-                                        config.agent.toolCallFormat,
-                                    )
-                                val resp =
-                                    try {
-                                        withContext(Dispatchers.IO) {
-                                            host.completeModelTurn(
-                                                sessionMessages =
-                                                    action.request.sessionMessages.map { it.toDomain() },
-                                                systemPrompt = action.request.systemPrompt,
-                                                activeToolNames = action.request.activeTools,
-                                                allowToolCall = action.request.allowToolCall,
-                                                contextReferenceIds = action.request.contextReferenceIds,
-                                                cacheHints = action.request.cacheHints,
-                                                transcriptRevision =
-                                                    action.request.providerContext.transcriptRevision
-                                                        .toLong(),
-                                                onTextToken = { text ->
-                                                    textGate.onProviderTextChunk(text) { emitted ->
-                                                        channel.send(AgentLoopEvent.TextToken(emitted))
-                                                    }
-                                                },
-                                                onThinkingToken = { text ->
-                                                    channel.send(AgentLoopEvent.ThinkingToken(text))
-                                                },
-                                            )
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Throwable) {
-                                        val partialChars = safeBufferedTextLength(textGate)
-                                        val report =
-                                            ModelTurnFailureClassifier.classify(
-                                                error = e,
-                                                partialOutputChars = partialChars,
-                                            )
-                                        loggingPort.error(
-                                            TAG,
-                                            "model turn failed (${report.errorClass}): ${report.message}",
-                                            e,
-                                        )
-                                        engine.submitModelTurnFailure(session, report)
-                                        continue
-                                    }
-                                val bufferedText =
-                                    textGate.finish(resp.toolCalls.isNotEmpty()) { trailing ->
-                                        if (trailing.isNotEmpty()) {
-                                            channel.send(AgentLoopEvent.TextToken(trailing))
-                                        }
-                                    }
-                                loggingPort.debug(TAG, "model turn raw text (${bufferedText.length} chars)")
-                                bufferedText.chunked(3000).forEachIndexed { i, part ->
-                                    loggingPort.debug(TAG, "model turn raw[$i]: $part")
-                                }
-                                engine.submitModelResponse(
-                                    session,
-                                    resp.copy(assistantText = bufferedText.takeIf { it.isNotBlank() }).toFfi(loggingPort),
-                                )
-                            }
-                            is FfiAgentAction.ExecuteTools -> {
-                                val domainCalls =
-                                    action.calls.map { c ->
-                                        AgentToolCall(
-                                            callId = c.callId,
-                                            name = c.name,
-                                            argumentsJson = c.argumentsJson,
-                                        )
-                                    }
-                                val results =
-                                    withContext(Dispatchers.IO) {
-                                        host.executeTools(domainCalls)
-                                    }
-                                domainCalls.zip(results).forEach { (call, result) ->
-                                    host.onToolResult(call.name, call.argumentsJson, result.resultJson)
-                                    send(
-                                        AgentLoopEvent.ToolCallExecuted(
-                                            toolName = call.name,
-                                            resultJson = result.resultJson,
-                                        ),
-                                    )
-                                }
-                                try {
-                                    engine.submitToolResults(session, results.map { it.toFfi() })
-                                } catch (e: AgentException) {
-                                    send(AgentLoopEvent.Failed("Failed to submit tool results: ${e.message ?: e.toString()}"))
-                                    return@channelFlow
-                                }
-                            }
-                            is FfiAgentAction.RequestSummary -> {
-                                val summary =
-                                    withContext(Dispatchers.IO) {
-                                        host.summarize(
-                                            AgentSummaryRequest(
-                                                messagesToSummarize =
-                                                    action.request.messagesToSummarize.map { it.toDomain() },
-                                                instruction = action.request.instruction,
-                                                lastMessageId = action.request.lastMessageId,
-                                                trigger = action.request.trigger.toDomain(),
-                                                focusInstruction = action.request.focusInstruction,
-                                                historyRef = action.request.historyRef,
-                                                stateLedger = action.request.stateLedgerSnapshot?.toDomain(),
-                                            ),
-                                        )
-                                    }
-                                engine.submitSummary(session, summary.toFfi())
-                            }
-                            is FfiAgentAction.Finished -> {
-                                drainEvents(engine, session)
-                                send(AgentLoopEvent.Finished)
-                                return@channelFlow
-                            }
-                            is FfiAgentAction.Failed -> {
-                                drainEvents(engine, session)
-                                send(AgentLoopEvent.Failed(action.error.message ?: "agent failed"))
-                                return@channelFlow
-                            }
-                            is FfiAgentAction.ManualCompactCompleted -> {
-                                drainEvents(engine, session)
-                            }
-                        }
-                    }
-                    } catch (e: AgentException) {
-                        send(AgentLoopEvent.Failed("Agent engine failed: ${e.message ?: e.toString()}"))
-                    }
+                    with(actionLoop) { runActionLoop(engine, session, host, config) }
                 } finally {
-                    // A newer execute() may have replaced the active references while this
-                    // session was still draining; only clear them if they are still ours,
-                    // otherwise a finishing background session would break manual compact
-                    // and context-reference reads for the newer session.
-                    if (activeSession === session) {
-                        activeEngine = null
-                        activeSession = null
-                        activeHost = null
-                    }
+                    clearActiveSessionIfOurs(session)
                 }
             }
+
+        private suspend fun kotlinx.coroutines.channels.ProducerScope<AgentLoopEvent>.createSessionOrNull(
+            engine: FfiAgentEngine,
+            initialMessages: List<ChatMessage>,
+            config: AgentLoopConfig,
+            sessionContext: AgentLoopSessionContext,
+        ): FfiSession? {
+            val toolNames = config.io.toolCatalogNames
+            return try {
+                engine.createSession(
+                    initialMessages = initialMessages.toAgentLoopMessages().map { it.toFfi() },
+                    config =
+                        config.agent.toFfi(
+                            toolSemantics = ToolSemanticsFfiMapper.semanticsForExact(toolNames),
+                            toolSpecs = ToolCatalogFfiMapper.specsForExact(toolNames),
+                        ),
+                    capabilities = config.capabilities.toFfi(),
+                    sessionContext = sessionContext.toFfi(),
+                    io = config.io.toFfi(),
+                )
+            } catch (e: AgentException) {
+                send(AgentLoopEvent.Failed("Failed to create agent session: ${e.message ?: e.toString()}"))
+                null
+            } catch (e: IllegalArgumentException) {
+                send(AgentLoopEvent.Failed("Invalid agent tool configuration: ${e.message}"))
+                null
+            }
+        }
+
+        private fun registerActiveSession(
+            engine: FfiAgentEngine,
+            session: FfiSession,
+            host: AgentLoopHostCallbacks,
+        ) {
+            if (activeSession != null) {
+                loggingPort.warning(
+                    TAG,
+                    "execute() superseding a live agent session; manual compact and " +
+                        "context reads now target the new session",
+                )
+            }
+            activeEngine = engine
+            activeSession = session
+            activeHost = host
+        }
+
+        private fun clearActiveSessionIfOurs(session: FfiSession) {
+            // A newer execute() may have replaced the active references while this
+            // session was still draining; only clear them if they are still ours,
+            // otherwise a finishing background session would break manual compact
+            // and context-reference reads for the newer session.
+            if (activeSession === session) {
+                activeEngine = null
+                activeSession = null
+                activeHost = null
+            }
+        }
 
         override suspend fun requestManualCompact(request: AgentManualCompactRequest): AgentManualCompactResult {
             val engine = requireNotNull(activeEngine) { "No active Rust agent session" }
@@ -269,18 +146,7 @@ class RustAgentEngineAdapter
                 is FfiAgentAction.ManualCompactCompleted -> action.result.toDomain(requestEvents)
                 is FfiAgentAction.RequestSummary -> {
                     val host = requireNotNull(activeHost) { "No active Rust agent host" }
-                    val summary =
-                        host.summarize(
-                            AgentSummaryRequest(
-                                messagesToSummarize = action.request.messagesToSummarize.map { it.toDomain() },
-                                instruction = action.request.instruction,
-                                lastMessageId = action.request.lastMessageId,
-                                trigger = action.request.trigger.toDomain(),
-                                focusInstruction = action.request.focusInstruction,
-                                historyRef = action.request.historyRef,
-                                stateLedger = action.request.stateLedgerSnapshot?.toDomain(),
-                            ),
-                        )
+                    val summary = host.summarize(summaryRequestFrom(action.request))
                     engine.submitSummary(session, summary.toFfi())
                     val summaryEvents = collectDomainEvents(engine, session)
                     val events = requestEvents + summaryEvents
