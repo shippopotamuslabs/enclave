@@ -42,6 +42,8 @@ import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
+import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
@@ -159,12 +161,29 @@ class InferenceFactoryImpl
                 telemetryEventPort = telemetryEventPort,
                 openRouterAppInfo = openRouterAppInfo,
                 decryptBytesProvider = { mediaDecryptor() },
+                rustLoopWrapperFactory = rustLoopWrapperFactory,
             )
 
         private val apiServiceRegistry =
             ApiServiceRegistry(
                 cache = activeCache,
                 apiServiceBuilder = apiServiceBuilder,
+            )
+
+        private val localLlamaServiceFactory =
+            LocalLlamaInferenceServiceFactory(
+                llamaChatSessionManagerProvider = llamaChatSessionManagerProvider,
+                conversationManagerProvider = conversationManagerProvider,
+                processThinkingTokens = processThinkingTokens,
+                loggingPort = loggingPort,
+                localModelRepository = localModelRepository,
+                activeModelProvider = activeModelProvider,
+                llamaInferenceFiles = llamaInferenceFiles,
+                toolEnvelopeParserPort = toolEnvelopeParserPort,
+                toolStreamGatePort = toolStreamGatePort,
+                telemetrySupport = telemetrySupport,
+                toolExecutionEventPort = toolExecutionEventPort,
+                modelIntegrityVerifier = modelIntegrityVerifier,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
             )
 
@@ -185,7 +204,7 @@ class InferenceFactoryImpl
                 apiAssignmentResolver = apiAssignmentResolver,
                 cache = activeCache,
                 apiServiceRegistry = apiServiceRegistry,
-                createLocalService = ::createLocalService,
+                localLlamaServiceFactory = localLlamaServiceFactory,
             )
 
         override suspend fun <T> withInferenceService(
@@ -326,32 +345,49 @@ class InferenceFactoryImpl
             }
         }
 
-        private data class ResolvedApiService(
-            val service: RustCompatibleInferenceService,
-            val providerName: String,
+        private data class ResolvedApiInputs(
+            val apiConfig: ApiModelConfiguration,
+            val apiCreds: ApiCredentials,
+            val apiKey: String,
+            val requestHeaders: Map<String, String>,
+            val resolvedBaseUrl: String?,
         )
 
-        private suspend fun resolveRawServiceForApiConfig(configId: ApiModelConfigurationId): RustCompatibleInferenceService =
-            resolveRawApiServiceForConfig(configId).service
+        private suspend fun resolveRawServiceForApiConfig(configId: ApiModelConfigurationId): RustCompatibleInferenceService {
+            val inputs = resolveApiInputsForConfig(configId)
+            return apiServiceBuilder.buildUncachedApiService(
+                apiConfig = inputs.apiConfig,
+                apiCreds = inputs.apiCreds,
+                apiKey = inputs.apiKey,
+                requestHeaders = inputs.requestHeaders,
+                resolvedBaseUrl = inputs.resolvedBaseUrl,
+                modelType = ModelType.MAIN,
+            ) as RustCompatibleInferenceService
+        }
 
         private suspend fun resolveWrappedApiServiceForConfig(configId: ApiModelConfigurationId): LlmInferencePort {
             // Chat override ("Other") drives the service via sendPrompt, so it needs the
             // RustLoopInferenceService wrapper (the raw SDK services intentionally throw on
-            // sendPrompt). This mirrors the wrap applied by the slot resolution paths.
-            val resolved = resolveRawApiServiceForConfig(configId)
-            return rustLoopWrapperFactory.wrapWithRustLoop(
-                service = resolved.service,
-                provider = resolved.providerName,
+            // sendPrompt). This mirrors the wrap applied by the slot resolution paths:
+            // the per-family factory builds the raw service, then wraps it.
+            val inputs = resolveApiInputsForConfig(configId)
+            return apiServiceBuilder.buildWrappedApiService(
+                apiConfig = inputs.apiConfig,
+                apiCreds = inputs.apiCreds,
+                apiKey = inputs.apiKey,
+                requestHeaders = inputs.requestHeaders,
+                resolvedBaseUrl = inputs.resolvedBaseUrl,
                 modelType = ModelType.MAIN,
             )
         }
 
         /**
-         * Shared resolution for both by-config entry points: looks up the config, its
-         * credentials, and the API key, then builds the raw SDK service. Callers decide
-         * whether to wrap it in [RustLoopWrapperFactory.wrapWithRustLoop] based on how they drive inference.
+         * Shared lookup for both by-config entry points: resolves the config, its
+         * credentials, and the API key, plus normalized headers and base URL.
+         * Callers delegate to [ApiInferenceServiceBuilder]'s raw or wrapped
+         * per-family build based on how they drive inference.
          */
-        private suspend fun resolveRawApiServiceForConfig(configId: ApiModelConfigurationId): ResolvedApiService {
+        private suspend fun resolveApiInputsForConfig(configId: ApiModelConfigurationId): ResolvedApiInputs {
             val apiConfig =
                 apiModelRepository.getConfigurationById(configId)
                     ?: throw InferenceModelNotConfiguredException("No model configuration found for id=$configId")
@@ -365,16 +401,13 @@ class InferenceFactoryImpl
             val requestHeaders = apiServiceBuilder.buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
             val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
 
-            val service =
-                apiServiceBuilder.buildUncachedApiService(
-                    apiConfig = apiConfig,
-                    apiCreds = apiCreds,
-                    apiKey = apiKey,
-                    requestHeaders = requestHeaders,
-                    resolvedBaseUrl = resolvedBaseUrl,
-                    modelType = ModelType.MAIN,
-                ) as RustCompatibleInferenceService
-            return ResolvedApiService(service = service, providerName = apiCreds.provider.name)
+            return ResolvedApiInputs(
+                apiConfig = apiConfig,
+                apiCreds = apiCreds,
+                apiKey = apiKey,
+                requestHeaders = requestHeaders,
+                resolvedBaseUrl = resolvedBaseUrl,
+            )
         }
 
 
@@ -386,43 +419,4 @@ class InferenceFactoryImpl
             val cipher = EncryptedMediaFileCipher(manager)
             return { stored -> (cipher.decryptStored(stored) as? MediaFileReadResult.Ok)?.bytes }
         }
-
-
-
-        private fun createLocalService(
-            extension: String,
-            modelType: ModelType,
-        ): LlmInferencePort =
-            when (extension) {
-                "gguf" -> {
-                    rustLoopWrapperFactory.wrapWithRustLoop(
-                        service =
-                            LlamaInferenceServiceImpl(
-                                sessionManager = llamaChatSessionManagerProvider.get(),
-                                processThinkingTokens = processThinkingTokens,
-                                loggingPort = loggingPort,
-                                localModelRepository = localModelRepository,
-                                activeModelProvider = activeModelProvider,
-                                files = llamaInferenceFiles,
-                                modelType = modelType,
-                                toolEnvelopeParserPort = toolEnvelopeParserPort,
-                                toolStreamGatePort = toolStreamGatePort,
-                                telemetrySupport = telemetrySupport,
-                                modelIntegrityVerifier = modelIntegrityVerifier,
-                            ),
-                        provider = "LLAMA",
-                        modelType = modelType,
-                    )
-                }
-                else -> {
-                    LiteRtInferenceServiceImpl(
-                        conversationManager = conversationManagerProvider.get(),
-                        loggingPort = loggingPort,
-                        processThinkingTokens = processThinkingTokens,
-                        toolExecutionEventPort = toolExecutionEventPort,
-                        modelType = modelType,
-                        telemetrySupport = telemetrySupport,
-                    )
-                }
-            }
     }

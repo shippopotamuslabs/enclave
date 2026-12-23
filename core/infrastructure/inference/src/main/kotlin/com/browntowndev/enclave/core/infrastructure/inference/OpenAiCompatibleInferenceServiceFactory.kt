@@ -1,18 +1,33 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.LlmInferencePort
-import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
-import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 
-internal object ApiInferenceServiceFactory {
-    @Suppress("LongParameterList")
+/**
+ * OpenAI-style (BYOK cloud) service construction for [InferenceFactoryImpl]
+ * (ENC-917): owns building the raw OpenAI-SDK services (DeepSeek, Z.ai,
+ * OpenRouter, xAI, and the generic OpenAI-compatible service) and their
+ * Rust-loop wrapping. Extracted verbatim from the former provider dispatch
+ * in `ApiInferenceServiceFactory`; [ApiInferenceServiceBuilder] delegates
+ * here for every provider other than Anthropic and Google, including the
+ * media-only FAL rejection.
+ */
+internal class OpenAiCompatibleInferenceServiceFactory(
+    private val openAiClientProvider: OpenAiClientProviderPort,
+    private val loggingPort: LoggingPort,
+    private val toolStreamGatePort: ToolStreamGatePort,
+    private val telemetrySupport: InferenceTelemetrySupport,
+    private val telemetryEventPort: TelemetryEventPort,
+    private val decryptBytesProvider: () -> ((ByteArray) -> ByteArray?)?,
+    private val rustLoopWrapperFactory: RustLoopWrapperFactory,
+) {
     fun buildUncachedService(
         apiConfig: ApiModelConfiguration,
         apiCreds: ApiCredentials,
@@ -20,36 +35,8 @@ internal object ApiInferenceServiceFactory {
         requestHeaders: Map<String, String>,
         resolvedBaseUrl: String?,
         modelType: ModelType,
-        openAiClientProvider: OpenAiClientProviderPort,
-        anthropicClientProvider: AnthropicClientProviderPort,
-        googleGenAiClientProvider: GoogleGenAiClientProviderPort,
-        loggingPort: LoggingPort,
-        toolEnvelopeParserPort: ToolEnvelopeParserPort,
-        toolStreamGatePort: ToolStreamGatePort,
-        telemetrySupport: InferenceTelemetrySupport,
-        telemetryEventPort: TelemetryEventPort,
-        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): LlmInferencePort =
         when (apiCreds.provider) {
-            ApiProvider.ANTHROPIC ->
-                AnthropicInferenceServiceImpl(
-                    client =
-                        anthropicClientProvider.getClient(
-                            apiKey = apiKey,
-                            baseUrl = resolvedBaseUrl,
-                            headers = requestHeaders,
-                        ),
-                    modelId = apiConfig.modelId,
-                    modelType = modelType,
-                    baseUrl = resolvedBaseUrl,
-                    loggingPort = loggingPort,
-                    toolEnvelopeParserPort = toolEnvelopeParserPort,
-                    toolStreamGatePort = toolStreamGatePort,
-                    telemetrySupport = telemetrySupport,
-                    telemetryEventPort = telemetryEventPort,
-                    providerLabel = telemetrySupport.providerLabel(ApiProvider.ANTHROPIC.name),
-                    decryptBytes = decryptBytes,
-                )
             ApiProvider.DEEPSEEK ->
                 DeepSeekInferenceServiceImpl(
                     client =
@@ -65,7 +52,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
-                    decryptBytes = decryptBytes,
+                    decryptBytes = decryptBytesProvider(),
                 )
             ApiProvider.ZAI ->
                 ZaiInferenceServiceImpl(
@@ -82,34 +69,8 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
-                    decryptBytes = decryptBytes,
+                    decryptBytes = decryptBytesProvider(),
                 )
-            ApiProvider.GOOGLE -> {
-                val client =
-                    googleGenAiClientProvider.getClient(
-                        apiKey = apiKey,
-                        baseUrl = resolvedBaseUrl,
-                        headers = requestHeaders,
-                    )
-                val sdkClient =
-                    GoogleGenAiSdkClientImpl(
-                        clientProvider = { client },
-                        modelType = modelType,
-                        loggingPort = loggingPort,
-                    )
-                GoogleInferenceServiceImpl(
-                    sdkClient = sdkClient,
-                    modelId = apiConfig.modelId,
-                    modelType = modelType,
-                    baseUrl = resolvedBaseUrl,
-                    loggingPort = loggingPort,
-                    toolEnvelopeParserPort = toolEnvelopeParserPort,
-                    toolStreamGatePort = toolStreamGatePort,
-                    telemetrySupport = telemetrySupport,
-                    telemetryEventPort = telemetryEventPort,
-                    decryptBytes = decryptBytes,
-                )
-            }
             ApiProvider.OPENROUTER ->
                 OpenRouterInferenceServiceImpl(
                     client =
@@ -126,7 +87,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
-                    decryptBytes = decryptBytes,
+                    decryptBytes = decryptBytesProvider(),
                 )
             ApiProvider.XAI ->
                 XaiInferenceServiceImpl(
@@ -143,7 +104,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
-                    decryptBytes = decryptBytes,
+                    decryptBytes = decryptBytesProvider(),
                 )
             ApiProvider.FAL ->
                 throw IllegalStateException("fal.ai is media-only and cannot be used for chat inference.")
@@ -163,7 +124,29 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
-                    decryptBytes = decryptBytes,
+                    decryptBytes = decryptBytesProvider(),
                 )
         }
+
+    fun buildWrappedService(
+        apiConfig: ApiModelConfiguration,
+        apiCreds: ApiCredentials,
+        apiKey: String,
+        requestHeaders: Map<String, String>,
+        resolvedBaseUrl: String?,
+        modelType: ModelType,
+    ): LlmInferencePort =
+        rustLoopWrapperFactory.wrapWithRustLoop(
+            service =
+                buildUncachedService(
+                    apiConfig = apiConfig,
+                    apiCreds = apiCreds,
+                    apiKey = apiKey,
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                    modelType = modelType,
+                ),
+            provider = apiCreds.provider.name,
+            modelType = modelType,
+        )
 }

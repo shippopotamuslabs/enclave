@@ -12,11 +12,12 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * the in-factory version: lookup, replacement (close of the previous
  * service via [ActiveServiceCache.removeServiceFor]), construction,
  * Rust-loop wrapping, and storage all run inside the shared cache lock.
+ * Per-family construction and wrapping are delegated to
+ * [ApiInferenceServiceBuilder.buildWrappedApiService] (ENC-917 slice 2).
  */
 internal class ApiServiceRegistry(
     private val cache: ActiveServiceCache,
     private val apiServiceBuilder: ApiInferenceServiceBuilder,
-    private val rustLoopWrapperFactory: RustLoopWrapperFactory,
 ) {
     suspend fun resolveOrCreate(
         modelType: ModelType,
@@ -38,18 +39,12 @@ internal class ApiServiceRegistry(
             )
 
         return cache.getOrCreate(modelType, requestedIdentity) {
-            val newService =
-                apiServiceBuilder.buildUncachedApiService(
-                    apiConfig = apiConfig,
-                    apiCreds = apiCreds,
-                    apiKey = apiKey,
-                    requestHeaders = requestHeaders,
-                    resolvedBaseUrl = resolvedBaseUrl,
-                    modelType = modelType,
-                )
-            rustLoopWrapperFactory.wrapWithRustLoop(
-                service = newService,
-                provider = apiCreds.provider.name,
+            apiServiceBuilder.buildWrappedApiService(
+                apiConfig = apiConfig,
+                apiCreds = apiCreds,
+                apiKey = apiKey,
+                requestHeaders = requestHeaders,
+                resolvedBaseUrl = resolvedBaseUrl,
                 modelType = modelType,
             )
         }
