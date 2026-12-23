@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
@@ -44,12 +43,18 @@ class SettingsRepositoryImpl
         // up the change.
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     ) : SettingsPort {
+        private val delegate =
+            SettingsRepositoryImplDelegate(
+                dataStore = dataStore,
+                localEncryption = localEncryption,
+                loggingPort = loggingPort,
+            )
+
         companion object {
             private val THEME_KEY = stringPreferencesKey(SettingsPreferenceKeys.THEME)
             private val HAPTIC_RESPONSE_KEY = booleanPreferencesKey("settings_haptic_response")
             private val CUSTOMIZATION_ENABLED_KEY = booleanPreferencesKey("settings_customization_enabled")
             private val SELECTED_PROMPT_OPTION_KEY = stringPreferencesKey("settings_selected_prompt_option")
-            private val CUSTOM_PROMPT_TEXT_KEY = stringPreferencesKey("settings_custom_prompt_text")
             private val ALLOW_MEMORIES_KEY = booleanPreferencesKey("settings_allow_memories")
             private val SEARCH_ENABLED_KEY = booleanPreferencesKey("settings_search_enabled")
             private val SEARCH_PROVIDER_KEY = stringPreferencesKey("settings_search_provider")
@@ -65,21 +70,12 @@ class SettingsRepositoryImpl
             private val AGE_CONFIRMED_KEY = booleanPreferencesKey("settings_age_confirmed")
             private val AUTOMATIC_ERROR_TRACKING_ENABLED_KEY =
                 booleanPreferencesKey(SettingsPreferenceKeys.AUTOMATIC_ERROR_TRACKING_ENABLED)
-            private val CAC_DAEMON_URL_KEY = stringPreferencesKey("settings_cac_daemon_url")
             private val CAC_DEFAULT_ENVIRONMENT_KEY = stringPreferencesKey("settings_cac_default_environment")
             private val CAC_DEFAULT_PROJECT_KEY = stringPreferencesKey("settings_cac_default_project")
             private val CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY =
                 intPreferencesKey("settings_cac_idle_stop_threshold_minutes")
             private val CAC_MCP_PASSWORD_PRESENT_KEY =
                 booleanPreferencesKey(SettingsPreferenceKeys.CAC_MCP_PASSWORD_PRESENT)
-            private const val TAG = "SettingsPort"
-
-            private fun customPromptTextAad(): ByteArray =
-                AadContext(
-                    owner = "SettingsRepositoryImpl",
-                    field = "settings_custom_prompt_text",
-                    entityId = "singleton",
-                ).toBytes()
         }
 
         // ENC-1162: a search alias holding the vault marker carries no device
@@ -91,7 +87,7 @@ class SettingsRepositoryImpl
     override val settingsFlow: Flow<SettingsData> =
             dataStore.data
                 .onEach { preferences ->
-                    repairLegacySettings(preferences)
+                    delegate.repairLegacySettings(preferences)
                 }.map { preferences ->
                     SettingsData(
                         theme =
@@ -203,45 +199,6 @@ class SettingsRepositoryImpl
             dataStore.edit { preferences ->
                 preferences[CUSTOM_PROMPT_TEXT_KEY] = localEncryption.encryptString(text, customPromptTextAad())
             }
-        }
-
-        /**
-         * One read-path repair pass: re-encrypt a legacy plaintext prompt
-         * and drop a stored daemon URL from older installs (ENC-1032).
-         * Both writes share a single DataStore transaction.
-         */
-        private suspend fun repairLegacySettings(preferences: Preferences) {
-            val storedPrompt = preferences[CUSTOM_PROMPT_TEXT_KEY]
-            val repairedPrompt = repairedCustomPromptText(storedPrompt)
-            val clearDaemonUrl = preferences.contains(CAC_DAEMON_URL_KEY)
-            if (repairedPrompt == null && !clearDaemonUrl) return
-            dataStore.edit { mutable ->
-                if (repairedPrompt != null) {
-                    mutable[CUSTOM_PROMPT_TEXT_KEY] = repairedPrompt
-                }
-                if (clearDaemonUrl) {
-                    mutable.remove(CAC_DAEMON_URL_KEY)
-                }
-            }
-            if (repairedPrompt != null) {
-                loggingPort.warning(
-                    TAG,
-                    "Sensitive persistence self-heal owner=SettingsRepositoryImpl field=customPromptText action=REPAIRED",
-                )
-            }
-        }
-
-        private fun repairedCustomPromptText(stored: String?): String? {
-            if (stored.isNullOrEmpty() || localEncryption.isEncrypted(stored)) return null
-            if (!localEncryption.isUnlocked()) {
-                loggingPort.warning(
-                    TAG,
-                    "Sensitive persistence self-heal owner=SettingsRepositoryImpl field=customPromptText action=DEFERRED_LOCKED",
-                )
-                return null
-            }
-            val encrypted = localEncryption.encryptString(stored, customPromptTextAad())
-            return encrypted.takeIf { it != stored }
         }
 
         override suspend fun updateAllowMemories(allowed: Boolean) {

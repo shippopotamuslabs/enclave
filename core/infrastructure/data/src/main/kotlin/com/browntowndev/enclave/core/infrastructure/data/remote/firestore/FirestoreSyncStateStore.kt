@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
 import java.util.UUID
@@ -112,13 +111,7 @@ internal open class FirestoreSyncStateStore(
 
     open fun currentTimeMillis(): Long = System.currentTimeMillis()
 
-    private fun lastAppliedSequenceKey(userId: String) = longPreferencesKey("$LAST_APPLIED_PREFIX$userId")
-
-    private fun feedSchemaVersionKey(userId: String) = longPreferencesKey("$FEED_SCHEMA_PREFIX$userId")
-
     private companion object {
-        private const val LAST_APPLIED_PREFIX = "cloud_sync_last_applied_sequence_"
-        private const val FEED_SCHEMA_PREFIX = "cloud_sync_feed_schema_version_"
         private val DEVICE_ID_KEY = stringPreferencesKey("cloud_sync_device_id")
         private val ACTIVE_OWNER_UID_KEY = stringPreferencesKey("cloud_sync_active_owner_uid")
     }

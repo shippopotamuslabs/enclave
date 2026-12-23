@@ -24,552 +24,200 @@ import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEn
 
 @Suppress("TooManyFunctions")
 object SensitiveEntityFieldEncryptors {
+    private val part1Delegate = SensitiveEntityFieldEncryptorsDelegate1()
+    private val part2Delegate = SensitiveEntityFieldEncryptorsDelegate2()
+    private val part3Delegate = SensitiveEntityFieldEncryptorsDelegate3()
+    private val part4Delegate = SensitiveEntityFieldEncryptorsDelegate4()
+    private val part5Delegate = SensitiveEntityFieldEncryptorsDelegate5()
+    private val part6Delegate = SensitiveEntityFieldEncryptorsDelegate6()
+
     fun encrypt(
         entity: ChatEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): ChatEntity = entity.copy(name = healer.repair("ChatEntity", "name", entity.id.value, entity.name))
-
+    ): ChatEntity = part1Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: ChatEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): ChatEntity = entity.copy(name = healer.decrypt("ChatEntity", "name", entity.id.value, entity.name, readRepairs))
-
+    ): ChatEntity = part1Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: MessageEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): MessageEntity =
-        entity.copy(
-            content = healer.repair("MessageEntity", "content", entity.id.value, entity.content),
-            imageUrisJson = healer.repairNullable("MessageEntity", "imageUrisJson", entity.id.value, entity.imageUrisJson),
-            thinkingRaw = healer.repairNullable("MessageEntity", "thinkingRaw", entity.id.value, entity.thinkingRaw),
-            artifactsJson = healer.repairNullable("MessageEntity", "artifactsJson", entity.id.value, entity.artifactsJson),
-            generatedMediaUrisJson =
-                healer.repairNullable("MessageEntity", "generatedMediaUrisJson", entity.id.value, entity.generatedMediaUrisJson),
-            generatedMediaAssetIdsJson =
-                healer.repairNullable(
-                    "MessageEntity",
-                    "generatedMediaAssetIdsJson",
-                    entity.id.value,
-                    entity.generatedMediaAssetIdsJson,
-                ),
-            generatedMediaPromptsJson =
-                healer.repairNullable("MessageEntity", "generatedMediaPromptsJson", entity.id.value, entity.generatedMediaPromptsJson),
-        )
-
+    ): MessageEntity = part1Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: MessageEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): MessageEntity =
-        entity.copy(
-            content = healer.decrypt("MessageEntity", "content", entity.id.value, entity.content, readRepairs),
-            imageUrisJson = healer.decryptNullable("MessageEntity", "imageUrisJson", entity.id.value, entity.imageUrisJson, readRepairs),
-            thinkingRaw = healer.decryptNullable("MessageEntity", "thinkingRaw", entity.id.value, entity.thinkingRaw, readRepairs),
-            artifactsJson = healer.decryptNullable("MessageEntity", "artifactsJson", entity.id.value, entity.artifactsJson, readRepairs),
-            generatedMediaUrisJson =
-                healer.decryptNullable(
-                    "MessageEntity",
-                    "generatedMediaUrisJson",
-                    entity.id.value,
-                    entity.generatedMediaUrisJson,
-                    readRepairs,
-                ),
-            generatedMediaAssetIdsJson =
-                healer.decryptNullable(
-                    "MessageEntity",
-                    "generatedMediaAssetIdsJson",
-                    entity.id.value,
-                    entity.generatedMediaAssetIdsJson,
-                    readRepairs,
-                ),
-            generatedMediaPromptsJson =
-                healer.decryptNullable(
-                    "MessageEntity",
-                    "generatedMediaPromptsJson",
-                    entity.id.value,
-                    entity.generatedMediaPromptsJson,
-                    readRepairs,
-                ),
-        )
-
+    ): MessageEntity = part1Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: ChatSummaryEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): ChatSummaryEntity = entity.copy(content = healer.repair("ChatSummaryEntity", "content", entity.chatId.value, entity.content))
-
+    ): ChatSummaryEntity = part1Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: ChatSummaryEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): ChatSummaryEntity =
-        entity.copy(content = healer.decrypt("ChatSummaryEntity", "content", entity.chatId.value, entity.content, readRepairs))
-
+    ): ChatSummaryEntity = part1Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: MemoriesEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): MemoriesEntity = entity.copy(content = healer.repair("MemoriesEntity", "content", entity.id, entity.content))
-
+    ): MemoriesEntity = part1Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: MemoriesEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): MemoriesEntity = entity.copy(content = healer.decrypt("MemoriesEntity", "content", entity.id, entity.content, readRepairs))
-
+    ): MemoriesEntity = part1Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: MessageVisionAnalysisEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): MessageVisionAnalysisEntity =
-        entity.copy(
-            imageUri = healer.repair("MessageVisionAnalysisEntity", "imageUri", entity.id, entity.imageUri),
-            promptText = healer.repair("MessageVisionAnalysisEntity", "promptText", entity.id, entity.promptText),
-            analysisText = healer.repair("MessageVisionAnalysisEntity", "analysisText", entity.id, entity.analysisText),
-        )
-
+    ): MessageVisionAnalysisEntity = part2Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: MessageVisionAnalysisEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): MessageVisionAnalysisEntity =
-        entity.copy(
-            imageUri = healer.decrypt("MessageVisionAnalysisEntity", "imageUri", entity.id, entity.imageUri, readRepairs),
-            promptText = healer.decrypt("MessageVisionAnalysisEntity", "promptText", entity.id, entity.promptText, readRepairs),
-            analysisText = healer.decrypt("MessageVisionAnalysisEntity", "analysisText", entity.id, entity.analysisText, readRepairs),
-        )
-
+    ): MessageVisionAnalysisEntity = part2Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: MessageFileEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): MessageFileEntity =
-        entity.copy(
-            name = healer.repair("MessageFileEntity", "name", entity.id, entity.name),
-            content = healer.repair("MessageFileEntity", "content", entity.id, entity.content),
-            remoteUrl = healer.repairNullable("MessageFileEntity", "remoteUrl", entity.id, entity.remoteUrl),
-            stagingRemoteUrl = healer.repairNullable("MessageFileEntity", "stagingRemoteUrl", entity.id, entity.stagingRemoteUrl),
-        )
-
+    ): MessageFileEntity = part2Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: MessageFileEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): MessageFileEntity =
-        entity.copy(
-            name = healer.decrypt("MessageFileEntity", "name", entity.id, entity.name, readRepairs),
-            content = healer.decrypt("MessageFileEntity", "content", entity.id, entity.content, readRepairs),
-            remoteUrl = healer.decryptNullable("MessageFileEntity", "remoteUrl", entity.id, entity.remoteUrl, readRepairs),
-            stagingRemoteUrl =
-                healer.decryptNullable(
-                    "MessageFileEntity",
-                    "stagingRemoteUrl",
-                    entity.id,
-                    entity.stagingRemoteUrl,
-                    readRepairs,
-                ),
-        )
-
+    ): MessageFileEntity = part2Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: WebSearchSourceEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): WebSearchSourceEntity =
-        entity.copy(
-            title = healer.repair("WebSearchSourceEntity", "title", entity.id, entity.title),
-            url = healer.repair("WebSearchSourceEntity", "url", entity.id, entity.url),
-            content = healer.repair("WebSearchSourceEntity", "content", entity.id, entity.content),
-        )
-
+    ): WebSearchSourceEntity = part2Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: WebSearchSourceEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): WebSearchSourceEntity =
-        entity.copy(
-            title = healer.decrypt("WebSearchSourceEntity", "title", entity.id, entity.title, readRepairs),
-            url = healer.decrypt("WebSearchSourceEntity", "url", entity.id, entity.url, readRepairs),
-            content = healer.decrypt("WebSearchSourceEntity", "content", entity.id, entity.content, readRepairs),
-        )
-
+    ): WebSearchSourceEntity = part2Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: MessageTranscriptSegmentEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): MessageTranscriptSegmentEntity = entity.copy(text = healer.repair("MessageTranscriptSegmentEntity", "text", entity.id, entity.text))
-
+    ): MessageTranscriptSegmentEntity = part2Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: MessageTranscriptSegmentEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): MessageTranscriptSegmentEntity =
-        entity.copy(text = healer.decrypt("MessageTranscriptSegmentEntity", "text", entity.id, entity.text, readRepairs))
-
+    ): MessageTranscriptSegmentEntity = part2Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: ApiModelConfigurationEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): ApiModelConfigurationEntity =
-        entity.copy(
-            displayName = healer.repair("ApiModelConfigurationEntity", "displayName", entity.id.value, entity.displayName),
-            customHeaders = healer.repair("ApiModelConfigurationEntity", "customHeaders", entity.id.value, entity.customHeaders),
-            systemPrompt = healer.repair("ApiModelConfigurationEntity", "systemPrompt", entity.id.value, entity.systemPrompt),
-        )
-
+    ): ApiModelConfigurationEntity = part3Delegate.encrypt(entity, healer)
     fun encrypt(
         entity: LocalModelConfigurationEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): LocalModelConfigurationEntity =
-        entity.copy(
-            displayName = healer.repair("LocalModelConfigurationEntity", "displayName", entity.id.value, entity.displayName),
-            systemPrompt = healer.repairNullable("LocalModelConfigurationEntity", "systemPrompt", entity.id.value, entity.systemPrompt),
-        )
-
+    ): LocalModelConfigurationEntity = part3Delegate.encrypt(entity, healer)
     fun encrypt(
         entity: TtsProviderEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): TtsProviderEntity =
-        entity.copy(
-            displayName = healer.repair("TtsProviderEntity", "displayName", entity.id, entity.displayName),
-            voiceName = healer.repair("TtsProviderEntity", "voiceName", entity.id, entity.voiceName),
-            modelName = healer.repairNullable("TtsProviderEntity", "modelName", entity.id, entity.modelName),
-            baseUrl = healer.repairNullable("TtsProviderEntity", "baseUrl", entity.id, entity.baseUrl),
-        )
-
+    ): TtsProviderEntity = part3Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: TtsProviderEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): TtsProviderEntity =
-        entity.copy(
-            displayName = healer.decrypt("TtsProviderEntity", "displayName", entity.id, entity.displayName, readRepairs),
-            voiceName = healer.decrypt("TtsProviderEntity", "voiceName", entity.id, entity.voiceName, readRepairs),
-            modelName = healer.decryptNullable("TtsProviderEntity", "modelName", entity.id, entity.modelName, readRepairs),
-            baseUrl = healer.decryptNullable("TtsProviderEntity", "baseUrl", entity.id, entity.baseUrl, readRepairs),
-        )
-
+    ): TtsProviderEntity = part3Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: LiveVoiceProviderEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): LiveVoiceProviderEntity =
-        entity.copy(
-            displayName = healer.repair("LiveVoiceProviderEntity", "displayName", entity.id, entity.displayName),
-            voiceName = healer.repair("LiveVoiceProviderEntity", "voiceName", entity.id, entity.voiceName),
-            modelName = healer.repairNullable("LiveVoiceProviderEntity", "modelName", entity.id, entity.modelName),
-            baseUrl = healer.repairNullable("LiveVoiceProviderEntity", "baseUrl", entity.id, entity.baseUrl),
-        )
-
+    ): LiveVoiceProviderEntity = part3Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: LiveVoiceProviderEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): LiveVoiceProviderEntity =
-        entity.copy(
-            displayName = healer.decrypt("LiveVoiceProviderEntity", "displayName", entity.id, entity.displayName, readRepairs),
-            voiceName = healer.decrypt("LiveVoiceProviderEntity", "voiceName", entity.id, entity.voiceName, readRepairs),
-            modelName = healer.decryptNullable("LiveVoiceProviderEntity", "modelName", entity.id, entity.modelName, readRepairs),
-            baseUrl = healer.decryptNullable("LiveVoiceProviderEntity", "baseUrl", entity.id, entity.baseUrl, readRepairs),
-        )
-
+    ): LiveVoiceProviderEntity = part3Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: MediaProviderEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): MediaProviderEntity =
-        entity.copy(
-            displayName = healer.repair("MediaProviderEntity", "displayName", entity.id, entity.displayName),
-            modelName = healer.repairNullable("MediaProviderEntity", "modelName", entity.id, entity.modelName),
-            baseUrl = healer.repairNullable("MediaProviderEntity", "baseUrl", entity.id, entity.baseUrl),
-        )
-
+    ): MediaProviderEntity = part4Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: MediaProviderEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): MediaProviderEntity =
-        entity.copy(
-            displayName = healer.decrypt("MediaProviderEntity", "displayName", entity.id, entity.displayName, readRepairs),
-            modelName = healer.decryptNullable("MediaProviderEntity", "modelName", entity.id, entity.modelName, readRepairs),
-            baseUrl = healer.decryptNullable("MediaProviderEntity", "baseUrl", entity.id, entity.baseUrl, readRepairs),
-        )
-
+    ): MediaProviderEntity = part4Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: ApiCredentialsEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): ApiCredentialsEntity =
-        entity.copy(
-            displayName = healer.repair("ApiCredentialsEntity", "displayName", entity.id.value, entity.displayName),
-            baseUrl = healer.repairNullable("ApiCredentialsEntity", "baseUrl", entity.id.value, entity.baseUrl),
-        )
-
+    ): ApiCredentialsEntity = part4Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: ApiCredentialsEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): ApiCredentialsEntity =
-        entity.copy(
-            displayName = healer.decrypt("ApiCredentialsEntity", "displayName", entity.id.value, entity.displayName, readRepairs),
-            baseUrl = healer.decryptNullable("ApiCredentialsEntity", "baseUrl", entity.id.value, entity.baseUrl, readRepairs),
-        )
-
+    ): ApiCredentialsEntity = part4Delegate.decrypt(entity, healer, readRepairs)
     fun decrypt(
         entity: ApiModelConfigurationEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): ApiModelConfigurationEntity =
-        entity.copy(
-            displayName =
-                healer.decrypt(
-                    "ApiModelConfigurationEntity",
-                    "displayName",
-                    entity.id.value,
-                    entity.displayName,
-                    readRepairs,
-                ),
-            customHeaders =
-                healer.decrypt(
-                    "ApiModelConfigurationEntity",
-                    "customHeaders",
-                    entity.id.value,
-                    entity.customHeaders,
-                    readRepairs,
-                ),
-            systemPrompt =
-                healer.decrypt(
-                    "ApiModelConfigurationEntity",
-                    "systemPrompt",
-                    entity.id.value,
-                    entity.systemPrompt,
-                    readRepairs,
-                ),
-        )
-
+    ): ApiModelConfigurationEntity = part3Delegate.decrypt(entity, healer, readRepairs)
     fun decrypt(
         entity: LocalModelConfigurationEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): LocalModelConfigurationEntity =
-        entity.copy(
-            displayName = healer.decrypt("LocalModelConfigurationEntity", "displayName", entity.id.value, entity.displayName, readRepairs),
-            systemPrompt =
-                healer.decryptNullable(
-                    "LocalModelConfigurationEntity",
-                    "systemPrompt",
-                    entity.id.value,
-                    entity.systemPrompt,
-                    readRepairs,
-                ),
-        )
-
+    ): LocalModelConfigurationEntity = part3Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: StudioAlbumEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): StudioAlbumEntity = entity.copy(name = healer.repair("StudioAlbumEntity", "name", entity.id, entity.name))
-
+    ): StudioAlbumEntity = part4Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: StudioAlbumEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): StudioAlbumEntity = entity.copy(name = healer.decrypt("StudioAlbumEntity", "name", entity.id, entity.name, readRepairs))
-
+    ): StudioAlbumEntity = part4Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: StudioMediaEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): StudioMediaEntity =
-        entity.copy(
-            prompt = healer.repair("StudioMediaEntity", "prompt", entity.id, entity.prompt),
-            mediaUri = healer.repair("StudioMediaEntity", "mediaUri", entity.id, entity.mediaUri),
-            remoteUrl = healer.repairNullable("StudioMediaEntity", "remoteUrl", entity.id, entity.remoteUrl),
-            remoteThumbnailUrl = healer.repairNullable("StudioMediaEntity", "remoteThumbnailUrl", entity.id, entity.remoteThumbnailUrl),
-            stagingRemoteUrl = healer.repairNullable("StudioMediaEntity", "stagingRemoteUrl", entity.id, entity.stagingRemoteUrl),
-        )
-
+    ): StudioMediaEntity = part5Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: StudioMediaEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): StudioMediaEntity =
-        entity.copy(
-            prompt = healer.decrypt("StudioMediaEntity", "prompt", entity.id, entity.prompt, readRepairs),
-            mediaUri = healer.decrypt("StudioMediaEntity", "mediaUri", entity.id, entity.mediaUri, readRepairs),
-            remoteUrl = healer.decryptNullable("StudioMediaEntity", "remoteUrl", entity.id, entity.remoteUrl, readRepairs),
-            remoteThumbnailUrl =
-                healer.decryptNullable(
-                    "StudioMediaEntity",
-                    "remoteThumbnailUrl",
-                    entity.id,
-                    entity.remoteThumbnailUrl,
-                    readRepairs,
-                ),
-            stagingRemoteUrl =
-                healer.decryptNullable(
-                    "StudioMediaEntity",
-                    "stagingRemoteUrl",
-                    entity.id,
-                    entity.stagingRemoteUrl,
-                    readRepairs,
-                ),
-        )
-
+    ): StudioMediaEntity = part5Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: DocumentEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): DocumentEntity =
-        entity.copy(
-            json = healer.repair("DocumentEntity", "json", entity.id, entity.json),
-            title = healer.repair("DocumentEntity", "title", entity.id, entity.title),
-            author = healer.repairNullable("DocumentEntity", "author", entity.id, entity.author),
-        )
-
+    ): DocumentEntity = part5Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: DocumentEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): DocumentEntity =
-        entity.copy(
-            json = healer.decrypt("DocumentEntity", "json", entity.id, entity.json, readRepairs),
-            title = healer.decrypt("DocumentEntity", "title", entity.id, entity.title, readRepairs),
-            author = healer.decryptNullable("DocumentEntity", "author", entity.id, entity.author, readRepairs),
-        )
-
+    ): DocumentEntity = part5Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: ProfileCorpusConversationEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): ProfileCorpusConversationEntity =
-        entity.copy(
-            title = healer.repair("ProfileCorpusConversationEntity", "title", entity.id, entity.title),
-            embeddingSeedText =
-                healer.repair(
-                    "ProfileCorpusConversationEntity",
-                    "embeddingSeedText",
-                    entity.id,
-                    entity.embeddingSeedText,
-                ),
-        )
-
+    ): ProfileCorpusConversationEntity = part5Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: ProfileCorpusConversationEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): ProfileCorpusConversationEntity =
-        entity.copy(
-            title = healer.decrypt("ProfileCorpusConversationEntity", "title", entity.id, entity.title, readRepairs),
-            embeddingSeedText =
-                healer.decrypt(
-                    "ProfileCorpusConversationEntity",
-                    "embeddingSeedText",
-                    entity.id,
-                    entity.embeddingSeedText,
-                    readRepairs,
-                ),
-        )
-
+    ): ProfileCorpusConversationEntity = part5Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: ProfileCorpusMessageEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): ProfileCorpusMessageEntity =
-        entity.copy(
-            content = healer.repair("ProfileCorpusMessageEntity", "content", entity.id, entity.content),
-        )
-
+    ): ProfileCorpusMessageEntity = part6Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: ProfileCorpusMessageEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): ProfileCorpusMessageEntity =
-        entity.copy(
-            content = healer.decrypt("ProfileCorpusMessageEntity", "content", entity.id, entity.content, readRepairs),
-        )
-
+    ): ProfileCorpusMessageEntity = part6Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: ProfileFindingsEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): ProfileFindingsEntity =
-        entity.copy(
-            content = healer.repair("ProfileFindingsEntity", "content", entity.id, entity.content),
-        )
-
+    ): ProfileFindingsEntity = part6Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: ProfileFindingsEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): ProfileFindingsEntity =
-        entity.copy(
-            content = healer.decrypt("ProfileFindingsEntity", "content", entity.id, entity.content, readRepairs),
-        )
-
+    ): ProfileFindingsEntity = part6Delegate.decrypt(entity, healer, readRepairs)
     fun encrypt(
         entity: MessageCommittedInferencePromptEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): MessageCommittedInferencePromptEntity =
-        entity.copy(
-            inferenceContent =
-                healer.repair(
-                    "MessageCommittedInferencePromptEntity",
-                    "inferenceContent",
-                    entity.messageId.value,
-                    entity.inferenceContent,
-                ),
-        )
-
+    ): MessageCommittedInferencePromptEntity = part6Delegate.encrypt(entity, healer)
     fun decrypt(
         entity: MessageCommittedInferencePromptEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): MessageCommittedInferencePromptEntity =
-        entity.copy(
-            inferenceContent =
-                healer.decrypt(
-                    "MessageCommittedInferencePromptEntity",
-                    "inferenceContent",
-                    entity.messageId.value,
-                    entity.inferenceContent,
-                    readRepairs,
-                ),
-        )
-
-    private fun SensitivePersistenceSelfHealer.repair(
-        owner: String,
-        field: String,
-        entityId: String,
-        value: String,
-    ): String =
-        requireEncrypted(
-            ref = SensitiveFieldRef(owner, field, PersistenceBoundary.ROOM),
-            entityId = entityId,
-            value = value,
-        ) ?: value
-
-    private fun SensitivePersistenceSelfHealer.repairNullable(
-        owner: String,
-        field: String,
-        entityId: String,
-        value: String?,
-    ): String? =
-        requireEncrypted(
-            ref = SensitiveFieldRef(owner, field, PersistenceBoundary.ROOM),
-            entityId = entityId,
-            value = value,
-        )
-
-    private fun SensitivePersistenceSelfHealer.decrypt(
-        owner: String,
-        field: String,
-        entityId: String,
-        value: String,
-        readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): String =
-        decryptForRead(
-            ref = SensitiveFieldRef(owner, field, PersistenceBoundary.ROOM),
-            entityId = entityId,
-            value = value,
-            readRepairs = readRepairs,
-        ) ?: ""
-
-    private fun SensitivePersistenceSelfHealer.decryptNullable(
-        owner: String,
-        field: String,
-        entityId: String,
-        value: String?,
-        readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): String? =
-        decryptForRead(
-            ref = SensitiveFieldRef(owner, field, PersistenceBoundary.ROOM),
-            entityId = entityId,
-            value = value,
-            readRepairs = readRepairs,
-        )
+    ): MessageCommittedInferencePromptEntity = part6Delegate.decrypt(entity, healer, readRepairs)
 }

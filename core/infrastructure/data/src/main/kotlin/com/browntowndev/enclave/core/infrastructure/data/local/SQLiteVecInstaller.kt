@@ -10,9 +10,10 @@ import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory.Configu
 import io.requery.android.database.sqlite.SQLiteCustomExtension
 import io.requery.android.database.sqlite.SQLiteDatabaseConfiguration
 import java.io.File
-import java.util.zip.ZipFile
 
 internal object SQLiteVecInstaller {
+    private val delegate = SQLiteVecInstallerDelegate(TAG = TAG, SQLITE_VEC_LIBRARY_FILE_NAME = SQLITE_VEC_LIBRARY_FILE_NAME)
+
     private const val TAG = "SQLiteVecInstaller"
     private const val SQLITE_VEC_LIBRARY_NAME = "libsqlite_vec"
     private const val SQLITE_VEC_LIBRARY_FILE_NAME = "$SQLITE_VEC_LIBRARY_NAME.so"
@@ -85,38 +86,8 @@ internal object SQLiteVecInstaller {
         db: SupportSQLiteDatabase,
         loggingPort: LocalLoggingPort,
     ) {
-        pruneOrphanedEmbeddings(db, "document_embeddings", "message", loggingPort)
-        pruneOrphanedEmbeddings(db, "memory_embeddings", "memories", loggingPort)
-    }
-
-    private fun pruneOrphanedEmbeddings(
-        db: SupportSQLiteDatabase,
-        embeddingTable: String,
-        parentTable: String,
-        loggingPort: LocalLoggingPort,
-    ) {
-        try {
-            if (!tableExists(db, embeddingTable) || !tableExists(db, parentTable)) {
-                return
-            }
-            db.execSQL(
-                "DELETE FROM $embeddingTable WHERE id NOT IN (SELECT id FROM $parentTable)",
-            )
-        } catch (e: Exception) {
-            loggingPort.warning(TAG, "Failed to prune orphaned rows from $embeddingTable", e)
-        }
-    }
-
-    private fun tableExists(
-        db: SupportSQLiteDatabase,
-        tableName: String,
-    ): Boolean {
-        val cursor =
-            db.query(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-                arrayOf(tableName),
-            )
-        return cursor.use { it.count > 0 }
+        delegate.pruneOrphanedEmbeddings(db, "document_embeddings", "message", loggingPort)
+        delegate.pruneOrphanedEmbeddings(db, "memory_embeddings", "memories", loggingPort)
     }
 
     internal fun sqliteVecExtensionPath(context: Context): String {
@@ -156,66 +127,13 @@ internal object SQLiteVecInstaller {
         supportedAbis: List<String>,
     ): String {
         val extractedLibrary = File(outputDirectory, SQLITE_VEC_LIBRARY_FILE_NAME)
-        val apkLibrary = findApkLibrary(apkSourceFiles, supportedAbis)
+        val apkLibrary = delegate.findApkLibrary(apkSourceFiles, supportedAbis)
         if (!extractedLibrary.exists() || extractedLibrary.length() != apkLibrary.size) {
             outputDirectory.mkdirs()
-            extractLibrary(apkLibrary, extractedLibrary)
+            delegate.extractLibrary(apkLibrary, extractedLibrary)
             extractedLibrary.setReadable(true, false)
             extractedLibrary.setExecutable(true, false)
         }
         return extractedLibrary.absolutePath.removeSuffix(".so")
     }
-
-    private fun extractLibrary(
-        apkLibrary: ApkLibrary,
-        extractedLibrary: File,
-    ) {
-        ZipFile(apkLibrary.apkSourceFile).use { zipFile ->
-            zipFile.getInputStream(zipFile.getEntry(apkLibrary.entryName)).use { input ->
-                extractedLibrary.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-        }
-    }
-
-    private fun findApkLibrary(
-        apkSourceFiles: List<File>,
-        supportedAbis: List<String>,
-    ): ApkLibrary {
-        val candidateEntries = supportedAbis.map { abi -> "lib/$abi/$SQLITE_VEC_LIBRARY_FILE_NAME" }
-        val found =
-            apkSourceFiles
-                .filter(File::exists)
-                .firstNotNullOfOrNull { apkSourceFile ->
-                    ZipFile(apkSourceFile).use { zipFile ->
-                        findLibraryInZip(zipFile, apkSourceFile, candidateEntries)
-                    }
-                }
-        return found ?: throw IllegalStateException("Unable to find $SQLITE_VEC_LIBRARY_FILE_NAME in installed APK sources")
-    }
-
-    private fun findLibraryInZip(
-        zipFile: ZipFile,
-        apkSourceFile: File,
-        candidateEntries: List<String>,
-    ): ApkLibrary? {
-        for (entryName in candidateEntries) {
-            val entry = zipFile.getEntry(entryName)
-            if (entry != null) {
-                return ApkLibrary(
-                    apkSourceFile = apkSourceFile,
-                    entryName = entryName,
-                    size = entry.size,
-                )
-            }
-        }
-        return null
-    }
-
-    private data class ApkLibrary(
-        val apkSourceFile: File,
-        val entryName: String,
-        val size: Long,
-    )
 }
