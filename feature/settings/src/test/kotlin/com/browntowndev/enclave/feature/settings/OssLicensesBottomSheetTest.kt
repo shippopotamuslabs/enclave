@@ -445,7 +445,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     discoverApiModels = FakeDiscoverApiModelsUseCase(),
                     applyApiModelMetadataDefaults = ApplyApiModelMetadataDefaultsUseCase(),
                     testApiProviderConnection = FakeTestApiProviderConnectionUseCase(),
-                    fetchOpenRouterModelEndpoints = FakeFetchOpenRouterModelEndpointsUseCase(),
                 ),
             assignments =
                 SettingsAssignmentUseCasesImpl(

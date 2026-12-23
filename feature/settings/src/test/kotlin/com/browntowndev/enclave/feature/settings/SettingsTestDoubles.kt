@@ -71,7 +71,6 @@ import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
 import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase
-import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveFailedDownloadShasUseCase
@@ -730,26 +729,6 @@ class FakeTestApiProviderConnectionUseCase : TestApiProviderConnectionUseCase(Fa
     }
 }
 
-/** Recording [FetchOpenRouterModelEndpointsUseCase] fake (ENC-28). */
-class FakeFetchOpenRouterModelEndpointsUseCase : FetchOpenRouterModelEndpointsUseCase {
-    val calls = mutableListOf<String>()
-    var result: List<OpenRouterModelEndpoint> = emptyList()
-
-    /** When set, invoke throws this instead of returning [result]. */
-    var failure: Throwable? = null
-
-    override suspend fun invoke(
-        modelId: String,
-        currentApiKey: String,
-        credentialAlias: String?,
-        baseUrl: String?,
-    ): List<OpenRouterModelEndpoint> {
-        calls += modelId
-        failure?.let { throw it }
-        return result
-    }
-}
-
 /** Recording [ClearDefaultModelUseCase] fake (ENC-28). */
 class FakeClearDefaultModelUseCase : ClearDefaultModelUseCase(FakeDefaultModelPort()) {
     val calls = mutableListOf<ModelType>()
@@ -1263,7 +1242,6 @@ class FakeSettingsApiProviderUseCases(
     override val discoverApiModels: FakeDiscoverApiModelsUseCase = FakeDiscoverApiModelsUseCase(),
     override val applyApiModelMetadataDefaults: ApplyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
     override val testApiProviderConnection: FakeTestApiProviderConnectionUseCase = FakeTestApiProviderConnectionUseCase(),
-    override val fetchOpenRouterModelEndpoints: FakeFetchOpenRouterModelEndpointsUseCase = FakeFetchOpenRouterModelEndpointsUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases] bundle (ENC-28). */

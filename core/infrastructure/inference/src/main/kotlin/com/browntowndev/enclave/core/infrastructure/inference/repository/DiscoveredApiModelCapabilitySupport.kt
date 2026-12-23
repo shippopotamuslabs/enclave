@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.repository
 
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
 internal fun String.mediaHintMatches(value: String): Boolean = contains(value, ignoreCase = true)
@@ -138,7 +139,11 @@ private fun DiscoveredApiModel.resolveIsChat(
     isChatOverride ?: (
         provider.supportsChat &&
             !isMediaOnly &&
-            !id.startsWithAny("whisper", "tts-")
+            !id.startsWithAny("whisper", "tts-") &&
+            // Google TTS-only models (e.g. gemini-3.1-flash-tts-preview)
+            // carry the -tts/-tts-preview suffix: never chat-capable,
+            // even though the gemini media-only exception would pass them.
+            !(provider == ApiProvider.GOOGLE && ApiProviderModelPolicy.isGoogleTtsModelCandidate(id))
     )
 
 private fun DiscoveredApiModel.resolveDerivedTasks(

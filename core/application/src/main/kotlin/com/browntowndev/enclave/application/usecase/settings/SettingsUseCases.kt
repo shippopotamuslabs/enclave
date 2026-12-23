@@ -69,7 +69,6 @@ interface SettingsApiProviderUseCases {
     val discoverApiModels: DiscoverApiModelsUseCase
     val applyApiModelMetadataDefaults: ApplyApiModelMetadataDefaultsUseCase
     val testApiProviderConnection: TestApiProviderConnectionUseCase
-    val fetchOpenRouterModelEndpoints: com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 }
 
 interface SettingsAssignmentUseCases {

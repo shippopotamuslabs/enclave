@@ -363,7 +363,10 @@ object ApiProviderModelPolicy {
     ): Boolean =
         when (provider) {
             ApiProvider.GOOGLE -> isGoogleTtsModelCandidate(modelId)
-            ApiProvider.FAL -> isFalTtsModelCandidate(modelId)
+            // ENC-1168: fal TTS assignments are unsupported everywhere;
+            // no fal model is a TTS candidate (music/audio models remain
+            // reachable through media discovery, not TTS filtering).
+            ApiProvider.FAL -> false
             else -> isGoogleTtsModelCandidate(modelId) || isAudioGenerationCapable
         }
 

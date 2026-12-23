@@ -34,37 +34,18 @@ import okhttp3.OkHttpClient
 
 /** Recording subclass fake for the owned [FalService]. */
 open class FakeFalService : FalService(OkHttpClient()) {
-    var runSyncResult: JsonObject? = null
     var downloadBytesResult: ByteArray = ByteArray(0)
     var resolveMediaBytesResult: ByteArray = ByteArray(0)
     var failure: Throwable? = null
-    val runSyncCalls = mutableListOf<String>()
     val downloadBytesCalls = mutableListOf<String>()
 
-    override suspend fun runSync(
-        apiKey: String,
-        modelId: String,
-        body: JsonObject,
-        baseUrl: String?,
-    ): JsonObject {
-        runSyncCalls += modelId
-        failure?.let { throw it }
-        return runSyncResult ?: error("FakeFalService.runSyncResult not set")
-    }
-
-    override suspend fun downloadBytes(
-        url: String,
-        apiKey: String?,
-    ): ByteArray {
+    override suspend fun downloadBytes(url: String): ByteArray {
         downloadBytesCalls += url
         failure?.let { throw it }
         return downloadBytesResult
     }
 
-    override suspend fun resolveMediaBytes(
-        url: String,
-        apiKey: String?,
-    ): ByteArray = resolveMediaBytesResult
+    override suspend fun resolveMediaBytes(url: String): ByteArray = resolveMediaBytesResult
 
     var mediaUrlsOverride: List<String>? = null
     var primaryMediaUrlsOverride: List<String>? = null
@@ -658,64 +639,7 @@ class FakeUtilityModelFilePort : com.browntowndev.enclave.application.port.repos
         localModelPath
 }
 
-/**
- * Port fake for [OpenAiClientProviderPort] (the catalog repository takes
- * the port). Records getClient calls and returns [client].
- */
-class FakeOpenAiClientProvider : OpenAiClientProviderPort {
-    lateinit var client: com.openai.client.OpenAIClient
-
-    data class GetClientRequest(
-        val apiKey: String,
-        val baseUrl: String?,
-        val organizationId: String?,
-        val projectId: String?,
-        val headers: Map<String, String>,
-    )
-
-    val getClientRequests = mutableListOf<GetClientRequest>()
-
-    override fun getClient(
-        apiKey: String,
-        baseUrl: String?,
-        organizationId: String?,
-        projectId: String?,
-        headers: Map<String, String>,
-    ): com.openai.client.OpenAIClient {
-        getClientRequests += GetClientRequest(apiKey, baseUrl, organizationId, projectId, headers)
-        return client
-    }
-}
-
-/**
- * Subclass fake for the concrete [com.browntowndev.enclave.core.infrastructure.inference.google.GoogleGenAiClientProvider]
- * (the catalog repository takes the concrete class, not the port). Records listModels calls and
- * returns [modelsResult].
- */
-class FakeGoogleGenAiClientProvider : com.browntowndev.enclave.core.infrastructure.inference.google.GoogleGenAiClientProvider() {
-    var modelsResult: List<com.google.genai.types.Model> = emptyList()
-
-    data class ListModelsRequest(
-        val apiKey: String,
-        val baseUrl: String?,
-        val headers: Map<String, String>,
-        val apiVersion: String,
-    )
-
-    val listModelsRequests = mutableListOf<ListModelsRequest>()
-
-    override fun listModels(
-        apiKey: String,
-        baseUrl: String?,
-        headers: Map<String, String>,
-        apiVersion: String,
-    ): List<com.google.genai.types.Model> {
-        listModelsRequests += ListModelsRequest(apiKey, baseUrl, headers, apiVersion)
-        return modelsResult
-    }
-}
-
-/** Recording fake for the OkHttp [okhttp3.WebSocket] SDK interface (live-voice tests). */
+/** Recording fake for the OkHttp [okhttp3.WebSocket] SDK interface (relay speech tests). */
 class RecordingWebSocket : okhttp3.WebSocket {
     val sentTexts = mutableListOf<String>()
     val sentByteStrings = mutableListOf<okio.ByteString>()

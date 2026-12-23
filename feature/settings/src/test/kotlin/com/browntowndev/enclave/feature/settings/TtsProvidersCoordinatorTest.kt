@@ -73,7 +73,7 @@ class TtsProvidersCoordinatorTest {
         }
 
     @Test
-    fun `onFetchTtsModels for FAL filters out music models and preserves selectedModelId`() =
+    fun `onFetchTtsModels for FAL yields no TTS candidates after fal TTS deletion`() =
         runTest {
             val ttsState =
                 MutableStateFlow(
@@ -130,13 +130,10 @@ class TtsProvidersCoordinatorTest {
             // Let coroutine finish executing
             advanceUntilIdle()
 
-            // Verify only TTS candidate models remain (speech/tts), ElevenLabs and music models excluded
+            // ENC-1168: fal has no TTS candidates after direct fal TTS
+            // deletion, so discovery yields an empty model list.
             val resultModels = ttsState.value.discoveredApiModels
-            assertEquals(1, resultModels.size)
-            assertTrue(resultModels.none { it.id == "fal-ai/elevenlabs/tts/turbo-v2.5" })
-            assertTrue(resultModels.any { it.id == "fal-ai/minimax/speech-02-hd" })
-
-            // ElevenLabs no longer passes isFalTtsModelCandidate, so selectedModelId is null
+            assertEquals(0, resultModels.size)
             assertEquals(
                 listOf(
                     com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest(

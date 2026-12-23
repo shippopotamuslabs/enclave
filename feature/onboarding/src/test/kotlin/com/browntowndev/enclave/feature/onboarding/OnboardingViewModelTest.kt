@@ -54,7 +54,6 @@ import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsU
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
-import com.browntowndev.enclave.domain.usecase.usecase.FakeFetchOpenRouterModelEndpointsUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -117,7 +116,6 @@ class OnboardingViewModelTest {
     private lateinit var fakeTtsRepository: FakeTtsProviderPort
     private lateinit var fakeMediaRepository: FakeMediaProviderPort
     private lateinit var fakeFetchModels: FakeFetchApiProviderModelsUseCase
-    private lateinit var fakeOpenRouterEndpoints: FakeFetchOpenRouterModelEndpointsUseCase
     private lateinit var fakeFetchDetail: FakeFetchApiProviderModelDetailUseCase
     private lateinit var fakeResolveFlowMode: FakeResolveOnboardingFlowModeUseCase
     private lateinit var discoverModels: DiscoverApiModelsUseCase
@@ -139,7 +137,6 @@ class OnboardingViewModelTest {
         fakeMediaRepository = FakeMediaProviderPort()
         // Default: discovery returns an empty catalog.
         fakeFetchModels = FakeFetchApiProviderModelsUseCase()
-        fakeOpenRouterEndpoints = FakeFetchOpenRouterModelEndpointsUseCase()
         fakeFetchDetail = FakeFetchApiProviderModelDetailUseCase()
         fakeResolveFlowMode = FakeResolveOnboardingFlowModeUseCase()
         discoverModels = DiscoverApiModelsUseCase(fakeFetchModels, fakeFetchDetail)
@@ -165,7 +162,6 @@ class OnboardingViewModelTest {
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
-                fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                 errorHandler = errorHandler,
             )
@@ -186,7 +182,6 @@ class OnboardingViewModelTest {
             skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
-                fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
             errorHandler = errorHandler,
         )
@@ -1035,23 +1030,10 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    fun `showOpenRouterProvidersSheet fetches endpoints and dismiss closes`() =
+    fun `showOpenRouterProvidersSheet opens with empty endpoints and dismiss closes`() =
         runTest {
-            fakeOpenRouterEndpoints.endpointsToReturn =
-                listOf(
-                    com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint(
-                        providerName = "Anthropic",
-                        providerSlug = "anthropic",
-                        contextLength = 200000,
-                        promptPriceUsdPerMillion = 3.0,
-                        completionPriceUsdPerMillion = 15.0,
-                        quantization = "fp16",
-                        isOperational = true,
-                        uptime1d = 99.0,
-                        latency30m = 1.2,
-                        throughput30m = 40.0,
-                    ),
-                )
+            // ENC-1168 (F7): the endpoints leg was deleted; the sheet
+            // opens directly on the empty state with no fetch.
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-test")
@@ -1064,10 +1046,7 @@ class OnboardingViewModelTest {
 
             val openState = viewModel.uiState.value
             assertTrue(openState.isOpenRouterProvidersSheetOpen)
-            assertEquals(1, fakeOpenRouterEndpoints.callCount)
-            assertEquals("openrouter/gpt-4o", fakeOpenRouterEndpoints.lastModelId)
-            assertEquals(1, openState.openRouterEndpointsState.endpoints.size)
-            assertEquals("anthropic", openState.openRouterEndpointsState.endpoints[0].providerSlug)
+            assertTrue(openState.openRouterEndpointsState.endpoints.isEmpty())
             assertFalse(openState.openRouterEndpointsState.isLoading)
 
             viewModel.onShowOpenRouterProvidersSheet(false)
@@ -1313,8 +1292,7 @@ class OnboardingViewModelTest {
                     skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
-                    fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
-                    fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+                        fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                     errorHandler = errorHandler,
                 )
             gatedViewModel.onModelChoiceSelected(ModelChoice.API)
@@ -1347,7 +1325,7 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    fun `fal TTS completion persists the displayed default model when none was entered`() =
+    fun `fal TTS completion is rejected and persists nothing after fal TTS deletion`() =
         runTest {
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
@@ -1370,11 +1348,9 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
 
-            assertEquals(1, fakeTtsRepository.savedCalls.size)
-            assertEquals(
-                "fal-ai/minimax/speech-02-hd",
-                fakeTtsRepository.savedCalls.single().first.modelName,
-            )
+            // ENC-1168: fal TTS drafts are rejected typed by
+            // SaveTtsProviderUseCase; nothing persists.
+            assertEquals(0, fakeTtsRepository.savedCalls.size)
         }
 
     @Test
@@ -1554,8 +1530,7 @@ class OnboardingViewModelTest {
                         ),
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
-                    fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
-                    fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+                        fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                     errorHandler = errorHandler,
                 )
 

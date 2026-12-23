@@ -8,10 +8,10 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.core.infrastructure.inference.FakeFalService
 import com.browntowndev.enclave.core.infrastructure.inference.FakeGoogleGenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.FakeOpenAiClientProviderPort
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -31,13 +31,14 @@ class TtsServiceFactoryTest {
             openAiClientProvider = FakeOpenAiClientProviderPort(),
             googleClientProvider = FakeGoogleGenAiClientProviderPort(),
             logger = FakeLoggingPort(),
-            falService = FakeFalService(),
             relayTtsClient = relayTtsClient,
         )
 
     @Test
-    fun create_falProvider_returnsFalTtsService() {
-        assertTrue(factory.create(ApiProvider.FAL, TtsCredential.DeviceKey("key"), null) is FalTtsService)
+    fun create_falProvider_throwsUnsupportedAfterDirectFalTtsDeletion() {
+        assertThrows(IllegalArgumentException::class.java) {
+            factory.create(ApiProvider.FAL, TtsCredential.DeviceKey("key"), null)
+        }
     }
 
     @Test

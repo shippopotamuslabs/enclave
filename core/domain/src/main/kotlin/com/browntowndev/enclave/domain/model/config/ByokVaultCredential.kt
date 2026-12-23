@@ -137,9 +137,14 @@ fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean = !vaultCrede
  * provider answers `credential_not_found` at the relay, so only a
  * row whose provider maps to this server id may thread its
  * credential id into a dictation session; every other row keeps the
- * metered Provided branch. No [ApiProvider] maps to `meta` yet (vault
- * enrollment for speech lands separately), so this derivation is
- * null for every credential row the shipped pickers can create today.
+ * metered Provided branch. No [ApiProvider] maps to `meta`
+ * (ENC-1168 review: a META enum entry was dropped again — every
+ * capability flag would be false and no picker can create a Meta row:
+ * BYOK pickers filter on chat/media/realtime support and dictation
+ * has no speech-asset credential picker), so this derivation is null
+ * for every credential row the shipped pickers can create today. The
+ * string id alone carries the server mapping until speech enrollment
+ * exists. Fail-closed behavior is unchanged.
  */
 const val BYOK_STT_VAULT_PROVIDER_ID = "meta"
 

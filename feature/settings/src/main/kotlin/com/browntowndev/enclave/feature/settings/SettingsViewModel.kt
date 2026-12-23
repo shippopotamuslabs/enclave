@@ -399,9 +399,6 @@ internal class SettingsViewModel
         fun onShowOpenRouterProvidersSheet(
             show: Boolean,
             modelId: String = "",
-            currentApiKey: String = "",
-            credentialAlias: String? = null,
-            baseUrl: String? = null,
         ) {
             viewModelScope.launch {
                 apiProvidersDelegate.onShowOpenRouterProvidersSheet(
@@ -409,10 +406,6 @@ internal class SettingsViewModel
                     apiState = _apiState,
                     show = show,
                     modelId = modelId,
-                    currentApiKey = currentApiKey,
-                    credentialAlias = credentialAlias,
-                    baseUrl = baseUrl,
-                    onShowSnackbar = { msg -> _snackbarMessages.trySend(msg) },
                 )
             }
         }
