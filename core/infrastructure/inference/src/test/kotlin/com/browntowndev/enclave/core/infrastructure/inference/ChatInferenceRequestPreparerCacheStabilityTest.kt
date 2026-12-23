@@ -112,6 +112,17 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     ): ChatInferenceRequestPreparer {
         val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
         val memoriesRepository = fakeMemoriesRepository()
+        val messageRepository =
+            fakeMessageRepository(
+                initialMessages =
+                    listOf(
+                        Message(
+                            id = MessageId("user"),
+                            chatId = ChatId("chat-1"),
+                            content = Content(text = ""),
+                        ),
+                    ),
+            )
         return ChatInferenceRequestPreparer(
             activeModelProvider = activeModelProvider,
             settingsRepository = fakeSettingsRepository(settings),
@@ -123,23 +134,10 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Unknown
                     },
                 ),
-            messageRepository =
-                fakeMessageRepository(
-                    initialMessages =
-                        listOf(
-                            Message(
-                                id = MessageId("user"),
-                                chatId = ChatId("chat-1"),
-                                content = Content(text = ""),
-                            ),
-                        ),
-                ),
+            messageRepository = messageRepository,
             embeddingEnginePort = fakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
             defaultModelRepository = defaultModelRepository,
-            mediaProviderRepository = FakeMediaProviderPort(),
-            mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-            getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = searchIntentClassifier,
             monotonicToolActivation = monotonicToolActivation,
             turnContextContributors =
@@ -148,6 +146,12 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                     toolArgumentsCodecPort = toolArgumentsCodecPort,
                     toolExecutor = DummyToolExecutor,
                     searchIntentClassifier = searchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 ),
             clock = SystemClock(),)
     }

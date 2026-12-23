@@ -7,23 +7,19 @@ import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -55,9 +51,6 @@ class ChatInferenceRequestPreparer(
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,
     private val defaultModelRepository: DefaultModelPort,
-    private val mediaProviderRepository: MediaProviderPort,
-    private val mediaToolDefinitionFactoryPort: MediaToolDefinitionFactoryPort,
-    private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
     private val monotonicToolActivation: MonotonicToolActivationPort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
@@ -117,27 +110,11 @@ class ChatInferenceRequestPreparer(
             ?.forEach { message ->
                 allowedExtractUrlStore.registerUrlsFromText(chatId, message.content.text)
             }
-        val visionConfig = activeModelProvider.getActiveConfiguration(ModelType.VISION)
-        // Only a caller-supplied snapshot switches resolution to in-memory;
-        // standalone callers keep the repository reads exactly as before.
+        // Turn snapshot first for the current message; standalone callers
+        // keep the repository read exactly as before.
         val userMessage =
             historyMessages?.firstOrNull { it.id == userMessageId }
                 ?: messageRepository.getMessageById(userMessageId)
-        val resolvedImageTarget =
-            if (historyMessages != null) {
-                resolveImageTargetFromHistory(historyMessages, userMessageId)
-            } else {
-                messageRepository.resolveLatestImageBearingUserMessage(chatId, userMessageId)
-            }
-        val activeVisionCapable = config?.isMultimodal == true
-        val apiVisionConfigured = visionConfig?.isLocal == false && visionConfig.isMultimodal
-        val hasImageContext = resolvedImageTarget != null
-        val imageHandling =
-            when {
-                hasImageContext && activeVisionCapable -> ChatImageHandling.DIRECT
-                hasImageContext && apiVisionConfigured && !activeVisionCapable -> ChatImageHandling.TOOL
-                else -> ChatImageHandling.NONE
-            }
         val reasoningBudget = resolveLocalReasoningBudget(config)
 
         val embedding = if (prompt.isNotBlank()) embeddingEnginePort.getEmbedding(prompt) else null
@@ -162,6 +139,7 @@ class ChatInferenceRequestPreparer(
                 embedding = embedding,
                 intentDecision = intentDecision,
                 xSearchConfigured = xSearchConfigured,
+                historyMessages = historyMessages,
             )
         // Local-lane contributors run first: their failures abort before
         // any external dispatch. Embedding computation above is
@@ -190,6 +168,8 @@ class ChatInferenceRequestPreparer(
                     TurnContextContribution.Empty,
                     is TurnContextContribution.WebSearchContribution,
                     is TurnContextContribution.XSearchContribution,
+                    is VisionContribution,
+                    is TurnContextContribution.MediaContribution,
                     -> emptyList()
                 }
             }
@@ -200,6 +180,8 @@ class ChatInferenceRequestPreparer(
                     TurnContextContribution.Empty,
                     is TurnContextContribution.WebSearchContribution,
                     is TurnContextContribution.XSearchContribution,
+                    is VisionContribution,
+                    is TurnContextContribution.MediaContribution,
                     -> emptyList()
                 }
             }
@@ -210,6 +192,8 @@ class ChatInferenceRequestPreparer(
                     TurnContextContribution.Empty,
                     is TurnContextContribution.MemoryContribution,
                     is TurnContextContribution.XSearchContribution,
+                    is VisionContribution,
+                    is TurnContextContribution.MediaContribution,
                     -> null
                 }
             }
@@ -220,6 +204,8 @@ class ChatInferenceRequestPreparer(
                     TurnContextContribution.Empty,
                     is TurnContextContribution.MemoryContribution,
                     is TurnContextContribution.WebSearchContribution,
+                    is VisionContribution,
+                    is TurnContextContribution.MediaContribution,
                     -> null
                 }
             }
@@ -230,9 +216,42 @@ class ChatInferenceRequestPreparer(
                     is TurnContextContribution.XSearchContribution -> contribution.sources
                     TurnContextContribution.Empty,
                     is TurnContextContribution.MemoryContribution,
+                    is VisionContribution,
+                    is TurnContextContribution.MediaContribution,
                     -> emptyList()
                 }
             }
+
+        val visionContribution =
+            contributions.firstNotNullOfOrNull { contribution ->
+                when (contribution) {
+                    is VisionContribution -> contribution
+                    TurnContextContribution.Empty,
+                    is TurnContextContribution.MemoryContribution,
+                    is TurnContextContribution.WebSearchContribution,
+                    is TurnContextContribution.XSearchContribution,
+                    is TurnContextContribution.MediaContribution,
+                    -> null
+                }
+            }
+        val resolvedImageTarget = visionContribution?.resolvedImageTarget
+        val hasImageContext = resolvedImageTarget != null
+        val imageHandling = visionContribution?.imageHandling ?: ChatImageHandling.NONE
+        val mediaContribution =
+            contributions.firstNotNullOfOrNull { contribution ->
+                when (contribution) {
+                    is TurnContextContribution.MediaContribution -> contribution
+                    TurnContextContribution.Empty,
+                    is TurnContextContribution.MemoryContribution,
+                    is TurnContextContribution.WebSearchContribution,
+                    is TurnContextContribution.XSearchContribution,
+                    is VisionContribution,
+                    -> null
+                }
+            }
+        val imageTool = mediaContribution?.imageTool
+        val videoTool = mediaContribution?.videoTool
+        val musicTool = mediaContribution?.musicTool
 
         val strategy =
             when {
@@ -252,41 +271,6 @@ class ChatInferenceRequestPreparer(
             }
 
         val toolingEnabled = true // Memory tools are always available
-        val imageAssignment = defaultModelRepository.getDefault(ModelType.IMAGE_GENERATION)
-        val imageTool =
-            when {
-                imageAssignment?.mediaProviderId != null -> {
-                    val provider = mediaProviderRepository.getMediaProvider(checkNotNull(imageAssignment.mediaProviderId))
-                    mediaToolDefinitionFactoryPort.buildImageToolDefinition(provider?.provider?.name)
-                }
-                // Local on-device image generation (e.g. Bonsai) has no media provider; the
-                // generate_image tool stays available so chat can still trigger generation.
-                imageAssignment?.localConfigId != null ->
-                    mediaToolDefinitionFactoryPort.buildImageToolDefinition(null)
-                else -> null
-            }
-
-        val videoAssignment = defaultModelRepository.getDefault(ModelType.VIDEO_GENERATION)
-        val videoTool =
-            if (videoAssignment?.mediaProviderId != null) {
-                val provider = mediaProviderRepository.getMediaProvider(checkNotNull(videoAssignment.mediaProviderId))
-                if (getProviderCapabilitiesUseCase(provider?.provider?.name).supportsVideo) {
-                    mediaToolDefinitionFactoryPort.buildVideoToolDefinition(provider?.provider?.name)
-                } else {
-                    null
-                }
-            } else {
-                null
-            }
-
-        val musicAssignment = defaultModelRepository.getDefault(ModelType.MUSIC_GENERATION)
-        val musicTool =
-            if (musicAssignment?.mediaProviderId != null) {
-                mediaToolDefinitionFactoryPort.buildMusicToolDefinition()
-            } else {
-                null
-            }
-
         val rawIntentActivatedNames =
             buildSet {
                 if (intentDecision.activateArtifactTools) {
@@ -573,24 +557,6 @@ class ChatInferenceRequestPreparer(
                 embeddingCache = toolSearchEmbeddingCache,
             )
         }
-
-    // Mirrors MessageReadCoordinator.resolveLatestImageBearingUserMessage
-    // resolution rules against an already-loaded turn snapshot (ENC-641).
-    private fun resolveImageTargetFromHistory(
-        history: List<Message>,
-        currentUserMessageId: MessageId,
-    ): ResolvedImageTarget? {
-        val current = history.firstOrNull { it.id == currentUserMessageId }
-        val target =
-            if (current != null && current.content.imageUris.isNotEmpty()) {
-                current
-            } else {
-                history
-                    .filter { it.role == Role.USER && it.content.imageUris.isNotEmpty() && it.id != currentUserMessageId }
-                    .maxByOrNull { it.createdAt ?: 0L }
-            }
-        return target?.let { ResolvedImageTarget(userMessageId = it.id, imageUris = it.content.imageUris) }
-    }
 
     companion object {
         private val PRELOADED_TOOL_NAMES =

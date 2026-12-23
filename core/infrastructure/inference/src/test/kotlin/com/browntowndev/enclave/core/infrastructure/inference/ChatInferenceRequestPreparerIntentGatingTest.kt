@@ -543,31 +543,31 @@ class ChatInferenceRequestPreparerIntentGatingTest {
     ): ChatInferenceRequestPreparer {
         val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
         val memoriesRepository = FakeMemoriesPort()
+        val activeModelProvider =
+            FakeActiveModelProvider(configuration = fastConfig).apply {
+                configurationsByType[ModelType.VISION] = null
+            }
+        val messageRepository =
+            FakeMessagePort(
+                initial =
+                    listOf(
+                        Message(
+                            id = MessageId("user"),
+                            chatId = ChatId("chat"),
+                            content = Content(text = ""),
+                        ),
+                    ),
+            )
+        val defaultModelRepository = FakeDefaultModelPort()
         return ChatInferenceRequestPreparer(
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
-            activeModelProvider =
-                FakeActiveModelProvider(configuration = fastConfig).apply {
-                    configurationsByType[ModelType.VISION] = null
-                },
+            activeModelProvider = activeModelProvider,
             settingsRepository = FakeSettingsPort(initial = settings),
             entitlementPort = entitlementPort,
-            messageRepository =
-                FakeMessagePort(
-                    initial =
-                        listOf(
-                            Message(
-                                id = MessageId("user"),
-                                chatId = ChatId("chat"),
-                                content = Content(text = ""),
-                            ),
-                        ),
-                ),
+            messageRepository = messageRepository,
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
-            defaultModelRepository = FakeDefaultModelPort(),
-            mediaProviderRepository = FakeMediaProviderPort(),
-            mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-            getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+            defaultModelRepository = defaultModelRepository,
             searchIntentClassifier = classifier,
             turnContextContributors =
                 TurnContextContributors.defaults(
@@ -575,6 +575,12 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     toolArgumentsCodecPort = toolArgumentsCodecPort,
                     toolExecutor = toolExecutor,
                     searchIntentClassifier = classifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 ),
             clock = SystemClock(),)
     }

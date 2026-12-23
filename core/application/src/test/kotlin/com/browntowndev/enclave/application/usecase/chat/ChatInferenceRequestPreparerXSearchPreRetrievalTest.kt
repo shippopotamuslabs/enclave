@@ -100,8 +100,9 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
         toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
     }
 
-    private fun buildPreparer(): ChatInferenceRequestPreparer =
-        ChatInferenceRequestPreparer(
+    private fun buildPreparer(): ChatInferenceRequestPreparer {
+        val defaultModelRepository = FakeDefaultModelPort()
+        return ChatInferenceRequestPreparer(
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             activeModelProvider = activeModelProvider,
             settingsRepository = settingsRepository,
@@ -109,10 +110,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             messageRepository = messageRepository,
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
-            defaultModelRepository = FakeDefaultModelPort(),
-            mediaProviderRepository = FakeMediaProviderPort(),
-            mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-            getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+            defaultModelRepository = defaultModelRepository,
             searchIntentClassifier = searchIntentClassifier,
             turnContextContributors =
                 TurnContextContributors.defaults(
@@ -120,8 +118,15 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                     toolArgumentsCodecPort = toolArgumentsCodecPort,
                     toolExecutor = toolExecutor,
                     searchIntentClassifier = searchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = messageRepository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 ),
             clock = SystemClock(),)
+    }
 
     @Test
     fun `XPRE-01 Parseable X status URL triggers deterministic thread retrieval, bypassing classifier`() =

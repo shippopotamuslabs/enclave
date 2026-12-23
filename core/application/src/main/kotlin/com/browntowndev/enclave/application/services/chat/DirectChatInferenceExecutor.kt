@@ -92,9 +92,6 @@ open class DirectChatInferenceExecutor
                 embeddingEnginePort = embeddingEnginePort,
                 promptComposer = promptComposer,
                 defaultModelRepository = defaultModelRepository,
-                mediaProviderRepository = mediaProviderRepository,
-                mediaToolDefinitionFactoryPort = mediaToolDefinitionFactoryPort,
-                getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
                 searchIntentClassifier = searchIntentClassifier,
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
@@ -106,6 +103,12 @@ open class DirectChatInferenceExecutor
                         toolArgumentsCodecPort = toolArgumentsCodecPort,
                         toolExecutor = toolExecutor,
                         searchIntentClassifier = searchIntentClassifier,
+                        activeModelProvider = activeModelProvider,
+                        messageRepository = messageRepository,
+                        defaultModelRepository = defaultModelRepository,
+                        mediaProviderRepository = mediaProviderRepository,
+                        mediaToolDefinitionFactoryPort = mediaToolDefinitionFactoryPort,
+                        getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
                     ),
             )
 

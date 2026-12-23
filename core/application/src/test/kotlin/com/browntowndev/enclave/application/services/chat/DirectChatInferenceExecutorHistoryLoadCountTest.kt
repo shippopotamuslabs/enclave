@@ -180,24 +180,29 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
             val capabilities = GetProviderCapabilitiesUseCase()
             val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
             val memoriesRepository = FakeMemoriesPort()
+            val activeModelProvider = FakeActiveModelProvider(configuration = visionConfig)
+            val defaultModelRepository = FakeDefaultModelPort()
             val preparer = ChatInferenceRequestPreparer(
                 monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                activeModelProvider = FakeActiveModelProvider(configuration = visionConfig),
+                activeModelProvider = activeModelProvider,
                 settingsRepository = FakeSettingsPort(),
                 entitlementPort = FakeEntitlementPort(),
                 messageRepository = repository,
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 promptComposer = FakePromptComposer().apply { resultOverride = "" },
-                defaultModelRepository = FakeDefaultModelPort(),
-                mediaProviderRepository = FakeMediaProviderPort(),
-                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                getProviderCapabilitiesUseCase = capabilities,
+                defaultModelRepository = defaultModelRepository,
                 turnContextContributors =
                     TurnContextContributors.defaults(
                         memoriesRepository = memoriesRepository,
                         toolArgumentsCodecPort = toolArgumentsCodecPort,
                         toolExecutor = DummyToolExecutor,
                         searchIntentClassifier = DummySearchIntentClassifier,
+                        activeModelProvider = activeModelProvider,
+                        messageRepository = repository,
+                        defaultModelRepository = defaultModelRepository,
+                        mediaProviderRepository = FakeMediaProviderPort(),
+                        mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                        getProviderCapabilitiesUseCase = capabilities,
                     ),
                 clock = SystemClock(),)
 
