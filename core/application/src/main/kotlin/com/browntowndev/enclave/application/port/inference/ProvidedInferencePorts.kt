@@ -29,9 +29,6 @@ const val PROVIDED_IMAGE_GENERATION_FUNCTION = "providedImageGeneration"
 /** Gen 2 function name for Provided fal video generation (ENC-1164). */
 const val PROVIDED_VIDEO_GENERATION_FUNCTION = "providedVideoGeneration"
 
-/** Gen 2 function name for BYOK live model discovery via the proxy (ENC-1035). */
-const val BYOK_MODEL_DISCOVERY_FUNCTION = "byokModelDiscovery"
-
 /**
  * Supplies the signed-in user's Firebase ID token for Provided (proxy)
  * inference requests (ENC-1148). Returns null when nobody is signed in;

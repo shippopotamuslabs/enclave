@@ -18,6 +18,7 @@ import {
 import {
     getDefaultByokKms,
     getDefaultByokStore,
+    isRecord,
     parseRequestJson,
     runByokGate,
     trimmedValidByokApiKey,
@@ -62,7 +63,11 @@ export interface DiscoveredModel {
  * Live models path per provider (GET, relative to the canonical base
  * URL). Google and Anthropic paginate their list endpoints, so the
  * single discovery fetch requests the maximum page size
- * (`pageSize=1000` / `limit=1000`).
+ * (`pageSize=1000` / `limit=1000`). `meta` is deliberately absent:
+ * it is a speech-only vault provider with no live models endpoint,
+ * so a meta discovery request falls into the 400 invalid_request
+ * branch. Any future provider added to the matrix must make the
+ * same explicit decision here.
  */
 const DISCOVERY_MODELS_PATH: Partial<Record<ByokProviderId, string>> = {
     openai: '/models',
@@ -79,10 +84,6 @@ const DISCOVERY_MODELS_PATH: Partial<Record<ByokProviderId, string>> = {
 // (providedMedia: 30s). inferenceProxy itself has no duration
 // constant — it aborts only on client disconnect.
 const DISCOVERY_UPSTREAM_TIMEOUT_MS = 30_000;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function stringField(row: Record<string, unknown>, ...keys: string[]): string | undefined {
     for (const key of keys) {
