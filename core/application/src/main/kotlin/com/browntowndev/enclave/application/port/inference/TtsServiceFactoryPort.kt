@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.port.inference
 
+import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 /**
@@ -10,13 +11,14 @@ interface TtsServiceFactoryPort {
      * Creates a [TtsServicePort] for the given [provider].
      *
      * @param provider The API provider.
-     * @param apiKey The API key to use.
+     * @param credential The single resolved credential: a device key
+     *   for direct providers, Provided/Vaulted for relay-bound ones.
      * @param baseUrl Optional base URL override.
      * @return A [TtsServicePort] implementation.
      */
     fun create(
         provider: ApiProvider,
-        apiKey: String,
+        credential: TtsCredential,
         baseUrl: String? = null,
     ): TtsServicePort
 
@@ -27,13 +29,14 @@ interface TtsServiceFactoryPort {
      * rather than waiting for the complete audio file.
      *
      * @param provider The API provider.
-     * @param apiKey The API key to use.
+     * @param credential The single resolved credential: a device key
+     *   for direct providers, Provided/Vaulted for relay-bound ones.
      * @param baseUrl Optional base URL override.
      * @return A [StreamingTtsServicePort] implementation, or null if the provider does not support streaming.
      */
     fun createStreaming(
         provider: ApiProvider,
-        apiKey: String,
+        credential: TtsCredential,
         baseUrl: String? = null,
     ): StreamingTtsServicePort?
 }

@@ -4,12 +4,14 @@ package com.browntowndev.enclave.domain.model.error
  * Typed failures of the Provided (inference-proxy) path (ENC-1148), mapped
  * from the proxy's frozen `{error:{code,message}}` vocabulary. Distinct
  * subtypes so callers can react (re-auth, entitlement, allowance, retry)
- * instead of parsing strings. Messages never carry tokens or secrets.
+ * instead of parsing strings. The four shared billing/session subtypes
+ * are reused by the speech-relay mapping (ENC-1167); relay-only failures
+ * live in [SpeechRelayException]. Messages never carry tokens or secrets.
  */
 sealed class ProvidedInferenceException(
     message: String,
     cause: Throwable? = null,
-) : Exception(message, cause) {
+) : InferenceException(message, cause) {
     /** 401 `unauthenticated`: missing, bad, or revoked Firebase ID token. */
     class Unauthenticated(cause: Throwable? = null) :
         ProvidedInferenceException("Provided inference requires a valid signed-in session.", cause)

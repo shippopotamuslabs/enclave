@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.port.security.getApiKeyForProvider
+import com.browntowndev.enclave.application.port.security.resolveTtsCredential
+import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -73,10 +74,10 @@ class PlayStreamingTtsAudioUseCase
                 }
             }
 
-        /** Resolved playback inputs: the assigned TTS asset and its API key. */
+        /** Resolved playback inputs: the assigned TTS asset and its credential. */
         private data class TtsContext(
             val asset: TtsProviderAsset,
-            val apiKey: String,
+            val credential: TtsCredential,
         )
 
         /** Outcome of resolving [TtsContext]: ready inputs or the blocking failure. */
@@ -100,13 +101,13 @@ class PlayStreamingTtsAudioUseCase
                     ?: return TtsContextResolution.Failed(
                         IllegalStateException("Assigned TTS model selection is invalid."),
                     )
-            val apiKey =
-                apiKeyProvider.getApiKeyForProvider(ttsAsset.provider, ttsAsset.credentialAlias)
+            val credential =
+                apiKeyProvider.resolveTtsCredential(ttsAsset.provider, ttsAsset.credentialAlias)
                     ?: return TtsContextResolution.Failed(
                         IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}"),
                     )
             return TtsContextResolution.Ready(
-                TtsContext(asset = ttsAsset, apiKey = apiKey),
+                TtsContext(asset = ttsAsset, credential = credential),
             )
         }
 
@@ -118,7 +119,7 @@ class PlayStreamingTtsAudioUseCase
             val streamingService =
                 ttsServiceFactory.createStreaming(
                     provider = context.asset.provider,
-                    apiKey = context.apiKey,
+                    credential = context.credential,
                     baseUrl = context.asset.baseUrl,
                 )
             if (streamingService != null) {
@@ -218,7 +219,7 @@ class PlayStreamingTtsAudioUseCase
             val ttsService =
                 ttsServiceFactory.create(
                     provider = context.asset.provider,
-                    apiKey = context.apiKey,
+                    credential = context.credential,
                     baseUrl = context.asset.baseUrl,
                 )
 

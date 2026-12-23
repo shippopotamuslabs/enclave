@@ -72,7 +72,7 @@ class TtsPlaybackServiceTest {
                     object : TtsMediaStreamFactoryPort {
                         override fun create(
                             provider: ApiProvider,
-                            apiKey: String,
+                            credential: com.browntowndev.enclave.domain.model.config.TtsCredential,
                             baseUrl: String?,
                         ): TtsMediaStreamServicePort? = null
                     },

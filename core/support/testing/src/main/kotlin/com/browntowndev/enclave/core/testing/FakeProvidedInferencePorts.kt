@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROL
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
-import com.browntowndev.enclave.application.port.inference.PROVIDED_TTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_EXTRACT_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_SEARCH_FUNCTION
@@ -31,7 +30,6 @@ class FakeProvidedEndpointsPort(
     var exaSearchUrl: String? = "https://example.test/providedExaSearch",
     var exaContentsUrl: String? = "https://example.test/providedExaContents",
     var xSearchUrl: String? = "https://example.test/providedXSearch",
-    var ttsUrl: String? = "https://example.test/providedTts",
     var byokEnrollUrl: String? = "https://example.test/byokCredentialEnroll",
     var byokDeleteUrl: String? = "https://example.test/byokCredentialDelete",
 ) : ProvidedEndpointsPort {
@@ -44,7 +42,6 @@ class FakeProvidedEndpointsPort(
             PROVIDED_EXA_SEARCH_FUNCTION -> exaSearchUrl
             PROVIDED_EXA_CONTENTS_FUNCTION -> exaContentsUrl
             PROVIDED_X_SEARCH_FUNCTION -> xSearchUrl
-            PROVIDED_TTS_FUNCTION -> ttsUrl
             BYOK_CREDENTIAL_ENROLL_FUNCTION -> byokEnrollUrl
             BYOK_CREDENTIAL_DELETE_FUNCTION -> byokDeleteUrl
             else -> null
