@@ -221,10 +221,10 @@ object TitleGenHarnessDiagnostics {
 
             // Compute approximate input token count from the assembled prompt.
             val promptIds =
-                assembleDiagnosticPromptIds(
+                buildTitlePromptIds(
                     tokenizer = tokenizer,
                     config = config,
-                    userPrompt = userPrompt,
+                    userMessage = userPrompt.take(config.maxInputChars),
                 )
 
             generationReport(
@@ -301,25 +301,6 @@ object TitleGenHarnessDiagnostics {
                 )
             else -> null
         }
-
-    private fun assembleDiagnosticPromptIds(
-        tokenizer: Lfm2BpeTokenizer,
-        config: TitleGenAssetConfig,
-        userPrompt: String,
-    ): LongArray {
-        val bosId = tokenizer.specialTokenId("<|startoftext|>")
-        val imStartId = tokenizer.specialTokenId("<|im_start|>")
-        val imEndId = tokenizer.specialTokenId("<|im_end|>")
-        val truncated = userPrompt.take(config.maxInputChars)
-        return (
-            listOf(bosId.toLong(), imStartId.toLong()) +
-                tokenizer.encode("user\n" + config.instruction + truncated).map { it.toLong() } +
-                listOf(imEndId.toLong()) +
-                tokenizer.encode("\n").map { it.toLong() } +
-                listOf(imStartId.toLong()) +
-                tokenizer.encode("assistant\n").map { it.toLong() }
-        ).toLongArray()
-    }
 
     private suspend fun exceptionReport(
         userPrompt: String,

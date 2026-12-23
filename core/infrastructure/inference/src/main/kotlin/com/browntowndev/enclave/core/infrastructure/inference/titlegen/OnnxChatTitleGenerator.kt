@@ -173,7 +173,7 @@ private fun buildGenerationDebug(
     )
 }
 
-private fun buildTitlePromptIds(
+internal fun buildTitlePromptIds(
     tokenizer: Lfm2BpeTokenizer,
     config: TitleGenAssetConfig,
     userMessage: String,
