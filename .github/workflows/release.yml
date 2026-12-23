@@ -20,6 +20,34 @@
 #                 (ENC-766); when unset or absent on the runner, the job
 #                 downloads the pinned QAIRT Community SDK instead
 #                 (ENC-824, scripts/provision-qairt-sdk.sh).
+#
+# ENC-953: MobSF static scan of the exact release APK, in this
+# workflow only (workflow_dispatch — never PRs, never nightly).
+# The scan step below runs the upstream MobSF server from its
+# official Docker image (opensecurity/mobile-security-framework-
+# mobsf, pinned by digest; the ticket's `mobilesecurityframework/
+# mobsf` name does not exist on Docker Hub) and drives it over its
+# REST API, after the packaged + signature-verified APK exists and
+# before the GitHub Release is created. The file scanned is the
+# same $APK_NAME file the release step publishes, and the report's
+# embedded SHA-256/MD5 are verified against it. mobsfscan was
+# rejected: it is a source-code SAST CLI, a different tool that
+# does not analyze the shipped APK binary/manifest.
+# Default MobSF profile, no custom config file. Coverage expected
+# is MobSF's standard Android APK static analysis: exported
+# components and intent filters; manifest posture (debuggable,
+# allowBackup, cleartext traffic, network-security config);
+# WebView settings and other code-analysis rules (including crypto
+# misuse); hardcoded and binary secrets; permissions/trackers;
+# certificate analysis; and native (.so) library analysis.
+# REPORT, NOT A GATE: findings never fail the job and infra
+# failures degrade to a loud warning while the release proceeds
+# (Sean triages findings; promotion to a gate is a follow-up
+# decision). The JSON report (plus PDF when generation succeeds)
+# is attached to the GitHub Release as extra assets and uploaded
+# as a workflow-run artifact. Extra assets do not disturb the
+# latest.json/APK-name contract above: consumers fetch those two
+# assets by exact name (see scripts/resolve-version-code.sh).
 name: Release
 
 "on":
@@ -347,6 +375,226 @@ jobs:
             echo "::error::Published versionCode baseline moved during the build (was $PREV_VERSION_CODE, now $current); aborting instead of publishing versionCode $VERSION_CODE" >&2
             exit 1
           fi
+      # ENC-953: MobSF scan of the packaged APK (see the header
+      # comment for the report-not-gate contract and coverage).
+      # Placement is after the versionCode re-verification and
+      # before release creation, so nothing between the scan and
+      # the publish can abort the release. The scanned file is
+      # $APK_NAME at the workspace root: the Package step copied
+      # the assemble output to exactly that path and hashed it,
+      # the signature step verified that same file, and the
+      # Create step below uploads that same path — the report's
+      # embedded SHA-256/MD5 are checked against it in-step.
+      #
+      # REST flow against the pinned v4.6.9 image (verified
+      # locally end-to-end): POST /api/v1/upload returns
+      # {hash, scan_type, file_name}; POST /api/v1/scan with
+      # hash= is synchronous server-side (scan_type/file_name are
+      # sent for older-client compatibility and ignored by
+      # v4.6.9, which reads only hash); POST /api/v1/report_json
+      # 404s with "Report not Found" until the scan lands, which
+      # is the completion poll; POST /api/v1/download_pdf is
+      # best-effort. A client-side scan timeout therefore falls
+      # through to the poll instead of failing the scan.
+      #
+      # Non-gating mechanics: findings are never inspected for
+      # exit status; every infra failure routes to fail_soft(),
+      # which emits a ::warning::, writes the infra-failure entry
+      # to the step summary, dumps redacted container logs, and
+      # exits 0 so the release proceeds. The success path writes
+      # report path/size (and the APK SHA-256 the report was
+      # verified against) to the step summary, so a scan that
+      # produced no report can never look successful. As a
+      # backstop, continue-on-error + timeout-minutes mean even
+      # an unhandled abort or hang cannot block the release; the
+      # in-script 15-minute budget keeps the worst case inside
+      # the 60-minute job timeout with room left to publish.
+      #
+      # Isolation: the container publishes port 8000 on loopback
+      # only, mounts no workspace path and no Docker socket, and
+      # receives no signing secret (only a per-run random API
+      # key), so it can only read the APK bytes uploaded to it.
+      # Container logs are never printed unredacted because
+      # MobSF logs its REST API key at startup.
+      - name: MobSF scan of release APK (ENC-953, report only)
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          # v4.6.9 index digest (resolved via docker buildx
+          # imagetools inspect); bump tag and digest together.
+          # Digest pinning mirrors the rust-toolchain SHA pin in
+          # this job: no movable refs in the publishing job.
+          MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf:v4.6.9@sha256:14646df326970ba21558c3c67e0a4ab9e9d92f7938ecb7b1a780c8cc536e16b0
+        run: |
+          set -uo pipefail
+          apk_name="$APK_NAME"
+          report_dir="mobsf-report"
+          json_report="${report_dir}/mobsf-report-v${VERSION_NAME}.json"
+          pdf_report="${report_dir}/mobsf-report-v${VERSION_NAME}.pdf"
+          container="enclave-mobsf"
+          base="http://127.0.0.1:8000"
+          deadline=$((SECONDS + 900))
+          mkdir -p "$report_dir"
+          scanned_sha256="$(sha256sum "$apk_name" 2>/dev/null | cut -d' ' -f1 || true)"
+
+          cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+
+          fail_soft() {
+            echo "::warning::MobSF scan (ENC-953) infra failure: $1 — release proceeds without a MobSF report."
+            {
+              echo ""
+              echo "## MobSF scan (ENC-953) — INFRA FAILURE, no report produced"
+              echo ""
+              echo "$1"
+              echo ""
+              echo "The release is NOT blocked (report-not-gate, ENC-953). Last container log lines (API key redacted) are in the job log above this summary entry."
+            } >> "$GITHUB_STEP_SUMMARY"
+            docker logs --tail 30 "$container" 2>/dev/null \
+              | sed 's/REST API Key:.*/REST API Key: [redacted]/' || true
+            exit 0
+          }
+          check_deadline() {
+            [ "$SECONDS" -lt "$deadline" ] || fail_soft "15-minute scan budget exhausted before $1"
+          }
+
+          [ -f "$apk_name" ] || fail_soft "packaged APK $apk_name not found (Package step output missing?)"
+          [ -n "$scanned_sha256" ] || fail_soft "could not sha256sum $apk_name"
+
+          mobsf_api_key="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          [ "${#mobsf_api_key}" -eq 64 ] || fail_soft "could not generate a MobSF API key"
+
+          check_deadline "docker pull"
+          timeout 300 docker pull "$MOBSF_IMAGE" >/dev/null 2>&1 \
+            || fail_soft "docker pull of $MOBSF_IMAGE failed (network or registry?)"
+          docker rm -f "$container" >/dev/null 2>&1 || true
+          docker run -d --name "$container" --rm \
+            -e "MOBSF_API_KEY=$mobsf_api_key" \
+            -p 127.0.0.1:8000:8000 \
+            "$MOBSF_IMAGE" >/dev/null 2>&1 \
+            || fail_soft "MobSF container failed to start"
+
+          # Wait-ready: /login/ is the image HEALTHCHECK path.
+          # Also prefer jadx (installed on first start inside the
+          # container) to be present before decompiled-code
+          # analysis; if it never lands within the wait, scan
+          # anyway rather than fail — the poll below still
+          # verifies a real report was produced.
+          ready=0
+          jadx_seen=0
+          ready_deadline=$((SECONDS + 240))
+          while [ "$SECONDS" -lt "$ready_deadline" ] && [ "$SECONDS" -lt "$deadline" ]; do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${base}/login/" 2>/dev/null || true)" = "200" ]; then
+              ready=1
+              if docker exec "$container" sh -c 'test -x /home/mobsf/.MobSF/tools/jadx/jadx-*/bin/jadx' >/dev/null 2>&1; then
+                jadx_seen=1
+                break
+              fi
+            fi
+            sleep 5
+          done
+          [ "$ready" -eq 1 ] || fail_soft "MobSF server did not answer ${base}/login/ within 240s"
+          [ "$jadx_seen" -eq 1 ] || echo "::warning::MobSF jadx not seen before scan; proceeding anyway (ENC-953)."
+
+          check_deadline "APK upload"
+          upload_code="$(curl -sS --max-time 300 -F "file=@${apk_name}" \
+            -H "Authorization: ${mobsf_api_key}" -o upload.json -w '%{http_code}' \
+            "${base}/api/v1/upload" 2>/dev/null || true)"
+          [ "$upload_code" = "200" ] || fail_soft "MobSF upload returned HTTP ${upload_code:-no-response}: $(head -c 300 upload.json 2>/dev/null || true)"
+          read -r hash scan_type file_name <<<"$(python3 -c '
+          import json
+          d = json.load(open("upload.json"))
+          print(d["hash"], d.get("scan_type", "apk"), d.get("file_name", ""))
+          ' 2>/dev/null || true)"
+          [[ "$hash" =~ ^[0-9a-f]{32}$ ]] || fail_soft "MobSF upload did not return a valid md5 hash: $(head -c 300 upload.json 2>/dev/null || true)"
+          echo "Uploaded $apk_name to MobSF (hash=$hash, scan_type=${scan_type:-apk})."
+
+          # Reserve 150s of budget after the scan POST for the
+          # report poll and the best-effort PDF.
+          scan_max=$((deadline - SECONDS - 150))
+          [ "$scan_max" -ge 60 ] || fail_soft "scan budget exhausted before triggering the scan"
+          scan_code="$(curl -sS --max-time "$scan_max" -X POST \
+            -H "Authorization: ${mobsf_api_key}" \
+            --data "hash=${hash}" --data "scan_type=${scan_type:-apk}" --data "file_name=${file_name}" \
+            -o scan.json -w '%{http_code}' "${base}/api/v1/scan" 2>/dev/null || true)"
+          case "$scan_code" in
+            200) echo "MobSF scan POST completed (HTTP 200)." ;;
+            "") echo "::notice::MobSF scan POST did not return within ${scan_max}s (client timeout); polling report_json for completion." ;;
+            *) echo "::warning::MobSF scan POST returned HTTP $scan_code; polling report_json in case the scan still landed server-side." ;;
+          esac
+
+          report_code=""
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            report_code="$(curl -sS --max-time 60 -X POST \
+              -H "Authorization: ${mobsf_api_key}" --data "hash=${hash}" \
+              -o report-tmp.json -w '%{http_code}' "${base}/api/v1/report_json" 2>/dev/null || true)"
+            if [ "$report_code" = "200" ] && [ -s report-tmp.json ]; then
+              mv report-tmp.json "$json_report"
+              break
+            fi
+            sleep 15
+          done
+          [ -s "$json_report" ] || fail_soft "MobSF produced no JSON report within budget (scan HTTP ${scan_code:-none}, last report_json HTTP ${report_code:-none})"
+
+          # Validate the report and prove it describes the shipped
+          # file: MobSF embeds the uploaded file's MD5/SHA-256,
+          # which must equal the packaged APK hashed above.
+          python3 - "$json_report" "$scanned_sha256" "$hash" > report-meta.txt 2>/dev/null <<'PYEOF' || true
+          import json, sys
+          path, want_sha, want_md5 = sys.argv[1], sys.argv[2], sys.argv[3]
+          try:
+              d = json.load(open(path))
+          except Exception:
+              print("INVALID")
+              raise SystemExit
+          if d.get("sha256") != want_sha or d.get("md5") != want_md5:
+              print("MISMATCH")
+              raise SystemExit
+          appsec = d.get("appsec") or {}
+          exported = d.get("exported_count") or {}
+          exported_total = sum(exported.values()) if isinstance(exported, dict) else "?"
+          print("OK")
+          print(d.get("version", "?"))
+          print(f'{len(appsec.get("high") or [])}/{len(appsec.get("warning") or [])}/{len(appsec.get("info") or [])}')
+          print(exported_total)
+          PYEOF
+          meta_ok="$(sed -n 1p report-meta.txt 2>/dev/null || true)"
+          [ "$meta_ok" = "OK" ] || fail_soft "MobSF report failed validation against $apk_name (meta: ${meta_ok:-unreadable}); treating as infra failure, no report attached"
+          mobsf_version="$(sed -n 2p report-meta.txt)"
+          finding_counts="$(sed -n 3p report-meta.txt)"
+          exported_total="$(sed -n 4p report-meta.txt)"
+          rm -f upload.json scan.json report-tmp.json report-meta.txt
+
+          # PDF is best-effort: the JSON report above is the
+          # authoritative artifact, so a PDF failure only warns.
+          pdf_note="PDF report: not generated (see warning below); JSON report is authoritative."
+          if [ "$SECONDS" -lt $((deadline - 180)) ]; then
+            pdf_code="$(curl -sS --max-time 180 -X POST \
+              -H "Authorization: ${mobsf_api_key}" --data "hash=${hash}" \
+              -o "$pdf_report" -w '%{http_code}' "${base}/api/v1/download_pdf" 2>/dev/null || true)"
+            if [ "$pdf_code" = "200" ] && [ -s "$pdf_report" ] && [ "$(head -c 4 "$pdf_report" 2>/dev/null || true)" = "%PDF" ]; then
+              pdf_note="PDF report: ${pdf_report} ($(stat -c%s "$pdf_report") bytes)."
+            else
+              rm -f "$pdf_report"
+              echo "::warning::MobSF PDF report generation failed (HTTP ${pdf_code:-none}); JSON report is authoritative."
+            fi
+          fi
+
+          curl -sS --max-time 30 -X POST \
+            -H "Authorization: ${mobsf_api_key}" --data "hash=${hash}" \
+            -o /dev/null "${base}/api/v1/delete_scan" >/dev/null 2>&1 || true
+
+          {
+            echo "## MobSF scan (ENC-953) — report produced (advisory, not a gate)"
+            echo ""
+            echo "Scanned APK: $apk_name"
+            echo "APK SHA-256: $scanned_sha256 (the packaged file the Release step publishes; report MD5/SHA-256 verified against it)"
+            echo "JSON report: $json_report ($(stat -c%s "$json_report") bytes, MobSF $mobsf_version)"
+            echo "$pdf_note"
+            echo "AppSec findings (high/warning/info): $finding_counts; exported components total: $exported_total."
+            echo "Findings never fail this release (ENC-953); Sean triages, gate promotion is a follow-up decision."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "MobSF report produced: $json_report ($(stat -c%s "$json_report") bytes)."
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -358,3 +606,49 @@ jobs:
             --title "Enclave v${VERSION_NAME}" \
             --notes-file notes.md \
             "$apk_name" "${apk_name}.sha256" latest.json
+      # ENC-953: attach the MobSF report to the Release just
+      # created, as extra assets alongside the APK. This is a
+      # separate best-effort step (not extra assets on the create
+      # call above) so a report-upload hiccup can never fail or
+      # partially publish the release itself; the report is
+      # still archived via the workflow-run artifact below.
+      # Extra assets cannot disturb the latest.json contract —
+      # scripts/resolve-version-code.sh fetches latest.json by
+      # exact name — and nothing here renames the APK or either
+      # contract asset.
+      - name: Attach MobSF report to GitHub Release (ENC-953)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets=()
+          for f in mobsf-report/*.json mobsf-report/*.pdf; do
+            [ -e "$f" ] || continue
+            assets+=("$f")
+          done
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "::warning::No MobSF report files under mobsf-report/ to attach (ENC-953); Release keeps APK + sha256 + latest.json only."
+            {
+              echo "## MobSF report attach (ENC-953)"
+              echo ""
+              echo "No report files found to attach; the scan step above records why (infra failure or no report)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release upload "v${VERSION_NAME}" "${assets[@]}" --clobber
+          echo "Attached MobSF report asset(s) to v${VERSION_NAME}: ${assets[*]}" >> "$GITHUB_STEP_SUMMARY"
+      # ENC-953: archive the report with the release run itself.
+      # always() so the report (or the loudly-warned absence of
+      # one, via if-no-files-found: warn) is visible on the run
+      # even if a later publish step failed. Retention is the
+      # 90-day run-artifact lifetime; the Release assets attached
+      # above are the permanent copy.
+      - name: Upload MobSF report artifact (ENC-953)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobsf-report-v${{ inputs.versionName }}
+          path: mobsf-report/
+          if-no-files-found: warn
+          retention-days: 90
