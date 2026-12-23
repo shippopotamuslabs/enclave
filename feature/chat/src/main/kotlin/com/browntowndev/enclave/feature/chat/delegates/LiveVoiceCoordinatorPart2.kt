@@ -37,7 +37,7 @@ internal fun LiveVoiceCoordinator.resetSessionState(
     taintTracker.reset()
     latestMicLevel = 0f
     resetAssistantAudioVisualization()
-    _state.value = LiveVoiceUiState.Connecting
+    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.SessionStartRequested)
 }
 
 internal fun LiveVoiceCoordinator.startSessionOpen(
@@ -84,10 +84,9 @@ internal fun LiveVoiceCoordinator.onSessionOpenFailed(
     error: Throwable,
 ) {
     if (generation != sessionGeneration) return
-    _state.value =
-        LiveVoiceUiState.Error(
-            error.message ?: "Failed to start Live Voice",
-        )
+    dispatchLiveVoiceUiEvent(
+        LiveVoiceUiEvent.Failed(error.message ?: "Failed to start Live Voice"),
+    )
 }
 
 internal suspend fun LiveVoiceCoordinator.maybeInterruptForBargeIn(micLevel: Float) {
