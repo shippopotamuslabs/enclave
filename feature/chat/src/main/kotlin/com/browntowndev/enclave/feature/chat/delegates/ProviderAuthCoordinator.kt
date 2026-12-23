@@ -34,6 +34,8 @@ internal suspend fun GetGitHubConnectUrlUseCase.fetchValidGitHubConnectUrl(): St
  * requests, polling GitHub connection state, launching validated OAuth connect URLs,
  * and resolving the suspended prompt only after explicit user confirmation.
  */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 class ProviderAuthCoordinator
     @Inject
     constructor(

@@ -33,6 +33,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.util.Clock
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 class ChatInferenceRequestPreparer(
     private val turnContextDependencies: TurnContextDependencies,
     private val settingsRepository: SettingsPort,
@@ -66,6 +68,8 @@ class ChatInferenceRequestPreparer(
             toolSearchEmbeddingCache = toolSearchEmbeddingCache,
         )
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     suspend operator fun invoke(
         prompt: String,
         chatId: ChatId,
@@ -209,6 +213,8 @@ object DummyToolExecutor : ToolExecutorPort {
     override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = ToolExecutionResult(request.toolName, "{}")
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class SearchConfiguration(
     val settings: SettingsData,
     val config: ActiveModelConfiguration?,
@@ -228,6 +234,8 @@ internal class ToolActivationPlan(
     val toolSearchIndex: ToolSearchIndexSnapshot?,
 )
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class TurnResolution(
     val intentDecision: ToolIntentActivationDecision,
     val resolved: ResolvedContributions,

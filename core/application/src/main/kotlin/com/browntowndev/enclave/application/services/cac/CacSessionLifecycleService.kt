@@ -59,6 +59,8 @@ class CacSessionLifecycleService
         private var nowMillis: () -> Long = { clock.currentTimeMillis() }
 
         /** Test seam: overrides the provisioning poll cadence and clock. */
+        // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+        @Suppress("LongParameterList")
         internal constructor(
             cacSessionPort: CacSessionPort,
             bindingStore: CacChatBindingStorePort,

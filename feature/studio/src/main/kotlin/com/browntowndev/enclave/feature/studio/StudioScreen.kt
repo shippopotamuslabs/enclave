@@ -22,6 +22,9 @@ import kotlin.ExperimentalStdlibApi
  * Pure Studio UI (ENC-891): receives state + callbacks from
  * `StudioRoute`, which owns the [MultimodalViewModel] binding.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+@Suppress("LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun StudioScreen(

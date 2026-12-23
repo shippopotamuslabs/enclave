@@ -13,6 +13,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import kotlinx.coroutines.CancellationException
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class FinalizeDownloadAssetSyncer(
     private val syncLocalModelRegistryUseCase: SyncLocalModelRegistryUseCase,
     private val syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase,

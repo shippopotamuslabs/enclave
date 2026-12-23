@@ -24,6 +24,8 @@ private const val SEED_TEXT_PREVIEW_CHARS = 300
 
 @Singleton
 class ProfileExportIngestionService
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val storage: ProfileExportStoragePort,

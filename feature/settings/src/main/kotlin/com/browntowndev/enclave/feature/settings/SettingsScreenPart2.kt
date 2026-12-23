@@ -77,6 +77,8 @@ internal fun LazyListScope.settingsAboutItem(about: SettingsAboutCallbacks) {
     }
 }
 
+// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+@Suppress("LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsProviderSheetsHost(

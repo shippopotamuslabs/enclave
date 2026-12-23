@@ -25,6 +25,8 @@ import dagger.assisted.AssistedInject
  */
 @HiltWorker
 class CloudPurgeWorker
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @AssistedInject
     constructor(
         @Assisted context: Context,

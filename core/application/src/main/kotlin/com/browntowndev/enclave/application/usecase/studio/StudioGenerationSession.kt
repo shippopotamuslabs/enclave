@@ -30,6 +30,8 @@ import javax.inject.Inject
  * moderation events, video-detail UI state) stays in
  * :feature:studio's adapter coordinator.
  */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 class StudioGenerationSession
     @Inject
     constructor(
@@ -142,6 +144,8 @@ class StudioGenerationSession
             }
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun beginGenerationAttempt(
             submittedPrompt: String,
             mediaType: MediaCapability,

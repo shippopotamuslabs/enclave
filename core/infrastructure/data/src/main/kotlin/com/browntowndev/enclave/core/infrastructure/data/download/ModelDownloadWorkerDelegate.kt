@@ -34,6 +34,8 @@ internal const val MODEL_DOWNLOAD_WORKER_TAG = "ModelDownloadWorker"
 
 internal val modelDownloadWorkerJson = Json { ignoreUnknownKeys = true }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class ModelDownloadWorkerDelegate(
     private val logger: LoggingPort,
     private val notificationManager: DownloadNotificationManager,

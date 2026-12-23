@@ -13,6 +13,8 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegi
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import kotlinx.coroutines.flow.first
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal fun pickCandidate(
     modelType: ModelType,
     localAssets: List<LocalModelAsset>,

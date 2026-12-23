@@ -56,6 +56,8 @@ sealed interface DefaultModelTarget {
  * lives in exactly one function. Throws [IllegalArgumentException] when the
  * bag does not name exactly one target, mirroring the entity invariant.
  */
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 fun resolveDefaultModelTarget(
     localConfigId: LocalModelConfigurationId? = null,
     apiConfigId: ApiModelConfigurationId? = null,

@@ -17,6 +17,8 @@ import kotlin.uuid.Uuid
  * Fake implementation of LocalModelPort for testing.
  * Provides in-memory storage to test real behavioral scenarios.
  */
+// ENC-943 (TooManyFunctions): Test fake mirrors the port contract it substitutes.
+@Suppress("TooManyFunctions")
 class FakeLocalModelPort : LocalModelPort {
     private val modelsMap = mutableMapOf<ModelType, Pair<LocalModelAsset, LocalModelConfiguration>>()
     private val _registeredModelsFlow = MutableStateFlow<Map<ModelType, String>>(emptyMap())

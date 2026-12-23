@@ -77,7 +77,11 @@ internal data class SettingsUiStateCreateArgs(
     val providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
 )
 
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+@Suppress("LargeClass")
 class SettingsUiStateAssembler
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val localModelAssetUiMapper: LocalModelAssetUiMapper,
@@ -90,6 +94,8 @@ class SettingsUiStateAssembler
         private val usageSpendUiMapper: UsageSpendUiMapper,
         private val modelPackUiMapper: ModelPackUiMapper,
     ) {
+        // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+        @Suppress("LongParameterList")
         constructor(
             localModelAssetUiMapper: LocalModelAssetUiMapper,
             apiModelAssetUiMapper: ApiModelAssetUiMapper,

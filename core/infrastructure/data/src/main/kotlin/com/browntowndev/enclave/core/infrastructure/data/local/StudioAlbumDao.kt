@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+@Suppress("TooManyFunctions")
 @Dao
 interface StudioAlbumDao {
     @Query("SELECT * FROM studio_albums WHERE deleted = 0 ORDER BY name ASC")

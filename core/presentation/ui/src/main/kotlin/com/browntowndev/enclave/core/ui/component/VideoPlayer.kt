@@ -29,6 +29,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 import androidx.annotation.OptIn as AndroidXOptIn
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @AndroidXOptIn(UnstableApi::class)
 @Composable
 fun VideoPlayer(

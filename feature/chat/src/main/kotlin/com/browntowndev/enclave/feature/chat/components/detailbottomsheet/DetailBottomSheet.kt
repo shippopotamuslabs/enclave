@@ -126,6 +126,8 @@ private fun DetailBottomSheetBody(
  * Requests the screen-level [DetailBottomSheet] via [LocalDetailBottomSheetController].
  * Safe to call from list rows; does not compose a sheet in place.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun ThinkingDetailsBottomSheet(
     isVisible: Boolean,

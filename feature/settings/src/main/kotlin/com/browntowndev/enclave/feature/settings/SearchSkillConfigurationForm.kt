@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun SearchSkillConfigurationForm(
     state: SearchSkillEditorUiState,

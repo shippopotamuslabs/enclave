@@ -118,6 +118,8 @@ internal data class LiteRtTurnSnapshot(
     val transientToolResultTokens: Int,
 )
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class LiteRtToolContext(
     val modelType: com.browntowndev.enclave.domain.model.inference.ModelType,
     val modelId: String? = null,

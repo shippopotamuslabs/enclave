@@ -11,6 +11,8 @@ import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.messagelist.ThoughtForHeader
 import com.browntowndev.enclave.feature.chat.components.messagelist.formatThinkingDuration
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 internal fun AssistantResponseTranscript(
     message: ChatMessage,

@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
  * Enforces mandatory auto-starting essential utilities separately from opt-in optional
  * capability packs, persists optional declines, and contains optional failures to their pack.
  */
+// ENC-943: DownloadViewModel: facade over the download coordinator; handlers are the screen's event surface.
+@Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel(assistedFactory = DownloadViewModel.Factory::class)
 class DownloadViewModel
     @AssistedInject

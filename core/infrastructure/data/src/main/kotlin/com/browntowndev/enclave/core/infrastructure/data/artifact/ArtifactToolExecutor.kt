@@ -19,6 +19,8 @@ import javax.inject.Singleton
 
 @Singleton
 open class ArtifactToolExecutor
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val documentDao: DocumentDao,

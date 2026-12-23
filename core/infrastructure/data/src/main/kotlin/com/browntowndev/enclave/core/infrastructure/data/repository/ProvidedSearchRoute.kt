@@ -156,6 +156,8 @@ internal sealed interface ProvidedSearchCallOutcome {
  * invoking [onFailure] (telemetry) for either. Success returns the raw
  * result JSON for the caller's tool-specific post-processing.
  */
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal suspend fun executeProvidedSearchCall(
     toolName: String,
     tag: String,

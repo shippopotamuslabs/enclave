@@ -55,8 +55,9 @@ import com.browntowndev.enclave.core.ui.component.byok.TtsConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.isTtsProviderSaveEnabled
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("CyclomaticComplexMethod")
 @Composable
 fun TtsConfigureScreen(
     uiState: SettingsUiState,

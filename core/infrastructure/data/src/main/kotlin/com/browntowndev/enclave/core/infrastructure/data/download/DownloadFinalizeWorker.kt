@@ -25,6 +25,8 @@ import kotlinx.coroutines.CancellationException
 @Keep
 @HiltWorker
 class DownloadFinalizeWorker
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @AssistedInject
     constructor(
         @Assisted context: Context,

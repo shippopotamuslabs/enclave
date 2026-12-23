@@ -29,7 +29,8 @@ import javax.inject.Inject
 /**
  * Implementation of SettingsPort using DataStore.
  */
-@Suppress("UnusedPrivateProperty", "UnusedParameter")
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions", "UnusedPrivateProperty", "UnusedParameter")
 class SettingsRepositoryImpl
     @Inject
     internal constructor(

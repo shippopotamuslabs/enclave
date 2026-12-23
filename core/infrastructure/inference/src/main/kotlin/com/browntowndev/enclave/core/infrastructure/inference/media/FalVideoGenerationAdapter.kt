@@ -27,6 +27,8 @@ open class FalVideoGenerationAdapter
         private val falService: FalService,
         private val providedMediaClient: ProvidedMediaClient,
     ) {
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         open suspend fun generateVideo(
             prompt: String,
             vaultCredentialId: String?,

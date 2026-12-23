@@ -70,6 +70,8 @@ open class PersistVoiceTurnUseCase
             return chatId
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private suspend fun persistUserVoiceTurn(
             chatId: ChatId?,
             userText: String,

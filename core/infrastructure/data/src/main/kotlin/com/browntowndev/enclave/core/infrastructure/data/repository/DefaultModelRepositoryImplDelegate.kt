@@ -39,6 +39,8 @@ internal data class ViewKindRefs(
     val providerName: String? = null,
 )
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class DefaultModelRepositoryImplDelegate(
     private val syncTrigger: CloudSyncTrigger,
     private val localModelConfigurationsDao: LocalModelConfigurationsDao,

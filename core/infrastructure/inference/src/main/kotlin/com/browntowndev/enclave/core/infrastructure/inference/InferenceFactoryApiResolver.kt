@@ -14,6 +14,8 @@ import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class InferenceFactoryApiResolver(
     private val apiModelRepository: ApiModelPort,
     private val providedTokenPort: ProvidedInferenceTokenPort,

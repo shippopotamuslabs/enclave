@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class StudioRepositoryImplMediaWriteDelegate(
     private val studioMediaDao: StudioMediaDao,
     private val healer: SensitivePersistenceSelfHealer,

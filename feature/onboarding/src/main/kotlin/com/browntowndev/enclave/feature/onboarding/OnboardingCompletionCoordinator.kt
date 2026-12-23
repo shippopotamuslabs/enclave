@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
  * and media saves, then the navigate-to-chat event. Extracted from
  * [OnboardingViewModel] so that class stays under the LargeClass threshold.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class OnboardingCompletionCoordinator(
     private val uiState: MutableStateFlow<OnboardingUiState>,
     private val events: Channel<OnboardingEvent>,

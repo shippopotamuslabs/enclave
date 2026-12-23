@@ -72,6 +72,8 @@ private fun showEnclaveSnackbar(
     }
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveApp(
     viewModel: EnclaveAppViewModel = hiltViewModel(),

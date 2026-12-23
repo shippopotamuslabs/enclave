@@ -18,6 +18,8 @@ import javax.inject.Inject
  * text slots. Slots with no viable candidate are left as-is.
  */
 open class AutoAssignLocalModelsUseCase
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val getLocalModelAssetsUseCase: GetLocalModelAssetsUseCase,

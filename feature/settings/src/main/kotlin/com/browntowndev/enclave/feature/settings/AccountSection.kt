@@ -31,6 +31,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.GoogleSignInButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun AccountSection(
     authState: AuthStateUi,

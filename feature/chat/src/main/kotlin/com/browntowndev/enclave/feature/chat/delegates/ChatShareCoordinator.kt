@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Pure presentation controller (ENC-525 classification): share/import flows run entirely behind ShareChatUseCase/ImportSharedChatUseCase. */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 class ChatShareCoordinator
     @Inject
     constructor(

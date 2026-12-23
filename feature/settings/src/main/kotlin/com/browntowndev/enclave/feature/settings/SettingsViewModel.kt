@@ -54,7 +54,8 @@ import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-@Suppress("TooManyFunctions", "LargeClass")
+// ENC-943: SettingsViewModel is the settings screen facade (pre-existing ENC-897 allowlist entry).
+@Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel
     @Inject

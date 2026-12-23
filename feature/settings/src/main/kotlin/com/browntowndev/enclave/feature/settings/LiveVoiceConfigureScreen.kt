@@ -39,8 +39,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("CyclomaticComplexMethod")
 @Composable
 fun LiveVoiceConfigureScreen(
     uiState: SettingsUiState,

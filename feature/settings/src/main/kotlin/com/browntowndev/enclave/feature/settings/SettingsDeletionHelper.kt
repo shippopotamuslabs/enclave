@@ -28,6 +28,8 @@ internal class SettingsDeletionHelper
         // success callback. Cleared on dismiss/confirm.
         private var pendingAfterExecute: (suspend () -> Boolean)? = null
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun prepareDeletion(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,

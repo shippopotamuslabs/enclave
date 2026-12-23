@@ -36,6 +36,8 @@ import okhttp3.Response
  * [ProvidedProxyInferenceServiceBase] (ENC-942); this client keeps only
  * its envelope, log line, messages, and its by-code HTTP-error mapping.
  */
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class ByokProxyInferenceServiceImpl(
     private val vaultCredentialId: String,
     private val provider: ApiProvider,

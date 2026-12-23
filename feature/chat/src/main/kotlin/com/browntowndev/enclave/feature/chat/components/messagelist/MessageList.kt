@@ -37,8 +37,9 @@ internal val MessageListTopContentPadding = 12.dp
 /** Test-visible alias for [MessageListLazyCacheWindow]. */
 internal val MessageListLazyCacheWindowDp = MessageListLazyCacheWindow
 
+// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+@Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalFoundationApi::class)
-@Suppress("LongParameterList")
 @Composable
 fun MessageList(
     modifier: Modifier = Modifier,

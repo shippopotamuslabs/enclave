@@ -161,6 +161,8 @@ internal enum class WorkbenchOperation {
  * the UI state. One [activeOperation] guard serializes every async
  * operation, including review loads (a new load cancels the old job).
  */
+// ENC-943: WorkbenchViewModel: setup/review/polling/publish lifecycle in one screen-scoped ViewModel.
+@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 @HiltViewModel
 class WorkbenchViewModel
     @Inject

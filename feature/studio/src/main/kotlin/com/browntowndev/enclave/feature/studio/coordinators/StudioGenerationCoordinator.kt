@@ -37,6 +37,8 @@ import javax.inject.Inject
  * dedupe; the generation workflow itself lives in the application
  * session interactor.
  */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 class StudioGenerationCoordinator
     @Inject
     constructor(
@@ -195,6 +197,8 @@ class StudioGenerationCoordinator
             )
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun beginGenerationAttempt(
             submittedPrompt: String,
             mediaType: MediaCapability,

@@ -50,6 +50,8 @@ internal class ActiveModelProviderImplDelegate(
      * semantics stay exactly as they were; every other field derives
      * from the nullable [config]/[model] the same way on both paths.
      */
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun buildLocalConfiguration(
         id: LocalModelConfigurationId,
         displayName: String,

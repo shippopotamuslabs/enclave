@@ -46,8 +46,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
+// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+@Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongParameterList")
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
@@ -212,6 +213,8 @@ fun SettingsScreen(
     )
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class SettingsListHolders(
     val account: SettingsAccountCallbacks,
     val appearance: SettingsAppearanceCallbacks,
@@ -223,6 +226,8 @@ private class SettingsListHolders(
     val about: SettingsAboutCallbacks,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class SettingsSheetHolders(
     val vision: SettingsVisionCallbacks,
     val byok: ByokSheetCallbacks,
@@ -301,6 +306,8 @@ private class SettingsDictationCallbacks(
     val onDictationStyleChange: (DictationStyleUi) -> Unit,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class SettingsModelsCallbacks(
     val onNavigateToModelConfigure: (ModelTypeUi) -> Unit,
     val onShowLocalModelsSheet: (Boolean) -> Unit,
@@ -337,6 +344,8 @@ internal class SettingsVisionCallbacks(
     ) -> Unit,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class SettingsProviderCallbacks(
     val onShowTtsProvidersSheet: (Boolean) -> Unit,
     val onNavigateToTtsConfigure: () -> Unit,
@@ -355,6 +364,8 @@ internal class SettingsProviderCallbacks(
     val onDeleteMediaProviderAsset: (String) -> Unit,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class SettingsLocalModelsCallbacks(
     val onShowLocalModelsSheet: (Boolean) -> Unit,
     val onNavigateToLocalModelConfigure: () -> Unit,
@@ -367,6 +378,8 @@ internal class SettingsLocalModelsCallbacks(
     val onDeleteModelPack: (String) -> Unit,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class SettingsMemoriesCallbacks(
     val onShowMemoriesSheet: (Boolean) -> Unit,
     val onAddMemory: () -> Unit,
@@ -377,6 +390,8 @@ internal class SettingsMemoriesCallbacks(
     val onDeleteMemory: (String) -> Unit,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class SettingsInfoCallbacks(
     val onShowOssLicensesSheet: (Boolean) -> Unit,
     val onShowTosSheet: (Boolean) -> Unit,

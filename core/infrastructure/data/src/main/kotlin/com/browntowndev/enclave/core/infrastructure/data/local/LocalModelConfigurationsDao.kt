@@ -6,6 +6,8 @@ import androidx.room.Upsert
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 
+// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+@Suppress("TooManyFunctions")
 @Dao
 interface LocalModelConfigurationsDao {
     @Query("SELECT * FROM local_model_configurations WHERE local_model_id = :localModelId AND deleted = 0")

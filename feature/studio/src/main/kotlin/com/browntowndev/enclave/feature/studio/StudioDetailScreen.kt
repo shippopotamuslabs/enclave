@@ -31,6 +31,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudioDetailScreen(
@@ -275,6 +277,8 @@ private fun DetailMedia(
     }
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal fun studioDetailActions(
     asset: StudioMediaUi,
     hasImageToVideoModel: Boolean,

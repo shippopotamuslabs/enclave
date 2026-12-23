@@ -16,6 +16,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchResult
  * embedding fallback rather than a separately bound one.
  */
 interface ToolSearchResolverPort {
+    // ENC-943 (LongParameterList): Contract surface: parameters are the port/DAO call contract.
+    @Suppress("LongParameterList")
     suspend fun resolve(
         query: String,
         limit: Int,

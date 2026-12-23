@@ -27,6 +27,8 @@ import kotlinx.coroutines.CancellationException
  */
 @HiltWorker
 class EmbeddingRegenerationWorker
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @AssistedInject
     constructor(
         @Assisted context: Context,

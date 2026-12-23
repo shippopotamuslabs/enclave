@@ -104,6 +104,8 @@ fun OnboardingScreen(
     }
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class OnboardingWelcomeCallbacks(
     val onAgeConfirmedChange: (Boolean) -> Unit,
     val onAutomaticErrorTrackingChange: (Boolean) -> Unit,
@@ -114,6 +116,8 @@ private class OnboardingWelcomeCallbacks(
     val onCompleteOnboarding: () -> Unit,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class OnboardingModelCallbacks(
     val onModelChoiceSelected: (ModelChoice) -> Unit,
     val onProviderSelected: (ApiProviderUi) -> Unit,

@@ -29,6 +29,8 @@ interface ActiveChatTurnSnapshotPort {
         artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
     )
 
+    // ENC-943 (LongParameterList): Contract surface: parameters are the port/DAO call contract.
+    @Suppress("LongParameterList")
     suspend fun attachMedia(
         key: ActiveChatTurnKey,
         assistantMessageId: MessageId,

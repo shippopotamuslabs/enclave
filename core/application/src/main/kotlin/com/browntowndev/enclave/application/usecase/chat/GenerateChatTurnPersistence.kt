@@ -17,6 +17,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class GenerateChatTurnPersistence(
     private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
     private val inferenceLockManager: InferenceLockManager,
@@ -35,6 +37,8 @@ internal class GenerateChatTurnPersistence(
      * cancellation propagates, and a persistence Error is rethrown
      * unchanged instead of being misreported as not-saved.
      */
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal suspend fun finalizeTurnPersistence(
         accumulatorManager: ChatGenerationAccumulatorManager,
         mode: Mode,

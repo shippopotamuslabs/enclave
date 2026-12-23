@@ -29,6 +29,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * owned by the service and is passed in, and context sidecars remain
  * built by the service because they mutate its offline-session flag.
  */
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class RustLoopAgentLoopHost(
     private val inner: RustCompatibleInferenceService,
     private val options: GenerationOptions,

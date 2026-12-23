@@ -34,6 +34,8 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
  * OpenAI base-URL override, task toggles, and use-as-default. Hosts own
  * chrome, save enablement, and persistence.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaConfigurationForm(

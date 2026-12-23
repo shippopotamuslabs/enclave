@@ -40,6 +40,8 @@ internal class LiteRtTurnRunner(
     private val loggingPort: LoggingPort,
     private val telemetrySupport: InferenceTelemetrySupport?,
 ) {
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal suspend fun attemptLiteRtInference(
         scope: ProducerScope<InferenceEvent>,
         prompt: String,
@@ -88,6 +90,8 @@ internal class LiteRtTurnRunner(
         }
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal suspend fun runLiteRtConversationTurn(
         scope: ProducerScope<InferenceEvent>,
         prompt: String,
@@ -227,6 +231,8 @@ internal class LiteRtTurnRunner(
         }
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal suspend fun emitLiteRtTurnTelemetry(
         scope: ProducerScope<InferenceEvent>,
         conversation: OnDeviceConversationPort,

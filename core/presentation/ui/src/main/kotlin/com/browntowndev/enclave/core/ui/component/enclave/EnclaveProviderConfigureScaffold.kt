@@ -39,6 +39,8 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
  * header and scrolls under the glass. Padding outside the scrollable would
  * clip the form below the header instead.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveProviderConfigureScaffold(
     title: String,

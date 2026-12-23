@@ -72,6 +72,8 @@ internal fun apiProviderConfigureConfirmEnabled(
  * long discovered-model lists. Confirming returns to model choice without
  * advancing the pager. Custom headers open as an inline sub-view.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class ConfigureStepState(
     val asset: ApiModelAssetUi,
     val preset: ApiModelConfigUi,
@@ -84,6 +86,8 @@ private class ConfigureStepState(
     val isOpenRouterProvidersSheetOpen: Boolean,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class ConfigureStepCallbacks(
     val onAssetChange: (ApiModelAssetUi) -> Unit,
     val onApiKeyChange: (String) -> Unit,

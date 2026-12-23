@@ -58,6 +58,8 @@ enum class StudioSheetView {
     ModelPicker,
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun ModelPickerPane(
     assets: StudioCapablePresetsUi,

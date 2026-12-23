@@ -27,6 +27,8 @@ import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun FullscreenMediaViewer(
     localUri: String,

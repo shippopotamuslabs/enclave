@@ -9,6 +9,8 @@ import com.browntowndev.enclave.domain.model.memory.Memory
  * Port for composing system prompts with tool contracts and memory context.
  */
 interface PromptComposerPort {
+    // ENC-943 (LongParameterList): Contract surface: parameters are the port/DAO call contract.
+    @Suppress("LongParameterList")
     fun compose(
         baseSystemPrompt: String?,
         toolCatalog: List<ToolCatalogEntry>,

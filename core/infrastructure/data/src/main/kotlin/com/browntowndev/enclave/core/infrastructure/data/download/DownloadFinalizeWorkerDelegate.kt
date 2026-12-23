@@ -19,6 +19,8 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class DownloadFinalizeWorkerDelegate(
     private val notificationManager: DownloadNotificationManager,
     private val logger: LoggingPort,

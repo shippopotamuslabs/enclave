@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
  * results are test-controlled vars. Mirrors the defaults the MockK relaxed mocks
  * provided (successful no-ops).
  */
+// ENC-943 (TooManyFunctions): Test fake mirrors the port contract it substitutes.
+@Suppress("TooManyFunctions")
 class FakeCloudSyncPort : CloudSyncPort {
     val calls = mutableListOf<String>()
 

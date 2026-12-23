@@ -11,6 +11,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+@Suppress("TooManyFunctions")
 @Dao
 abstract class ChatDao {
     @Upsert

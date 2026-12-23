@@ -53,7 +53,12 @@ private data class LaunchSaveApiCredentialsArgs(
 
 private const val OPERATION_PROVIDERS_API_MODELS_FETCH = "settings.providers.api.models.fetch"
 
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("LargeClass", "TooManyFunctions")
 internal class ByokProvidersCoordinator
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val apiProviderUseCases: SettingsApiProviderUseCases,
@@ -266,6 +271,8 @@ internal class ByokProvidersCoordinator
             )
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
@@ -287,6 +294,8 @@ internal class ByokProvidersCoordinator
             )
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onSaveApiCredentials(
             scope: CoroutineScope,
             apiState: MutableStateFlow<ApiProvidersTransientState>,

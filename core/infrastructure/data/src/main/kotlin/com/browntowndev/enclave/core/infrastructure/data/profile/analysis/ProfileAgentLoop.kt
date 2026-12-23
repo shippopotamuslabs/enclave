@@ -26,6 +26,8 @@ private data class LoopErrorResult(
     val message: String,
 )
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 class ProfileAgentLoop(
     private val inferencePort: ProfileAnalysisInferencePort,
     private val configId: ApiModelConfigurationId,

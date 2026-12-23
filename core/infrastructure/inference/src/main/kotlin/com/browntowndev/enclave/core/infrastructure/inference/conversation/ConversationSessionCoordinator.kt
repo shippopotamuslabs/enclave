@@ -8,6 +8,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class ConversationSessionCoordinator(
     private val cache: ConversationSignatureCache,
     private val factory: LiteRtConversationFactory,
@@ -36,6 +38,8 @@ internal class ConversationSessionCoordinator(
             memoryDiagnostics = memoryDiagnostics,
         )
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     suspend fun getConversation(
         modelType: ModelType,
         options: GenerationOptions?,
@@ -94,6 +98,8 @@ internal class ConversationSessionCoordinator(
         )
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     private suspend fun finishConversationSetup(
         requestPlan: ConversationRequestPlan,
         changeFlags: ConversationChangeFlags,

@@ -12,6 +12,8 @@ import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.math.BigDecimal
 import java.util.UUID
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
     startedAtMs: Long,
     provider: String,

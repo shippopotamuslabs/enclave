@@ -15,6 +15,8 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class InitializeModelsCatalogChecker(
     private val modelConfigFetcher: ModelConfigFetcherPort,
     private val activeModelProvider: ActiveModelProviderPort,

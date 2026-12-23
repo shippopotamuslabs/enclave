@@ -18,6 +18,8 @@ import com.browntowndev.enclave.domain.model.cac.CacTodoItem
  * Sessions, files, and processes live in plain maps; unknown session ids
  * fail with [CacRemoteException.SessionGone] like the real daemon.
  */
+// ENC-943 (TooManyFunctions): Test fake mirrors the port contract it substitutes.
+@Suppress("TooManyFunctions")
 class FakeCacSessionPort : CacSessionPort {
     private val sessions = linkedMapOf<String, CacSessionState>()
     private val files = linkedMapOf<String, String>()

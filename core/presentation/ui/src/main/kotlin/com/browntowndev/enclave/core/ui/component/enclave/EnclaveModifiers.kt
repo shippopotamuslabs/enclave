@@ -163,6 +163,8 @@ internal fun resolveSurfaceBorder(
  * in [EnclaveBorderRenderer] (a delegating node cannot chain multiple
  * draw delegates safely).
  */
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 fun Modifier.enclaveSurface(
     backgroundColor: Color,
     borderColor: Color? = null,

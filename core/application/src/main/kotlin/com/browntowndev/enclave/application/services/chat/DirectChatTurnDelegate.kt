@@ -19,6 +19,8 @@ internal class DirectChatTurnDelegate(
     private val historyRehydrator: ChatHistoryRehydrator,
     private val messageRepository: MessagePort,
 ) {
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal fun generateWithService(
         prompt: String,
         userMessageId: MessageId,

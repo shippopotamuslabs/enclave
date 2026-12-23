@@ -25,6 +25,8 @@ import com.browntowndev.enclave.core.ui.component.UniversalVoiceTrailingAction
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class StudioDockState(
     val prompt: String,
     val speechState: StudioSpeechStateUi,
@@ -38,6 +40,8 @@ private class StudioDockState(
     val isImageGenerationConfigured: Boolean,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class StudioDockCallbacks(
     val onPromptChange: (String) -> Unit,
     val onReferenceImageClick: () -> Unit,

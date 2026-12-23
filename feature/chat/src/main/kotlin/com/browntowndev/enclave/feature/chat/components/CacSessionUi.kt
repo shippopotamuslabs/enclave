@@ -49,6 +49,8 @@ import com.browntowndev.enclave.feature.chat.R
  * that rides above the input bar and the session chooser sheet. Rendering only;
  * all state and actions flow through CacSessionCoordinator via ChatUiState.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun CacSessionBanner(
     banner: CacSessionBannerUi?,
@@ -230,6 +232,8 @@ private fun RefreshChooserOnResume(onResume: () -> Unit) {
     }
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun CacSessionChooserBottomSheet(

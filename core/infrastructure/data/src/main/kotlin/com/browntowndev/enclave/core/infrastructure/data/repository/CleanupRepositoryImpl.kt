@@ -18,6 +18,8 @@ import java.io.File
 import javax.inject.Inject
 
 class CleanupRepositoryImpl
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         @ApplicationContext private val context: Context,

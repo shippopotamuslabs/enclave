@@ -36,6 +36,8 @@ fun GalleryRoute(
     )
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun GalleryScreen(
     uiState: GalleryUiState,
@@ -112,6 +114,8 @@ fun GalleryScreen(
     )
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class GalleryScreenState(
     isAddAlbumDialogOpenState: androidx.compose.runtime.MutableState<Boolean>,
     isRenameAlbumDialogOpenState: androidx.compose.runtime.MutableState<Boolean>,

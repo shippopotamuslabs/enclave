@@ -8,6 +8,8 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+@Suppress("TooManyFunctions")
 @Dao
 abstract class MessageInferenceTelemetryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)

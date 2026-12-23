@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 open class PrepareModelDeletionUseCase
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val getDefaultModelsUseCase: GetDefaultModelsUseCase,
@@ -170,6 +172,8 @@ open class PrepareModelDeletionUseCase
             )
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private suspend fun buildReassignmentCandidates(
             localAssets: List<LocalModelAsset>,
             apiAssets: List<ApiModelAsset>,

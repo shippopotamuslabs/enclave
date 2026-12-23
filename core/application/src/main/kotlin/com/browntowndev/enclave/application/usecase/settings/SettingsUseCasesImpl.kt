@@ -56,6 +56,8 @@ class SettingsPreferencesUseCasesImpl
     ) : SettingsPreferencesUseCases
 
 class SettingsLocalModelUseCasesImpl
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         override val getLocalModelAssets: GetLocalModelAssetsUseCase,
@@ -185,6 +187,8 @@ object EmptySettingsLiveVoiceUseCases : SettingsLiveVoiceUseCases {
 }
 
 class SettingsUseCasesImpl
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         override val preferences: SettingsPreferencesUseCases,
@@ -199,6 +203,8 @@ class SettingsUseCasesImpl
         override val memories: SettingsMemoriesUseCases,
         override val dataControls: SettingsDataControlsUseCases,
     ) : SettingsUseCases {
+        // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+        @Suppress("LongParameterList")
         constructor(
             preferences: SettingsPreferencesUseCases,
             localModels: SettingsLocalModelUseCases,

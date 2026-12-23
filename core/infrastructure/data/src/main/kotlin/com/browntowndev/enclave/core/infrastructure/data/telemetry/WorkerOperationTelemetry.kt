@@ -134,6 +134,8 @@ internal object WorkerOperationTelemetry {
      * `CancellationException` never reaches here: it propagates out of the
      * worker body and emits nothing (WorkManager cancellation).
      */
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     suspend fun emitForResult(
         telemetryEventPort: TelemetryEventPort,
         logger: LoggingPort,

@@ -71,6 +71,8 @@ class StudioMediaActionsCoordinator
             }
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onEditMedia(
             prompt: StudioPromptCoordinator,
             assetId: String?,

@@ -17,6 +17,8 @@ import javax.inject.Inject
  * Once cloud deletion succeeds, local teardown runs even if local [AuthManagerPort.signOut] returns failure.
  */
 open class DeleteAccountUseCase
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val cloudSyncPort: CloudSyncPort,

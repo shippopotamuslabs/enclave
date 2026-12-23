@@ -58,7 +58,12 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 /** Realtime voice controller (ENC-525 classification): session/persistence/capture/playback/tool access runs behind use cases (ENC-651). */
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("LargeClass", "TooManyFunctions")
 class LiveVoiceCoordinator
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         internal val liveVoiceSessionController: LiveVoiceSessionController,

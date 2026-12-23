@@ -70,8 +70,13 @@ private data class SendMessageNowArgs(
 )
 
 /** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; snapshot/chat/pipeline access now runs behind use cases (ENC-651). */
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("LargeClass", "TooManyFunctions")
 @ViewModelScoped
 open class InferenceOrchestrator
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val chatUseCases: ChatUseCases,
@@ -110,6 +115,8 @@ open class InferenceOrchestrator
             _optimisticUserMessage.value = null
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun sendMessage(
             scope: CoroutineScope,
             input: String,

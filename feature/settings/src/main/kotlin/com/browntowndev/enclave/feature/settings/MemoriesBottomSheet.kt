@@ -47,6 +47,8 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 private const val MEMORY_TEXT_FIELD_MIN_LINES = 3
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MemoriesBottomSheet(

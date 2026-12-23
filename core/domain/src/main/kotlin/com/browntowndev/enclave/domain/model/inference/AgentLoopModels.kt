@@ -405,6 +405,8 @@ data class AgentSummaryResult(
  * Implementations must not block the Android main thread.
  */
 interface AgentLoopHostCallbacks {
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     suspend fun completeModelTurn(
         sessionMessages: List<AgentLoopMessage>,
         systemPrompt: String,

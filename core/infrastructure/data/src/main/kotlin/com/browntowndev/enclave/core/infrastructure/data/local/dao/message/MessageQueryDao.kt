@@ -8,6 +8,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+@Suppress("TooManyFunctions")
 @Dao
 interface MessageQueryDao {
     @Query("SELECT chat_id FROM message WHERE id = :id AND deleted = 0")

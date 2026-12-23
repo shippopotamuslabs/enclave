@@ -6,6 +6,8 @@ import java.io.File
  * Resolves on-disk directories for QNN / MNN packages relative to the catalog download folder
  * (parent of the verified GGUF sentinel file).
  */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 object LocalImageGenerationPaths {
     const val SD15_QNN_SUBDIR = "sd15-qnn"
     const val SD15_CPU_SUBDIR = "sd15-cpu"

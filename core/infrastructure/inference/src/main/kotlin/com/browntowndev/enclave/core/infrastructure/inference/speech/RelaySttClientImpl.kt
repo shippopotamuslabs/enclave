@@ -56,6 +56,8 @@ internal fun interface RelaySocketFactory {
  */
 @Singleton
 class RelaySttClientImpl
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     internal constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
         private val credentialResolver: suspend () -> String?,

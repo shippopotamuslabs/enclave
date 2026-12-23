@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
  * real manager; encryption is identity-shaped (results are test-controlled vars),
  * because these tests assert vault/session orchestration, not cryptography.
  */
+// ENC-943 (TooManyFunctions): Test fake mirrors the port contract it substitutes.
+@Suppress("TooManyFunctions")
 class FakeCryptoManagerPort : CryptoManagerPort {
     var hasCachedKeyValue: Boolean = false
     var cachedDekValue: ByteArray? = null

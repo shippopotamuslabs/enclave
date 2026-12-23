@@ -6,6 +6,8 @@ import com.google.ai.edge.litertlm.Engine
 internal class ConversationEngineCreatorHolder {
     var override: LiteRtEngineCreator? = null
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun create(
         modelPath: String,
         backend: Backend,

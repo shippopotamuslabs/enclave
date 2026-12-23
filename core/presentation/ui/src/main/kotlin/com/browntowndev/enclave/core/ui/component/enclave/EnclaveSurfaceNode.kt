@@ -85,6 +85,8 @@ internal data class EnclaveSurfaceElement(
     }
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class EnclaveSurfaceNode(
     var backgroundColor: Color?,
     var borderColor: Color?,

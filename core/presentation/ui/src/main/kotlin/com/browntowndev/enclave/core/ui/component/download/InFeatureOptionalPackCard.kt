@@ -124,6 +124,8 @@ private fun optionalPackBody(
             "or skip to configure later in Settings."
     }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun InFeatureOptionalPackCard(
     prompt: InFeatureOptionalPackPromptUi,

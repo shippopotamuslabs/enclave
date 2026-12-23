@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// ENC-943: ProfileBuilderViewModel: Hilt-injected profile use cases plus application scope for onCleared cleanup.
+@Suppress("LongParameterList")
 @HiltViewModel
 class ProfileBuilderViewModel
     @Inject

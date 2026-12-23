@@ -40,7 +40,12 @@ import javax.inject.Inject
  * This keeps the destructive [AdoptCloudVaultUseCase] gated behind explicit user consent in
  * [onConfirmAdoptCloud].
  */
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("LargeClass", "TooManyFunctions")
 internal class SettingsGeneralDelegate
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val preferencesUseCases: SettingsPreferencesUseCases,

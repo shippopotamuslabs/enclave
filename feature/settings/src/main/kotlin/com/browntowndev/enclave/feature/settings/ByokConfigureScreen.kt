@@ -280,6 +280,8 @@ internal data class ByokConfigureDerived(
     val draftAsset: ApiModelAssetUi,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class ByokConfigureCallbacks(
     val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
     val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,

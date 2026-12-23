@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.stateIn
  * combine pyramid. The inputs are feature UI state, so this type stays in the
  * feature module.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class StudioSessionReadModel(
     sessionInputs: StudioSessionInputs,

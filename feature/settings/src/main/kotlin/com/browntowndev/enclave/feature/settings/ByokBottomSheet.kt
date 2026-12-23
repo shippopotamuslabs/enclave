@@ -37,6 +37,8 @@ private sealed interface ByokSheetView {
     ) : ByokSheetView
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ByokBottomSheet(

@@ -35,6 +35,8 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
+// ENC-943: MultimodalViewModel: facade over 13 studio coordinators; public handlers are the screen's event surface.
+@Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel
 class MultimodalViewModel
     @Inject
@@ -229,7 +231,9 @@ class MultimodalViewModel
             studioRouteInitialized = true
         }
 
-        fun onEditMedia(
+        // ENC-943 (LongParameterList): rehydration inputs are one edit-session contract.
+    @Suppress("LongParameterList")
+    fun onEditMedia(
             assetId: String?,
             rehydrateIds: List<String> = emptyList(),
             rehydrateUris: List<String> = emptyList(),

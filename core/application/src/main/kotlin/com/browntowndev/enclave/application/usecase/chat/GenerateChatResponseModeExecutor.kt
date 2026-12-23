@@ -20,6 +20,8 @@ internal class GenerateChatResponseModeExecutor(
     private val chatInferenceExecutor: ChatInferenceExecutorPort,
     private val pipelineExecutor: PipelineExecutorPort,
 ) {
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal fun executeResponseMode(
         responseMode: ChatResponseMode,
         prompt: String,
@@ -75,6 +77,8 @@ internal class GenerateChatResponseModeExecutor(
                 )
         }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal fun executeOverrideMode(
         modelOverride: ChatModelOverride,
         prompt: String,
@@ -119,6 +123,8 @@ internal class GenerateChatResponseModeExecutor(
             )
         }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal fun executeSingleModelMode(
         prompt: String,
         userMessageId: MessageId,
@@ -138,6 +144,8 @@ internal class GenerateChatResponseModeExecutor(
             backgroundInferenceEnabled = backgroundInferenceEnabled,
         )
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal fun executeCrewMode(
         prompt: String,
         chatId: ChatId,

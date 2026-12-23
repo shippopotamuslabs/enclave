@@ -26,6 +26,8 @@ import javax.inject.Inject
  * foreground/progress mechanics, and Result mapping.
  */
 class FinalizeDownloadUseCase
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val localModelRepository: LocalModelPort,
@@ -87,6 +89,8 @@ class FinalizeDownloadUseCase
                 fileDownloader = fileDownloader,
             )
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         suspend operator fun invoke(
             requestKind: RequestKind,
             downloadedShas: List<String>,

@@ -62,6 +62,8 @@ open class InferenceTelemetrySupport
             }
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         open fun openAiTurnTelemetry(
             context: CaptureContext,
             providerLabel: String,
@@ -99,6 +101,8 @@ open class InferenceTelemetrySupport
                 ),
             )
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         open fun anthropicTurnTelemetry(
             context: CaptureContext,
             providerLabel: String,

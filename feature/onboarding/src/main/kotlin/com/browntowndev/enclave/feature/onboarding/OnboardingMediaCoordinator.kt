@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.update
  * task enrichment with catalog merge, discovery filter callbacks, and the
  * deferred save on completion (including use-as-default assignment).
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class OnboardingMediaCoordinator(
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<OnboardingUiState>,

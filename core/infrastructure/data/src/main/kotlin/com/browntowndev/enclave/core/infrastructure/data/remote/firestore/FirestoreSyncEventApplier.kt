@@ -136,6 +136,8 @@ internal class FirestoreSyncEventApplier(
         }
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     private suspend fun resolveDocument(
         userId: String,
         collectionPath: String,

@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 
 /** In-memory [SettingsPort] fake with failure toggle (ENC-17). */
+// ENC-943 (TooManyFunctions): Test fake mirrors the port contract it substitutes.
+@Suppress("TooManyFunctions")
 class FakeSettingsPort(
     initial: SettingsData = SettingsData(),
 ) : SettingsPort {

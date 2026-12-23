@@ -45,8 +45,9 @@ private class NativeContinuation(
  * IMPORTANT: llama.cpp is NOT thread-safe. All llama operations must run on a single thread.
  * We use a dedicated single-thread executor to ensure thread safety.
  */
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+@Suppress("LargeClass", "TooManyFunctions")
 @Singleton
-@Suppress("TooManyFunctions")
 open class JniLlamaEngine
     @Inject
     constructor(

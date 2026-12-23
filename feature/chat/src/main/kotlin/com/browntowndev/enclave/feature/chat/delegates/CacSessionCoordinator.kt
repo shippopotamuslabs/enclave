@@ -74,7 +74,12 @@ internal const val CAC_GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-
  * flows passed to [start] are the long-lived inputs and are read
  * directly instead of mirrored into fields.
  */
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("LargeClass", "TooManyFunctions")
 class CacSessionCoordinator
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         internal val observeCacBindingUseCase: ObserveCacBindingUseCase,

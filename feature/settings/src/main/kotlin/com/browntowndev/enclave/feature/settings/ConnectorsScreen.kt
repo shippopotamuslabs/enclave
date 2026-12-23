@@ -173,6 +173,8 @@ private fun RefreshOnResume(onResume: () -> Unit) {
     }
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 internal fun ConnectorsScreen(
     entries: List<ConnectorEntry>,

@@ -44,6 +44,8 @@ import com.browntowndev.enclave.core.ui.util.rememberCopyToClipboard
 private val ActionIconButtonSize = 32.dp
 private val ActionIconSize = 18.dp
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 internal fun AssistantResponseActionRow(
     message: ChatMessage,

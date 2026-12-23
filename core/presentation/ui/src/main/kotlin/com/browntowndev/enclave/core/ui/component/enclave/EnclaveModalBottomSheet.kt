@@ -34,6 +34,8 @@ import kotlinx.coroutines.launch
  * visual change in either family; a dedicated spec role would only restate
  * the bridge slot.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnclaveModalBottomSheet(

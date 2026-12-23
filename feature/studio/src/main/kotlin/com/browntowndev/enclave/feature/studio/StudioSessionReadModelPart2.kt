@@ -128,6 +128,8 @@ internal class StudioSessionPromptFlows(
         }
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 internal class StudioSessionPlaybackFlows(
     sessionInputs: StudioSessionInputs,
     overrideCoordinator: StudioModelOverrideCoordinator,

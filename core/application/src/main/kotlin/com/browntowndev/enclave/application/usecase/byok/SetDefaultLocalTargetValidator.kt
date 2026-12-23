@@ -18,6 +18,8 @@ import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapab
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.CancellationException
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class SetDefaultLocalTargetValidator(
     private val gpuCapabilityPort: GpuCapabilityPort,
     private val localModelRepository: LocalModelPort,

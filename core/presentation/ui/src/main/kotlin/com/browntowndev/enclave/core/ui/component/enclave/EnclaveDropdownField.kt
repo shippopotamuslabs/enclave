@@ -37,6 +37,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
  * site uses the default `PrimaryNotEditable` anchor and the enclave
  * menu surface.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> EnclaveDropdownField(

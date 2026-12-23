@@ -69,7 +69,8 @@ private const val CONTEXT_REFERENCE_POLICY_PREAMBLE =
  * History, compaction, tool retry, and KV-cache tracking are all delegated to the Rust
  * engine. Kotlin handles model I/O and tool execution at each callback boundary.
  */
-@Suppress("LargeClass", "TooManyFunctions")
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList", "LargeClass", "TooManyFunctions")
 class RustLoopInferenceService(
     private val inner: RustCompatibleInferenceService,
     private val agentLoopPort: AgentLoopPort,
@@ -197,6 +198,8 @@ class RustLoopInferenceService(
             }
         }.flowOn(Dispatchers.IO)
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     private class RustLoopTurnContext(
         val startedAtMs: Long,
         val options: GenerationOptions,
@@ -222,6 +225,8 @@ class RustLoopInferenceService(
         return taintTracker
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     private fun buildRustLoopHost(
         options: GenerationOptions,
         taintTracker: AgentTurnTaintTracker,

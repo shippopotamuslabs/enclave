@@ -57,6 +57,8 @@ import javax.inject.Singleton
  * `users/{uid}/sync_events`. [syncRemoteChangesFromCloud] pages the feed before the live
  * listener attaches so initial hydration and live delivery share one code path.
  */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 @Singleton
 class FirestoreDataSource
     @Inject
@@ -449,6 +451,8 @@ class FirestoreSyncDependenciesFacade
             firebaseFunctions = firebaseFunctions,
         )
 
+        // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+        @Suppress("LongParameterList")
         private constructor(
             firestoreProvider: () -> FirebaseFirestore,
             chatSyncDaos: ChatSyncDaos,
@@ -667,6 +671,8 @@ class FirestoreSyncDependenciesFacade
                     mediaDownloadTrigger = params.mediaDownloadTrigger,
                 )
 
+            // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+            @Suppress("LongParameterList")
             private fun buildLocalStore(
                 database: com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase,
                 firestoreProvider: () -> FirebaseFirestore,
@@ -778,6 +784,8 @@ private suspend fun applyReplayEvent(
  * is persisted here — applyReplayPage no longer persists — and the result
  * is built as before.
  */
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 private suspend fun completedReplayPageResult(
     syncStateStore: FirestoreSyncStateStore,
     userId: String,

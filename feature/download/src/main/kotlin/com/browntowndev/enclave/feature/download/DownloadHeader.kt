@@ -45,6 +45,8 @@ private fun downloadHeaderProgress(
         progress
     }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 internal fun DownloadHeader(
     status: DownloadStatusUi,

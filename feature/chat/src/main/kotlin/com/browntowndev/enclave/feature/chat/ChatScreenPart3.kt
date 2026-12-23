@@ -9,6 +9,8 @@ import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomS
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheet
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 internal fun ChatOverlays(
     uiState: ChatUiState,

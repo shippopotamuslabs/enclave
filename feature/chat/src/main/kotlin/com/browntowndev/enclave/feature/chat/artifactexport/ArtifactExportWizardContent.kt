@@ -38,6 +38,8 @@ import com.browntowndev.enclave.feature.chat.R
 import com.browntowndev.enclave.feature.chat.WizardExportDestination
 import com.browntowndev.enclave.feature.chat.WizardExportFormat
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun ArtifactExportWizardContent(
     state: ArtifactExportSheetState.Visible,

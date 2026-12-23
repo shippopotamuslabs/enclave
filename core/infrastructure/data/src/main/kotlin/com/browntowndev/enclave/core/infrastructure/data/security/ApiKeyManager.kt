@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 // ENC-780: sanctioned per the rule's contract record - singleton's default syncScope is a long-lived SupervisorJob scope
 // owned by the manager (callers may inject a different scope in tests).
 open class ApiKeyManager

@@ -48,6 +48,8 @@ object NativeToolResultFormatter {
      * Calculates a strict budget based on the context window and used tokens,
      * using accurate token counting via [TokenCounter] when provided.
      */
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun truncateToolResult(
         resultJson: String,
         contextWindowTokens: Int,

@@ -77,6 +77,8 @@ internal fun messageListBottomSpacerElementHeightPx(
     return spacerHeightPx + spacingPx.roundToInt()
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal fun resolveMessageListProgrammaticScrollAction(
     initialScrollDone: Boolean,
     messagesNotEmpty: Boolean,

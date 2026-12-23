@@ -22,6 +22,8 @@ private const val TAG = "RustLoopInferenceService"
  * summary lane, and the skipped lane. Owns all lane selection.
  * Extracted verbatim from RustLoopInferenceService (ENC-795).
  */
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class RustLoopCompactionSummarizer(
     private val provider: String,
     private val modelType: ModelType,

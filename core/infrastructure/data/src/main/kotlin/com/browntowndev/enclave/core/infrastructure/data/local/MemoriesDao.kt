@@ -9,6 +9,8 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+@Suppress("TooManyFunctions")
 @Dao
 interface MemoriesDao {
     @Upsert

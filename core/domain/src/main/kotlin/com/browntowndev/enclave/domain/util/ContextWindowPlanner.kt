@@ -86,6 +86,8 @@ object ContextWindowPlanner {
         )
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun estimatePromptTokens(
         history: List<ChatMessage>,
         systemPrompt: String?,

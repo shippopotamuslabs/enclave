@@ -38,6 +38,8 @@ data class ModelPackSettingsRow(
 )
 
 open class GetModelPacksForSettingsUseCase
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
@@ -86,6 +88,8 @@ open class GetModelPacksForSettingsUseCase
             }
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private suspend fun buildModelPackSettingsRow(
             pack: ModelPack,
             catalog: ParsedModelCatalog?,

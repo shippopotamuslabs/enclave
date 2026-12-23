@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// ENC-943: GalleryViewModel: Hilt-injected album/media use cases; constructor graph is the feature's dependency surface.
+@Suppress("LongParameterList")
 @HiltViewModel
 class GalleryViewModel
     @Inject

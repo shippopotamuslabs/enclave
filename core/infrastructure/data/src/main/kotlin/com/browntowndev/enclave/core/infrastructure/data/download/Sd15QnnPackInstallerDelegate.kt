@@ -37,6 +37,8 @@ internal class Sd15QnnPackInstallerDelegate(
         val progress: ZipExtractionProgress,
     )
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     suspend fun installQnnPack(
         metadata: LocalModelMetadata,
         packSubdir: String,

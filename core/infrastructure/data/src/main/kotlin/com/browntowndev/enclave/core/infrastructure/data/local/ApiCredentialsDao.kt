@@ -8,6 +8,8 @@ import androidx.room.Upsert
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+@Suppress("TooManyFunctions")
 @Dao
 interface ApiCredentialsDao {
     @Query("SELECT * FROM api_credentials WHERE deleted = 0 ORDER BY updated_at DESC")

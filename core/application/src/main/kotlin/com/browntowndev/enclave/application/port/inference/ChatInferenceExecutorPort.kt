@@ -26,6 +26,8 @@ interface ChatInferenceExecutorPort {
      * @param backgroundInferenceEnabled Whether to use a persistent background service
      * @return Flow of MessageGenerationState for UI updates
      */
+    // ENC-943 (LongParameterList): Contract surface: parameters are the port/DAO call contract.
+    @Suppress("LongParameterList")
     fun execute(
         prompt: String,
         userMessageId: MessageId,
@@ -39,6 +41,8 @@ interface ChatInferenceExecutorPort {
     /**
      * Execute single-model inference using an explicit preset override instead of a slot assignment.
      */
+    // ENC-943 (LongParameterList): Contract surface: parameters are the port/DAO call contract.
+    @Suppress("LongParameterList")
     fun executeWithOverride(
         prompt: String,
         userMessageId: MessageId,

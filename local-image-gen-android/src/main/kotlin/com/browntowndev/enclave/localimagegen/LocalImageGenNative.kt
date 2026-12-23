@@ -30,6 +30,8 @@ internal object LocalImageGenNative {
 
     external fun nativeProbeMnn(): Int
 
+    // ENC-943 (LongParameterList): JNI external signature mirrors the native generation interface.
+    @Suppress("LongParameterList")
     external fun nativeGenerateQnn(
         modelDir: String,
         prompt: String,
@@ -47,6 +49,8 @@ internal object LocalImageGenNative {
         memoryPolicy: Int,
     ): Int
 
+    // ENC-943 (LongParameterList): JNI external signature mirrors the native generation interface.
+    @Suppress("LongParameterList")
     external fun nativeGenerateMnn(
         modelDir: String,
         prompt: String,

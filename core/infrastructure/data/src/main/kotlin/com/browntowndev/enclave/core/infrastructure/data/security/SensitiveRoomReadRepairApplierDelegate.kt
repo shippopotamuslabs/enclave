@@ -13,6 +13,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class SensitiveRoomReadRepairApplierDelegate(
     private val chatDao: ChatDao,
     private val messageDao: MessageDao,

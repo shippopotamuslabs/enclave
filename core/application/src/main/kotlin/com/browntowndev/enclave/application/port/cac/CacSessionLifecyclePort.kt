@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.flowOf
  * throw (a deleted chat must not come back as an error because the daemon
  * is down; the pending stop is retried by a worker).
  */
+// ENC-943 (TooManyFunctions): Port contract: the method set is the interface surface.
+@Suppress("TooManyFunctions")
 interface CacSessionLifecyclePort {
     suspend fun createAndBind(
         chatId: String,
@@ -76,6 +78,8 @@ interface CacSessionLifecyclePort {
 }
 
 /** No-op lifecycle for contexts without a binding store (tests, previews). */
+// ENC-943 (TooManyFunctions): Port contract: the method set is the interface surface.
+@Suppress("TooManyFunctions")
 object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun createAndBind(
         chatId: String,

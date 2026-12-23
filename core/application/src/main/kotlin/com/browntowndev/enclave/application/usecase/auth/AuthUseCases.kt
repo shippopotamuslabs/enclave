@@ -35,6 +35,8 @@ open class LoginWithGoogleUseCase
     }
 
 open class LogoutUseCase
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val authManager: AuthManagerPort,

@@ -5,6 +5,8 @@ import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.PipelineStepUi
 import com.browntowndev.enclave.feature.chat.ThinkingDataUi
 
+// ENC-943 (LongMethod): Preview fixture builder: declarative sample data.
+@Suppress("LongMethod")
 internal fun draftOneAllStatesMessages(): List<ChatMessage> =
     listOf(
         previewUserMessage("1", "Task 1", "10:30 AM"),
@@ -68,6 +70,8 @@ internal fun draftOneAllStatesMessages(): List<ChatMessage> =
         ),
     )
 
+// ENC-943 (LongMethod): Preview fixture builder: declarative sample data.
+@Suppress("LongMethod")
 internal fun finalAllStatesMessages(): List<ChatMessage> =
     listOf(
         previewUserMessage("1", "Q1", "10:30 AM"),

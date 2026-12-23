@@ -12,6 +12,8 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.atomic.AtomicBoolean
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class FirestoreSyncDependencies(
     private val firestoreProvider: () -> FirebaseFirestore,
     val daos: FirestoreSyncDaos,
@@ -27,6 +29,8 @@ internal class FirestoreSyncDependencies(
     val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     val settingsRepository: SettingsRepositoryImpl? = null,
 ) {
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     constructor(
         firestore: FirebaseFirestore,
         daos: FirestoreSyncDaos,

@@ -99,6 +99,8 @@ internal class ByokVaultProvidersCoordinator(
      * [VaultedCredentialSaveOutcome.NotApplicable] and the caller
      * handles the blank-key edit / vault-marker sharing salvage.
      */
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun onSaveVaultedCredentialsIfWanted(
         scope: CoroutineScope,
         apiState: MutableStateFlow<ApiProvidersTransientState>,

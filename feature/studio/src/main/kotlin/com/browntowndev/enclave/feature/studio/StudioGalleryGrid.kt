@@ -31,6 +31,8 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.studio.components.PromptHeaderDivider
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StudioGalleryPane(
@@ -95,6 +97,8 @@ internal data class StudioGalleryListArgs(
     val onMediaLongClick: (String) -> Unit,
 )
 
+// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+@Suppress("LongMethod")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StudioGalleryList(

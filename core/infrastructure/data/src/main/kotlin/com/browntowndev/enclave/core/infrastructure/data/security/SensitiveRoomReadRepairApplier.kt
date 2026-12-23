@@ -37,6 +37,8 @@ fun interface SensitiveRoomRepairSink {
  */
 @Singleton
 class SensitiveRoomReadRepairApplier
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val chatDao: ChatDao,

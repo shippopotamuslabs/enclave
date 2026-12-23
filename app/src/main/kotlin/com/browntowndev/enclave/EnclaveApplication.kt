@@ -31,6 +31,8 @@ class EnclaveApplication :
     Application(),
     Configuration.Provider,
     coil3.SingletonImageLoader.Factory {
+    // ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+    @Suppress("TooManyFunctions")
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface MainProcessEntryPoint {

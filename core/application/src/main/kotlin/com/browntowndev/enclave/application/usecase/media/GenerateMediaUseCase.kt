@@ -17,6 +17,8 @@ import java.util.UUID
 import javax.inject.Inject
 
 open class GenerateMediaUseCase
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val generateImageUseCase: GenerateImageUseCase,

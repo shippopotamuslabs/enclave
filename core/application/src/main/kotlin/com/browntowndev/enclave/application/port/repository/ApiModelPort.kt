@@ -7,6 +7,8 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions): Port contract: the method set is the interface surface.
+@Suppress("TooManyFunctions")
 interface ApiModelPort {
     fun observeAllCredentials(): Flow<List<ApiCredentials>>
 

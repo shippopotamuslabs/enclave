@@ -15,6 +15,8 @@ internal sealed interface ContiguousWalkStep {
     data object Stop : ContiguousWalkStep
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class FirestoreListenerCoordinatorDelegate(
     private val ctx: FirestoreSyncContext,
     private val syncEventFeedClient: FirestoreSyncEventFeedClient,

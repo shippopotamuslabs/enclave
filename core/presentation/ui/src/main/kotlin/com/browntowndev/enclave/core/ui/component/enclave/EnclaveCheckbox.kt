@@ -14,6 +14,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * and checkmark colors are parameterized. A null [checkmarkColor] omits the
  * checkmarkColor argument entirely, preserving Material defaults.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveCheckbox(
     checked: Boolean,

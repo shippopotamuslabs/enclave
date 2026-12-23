@@ -32,6 +32,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 internal class MediaProvidersCoordinator
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val apiProviderUseCases: SettingsApiProviderUseCases,
@@ -187,6 +189,8 @@ internal class MediaProvidersCoordinator
             currentApiKey: MutableStateFlow<String>,
         ) = support.fetchModels(scope, mediaState, currentApiKey)
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onMediaAssetFieldChange(
             scope: CoroutineScope,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,

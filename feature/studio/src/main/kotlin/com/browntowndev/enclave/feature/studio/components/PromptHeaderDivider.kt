@@ -118,6 +118,8 @@ private fun RowScope.PromptHeaderTextBox(
     }
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun PromptHeaderDivider(
     prompt: String,

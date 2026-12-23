@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * completes it. Tokens, transcripts, and audio are never logged —
  * only typed failure codes and failure messages.
  */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 internal class RelaySession(
     private val loggingPort: LoggingPort,
     private val emit: (StreamingSttEvent) -> Unit,

@@ -23,6 +23,8 @@ import com.browntowndev.enclave.domain.model.cac.CacTodoItem
  * or [CacRemoteException.TransportIo]; session-scoped methods may also
  * throw [CacRemoteException.SessionGone] and [CacRemoteException.DaemonError].
  */
+// ENC-943 (TooManyFunctions): Port contract: the method set is the interface surface.
+@Suppress("TooManyFunctions")
 interface CacSessionPort {
     suspend fun createSession(
         environment: String? = null,

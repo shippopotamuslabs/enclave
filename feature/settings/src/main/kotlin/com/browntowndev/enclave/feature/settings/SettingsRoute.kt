@@ -18,6 +18,8 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 
 internal const val ENCLAVE_SUBSCRIBE_URL = "https://shippopotamuslabs.com/enclave/subscribe"
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 internal fun SettingsRoute(
     onCloseClick: () -> Unit,
@@ -77,6 +79,8 @@ internal fun SettingsRoute(
     )
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class SettingsNavCallbacks(
     val onCloseClick: () -> Unit,
     val onNavigateToProfileBuilder: () -> Unit,
@@ -89,6 +93,8 @@ private class SettingsNavCallbacks(
     val onNavigateToConnectors: () -> Unit,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 private fun SettingsRouteContent(
     viewModel: SettingsViewModel,

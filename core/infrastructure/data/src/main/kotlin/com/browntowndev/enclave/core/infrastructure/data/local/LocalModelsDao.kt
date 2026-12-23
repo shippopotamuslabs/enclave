@@ -6,6 +6,8 @@ import androidx.room.Upsert
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+@Suppress("TooManyFunctions")
 @Dao
 interface LocalModelsDao {
     @Query("SELECT * FROM local_models WHERE id = :id AND deleted = 0")

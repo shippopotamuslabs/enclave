@@ -126,6 +126,8 @@ class RelayTtsClient
          * every later failure arrives via [onError] as a typed
          * [InferenceException]. No raw exception escapes this call.
          */
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         suspend fun synthesize(
             text: String,
             voice: String?,

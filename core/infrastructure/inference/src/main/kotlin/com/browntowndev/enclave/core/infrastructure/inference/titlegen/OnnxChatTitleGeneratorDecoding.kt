@@ -2,6 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class DecoderContext(
     val environment: ai.onnxruntime.OrtEnvironment,
     val session: ai.onnxruntime.OrtSession,

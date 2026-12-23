@@ -29,6 +29,8 @@ internal const val MAX_REDIRECTS = 5
 internal val CONTENT_RANGE_REGEX =
     Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class DownloadIoOperations(
     val requireTrusted: (Request, Response) -> Unit,
     val requireSuccessful: (Response, String, String) -> Unit,

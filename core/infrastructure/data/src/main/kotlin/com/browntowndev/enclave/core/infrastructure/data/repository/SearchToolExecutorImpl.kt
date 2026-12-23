@@ -87,6 +87,8 @@ open class SearchToolExecutorImpl
             )
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private suspend fun executeSearchOutcome(
             request: ToolCallRequest,
             settings: SettingsData,

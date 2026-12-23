@@ -73,6 +73,8 @@ internal class ChatInferenceToolPlanBuilder(
         )
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal fun buildPreparedChatRequest(
         prompt: String,
         chatId: ChatId,
@@ -142,6 +144,8 @@ internal class ChatInferenceToolPlanBuilder(
         return "$prompt\n\n[Metadata: Sent at $formattedTime]"
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     internal fun composeInferencePrompts(
         toolingEnabled: Boolean,
         configSystemPrompt: String?,

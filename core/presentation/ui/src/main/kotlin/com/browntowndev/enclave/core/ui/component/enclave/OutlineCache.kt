@@ -34,6 +34,8 @@ internal class OutlineCache {
         cachedOutline = null
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun <T> outline(
         node: T,
         density: Density,

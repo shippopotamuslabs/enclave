@@ -92,6 +92,8 @@ class ChatSessionInteractor
     ) {
         private val mergeDbMessagesWithOptimisticUseCase = MergeDbMessagesWithOptimisticUseCase()
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun sessionFlows(
             scope: CoroutineScope,
             navigationChatId: Flow<ChatId?>,
@@ -313,6 +315,8 @@ class ChatSessionInteractor
                 )
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private fun snapshotObserveKeyFlow(
             scope: CoroutineScope,
             mergedDbMessages: SharedFlow<List<Message>>,

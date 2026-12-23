@@ -83,6 +83,8 @@ internal fun detectConversationChanges(
     )
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal fun buildSetupConversationConfig(
     modelType: ModelType,
     desiredSignature: ConversationSignature,
@@ -140,6 +142,8 @@ internal fun buildSetupConversationConfig(
     )
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal fun updateCacheAfterSuccess(
     desiredSignature: ConversationSignature,
     modelType: ModelType,

@@ -49,6 +49,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 
+// ENC-943: OnboardingViewModel: step-event facade over media/completion coordinators for the onboarding flow.
+@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 @HiltViewModel
 class OnboardingViewModel
     @Inject

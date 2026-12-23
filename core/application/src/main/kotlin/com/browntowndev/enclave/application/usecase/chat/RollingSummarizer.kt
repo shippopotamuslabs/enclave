@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.toList
 class RollingSummarizer(
     private val tokenCounter: TokenCounter,
 ) {
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     suspend fun summarize(
         messages: List<ChatMessage>,
         service: LlmInferencePort,
@@ -55,6 +57,8 @@ class RollingSummarizer(
         return summarizePrompt(prompt, service)
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     suspend fun summarizeAgentRequest(
         messages: List<ChatMessage>,
         service: LlmInferencePort,
@@ -78,6 +82,8 @@ class RollingSummarizer(
         )
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun buildAgentSummaryPrompt(
         messages: List<ChatMessage>,
         instruction: String,

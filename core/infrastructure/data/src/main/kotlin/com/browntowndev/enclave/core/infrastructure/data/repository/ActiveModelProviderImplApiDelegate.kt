@@ -61,6 +61,8 @@ internal class ActiveModelProviderImplApiDelegate(
      * same way on both paths (non-null on the default path, where the
      * values therefore match the former direct reads exactly).
      */
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun buildApiConfiguration(
         id: ApiModelConfigurationId,
         displayName: String,

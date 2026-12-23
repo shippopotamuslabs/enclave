@@ -61,6 +61,8 @@ data class OptionalPackSettingsState(
  * completeness, soft-delete and registry facts, failed-download hit, and eligibility.
  * Pure derivation; callers fetch the facts.
  */
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 fun resolveOptionalPackSettingsState(
     decision: OptionalPackDecision,
     isComplete: Boolean,

@@ -125,6 +125,8 @@ private data class InputBarControlState(
     val isLiveVoiceEnabled: Boolean,
 )
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 private class InputBarCallbacks(
     val onInputChange: (String) -> Unit,
     val onSend: (String) -> Unit,

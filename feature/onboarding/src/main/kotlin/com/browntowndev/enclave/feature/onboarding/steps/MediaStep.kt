@@ -41,7 +41,8 @@ import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 
-@Suppress("UnusedParameter")
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,

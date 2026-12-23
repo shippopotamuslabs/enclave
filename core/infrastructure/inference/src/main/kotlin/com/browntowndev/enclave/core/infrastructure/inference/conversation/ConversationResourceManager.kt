@@ -22,6 +22,8 @@ internal class ConversationResourceManager(
         private const val TAG = "ConversationManagerPort"
     }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal suspend fun handleResourceRecreation(
     engineChanged: Boolean,
     conversationChanged: Boolean,
@@ -86,6 +88,8 @@ internal suspend fun handleResourceRecreation(
     }
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal suspend fun ensureConversationExists(
     modelType: ModelType,
     desiredSignature: ConversationSignature,

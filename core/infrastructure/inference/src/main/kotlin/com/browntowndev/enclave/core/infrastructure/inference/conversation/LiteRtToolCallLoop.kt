@@ -18,6 +18,8 @@ import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal class LiteRtToolCallLoop(
     private val cache: ConversationSignatureCache,
     private val toolExecutor: ToolExecutorPort,

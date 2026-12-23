@@ -10,6 +10,8 @@ import javax.inject.Inject
 class ApplyApiModelMetadataDefaultsUseCase
     @Inject
     constructor() {
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         operator fun invoke(
             provider: ApiProvider?,
             modelId: String,

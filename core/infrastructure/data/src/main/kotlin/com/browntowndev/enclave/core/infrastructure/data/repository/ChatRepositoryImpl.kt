@@ -40,6 +40,8 @@ import javax.inject.Singleton
 @Singleton
 @Suppress("TooManyFunctions")
 class ChatRepositoryImpl
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val syncTrigger: CloudSyncTrigger,

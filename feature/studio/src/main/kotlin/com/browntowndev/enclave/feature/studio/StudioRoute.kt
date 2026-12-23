@@ -16,6 +16,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * one-shot moderation events, and renders the pure [StudioScreen] with
  * state + one [StudioActions] contract.
  */
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun StudioRoute(
     onNavigateToHistory: () -> Unit,

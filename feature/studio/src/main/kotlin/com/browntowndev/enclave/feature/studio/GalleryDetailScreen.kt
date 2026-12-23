@@ -25,6 +25,8 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewer
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun GalleryDetailScreen(
     albumId: String,
@@ -235,6 +237,8 @@ private fun GalleryDetailMoveSheet(
     }
 }
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal fun galleryDetailActions(
     asset: StudioMediaUi,
     hasImageToVideoModel: Boolean,

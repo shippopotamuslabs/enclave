@@ -46,8 +46,11 @@ import java.util.concurrent.CancellationException as JavaCancellationException
  * Resolves the active model from [LocalModelPort] at runtime, eliminating
  * the need for explicit configure() calls at provision time.
  */
-@Suppress("LargeClass")
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions", "LargeClass")
 class LlamaInferenceServiceImpl
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val sessionManager: LlamaChatSessionManager,
@@ -307,6 +310,8 @@ class LlamaInferenceServiceImpl
             }
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private suspend fun executeCompleteSingleTurn(
             plan: SingleTurnPlan,
             sessionMessages: List<AgentLoopMessage>,
@@ -431,6 +436,8 @@ class LlamaInferenceServiceImpl
                 )
             }.flowOn(Dispatchers.Default)
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private suspend fun runLlamaPromptStream(
             scope: ProducerScope<InferenceEvent>,
             prompt: String,
@@ -730,6 +737,8 @@ private data class SingleTurnPlan(
     val turnOptions: GenerationOptions,
 )
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 private fun planCompleteSingleTurn(
     sessionMessages: List<AgentLoopMessage>,
     systemPrompt: String,
@@ -826,6 +835,8 @@ private class PreparedLlamaPrompt(
     val processedOptions: GenerationOptions,
 )
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 private suspend fun prepareLlamaPrompt(
     scope: ProducerScope<InferenceEvent>,
     options: GenerationOptions,

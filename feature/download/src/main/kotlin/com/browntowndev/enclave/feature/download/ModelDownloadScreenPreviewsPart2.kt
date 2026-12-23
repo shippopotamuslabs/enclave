@@ -124,6 +124,8 @@ private fun PreviewFileProgressEntry(
     FileProgressItem(file = file, progress = progress, downloadStatus = downloadStatus, postProcessProgress = null)
 }
 
+// ENC-943 (LongMethod): Preview fixture builder: declarative sample data.
+@Suppress("LongMethod")
 @Preview(name = "File States")
 @Composable
 private fun PreviewFileProgressItems() {

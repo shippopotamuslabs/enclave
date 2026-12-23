@@ -46,6 +46,8 @@ data class ProgressSnapshot(
  * Manages download progress tracking for multi-file model downloads.
  * Handles file state management, progress computation, and WorkManager data serialization.
  */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 class DownloadProgressTracker(
     private val speedTracker: DownloadSpeedTrackerPort,
 ) {

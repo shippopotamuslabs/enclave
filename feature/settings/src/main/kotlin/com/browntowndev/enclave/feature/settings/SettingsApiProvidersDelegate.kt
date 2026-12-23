@@ -104,6 +104,8 @@ internal class SettingsApiProvidersDelegate
             currentApiKey: MutableStateFlow<String>,
         ) = byokCoordinator.onFetchApiModels(scope, apiState, currentApiKey)
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onSaveApiCredentials(
             scope: CoroutineScope,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
@@ -113,6 +115,8 @@ internal class SettingsApiProvidersDelegate
             isSignedIn: Boolean = false,
         ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, onSuccess, onShowSnackbar, isSignedIn)
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
@@ -196,6 +200,8 @@ internal class SettingsApiProvidersDelegate
         fun onStartCreateMediaProviderAsset(mediaState: MutableStateFlow<MediaProvidersTransientState>) =
             mediaCoordinator.onStartCreateMediaProviderAsset(mediaState)
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onMediaAssetFieldChange(
             scope: CoroutineScope,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,

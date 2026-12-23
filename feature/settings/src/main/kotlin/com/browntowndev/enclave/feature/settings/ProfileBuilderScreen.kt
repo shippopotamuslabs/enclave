@@ -26,6 +26,8 @@ import com.browntowndev.enclave.feature.settings.steps.FileImportStep
 import com.browntowndev.enclave.feature.settings.steps.ModelSelectStep
 import com.browntowndev.enclave.feature.settings.steps.ReviewEditStep
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProfileBuilderScreen(

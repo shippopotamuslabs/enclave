@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** In-memory [ApiModelPort] fake (ENC-17). */
+// ENC-943 (TooManyFunctions): Test fake mirrors the port contract it substitutes.
+@Suppress("TooManyFunctions")
 class FakeApiModelPort : ApiModelPort {
     private val credentialsFlow = MutableStateFlow<List<ApiCredentials>>(emptyList())
     private val configurationsFlow = MutableStateFlow<List<ApiModelConfiguration>>(emptyList())

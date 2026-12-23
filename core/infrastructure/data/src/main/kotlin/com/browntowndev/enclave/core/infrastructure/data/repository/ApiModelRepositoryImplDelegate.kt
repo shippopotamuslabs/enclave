@@ -78,6 +78,8 @@ internal class ApiModelRepositoryImplDelegate(
             else -> existingEntity?.apiKeySignature
         }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     suspend fun persistCredentialEntity(
         credentials: ApiCredentials,
         persistedId: ApiCredentialsId,
@@ -121,6 +123,8 @@ internal class ApiModelRepositoryImplDelegate(
         }
     }
 
+    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    @Suppress("LongParameterList")
     fun buildCredentialEntity(
         credentials: ApiCredentials,
         entityId: ApiCredentialsId,

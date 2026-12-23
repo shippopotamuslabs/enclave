@@ -26,6 +26,8 @@ open class ChatInferenceServiceStarter
             private const val TAG = "ChatInferenceStarter"
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         open fun startService(
             prompt: String,
             userMessageId: MessageId,
@@ -63,6 +65,8 @@ open class ChatInferenceServiceStarter
             )
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         open fun startServiceWithOverride(
             prompt: String,
             userMessageId: MessageId,

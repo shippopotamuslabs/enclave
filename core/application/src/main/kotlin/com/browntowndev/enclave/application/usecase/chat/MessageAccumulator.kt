@@ -13,7 +13,9 @@ import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.util.Clock
 
-@Suppress("LongParameterList")
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("LargeClass", "TooManyFunctions", "LongParameterList")
 internal class MessageAccumulator(
     val messageId: MessageId,
     val modelType: ModelType,

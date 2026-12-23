@@ -37,6 +37,8 @@ import javax.inject.Inject
  * 4. Uses buffer(64) for backpressure handling.
  */
 open class GenerateChatResponseUseCase
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val pipelineExecutor: PipelineExecutorPort,
@@ -77,6 +79,8 @@ open class GenerateChatResponseUseCase
                 embeddingEngine = embeddingEngine,
             )
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         open operator fun invoke(
             prompt: String,
             userMessageId: MessageId,
@@ -129,6 +133,8 @@ open class GenerateChatResponseUseCase
                 )
             }.buffer(FLOW_BUFFER_SIZE).flowOn(defaultDispatcher)
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private suspend fun FlowCollector<AccumulatedMessages>.collectAndFinalizeTurn(
             baseFlow: Flow<MessageGenerationState>,
             accumulatorManager: ChatGenerationAccumulatorManager,
@@ -181,6 +187,8 @@ open class GenerateChatResponseUseCase
          * terminal/finished progress, publishes the snapshot (foreground only), and
          * returns the accumulated messages to emit.
          */
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         private suspend fun handleCollectedState(
             state: MessageGenerationState,
             accumulatorManager: ChatGenerationAccumulatorManager,

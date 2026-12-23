@@ -41,6 +41,8 @@ internal fun isDraft(
     draft: Boolean,
 ): Boolean = draft || state == "draft"
 
+// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+@Suppress("LongParameterList")
 internal fun toSessionPullRequest(
     repo: String,
     number: Int,

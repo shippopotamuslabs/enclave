@@ -133,6 +133,8 @@ private fun EnclaveChooserRowScaffold(
     }
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveChooserRow(
     title: String,

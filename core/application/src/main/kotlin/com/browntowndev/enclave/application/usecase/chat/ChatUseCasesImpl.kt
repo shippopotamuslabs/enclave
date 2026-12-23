@@ -3,6 +3,8 @@ package com.browntowndev.enclave.application.usecase.chat
 import javax.inject.Inject
 
 class ChatUseCasesImpl
+    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         override val createChatUseCase: CreateChatUseCase,

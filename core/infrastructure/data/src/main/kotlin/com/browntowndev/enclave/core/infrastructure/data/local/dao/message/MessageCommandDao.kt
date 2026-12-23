@@ -146,6 +146,8 @@ interface MessageCommandDao {
         WHERE id = :id
     """,
     )
+    // ENC-943 (LongParameterList): Contract surface: parameters are the port/DAO call contract.
+    @Suppress("LongParameterList")
     suspend fun updateMessageMedia(
         id: MessageId,
         mediaUrisJson: String?,
