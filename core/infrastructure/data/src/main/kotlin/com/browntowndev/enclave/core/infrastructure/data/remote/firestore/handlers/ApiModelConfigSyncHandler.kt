@@ -80,14 +80,62 @@ internal class ApiModelConfigSyncHandler(
             "deleted" to local.deleted,
         )
 
-    override fun fromFirestore(doc: DocumentSnapshot) =
-        ApiModelConfigurationEntity(
+    override fun fromFirestore(doc: DocumentSnapshot): ApiModelConfigurationEntity {
+        val sampling = samplingFields(doc)
+        val disabled = disabledFlags(doc)
+        val openRouter = openRouterFields(doc)
+        return ApiModelConfigurationEntity(
             id = ApiModelConfigurationId(doc.id),
             apiCredentialsId = ApiCredentialsId(doc.getString("api_credentials_id") ?: ""),
             displayName = doc.getEncryptedField(ctx, "display_name") ?: "",
             modelId = doc.getString("model_id") ?: "",
             isMultimodal = doc.getBoolean("is_multimodal") ?: false,
             customHeaders = doc.getEncryptedField(ctx, "custom_headers") ?: "{}",
+            maxTokens = sampling.maxTokens,
+            contextWindow = sampling.contextWindow,
+            temperature = sampling.temperature,
+            topP = sampling.topP,
+            topK = sampling.topK,
+            minP = sampling.minP,
+            frequencyPenalty = sampling.frequencyPenalty,
+            presencePenalty = sampling.presencePenalty,
+            systemPrompt = doc.getEncryptedField(ctx, "system_prompt") ?: "",
+            maxTokensDisabled = disabled.maxTokensDisabled,
+            temperatureDisabled = disabled.temperatureDisabled,
+            topPDisabled = disabled.topPDisabled,
+            topKDisabled = disabled.topKDisabled,
+            minPDisabled = disabled.minPDisabled,
+            frequencyPenaltyDisabled = disabled.frequencyPenaltyDisabled,
+            presencePenaltyDisabled = disabled.presencePenaltyDisabled,
+            reasoningEffort = openRouter.reasoningEffort,
+            openRouterProviderSort = openRouter.openRouterProviderSort,
+            openRouterAllowFallbacks = openRouter.openRouterAllowFallbacks,
+            openRouterRequireParameters = openRouter.openRouterRequireParameters,
+            openRouterDataCollectionPolicy = openRouter.openRouterDataCollectionPolicy,
+            openRouterZeroDataRetention = openRouter.openRouterZeroDataRetention,
+            openRouterPreferredProvider = openRouter.openRouterPreferredProvider,
+            includeReasoningContentOnRequest = openRouter.includeReasoningContentOnRequest,
+            promptPriceUsdPerMillion = openRouter.promptPriceUsdPerMillion,
+            completionPriceUsdPerMillion = openRouter.completionPriceUsdPerMillion,
+            cachedPromptPriceUsdPerMillion = openRouter.cachedPromptPriceUsdPerMillion,
+            updatedAt = doc.getLong("updated_at") ?: 0L,
+            deleted = doc.getBoolean("deleted") ?: false,
+        )
+    }
+
+    private data class SamplingFields(
+        val maxTokens: Int,
+        val contextWindow: Int,
+        val temperature: Double,
+        val topP: Double,
+        val topK: Int?,
+        val minP: Double,
+        val frequencyPenalty: Double,
+        val presencePenalty: Double,
+    )
+
+    private fun samplingFields(doc: DocumentSnapshot) =
+        SamplingFields(
             maxTokens = doc.getLong("max_tokens")?.toInt() ?: 4096,
             contextWindow = doc.getLong("context_window")?.toInt() ?: 4096,
             temperature = doc.getDouble("temperature") ?: 0.7,
@@ -96,7 +144,20 @@ internal class ApiModelConfigSyncHandler(
             minP = doc.getDouble("min_p") ?: 0.05,
             frequencyPenalty = doc.getDouble("frequency_penalty") ?: 0.0,
             presencePenalty = doc.getDouble("presence_penalty") ?: 0.0,
-            systemPrompt = doc.getEncryptedField(ctx, "system_prompt") ?: "",
+        )
+
+    private data class DisabledFlags(
+        val maxTokensDisabled: Boolean,
+        val temperatureDisabled: Boolean,
+        val topPDisabled: Boolean,
+        val topKDisabled: Boolean,
+        val minPDisabled: Boolean,
+        val frequencyPenaltyDisabled: Boolean,
+        val presencePenaltyDisabled: Boolean,
+    )
+
+    private fun disabledFlags(doc: DocumentSnapshot) =
+        DisabledFlags(
             maxTokensDisabled = doc.getBoolean("max_tokens_disabled") ?: false,
             temperatureDisabled = doc.getBoolean("temperature_disabled") ?: false,
             topPDisabled = doc.getBoolean("top_p_disabled") ?: false,
@@ -104,6 +165,24 @@ internal class ApiModelConfigSyncHandler(
             minPDisabled = doc.getBoolean("min_p_disabled") ?: false,
             frequencyPenaltyDisabled = doc.getBoolean("frequency_penalty_disabled") ?: false,
             presencePenaltyDisabled = doc.getBoolean("presence_penalty_disabled") ?: false,
+        )
+
+    private data class OpenRouterFields(
+        val reasoningEffort: String?,
+        val openRouterProviderSort: String?,
+        val openRouterAllowFallbacks: Boolean?,
+        val openRouterRequireParameters: Boolean?,
+        val openRouterDataCollectionPolicy: String?,
+        val openRouterZeroDataRetention: Boolean?,
+        val openRouterPreferredProvider: String?,
+        val includeReasoningContentOnRequest: Boolean,
+        val promptPriceUsdPerMillion: Double?,
+        val completionPriceUsdPerMillion: Double?,
+        val cachedPromptPriceUsdPerMillion: Double?,
+    )
+
+    private fun openRouterFields(doc: DocumentSnapshot) =
+        OpenRouterFields(
             reasoningEffort = doc.getString("reasoning_effort"),
             openRouterProviderSort = doc.getString("openrouter_provider_sort"),
             openRouterAllowFallbacks = doc.getBoolean("openrouter_allow_fallbacks"),
@@ -115,8 +194,6 @@ internal class ApiModelConfigSyncHandler(
             promptPriceUsdPerMillion = doc.getDouble("prompt_price_usd_per_million"),
             completionPriceUsdPerMillion = doc.getDouble("completion_price_usd_per_million"),
             cachedPromptPriceUsdPerMillion = doc.getDouble("cached_prompt_price_usd_per_million"),
-            updatedAt = doc.getLong("updated_at") ?: 0L,
-            deleted = doc.getBoolean("deleted") ?: false,
         )
 
     override suspend fun upsertLocal(

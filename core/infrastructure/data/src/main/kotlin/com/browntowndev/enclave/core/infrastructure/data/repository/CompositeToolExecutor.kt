@@ -157,51 +157,64 @@ class CompositeToolExecutor
                 request.parameters
             }
 
-        private suspend fun routeToolExecution(request: ToolCallRequest): ToolExecutionResult =
-            when (request.toolName) {
-                ToolDefinition.WEB_SEARCH.name -> searchToolExecutor.execute(request)
-                ToolDefinition.WEB_EXTRACT.name -> extractToolExecutor.execute(request)
-                ToolDefinition.ATTACHED_IMAGE_INSPECT.name -> imageInspectToolExecutor.execute(request)
-                ToolDefinition.SEARCH_CHAT_HISTORY.name -> searchChatHistoryToolExecutor.execute(request)
-                ToolDefinition.SEARCH_CHAT.name -> searchChatToolExecutor.execute(request)
-                ToolDefinition.GET_MESSAGE_CONTEXT.name -> getMessageContextToolExecutor.execute(request)
-                ToolDefinition.MANAGE_MEMORIES.name -> manageMemoriesToolExecutor.execute(request)
-                ToolDefinition.START_ARTIFACT.name -> artifactToolExecutor.execute(request)
-                ToolDefinition.APPEND_BLOCKS.name -> artifactToolExecutor.execute(request)
-                ToolDefinition.SEARCH_CURRENT_ARTIFACT.name -> searchArtifactToolExecutor.execute(request)
-                ToolDefinition.X_SEARCH.name -> xSearchToolExecutor.execute(request)
-                ToolDefinition.X_GET_THREAD.name -> xGetThreadToolExecutor.execute(request)
-                ToolDefinition.X_TRENDING.name -> xTrendingToolExecutor.execute(request)
-                ToolDefinition.X_USER_TWEETS.name -> xUserTweetsToolExecutor.execute(request)
-                ToolDefinition.X_MENTION_SEARCH.name -> xMentionSearchToolExecutor.execute(request)
-                ToolDefinition.GENERATE_IMAGE.name -> mediaToolExecutor.execute(request)
-                ToolDefinition.GENERATE_VIDEO.name -> mediaToolExecutor.execute(request)
-                ToolDefinition.GENERATE_MUSIC.name -> mediaToolExecutor.execute(request)
-                // Coding command/file/process/status tools: arguments decode at this
-                // infrastructure boundary; orchestration lives in the application use case (ENC-393/394).
-                in ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAME_SET ->
-                    ToolExecutionResult(
-                        request.toolName,
-                        cacCodingToolExecutor
-                            .execute(request.copy(parameters = ToolArgumentsCodec.decode(request)))
-                            .toResultJson(),
-                    )
-                // Remaining coding family: start and stop are handled by the
-                // inference host gate (ENC-392/395); sessions reaching this
-                // executor without the gate soft-fail so registration in
-                // ALL_TOOLS stays supported.
-                ToolDefinition.START_CODING_SESSION.name,
-                ToolDefinition.STOP_CODING_SESSION.name,
-                -> ToolExecutionResult(request.toolName, noActiveCodingSessionJson())
-                // Intercepted by RustLoopInferenceService / LiteRtToolCallLoop before reaching this executor.
-                ToolDefinition.SEARCH_TOOLS.name ->
-                    throw IllegalStateException(
-                        "${ToolDefinition.SEARCH_TOOLS.name} must be handled by the inference host, not CompositeToolExecutor",
-                    )
-                // Intercepted and fully handled by RustLoopInferenceService before reaching this executor.
-                ToolDefinition.READ_CONTEXT_REFERENCE.name -> ToolExecutionResult(request.toolName, "{}")
-                else -> throw IllegalArgumentException("Unsupported tool: ${request.toolName}")
+        private val toolDispatch: Map<String, suspend (ToolCallRequest) -> ToolExecutionResult> =
+            mapOf(
+                ToolDefinition.WEB_SEARCH.name to { request -> searchToolExecutor.execute(request) },
+                ToolDefinition.WEB_EXTRACT.name to { request -> extractToolExecutor.execute(request) },
+                ToolDefinition.ATTACHED_IMAGE_INSPECT.name to { request -> imageInspectToolExecutor.execute(request) },
+                ToolDefinition.SEARCH_CHAT_HISTORY.name to { request -> searchChatHistoryToolExecutor.execute(request) },
+                ToolDefinition.SEARCH_CHAT.name to { request -> searchChatToolExecutor.execute(request) },
+                ToolDefinition.GET_MESSAGE_CONTEXT.name to { request -> getMessageContextToolExecutor.execute(request) },
+                ToolDefinition.MANAGE_MEMORIES.name to { request -> manageMemoriesToolExecutor.execute(request) },
+                ToolDefinition.START_ARTIFACT.name to { request -> artifactToolExecutor.execute(request) },
+                ToolDefinition.APPEND_BLOCKS.name to { request -> artifactToolExecutor.execute(request) },
+                ToolDefinition.SEARCH_CURRENT_ARTIFACT.name to { request -> searchArtifactToolExecutor.execute(request) },
+                ToolDefinition.X_SEARCH.name to { request -> xSearchToolExecutor.execute(request) },
+                ToolDefinition.X_GET_THREAD.name to { request -> xGetThreadToolExecutor.execute(request) },
+                ToolDefinition.X_TRENDING.name to { request -> xTrendingToolExecutor.execute(request) },
+                ToolDefinition.X_USER_TWEETS.name to { request -> xUserTweetsToolExecutor.execute(request) },
+                ToolDefinition.X_MENTION_SEARCH.name to { request -> xMentionSearchToolExecutor.execute(request) },
+                ToolDefinition.GENERATE_IMAGE.name to { request -> mediaToolExecutor.execute(request) },
+                ToolDefinition.GENERATE_VIDEO.name to { request -> mediaToolExecutor.execute(request) },
+                ToolDefinition.GENERATE_MUSIC.name to { request -> mediaToolExecutor.execute(request) },
+            )
+
+        private suspend fun routeToolExecution(request: ToolCallRequest): ToolExecutionResult {
+            toolDispatch[request.toolName]?.let { return it(request) }
+            // Coding command/file/process/status tools: arguments decode at this
+            // infrastructure boundary; orchestration lives in the application use case (ENC-393/394).
+            if (request.toolName in ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAME_SET) {
+                return executeCodingTool(request)
             }
+            // Remaining coding family: start and stop are handled by the
+            // inference host gate (ENC-392/395); sessions reaching this
+            // executor without the gate soft-fail so registration in
+            // ALL_TOOLS stays supported.
+            if (request.toolName == ToolDefinition.START_CODING_SESSION.name ||
+                request.toolName == ToolDefinition.STOP_CODING_SESSION.name
+            ) {
+                return ToolExecutionResult(request.toolName, noActiveCodingSessionJson())
+            }
+            // Intercepted by RustLoopInferenceService / LiteRtToolCallLoop before reaching this executor.
+            if (request.toolName == ToolDefinition.SEARCH_TOOLS.name) {
+                throw IllegalStateException(
+                    "${ToolDefinition.SEARCH_TOOLS.name} must be handled by the inference host, not CompositeToolExecutor",
+                )
+            }
+            // Intercepted and fully handled by RustLoopInferenceService before reaching this executor.
+            if (request.toolName == ToolDefinition.READ_CONTEXT_REFERENCE.name) {
+                return ToolExecutionResult(request.toolName, "{}")
+            }
+            throw IllegalArgumentException("Unsupported tool: ${request.toolName}")
+        }
+
+        private suspend fun executeCodingTool(request: ToolCallRequest): ToolExecutionResult =
+            ToolExecutionResult(
+                request.toolName,
+                cacCodingToolExecutor
+                    .execute(request.copy(parameters = ToolArgumentsCodec.decode(request)))
+                    .toResultJson(),
+            )
 
         private fun shouldEmitCompositeToolTelemetry(toolName: String): Boolean = toolName != ToolDefinition.WEB_SEARCH.name
 

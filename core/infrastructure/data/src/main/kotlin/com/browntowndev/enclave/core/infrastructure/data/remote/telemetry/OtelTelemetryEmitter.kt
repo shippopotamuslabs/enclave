@@ -60,6 +60,30 @@ class OtelTelemetryEmitter(
         GlobalOpenTelemetry.get().getMeter(INSTRUMENTATION_SCOPE_NAME)
     },
 ) : TelemetryOtelEmitter {
+    /**
+     * Lazily built SDK instruments for one batch: each is created on first
+     * use only, exactly as the inline `?: build` cache did before.
+     */
+    private class BatchInstruments(
+        private val meterProvider: () -> Meter,
+    ) {
+        val operationCounter: LongCounter by lazy {
+            meterProvider()
+                .counterBuilder(OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT)
+                .setUnit("1")
+                .setDescription("Enclave operation outcomes")
+                .build()
+        }
+
+        val histogram: DoubleHistogram by lazy {
+            meterProvider()
+                .histogramBuilder(OtelTelemetryEmitter.PROVIDER_METRIC_INSTRUMENT)
+                .setUnit("1")
+                .setDescription("Enclave provider metric observations")
+                .build()
+        }
+    }
+
     override suspend fun emitBatch(events: List<TelemetryEventEntity>): Result<Unit> {
         if (events.isEmpty()) {
             return Result.success(Unit)
@@ -67,16 +91,8 @@ class OtelTelemetryEmitter(
         return try {
             tokenCache.refresh()
             val logger = loggerProvider()
-            val instruments = Instruments()
-            events.forEach { entity ->
-                try {
-                    emitDecodedEntity(entity = entity, logger = logger, instruments = instruments)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    emitFallback(entity, logger, error)
-                }
-            }
+            val instruments = BatchInstruments(meterProvider)
+            events.forEach { entity -> emitEntity(entity = entity, logger = logger, instruments = instruments) }
             Result.success(Unit)
         } catch (error: CancellationException) {
             throw error
@@ -85,70 +101,50 @@ class OtelTelemetryEmitter(
         }
     }
 
-    private class Instruments {
-        var histogram: DoubleHistogram? = null
-        var operationCounter: LongCounter? = null
-    }
-
-    private fun emitDecodedEntity(
+    private fun emitEntity(
         entity: TelemetryEventEntity,
         logger: Logger,
-        instruments: Instruments,
+        instruments: BatchInstruments,
     ) {
-        when (val decoded = entity.decode()) {
-            // ENC-281: legacy exception-record rows (written before
-            // the OTLP path was deleted) are consumed and dropped
-            // here; the batch still succeeds and the upload
-            // adapter deletes the row with the rest of the batch.
-            TelemetryDecodeResult.LegacyDrop ->
-                loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
+        try {
+            when (val decoded = entity.decode()) {
+                // ENC-281: legacy exception-record rows (written before
+                // the OTLP path was deleted) are consumed and dropped
+                // here; the batch still succeeds and the upload
+                // adapter deletes the row with the rest of the batch.
+                TelemetryDecodeResult.LegacyDrop ->
+                    loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
 
-            is TelemetryDecodeResult.Decoded ->
-                emitDecodedEvent(
-                    entity = entity,
-                    decoded = decoded,
-                    logger = logger,
-                    instruments = instruments,
-                )
+                is TelemetryDecodeResult.Decoded ->
+                    emitDecoded(entity = entity, event = decoded.event, logger = logger, instruments = instruments)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            emitFallback(entity, logger, error)
         }
     }
 
-    private fun emitDecodedEvent(
+    private fun emitDecoded(
         entity: TelemetryEventEntity,
-        decoded: TelemetryDecodeResult.Decoded,
+        event: Any,
         logger: Logger,
-        instruments: Instruments,
+        instruments: BatchInstruments,
     ) {
-        when (val domain = decoded.event) {
-            is InferenceOutcome -> emitInferenceOutcome(entity, domain, logger)
-            is ToolOutcome -> emitToolOutcome(entity, domain, logger)
+        when (event) {
+            is InferenceOutcome -> emitInferenceOutcome(entity, event, logger)
+            is ToolOutcome -> emitToolOutcome(entity, event, logger)
             is OperationOutcome ->
                 emitOperationOutcome(
                     entity = entity,
-                    outcome = domain,
+                    outcome = event,
                     logger = logger,
-                    counter = instruments.operationCounter(),
+                    counter = instruments.operationCounter,
                 )
-            is ProviderMetric -> recordProviderMetric(domain, instruments.histogram())
+            is ProviderMetric -> recordProviderMetric(event, instruments.histogram)
             else -> emitFallback(entity, logger, IllegalArgumentException("Unsupported telemetry event"))
         }
     }
-
-    private fun Instruments.operationCounter(): LongCounter =
-        operationCounter ?: meterProvider()
-            .counterBuilder(OPERATION_OUTCOMES_INSTRUMENT)
-            .setUnit("1")
-            .setDescription("Enclave operation outcomes")
-            .build()
-            .also { operationCounter = it }
-
-    private fun Instruments.histogram(): DoubleHistogram =
-        histogram ?: meterProvider()
-            .histogramBuilder(PROVIDER_METRIC_INSTRUMENT)
-            .setUnit("1")
-            .setDescription("Enclave provider metric observations")
-            .build()
-            .also { histogram = it }
 
     private fun emitInferenceOutcome(
         entity: TelemetryEventEntity,

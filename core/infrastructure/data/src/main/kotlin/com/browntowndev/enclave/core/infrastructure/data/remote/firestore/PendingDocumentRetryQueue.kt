@@ -53,40 +53,45 @@ internal class PendingDocumentRetryQueue(
 
             var madeProgress = false
             for (entry in snapshot) {
-                val outcome = runEntry(entry)
-                if (applyOutcome(entry, outcome)) madeProgress = true
+                if (processEntry(entry)) {
+                    madeProgress = true
+                }
             }
             if (!madeProgress) return
         }
     }
 
-    private suspend fun applyOutcome(
-        entry: Entry,
-        outcome: EntryOutcome,
-    ): Boolean =
-        when (outcome) {
+    /** Applies [entry]'s outcome; true when the entry left the queue (progress). */
+    private suspend fun processEntry(entry: Entry): Boolean =
+        when (runEntry(entry)) {
             EntryOutcome.SUCCESS -> {
-                mutex.withLock { pending.removeAll { it.key == entry.key } }
+                removeEntry(entry.key)
                 true
             }
             EntryOutcome.FK_RETRY -> handleFkRetry(entry)
             EntryOutcome.PERMANENT_FAIL -> {
-                mutex.withLock { pending.removeAll { it.key == entry.key } }
+                removeEntry(entry.key)
                 false
             }
         }
 
     private suspend fun handleFkRetry(entry: Entry): Boolean {
-        val drop =
-            mutex.withLock {
-                val current = pending.firstOrNull { it.key == entry.key } ?: return@withLock false
-                current.attempts += 1
-                current.attempts >= maxAttempts
-            }
-        if (!drop) return false
-        mutex.withLock { pending.removeAll { it.key == entry.key } }
+        if (!registerFkFailure(entry)) return false
+        removeEntry(entry.key)
         onDrop(entry.key, SQLiteConstraintException("FK never resolved after $maxAttempts attempts"))
         return false
+    }
+
+    /** Bumps the queued entry's attempt count; true when it is exhausted and must drop. */
+    private suspend fun registerFkFailure(entry: Entry): Boolean =
+        mutex.withLock {
+            val current = pending.firstOrNull { it.key == entry.key } ?: return@withLock false
+            current.attempts += 1
+            current.attempts >= maxAttempts
+        }
+
+    private suspend fun removeEntry(key: String) {
+        mutex.withLock { pending.removeAll { it.key == key } }
     }
 
     suspend fun size(): Int = mutex.withLock { pending.size }
