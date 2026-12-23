@@ -59,7 +59,7 @@ class ProvidedPickerTest {
         val offered = providedTtsAssetUi(ttsProviderAssetUiMapper = mapper, isSignedIn = true, isDefault = false)
         assertEquals("provided-tts", offered?.id)
         assertEquals("Provided", offered?.displayName)
-        assertEquals("alloy", offered?.voiceName)
+        assertEquals("eve", offered?.voiceName)
         assertEquals(
             com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.PROVIDED,
             offered?.provider,
