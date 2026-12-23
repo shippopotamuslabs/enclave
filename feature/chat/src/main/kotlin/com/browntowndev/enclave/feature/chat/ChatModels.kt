@@ -81,7 +81,6 @@ sealed class TranscriptSegmentUi {
     ) : TranscriptSegmentUi()
 }
 
-@Immutable
 data class ChatMessage(
     val id: String,
     val chatId: String,
