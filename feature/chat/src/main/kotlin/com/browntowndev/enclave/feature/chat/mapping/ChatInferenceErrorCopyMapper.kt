@@ -44,74 +44,76 @@ object ChatInferenceErrorCopyMapper {
         return Copy(title = title, hint = default.hint)
     }
 
-    fun copyFor(kind: ChatInferenceFailureKind): Copy =
-        when (kind) {
-            ChatInferenceFailureKind.GENERIC ->
-                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT)
-            ChatInferenceFailureKind.PROMPT_TOO_LARGE ->
+    private val COPY_BY_KIND: Map<ChatInferenceFailureKind, Copy> =
+        mapOf(
+            ChatInferenceFailureKind.GENERIC to
+                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT),
+            ChatInferenceFailureKind.PROMPT_TOO_LARGE to
                 Copy(
                     title = PROMPT_TOO_LARGE_TITLE,
                     hint = "Shorten your message or start a new chat, then try again.",
-                )
-            ChatInferenceFailureKind.BUSY ->
-                Copy(title = BUSY_TITLE)
-            ChatInferenceFailureKind.DECRYPT_FAILURE ->
-                Copy(title = MODEL_SETTINGS_DECRYPT_MESSAGE)
-            ChatInferenceFailureKind.RATE_LIMITED ->
-                Copy(title = "Rate limit exceeded.", hint = RATE_LIMIT_HINT)
-            ChatInferenceFailureKind.AUTH_FAILURE ->
+                ),
+            ChatInferenceFailureKind.BUSY to
+                Copy(title = BUSY_TITLE),
+            ChatInferenceFailureKind.DECRYPT_FAILURE to
+                Copy(title = MODEL_SETTINGS_DECRYPT_MESSAGE),
+            ChatInferenceFailureKind.RATE_LIMITED to
+                Copy(title = "Rate limit exceeded.", hint = RATE_LIMIT_HINT),
+            ChatInferenceFailureKind.AUTH_FAILURE to
                 Copy(
                     title = "Authentication failed with your model provider.",
                     hint = "Check your API key in Settings and try again.",
-                )
-            ChatInferenceFailureKind.ACCESS_DENIED ->
+                ),
+            ChatInferenceFailureKind.ACCESS_DENIED to
                 Copy(
                     title = "Access denied by your model provider.",
                     hint = "Your API key may not have permission for this model.",
-                )
-            ChatInferenceFailureKind.ENDPOINT_NOT_FOUND ->
+                ),
+            ChatInferenceFailureKind.ENDPOINT_NOT_FOUND to
                 Copy(
                     title = "The model endpoint was not found.",
                     hint = "Check the Base URL in your provider settings.",
-                )
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE ->
+                ),
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE to
                 Copy(
                     title = "The model provider is unavailable.",
                     hint = RETRY_EXHAUSTED_FALLBACK_HINT,
-                )
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED ->
+                ),
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED to
                 Copy(
                     title = RETRY_EXHAUSTED_FALLBACK_TITLE,
                     hint = RETRY_EXHAUSTED_FALLBACK_HINT,
-                )
-            ChatInferenceFailureKind.TRANSPORT_FAILURE ->
+                ),
+            ChatInferenceFailureKind.TRANSPORT_FAILURE to
                 Copy(
                     title = "Your model provider is temporarily unavailable.",
                     hint = "Try again in a few moments.",
-                )
-            ChatInferenceFailureKind.INVALID_REQUEST ->
+                ),
+            ChatInferenceFailureKind.INVALID_REQUEST to
                 Copy(
                     title = "The model provider rejected this request.",
                     hint = "Check the model name and your recent conversation, then try again.",
-                )
-            ChatInferenceFailureKind.AGENT_LIMIT ->
+                ),
+            ChatInferenceFailureKind.AGENT_LIMIT to
                 Copy(
                     title = "This task ran longer than the agent can handle in one turn.",
                     hint = "Try breaking the request into smaller steps.",
-                )
-            ChatInferenceFailureKind.TOKEN_LIMIT ->
+                ),
+            ChatInferenceFailureKind.TOKEN_LIMIT to
                 Copy(
                     title = "The response hit the model token limit.",
                     hint = "Shorten your prompt or start a new message and try again.",
-                )
-            ChatInferenceFailureKind.AGENT_INTERNAL ->
-                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT)
-            ChatInferenceFailureKind.MODEL_STOPPED ->
+                ),
+            ChatInferenceFailureKind.AGENT_INTERNAL to
+                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT),
+            ChatInferenceFailureKind.MODEL_STOPPED to
                 Copy(
                     title = "The model stopped before finishing its response.",
                     hint = GENERIC_HINT,
-                )
-        }
+                ),
+        )
+
+    fun copyFor(kind: ChatInferenceFailureKind): Copy = COPY_BY_KIND.getValue(kind)
 
     /** Renders one failure the way the former accumulated message text read. */
     fun formatForMessage(
@@ -127,20 +129,5 @@ object ChatInferenceErrorCopyMapper {
 
     /** Default kind for a bare category (snapshots recorded before kinds existed). */
     fun kindForCategory(category: ChatInferenceErrorCategory): ChatInferenceFailureKind =
-        when (category) {
-            ChatInferenceErrorCategory.GENERIC -> ChatInferenceFailureKind.GENERIC
-            ChatInferenceErrorCategory.PROMPT_TOO_LARGE -> ChatInferenceFailureKind.PROMPT_TOO_LARGE
-            ChatInferenceErrorCategory.BUSY -> ChatInferenceFailureKind.BUSY
-            ChatInferenceErrorCategory.DECRYPT_FAILURE -> ChatInferenceFailureKind.DECRYPT_FAILURE
-            ChatInferenceErrorCategory.RATE_LIMITED -> ChatInferenceFailureKind.RATE_LIMITED
-            ChatInferenceErrorCategory.AUTH_FAILURE -> ChatInferenceFailureKind.AUTH_FAILURE
-            ChatInferenceErrorCategory.ACCESS_DENIED -> ChatInferenceFailureKind.ACCESS_DENIED
-            ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND -> ChatInferenceFailureKind.ENDPOINT_NOT_FOUND
-            ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE -> ChatInferenceFailureKind.PROVIDER_UNAVAILABLE
-            ChatInferenceErrorCategory.TRANSPORT_FAILURE -> ChatInferenceFailureKind.TRANSPORT_FAILURE
-            ChatInferenceErrorCategory.INVALID_REQUEST -> ChatInferenceFailureKind.INVALID_REQUEST
-            ChatInferenceErrorCategory.AGENT_LIMIT -> ChatInferenceFailureKind.AGENT_LIMIT
-            ChatInferenceErrorCategory.TOKEN_LIMIT -> ChatInferenceFailureKind.TOKEN_LIMIT
-            ChatInferenceErrorCategory.AGENT_INTERNAL -> ChatInferenceFailureKind.AGENT_INTERNAL
-        }
+        category.failureKind
 }

@@ -156,24 +156,30 @@ class ChatShareCoordinator
                 shareChatUseCase
                     .getSharedChat(shareId, decryptionKey)
                     .onSuccess { sharedChat ->
-                        // The load may have been launched before a confirm
-                        // started an import; ignore its result then too.
-                        // The generation check also covers a result arriving
-                        // after that import already settled (finished,
-                        // cancelled, or failed), when importJob is inactive
-                        // again and the guards above no longer apply.
-                        if (generation != loadGeneration || importJob?.isActive == true) return@onSuccess
-                        if (sharedChat != null) {
-                            pendingImport = sharedChat
-                            _shareState.value =
-                                ShareState.PendingImportConfirmation(messageCount = sharedChat.messages.size)
-                        } else {
-                            _shareState.value = ShareState.Error(SHARED_CHAT_UNAVAILABLE_MESSAGE)
-                        }
+                        if (!isStaleLoad(generation)) applyLoadedSharedChat(sharedChat)
                     }.onFailure { error ->
-                        if (generation != loadGeneration || importJob?.isActive == true) return@onFailure
-                        reportShareFailure(error, operationName = "chat.share.load")
+                        if (!isStaleLoad(generation)) {
+                            reportShareFailure(error, operationName = "chat.share.load")
+                        }
                     }
+            }
+        }
+
+        // The load may have been launched before a confirm started an
+        // import; ignore its result then too. The generation check also
+        // covers a result arriving after that import already settled
+        // (finished, cancelled, or failed), when importJob is inactive
+        // again and the guards above no longer apply.
+        private fun isStaleLoad(generation: Int): Boolean =
+            generation != loadGeneration || importJob?.isActive == true
+
+        private fun applyLoadedSharedChat(sharedChat: SharedChat?) {
+            if (sharedChat != null) {
+                pendingImport = sharedChat
+                _shareState.value =
+                    ShareState.PendingImportConfirmation(messageCount = sharedChat.messages.size)
+            } else {
+                _shareState.value = ShareState.Error(SHARED_CHAT_UNAVAILABLE_MESSAGE)
             }
         }
 

@@ -71,11 +71,7 @@ fun ByokBottomSheet(
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
     onDeleteVaultCredential: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
-    onConfirmDeletionWithReassignment: (
-        String?,
-        String?,
-        String?,
-    ) -> Unit,
+    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     onDismissDeletionSafety: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -89,140 +85,223 @@ fun ByokBottomSheet(
         sheetState = sheetState,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            val viewState =
-                remember(uiState) {
-                    when {
-                        uiState.deletion.modelTypesNeedingReassignment.isNotEmpty() ->
-                            ByokSheetView.Reassignment(
-                                modelTypes = uiState.deletion.modelTypesNeedingReassignment,
-                                options = uiState.deletion.reassignmentOptions,
-                            )
-                        uiState.apiProvidersSheet.selectedAsset != null ->
-                            ByokSheetView.ConfigList(uiState.apiProvidersSheet.selectedAsset)
-                        else ->
-                            ByokSheetView.AssetList
-                    }
-                }
+            val viewState = remember(uiState) { byokSheetViewFor(uiState) }
 
-            AnimatedContent(targetState = viewState, label = "ByokSheetTransition") { state ->
-                when (state) {
-                    is ByokSheetView.ConfigList -> {
-                        ByokConfigListView(
-                            asset = state.asset,
-                            onDismiss = onDismiss,
-                            onBack = { onSelectApiModelAsset(null) },
-                            onEditAsset = {
-                                hideAndNavigate {
-                                    onSelectApiModelConfig(null)
-                                    onNavigateToByokConfigure()
-                                }
-                            },
-                            onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget =
-                                    ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId)
-                            },
-                            onEditConfig = { config ->
-                                hideAndNavigate {
-                                    onSelectApiModelConfig(config)
-                                    onNavigateToByokConfigure()
-                                }
-                            },
-                            onRequestDeleteConfig = { config ->
-                                pendingDeleteTarget = ByokDeleteTarget.Config(config.id, config.displayName)
-                            },
-                            onAddConfig = {
-                                hideAndNavigate {
-                                    onSelectApiModelConfig(
-                                        freshApiPresetDraft(
-                                            state.asset.provider
-                                                .toDomain()
-                                                .toAssignmentUi(),
-                                        ),
-                                    )
-                                    onNavigateToByokConfigure()
-                                }
-                            },
-                        )
-                    }
-                    is ByokSheetView.AssetList -> {
-                        ByokAssetListView(
-                            apiModels = uiState.apiProvidersSheet.assets,
-                            onDismiss = onDismiss,
-                            onSelectAsset = { asset -> onSelectApiModelAsset(asset) },
-                            onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget =
-                                    ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId)
-                            },
-                            onAddAsset = {
-                                hideAndNavigate {
-                                    onStartCreateApiModelAsset()
-                                    onNavigateToByokConfigure()
-                                }
-                            },
-                        )
-                    }
-                    is ByokSheetView.Reassignment -> {
-                        ReassignmentView(
-                            modelTypes = state.modelTypes,
-                            reassignmentOptions = state.options,
-                            onConfirm = { local, api, media ->
-                                onConfirmDeletionWithReassignment(local, api, media)
-                                hideSheet()
-                            },
-                            onDismiss = onDismissDeletionSafety,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (uiState.deletion.showLastModelAlert) {
-            EnclaveAlertDialog(
-                onDismissRequest = onDismissDeletionSafety,
-                title = { Text("Cannot Delete Provider") },
-                text = { Text("At least one local or API model must remain. You cannot delete the last available provider.") },
-                confirmButton = {
-                    EnclaveTextButton(text = "OK", onClick = onDismissDeletionSafety)
-                },
+            ByokSheetAnimatedContent(
+                viewState = viewState,
+                uiState = uiState,
+                onDismiss = onDismiss,
+                onNavigateToByokConfigure = onNavigateToByokConfigure,
+                onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+                onSelectApiModelAsset = onSelectApiModelAsset,
+                onSelectApiModelConfig = onSelectApiModelConfig,
+                onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+                onDismissDeletionSafety = onDismissDeletionSafety,
+                hideAndNavigate = hideAndNavigate,
+                hideSheet = hideSheet,
+                onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
             )
         }
 
+        if (uiState.deletion.showLastModelAlert) {
+            ByokLastModelAlertDialog(onDismiss = onDismissDeletionSafety)
+        }
+
         pendingDeleteTarget?.let { deleteTarget ->
-            DeleteConfirmationDialog(
-                title =
-                    if (deleteTarget is ByokDeleteTarget.Asset) {
-                        "Delete Provider?"
-                    } else {
-                        "Delete Preset?"
-                    },
-                message =
-                    if (deleteTarget is ByokDeleteTarget.Asset) {
-                        "Delete ${deleteTarget.displayName}? This removes the provider and all of its presets." +
-                            if (deleteTarget.vaultCredentialId != null) {
-                                " The key in your vault will also be deleted."
-                            } else {
-                                ""
-                            }
-                    } else {
-                        "Delete ${deleteTarget.displayName}? This preset will be removed."
-                    },
-                confirmLabel = "Delete",
-                onConfirm = {
-                    pendingDeleteTarget = null
-                    when (deleteTarget) {
-                        is ByokDeleteTarget.Asset ->
-                            if (deleteTarget.vaultCredentialId != null) {
-                                onDeleteVaultCredential(deleteTarget.id, deleteTarget.vaultCredentialId, hideSheet)
-                            } else {
-                                onDeleteApiModelAsset(deleteTarget.id, hideSheet)
-                            }
-                        is ByokDeleteTarget.Config -> onDeleteApiModelConfig(deleteTarget.id, hideSheet)
-                    }
-                },
+            ByokDeleteConfirmationDialog(
+                target = deleteTarget,
+                onDeleteApiModelAsset = onDeleteApiModelAsset,
+                onDeleteApiModelConfig = onDeleteApiModelConfig,
+                onDeleteVaultCredential = onDeleteVaultCredential,
+                hideSheet = hideSheet,
                 onDismiss = { pendingDeleteTarget = null },
             )
         }
     }
+}
+
+private fun byokSheetViewFor(uiState: SettingsUiState): ByokSheetView =
+    when {
+        uiState.deletion.modelTypesNeedingReassignment.isNotEmpty() ->
+            ByokSheetView.Reassignment(
+                modelTypes = uiState.deletion.modelTypesNeedingReassignment,
+                options = uiState.deletion.reassignmentOptions,
+            )
+        uiState.apiProvidersSheet.selectedAsset != null ->
+            ByokSheetView.ConfigList(uiState.apiProvidersSheet.selectedAsset)
+        else ->
+            ByokSheetView.AssetList
+    }
+
+@Composable
+private fun ByokSheetAnimatedContent(
+    viewState: ByokSheetView,
+    uiState: SettingsUiState,
+    onDismiss: () -> Unit,
+    onNavigateToByokConfigure: () -> Unit,
+    onStartCreateApiModelAsset: () -> Unit,
+    onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
+    onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
+    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
+    onDismissDeletionSafety: () -> Unit,
+    hideAndNavigate: (() -> Unit) -> Unit,
+    hideSheet: () -> Unit,
+    onRequestDeleteTarget: (ByokDeleteTarget) -> Unit,
+) {
+    AnimatedContent(targetState = viewState, label = "ByokSheetTransition") { state ->
+        when (state) {
+            is ByokSheetView.ConfigList -> {
+                ByokConfigListView(
+                    asset = state.asset,
+                    onDismiss = onDismiss,
+                    onBack = { onSelectApiModelAsset(null) },
+                    onEditAsset = {
+                        hideAndNavigate {
+                            onSelectApiModelConfig(null)
+                            onNavigateToByokConfigure()
+                        }
+                    },
+                    onRequestDeleteAsset = { asset ->
+                        onRequestDeleteTarget(
+                            ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId),
+                        )
+                    },
+                    onEditConfig = { config ->
+                        hideAndNavigate {
+                            onSelectApiModelConfig(config)
+                            onNavigateToByokConfigure()
+                        }
+                    },
+                    onRequestDeleteConfig = { config ->
+                        onRequestDeleteTarget(ByokDeleteTarget.Config(config.id, config.displayName))
+                    },
+                    onAddConfig = {
+                        hideAndNavigate {
+                            onSelectApiModelConfig(
+                                freshApiPresetDraft(
+                                    state.asset.provider
+                                        .toDomain()
+                                        .toAssignmentUi(),
+                                ),
+                            )
+                            onNavigateToByokConfigure()
+                        }
+                    },
+                )
+            }
+            is ByokSheetView.AssetList -> {
+                ByokAssetListView(
+                    apiModels = uiState.apiProvidersSheet.assets,
+                    onDismiss = onDismiss,
+                    onSelectAsset = { asset -> onSelectApiModelAsset(asset) },
+                    onRequestDeleteAsset = { asset ->
+                        onRequestDeleteTarget(
+                            ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId),
+                        )
+                    },
+                    onAddAsset = {
+                        hideAndNavigate {
+                            onStartCreateApiModelAsset()
+                            onNavigateToByokConfigure()
+                        }
+                    },
+                )
+            }
+            is ByokSheetView.Reassignment -> {
+                ReassignmentView(
+                    modelTypes = state.modelTypes,
+                    reassignmentOptions = state.options,
+                    onConfirm = { ids ->
+                        onConfirmDeletionWithReassignment(ids)
+                        hideSheet()
+                    },
+                    onDismiss = onDismissDeletionSafety,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ByokLastModelAlertDialog(onDismiss: () -> Unit) {
+    EnclaveAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cannot Delete Provider") },
+        text = { Text("At least one local or API model must remain. You cannot delete the last available provider.") },
+        confirmButton = {
+            EnclaveTextButton(text = "OK", onClick = onDismiss)
+        },
+    )
+}
+
+private fun byokDeleteTitle(target: ByokDeleteTarget): String =
+    if (target is ByokDeleteTarget.Asset) "Delete Provider?" else "Delete Preset?"
+
+private fun byokDeleteMessage(target: ByokDeleteTarget): String =
+    when (target) {
+        is ByokDeleteTarget.Asset -> assetDeleteMessage(target)
+        is ByokDeleteTarget.Config -> "Delete ${target.displayName}? This preset will be removed."
+    }
+
+private fun assetDeleteMessage(target: ByokDeleteTarget.Asset): String =
+    "Delete ${target.displayName}? This removes the provider and all of its presets." +
+        if (target.vaultCredentialId != null) {
+            " The key in your vault will also be deleted."
+        } else {
+            ""
+        }
+
+private fun confirmByokDelete(
+    target: ByokDeleteTarget,
+    hideSheet: () -> Unit,
+    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+) {
+    when (target) {
+        is ByokDeleteTarget.Asset -> confirmAssetDelete(target, hideSheet, onDeleteApiModelAsset, onDeleteVaultCredential)
+        is ByokDeleteTarget.Config -> onDeleteApiModelConfig(target.id, hideSheet)
+    }
+}
+
+private fun confirmAssetDelete(
+    target: ByokDeleteTarget.Asset,
+    hideSheet: () -> Unit,
+    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+) {
+    if (target.vaultCredentialId != null) {
+        onDeleteVaultCredential(target.id, target.vaultCredentialId, hideSheet)
+    } else {
+        onDeleteApiModelAsset(target.id, hideSheet)
+    }
+}
+
+@Composable
+private fun ByokDeleteConfirmationDialog(
+    target: ByokDeleteTarget,
+    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    hideSheet: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DeleteConfirmationDialog(
+        title = byokDeleteTitle(target),
+        message = byokDeleteMessage(target),
+        confirmLabel = "Delete",
+        onConfirm = {
+            onDismiss()
+            confirmByokDelete(
+                target = target,
+                hideSheet = hideSheet,
+                onDeleteApiModelAsset = onDeleteApiModelAsset,
+                onDeleteApiModelConfig = onDeleteApiModelConfig,
+                onDeleteVaultCredential = onDeleteVaultCredential,
+            )
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
@@ -404,7 +483,7 @@ fun PreviewByokBottomSheetAssets() {
             onDeleteApiModelAsset = { _, _ -> },
             onDeleteApiModelConfig = { _, _ -> },
             onDismissDeletionSafety = {},
-            onConfirmDeletionWithReassignment = { _, _, _ -> },
+            onConfirmDeletionWithReassignment = { _ -> },
         )
     }
 }
@@ -429,7 +508,7 @@ fun PreviewByokBottomSheetContext() {
             onDeleteApiModelAsset = { _, _ -> },
             onDeleteApiModelConfig = { _, _ -> },
             onDismissDeletionSafety = {},
-            onConfirmDeletionWithReassignment = { _, _, _ -> },
+            onConfirmDeletionWithReassignment = { _ -> },
         )
     }
 }

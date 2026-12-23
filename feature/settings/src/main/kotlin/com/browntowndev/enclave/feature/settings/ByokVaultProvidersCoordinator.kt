@@ -153,91 +153,16 @@ internal class ByokVaultProvidersCoordinator(
         onShowSnackbar: (String) -> Unit,
     ) {
         scope.launch {
-            var oldVaultRemovalFailed = false
             try {
-                // The vault proxy drives the provider's canonical
-                // endpoint only, so a custom base URL is never
-                // forwarded (null enrolls the canonical base) — and
-                // custom headers are not forwarded by the proxy either.
-                val metadata =
-                    enrollByokVaultCredentialUseCase(
-                        provider = provider,
-                        label = assetDraft.displayName,
-                        apiKey = currentApiKey.value,
-                        existingCredentialsId = existingCredentialsId?.let(::ApiCredentialsId),
-                        baseUrl = null,
-                    )
-                val previousVaultId = assetDraft.byokVaultCredentialId
-                if (previousVaultId != null && previousVaultId != metadata.id) {
-                    oldVaultRemovalFailed =
-                        deleteVaultCredentialBestEffort(
-                            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                            loggingPort = loggingPort,
-                            tag = TAG,
-                            vaultCredentialId = previousVaultId,
-                            isStillReferenced = { id ->
-                                apiProviderUseCases
-                                    .getApiModelAssets()
-                                    .first()
-                                    .any { it.credentials.byokVaultCredentialId == id }
-                            },
-                        )
-                }
-                val enrolledAlias = ByokVaultCredentialMarker.aliasFor(metadata.id)
-                val assets = apiProviderUseCases.getApiModelAssets().first()
-                var persistedAsset =
-                    assets.firstOrNull { it.credentials.credentialAlias == enrolledAlias }
-                        ?: assets.firstOrNull { it.credentials.id.value == existingCredentialsId }
-                        ?: error("Enrolled vault credential row not found")
-                var createdPreset: ApiModelConfigUi? = null
-                if (existingCredentialsId == null) {
-                    val configId =
-                        apiProviderUseCases
-                            .saveApiPreset(
-                                provider = provider,
-                                parentCredentialsId = persistedAsset.credentials.id,
-                                defaultReasoningEffort =
-                                    apiProviderUseCases.applyApiModelMetadataDefaults.defaultReasoningEffort(
-                                        provider = provider,
-                                        modelId = "",
-                                    ),
-                                draft =
-                                    ApiPresetDraft(
-                                        credentialsId = persistedAsset.credentials.id,
-                                        modelId = "",
-                                        displayName = "Default Preset",
-                                        temperature = provider.defaultPresetTemperature(),
-                                    ),
-                            ).getOrThrow()
-                    persistedAsset =
-                        apiProviderUseCases
-                            .getApiModelAssets()
-                            .first { list -> list.any { it.credentials.id == persistedAsset.credentials.id } }
-                            .first { it.credentials.id == persistedAsset.credentials.id }
-                    createdPreset =
-                        persistedAsset.configurations
-                            .firstOrNull { it.id == configId }
-                            ?.let(apiModelAssetUiMapper::mapConfig)
-                }
-                val updatedAsset = apiModelAssetUiMapper.map(persistedAsset)
-                currentApiKey.value = ""
-                apiState.update { state ->
-                    state.copy(
-                        selectedAsset = updatedAsset,
-                        assetDraft = updatedAsset,
-                        presetDraft = createdPreset ?: state.presetDraft,
-                        selectedReusableApiCredentialAlias = null,
-                        selectedReusableApiCredentialName = null,
-                        discoveredApiModelScope = updatedAsset.toDiscoveryScope(),
-                        connectionTestStatus = ApiConnectionTestStatus.IDLE,
-                        connectionTestFingerprint = null,
-                        vaultSaveError = null,
-                    )
-                }
-                if (oldVaultRemovalFailed) {
-                    onShowSnackbar("Stored in your vault, but the old vault key couldn't be removed.")
-                }
-                onSuccess(updatedAsset, createdPreset)
+                saveVaultedCredentialsNow(
+                    apiState = apiState,
+                    currentApiKey = currentApiKey,
+                    assetDraft = assetDraft,
+                    provider = provider,
+                    existingCredentialsId = existingCredentialsId,
+                    onSuccess = onSuccess,
+                    onShowSnackbar = onShowSnackbar,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -245,6 +170,126 @@ internal class ByokVaultProvidersCoordinator(
                 apiState.update { it.copy(vaultSaveError = byokVaultErrorMessage(e, ByokVaultOperation.STORE)) }
             }
         }
+    }
+
+    private suspend fun saveVaultedCredentialsNow(
+        apiState: MutableStateFlow<ApiProvidersTransientState>,
+        currentApiKey: MutableStateFlow<String>,
+        assetDraft: ApiModelAssetUi,
+        provider: ApiProvider,
+        existingCredentialsId: String?,
+        onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
+        onShowSnackbar: (String) -> Unit,
+    ) {
+        // The vault proxy drives the provider's canonical
+        // endpoint only, so a custom base URL is never
+        // forwarded (null enrolls the canonical base) — and
+        // custom headers are not forwarded by the proxy either.
+        val metadata =
+            enrollByokVaultCredentialUseCase(
+                provider = provider,
+                label = assetDraft.displayName,
+                apiKey = currentApiKey.value,
+                existingCredentialsId = existingCredentialsId?.let(::ApiCredentialsId),
+                baseUrl = null,
+            )
+        val oldVaultRemovalFailed =
+            removePreviousVaultCredential(assetDraft.byokVaultCredentialId, metadata.id)
+        val assets = apiProviderUseCases.getApiModelAssets().first()
+        val persistedAsset = findPersistedVaultAsset(assets, metadata.id, existingCredentialsId)
+        val ensured = ensureDefaultPreset(provider, persistedAsset, existingCredentialsId)
+        val updatedAsset = apiModelAssetUiMapper.map(ensured.asset)
+        currentApiKey.value = ""
+        apiState.update { state ->
+            state.copy(
+                selectedAsset = updatedAsset,
+                assetDraft = updatedAsset,
+                presetDraft = ensured.createdPreset ?: state.presetDraft,
+                selectedReusableApiCredentialAlias = null,
+                selectedReusableApiCredentialName = null,
+                discoveredApiModelScope = updatedAsset.toDiscoveryScope(),
+                connectionTestStatus = ApiConnectionTestStatus.IDLE,
+                connectionTestFingerprint = null,
+                vaultSaveError = null,
+            )
+        }
+        if (oldVaultRemovalFailed) {
+            onShowSnackbar("Stored in your vault, but the old vault key couldn't be removed.")
+        }
+        onSuccess(updatedAsset, ensured.createdPreset)
+    }
+
+    private suspend fun removePreviousVaultCredential(
+        previousVaultId: String?,
+        enrolledId: String,
+    ): Boolean {
+        if (previousVaultId == null || previousVaultId == enrolledId) return false
+        return deleteVaultCredentialBestEffort(
+            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+            loggingPort = loggingPort,
+            tag = TAG,
+            vaultCredentialId = previousVaultId,
+            isStillReferenced = { id ->
+                apiProviderUseCases
+                    .getApiModelAssets()
+                    .first()
+                    .any { it.credentials.byokVaultCredentialId == id }
+            },
+        )
+    }
+
+    private fun findPersistedVaultAsset(
+        assets: List<com.browntowndev.enclave.domain.model.config.ApiModelAsset>,
+        enrolledMetadataId: String,
+        existingCredentialsId: String?,
+    ): com.browntowndev.enclave.domain.model.config.ApiModelAsset {
+        val enrolledAlias = ByokVaultCredentialMarker.aliasFor(enrolledMetadataId)
+        return assets.firstOrNull { it.credentials.credentialAlias == enrolledAlias }
+            ?: assets.firstOrNull { it.credentials.id.value == existingCredentialsId }
+            ?: error("Enrolled vault credential row not found")
+    }
+
+    private data class EnsuredDefaultPreset(
+        val asset: com.browntowndev.enclave.domain.model.config.ApiModelAsset,
+        val createdPreset: ApiModelConfigUi?,
+    )
+
+    private suspend fun ensureDefaultPreset(
+        provider: ApiProvider,
+        persistedAsset: com.browntowndev.enclave.domain.model.config.ApiModelAsset,
+        existingCredentialsId: String?,
+    ): EnsuredDefaultPreset {
+        if (existingCredentialsId != null) {
+            return EnsuredDefaultPreset(asset = persistedAsset, createdPreset = null)
+        }
+        val configId =
+            apiProviderUseCases
+                .saveApiPreset(
+                    provider = provider,
+                    parentCredentialsId = persistedAsset.credentials.id,
+                    defaultReasoningEffort =
+                        apiProviderUseCases.applyApiModelMetadataDefaults.defaultReasoningEffort(
+                            provider = provider,
+                            modelId = "",
+                        ),
+                    draft =
+                        ApiPresetDraft(
+                            credentialsId = persistedAsset.credentials.id,
+                            modelId = "",
+                            displayName = "Default Preset",
+                            temperature = provider.defaultPresetTemperature(),
+                        ),
+                ).getOrThrow()
+        val refreshedAsset =
+            apiProviderUseCases
+                .getApiModelAssets()
+                .first { list -> list.any { it.credentials.id == persistedAsset.credentials.id } }
+                .first { it.credentials.id == persistedAsset.credentials.id }
+        val createdPreset =
+            refreshedAsset.configurations
+                .firstOrNull { it.id == configId }
+                ?.let(apiModelAssetUiMapper::mapConfig)
+        return EnsuredDefaultPreset(asset = refreshedAsset, createdPreset = createdPreset)
     }
 
     private companion object {

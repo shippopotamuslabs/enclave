@@ -121,72 +121,96 @@ class ArtifactExportCoordinator
             val visible = _artifactExportSheet.value as? ArtifactExportSheetState.Visible ?: return
             if (visible.selectedFormat == null || visible.selectedDestination == null) return
             scope.launch {
-                _artifactExportSheet.update { prev ->
-                    (prev as? ArtifactExportSheetState.Visible)?.copy(
-                        isExporting = true,
-                        errorMessage = null,
-                    ) ?: prev
-                }
-                val startedMs = clock.currentTimeMillis()
-                var outcomeEmitted = false
-                try {
-                    val documentJson =
-                        resolveExportDocumentJson(visible, currentChatId, initialChatId)
-                            ?: run {
-                                showArtifactExportError("Chat is not ready. Try again in a moment.")
-                                return@launch
-                            }
-                    if (documentJson.isBlank()) {
-                        showArtifactExportError("Document is still generating. Try again in a moment.")
-                        return@launch
-                    }
-                    val format =
-                        when (visible.selectedFormat) {
-                            WizardExportFormat.PDF -> ArtifactExportFormat.PDF
-                            WizardExportFormat.WORD -> ArtifactExportFormat.WORD
-                            WizardExportFormat.BOTH -> ArtifactExportFormat.BOTH
-                        }
-                    val destination =
-                        when (visible.selectedDestination) {
-                            WizardExportDestination.SHARE -> ArtifactExportDestination.SHARE
-                            WizardExportDestination.DOWNLOAD -> ArtifactExportDestination.DOWNLOAD
-                        }
-                    val result =
-                        exportArtifactDocumentsUseCase(
-                            ExportArtifactDocumentsCommand(
-                                documentJson = documentJson,
-                                baseTitle = visible.title.ifBlank { "artifact" },
-                                format = format,
-                                destination = destination,
-                            ),
-                        )
-                    result
-                        .onSuccess { outcome ->
-                            outcomeEmitted = true
-                            emitExportOutcome(startedMs, success = true)
-                            emitOutcomeMessage(outcome)
-                            persistFormatPreferenceIfNeeded(visible.artifactId, format)
-                            dismissArtifactExportSheet()
-                        }.onFailure { error ->
-                            outcomeEmitted = true
-                            emitExportOutcome(startedMs, success = false)
-                            loggingPort.error(TAG, "Artifact export failed", error)
-                            showArtifactExportError(error.message ?: "Export failed")
-                        }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    if (!outcomeEmitted) emitExportOutcome(startedMs, success = false)
-                    loggingPort.error(TAG, "Artifact export failed", e)
-                    showArtifactExportError(e.message ?: "Export failed")
-                }
+                runArtifactExport(visible, currentChatId, initialChatId)
             }
         }
 
+        private suspend fun runArtifactExport(
+            visible: ArtifactExportSheetState.Visible,
+            currentChatId: ChatId?,
+            initialChatId: ChatId?,
+        ) {
+            _artifactExportSheet.update { prev ->
+                (prev as? ArtifactExportSheetState.Visible)?.copy(
+                    isExporting = true,
+                    errorMessage = null,
+                ) ?: prev
+            }
+            val startedMs = clock.currentTimeMillis()
+            var outcomeEmitted = false
+            try {
+                performExport(visible, currentChatId, initialChatId, startedMs) { outcomeEmitted = true }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (!outcomeEmitted) emitExportOutcome(startedMs, success = false)
+                loggingPort.error(TAG, "Artifact export failed", e)
+                showArtifactExportError(e.message ?: "Export failed")
+            }
+        }
+
+        private suspend fun performExport(
+            visible: ArtifactExportSheetState.Visible,
+            currentChatId: ChatId?,
+            initialChatId: ChatId?,
+            startedMs: Long,
+            onOutcomeEmitted: () -> Unit,
+        ) {
+            val documentJson =
+                resolveExportDocumentJson(visible, currentChatId, initialChatId)
+                    ?: run {
+                        showArtifactExportError("Chat is not ready. Try again in a moment.")
+                        return
+                    }
+            if (documentJson.isBlank()) {
+                showArtifactExportError("Document is still generating. Try again in a moment.")
+                return
+            }
+            val format = exportFormatFor(visible.selectedFormat)
+            val destination = exportDestinationFor(visible.selectedDestination)
+            val result =
+                exportArtifactDocumentsUseCase(
+                    ExportArtifactDocumentsCommand(
+                        documentJson = documentJson,
+                        baseTitle = visible.title.ifBlank { "artifact" },
+                        format = format,
+                        destination = destination,
+                    ),
+                )
+            result
+                .onSuccess { outcome ->
+                    onOutcomeEmitted()
+                    emitExportOutcome(startedMs, success = true)
+                    emitOutcomeMessage(outcome)
+                    persistFormatPreferenceIfNeeded(visible.artifactId, format)
+                    dismissArtifactExportSheet()
+                }.onFailure { error ->
+                    onOutcomeEmitted()
+                    emitExportOutcome(startedMs, success = false)
+                    loggingPort.error(TAG, "Artifact export failed", error)
+                    showArtifactExportError(error.message ?: "Export failed")
+                }
+        }
+
+        private fun exportFormatFor(format: WizardExportFormat?): ArtifactExportFormat =
+            when (format) {
+                WizardExportFormat.PDF -> ArtifactExportFormat.PDF
+                WizardExportFormat.WORD -> ArtifactExportFormat.WORD
+                WizardExportFormat.BOTH -> ArtifactExportFormat.BOTH
+                null -> ArtifactExportFormat.PDF
+            }
+
+        private fun exportDestinationFor(destination: WizardExportDestination?): ArtifactExportDestination =
+            when (destination) {
+                WizardExportDestination.SHARE -> ArtifactExportDestination.SHARE
+                WizardExportDestination.DOWNLOAD -> ArtifactExportDestination.DOWNLOAD
+                null -> ArtifactExportDestination.SHARE
+            }
+
         /**
          * Emits the single operation outcome for one export attempt
-         * (ENC-843), exactly once: the success/failure callbacks set the
-         * emitted flag before calling this, and the catch-Throwable path
+         * (ENC-843), exactly once: the success/failure callbacks mark
+         * emission before calling this, and the catch-Throwable path
          * emits only when neither callback ran. Expected business
          * failures (generation/save/share) stay EXPECTED with a bounded
          * token; emission failure degrades to a local warning.

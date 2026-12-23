@@ -60,8 +60,6 @@ internal fun AssistantResponseActionRow(
     onStatsClick: (String) -> Unit = {},
 ) {
     val copyToClipboard = rememberCopyToClipboard("Enclave Response")
-    var overflowExpanded by remember { mutableStateOf(false) }
-
 
     Row(
         modifier =
@@ -72,123 +70,21 @@ internal fun AssistantResponseActionRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         if (isComplete) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                EnclaveSecondaryIconButton(
-                    onClick = { onShareClick(message.id) },
-                    icon = Icons.Default.Share,
-                    contentDescription = "Share",
-                    size = ActionIconButtonSize,
-                    iconTint = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.7f),
-                )
-
-                EnclaveSecondaryIconButton(
-                    onClick = { copyToClipboard(contentText) },
-                    icon = Icons.Filled.ContentCopy,
-                    contentDescription = "Copy response",
-                    size = ActionIconButtonSize,
-                    iconTint = EnclaveThemeAccessor.colors.textMuted,
-                )
-
-                if (hasTtsProviderAssigned) {
-                    when {
-                        isLoadingTts -> {
-                            Box(
-                                modifier = Modifier.size(ActionIconButtonSize),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                EnclaveCircularProgressIndicator(
-                                    modifier = Modifier.size(ActionIconSize),
-                                    color = EnclaveThemeAccessor.colors.textMuted,
-                                )
-                            }
-                        }
-                        isPlayingTts -> {
-                            EnclaveSecondaryIconButton(
-                                onClick = onPauseAudio,
-                                icon = Icons.Filled.Pause,
-                                contentDescription = "Pause audio",
-                                size = ActionIconButtonSize,
-                                iconTint = EnclaveThemeAccessor.colors.textMuted,
-                            )
-                        }
-                        isPausedTts -> {
-                            EnclaveSecondaryIconButton(
-                                onClick = { onPlayAudio(contentText) },
-                                icon = Icons.Filled.PlayArrow,
-                                contentDescription = "Resume audio",
-                                size = ActionIconButtonSize,
-                                iconTint = EnclaveThemeAccessor.colors.textMuted,
-                            )
-                        }
-                        else -> {
-                            EnclaveSecondaryIconButton(
-                                onClick = { onPlayAudio(contentText) },
-                                icon = Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = "Read aloud",
-                                size = ActionIconButtonSize,
-                                iconTint = EnclaveThemeAccessor.colors.textMuted,
-                            )
-                        }
-                    }
-                }
-
-                if (message.webSearchSources.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier
-                                .padding(start = 4.dp)
-                                .enclaveSurface(
-                                    backgroundColor =
-                                        EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
-                                    borderColor = enclaveBorderColor(),
-                                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
-                                ).clickable { onShowSources() }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Link,
-                            contentDescription = null,
-                            tint = EnclaveThemeAccessor.colors.textMuted,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Sources",
-                            style =
-                                EnclaveThemeAccessor.spec.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                    }
-                }
-
-                Box {
-                    EnclaveSecondaryIconButton(
-                        onClick = { overflowExpanded = true },
-                        icon = Icons.Default.MoreVert,
-                        contentDescription = "More response actions",
-                        size = ActionIconButtonSize,
-                        iconTint = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                    DropdownMenu(
-                        expanded = overflowExpanded,
-                        onDismissRequest = { overflowExpanded = false },
-                        modifier = Modifier.enclaveMenuSurface(),
-                    ) {
-                        AssistantResponseMenuContent(
-                            onStatsClick = {
-                                overflowExpanded = false
-                                onStatsClick(message.id)
-                            },
-                        )
-                    }
-                }
-            }
+            AssistantResponseActions(
+                messageId = message.id,
+                contentText = contentText,
+                showSources = message.webSearchSources.isNotEmpty(),
+                hasTtsProviderAssigned = hasTtsProviderAssigned,
+                isPlayingTts = isPlayingTts,
+                isLoadingTts = isLoadingTts,
+                isPausedTts = isPausedTts,
+                onCopy = { copyToClipboard(contentText) },
+                onPlayAudio = onPlayAudio,
+                onPauseAudio = onPauseAudio,
+                onShareClick = onShareClick,
+                onShowSources = onShowSources,
+                onStatsClick = onStatsClick,
+            )
         } else {
             Spacer(modifier = Modifier.size(ActionIconButtonSize))
         }
@@ -198,6 +94,177 @@ internal fun AssistantResponseActionRow(
                 text = message.formattedTimestamp,
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssistantResponseActions(
+    messageId: String,
+    contentText: String,
+    showSources: Boolean,
+    hasTtsProviderAssigned: Boolean,
+    isPlayingTts: Boolean,
+    isLoadingTts: Boolean,
+    isPausedTts: Boolean,
+    onCopy: () -> Unit,
+    onPlayAudio: (String) -> Unit,
+    onPauseAudio: () -> Unit,
+    onShareClick: (String) -> Unit,
+    onShowSources: () -> Unit,
+    onStatsClick: (String) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        EnclaveSecondaryIconButton(
+            onClick = { onShareClick(messageId) },
+            icon = Icons.Default.Share,
+            contentDescription = "Share",
+            size = ActionIconButtonSize,
+            iconTint = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.7f),
+        )
+
+        EnclaveSecondaryIconButton(
+            onClick = onCopy,
+            icon = Icons.Filled.ContentCopy,
+            contentDescription = "Copy response",
+            size = ActionIconButtonSize,
+            iconTint = EnclaveThemeAccessor.colors.textMuted,
+        )
+
+        if (hasTtsProviderAssigned) {
+            TtsPlaybackActionButton(
+                contentText = contentText,
+                isPlayingTts = isPlayingTts,
+                isLoadingTts = isLoadingTts,
+                isPausedTts = isPausedTts,
+                onPlayAudio = onPlayAudio,
+                onPauseAudio = onPauseAudio,
+            )
+        }
+
+        if (showSources) {
+            SourcesChip(onShowSources = onShowSources)
+        }
+
+        OverflowActionsMenu(
+            messageId = messageId,
+            onStatsClick = onStatsClick,
+        )
+    }
+}
+
+@Composable
+private fun TtsPlaybackActionButton(
+    contentText: String,
+    isPlayingTts: Boolean,
+    isLoadingTts: Boolean,
+    isPausedTts: Boolean,
+    onPlayAudio: (String) -> Unit,
+    onPauseAudio: () -> Unit,
+) {
+    when {
+        isLoadingTts -> {
+            Box(
+                modifier = Modifier.size(ActionIconButtonSize),
+                contentAlignment = Alignment.Center,
+            ) {
+                EnclaveCircularProgressIndicator(
+                    modifier = Modifier.size(ActionIconSize),
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+        }
+        isPlayingTts -> {
+            EnclaveSecondaryIconButton(
+                onClick = onPauseAudio,
+                icon = Icons.Filled.Pause,
+                contentDescription = "Pause audio",
+                size = ActionIconButtonSize,
+                iconTint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+        isPausedTts -> {
+            EnclaveSecondaryIconButton(
+                onClick = { onPlayAudio(contentText) },
+                icon = Icons.Filled.PlayArrow,
+                contentDescription = "Resume audio",
+                size = ActionIconButtonSize,
+                iconTint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+        else -> {
+            EnclaveSecondaryIconButton(
+                onClick = { onPlayAudio(contentText) },
+                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = "Read aloud",
+                size = ActionIconButtonSize,
+                iconTint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourcesChip(onShowSources: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .padding(start = 4.dp)
+                .enclaveSurface(
+                    backgroundColor =
+                        EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
+                    borderColor = enclaveBorderColor(),
+                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
+                ).clickable { onShowSources() }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Link,
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.textMuted,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "Sources",
+            style =
+                EnclaveThemeAccessor.spec.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+    }
+}
+
+@Composable
+private fun OverflowActionsMenu(
+    messageId: String,
+    onStatsClick: (String) -> Unit,
+) {
+    var overflowExpanded by remember { mutableStateOf(false) }
+    Box {
+        EnclaveSecondaryIconButton(
+            onClick = { overflowExpanded = true },
+            icon = Icons.Default.MoreVert,
+            contentDescription = "More response actions",
+            size = ActionIconButtonSize,
+            iconTint = EnclaveThemeAccessor.colors.textMuted,
+        )
+        DropdownMenu(
+            expanded = overflowExpanded,
+            onDismissRequest = { overflowExpanded = false },
+            modifier = Modifier.enclaveMenuSurface(),
+        ) {
+            AssistantResponseMenuContent(
+                onStatsClick = {
+                    overflowExpanded = false
+                    onStatsClick(messageId)
+                },
             )
         }
     }

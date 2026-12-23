@@ -282,110 +282,152 @@ internal fun MediaCard(
                 ).clickable { if (!loadError) onClick(uris, mediaTypes, prompts) }
                 .padding(12.dp),
     ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(width = 80.dp, height = 80.dp)
-                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.mediumCorner))
-                        .background(EnclaveThemeAccessor.colors.surfaceRaised),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (loadError) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Deleted",
-                        tint = EnclaveThemeAccessor.colors.error,
-                        modifier = Modifier.size(32.dp),
-                    )
-                } else {
-                    coil3.compose.AsyncImage(
-                        model = primaryUri,
-                        contentDescription = "Generated media",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        onError = { loadError = true },
-                        error = painterResource(R.drawable.enclave_icon),
-                    )
+        MediaThumbnail(
+            loadError = loadError,
+            primaryUri = primaryUri,
+            count = count,
+            onError = { loadError = true },
+        )
 
-                    if (count > 1) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        EnclaveThemeAccessor.colors.mediaStage
-                                            .copy(alpha = 0.4f),
-                                    ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "+${count - 1}",
-                                style =
-                                    EnclaveThemeAccessor.spec.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = EnclaveThemeAccessor.colors.onMedia,
-                                    ),
-                            )
-                        }
-                    }
+        Spacer(modifier = Modifier.width(16.dp))
+
+        MediaCardBody(
+            loadError = loadError,
+            primaryType = primaryType,
+            count = count,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun MediaThumbnail(
+    loadError: Boolean,
+    primaryUri: String,
+    count: Int,
+    onError: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(width = 80.dp, height = 80.dp)
+                .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.mediumCorner))
+                .background(EnclaveThemeAccessor.colors.surfaceRaised),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loadError) {
+            Icon(
+                imageVector = Icons.Default.Delete,
+                contentDescription = "Deleted",
+                tint = EnclaveThemeAccessor.colors.error,
+                modifier = Modifier.size(32.dp),
+            )
+        } else {
+            coil3.compose.AsyncImage(
+                model = primaryUri,
+                contentDescription = "Generated media",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                onError = { onError() },
+                error = painterResource(R.drawable.enclave_icon),
+            )
+
+            if (count > 1) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                EnclaveThemeAccessor.colors.mediaStage
+                                    .copy(alpha = 0.4f),
+                            ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+${count - 1}",
+                        style =
+                            EnclaveThemeAccessor.spec.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = EnclaveThemeAccessor.colors.onMedia,
+                            ),
+                    )
                 }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.width(16.dp))
+private fun mediaTypeLabel(primaryType: String?): String =
+    when (primaryType) {
+        "VIDEO" -> "Video"
+        "MUSIC" -> "Audio"
+        else -> "Image"
+    }
 
-            Column(
-                modifier = Modifier.weight(1f),
-            ) {
-                val title =
-                    if (loadError) {
-                        "Media Missing"
-                    } else {
-                        val typeLabel =
-                            when (primaryType) {
-                                "VIDEO" -> "Video"
-                                "MUSIC" -> "Audio"
-                                else -> "Image"
-                            }
-                        if (count > 1) "$count ${typeLabel}s Generated" else "Generated $typeLabel"
-                    }
-                Text(
-                    text = title,
-                    style =
-                        EnclaveThemeAccessor.spec.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    color = if (loadError) EnclaveThemeAccessor.colors.error else EnclaveThemeAccessor.colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (loadError) "Deleted from storage" else "Available in Studio",
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    maxLines = 1,
-                )
+private fun mediaCardTitle(
+    loadError: Boolean,
+    primaryType: String?,
+    count: Int,
+): String =
+    if (loadError) {
+        "Media Missing"
+    } else {
+        val typeLabel = mediaTypeLabel(primaryType)
+        if (count > 1) "$count ${typeLabel}s Generated" else "Generated $typeLabel"
+    }
 
-                Spacer(modifier = Modifier.weight(1f))
+@Composable
+private fun MediaCardBody(
+    loadError: Boolean,
+    primaryType: String?,
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+    ) {
+        Text(
+            text = mediaCardTitle(loadError, primaryType, count),
+            style =
+                EnclaveThemeAccessor.spec.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+            color = if (loadError) EnclaveThemeAccessor.colors.error else EnclaveThemeAccessor.colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = if (loadError) "Deleted from storage" else "Available in Studio",
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            maxLines = 1,
+        )
 
-                if (!loadError) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Open in Studio",
-                            style = EnclaveThemeAccessor.spec.typography.labelMedium,
-                            color = EnclaveThemeAccessor.colors.accent,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = EnclaveThemeAccessor.colors.accent,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
+        Spacer(modifier = Modifier.weight(1f))
+
+        if (!loadError) {
+            MediaCardCta()
+        }
+    }
+}
+
+@Composable
+private fun MediaCardCta() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Open in Studio",
+            style = EnclaveThemeAccessor.spec.typography.labelMedium,
+            color = EnclaveThemeAccessor.colors.accent,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.accent,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }

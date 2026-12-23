@@ -45,7 +45,7 @@ fun LocalModelsBottomSheetContent(
     onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
     onDeleteLocalModelAsset: (String) -> Unit,
     onDeleteLocalModelConfig: (String) -> Unit,
-    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
+    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onReDownloadModel: (String) -> Unit,
     onDownloadModelPack: (String) -> Unit,
@@ -62,116 +62,187 @@ fun LocalModelsBottomSheetContent(
         sheetState = sheetState,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            val viewState =
-                remember(uiState) {
-                    when {
-                        uiState.deletion.modelTypesNeedingReassignment.isNotEmpty() ->
-                            LocalModelsSheetView.Reassignment(
-                                modelTypes = uiState.deletion.modelTypesNeedingReassignment,
-                                options = uiState.deletion.reassignmentOptions,
-                            )
-                        uiState.localModelsSheet.selectedAsset != null ->
-                            LocalModelsSheetView.ConfigList(uiState.localModelsSheet.selectedAsset)
-                        else ->
-                            LocalModelsSheetView.AssetList
-                    }
-                }
+            val viewState = remember(uiState) { sheetViewFor(uiState) }
 
-            AnimatedContent(targetState = viewState, label = "LocalModelsSheetTransition") { state ->
-                when (state) {
-                    is LocalModelsSheetView.ConfigList -> {
-                        LocalModelConfigListView(
-                            asset = state.asset,
-                            onDismiss = onDismiss,
-                            onBack = { onSelectLocalModelAsset(null) },
-                            onEditConfig = { config ->
-                                onSelectLocalModelConfig(config)
-                                hideAndNavigate(onNavigateToLocalModelConfigure)
-                            },
-                            onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName)
-                            },
-                            onRequestDeleteConfig = { config ->
-                                pendingDeleteTarget = LocalDeleteTarget.Config(config.id, config.displayName)
-                            },
-                            onAddConfig = {
-                                onSelectLocalModelConfig(LocalModelConfigUi(localModelId = state.asset.metadataId))
-                                hideAndNavigate(onNavigateToLocalModelConfigure)
-                            },
-                        )
-                    }
-                    is LocalModelsSheetView.AssetList -> {
-                        LocalModelAssetListView(
-                            modelPacks = uiState.localModelsSheet.modelPacks,
-                            localModels = uiState.localModelsSheet.models,
-                            availableToDownloadModels = uiState.localModelsSheet.availableDownloads,
-                            reDownloadStates = reDownloadStates,
-                            packReDownloadStates = packReDownloadStates,
-                            onDismiss = onDismiss,
-                            onSelectAsset = { asset -> onSelectLocalModelAsset(asset) },
-                            onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName)
-                            },
-                            onReDownloadModel = onReDownloadModel,
-                            onDownloadModelPack = onDownloadModelPack,
-                            onRequestDeleteModelPack = { pack ->
-                                pendingDeleteTarget = LocalDeleteTarget.Pack(pack.packId, pack.displayName)
-                            },
-                        )
-                    }
-                    is LocalModelsSheetView.Reassignment -> {
-                        ReassignmentView(
-                            modelTypes = state.modelTypes,
-                            reassignmentOptions = state.options,
-                            onConfirm = onConfirmDeletionWithReassignment,
-                            onDismiss = onDismissDeletionSafety,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (uiState.deletion.showLastModelAlert) {
-            EnclaveAlertDialog(
-                onDismissRequest = onDismissDeletionSafety,
-                title = { Text("Cannot Delete Model") },
-                text = { Text("At least one local or API model must remain. You cannot delete the last available model.") },
-                confirmButton = {
-                    EnclaveTextButton(text = "OK", onClick = onDismissDeletionSafety)
-                },
+            LocalModelsSheetAnimatedContent(
+                viewState = viewState,
+                uiState = uiState,
+                reDownloadStates = reDownloadStates,
+                packReDownloadStates = packReDownloadStates,
+                onDismiss = onDismiss,
+                onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
+                onSelectLocalModelAsset = onSelectLocalModelAsset,
+                onSelectLocalModelConfig = onSelectLocalModelConfig,
+                onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+                onDismissDeletionSafety = onDismissDeletionSafety,
+                onReDownloadModel = onReDownloadModel,
+                onDownloadModelPack = onDownloadModelPack,
+                hideAndNavigate = hideAndNavigate,
+                onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
             )
         }
 
+        if (uiState.deletion.showLastModelAlert) {
+            LastModelAlertDialog(onDismiss = onDismissDeletionSafety)
+        }
+
         pendingDeleteTarget?.let { deleteTarget ->
-            DeleteConfirmationDialog(
-                title =
-                    when (deleteTarget) {
-                        is LocalDeleteTarget.Asset -> "Delete Model?"
-                        is LocalDeleteTarget.Config -> "Delete Preset?"
-                        is LocalDeleteTarget.Pack -> "Delete Model Pack?"
-                    },
-                message =
-                    when (deleteTarget) {
-                        is LocalDeleteTarget.Asset ->
-                            "Delete ${deleteTarget.displayName}? This removes the model and all of its presets."
-                        is LocalDeleteTarget.Config ->
-                            "Delete ${deleteTarget.displayName}? This preset will be removed."
-                        is LocalDeleteTarget.Pack ->
-                            "Delete ${deleteTarget.displayName}? All pack files will be removed from this device."
-                    },
-                confirmLabel = "Delete",
-                onConfirm = {
-                    when (deleteTarget) {
-                        is LocalDeleteTarget.Asset -> onDeleteLocalModelAsset(deleteTarget.id)
-                        is LocalDeleteTarget.Config -> onDeleteLocalModelConfig(deleteTarget.id)
-                        is LocalDeleteTarget.Pack -> onDeleteModelPack(deleteTarget.packId)
-                    }
+            LocalDeleteConfirmationDialog(
+                target = deleteTarget,
+                onConfirmDelete = { target ->
+                    confirmLocalDelete(
+                        target = target,
+                        onDeleteLocalModelAsset = onDeleteLocalModelAsset,
+                        onDeleteLocalModelConfig = onDeleteLocalModelConfig,
+                        onDeleteModelPack = onDeleteModelPack,
+                    )
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },
             )
         }
     }
+}
+
+private fun sheetViewFor(uiState: SettingsUiState): LocalModelsSheetView =
+    when {
+        uiState.deletion.modelTypesNeedingReassignment.isNotEmpty() ->
+            LocalModelsSheetView.Reassignment(
+                modelTypes = uiState.deletion.modelTypesNeedingReassignment,
+                options = uiState.deletion.reassignmentOptions,
+            )
+        uiState.localModelsSheet.selectedAsset != null ->
+            LocalModelsSheetView.ConfigList(uiState.localModelsSheet.selectedAsset)
+        else ->
+            LocalModelsSheetView.AssetList
+    }
+
+@Composable
+private fun LocalModelsSheetAnimatedContent(
+    viewState: LocalModelsSheetView,
+    uiState: SettingsUiState,
+    reDownloadStates: Map<String, ReDownloadProgressUi>,
+    packReDownloadStates: Map<String, ReDownloadProgressUi>,
+    onDismiss: () -> Unit,
+    onNavigateToLocalModelConfigure: () -> Unit,
+    onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
+    onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
+    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
+    onDismissDeletionSafety: () -> Unit,
+    onReDownloadModel: (String) -> Unit,
+    onDownloadModelPack: (String) -> Unit,
+    hideAndNavigate: ((() -> Unit) -> Unit),
+    onRequestDeleteTarget: (LocalDeleteTarget) -> Unit,
+) {
+    AnimatedContent(targetState = viewState, label = "LocalModelsSheetTransition") { state ->
+        when (state) {
+            is LocalModelsSheetView.ConfigList -> {
+                LocalModelConfigListView(
+                    asset = state.asset,
+                    onDismiss = onDismiss,
+                    onBack = { onSelectLocalModelAsset(null) },
+                    onEditConfig = { config ->
+                        onSelectLocalModelConfig(config)
+                        hideAndNavigate(onNavigateToLocalModelConfigure)
+                    },
+                    onRequestDeleteAsset = { asset ->
+                        onRequestDeleteTarget(LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName))
+                    },
+                    onRequestDeleteConfig = { config ->
+                        onRequestDeleteTarget(LocalDeleteTarget.Config(config.id, config.displayName))
+                    },
+                    onAddConfig = {
+                        onSelectLocalModelConfig(LocalModelConfigUi(localModelId = state.asset.metadataId))
+                        hideAndNavigate(onNavigateToLocalModelConfigure)
+                    },
+                )
+            }
+            is LocalModelsSheetView.AssetList -> {
+                LocalModelAssetListView(
+                    modelPacks = uiState.localModelsSheet.modelPacks,
+                    localModels = uiState.localModelsSheet.models,
+                    availableToDownloadModels = uiState.localModelsSheet.availableDownloads,
+                    reDownloadStates = reDownloadStates,
+                    packReDownloadStates = packReDownloadStates,
+                    onDismiss = onDismiss,
+                    onSelectAsset = { asset -> onSelectLocalModelAsset(asset) },
+                    onRequestDeleteAsset = { asset ->
+                        onRequestDeleteTarget(LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName))
+                    },
+                    onReDownloadModel = onReDownloadModel,
+                    onDownloadModelPack = onDownloadModelPack,
+                    onRequestDeleteModelPack = { pack ->
+                        onRequestDeleteTarget(LocalDeleteTarget.Pack(pack.packId, pack.displayName))
+                    },
+                )
+            }
+            is LocalModelsSheetView.Reassignment -> {
+                ReassignmentView(
+                    modelTypes = state.modelTypes,
+                    reassignmentOptions = state.options,
+                    onConfirm = onConfirmDeletionWithReassignment,
+                    onDismiss = onDismissDeletionSafety,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LastModelAlertDialog(onDismiss: () -> Unit) {
+    EnclaveAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cannot Delete Model") },
+        text = { Text("At least one local or API model must remain. You cannot delete the last available model.") },
+        confirmButton = {
+            EnclaveTextButton(text = "OK", onClick = onDismiss)
+        },
+    )
+}
+
+private fun localDeleteTitle(target: LocalDeleteTarget): String =
+    when (target) {
+        is LocalDeleteTarget.Asset -> "Delete Model?"
+        is LocalDeleteTarget.Config -> "Delete Preset?"
+        is LocalDeleteTarget.Pack -> "Delete Model Pack?"
+    }
+
+private fun localDeleteMessage(target: LocalDeleteTarget): String =
+    when (target) {
+        is LocalDeleteTarget.Asset ->
+            "Delete ${target.displayName}? This removes the model and all of its presets."
+        is LocalDeleteTarget.Config ->
+            "Delete ${target.displayName}? This preset will be removed."
+        is LocalDeleteTarget.Pack ->
+            "Delete ${target.displayName}? All pack files will be removed from this device."
+    }
+
+private fun confirmLocalDelete(
+    target: LocalDeleteTarget,
+    onDeleteLocalModelAsset: (String) -> Unit,
+    onDeleteLocalModelConfig: (String) -> Unit,
+    onDeleteModelPack: (String) -> Unit,
+) {
+    when (target) {
+        is LocalDeleteTarget.Asset -> onDeleteLocalModelAsset(target.id)
+        is LocalDeleteTarget.Config -> onDeleteLocalModelConfig(target.id)
+        is LocalDeleteTarget.Pack -> onDeleteModelPack(target.packId)
+    }
+}
+
+@Composable
+private fun LocalDeleteConfirmationDialog(
+    target: LocalDeleteTarget,
+    onConfirmDelete: (LocalDeleteTarget) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DeleteConfirmationDialog(
+        title = localDeleteTitle(target),
+        message = localDeleteMessage(target),
+        confirmLabel = "Delete",
+        onConfirm = { onConfirmDelete(target) },
+        onDismiss = onDismiss,
+    )
 }
 
 private sealed interface LocalDeleteTarget {
@@ -208,7 +279,7 @@ fun PreviewLocalModelsBottomSheetAssets() {
             onSelectLocalModelConfig = {},
             onDeleteLocalModelAsset = {},
             onDeleteLocalModelConfig = {},
-            onConfirmDeletionWithReassignment = { _, _, _ -> },
+            onConfirmDeletionWithReassignment = { _ -> },
             onDismissDeletionSafety = {},
             onReDownloadModel = {},
             onDownloadModelPack = {},
@@ -237,7 +308,7 @@ fun PreviewLocalModelsBottomSheetContext() {
             onSelectLocalModelConfig = {},
             onDeleteLocalModelAsset = {},
             onDeleteLocalModelConfig = {},
-            onConfirmDeletionWithReassignment = { _, _, _ -> },
+            onConfirmDeletionWithReassignment = { _ -> },
             onDismissDeletionSafety = {},
             onReDownloadModel = {},
             onDownloadModelPack = {},

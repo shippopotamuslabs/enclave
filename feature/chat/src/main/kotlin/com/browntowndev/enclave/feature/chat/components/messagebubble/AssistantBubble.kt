@@ -31,7 +31,6 @@ internal fun ExpandableTruncatableMessageText(
 ) {
     var isExpanded by remember(text) { mutableStateOf(false) }
     var isTruncatable by remember(text) { mutableStateOf(false) }
-    val bodyStyle = EnclaveThemeAccessor.spec.typography.bodyLarge
 
     Box(
         modifier =
@@ -41,48 +40,78 @@ internal fun ExpandableTruncatableMessageText(
                     animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                 ),
     ) {
-        Text(
+        ExpandableMessageBodyText(
             text = text,
-            style = bodyStyle,
             color = color,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(end = if (isTruncatable) 40.dp else 0.dp),
-            maxLines = if (isExpanded) Int.MAX_VALUE else 3,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { layout ->
-                if (!isExpanded) {
-                    val truncated = layout.didOverflowHeight
-                    if (truncated != isTruncatable) {
-                        isTruncatable = truncated
-                    }
+            isExpanded = isExpanded,
+            isTruncatable = isTruncatable,
+            onTruncatedChange = { truncated ->
+                if (truncated != isTruncatable) {
+                    isTruncatable = truncated
                 }
             },
         )
         if (isTruncatable) {
-            EnclaveSecondaryIconButton(
-                onClick = { isExpanded = !isExpanded },
-                icon =
-                    if (isExpanded) {
-                        Icons.Default.KeyboardArrowUp
-                    } else {
-                        Icons.Default.KeyboardArrowDown
-                    },
-                contentDescription =
-                    if (isExpanded) {
-                        "Collapse message"
-                    } else {
-                        "Expand message"
-                    },
+            TruncationToggleButton(
+                isExpanded = isExpanded,
+                onToggle = { isExpanded = !isExpanded },
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
                         .zIndex(1f),
-                size = 40.dp,
-                iconTint = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }
 }
 
+@Composable
+private fun ExpandableMessageBodyText(
+    text: String,
+    color: Color,
+    isExpanded: Boolean,
+    isTruncatable: Boolean,
+    onTruncatedChange: (Boolean) -> Unit,
+) {
+    Text(
+        text = text,
+        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+        color = color,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(end = if (isTruncatable) 40.dp else 0.dp),
+        maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout ->
+            if (!isExpanded) {
+                onTruncatedChange(layout.didOverflowHeight)
+            }
+        },
+    )
+}
+
+@Composable
+private fun TruncationToggleButton(
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EnclaveSecondaryIconButton(
+        onClick = onToggle,
+        icon =
+            if (isExpanded) {
+                Icons.Default.KeyboardArrowUp
+            } else {
+                Icons.Default.KeyboardArrowDown
+            },
+        contentDescription =
+            if (isExpanded) {
+                "Collapse message"
+            } else {
+                "Expand message"
+            },
+        modifier = modifier,
+        size = 40.dp,
+        iconTint = EnclaveThemeAccessor.colors.textMuted,
+    )
+}

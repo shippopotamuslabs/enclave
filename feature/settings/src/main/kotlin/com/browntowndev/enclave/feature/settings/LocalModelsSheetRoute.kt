@@ -24,7 +24,7 @@ fun LocalModelsSheetRoute(
     onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
     onDeleteLocalModelAsset: (String) -> Unit,
     onDeleteLocalModelConfig: (String) -> Unit,
-    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
+    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onDeleteModelPack: (String) -> Unit,
     reDownloadViewModel: ModelReDownloadViewModel = hiltViewModel(),

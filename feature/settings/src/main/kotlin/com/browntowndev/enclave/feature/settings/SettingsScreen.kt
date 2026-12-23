@@ -20,12 +20,9 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -34,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
@@ -50,14 +46,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSettingsSection
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
-import com.browntowndev.enclave.core.ui.component.sheet.TosBottomSheet
-import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
-import com.browntowndev.enclave.core.ui.component.vault.VaultReauthBottomSheet
-import com.browntowndev.enclave.core.ui.component.vault.VaultUserUiState
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.feature.settings.usage.UsageSpendBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList")
@@ -149,7 +139,7 @@ fun SettingsScreen(
     onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
     onDeleteLocalModelAsset: (String) -> Unit,
     onDeleteLocalModelConfig: (String) -> Unit,
-    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
+    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onDeleteModelPack: (String) -> Unit = {},
     onSubmitVaultReauthPassword: (String) -> Unit = {},
@@ -358,319 +348,127 @@ fun SettingsScreen(
             }
         }
 
-        if (uiState.home.isVisionSettingsSheetOpen) {
-            VisionSettingsBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowVisionSettingsSheet(false) },
-                onSetDefaultModel = onSetDefaultModel,
-            )
-        }
-
-        if (uiState.home.isApiProvidersSheetOpen) {
-            ByokBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowByokSheet(false) },
-                onNavigateToByokConfigure = onNavigateToByokConfigure,
-                onStartCreateApiModelAsset = onStartCreateApiModelAsset,
-                onSelectApiModelAsset = onSelectApiModelAsset,
-                onSelectApiModelConfig = onSelectApiModelConfig,
-                onDeleteApiModelAsset = onDeleteApiModelAsset,
-                onDeleteApiModelConfig = onDeleteApiModelConfig,
-                onDeleteVaultCredential = onDeleteVaultCredential,
-                onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-                onDismissDeletionSafety = onDismissDeletionSafety,
-            )
-        }
-
-        if (uiState.home.isTtsProvidersSheetOpen) {
-            TtsProvidersBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowTtsProvidersSheet(false) },
-                onNavigateToTtsConfigure = onNavigateToTtsConfigure,
-                onStartCreateTtsProviderAsset = onStartCreateTtsProviderAsset,
-                onSelectTtsProviderAsset = onSelectTtsProviderAsset,
-                onDeleteTtsProviderAsset = onDeleteTtsProviderAsset,
-            )
-        }
-
-        if (uiState.home.isLiveVoiceProvidersSheetOpen) {
-            LiveVoiceProvidersBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowLiveVoiceProvidersSheet(false) },
-                onNavigateToLiveVoiceConfigure = onNavigateToLiveVoiceConfigure,
-                onStartCreateLiveVoiceProviderAsset = onStartCreateLiveVoiceProviderAsset,
-                onSelectLiveVoiceProviderAsset = onSelectLiveVoiceProviderAsset,
-                onDeleteLiveVoiceProviderAsset = onDeleteLiveVoiceProviderAsset,
-            )
-        }
-
-        if (uiState.home.isDataControlsSheetOpen) {
-            DataControlsBottomSheet(
-                uiState = uiState,
-                actions =
-                    DataControlsActions(
-                        onDismiss = { onShowDataControlsSheet(false) }, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
-                        onRequestDeleteAllChats = onRequestDeleteAllChats, onConfirmDeleteAllChats = onConfirmDeleteAllChats,
-                        onRequestDeleteAllMedia = onRequestDeleteAllMedia, onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
-                        onRequestDeleteAllMemories = onRequestDeleteAllMemories, onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
-                        onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts,
-                        onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
-                        onRequestDeleteAccount = onRequestDeleteAccount, onConfirmDeleteAccount = onConfirmDeleteAccount,
-                        onDismissConfirmation = onDismissDataControlsConfirmation,
-                    ),
-            )
-        }
-
-        if (uiState.home.isMemoriesSheetOpen) {
-            MemoriesBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowMemoriesSheet(false) },
-                onAddMemory = onAddMemory,
-                onEditMemory = onEditMemory,
-                onUpdateMemoryDraft = onUpdateMemoryDraft,
-                onSaveMemory = onSaveMemory,
-                onCancelMemoryEdit = onCancelMemoryEdit,
-                onDeleteMemory = onDeleteMemory,
-            )
-        }
-
-        if (uiState.home.isLocalModelsSheetOpen) {
-            LocalModelsSheetRoute(
-                uiState = uiState,
-                onDismiss = { onShowLocalModelsSheet(false) },
-                onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
-                onSelectLocalModelAsset = onSelectLocalModelAsset,
-                onSelectLocalModelConfig = onSelectLocalModelConfig,
-                onDeleteLocalModelAsset = onDeleteLocalModelAsset,
-                onDeleteLocalModelConfig = onDeleteLocalModelConfig,
-                onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-                onDismissDeletionSafety = onDismissDeletionSafety,
-                onDeleteModelPack = onDeleteModelPack,
-            )
-        }
-
-        if (uiState.home.isMediaProvidersSheetOpen) {
-            MediaProvidersBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowMediaProvidersSheet(false) },
-                onNavigateToMediaConfigure = onNavigateToMediaConfigure,
-                onStartCreateMediaProviderAsset = onStartCreateMediaProviderAsset,
-                onSelectMediaProviderAsset = onSelectMediaProviderAsset,
-                onDeleteMediaProviderAsset = onDeleteMediaProviderAsset,
-            )
-        }
-
-        if (uiState.home.isSearchSkillSheetOpen) {
-            SearchSkillBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowSearchSkillSheet(false) },
-                onTabChange = onSearchSkillTabChange,
-                onSearchEnabledChange = onSearchEnabledChange,
-                onSearchProviderChange = onSearchProviderChange,
-                onTavilyApiKeyChange = onTavilyApiKeyChange,
-                onClearTavilyApiKey = onClearTavilyApiKey,
-                onExaApiKeyChange = onExaApiKeyChange,
-                onClearExaApiKey = onClearExaApiKey,
-                onUpdateShowSearchProviderSwitchAlert = onUpdateShowSearchProviderSwitchAlert,
-                onSaveWebSearch = {
-                    onSaveSearchSkillSettings {
-                        // Success handled by onDismiss or similar
-                    }
-                },
-                onXSearchEnabledChange = onXSearchEnabledChange,
-                onXApiKeyChange = onXApiKeyChange,
-                onClearXApiKey = onClearXApiKey,
-                onSaveXSearch = onSaveXSearchSettings,
-            )
-        }
-
-        if (uiState.home.isOssLicensesSheetOpen) {
-            OssLicensesBottomSheet(
-                onDismiss = { onShowOssLicensesSheet(false) },
-            )
-        }
-
-        if (uiState.home.isTosSheetOpen) {
-            TosBottomSheet(onDismiss = { onShowTosSheet(false) })
-        }
-
-        UsageSpendBottomSheet(
-            state = uiState.usageSpend,
-            onDismiss = { onShowUsageSpendSheet(false) },
-            onPeriodChange = onUsageSpendPeriodChange,
+        VisionSheetSection(
+            uiState = uiState,
+            onShowVisionSettingsSheet = onShowVisionSettingsSheet,
+            onSetDefaultModel = onSetDefaultModel,
         )
 
-        when (val sheet = uiState.vaultReauthSheet) {
-            VaultReauthSheetState.Hidden -> Unit
-            is VaultReauthSheetState.EnterPassword -> {
-                VaultReauthBottomSheet(
-                    authState = uiState.home.auth.toVaultAuthUiState(),
-                    errorMessage = sheet.errorMessage,
-                    isUnlocking = sheet.isUnlocking,
-                    showConfirmDialog = false,
-                    isReconciling = false,
-                    onSubmitVaultPassword = onSubmitVaultReauthPassword,
-                    onConfirmAdoptCloud = onConfirmAdoptCloudFromSettings,
-                    onCancelReconciliation = onCancelVaultReauth,
-                    onDismiss = onCancelVaultReauth,
-                )
-            }
-            is VaultReauthSheetState.ConfirmClobber -> {
-                VaultReauthBottomSheet(
-                    authState = uiState.home.auth.toVaultAuthUiState(),
-                    errorMessage = null,
-                    isUnlocking = false,
-                    showConfirmDialog = true,
-                    isReconciling = sheet.isReconciling,
-                    onSubmitVaultPassword = onSubmitVaultReauthPassword,
-                    onConfirmAdoptCloud = onConfirmAdoptCloudFromSettings,
-                    onCancelReconciliation = onCancelVaultReauth,
-                    onDismiss = onCancelVaultReauth,
-                )
-            }
-        }
-    }
-}
+        ByokSheetSection(
+            uiState = uiState,
+            onShowByokSheet = onShowByokSheet,
+            onNavigateToByokConfigure = onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+            onSelectApiModelAsset = onSelectApiModelAsset,
+            onSelectApiModelConfig = onSelectApiModelConfig,
+            onDeleteApiModelAsset = onDeleteApiModelAsset,
+            onDeleteApiModelConfig = onDeleteApiModelConfig,
+            onDeleteVaultCredential = onDeleteVaultCredential,
+            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = onDismissDeletionSafety,
+        )
 
-private fun AuthStateUi.toVaultAuthUiState(): VaultAuthUiState =
-    when (this) {
-        is AuthStateUi.Authenticated ->
-            VaultAuthUiState.Authenticated(
-                VaultUserUiState(
-                    uid = user.uid,
-                    displayName = user.displayName,
-                    email = user.email,
-                    photoUrl = user.photoUrl,
+        TtsSheetSection(
+            uiState = uiState,
+            onShowTtsProvidersSheet = onShowTtsProvidersSheet,
+            onNavigateToTtsConfigure = onNavigateToTtsConfigure,
+            onStartCreateTtsProviderAsset = onStartCreateTtsProviderAsset,
+            onSelectTtsProviderAsset = onSelectTtsProviderAsset,
+            onDeleteTtsProviderAsset = onDeleteTtsProviderAsset,
+        )
+
+        LiveVoiceSheetSection(
+            uiState = uiState,
+            onShowLiveVoiceProvidersSheet = onShowLiveVoiceProvidersSheet,
+            onNavigateToLiveVoiceConfigure = onNavigateToLiveVoiceConfigure,
+            onStartCreateLiveVoiceProviderAsset = onStartCreateLiveVoiceProviderAsset,
+            onSelectLiveVoiceProviderAsset = onSelectLiveVoiceProviderAsset,
+            onDeleteLiveVoiceProviderAsset = onDeleteLiveVoiceProviderAsset,
+        )
+
+        DataControlsSheetSection(
+            uiState = uiState,
+            actions =
+                DataControlsActions(
+                    onDismiss = { onShowDataControlsSheet(false) }, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
+                    onRequestDeleteAllChats = onRequestDeleteAllChats, onConfirmDeleteAllChats = onConfirmDeleteAllChats,
+                    onRequestDeleteAllMedia = onRequestDeleteAllMedia, onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
+                    onRequestDeleteAllMemories = onRequestDeleteAllMemories, onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
+                    onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts,
+                    onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
+                    onRequestDeleteAccount = onRequestDeleteAccount, onConfirmDeleteAccount = onConfirmDeleteAccount,
+                    onDismissConfirmation = onDismissDataControlsConfirmation,
                 ),
-            )
-        AuthStateUi.Unauthenticated -> VaultAuthUiState.Unauthenticated
-        AuthStateUi.Loading -> VaultAuthUiState.Loading
-        is AuthStateUi.Error -> VaultAuthUiState.Error(message)
-    }
+        )
 
-@Composable
-private fun SettingsToolsSection(
-    searchSkillEnabled: Boolean,
-    xSearchEnabled: Boolean,
-    onShowSearchSkillSheet: (Boolean) -> Unit,
-    onShowVisionSettingsSheet: (Boolean) -> Unit,
-    onNavigateToProfileBuilder: () -> Unit,
-) {
-    EnclaveSectionHeader(text = "Tools")
-    EnclaveSettingsSection {
-        EnclaveNavRow(
-            title = "Search Skills",
-            subtitle =
-                buildString {
-                    when {
-                        searchSkillEnabled && xSearchEnabled -> append("Web & X Enabled")
-                        searchSkillEnabled -> append("Web Enabled")
-                        xSearchEnabled -> append("X Enabled")
-                        else -> append("Disabled")
-                    }
-                },
-            icon = Icons.Default.Public,
-            onClick = { onShowSearchSkillSheet(true) },
+        MemoriesSheetSection(
+            uiState = uiState,
+            onShowMemoriesSheet = onShowMemoriesSheet,
+            onAddMemory = onAddMemory,
+            onEditMemory = onEditMemory,
+            onUpdateMemoryDraft = onUpdateMemoryDraft,
+            onSaveMemory = onSaveMemory,
+            onCancelMemoryEdit = onCancelMemoryEdit,
+            onDeleteMemory = onDeleteMemory,
         )
-        EnclaveNavRow(
-            title = "Vision",
-            subtitle = ModelTypeUi.VISION.toDomain().description,
-            icon = Icons.Default.Visibility,
-            onClick = { onShowVisionSettingsSheet(true) },
+
+        LocalModelsSheetSection(
+            uiState = uiState,
+            onShowLocalModelsSheet = onShowLocalModelsSheet,
+            onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
+            onSelectLocalModelAsset = onSelectLocalModelAsset,
+            onSelectLocalModelConfig = onSelectLocalModelConfig,
+            onDeleteLocalModelAsset = onDeleteLocalModelAsset,
+            onDeleteLocalModelConfig = onDeleteLocalModelConfig,
+            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = onDismissDeletionSafety,
+            onDeleteModelPack = onDeleteModelPack,
         )
-        EnclaveNavRow(
-            title = "Psychological Profile",
-            subtitle = "Build a profile from your AI conversation exports",
-            icon = Icons.Default.Psychology,
-            onClick = onNavigateToProfileBuilder,
+
+        MediaProvidersSheetSection(
+            uiState = uiState,
+            onShowMediaProvidersSheet = onShowMediaProvidersSheet,
+            onNavigateToMediaConfigure = onNavigateToMediaConfigure,
+            onStartCreateMediaProviderAsset = onStartCreateMediaProviderAsset,
+            onSelectMediaProviderAsset = onSelectMediaProviderAsset,
+            onDeleteMediaProviderAsset = onDeleteMediaProviderAsset,
+        )
+
+        SearchSkillSheetSection(
+            uiState = uiState,
+            onShowSearchSkillSheet = onShowSearchSkillSheet,
+            actions =
+                SearchSkillSheetActions(
+                    onSearchSkillTabChange = onSearchSkillTabChange,
+                    onSearchEnabledChange = onSearchEnabledChange,
+                    onSearchProviderChange = onSearchProviderChange,
+                    onTavilyApiKeyChange = onTavilyApiKeyChange,
+                    onClearTavilyApiKey = onClearTavilyApiKey,
+                    onExaApiKeyChange = onExaApiKeyChange,
+                    onClearExaApiKey = onClearExaApiKey,
+                    onUpdateShowSearchProviderSwitchAlert = onUpdateShowSearchProviderSwitchAlert,
+                    onSaveSearchSkillSettings = onSaveSearchSkillSettings,
+                    onXSearchEnabledChange = onXSearchEnabledChange,
+                    onXApiKeyChange = onXApiKeyChange,
+                    onClearXApiKey = onClearXApiKey,
+                    onSaveXSearchSettings = onSaveXSearchSettings,
+                ),
+        )
+
+        InfoSheetsSection(
+            uiState = uiState,
+            onShowOssLicensesSheet = onShowOssLicensesSheet,
+            onShowTosSheet = onShowTosSheet,
+            onShowUsageSpendSheet = onShowUsageSpendSheet,
+            onUsageSpendPeriodChange = onUsageSpendPeriodChange,
+        )
+
+        VaultReauthSheetSection(
+            uiState = uiState,
+            onSubmitVaultReauthPassword = onSubmitVaultReauthPassword,
+            onConfirmAdoptCloudFromSettings = onConfirmAdoptCloudFromSettings,
+            onCancelVaultReauth = onCancelVaultReauth,
         )
     }
 }
 
-@Preview(showBackground = true, name = "Main Settings Screen")
-@Composable
-fun PreviewSettingsScreen() {
-    EnclaveTheme(darkTheme = true) {
-        SettingsScreen(
-            uiState = MockSettingsData.baseUiState,
-            onCloseClick = {},
-            onLoginClick = {},
-            onLogoutClick = {},
-            onThemeChange = {},
-            onHapticResponseChange = {},
-            onBackgroundInferenceChange = {},
-            onShowDataControlsSheet = {},
-            onAutomaticErrorTrackingChange = {},
-            onRequestDeleteAllChats = {},
-            onConfirmDeleteAllChats = {},
-            onRequestDeleteAllMedia = {},
-            onConfirmDeleteAllMedia = {},
-            onRequestDeleteAllMemories = {},
-            onConfirmDeleteAllMemories = {},
-            onRequestDeleteAllArtifacts = {},
-            onConfirmDeleteAllArtifacts = {},
-            onRequestDeleteAccount = {},
-            onConfirmDeleteAccount = {},
-            onDismissDataControlsConfirmation = {},
-            onShowMemoriesSheet = {},
-            onAddMemory = {},
-            onEditMemory = { _ -> },
-            onUpdateMemoryDraft = { _, _ -> },
-            onSaveMemory = {},
-            onCancelMemoryEdit = {},
-            onDeleteMemory = {},
-            onShowTosSheet = {},
-            onShowFeedbackSheet = {},
-            onShowUsageSpendSheet = {},
-            onUsageSpendPeriodChange = {},
-            onShowOssLicensesSheet = {},
-            onShowVisionSettingsSheet = {},
-            onNavigateToModelConfigure = {},
-            onSetDefaultModel = { _, _ -> },
-            onShowLocalModelsSheet = {},
-            onShowByokSheet = {},
-            onNavigateToByokConfigure = {},
-            onStartCreateApiModelAsset = {},
-            onShowSearchSkillSheet = {},
-            onSearchSkillTabChange = {},
-            onSearchEnabledChange = {},
-            onSearchProviderChange = {},
-            onTavilyApiKeyChange = {},
-            onClearTavilyApiKey = {},
-            onExaApiKeyChange = {},
-            onClearExaApiKey = {},
-            onUpdateShowSearchProviderSwitchAlert = {},
-            onSaveSearchSkillSettings = {},
-            onXSearchEnabledChange = {},
-            onXApiKeyChange = {},
-            onClearXApiKey = {},
-            onSaveXSearchSettings = {},
-            onSelectApiModelAsset = {},
-            onSelectApiModelConfig = {},
-            onDeleteApiModelAsset = { _, _ -> },
-            onDeleteApiModelConfig = { _, _ -> },
-            onShowTtsProvidersSheet = {},
-            onNavigateToTtsConfigure = {},
-            onStartCreateTtsProviderAsset = {},
-            onSelectTtsProviderAsset = {},
-            onDeleteTtsProviderAsset = {},
-            onShowLiveVoiceProvidersSheet = {},
-            onNavigateToLiveVoiceConfigure = {},
-            onStartCreateLiveVoiceProviderAsset = {},
-            onSelectLiveVoiceProviderAsset = {},
-            onDeleteLiveVoiceProviderAsset = {},
-            onShowMediaProvidersSheet = {},
-            onNavigateToMediaConfigure = {},
-            onStartCreateMediaProviderAsset = {},
-            onSelectMediaProviderAsset = {},
-            onDeleteMediaProviderAsset = {},
-            onNavigateToLocalModelConfigure = {},
-            onSelectLocalModelAsset = {},
-            onSelectLocalModelConfig = {},
-            onDeleteLocalModelAsset = {},
-            onDeleteLocalModelConfig = {},
-            onConfirmDeletionWithReassignment = { _, _, _ -> },
-            onDismissDeletionSafety = {},
-        )
-    }
-}

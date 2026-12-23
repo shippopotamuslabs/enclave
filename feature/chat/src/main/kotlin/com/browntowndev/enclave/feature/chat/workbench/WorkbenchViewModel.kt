@@ -148,7 +148,7 @@ sealed interface WorkbenchEvent {
     data class NavigateToChat(val repoSlug: String) : WorkbenchEvent
 }
 
-private enum class WorkbenchOperation {
+internal enum class WorkbenchOperation {
     LoadingRepositories,
     Saving,
     LoadingReview,
@@ -169,13 +169,13 @@ private enum class WorkbenchOperation {
 class WorkbenchViewModel
     @Inject
     constructor(
-        private val getGitHubConnection: GetGitHubConnectionUseCase,
+        internal val getGitHubConnection: GetGitHubConnectionUseCase,
         private val getGitHubConnectUrl: GetGitHubConnectUrlUseCase,
         private val saveEnvironmentDraft: SaveCacEnvironmentDraftUseCase,
-        private val getEnvironmentForApproval: GetCacEnvironmentForApprovalUseCase,
+        internal val getEnvironmentForApproval: GetCacEnvironmentForApprovalUseCase,
         private val approveEnvironment: ApproveCacEnvironmentUseCase,
         private val publishEnvironment: PublishCacEnvironmentUseCase,
-        private val listEnvironments: ListCacEnvironmentSummariesUseCase,
+        internal val listEnvironments: ListCacEnvironmentSummariesUseCase,
         private val observeEntitlementState: ObserveEntitlementStateUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
@@ -195,12 +195,12 @@ class WorkbenchViewModel
         private val _events = Channel<WorkbenchEvent>(Channel.BUFFERED)
         val events: Flow<WorkbenchEvent> = _events.receiveAsFlow()
 
-        private var pendingRevisionToken: String? = null
-        private var activeOperation: WorkbenchOperation? = null
+        internal var pendingRevisionToken: String? = null
+        internal var activeOperation: WorkbenchOperation? = null
         private var reviewJob: Job? = null
         private var environmentListJob: Job? = null
         private var pollingJob: Job? = null
-        private var pollConsecutiveFailures: Int = 0
+        internal var pollConsecutiveFailures: Int = 0
 
         private fun beginOperation(operation: WorkbenchOperation): Boolean {
             if (activeOperation != null) return false
@@ -212,7 +212,8 @@ class WorkbenchViewModel
             if (activeOperation == operation) activeOperation = null
         }
 
-        private fun setupStep(): WorkbenchStepUi.Setup = _uiState.value.step as? WorkbenchStepUi.Setup ?: WorkbenchStepUi.Setup()
+        internal fun mutableUiStateFlow(): MutableStateFlow<WorkbenchUiState> = _uiState
+
 
         private fun isLive(): Boolean = observeEntitlementState().value.toCacAccess() == CacAccess.Live
 
@@ -220,59 +221,20 @@ class WorkbenchViewModel
             if (!isLive()) return
             loadEnvironmentList()
             if (!beginOperation(WorkbenchOperation.LoadingRepositories)) return
-            _uiState.update { state ->
-                val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
-                state.copy(step = setup.copy(repoPicker = GitHubRepoPickerUiState.Loading))
-            }
+            showRepoPickerLoading()
             viewModelScope.launch {
                 try {
-                    when (val result = getGitHubConnection()) {
-                        is GitHubConnectionResult.Success ->
-                            _uiState.update { state ->
-                                val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
-                                when (val connection = result.value) {
-                                    GitHubConnectionState.Disconnected ->
-                                        state.copy(
-                                            step =
-                                                setup.copy(
-                                                    repoPicker = GitHubRepoPickerUiState.Disconnected(),
-                                                    selectedRepository = null,
-                                                ),
-                                        )
-                                    is GitHubConnectionState.Connected ->
-                                        state.copy(
-                                            step =
-                                                setup.copy(
-                                                    repoPicker =
-                                                        if (connection.repositories.isEmpty()) {
-                                                            GitHubRepoPickerUiState.Empty
-                                                        } else {
-                                                            GitHubRepoPickerUiState.Ready(connection.repositories)
-                                                        },
-                                                    selectedRepository =
-                                                        setup.selectedRepository
-                                                            ?.takeIf { it in connection.repositories },
-                                                ),
-                                        )
-                                }
-                            }
-                        is GitHubConnectionResult.Failure ->
-                            _uiState.update { state ->
-                                val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
-                                state.copy(
-                                    step =
-                                        setup.copy(
-                                            repoPicker = GitHubRepoPickerUiState.Failed(),
-                                            selectedRepository = null,
-                                        ),
-                                )
-                            }
-                    }
+                    applyConnectionResult(getGitHubConnection())
                 } finally {
                     endOperation(WorkbenchOperation.LoadingRepositories)
                 }
             }
         }
+
+
+
+
+
 
         /**
          * Setup environment list load (ENC-1132): runs in its own job alongside
@@ -700,7 +662,7 @@ class WorkbenchViewModel
         }
 
         /** Records one failed poll tick; reports only the first failure of a streak. Returns true when the cap stops polling. */
-        private fun recordPollFailure(error: CacRemoteException): Boolean {
+        internal fun recordPollFailure(error: CacRemoteException): Boolean {
             if (pollConsecutiveFailures == 0) {
                 reportRemoteFailure(WORKBENCH_POLL_OPERATION, "Workbench poll failed", error)
             }
@@ -710,80 +672,16 @@ class WorkbenchViewModel
 
         private suspend fun pollOnce(): Boolean {
             val step = _uiState.value.step
-            if (step is WorkbenchStepUi.Review) {
-                val currentReview = step.review
-                val reviewName = currentReview.name
-                if (activeOperation != null) {
-                    return currentReview.status == CacEnvironmentReviewStatusUi.Publishing
-                }
-                return when (val result = getEnvironmentForApproval(reviewName)) {
-                    is CacEnvironmentResult.Success -> {
-                        pollConsecutiveFailures = 0
-                        val discardedStatus = result.value.toReviewUi().status
-                        val latestStep = _uiState.value.step as? WorkbenchStepUi.Review
-                        if (activeOperation != null || latestStep?.review?.name != reviewName) {
-                            // Snapshot raced a new operation or navigation: discard it
-                            // and continue from its status without applying it.
-                            discardedStatus == CacEnvironmentReviewStatusUi.Publishing
-                        } else {
-                            val preserved = result.value.preservingBlankFields(latestStep.review)
-                            pendingRevisionToken =
-                                (preserved as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken?.takeIf {
-                                    it.isNotBlank()
-                                }
-                            val refreshed = preserved.toReviewUi()
-                            _uiState.update { state ->
-                                val current = state.step as? WorkbenchStepUi.Review ?: return@update state
-                                if (current.review.name != reviewName) return@update state
-                                state.copy(step = current.copy(review = refreshed))
-                            }
-                            refreshed.status == CacEnvironmentReviewStatusUi.Publishing
-                        }
-                    }
-                    CacEnvironmentResult.NotFound -> {
-                        pollConsecutiveFailures = 0
-                        val stillSameReview =
-                            (_uiState.value.step as? WorkbenchStepUi.Review)?.review?.name == reviewName
-                        if (stillSameReview) {
-                            _uiState.update {
-                                it.copy(step = WorkbenchStepUi.ReviewFailed(message = WorkbenchMessageUi.ReviewNotFound))
-                            }
-                        }
-                        false
-                    }
-                    CacEnvironmentResult.InvalidInput -> {
-                        pollConsecutiveFailures = 0
-                        false
-                    }
-                    is CacEnvironmentResult.RemoteFailure -> !recordPollFailure(result.error)
-                    else -> {
-                        pollConsecutiveFailures = 0
-                        false
-                    }
-                }
-            }
-            if (step is WorkbenchStepUi.Setup) {
-                return when (val result = listEnvironments()) {
-                    is CacEnvironmentResult.Success -> {
-                        pollConsecutiveFailures = 0
-                        val rows = result.value.map { it.toEnvironmentRowUi() }
-                        val publishing = rows.any { it.status == CacEnvironmentReviewStatusUi.Publishing }
-                        _uiState.update { state ->
-                            val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
-                            state.copy(step = setup.copy(environments = WorkbenchEnvironmentListUiState.Ready(rows)))
-                        }
-                        publishing && _uiState.value.step is WorkbenchStepUi.Setup
-                    }
-                    is CacEnvironmentResult.RemoteFailure ->
-                        !recordPollFailure(result.error) && _uiState.value.step is WorkbenchStepUi.Setup
-                    else -> {
-                        pollConsecutiveFailures = 0
-                        false
-                    }
-                }
-            }
+            if (step is WorkbenchStepUi.Review) return pollReviewStep(step)
+            if (step is WorkbenchStepUi.Setup) return pollSetupStep()
             return false
         }
+
+
+
+
+
+
 
         private fun reportRemoteFailure(
             operationName: String,
@@ -896,3 +794,150 @@ internal fun WorkbenchReviewUi.toComputeSpecOrNull(): CacComputeSpec? =
             }
         null -> null
     }
+
+private fun WorkbenchViewModel.setupStep(): WorkbenchStepUi.Setup =
+    mutableUiStateFlow().value.step as? WorkbenchStepUi.Setup ?: WorkbenchStepUi.Setup()
+
+private fun WorkbenchViewModel.showRepoPickerLoading() {
+    mutableUiStateFlow().update { state ->
+        val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+        state.copy(step = setup.copy(repoPicker = GitHubRepoPickerUiState.Loading))
+    }
+}
+
+private fun WorkbenchViewModel.applyConnectionResult(result: GitHubConnectionResult<GitHubConnectionState>) {
+    when (result) {
+        is GitHubConnectionResult.Success -> applyConnectionState(result.value)
+        is GitHubConnectionResult.Failure -> applyConnectionFailure()
+    }
+}
+
+private fun WorkbenchViewModel.applyConnectionState(connection: GitHubConnectionState) {
+    mutableUiStateFlow().update { state ->
+        val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+        state.copy(step = setupStepForConnection(setup, connection))
+    }
+}
+
+private fun WorkbenchViewModel.setupStepForConnection(
+    setup: WorkbenchStepUi.Setup,
+    connection: GitHubConnectionState,
+): WorkbenchStepUi.Setup =
+    when (connection) {
+        GitHubConnectionState.Disconnected ->
+            setup.copy(
+                repoPicker = GitHubRepoPickerUiState.Disconnected(),
+                selectedRepository = null,
+            )
+        is GitHubConnectionState.Connected ->
+            setup.copy(
+                repoPicker =
+                    if (connection.repositories.isEmpty()) {
+                        GitHubRepoPickerUiState.Empty
+                    } else {
+                        GitHubRepoPickerUiState.Ready(connection.repositories)
+                    },
+                selectedRepository =
+                    setup.selectedRepository?.takeIf { it in connection.repositories },
+            )
+    }
+
+private fun WorkbenchViewModel.applyConnectionFailure() {
+    mutableUiStateFlow().update { state ->
+        val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+        state.copy(
+            step =
+                setup.copy(
+                    repoPicker = GitHubRepoPickerUiState.Failed(),
+                    selectedRepository = null,
+                ),
+        )
+    }
+}
+
+private suspend fun WorkbenchViewModel.pollReviewStep(step: WorkbenchStepUi.Review): Boolean {
+    val currentReview = step.review
+    val reviewName = currentReview.name
+    if (activeOperation != null) {
+        return currentReview.status == CacEnvironmentReviewStatusUi.Publishing
+    }
+    return when (val result = getEnvironmentForApproval(reviewName)) {
+        is CacEnvironmentResult.Success -> applyReviewPollSuccess(result.value, reviewName)
+        CacEnvironmentResult.NotFound -> applyReviewPollNotFound(reviewName)
+        CacEnvironmentResult.InvalidInput -> {
+            pollConsecutiveFailures = 0
+            false
+        }
+        is CacEnvironmentResult.RemoteFailure -> !recordPollFailure(result.error)
+        else -> {
+            pollConsecutiveFailures = 0
+            false
+        }
+    }
+}
+
+private fun WorkbenchViewModel.applyReviewPollSuccess(
+    summary: CacEnvironmentApprovalSummary,
+    reviewName: String,
+): Boolean {
+    pollConsecutiveFailures = 0
+    val discardedStatus = summary.toReviewUi().status
+    val latestStep = mutableUiStateFlow().value.step as? WorkbenchStepUi.Review
+    if (isReviewPollStale(latestStep, reviewName)) {
+        // Snapshot raced a new operation or navigation: discard it
+        // and continue from its status without applying it.
+        return discardedStatus == CacEnvironmentReviewStatusUi.Publishing
+    }
+    val latestReview = latestStep?.review
+        ?: return discardedStatus == CacEnvironmentReviewStatusUi.Publishing
+    val preserved = summary.preservingBlankFields(latestReview)
+    pendingRevisionToken =
+        (preserved as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken?.takeIf { it.isNotBlank() }
+    val refreshed = preserved.toReviewUi()
+    mutableUiStateFlow().update { state ->
+        val current = state.step as? WorkbenchStepUi.Review ?: return@update state
+        if (current.review.name != reviewName) return@update state
+        state.copy(step = current.copy(review = refreshed))
+    }
+    return refreshed.status == CacEnvironmentReviewStatusUi.Publishing
+}
+
+private fun WorkbenchViewModel.isReviewPollStale(
+    latestStep: WorkbenchStepUi.Review?,
+    reviewName: String,
+): Boolean = activeOperation != null || latestStep?.review?.name != reviewName
+private fun WorkbenchViewModel.applyReviewPollNotFound(reviewName: String): Boolean {
+    pollConsecutiveFailures = 0
+    val stillSameReview =
+        (mutableUiStateFlow().value.step as? WorkbenchStepUi.Review)?.review?.name == reviewName
+    if (stillSameReview) {
+        mutableUiStateFlow().update {
+            it.copy(step = WorkbenchStepUi.ReviewFailed(message = WorkbenchMessageUi.ReviewNotFound))
+        }
+    }
+    return false
+}
+
+private suspend fun WorkbenchViewModel.pollSetupStep(): Boolean =
+    when (val result = listEnvironments()) {
+        is CacEnvironmentResult.Success -> applySetupPollSuccess(result.value)
+        is CacEnvironmentResult.RemoteFailure ->
+            !recordPollFailure(result.error) && mutableUiStateFlow().value.step is WorkbenchStepUi.Setup
+        else -> {
+            pollConsecutiveFailures = 0
+            false
+        }
+    }
+
+private fun WorkbenchViewModel.applySetupPollSuccess(
+    summaries: List<com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary>,
+): Boolean {
+    pollConsecutiveFailures = 0
+    val rows = summaries.map { it.toEnvironmentRowUi() }
+    val publishing = rows.any { it.status == CacEnvironmentReviewStatusUi.Publishing }
+    mutableUiStateFlow().update { state ->
+        val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+        state.copy(step = setup.copy(environments = WorkbenchEnvironmentListUiState.Ready(rows)))
+    }
+    return publishing && mutableUiStateFlow().value.step is WorkbenchStepUi.Setup
+}

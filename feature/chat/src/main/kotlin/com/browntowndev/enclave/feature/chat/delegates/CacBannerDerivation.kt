@@ -26,6 +26,9 @@ internal fun cacBannerKey(
     phase: CacSessionPhaseUi,
 ): String = sessionId + ":" + phase.name
 
+private val RUNNING_STATUSES =
+    setOf(CacSessionStatus.RUNNING, CacSessionStatus.IDLE, CacSessionStatus.WAITING)
+
 /**
  * Derives the banner to show for [binding] given [previous] derivation
  * state, returning the banner and the next state. Pure: no side effects,
@@ -45,46 +48,65 @@ internal fun deriveCacBanner(
     previous: CacBannerDerivation,
 ): Pair<CacSessionBannerUi?, CacBannerDerivation> {
     if (binding == null) return null to CacBannerDerivation()
-    val sessionId = binding.sessionId
-    val sticky = previous.stickyTerminal.takeIf { previous.stickySessionId == sessionId }
-
-    fun banner(phase: CacSessionPhaseUi) = CacSessionBannerUi(phase = phase, environment = binding.environment, project = binding.project)
-
-    fun visible(candidate: CacSessionBannerUi): CacSessionBannerUi? =
-        if (previous.dismissedKey == cacBannerKey(sessionId, candidate.phase)) null else candidate
-
+    val sticky = previous.stickyTerminal.takeIf { previous.stickySessionId == binding.sessionId }
     return when {
-        binding.pendingStop -> {
-            val candidate = sticky ?: banner(CacSessionPhaseUi.STOPPED)
-            visible(candidate) to previous.copy(stickyTerminal = candidate, stickySessionId = sessionId)
-        }
+        binding.pendingStop -> derivePendingStopBanner(binding, previous, sticky)
         binding.status == CacSessionStatus.PROVISIONING ->
-            banner(CacSessionPhaseUi.STARTING) to previous.copy(wasActive = true)
-        binding.status == CacSessionStatus.RUNNING ||
-            binding.status == CacSessionStatus.IDLE ||
-            binding.status == CacSessionStatus.WAITING ->
-            banner(CacSessionPhaseUi.RUNNING) to previous.copy(wasActive = true)
+            bannerFor(binding, CacSessionPhaseUi.STARTING) to previous.copy(wasActive = true)
+        binding.status in RUNNING_STATUSES ->
+            bannerFor(binding, CacSessionPhaseUi.RUNNING) to previous.copy(wasActive = true)
         binding.status == CacSessionStatus.UNKNOWN ->
-            banner(CacSessionPhaseUi.UNKNOWN) to previous.copy(wasActive = true)
-        binding.status == CacSessionStatus.DONE -> {
-            val candidate = banner(CacSessionPhaseUi.COMPLETE)
-            visible(candidate) to
-                previous.copy(stickyTerminal = candidate, stickySessionId = sessionId, wasActive = false)
-        }
-        binding.status == CacSessionStatus.FAILED -> {
-            val candidate = banner(CacSessionPhaseUi.FAILED)
-            visible(candidate) to
-                previous.copy(stickyTerminal = candidate, stickySessionId = sessionId, wasActive = false)
-        }
-        else -> {
-            // STOPPED: keep the sticky terminal banner when there is one;
-            // otherwise surface STOPPED only if this session was seen active.
-            val candidate = sticky ?: if (previous.wasActive) banner(CacSessionPhaseUi.STOPPED) else null
-            if (candidate == null) {
-                null to previous
-            } else {
-                visible(candidate) to previous.copy(stickyTerminal = candidate, stickySessionId = sessionId)
-            }
-        }
+            bannerFor(binding, CacSessionPhaseUi.UNKNOWN) to previous.copy(wasActive = true)
+        binding.status == CacSessionStatus.DONE ->
+            terminalBannerFor(binding, previous, CacSessionPhaseUi.COMPLETE)
+        binding.status == CacSessionStatus.FAILED ->
+            terminalBannerFor(binding, previous, CacSessionPhaseUi.FAILED)
+        else -> deriveStoppedBanner(binding, previous, sticky)
     }
 }
+
+private fun bannerFor(
+    binding: CacChatBinding,
+    phase: CacSessionPhaseUi,
+): CacSessionBannerUi =
+    CacSessionBannerUi(phase = phase, environment = binding.environment, project = binding.project)
+
+private fun derivePendingStopBanner(
+    binding: CacChatBinding,
+    previous: CacBannerDerivation,
+    sticky: CacSessionBannerUi?,
+): Pair<CacSessionBannerUi?, CacBannerDerivation> {
+    val candidate = sticky ?: bannerFor(binding, CacSessionPhaseUi.STOPPED)
+    return visibleBannerFor(previous, binding.sessionId, candidate) to
+        previous.copy(stickyTerminal = candidate, stickySessionId = binding.sessionId)
+}
+
+private fun terminalBannerFor(
+    binding: CacChatBinding,
+    previous: CacBannerDerivation,
+    phase: CacSessionPhaseUi,
+): Pair<CacSessionBannerUi?, CacBannerDerivation> {
+    val candidate = bannerFor(binding, phase)
+    return visibleBannerFor(previous, binding.sessionId, candidate) to
+        previous.copy(stickyTerminal = candidate, stickySessionId = binding.sessionId, wasActive = false)
+}
+
+private fun deriveStoppedBanner(
+    binding: CacChatBinding,
+    previous: CacBannerDerivation,
+    sticky: CacSessionBannerUi?,
+): Pair<CacSessionBannerUi?, CacBannerDerivation> {
+    // STOPPED: keep the sticky terminal banner when there is one;
+    // otherwise surface STOPPED only if this session was seen active.
+    val candidate = sticky ?: if (previous.wasActive) bannerFor(binding, CacSessionPhaseUi.STOPPED) else null
+    if (candidate == null) return null to previous
+    return visibleBannerFor(previous, binding.sessionId, candidate) to
+        previous.copy(stickyTerminal = candidate, stickySessionId = binding.sessionId)
+}
+
+private fun visibleBannerFor(
+    previous: CacBannerDerivation,
+    sessionId: String,
+    candidate: CacSessionBannerUi,
+): CacSessionBannerUi? =
+    if (previous.dismissedKey == cacBannerKey(sessionId, candidate.phase)) null else candidate

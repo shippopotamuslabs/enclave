@@ -185,43 +185,31 @@ enum class ModelTypeUi(
     UNASSIGNED("Unassigned"),
 }
 
-internal fun ModelType.toUi(): ModelTypeUi =
-    when (this) {
-        ModelType.MAIN -> ModelTypeUi.MAIN
-        ModelType.FAST -> ModelTypeUi.FAST
-        ModelType.THINKING -> ModelTypeUi.THINKING
-        ModelType.VISION -> ModelTypeUi.VISION
-        ModelType.TTS -> ModelTypeUi.TTS
-        ModelType.LIVE_VOICE -> ModelTypeUi.LIVE_VOICE
-        ModelType.IMAGE_GENERATION -> ModelTypeUi.IMAGE_GENERATION
-        ModelType.IMAGE_EDIT -> ModelTypeUi.IMAGE_EDIT
-        ModelType.VIDEO_GENERATION -> ModelTypeUi.VIDEO_GENERATION
-        ModelType.IMAGE_TO_VIDEO -> ModelTypeUi.IMAGE_TO_VIDEO
-        ModelType.MUSIC_GENERATION -> ModelTypeUi.MUSIC_GENERATION
-        ModelType.DRAFT_ONE -> ModelTypeUi.DRAFT_ONE
-        ModelType.DRAFT_TWO -> ModelTypeUi.DRAFT_TWO
-        ModelType.FINAL_SYNTHESIS -> ModelTypeUi.FINAL_SYNTHESIS
-        ModelType.UNASSIGNED -> ModelTypeUi.UNASSIGNED
-    }
+private val MODEL_TYPE_UI_BY_DOMAIN: Map<ModelType, ModelTypeUi> =
+    mapOf(
+        ModelType.MAIN to ModelTypeUi.MAIN,
+        ModelType.FAST to ModelTypeUi.FAST,
+        ModelType.THINKING to ModelTypeUi.THINKING,
+        ModelType.VISION to ModelTypeUi.VISION,
+        ModelType.TTS to ModelTypeUi.TTS,
+        ModelType.LIVE_VOICE to ModelTypeUi.LIVE_VOICE,
+        ModelType.IMAGE_GENERATION to ModelTypeUi.IMAGE_GENERATION,
+        ModelType.IMAGE_EDIT to ModelTypeUi.IMAGE_EDIT,
+        ModelType.VIDEO_GENERATION to ModelTypeUi.VIDEO_GENERATION,
+        ModelType.IMAGE_TO_VIDEO to ModelTypeUi.IMAGE_TO_VIDEO,
+        ModelType.MUSIC_GENERATION to ModelTypeUi.MUSIC_GENERATION,
+        ModelType.DRAFT_ONE to ModelTypeUi.DRAFT_ONE,
+        ModelType.DRAFT_TWO to ModelTypeUi.DRAFT_TWO,
+        ModelType.FINAL_SYNTHESIS to ModelTypeUi.FINAL_SYNTHESIS,
+        ModelType.UNASSIGNED to ModelTypeUi.UNASSIGNED,
+    )
 
-internal fun ModelTypeUi.toDomain(): ModelType =
-    when (this) {
-        ModelTypeUi.MAIN -> ModelType.MAIN
-        ModelTypeUi.FAST -> ModelType.FAST
-        ModelTypeUi.THINKING -> ModelType.THINKING
-        ModelTypeUi.VISION -> ModelType.VISION
-        ModelTypeUi.TTS -> ModelType.TTS
-        ModelTypeUi.LIVE_VOICE -> ModelType.LIVE_VOICE
-        ModelTypeUi.IMAGE_GENERATION -> ModelType.IMAGE_GENERATION
-        ModelTypeUi.IMAGE_EDIT -> ModelType.IMAGE_EDIT
-        ModelTypeUi.VIDEO_GENERATION -> ModelType.VIDEO_GENERATION
-        ModelTypeUi.IMAGE_TO_VIDEO -> ModelType.IMAGE_TO_VIDEO
-        ModelTypeUi.MUSIC_GENERATION -> ModelType.MUSIC_GENERATION
-        ModelTypeUi.DRAFT_ONE -> ModelType.DRAFT_ONE
-        ModelTypeUi.DRAFT_TWO -> ModelType.DRAFT_TWO
-        ModelTypeUi.FINAL_SYNTHESIS -> ModelType.FINAL_SYNTHESIS
-        ModelTypeUi.UNASSIGNED -> ModelType.UNASSIGNED
-    }
+private val MODEL_TYPE_BY_UI: Map<ModelTypeUi, ModelType> =
+    MODEL_TYPE_UI_BY_DOMAIN.entries.associate { (domain, ui) -> ui to domain }
+
+internal fun ModelType.toUi(): ModelTypeUi = MODEL_TYPE_UI_BY_DOMAIN.getValue(this)
+
+internal fun ModelTypeUi.toDomain(): ModelType = MODEL_TYPE_BY_UI.getValue(this)
 
 @Immutable
 data class ConfiguredModelUi(
@@ -286,4 +274,12 @@ sealed interface ReDownloadProgressUi {
 data class ReDownloadUiState(
     val modelStates: Map<String, ReDownloadProgressUi> = emptyMap(),
     val packStates: Map<String, ReDownloadProgressUi> = emptyMap(),
+)
+
+/** Replacement-config ids confirmed from the reassignment dialog, by source kind. */
+@Immutable
+data class ReassignmentIds(
+    val localConfigId: String?,
+    val apiConfigId: String?,
+    val mediaProviderId: String?,
 )

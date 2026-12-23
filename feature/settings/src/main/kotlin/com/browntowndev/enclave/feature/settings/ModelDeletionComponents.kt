@@ -29,7 +29,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 fun ReassignmentView(
     modelTypes: List<ModelTypeUi>,
     reassignmentOptions: List<ReassignmentOptionUi>,
-    onConfirm: (String?, String?, String?) -> Unit,
+    onConfirm: (ReassignmentIds) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var selectedOption by remember { mutableStateOf<ReassignmentOptionUi?>(null) }
@@ -42,14 +42,7 @@ fun ReassignmentView(
 
         val typesList = modelTypes.joinToString { it.displayLabel }
         Text(
-            text =
-                if (reassignmentOptions.isEmpty()) {
-                    "The following slot(s) are using this model as default: $typesList. " +
-                        "No compatible models exist."
-                } else {
-                    "The following slot(s) are using this model as default: $typesList. " +
-                        "Please select a replacement config first."
-                },
+            text = reassignmentBodyText(typesList, reassignmentOptions.isNotEmpty()),
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             color = EnclaveThemeAccessor.colors.textMuted,
             modifier = Modifier.padding(bottom = 16.dp),
@@ -79,15 +72,7 @@ fun ReassignmentView(
             enabled = selectedOption != null,
             onClick = {
                 selectedOption?.let { opt ->
-                    onConfirm(
-                        if (opt.source == ModelSourceUi.ON_DEVICE) opt.configId else null,
-                        if (opt.source == ModelSourceUi.API && opt.mediaProviderId == null) {
-                            opt.configId
-                        } else {
-                            null
-                        },
-                        opt.mediaProviderId,
-                    )
+                    onConfirm(reassignmentConfirmIds(opt))
                 }
             },
         )
@@ -100,6 +85,28 @@ fun ReassignmentView(
         )
     }
 }
+
+private fun reassignmentBodyText(
+    typesList: String,
+    hasOptions: Boolean,
+): String =
+    if (hasOptions) {
+        "The following slot(s) are using this model as default: $typesList. " +
+            "Please select a replacement config first."
+    } else {
+        "The following slot(s) are using this model as default: $typesList. " +
+            "No compatible models exist."
+    }
+
+private fun reassignmentConfirmIds(option: ReassignmentOptionUi): ReassignmentIds =
+    ReassignmentIds(
+        localConfigId = if (option.source == ModelSourceUi.ON_DEVICE) option.configId else null,
+        apiConfigId = if (isApiConfigOption(option)) option.configId else null,
+        mediaProviderId = option.mediaProviderId,
+    )
+
+private fun isApiConfigOption(option: ReassignmentOptionUi): Boolean =
+    option.source == ModelSourceUi.API && option.mediaProviderId == null
 
 @Composable
 fun DeleteConfirmationDialog(

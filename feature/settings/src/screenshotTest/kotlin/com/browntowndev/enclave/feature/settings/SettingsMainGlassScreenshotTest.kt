@@ -290,7 +290,7 @@ private fun SettingsMainSample(family: ThemeFamilyUi) {
         onSelectLocalModelConfig = {},
         onDeleteLocalModelAsset = {},
         onDeleteLocalModelConfig = {},
-        onConfirmDeletionWithReassignment = { _, _, _ -> },
+        onConfirmDeletionWithReassignment = { _ -> },
         onDismissDeletionSafety = {},
     )
 }

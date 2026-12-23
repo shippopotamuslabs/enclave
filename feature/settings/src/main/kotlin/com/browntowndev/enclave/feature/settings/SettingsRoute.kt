@@ -130,11 +130,11 @@ internal fun SettingsRoute(
         onSelectLocalModelConfig = viewModel::onSelectLocalModelConfig,
         onDeleteLocalModelAsset = { viewModel.onDeleteLocalModelAsset(LocalModelId(it)) },
         onDeleteLocalModelConfig = { id -> viewModel.onDeleteLocalModelConfig(LocalModelConfigurationId(id), {}) },
-        onConfirmDeletionWithReassignment = { localId, apiId, mediaId ->
+        onConfirmDeletionWithReassignment = { ids ->
             viewModel.onConfirmDeletionWithReassignment(
-                localId?.let { LocalModelConfigurationId(it) },
-                apiId?.let { ApiModelConfigurationId(it) },
-                mediaId?.let { MediaProviderId(it) },
+                ids.localConfigId?.let { LocalModelConfigurationId(it) },
+                ids.apiConfigId?.let { ApiModelConfigurationId(it) },
+                ids.mediaProviderId?.let { MediaProviderId(it) },
             )
         },
         onDismissDeletionSafety = viewModel::onDismissDeletionSafety,
