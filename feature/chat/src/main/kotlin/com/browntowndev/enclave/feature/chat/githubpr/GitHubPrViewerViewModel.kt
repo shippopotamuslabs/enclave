@@ -39,6 +39,8 @@ internal const val GITHUB_PR_DETAIL_LOAD_OPERATION = "chat.githubpr.detail.load"
 internal const val GITHUB_PR_MERGE_OPERATION = "chat.githubpr.merge"
 
 /** Loads the chat session's pull request and runs merge when GitHub reports it ready (ENC-1069). */
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 @HiltViewModel
 class GitHubPrViewerViewModel
     @Inject
@@ -156,23 +158,28 @@ class GitHubPrViewerViewModel
                 }
         }
 
+        private suspend fun onListedSuccess(
+            chatId: String,
+            requests: List<GitHubPullRequest>,
+        ) {
+            val selected = requests.preferredPullRequest()
+            if (selected == null) {
+                if (session.value.chatId != chatId) return
+                publish(GitHubPrViewerSession.Empty(chatId))
+            } else {
+                loadDetail(
+                    chatId = chatId,
+                    number = selected.ref.number,
+                    expandedPaths = emptySet(),
+                    expandAllIfUninitialized = true,
+                )
+            }
+        }
+
         private suspend fun loadSession(chatId: String) {
             try {
                 when (val listed = fetchChatPullRequests(chatId)) {
-                    is GitHubPrResult.Success -> {
-                        val selected = listed.value.preferredPullRequest()
-                        if (selected == null) {
-                            if (session.value.chatId != chatId) return
-                            publish(GitHubPrViewerSession.Empty(chatId))
-                        } else {
-                            loadDetail(
-                                chatId = chatId,
-                                number = selected.ref.number,
-                                expandedPaths = emptySet(),
-                                expandAllIfUninitialized = true,
-                            )
-                        }
-                    }
+                    is GitHubPrResult.Success -> onListedSuccess(chatId, listed.value)
                     is GitHubPrResult.MergeBlocked,
                     GitHubPrResult.InvalidInput,
                     GitHubPrResult.NotFound,

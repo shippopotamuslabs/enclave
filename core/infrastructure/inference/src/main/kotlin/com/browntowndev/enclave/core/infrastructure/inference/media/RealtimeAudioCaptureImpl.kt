@@ -30,10 +30,6 @@ class RealtimeAudioCaptureImpl
     constructor(
         @param:ApplicationContext private val context: Context,
     ) : RealtimeAudioCapturePort {
-        // RECORD_AUDIO is enforced at the top of this flow: checkSelfPermission must
-        // return PERMISSION_GRANTED before AudioRecord.Builder.build() runs, and a
-        // SecurityException from build() is also caught. Lint cannot see the check.
-        @SuppressLint("MissingPermission")
         override fun captureEvents(sampleRate: Int): Flow<RealtimeCaptureEvent> =
             flow {
                 val bufferSize = validateCapturePreconditions(sampleRate)
@@ -105,23 +101,36 @@ class RealtimeAudioCaptureImpl
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .build()
 
+        // Caller guarantee: captureEvents() runs validateCapturePreconditions()
+        // first (RECORD_AUDIO check), this method re-checks inline and throws
+        // IllegalStateException when ungranted, and SecurityException from
+        // build() is caught and wrapped. Lint cannot see the field-context check.
+        @SuppressLint("MissingPermission")
         private fun createCaptureAudioRecord(
             audioFormat: AudioFormat,
             bufferSize: Int,
-        ): AudioRecord =
-            try {
-                AudioRecord
-                    .Builder()
-                    .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                    .setAudioFormat(audioFormat)
-                    .setBufferSizeInBytes(bufferSize)
-                    .build()
-            } catch (exception: SecurityException) {
-                throw IllegalStateException(
-                    "RECORD_AUDIO permission is required to capture microphone input",
-                    exception,
-                )
+        ): AudioRecord {
+            // Permission checked inline (in addition to validateCapturePreconditions)
+            // so the guard is visible at the AudioRecord.Builder.build() call site.
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                return try {
+                    AudioRecord
+                        .Builder()
+                        .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                        .setAudioFormat(audioFormat)
+                        .setBufferSizeInBytes(bufferSize)
+                        .build()
+                } catch (exception: SecurityException) {
+                    throw IllegalStateException(
+                        "RECORD_AUDIO permission is required to capture microphone input",
+                        exception,
+                    )
+                }
             }
+            throw IllegalStateException("RECORD_AUDIO permission is required to capture microphone input")
+        }
 
         private fun createEchoCanceler(audioRecord: AudioRecord): AcousticEchoCanceler? =
             if (AcousticEchoCanceler.isAvailable()) {

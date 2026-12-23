@@ -31,35 +31,17 @@ internal class InferenceFactoryLocalRunner(
                 defaultModelRepository.getDefault(modelType)
             }
         val lockType = resolveLockType(modelType, defaultAssignment)
-
-        if (!inferenceLockManager.acquireLock(lockType)) {
-            throw InferenceBusyException()
-        }
-
+        acquireOrThrow(lockType)
         loggingPort.info(TAG, "AgentLoop: [agent_core] modelType=$modelType")
-
         val service =
-            try {
-                withContext(Dispatchers.IO) {
-                    if (defaultAssignment?.source == ModelSource.PROVIDED) {
-                        providedServiceResolver.resolveOrCreateProvidedService(modelType, defaultAssignment)
-                    } else {
-                        localServiceResolver.resolveService(modelType, defaultAssignment)
-                    }
+            resolveServiceLocked(lockType) {
+                if (defaultAssignment?.source == ModelSource.PROVIDED) {
+                    providedServiceResolver.resolveOrCreateProvidedService(modelType, defaultAssignment)
+                } else {
+                    localServiceResolver.resolveService(modelType, defaultAssignment)
                 }
-            } catch (e: CancellationException) {
-                inferenceLockManager.releaseLock(lockType)
-                throw e
-            } catch (e: Exception) {
-                inferenceLockManager.releaseLock(lockType)
-                throw e
             }
-
-        return try {
-            block(service)
-        } finally {
-            inferenceLockManager.releaseLock(lockType)
-        }
+        return runBlockReleasingLock(lockType, service, block)
     }
 
     internal suspend fun <T> withInferenceServiceForLocalConfigImpl(
@@ -68,32 +50,45 @@ internal class InferenceFactoryLocalRunner(
     ): T {
         // Override presets use the on-device lock since they load local weights.
         val lockType = InferenceType.ON_DEVICE
+        acquireOrThrow(lockType)
+        loggingPort.info(TAG, "AgentLoop: [agent_core] localOverrideConfigId=$configId")
+        val service =
+            resolveServiceLocked(lockType) {
+                localServiceResolver.resolveLocalServiceForConfigId(configId)
+            }
+        return runBlockReleasingLock(lockType, service, block)
+    }
 
+    private fun acquireOrThrow(lockType: InferenceType) {
         if (!inferenceLockManager.acquireLock(lockType)) {
             throw InferenceBusyException()
         }
+    }
 
-        loggingPort.info(TAG, "AgentLoop: [agent_core] localOverrideConfigId=$configId")
+    private suspend fun resolveServiceLocked(
+        lockType: InferenceType,
+        create: suspend () -> LlmInferencePort,
+    ): LlmInferencePort =
+        try {
+            withContext(Dispatchers.IO) { create() }
+        } catch (e: CancellationException) {
+            inferenceLockManager.releaseLock(lockType)
+            throw e
+        } catch (e: Exception) {
+            inferenceLockManager.releaseLock(lockType)
+            throw e
+        }
 
-        val service =
-            try {
-                withContext(Dispatchers.IO) {
-                    localServiceResolver.resolveLocalServiceForConfigId(configId)
-                }
-            } catch (e: CancellationException) {
-                inferenceLockManager.releaseLock(lockType)
-                throw e
-            } catch (e: Exception) {
-                inferenceLockManager.releaseLock(lockType)
-                throw e
-            }
-
-        return try {
+    private suspend fun <T> runBlockReleasingLock(
+        lockType: InferenceType,
+        service: LlmInferencePort,
+        block: suspend (LlmInferencePort) -> T,
+    ): T =
+        try {
             block(service)
         } finally {
             inferenceLockManager.releaseLock(lockType)
         }
-    }
 }
 
 internal fun resolveLockType(

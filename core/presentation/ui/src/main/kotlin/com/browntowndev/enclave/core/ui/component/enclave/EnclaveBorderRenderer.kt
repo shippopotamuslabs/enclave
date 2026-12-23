@@ -118,23 +118,7 @@ internal class EnclaveBorderRenderer {
                 reset()
                 addRoundRect(roundRect)
                 if (!fill) {
-                    val insetPath =
-                        (roundedBorderInsetPath ?: Path().also { roundedBorderInsetPath = it }).apply {
-                            reset()
-                            addRoundRect(
-                                RoundRect(
-                                    left = roundRect.left + stroke,
-                                    top = roundRect.top + stroke,
-                                    right = roundRect.right - stroke,
-                                    bottom = roundRect.bottom - stroke,
-                                    topLeftCornerRadius = roundRect.topLeftCornerRadius.shrunk(stroke),
-                                    topRightCornerRadius = roundRect.topRightCornerRadius.shrunk(stroke),
-                                    bottomLeftCornerRadius = roundRect.bottomLeftCornerRadius.shrunk(stroke),
-                                    bottomRightCornerRadius = roundRect.bottomRightCornerRadius.shrunk(stroke),
-                                ),
-                            )
-                        }
-                    op(this, insetPath, PathOperation.Difference)
+                    op(this, insetBorderPath(roundRect, stroke), PathOperation.Difference)
                 }
             }
             lastRoundedRect = roundRect
@@ -143,6 +127,30 @@ internal class EnclaveBorderRenderer {
         }
         drawPath(requireNotNull(roundedBorderPath) { "Rounded border path missing" }, color)
     }
+
+    private fun insetBorderPath(
+        roundRect: RoundRect,
+        stroke: Float,
+    ): Path =
+        (roundedBorderInsetPath ?: Path().also { roundedBorderInsetPath = it }).apply {
+            reset()
+            addRoundRect(insetRoundRect(roundRect, stroke))
+        }
+
+    private fun insetRoundRect(
+        roundRect: RoundRect,
+        stroke: Float,
+    ): RoundRect =
+        RoundRect(
+            left = roundRect.left + stroke,
+            top = roundRect.top + stroke,
+            right = roundRect.right - stroke,
+            bottom = roundRect.bottom - stroke,
+            topLeftCornerRadius = roundRect.topLeftCornerRadius.shrunk(stroke),
+            topRightCornerRadius = roundRect.topRightCornerRadius.shrunk(stroke),
+            bottomLeftCornerRadius = roundRect.bottomLeftCornerRadius.shrunk(stroke),
+            bottomRightCornerRadius = roundRect.bottomRightCornerRadius.shrunk(stroke),
+        )
 
     private fun ContentDrawScope.drawGenericBorder(
         outline: Outline.Generic,

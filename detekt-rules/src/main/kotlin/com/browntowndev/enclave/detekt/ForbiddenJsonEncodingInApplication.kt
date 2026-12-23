@@ -182,6 +182,10 @@ class ForbiddenJsonEncodingInApplication(config: Config) : Rule(config) {
                 // Tool-parameter JSON encoding: the named contract exception
                 // (domain/model/inference/ToolParameters.kt at HEAD).
                 "/ToolParameters.kt",
+                // Split halves of the same ToolParameters contract (ENC-1115
+                // file split): reflective schema generation for tool params.
+                "/ToolSchemaGeneratorPart2.kt",
+                "/ToolSchemaGeneratorPart3.kt",
                 // Related tool-definition types sharing the same contract
                 // (domain/model/inference/ToolDefinition.kt at HEAD).
                 "/ToolDefinition.kt",

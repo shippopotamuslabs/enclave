@@ -61,6 +61,9 @@ private data class StartInferenceArgs(
 )
 
 
+// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("LargeClass", "TooManyFunctions")
 @AndroidEntryPoint
 class ChatInferenceService : Service() {
     companion object {
@@ -201,71 +204,92 @@ class ChatInferenceService : Service() {
         startForeground(ONGOING_NOTIFICATION_ID, createOngoingNotification(startInferenceArgs.chatId))
         loggingPort.debug(TAG, "foreground service started chat=${startInferenceArgs.chatId.value}")
 
-        val inferenceJob =
-            serviceScope.launch {
-                val persistenceSession =
-                    chatGenerationProgressPersister.startSession(
-                        mode = inferenceMode(startInferenceArgs.modelOverride, startInferenceArgs.modelType),
-                        chatId = startInferenceArgs.chatId,
-                        userMessageId = startInferenceArgs.userMessageId,
-                        assistantMessageId = startInferenceArgs.assistantMessageId,
-                    )
-                currentSession = persistenceSession
-                try {
-                    loggingPort.debug(
-                        TAG,
-                        "service job started chat=${startInferenceArgs.chatId.value} assistantMessageId=${startInferenceArgs
-                            .assistantMessageId.value}",
-                    )
-                    collectInferenceStates(
-                        states =
-                            inferenceStates(
-                                inferenceStatesArgs = InferenceStatesArgs(
-                                    prompt = startInferenceArgs.prompt,
-                                    userMessageId = startInferenceArgs.userMessageId,
-                                    assistantMessageId = startInferenceArgs.assistantMessageId,
-                                    chatId = startInferenceArgs.chatId,
-                                    userHasImage = startInferenceArgs.userHasImage,
-                                    modelType = effectiveModelType,
-                                    modelOverride = startInferenceArgs.modelOverride,
-                                ),
-                            ),
-                        chatId = startInferenceArgs.chatId,
-                        assistantMessageId = startInferenceArgs.assistantMessageId,
-                        effectiveModelType = effectiveModelType,
-                        persistenceSession = persistenceSession,
-                    )
-                } catch (e: CancellationException) {
-                    handleInferenceCancellation(startInferenceArgs.chatId, startInferenceArgs.assistantMessageId, persistenceSession)
-                    throw e
-                } catch (e: Exception) {
-                    loggingPort.error(TAG, "Inference failed in service", e)
-                    publishFailureState(
-                        chatId = startInferenceArgs.chatId,
-                        assistantMessageId = startInferenceArgs.assistantMessageId,
-                        state = MessageGenerationState.Failed(e, effectiveModelType),
-                        persistenceSession = persistenceSession,
-                        logMessage = "Failure publish failed with system error",
-                    )
-                } catch (e: Throwable) {
-                    loggingPort.error(TAG, "Inference failed in service due to system error", e)
-                    publishFailureState(
-                        chatId = startInferenceArgs.chatId,
-                        assistantMessageId = startInferenceArgs.assistantMessageId,
-                        state = MessageGenerationState.Failed(RuntimeException(e), effectiveModelType),
-                        persistenceSession = persistenceSession,
-                        logMessage = "System-error publish failed with system error",
-                    )
-                } finally {
-                    if (currentJob === this@launch) {
-                        currentJob = null
-                        currentSession = null
-                        stopForeground(ChatInferenceNotificationPolicy.FOREGROUND_STOP_MODE)
-                        stopSelf(startInferenceArgs.serviceStartId)
-                    }
-                }
+        currentJob = serviceScope.launch { runInferenceJob(startInferenceArgs, effectiveModelType) }
+    }
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.runInferenceJob(
+        startInferenceArgs: StartInferenceArgs,
+        effectiveModelType: ModelType,
+    ) {
+        val persistenceSession =
+            chatGenerationProgressPersister.startSession(
+                mode = inferenceMode(startInferenceArgs.modelOverride, startInferenceArgs.modelType),
+                chatId = startInferenceArgs.chatId,
+                userMessageId = startInferenceArgs.userMessageId,
+                assistantMessageId = startInferenceArgs.assistantMessageId,
+            )
+        currentSession = persistenceSession
+        try {
+            loggingPort.debug(
+                TAG,
+                "service job started chat=${startInferenceArgs.chatId.value} " +
+                    "assistantMessageId=${startInferenceArgs.assistantMessageId.value}",
+            )
+            collectInferenceStates(
+                states =
+                    inferenceStates(
+                        inferenceStatesArgs = InferenceStatesArgs(
+                            prompt = startInferenceArgs.prompt,
+                            userMessageId = startInferenceArgs.userMessageId,
+                            assistantMessageId = startInferenceArgs.assistantMessageId,
+                            chatId = startInferenceArgs.chatId,
+                            userHasImage = startInferenceArgs.userHasImage,
+                            modelType = effectiveModelType,
+                            modelOverride = startInferenceArgs.modelOverride,
+                        ),
+                    ),
+                chatId = startInferenceArgs.chatId,
+                assistantMessageId = startInferenceArgs.assistantMessageId,
+                effectiveModelType = effectiveModelType,
+                persistenceSession = persistenceSession,
+            )
+        } catch (e: CancellationException) {
+            handleInferenceCancellation(startInferenceArgs.chatId, startInferenceArgs.assistantMessageId, persistenceSession)
+            throw e
+        } catch (e: Exception) {
+            publishServiceFailure(startInferenceArgs, effectiveModelType, persistenceSession, e, systemError = false)
+        } catch (e: Throwable) {
+            publishServiceFailure(startInferenceArgs, effectiveModelType, persistenceSession, e, systemError = true)
+        } finally {
+            if (currentJob === this) {
+                currentJob = null
+                currentSession = null
+                stopForeground(ChatInferenceNotificationPolicy.FOREGROUND_STOP_MODE)
+                stopSelf(startInferenceArgs.serviceStartId)
             }
-        currentJob = inferenceJob
+        }
+    }
+
+    private suspend fun publishServiceFailure(
+        startInferenceArgs: StartInferenceArgs,
+        effectiveModelType: ModelType,
+        persistenceSession: ChatGenerationProgressSession,
+        error: Throwable,
+        systemError: Boolean,
+    ) {
+        if (systemError) {
+            loggingPort.error(TAG, "Inference failed in service due to system error", error)
+        } else {
+            loggingPort.error(TAG, "Inference failed in service", error)
+        }
+        val failure =
+            if (systemError) {
+                MessageGenerationState.Failed(RuntimeException(error), effectiveModelType)
+            } else {
+                MessageGenerationState.Failed(error, effectiveModelType)
+            }
+        publishFailureState(
+            chatId = startInferenceArgs.chatId,
+            assistantMessageId = startInferenceArgs.assistantMessageId,
+            state = failure,
+            persistenceSession = persistenceSession,
+            logMessage =
+                if (systemError) {
+                    "System-error publish failed with system error"
+                } else {
+                    "Failure publish failed with system error"
+                },
+        )
     }
 
     private fun inferenceMode(

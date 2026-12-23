@@ -38,7 +38,16 @@ internal class HttpFileDownloaderDelegate(
                         ),
                 )
             prepared.earlyResult?.let { return@withContext it }
+            consumePreparedDownload(prepared, config, existingBytes, progressCallback)
+        }
 
+    private suspend fun consumePreparedDownload(
+        prepared: PreparedDownload,
+        config: FileDownloaderPort.FileDownloadConfig,
+        existingBytes: Long,
+        progressCallback: FileDownloaderPort.ProgressCallback?,
+    ): FileDownloaderPort.DownloadResult =
+        coroutineScope {
             checkNotNull(prepared.response).use { response ->
                 consumeDownloadResponse(
                     exchange =
@@ -81,7 +90,7 @@ internal class HttpFileDownloaderDelegate(
                             verify = streamDelegate::verifyDownloadedFile,
                             rename = streamDelegate::renameTempToTarget,
                         ),
-                )
+                    )
             }
         }
 }

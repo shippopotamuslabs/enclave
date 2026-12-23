@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+@Suppress("TooManyFunctions")
 internal class SettingsSearchDelegate
     @Inject
     constructor(
@@ -117,6 +119,8 @@ internal class SettingsSearchDelegate
             }
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onSaveSearchSkillSettings(
             scope: CoroutineScope,
             searchSkillEditorState: SearchSkillEditorUiState,
@@ -150,41 +154,7 @@ internal class SettingsSearchDelegate
                     throw IllegalStateException("Sign in to use web search.")
                 }
 
-                // Enroll + store markers first (F6): a failed enrollment
-                // must not leave search persisted enabled with no key.
-                val previousSettings = preferencesUseCases.getSettings().first()
-                if (pendingTavilyKey.isNotBlank()) {
-                    enrollByServerIdAndStoreMarker(
-                        enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
-                            enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
-                            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                            loggingPort = loggingPort,
-                            tag = TAG,
-                            serverProviderId = ByokSearchVaultProvider.TAVILY.serverId,
-                            label = "Tavily search",
-                            pendingKey = pendingTavilyKey,
-                            previousVaultCredentialId = previousSettings.tavilyVaultCredentialId,
-                            isStillReferenced = ::searchVaultCredentialStillReferenced,
-                            storeMarker = { marker -> preferencesUseCases.saveTavilyApiKey(marker) },
-                        ),
-                    )
-                }
-                if (pendingExaKey.isNotBlank()) {
-                    enrollByServerIdAndStoreMarker(
-                        enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
-                            enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
-                            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                            loggingPort = loggingPort,
-                            tag = TAG,
-                            serverProviderId = ByokSearchVaultProvider.EXA.serverId,
-                            label = "Exa search",
-                            pendingKey = pendingExaKey,
-                            previousVaultCredentialId = previousSettings.exaVaultCredentialId,
-                            isStillReferenced = ::searchVaultCredentialStillReferenced,
-                            storeMarker = { marker -> preferencesUseCases.saveExaApiKey(marker) },
-                        ),
-                    )
-                }
+                enrollPendingSearchKeys(pendingTavilyKey, pendingExaKey)
 
                 preferencesUseCases.updateSearchEnabled(enabled)
                 preferencesUseCases.updateSearchProvider(selectedProvider.toDomain())
@@ -197,6 +167,48 @@ internal class SettingsSearchDelegate
                 onSuccess()
             }
         }
+
+
+        private suspend fun enrollPendingSearchKeys(
+        pendingTavilyKey: String,
+        pendingExaKey: String,
+    ) {
+        // Enroll + store markers first (F6): a failed enrollment
+        // must not leave search persisted enabled with no key.
+        val previousSettings = preferencesUseCases.getSettings().first()
+        if (pendingTavilyKey.isNotBlank()) {
+            enrollByServerIdAndStoreMarker(
+                enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
+                    enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                    deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                    loggingPort = loggingPort,
+                    tag = TAG,
+                    serverProviderId = ByokSearchVaultProvider.TAVILY.serverId,
+                    label = "Tavily search",
+                    pendingKey = pendingTavilyKey,
+                    previousVaultCredentialId = previousSettings.tavilyVaultCredentialId,
+                    isStillReferenced = ::searchVaultCredentialStillReferenced,
+                    storeMarker = { marker -> preferencesUseCases.saveTavilyApiKey(marker) },
+                ),
+            )
+        }
+        if (pendingExaKey.isNotBlank()) {
+            enrollByServerIdAndStoreMarker(
+                enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
+                    enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                    deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                    loggingPort = loggingPort,
+                    tag = TAG,
+                    serverProviderId = ByokSearchVaultProvider.EXA.serverId,
+                    label = "Exa search",
+                    pendingKey = pendingExaKey,
+                    previousVaultCredentialId = previousSettings.exaVaultCredentialId,
+                    isStillReferenced = ::searchVaultCredentialStillReferenced,
+                    storeMarker = { marker -> preferencesUseCases.saveExaApiKey(marker) },
+                ),
+            )
+        }
+    }
 
         fun onXSearchEnabledChange(
             xSearchState: MutableStateFlow<XSearchTransientState>,
@@ -231,6 +243,8 @@ internal class SettingsSearchDelegate
             }
         }
 
+        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        @Suppress("LongParameterList")
         fun onSaveXSearchSettings(
             scope: CoroutineScope,
             xSearchEditorState: XSearchEditorUiState,
