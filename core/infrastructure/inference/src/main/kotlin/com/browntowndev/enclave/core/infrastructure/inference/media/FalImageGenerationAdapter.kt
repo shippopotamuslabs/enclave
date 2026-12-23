@@ -39,14 +39,8 @@ open class FalImageGenerationAdapter
         ): Result<List<ByteArray>> =
             withContext(Dispatchers.IO) {
                 try {
-                    val visualSettings =
-                        settings as? VisualGenerationSettings
-                            ?: throw IllegalArgumentException("Settings must be VisualGenerationSettings")
-                    val generationCount =
-                        (settings as? ImageGenerationSettings)
-                            ?.withClampedGenerationCount()
-                            ?.generationCount
-                            ?: 1
+                    val visualSettings = requireVisualGenerationSettings(settings)
+                    val generationCount = resolveGenerationCount(settings)
                     val result =
                         providedMediaClient.postResult(
                             functionName = PROVIDED_IMAGE_GENERATION_FUNCTION,
@@ -66,23 +60,49 @@ open class FalImageGenerationAdapter
                         falService.primaryMediaUrls(result, null).ifEmpty {
                             falService.mediaUrls(result, null)
                         }
-                    if (urls.isEmpty()) {
-                        throw IllegalStateException("No fal image URLs returned")
-                    }
-                    if (urls.size < generationCount) {
-                        throw IllegalStateException("Expected $generationCount images from fal, but received ${urls.size}")
-                    }
+                    requireRequestedImageUrls(urls = urls, generationCount = generationCount)
                     Result.success(
-                        buildList {
-                            for (url in urls.take(generationCount)) {
-                                add(falService.resolveMediaBytes(url))
-                            }
-                        },
+                        downloadRequestedImages(
+                            urls = urls,
+                            generationCount = generationCount,
+                        ),
                     )
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (throwable: Throwable) {
                     Result.failure(throwable)
+                }
+            }
+
+        private fun requireVisualGenerationSettings(settings: GenerationSettings): VisualGenerationSettings =
+            settings as? VisualGenerationSettings
+                ?: throw IllegalArgumentException("Settings must be VisualGenerationSettings")
+
+        private fun resolveGenerationCount(settings: GenerationSettings): Int =
+            (settings as? ImageGenerationSettings)
+                ?.withClampedGenerationCount()
+                ?.generationCount
+                ?: 1
+
+        private fun requireRequestedImageUrls(
+            urls: List<String>,
+            generationCount: Int,
+        ) {
+            if (urls.isEmpty()) {
+                throw IllegalStateException("No fal image URLs returned")
+            }
+            if (urls.size < generationCount) {
+                throw IllegalStateException("Expected $generationCount images from fal, but received ${urls.size}")
+            }
+        }
+
+        private suspend fun downloadRequestedImages(
+            urls: List<String>,
+            generationCount: Int,
+        ): List<ByteArray> =
+            buildList {
+                for (url in urls.take(generationCount)) {
+                    add(falService.resolveMediaBytes(url))
                 }
             }
 

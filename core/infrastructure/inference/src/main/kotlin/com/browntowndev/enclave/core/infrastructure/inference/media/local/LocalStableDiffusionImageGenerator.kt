@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationMemoryPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.domain.model.media.NormalizedLocalImageGenerationRequest
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
@@ -20,6 +21,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -84,122 +86,37 @@ open class LocalStableDiffusionImageGenerator
                         ),
                     )
                     val referenceUri = settings.referenceImageUri
-                    val mode =
-                        if (referenceUri != null) {
-                            LocalImageGenerationMode.IMG2IMG
-                        } else {
-                            LocalImageGenerationMode.TXT2IMG
-                        }
-                    if (mode == LocalImageGenerationMode.IMG2IMG &&
-                        !LocalImageGenerationPaths.hasImg2ImgCapability(java.io.File(target.modelDir))
-                    ) {
-                        throw LocalImageGenerationError.GenerationFailed(
-                            target.selectedBackend,
-                            "IMG2IMG_ENCODER_MISSING: model pack lacks vae_encoder.bin or vae_encoder.mnn",
-                        )
-                    }
-                    var initImageFile: File? = null
+                    val mode = resolveGenerationMode(referenceUri)
+                    requireImg2ImgCapability(mode = mode, target = target)
+                    var initImage: InitImagePreparation? = null
                     try {
-                        val initImagePath =
-                            referenceUri?.let { uri ->
-                                val bytes =
-                                    studioRepository.readMediaBytes(uri)
-                                        ?: throw LocalImageGenerationError.GenerationFailed(
-                                            target.selectedBackend,
-                                            "Reference image could not be read.",
-                                        )
-                                val initFile = File(outputDir, "init-${UUID.randomUUID()}.png")
-                                initFile.writeBytes(bytes)
-                                initImageFile = initFile
-                                initFile.absolutePath
-                            }
-                        val memoryClass =
-                            (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
-                                .memoryClass
-                        val memoryPolicy =
-                            LocalImageGenerationModelPolicy.memoryPolicyFor(target.modelId, memoryClass)
-                        val nativeRequest =
-                            LocalImageGenerationNativeRequest(
-                                backend = target.selectedBackend,
-                                modelId = target.modelId,
-                                modelDir = target.modelDir,
-                                prompt = prompt,
-                                // No user-supplied negative prompt exists in
-                                // the local path today; always send the
-                                // default so the Juggernaut-family priors
-                                // have their standard counterweight (ENC-946).
-                                negativePrompt = LocalImageGenerationModelPolicy.DEFAULT_NEGATIVE_PROMPT,
-                                width = normalized.width,
-                                height = normalized.height,
-                                steps = normalized.diffusionSteps,
-                                cfgScale = normalized.cfgScale,
-                                scheduler = normalized.scheduler,
-                                seed = settings.seed.toLongOrNull() ?: System.nanoTime(),
-                                outputPathPrefix = outputPrefix,
-                                mode = mode,
-                                initImagePath = initImagePath,
-                                denoiseStrength =
-                                    LocalImageGenerationModelPolicy.resolveImg2ImgDenoiseStrength(
-                                        target.modelId,
-                                        settings,
-                                    ),
-                                memoryPolicy = memoryPolicy,
+                        initImage =
+                            prepareInitImage(
+                                referenceUri = referenceUri,
+                                outputDir = outputDir,
+                                target = target,
                             )
-                        // Diagnosability for conditioning failures (ENC-946):
-                        // the effective negative prompt and CFG are app-side
-                        // values and safe to log; the user's prompt text is
-                        // not logged in a zero-knowledge app, only its length.
-                        loggingPort.info(
-                            TAG,
-                            "Local generation request: model=${target.modelId} backend=${target.selectedBackend} " +
-                                "promptLength=${prompt.length} negative=\"${nativeRequest.negativePrompt}\" " +
-                                "cfg=${nativeRequest.cfgScale} steps=${nativeRequest.steps} " +
-                                "size=${nativeRequest.width}x${nativeRequest.height} scheduler=${nativeRequest.scheduler}",
+                        val nativeRequest =
+                            buildNativeLocalRequest(
+                                prompt = prompt,
+                                target = target,
+                                settings = settings,
+                                normalized = normalized,
+                                outputPrefix = outputPrefix,
+                                mode = mode,
+                                initImagePath = initImage.path,
+                            )
+                        logNativeGenerationRequest(
+                            prompt = prompt,
+                            target = target,
+                            nativeRequest = nativeRequest,
                         )
                         val output =
-                            withContext(dispatcher) {
-                                val progressJob =
-                                    coroutineContext[Job]?.let { parentJob ->
-                                        kotlinx.coroutines.CoroutineScope(coroutineContext).launch {
-                                            var lastReportedStep = -1
-                                            while (isActive) {
-                                                ensureActive()
-                                                nativeRuntime.currentGenerationProgress()?.let { (step, total) ->
-                                                    if (step != lastReportedStep) {
-                                                        lastReportedStep = step
-                                                        onProgress(
-                                                            ImageGenerationProgress.Generating(
-                                                                step = step,
-                                                                totalSteps = total,
-                                                            ),
-                                                        )
-                                                    }
-                                                }
-                                                delay(PROGRESS_POLL_INTERVAL_MS)
-                                            }
-                                        }.also { job ->
-                                            parentJob.invokeOnCompletion { cause ->
-                                                if (cause is CancellationException) {
-                                                    engine.cancel()
-                                                }
-                                                job.cancel()
-                                            }
-                                        }
-                                    }
-                                try {
-                                    val result = engine.generate(nativeRequest).getOrThrow()
-                                    val elapsed = System.currentTimeMillis() - started
-                                    if (elapsed > SLOW_GENERATION_WARNING_MS) {
-                                        loggingPort.warning(
-                                            TAG,
-                                            "Local generation exceeded ${SLOW_GENERATION_WARNING_MS}ms (elapsed=$elapsed)",
-                                        )
-                                    }
-                                    result
-                                } finally {
-                                    progressJob?.cancel()
-                                }
-                            }
+                            runEngineGeneration(
+                                nativeRequest = nativeRequest,
+                                started = started,
+                                onProgress = onProgress,
+                            )
                         onProgress(ImageGenerationProgress.SavingOutput)
                         LocalStableDiffusionGenerationResult(
                             outputFileReferences = output.outputPaths,
@@ -209,38 +126,205 @@ open class LocalStableDiffusionImageGenerator
                             backend = target.selectedBackend,
                         )
                     } finally {
-                        initImageFile?.delete()
+                        initImage?.file?.delete()
                     }
                 } finally {
                     inferenceLockManager.releaseLock(InferenceType.ON_DEVICE)
                 }
             }.recoverCatching { cause ->
-                when (cause) {
-                    is kotlinx.coroutines.CancellationException,
-                    is InferenceBusyException,
-                    is IllegalArgumentException,
-                    -> throw cause
-                    is LocalImageGenerationError -> {
-                        // The generator is the boundary that surfaces local
-                        // generation failures, so an engine-init failure is
-                        // recorded here, exactly once (ENC-946); the backend
-                        // that created the error only threw it.
-                        if (cause is LocalImageGenerationError.EngineUnavailable) {
-                            loggingPort.recordExceptionalFailure(
-                                TAG,
-                                "Local image engine failed to initialize for model ${cause.modelId} on " +
-                                    "${cause.backend} (Ref: ${cause.correlationId}): ${cause.detail}",
-                                cause,
-                            )
-                        }
-                        throw cause
-                    }
-                    else -> throw LocalImageGenerationError.GenerationFailed(
+                mapGenerationFailure(cause = cause, target = target)
+            }
+
+        private data class InitImagePreparation(
+            val path: String?,
+            val file: File?,
+        )
+
+        private fun resolveGenerationMode(referenceUri: String?): LocalImageGenerationMode =
+            if (referenceUri != null) {
+                LocalImageGenerationMode.IMG2IMG
+            } else {
+                LocalImageGenerationMode.TXT2IMG
+            }
+
+        private fun requireImg2ImgCapability(
+            mode: LocalImageGenerationMode,
+            target: ImageGenerationTarget.LocalStableDiffusion,
+        ) {
+            val lacksCapability =
+                mode == LocalImageGenerationMode.IMG2IMG &&
+                    !LocalImageGenerationPaths.hasImg2ImgCapability(java.io.File(target.modelDir))
+            if (lacksCapability) {
+                throw LocalImageGenerationError.GenerationFailed(
+                    target.selectedBackend,
+                    "IMG2IMG_ENCODER_MISSING: model pack lacks vae_encoder.bin or vae_encoder.mnn",
+                )
+            }
+        }
+
+        private suspend fun prepareInitImage(
+            referenceUri: String?,
+            outputDir: File,
+            target: ImageGenerationTarget.LocalStableDiffusion,
+        ): InitImagePreparation {
+            if (referenceUri == null) {
+                return InitImagePreparation(path = null, file = null)
+            }
+            val bytes =
+                studioRepository.readMediaBytes(referenceUri)
+                    ?: throw LocalImageGenerationError.GenerationFailed(
                         target.selectedBackend,
-                        GENERATION_FAILED,
-                        cause,
+                        "Reference image could not be read.",
                     )
+            val initFile = File(outputDir, "init-${UUID.randomUUID()}.png")
+            initFile.writeBytes(bytes)
+            return InitImagePreparation(path = initFile.absolutePath, file = initFile)
+        }
+
+        private fun buildNativeLocalRequest(
+            prompt: String,
+            target: ImageGenerationTarget.LocalStableDiffusion,
+            settings: ImageGenerationSettings,
+            normalized: NormalizedLocalImageGenerationRequest,
+            outputPrefix: String,
+            mode: LocalImageGenerationMode,
+            initImagePath: String?,
+        ): LocalImageGenerationNativeRequest {
+            val memoryClass =
+                (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                    .memoryClass
+            val memoryPolicy =
+                LocalImageGenerationModelPolicy.memoryPolicyFor(target.modelId, memoryClass)
+            return LocalImageGenerationNativeRequest(
+                backend = target.selectedBackend,
+                modelId = target.modelId,
+                modelDir = target.modelDir,
+                prompt = prompt,
+                // No user-supplied negative prompt exists in
+                // the local path today; always send the
+                // default so the Juggernaut-family priors
+                // have their standard counterweight (ENC-946).
+                negativePrompt = LocalImageGenerationModelPolicy.DEFAULT_NEGATIVE_PROMPT,
+                width = normalized.width,
+                height = normalized.height,
+                steps = normalized.diffusionSteps,
+                cfgScale = normalized.cfgScale,
+                scheduler = normalized.scheduler,
+                seed = settings.seed.toLongOrNull() ?: System.nanoTime(),
+                outputPathPrefix = outputPrefix,
+                mode = mode,
+                initImagePath = initImagePath,
+                denoiseStrength =
+                    LocalImageGenerationModelPolicy.resolveImg2ImgDenoiseStrength(
+                        target.modelId,
+                        settings,
+                    ),
+                memoryPolicy = memoryPolicy,
+            )
+        }
+
+        private fun logNativeGenerationRequest(
+            prompt: String,
+            target: ImageGenerationTarget.LocalStableDiffusion,
+            nativeRequest: LocalImageGenerationNativeRequest,
+        ) {
+            // Diagnosability for conditioning failures (ENC-946):
+            // the effective negative prompt and CFG are app-side
+            // values and safe to log; the user's prompt text is
+            // not logged in a zero-knowledge app, only its length.
+            loggingPort.info(
+                TAG,
+                "Local generation request: model=${target.modelId} backend=${target.selectedBackend} " +
+                    "promptLength=${prompt.length} negative=\"${nativeRequest.negativePrompt}\" " +
+                    "cfg=${nativeRequest.cfgScale} steps=${nativeRequest.steps} " +
+                    "size=${nativeRequest.width}x${nativeRequest.height} scheduler=${nativeRequest.scheduler}",
+            )
+        }
+
+        private suspend fun runEngineGeneration(
+            nativeRequest: LocalImageGenerationNativeRequest,
+            started: Long,
+            onProgress: (ImageGenerationProgress) -> Unit,
+        ): LocalImageGenerationNativeResult =
+            withContext(dispatcher) {
+                val progressJob =
+                    coroutineContext[Job]?.let { parentJob ->
+                        kotlinx.coroutines.CoroutineScope(coroutineContext).launch {
+                            pollNativeGenerationProgress(onProgress)
+                        }.also { job ->
+                            parentJob.invokeOnCompletion { cause ->
+                                if (cause is CancellationException) {
+                                    engine.cancel()
+                                }
+                                job.cancel()
+                            }
+                        }
+                    }
+                try {
+                    val result = engine.generate(nativeRequest).getOrThrow()
+                    val elapsed = System.currentTimeMillis() - started
+                    if (elapsed > SLOW_GENERATION_WARNING_MS) {
+                        loggingPort.warning(
+                            TAG,
+                            "Local generation exceeded ${SLOW_GENERATION_WARNING_MS}ms (elapsed=$elapsed)",
+                        )
+                    }
+                    result
+                } finally {
+                    progressJob?.cancel()
                 }
+            }
+
+        private suspend fun CoroutineScope.pollNativeGenerationProgress(
+            onProgress: (ImageGenerationProgress) -> Unit,
+        ) {
+            var lastReportedStep = -1
+            while (isActive) {
+                ensureActive()
+                nativeRuntime.currentGenerationProgress()?.let { (step, total) ->
+                    if (step != lastReportedStep) {
+                        lastReportedStep = step
+                        onProgress(
+                            ImageGenerationProgress.Generating(
+                                step = step,
+                                totalSteps = total,
+                            ),
+                        )
+                    }
+                }
+                delay(PROGRESS_POLL_INTERVAL_MS)
+            }
+        }
+
+        private fun mapGenerationFailure(
+            cause: Throwable,
+            target: ImageGenerationTarget.LocalStableDiffusion,
+        ): Nothing =
+            when (cause) {
+                is kotlinx.coroutines.CancellationException,
+                is InferenceBusyException,
+                is IllegalArgumentException,
+                -> throw cause
+                is LocalImageGenerationError -> {
+                    // The generator is the boundary that surfaces local
+                    // generation failures, so an engine-init failure is
+                    // recorded here, exactly once (ENC-946); the backend
+                    // that created the error only threw it.
+                    if (cause is LocalImageGenerationError.EngineUnavailable) {
+                        loggingPort.recordExceptionalFailure(
+                            TAG,
+                            "Local image engine failed to initialize for model ${cause.modelId} on " +
+                                "${cause.backend} (Ref: ${cause.correlationId}): ${cause.detail}",
+                            cause,
+                        )
+                    }
+                    throw cause
+                }
+                else -> throw LocalImageGenerationError.GenerationFailed(
+                    target.selectedBackend,
+                    GENERATION_FAILED,
+                    cause,
+                )
             }
 
         private companion object {

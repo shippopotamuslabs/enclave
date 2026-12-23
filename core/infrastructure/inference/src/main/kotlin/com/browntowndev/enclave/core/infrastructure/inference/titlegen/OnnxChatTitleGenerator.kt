@@ -76,60 +76,27 @@ internal fun runTitleGeneration(
     loggingPort: LocalLoggingPort,
     isCancelled: () -> Boolean = { false },
 ): GenerationDebug {
-    val bosId = tokenizer.specialTokenId("<|startoftext|>")
-    val imStartId = tokenizer.specialTokenId("<|im_start|>")
-    val imEndId = tokenizer.specialTokenId("<|im_end|>")
-
-    val promptIds: LongArray =
-        (
-            listOf(bosId.toLong(), imStartId.toLong()) +
-                tokenizer.encode("user\n" + config.instruction + userMessage).map { it.toLong() } +
-                listOf(imEndId.toLong()) +
-                tokenizer.encode("\n").map { it.toLong() } +
-                listOf(imStartId.toLong()) +
-                tokenizer.encode("assistant\n").map { it.toLong() }
-        ).toLongArray()
+    val promptIds =
+        buildTitlePromptIds(
+            tokenizer = tokenizer,
+            config = config,
+            userMessage = userMessage,
+        )
 
     val environment = ai.onnxruntime.OrtEnvironment.getEnvironment()
     val inputInfo = session.inputInfo
 
-    val initialConvCaches: Map<String, ai.onnxruntime.OnnxTensor> =
-        inputInfo
-            .filterKeys { name -> name.startsWith("past_conv.") }
-            .mapValues { (_, info) ->
-                val shape = (info.info as ai.onnxruntime.TensorInfo).shape
-                val dim1 = if (shape[1] < 0) CONV_DIM_FALLBACK else shape[1]
-                val dim2 = if (shape[2] < 0) CONV_WINDOW_FALLBACK else shape[2]
-                val size = (1L * dim1 * dim2).toInt()
-                ai.onnxruntime.OnnxTensor.createTensor(
-                    environment,
-                    java.nio.FloatBuffer.wrap(FloatArray(size)),
-                    longArrayOf(1L, dim1, dim2),
-                )
-            }
-
-    val initialKvCaches: Map<String, ai.onnxruntime.OnnxTensor> =
-        inputInfo
-            .filterKeys { name ->
-                name.startsWith("past_key_values.") &&
-                    (name.endsWith(".key") || name.endsWith(".value"))
-            }.mapValues { (_, info) ->
-                val shape = (info.info as ai.onnxruntime.TensorInfo).shape
-                val dim1 = if (shape[1] < 0) KV_HEADS_FALLBACK else shape[1]
-                val dim3 = if (shape[3] < 0) KV_HEAD_DIM_FALLBACK else shape[3]
-                ai.onnxruntime.OnnxTensor.createTensor(
-                    environment,
-                    java.nio.FloatBuffer.wrap(FloatArray(0)),
-                    longArrayOf(1L, dim1, 0L, dim3),
-                )
-            }
-
-    val numLogitsToKeepTensor: ai.onnxruntime.OnnxTensor =
-        ai.onnxruntime.OnnxTensor.createTensor(
-            environment,
-            java.nio.LongBuffer.wrap(longArrayOf(1L)),
-            longArrayOf(),
+    val initialConvCaches =
+        createInitialConvCaches(
+            environment = environment,
+            inputInfo = inputInfo,
         )
+    val initialKvCaches =
+        createInitialKvCaches(
+            environment = environment,
+            inputInfo = inputInfo,
+        )
+    val numLogitsToKeepTensor = createNumLogitsToKeepTensor(environment)
 
     val decoderContext =
         DecoderContext(
@@ -181,6 +148,70 @@ internal fun runTitleGeneration(
         failureDetail = detail,
     )
 }
+
+private fun buildTitlePromptIds(
+    tokenizer: Lfm2BpeTokenizer,
+    config: TitleGenAssetConfig,
+    userMessage: String,
+): LongArray {
+    val bosId = tokenizer.specialTokenId("<|startoftext|>")
+    val imStartId = tokenizer.specialTokenId("<|im_start|>")
+    val imEndId = tokenizer.specialTokenId("<|im_end|>")
+    return (
+        listOf(bosId.toLong(), imStartId.toLong()) +
+            tokenizer.encode("user\n" + config.instruction + userMessage).map { it.toLong() } +
+            listOf(imEndId.toLong()) +
+            tokenizer.encode("\n").map { it.toLong() } +
+            listOf(imStartId.toLong()) +
+            tokenizer.encode("assistant\n").map { it.toLong() }
+    ).toLongArray()
+}
+
+private fun createInitialConvCaches(
+    environment: ai.onnxruntime.OrtEnvironment,
+    inputInfo: Map<String, ai.onnxruntime.NodeInfo>,
+): Map<String, ai.onnxruntime.OnnxTensor> =
+    inputInfo
+        .filterKeys { name -> name.startsWith("past_conv.") }
+        .mapValues { (_, info) ->
+            val shape = (info.info as ai.onnxruntime.TensorInfo).shape
+            val dim1 = if (shape[1] < 0) CONV_DIM_FALLBACK else shape[1]
+            val dim2 = if (shape[2] < 0) CONV_WINDOW_FALLBACK else shape[2]
+            val size = (1L * dim1 * dim2).toInt()
+            ai.onnxruntime.OnnxTensor.createTensor(
+                environment,
+                java.nio.FloatBuffer.wrap(FloatArray(size)),
+                longArrayOf(1L, dim1, dim2),
+            )
+        }
+
+private fun createInitialKvCaches(
+    environment: ai.onnxruntime.OrtEnvironment,
+    inputInfo: Map<String, ai.onnxruntime.NodeInfo>,
+): Map<String, ai.onnxruntime.OnnxTensor> =
+    inputInfo
+        .filterKeys { name ->
+            name.startsWith("past_key_values.") &&
+                (name.endsWith(".key") || name.endsWith(".value"))
+        }.mapValues { (_, info) ->
+            val shape = (info.info as ai.onnxruntime.TensorInfo).shape
+            val dim1 = if (shape[1] < 0) KV_HEADS_FALLBACK else shape[1]
+            val dim3 = if (shape[3] < 0) KV_HEAD_DIM_FALLBACK else shape[3]
+            ai.onnxruntime.OnnxTensor.createTensor(
+                environment,
+                java.nio.FloatBuffer.wrap(FloatArray(0)),
+                longArrayOf(1L, dim1, 0L, dim3),
+            )
+        }
+
+private fun createNumLogitsToKeepTensor(
+    environment: ai.onnxruntime.OrtEnvironment,
+): ai.onnxruntime.OnnxTensor =
+    ai.onnxruntime.OnnxTensor.createTensor(
+        environment,
+        java.nio.LongBuffer.wrap(longArrayOf(1L)),
+        longArrayOf(),
+    )
 
 private class DecoderContext(
     val environment: ai.onnxruntime.OrtEnvironment,
