@@ -17,6 +17,15 @@ import {
     InferenceUsageEvent,
     sendError,
 } from './inferenceProxyContract';
+import { KmsEnvelopeClient, openByokApiKey } from './byokKms';
+import {
+    byokAuthHeader,
+    BYOK_PROVIDER_MATRIX,
+    isByokProviderId,
+    isByokProxyPathAllowed,
+} from './byokProviderMatrix';
+import { getDefaultByokKms, getDefaultByokStore } from './byokShared';
+import { ByokVaultStore } from './byokVaultStore';
 import { createFirestoreKeyProvisioningRepository } from './keyProvisioning';
 import { SseUsageExtractor } from './sseUsage';
 import {
@@ -35,19 +44,29 @@ import { getDefaultUsageMeter, UsageMeter } from './usageMeter';
 import { defaultOnUsage } from './usageLogging';
 
 /**
- * ENC-740: authenticated per-user-key inference proxy.
+ * ENC-740 / ENC-1161: authenticated inference proxy — one function for
+ * both key sources. The client does not choose metering; the server
+ * branch does, from the request envelope:
  *
- * The app POSTs an OpenAI-shaped chat completion request with its Firebase
- * ID token. The function verifies the token, asserts entitlement, rate
- * limits per user, resolves the model against the server catalog, reads the
- * caller's own OpenRouter key from Secret Manager (never a shared key, and
- * the Management key is never attached to this function), and forwards the
- * request — streaming SSE chunks through incrementally. ENC-741 metering:
- * every validated request reserves an estimated hold before calling
- * upstream, then settles exactly once from the same guarded fireUsage path
- * (or releases the hold on pre-generation failure). The meter settle is
- * authoritative for the ledger; `deps.onUsage` still runs on that path for
- * log parity only.
+ * - BYOK branch (envelope carries a string `credentialId`): vaulted
+ *   credential, decrypted in-process, forwarded to the provider's
+ *   canonical base URL, byte-identical SSE passthrough, NEVER metered.
+ * - Provided branch (anything else): the app POSTs an OpenAI-shaped
+ *   chat completion request with its Firebase ID token. The function
+ *   verifies the token, asserts entitlement, rate limits per user,
+ *   resolves the model against the server catalog, reads the caller's
+ *   own OpenRouter key from Secret Manager (never a shared key, and the
+ *   Management key is never attached to this function), and forwards the
+ *   request — streaming SSE chunks through incrementally. ENC-741
+ *   metering: every validated request reserves an estimated hold before
+ *   calling upstream, then settles exactly once from the same guarded
+ *   fireUsage path (or releases the hold on pre-generation failure). The
+ *   meter settle is authoritative for the ledger; `deps.onUsage` still
+ *   runs on that path for log parity only.
+ *
+ * Both branches share the 401/403/429 gate (one rate-limit bucket) and
+ * the disconnect plumbing; catalog/metering stays Provided-only and the
+ * provider matrix/decrypt stays BYOK-only.
  */
 
 export const PROXY_SERVICE_ACCOUNT = INFERENCE_PROXY_SERVICE_ACCOUNT;
@@ -64,6 +83,16 @@ export interface InferenceProxyDeps {
     onUsage: (event: InferenceUsageEvent) => void | Promise<void>;
     usageMeter: UsageMeter;
     nowMs: () => number;
+    /**
+     * BYOK branch (ENC-1161) vault dependencies. Optional so
+     * Provided-only compositions/tests need not supply them; a BYOK
+     * envelope arriving without them is a composition error (500). The
+     * branch itself never touches `usageMeter`/`onUsage`/`upstreamKey`:
+     * the no-charge guarantee holds by construction here just as it did
+     * in the deleted standalone byokProxy dependency surface.
+     */
+    byokStore?: ByokVaultStore;
+    byokKms?: KmsEnvelopeClient;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -254,11 +283,184 @@ async function callUpstreamWithRetry(
 }
 
 /**
+ * BYOK branch discrimination (ENC-1161): a string `credentialId` marks
+ * the vault envelope `{credentialId, provider, path, body}`. Anything
+ * else — including a non-string `credentialId` — is not a BYOK envelope
+ * and falls through to Provided catalog validation.
+ */
+function isByokEnvelope(body: Record<string, unknown> | undefined): boolean {
+    return body !== undefined && typeof body.credentialId === 'string';
+}
+
+interface ValidatedByokProxyBody {
+    credentialId: string;
+    provider: keyof typeof BYOK_PROVIDER_MATRIX;
+    path: string;
+    body: Record<string, unknown>;
+}
+
+function validateByokProxyBody(
+    callerBody: Record<string, unknown> | undefined,
+): ValidatedByokProxyBody | undefined {
+    if (!callerBody) {
+        return undefined;
+    }
+    const { credentialId, provider, path, body } = callerBody;
+    if (
+        typeof credentialId !== 'string' ||
+        credentialId.length === 0 ||
+        !isByokProviderId(provider) ||
+        typeof path !== 'string' ||
+        !isRecord(body) ||
+        !isByokProxyPathAllowed(provider, path)
+    ) {
+        return undefined;
+    }
+    return { credentialId, provider, path, body };
+}
+
+/**
+ * Streams a BYOK upstream response back byte-identical. Non-2xx statuses
+ * pass through with their body untouched (the provider's own error
+ * vocabulary, not ours); only transport-level failures become our 500.
+ * (Formerly byokProxy's forwardUpstream, unchanged.)
+ */
+async function forwardByokUpstream(
+    upstream: Response,
+    res: InferenceProxyResponseLike,
+    isDisconnected: () => boolean,
+): Promise<void> {
+    const headers: Record<string, string> = {};
+    const contentType = upstream.headers.get('content-type');
+    if (contentType) {
+        headers['Content-Type'] = contentType;
+    }
+    res.writeHead(upstream.status, headers);
+
+    if (!upstream.body) {
+        res.end();
+        return;
+    }
+    const reader = upstream.body.getReader();
+    let drainResolve: (() => void) | undefined;
+    const wakeOnDrain = (): void => {
+        const resolve = drainResolve;
+        drainResolve = undefined;
+        resolve?.();
+    };
+    res.on('drain', wakeOnDrain);
+    res.on('close', wakeOnDrain);
+    res.on('error', wakeOnDrain);
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) {
+                break;
+            }
+            if (value && value.byteLength > 0 && !isDisconnected()) {
+                if (!res.write(value)) {
+                    await new Promise<void>((resolve) => {
+                        drainResolve = resolve;
+                    });
+                }
+            }
+            if (isDisconnected()) {
+                break;
+            }
+        }
+    } catch {
+        // Client gone or upstream stream broke mid-flight: nothing more
+        // can be sent; ending the response is the only move left.
+    } finally {
+        try {
+            await reader.cancel();
+        } catch {
+            // Reader already settled; cancellation is best-effort.
+        }
+    }
+    res.end();
+}
+
+/**
+ * BYOK vault branch (ENC-1161, formerly the standalone byokProxy):
+ * provider-match 404, path allowlist 400 (validated before any decrypt
+ * or upstream call), in-process KMS unwrap, canonical base URL,
+ * byte-identical passthrough including upstream errors, disconnect
+ * aborts upstream. No reserve/settle/release and no `onUsage`: BYOK
+ * spend is the user's own provider quota, never the Provided pool.
+ * Runs only after the shared gate has passed.
+ */
+async function handleByokBranch(params: {
+    uid: string;
+    callerBody: Record<string, unknown> | undefined;
+    res: InferenceProxyResponseLike;
+    deps: InferenceProxyDeps;
+    signal: AbortSignal;
+    isDisconnected: () => boolean;
+}): Promise<void> {
+    const { res, deps } = params;
+    const validated = validateByokProxyBody(params.callerBody);
+    if (!validated) {
+        sendError(res, 400, 'invalid_request', 'Invalid BYOK proxy request.');
+        return;
+    }
+    if (!deps.byokStore || !deps.byokKms) {
+        logger.error('inference proxy: BYOK branch deps not configured', { uid: params.uid });
+        sendError(res, 500, 'internal', 'Internal error.');
+        return;
+    }
+    const store = deps.byokStore;
+    const kms = deps.byokKms;
+    try {
+        const record = await store.get(params.uid, validated.credentialId);
+        if (!record || record.provider !== validated.provider) {
+            sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
+            return;
+        }
+
+        const apiKey = await openByokApiKey(kms, record);
+        const spec = BYOK_PROVIDER_MATRIX[validated.provider];
+        let upstream: Response;
+        try {
+            upstream = await deps.upstreamFetch(`${spec.baseUrl}${validated.path}`, {
+                method: 'POST',
+                headers: {
+                    ...spec.fixedHeaders,
+                    ...byokAuthHeader(validated.provider, apiKey),
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(validated.body),
+                redirect: 'manual',
+                signal: params.signal,
+            });
+        } catch (error) {
+            if (params.isDisconnected() || params.signal.aborted) {
+                return;
+            }
+            throw error;
+        }
+
+        await forwardByokUpstream(upstream, res, params.isDisconnected);
+    } catch {
+        if (params.isDisconnected() || params.signal.aborted || res.headersSent) {
+            return;
+        }
+        logger.error('inference proxy: BYOK branch unexpected error', {
+            uid: params.uid,
+            provider: validated.provider,
+        });
+        sendError(res, 500, 'internal', 'Internal error.');
+    }
+}
+
+/**
  * Pure inference proxy handler: method/auth/entitlement/rate-limit gates,
  * catalog resolution, usage reserve, per-user key resolution, then a
  * streaming or buffered forward to OpenRouter. The guarded fireUsage path
  * fires `onUsage` (log parity) and settles the reservation exactly once on
- * every 2xx path; pre-generation exits release the hold instead.
+ * every 2xx path; pre-generation exits release the hold instead. A string
+ * `credentialId` in the parsed body dispatches to the unmetered BYOK
+ * branch after the same gate (ENC-1161).
  */
 export async function handleInferenceProxyRequest(
     req: InferenceProxyRequestLike,
@@ -401,9 +603,23 @@ export async function handleInferenceProxyRequest(
             },
             nowMs: deps.nowMs,
         });
+        // Parse (pure, no branch work) only to discriminate the branch;
+        // the shared gate still runs before any branch validation,
+        // decrypt, reserve, or upstream call. Gate messages stay
+        // branch-specific exactly as the two former functions sent them.
+        const callerBody = parseRequestJson(req);
+        const byokBranch = isByokEnvelope(callerBody);
+
         if (!gate.ok) {
             if (gate.code === 'unauthenticated') {
-                sendError(res, 401, 'unauthenticated', 'User must be logged in to use inference.');
+                sendError(
+                    res,
+                    401,
+                    'unauthenticated',
+                    byokBranch
+                        ? 'User must be logged in to use BYOK proxy.'
+                        : 'User must be logged in to use inference.',
+                );
             } else if (gate.code === 'permission-denied') {
                 sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
             } else {
@@ -411,14 +627,26 @@ export async function handleInferenceProxyRequest(
                     res,
                     429,
                     'rate_limited',
-                    'Inference rate limit exceeded. Please try again later.',
+                    byokBranch
+                        ? 'BYOK proxy rate limit exceeded. Please try again later.'
+                        : 'Inference rate limit exceeded. Please try again later.',
                 );
             }
             return;
         }
         uid = gate.uid;
 
-        const callerBody = parseRequestJson(req);
+        if (byokBranch) {
+            await handleByokBranch({
+                uid,
+                callerBody,
+                res,
+                deps,
+                signal: controller.signal,
+                isDisconnected: () => clientDisconnected,
+            });
+            return;
+        }
         const validated = validateCatalogRequest(callerBody);
         if (!validated.ok) {
             sendError(res, validated.status, validated.code, validated.message);
@@ -662,6 +890,8 @@ function defaultInferenceProxyDeps(): InferenceProxyDeps {
         onUsage: defaultOnUsage,
         usageMeter: getDefaultUsageMeter(),
         nowMs: () => Date.now(),
+        byokStore: getDefaultByokStore(),
+        byokKms: getDefaultByokKms(),
     };
 }
 

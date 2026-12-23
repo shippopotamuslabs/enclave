@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.inference.BYOK_PROXY_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
@@ -27,10 +27,11 @@ import okhttp3.Response
 import java.io.IOException
 
 /**
- * BYOK-through-proxy inference client (ENC-1159): for a vaulted
- * credential on an OpenAI-compatible provider, POSTs the Chat
- * Completions turn to the Enclave `byokProxy` function with the vault
- * credential id — the device never holds the provider key. Request
+ * BYOK-through-proxy inference client (ENC-1159, ENC-1161): for a
+ * vaulted credential on an OpenAI-compatible provider, POSTs the Chat
+ * Completions turn to the Enclave `inferenceProxy` function (BYOK
+ * branch, selected server-side by the envelope's credentialId) — the
+ * device never holds the provider key. Request
  * building and SSE parsing reuse the Provided client's mapper/parser;
  * the proxy forwards the inner body to the provider's canonical base
  * URL with the vaulted key and streams SSE back byte-identical.
@@ -55,7 +56,7 @@ class ByokProxyInferenceServiceImpl(
 ) : RustCompatibleInferenceService {
     private val sseParser = ProvidedSseParser(loggingPort)
 
-    override val baseUrl: String? get() = endpointPort.url(BYOK_PROXY_FUNCTION)
+    override val baseUrl: String? get() = endpointPort.url(PROVIDED_INFERENCE_PROXY_FUNCTION)
 
     override fun sendPrompt(
         prompt: String,
@@ -91,7 +92,7 @@ class ByokProxyInferenceServiceImpl(
                 tokenPort.idToken()?.takeIf { it.isNotBlank() }
                     ?: throw ProvidedInferenceException.Unauthenticated()
             val endpoint =
-                endpointPort.url(BYOK_PROXY_FUNCTION)?.takeIf { it.isNotBlank() }
+                endpointPort.url(PROVIDED_INFERENCE_PROXY_FUNCTION)?.takeIf { it.isNotBlank() }
                     ?: throw InferenceModelNotConfiguredException(
                         "BYOK proxy endpoint is not configured.",
                     )

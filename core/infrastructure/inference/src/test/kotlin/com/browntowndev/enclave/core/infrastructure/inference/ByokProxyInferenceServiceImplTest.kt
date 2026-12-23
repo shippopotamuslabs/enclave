@@ -82,7 +82,7 @@ class ByokProxyInferenceServiceImplTest {
         )
 
     @Test
-    fun `streams SSE and wraps the turn in the byokProxy envelope without any key`() =
+    fun `streams SSE and wraps the turn in the inferenceProxy BYOK envelope without any key`() =
         runBlocking {
             val bodyText =
                 """data: {"choices":[{"delta":{"content":"Hel"},"finish_reason":null}]}""" + "\n" +
@@ -95,6 +95,8 @@ class ByokProxyInferenceServiceImplTest {
             assertEquals("Hello", result.assistantText)
             assertEquals(AgentFinishReason.Stop, result.finishReason)
             assertEquals("Bearer " + "test-id-" + "token", capturedRequest?.header("Authorization"))
+            // ENC-1161: BYOK turns resolve the unified inferenceProxy endpoint.
+            assertEquals("https://example.test/inferenceProxy", capturedRequest?.url.toString())
             val body = capturedBody.orEmpty()
             assertTrue(body.contains(""""credentialId":"cred-42""""), body)
             assertTrue(body.contains(""""provider":"openai""""), body)
