@@ -29,19 +29,18 @@ class FetchApiProviderModelDetailUseCaseImpl
             credentialAlias: String?,
             baseUrl: String?,
         ): DiscoveredApiModel? {
-            val resolvedApiKey =
-                currentApiKey.ifBlank {
-                    credentialAlias
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { apiKeyProvider.getApiKey(it) }
-                        .orEmpty()
-                }
-            require(resolvedApiKey.isNotBlank()) {
+            val credential =
+                resolveCatalogCredential(
+                    currentApiKey = currentApiKey,
+                    credentialAlias = credentialAlias,
+                    apiKeyProvider = apiKeyProvider,
+                )
+            require(credential.isNotBlank()) {
                 "An API key is required to fetch provider model details."
             }
             return apiModelCatalog.fetchModel(
                 provider = provider,
-                apiKey = resolvedApiKey,
+                credential = credential,
                 modelId = modelId,
                 baseUrl = baseUrl,
             )

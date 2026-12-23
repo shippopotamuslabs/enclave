@@ -8,16 +8,25 @@ data class ApiModelCatalogResult(
     val isTruncated: Boolean = false,
 )
 
+/**
+ * Live BYOK model discovery (ENC-1035): [credential] is either a raw
+ * provider key (a just-typed key or a device-stored key) or a vault
+ * marker alias (`vaulted:<credentialId>`, see
+ * `ByokVaultCredentialMarker`) naming the server-vaulted credential.
+ * Implementations forward it to the Enclave proxy function, which
+ * alone chooses the key branch server-side; the Provided catalog
+ * never constrains the result.
+ */
 interface ApiModelCatalogPort {
     suspend fun fetchModels(
         provider: ApiProvider,
-        apiKey: String,
+        credential: String,
         baseUrl: String? = null,
     ): ApiModelCatalogResult
 
     suspend fun fetchModel(
         provider: ApiProvider,
-        apiKey: String,
+        credential: String,
         modelId: String,
         baseUrl: String? = null,
     ): DiscoveredApiModel?
