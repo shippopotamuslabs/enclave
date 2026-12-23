@@ -3,11 +3,14 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
@@ -22,6 +25,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -117,7 +121,7 @@ class SettingsViewModelTest {
     private val logoutUseCase = FakeLogoutUseCase()
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
-    private val enabledModelsPort = com.browntowndev.enclave.core.testing.FakeEnabledModelsPort()
+    private val enabledModelsPort = FakeEnabledModelsPort()
 
     @JvmField
     @RegisterExtension
@@ -161,7 +165,7 @@ class SettingsViewModelTest {
 
     @BeforeEach
     fun setup() {
-        enabledModelsPort.seed(com.browntowndev.enclave.domain.model.config.EnabledModelsState())
+        enabledModelsPort.seed(EnabledModelsState())
         getSettingsUseCase.flow = settingsFlow
         getLocalModelAssetsUseCase.flow = localModelAssetsStateFlow
         val apiAssets =
@@ -261,15 +265,15 @@ class SettingsViewModelTest {
                         clearDefaultModel = clearDefaultModelUseCase,
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
                         observeEnabledModels =
-                            com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
+                            ObserveEnabledModelsUseCase(
                                 enabledModelsPort,
                             ),
                         setModelEnabled =
-                            com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
-                                com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
+                            SetModelEnabledUseCase(
+                                EnabledModelsGuard(
                                     enabledModelsPort,
                                 ),
-                                com.browntowndev.enclave.core.testing.FakeDefaultModelPort(),
+                                FakeDefaultModelPort(),
                             ),
                     ),
                 deletion =

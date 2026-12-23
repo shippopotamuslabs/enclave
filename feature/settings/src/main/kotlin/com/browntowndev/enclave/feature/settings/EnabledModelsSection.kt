@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
@@ -78,7 +79,7 @@ internal fun EnabledModelsList(
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.enabledModelsHeaderItems(
+private fun LazyListScope.enabledModelsHeaderItems(
     state: EnabledModelsUiState,
     onSearchQueryChange: (String) -> Unit,
     onLabChange: (String?) -> Unit,
@@ -132,7 +133,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.enabledModelsHeaderIt
     enabledModelsCountItem(state = state)
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.enabledModelsCountItem(state: EnabledModelsUiState) {
+private fun LazyListScope.enabledModelsCountItem(state: EnabledModelsUiState) {
     item(key = "enabled-models-count") {
         Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
             Text(

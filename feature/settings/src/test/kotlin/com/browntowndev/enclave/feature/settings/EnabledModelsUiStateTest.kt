@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
+import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -11,35 +12,8 @@ import org.junit.jupiter.api.Test
 
 class EnabledModelsUiStateTest {
     private val catalog =
-        listOf(
-            ProvidedCatalogModel(
-                modelId = "openai/gpt-5",
-                displayName = "OpenAI: GPT-5",
-                isMultimodal = true,
-                contextLength = 400000,
-                promptUsdPerMillion = 1.25,
-                completionUsdPerMillion = 10.0,
-                supportsReasoning = true,
-            ),
-            ProvidedCatalogModel(
-                modelId = "deepseek/deepseek-chat-v3.1",
-                displayName = "DeepSeek: DeepSeek V3.1",
-                isMultimodal = false,
-                contextLength = 163840,
-                promptUsdPerMillion = 0.25,
-                completionUsdPerMillion = 0.95,
-                supportsReasoning = true,
-            ),
-            ProvidedCatalogModel(
-                modelId = "google/gemini-3-flash-preview",
-                displayName = "Google: Gemini 3 Flash Preview",
-                isMultimodal = true,
-                contextLength = 1048576,
-                promptUsdPerMillion = 0.5,
-                completionUsdPerMillion = 3.0,
-                supportsReasoning = true,
-            ),
-        )
+        listOf("openai/gpt-5", "deepseek/deepseek-chat-v3.1", "google/gemini-3-flash-preview")
+            .mapNotNull { ProvidedModelCatalog.findByModelId(it) }
 
     @Test
     fun `unseeded allowlist enables the full catalog`() {

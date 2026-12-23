@@ -19,7 +19,9 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -27,6 +29,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -127,7 +130,7 @@ class ModelConfigurationViewModelTest {
 
     @BeforeEach
     fun setup() {
-        enabledModelsPort.seed(com.browntowndev.enclave.domain.model.config.EnabledModelsState())
+        enabledModelsPort.seed(EnabledModelsState())
         enabledModelsDefaultPort.emitDefaults(emptyList())
         getSettingsUseCase.flow = settingsFlow
         getLocalModelAssetsUseCase.flow = localModelAssetsStateFlow
@@ -405,18 +408,18 @@ class ModelConfigurationViewModelTest {
             assertEquals(null, section.blockedMessage)
         }
 
-    private fun kotlinx.coroutines.test.TestScope.seedBlockedGpt5Assignment() {
+    private fun TestScope.seedBlockedGpt5Assignment() {
         enabledModelsPort.seed(
-            com.browntowndev.enclave.domain.model.config.EnabledModelsState(
+            EnabledModelsState(
                 enabledModelIds = setOf("openai/gpt-5"),
                 isSeeded = true,
             ),
         )
         enabledModelsDefaultPort.emitDefaults(
             listOf(
-                com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
-                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    source = ModelSource.PROVIDED,
                     providedModelId = "openai/gpt-5",
                 ),
             ),

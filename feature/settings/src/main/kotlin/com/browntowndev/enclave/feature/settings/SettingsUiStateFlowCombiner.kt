@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresen
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -217,7 +218,7 @@ internal data class SettingsRepositoryMetaSlice(
     val defaultModels: List<DefaultModelAssignment>,
     val authState: AuthState,
     val entitlementState: EntitlementState,
-    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState,
+    val enabledModelsState: EnabledModelsState,
 )
 
 internal data class SettingsRepositorySlice(
@@ -230,7 +231,7 @@ internal data class SettingsRepositorySlice(
     val defaultModels: List<DefaultModelAssignment>,
     val authState: AuthState,
     val entitlementState: EntitlementState,
-    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState,
+    val enabledModelsState: EnabledModelsState,
 )
 
 internal data class SettingsEditorPrimarySlice(

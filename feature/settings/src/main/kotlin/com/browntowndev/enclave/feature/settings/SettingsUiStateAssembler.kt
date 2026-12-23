@@ -19,6 +19,7 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiStat
 import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -75,8 +76,8 @@ internal data class SettingsUiStateCreateArgs(
     val syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
     val localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> = emptyMap(),
     val providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
-    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState =
-        com.browntowndev.enclave.domain.model.config.EnabledModelsState(),
+    val enabledModelsState: EnabledModelsState =
+        EnabledModelsState(),
     val enabledModelsTransient: EnabledModelsTransientState = EnabledModelsTransientState(),
 )
 
