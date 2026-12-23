@@ -2,12 +2,9 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
-import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
-import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -451,6 +448,17 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     setDefaultModel = FakeSetDefaultModelUseCase(),
                     clearDefaultModel = FakeClearDefaultModelUseCase(),
                     resolveAssignedModelSelection = FakeResolveAssignedModelSelectionUseCase(),
+                    observeEnabledModels =
+                        com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
+                            com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+                        ),
+                    setModelEnabled =
+                        com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
+                            com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
+                                com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+                            ),
+                            com.browntowndev.enclave.core.testing.FakeDefaultModelPort(),
+                        ),
                 ),
             deletion =
                 SettingsDeletionUseCasesImpl(
@@ -534,7 +542,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val mediaProviderAssetUiMapper = MediaProviderAssetUiMapper()
     val reassignmentOptionUiMapper = ReassignmentOptionUiMapper()
     val deletionHelper = SettingsDeletionHelper(settingsUseCases.deletion, reassignmentOptionUiMapper, errorHandler)
-    val enabledModelsPort = FakeEnabledModelsPort()
 
     return SettingsViewModel(
         settingsUseCases = settingsUseCases,
@@ -605,12 +612,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
                 com.browntowndev.enclave.core.testing.download
                     .FakeDownloadWorkObserverPort(),
-            ),
-        observeEnabledModelsUseCase = ObserveEnabledModelsUseCase(enabledModelsPort),
-        setModelEnabledUseCase =
-            SetModelEnabledUseCase(
-                EnabledModelsGuard(enabledModelsPort),
-                FakeDefaultModelPort(),
             ),
         byokState = ByokConfigureStateHolder(),
         ttsHolder = TtsConfigureStateHolder(),

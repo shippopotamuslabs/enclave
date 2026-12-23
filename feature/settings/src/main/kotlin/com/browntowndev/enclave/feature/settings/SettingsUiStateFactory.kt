@@ -289,7 +289,7 @@ class SettingsUiStateFactory
          * gets an inert default here, once, instead of per-destination fake
          * flows at each call site.
          */
-        // ENC-943 (LongParameterList, 20 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-943 (LongParameterList, 22 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         internal fun observeDestinationUiState(
             persistedSettings: Flow<SettingsData>,
@@ -308,6 +308,10 @@ class SettingsUiStateFactory
             localAssets: Flow<List<LocalModelAsset>> = flowOf(emptyList()),
             modelPackRows: Flow<List<ModelPackSettingsRow>> = flowOf(emptyList()),
             localModelPresence: Flow<Map<LocalModelId, LocalModelPresenceRow>> = flowOf(emptyMap()),
+            enabledModelsState: Flow<com.browntowndev.enclave.domain.model.config.EnabledModelsState> =
+                flowOf(com.browntowndev.enclave.domain.model.config.EnabledModelsState()),
+            enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
+                MutableStateFlow(EnabledModelsTransientState()),
             searchSkillState: StateFlow<SearchSkillTransientState>,
             deletionState: StateFlow<DeletionTransientState>,
             currentTavilyApiKey: StateFlow<String>,
@@ -344,6 +348,8 @@ class SettingsUiStateFactory
                     usageSpendSummary = flowOf(zeroUsageSpendSummary()),
                     modelPackRows = modelPackRows,
                     localModelPresence = localModelPresence,
+                    enabledModelsState = enabledModelsState,
+                    enabledModelsTransient = enabledModelsTransient,
                 ),
             )
 

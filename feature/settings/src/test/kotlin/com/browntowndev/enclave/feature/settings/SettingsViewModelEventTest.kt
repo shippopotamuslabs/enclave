@@ -5,8 +5,6 @@ import com.browntowndev.enclave.application.usecase.media.*
 import com.browntowndev.enclave.application.usecase.modelconfig.*
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
-import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
-import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
@@ -149,8 +147,6 @@ class SettingsViewModelEventTest {
 
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)
 
-        val enabledModelsPort = FakeEnabledModelsPort()
-
         viewModel =
             SettingsViewModel(
                 settingsUseCases = settingsUseCases,
@@ -184,12 +180,6 @@ class SettingsViewModelEventTest {
                     com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
                         com.browntowndev.enclave.core.testing.download
                             .FakeDownloadWorkObserverPort(),
-                    ),
-                observeEnabledModelsUseCase = ObserveEnabledModelsUseCase(enabledModelsPort),
-                setModelEnabledUseCase =
-                    SetModelEnabledUseCase(
-                        EnabledModelsGuard(enabledModelsPort),
-                        FakeDefaultModelPort(),
                     ),
                 byokState = ByokConfigureStateHolder(),
                 ttsHolder = TtsConfigureStateHolder(),

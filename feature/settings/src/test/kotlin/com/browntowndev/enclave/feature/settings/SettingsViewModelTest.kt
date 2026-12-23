@@ -118,7 +118,6 @@ class SettingsViewModelTest {
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
     private val enabledModelsPort = com.browntowndev.enclave.core.testing.FakeEnabledModelsPort()
-    private val enabledModelsDefaultPort = com.browntowndev.enclave.core.testing.FakeDefaultModelPort()
 
     @JvmField
     @RegisterExtension
@@ -163,7 +162,6 @@ class SettingsViewModelTest {
     @BeforeEach
     fun setup() {
         enabledModelsPort.seed(com.browntowndev.enclave.domain.model.config.EnabledModelsState())
-        enabledModelsDefaultPort.emitDefaults(emptyList())
         getSettingsUseCase.flow = settingsFlow
         getLocalModelAssetsUseCase.flow = localModelAssetsStateFlow
         val apiAssets =
@@ -262,6 +260,17 @@ class SettingsViewModelTest {
                         setDefaultModel = setDefaultModelUseCase,
                         clearDefaultModel = clearDefaultModelUseCase,
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
+                        observeEnabledModels =
+                            com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
+                                enabledModelsPort,
+                            ),
+                        setModelEnabled =
+                            com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
+                                com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
+                                    enabledModelsPort,
+                                ),
+                                com.browntowndev.enclave.core.testing.FakeDefaultModelPort(),
+                            ),
                     ),
                 deletion =
                     SettingsDeletionUseCasesImpl(
@@ -394,17 +403,6 @@ class SettingsViewModelTest {
                     com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
                         com.browntowndev.enclave.core.testing.download
                             .FakeDownloadWorkObserverPort(),
-                    ),
-                observeEnabledModelsUseCase =
-                    com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
-                        enabledModelsPort,
-                    ),
-                setModelEnabledUseCase =
-                    com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
-                        com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
-                            enabledModelsPort,
-                        ),
-                        enabledModelsDefaultPort,
                     ),
                 byokState = byokState,
                 ttsHolder = TtsConfigureStateHolder(),
@@ -1233,166 +1231,6 @@ class SettingsViewModelTest {
             assertTrue(xSearchSaved)
             assertEquals(listOf(true), updateSearchEnabledUseCase.calls)
             assertEquals(listOf(true), updateXSearchEnabledUseCase.calls)
-        }
-
-    @Test
-    fun `toggling a model off seeds the baseline and updates enabled count`() =
-        runTest {
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-            advanceUntilIdle()
-
-            val section = viewModel.uiState.value.enabledModels
-            assertEquals(5, section.enabledCount)
-            assertEquals(6, section.totalCount)
-            assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled.not())
-            assertTrue(section.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
-        }
-
-    @Test
-    fun `disabling an assigned model surfaces blocked message and keeps it enabled`() =
-        runTest {
-            enabledModelsPort.seed(
-                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
-                    enabledModelIds = setOf("openai/gpt-5"),
-                    isSeeded = true,
-                ),
-            )
-            enabledModelsDefaultPort.emitDefaults(
-                listOf(
-                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
-                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
-                        providedModelId = "openai/gpt-5",
-                    ),
-                ),
-            )
-            advanceUntilIdle()
-
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-            advanceUntilIdle()
-
-            val section = viewModel.uiState.value.enabledModels
-            assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled)
-            assertTrue(section.blockedMessage?.contains("Fast") == true, "was ${section.blockedMessage}")
-        }
-
-    @Test
-    fun `toggle storage failure surfaces through the error handler and leaves state unchanged`() =
-        runTest {
-            enabledModelsPort.failure = RuntimeException("storage boom")
-
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-            advanceUntilIdle()
-
-            val request = errorHandler.handledRequests.single()
-            assertEquals("settings.enabledModels.toggle", request.operationName)
-            assertEquals("Failed to update enabled model", request.userMessage)
-            val section = viewModel.uiState.value.enabledModels
-            assertEquals(6, section.enabledCount)
-            assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled)
-            assertEquals(null, section.blockedMessage)
-        }
-
-    private fun kotlinx.coroutines.test.TestScope.seedBlockedGpt5Assignment() {
-        enabledModelsPort.seed(
-            com.browntowndev.enclave.domain.model.config.EnabledModelsState(
-                enabledModelIds = setOf("openai/gpt-5"),
-                isSeeded = true,
-            ),
-        )
-        enabledModelsDefaultPort.emitDefaults(
-            listOf(
-                com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
-                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
-                    providedModelId = "openai/gpt-5",
-                ),
-            ),
-        )
-        advanceUntilIdle()
-        viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
-    }
-
-    @Test
-    fun `blocked message clears on tab switch`() =
-        runTest {
-            seedBlockedGpt5Assignment()
-
-            viewModel.onModelConfigurationTabChange(ModelConfigurationTabUi.MODEL_ROLES)
-            advanceUntilIdle()
-
-            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
-        }
-
-    @Test
-    fun `blocked message clears on successful toggle`() =
-        runTest {
-            seedBlockedGpt5Assignment()
-
-            viewModel.onToggleEnabledModel(modelId = "anthropic/claude-sonnet-4.5", enabled = true)
-            advanceUntilIdle()
-
-            val section = viewModel.uiState.value.enabledModels
-            assertEquals(null, section.blockedMessage)
-            assertTrue(section.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
-        }
-
-    @Test
-    fun `blocked message clears on search query change`() =
-        runTest {
-            seedBlockedGpt5Assignment()
-
-            viewModel.onEnabledModelsSearchQueryChange(query = "deepseek")
-            advanceUntilIdle()
-
-            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
-        }
-
-    @Test
-    fun `blocked message clears on lab change`() =
-        runTest {
-            seedBlockedGpt5Assignment()
-
-            viewModel.onEnabledModelsLabChange(lab = "openai")
-            advanceUntilIdle()
-
-            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
-        }
-
-    @Test
-    fun `blocked message clears on sort change`() =
-        runTest {
-            seedBlockedGpt5Assignment()
-
-            viewModel.onEnabledModelsSortChange(sort = EnabledModelsSortUi.PRICE)
-            advanceUntilIdle()
-
-            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
-        }
-
-    @Test
-    fun `blank model id toggle shows invalid model message`() =
-        runTest {
-            viewModel.onToggleEnabledModel(modelId = "", enabled = true)
-            advanceUntilIdle()
-
-            assertEquals(
-                "Could not update this model.",
-                viewModel.uiState.value.enabledModels.blockedMessage,
-            )
-        }
-
-    @Test
-    fun `search query filters enabled models by name`() =
-        runTest {
-            viewModel.onEnabledModelsSearchQueryChange(query = "deepseek")
-            advanceUntilIdle()
-
-            val section = viewModel.uiState.value.enabledModels
-            assertEquals(listOf("deepseek/deepseek-chat-v3.1"), section.models.map { it.id })
-            assertEquals(6, section.enabledCount)
         }
 
 }

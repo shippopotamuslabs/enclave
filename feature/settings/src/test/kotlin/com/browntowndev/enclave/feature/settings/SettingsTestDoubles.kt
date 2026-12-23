@@ -1326,7 +1326,20 @@ class FakeSettingsAssignmentUseCases(
     override val setDefaultModel: FakeSetDefaultModelUseCase = FakeSetDefaultModelUseCase(),
     override val clearDefaultModel: FakeClearDefaultModelUseCase = FakeClearDefaultModelUseCase(),
     override val resolveAssignedModelSelection: FakeResolveAssignedModelSelectionUseCase = FakeResolveAssignedModelSelectionUseCase(),
-) : com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
+    enabledModelsPort: com.browntowndev.enclave.core.testing.FakeEnabledModelsPort =
+        com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+    defaultModelPort: com.browntowndev.enclave.core.testing.FakeDefaultModelPort =
+        com.browntowndev.enclave.core.testing.FakeDefaultModelPort(),
+) : com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases {
+    override val observeEnabledModels: com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase =
+        com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(enabledModelsPort)
+
+    override val setModelEnabled: com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase =
+        com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
+            EnabledModelsGuard(enabledModelsPort),
+            defaultModelPort,
+        )
+}
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases] bundle (ENC-28). */
 class FakeSettingsDeletionUseCases(

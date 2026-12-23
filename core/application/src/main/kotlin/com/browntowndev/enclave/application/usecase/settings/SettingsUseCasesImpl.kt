@@ -92,6 +92,8 @@ class SettingsAssignmentUseCasesImpl
         override val setDefaultModel: SetDefaultModelUseCase,
         override val clearDefaultModel: ClearDefaultModelUseCase,
         override val resolveAssignedModelSelection: ResolveAssignedModelSelectionUseCase,
+        override val observeEnabledModels: ObserveEnabledModelsUseCase,
+        override val setModelEnabled: SetModelEnabledUseCase,
     ) : SettingsAssignmentUseCases
 
 class SettingsDeletionUseCasesImpl

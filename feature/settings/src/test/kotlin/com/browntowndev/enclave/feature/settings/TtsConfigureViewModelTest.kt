@@ -212,6 +212,17 @@ class TtsConfigureViewModelTest {
                         setDefaultModel = setDefaultModelUseCase,
                         clearDefaultModel = clearDefaultModelUseCase,
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
+                        observeEnabledModels =
+                            com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
+                                com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+                            ),
+                        setModelEnabled =
+                            com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
+                                com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
+                                    com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+                                ),
+                                com.browntowndev.enclave.core.testing.FakeDefaultModelPort(),
+                            ),
                     ),
                 deletion =
                     SettingsDeletionUseCasesImpl(

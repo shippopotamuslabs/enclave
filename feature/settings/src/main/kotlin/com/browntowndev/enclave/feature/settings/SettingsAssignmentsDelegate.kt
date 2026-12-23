@@ -49,4 +49,55 @@ internal class SettingsAssignmentsDelegate
                 onShowAssignmentDialog(assignmentState, false, null)
             }
         }
+
+        /**
+         * Toggles one catalog model through the allowlist use case (ENC-644).
+         * The current catalog ids seed an unseeded store as the baseline, so
+         * the first toggle never wipes other models. A disable blocked by an
+         * active slot assignment surfaces as [EnabledModelsTransientState.blockedMessage].
+         */
+        fun onToggleEnabledModel(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            modelId: String,
+            enabled: Boolean,
+        ) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.enabledModels.toggle",
+                    "Failed to update enabled model",
+                    "Failed to update enabled model",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val outcome =
+                    assignmentUseCases.setModelEnabled(
+                        modelId = modelId,
+                        enabled = enabled,
+                        baselineModelIds =
+                            com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog.models
+                                .map { it.modelId }
+                                .toSet(),
+                    )
+                enabledModelsTransient.value =
+                    when (outcome) {
+                        is com.browntowndev.enclave.domain.model.config
+                        .SetEnabledModelOutcome.BlockedByActiveAssignments ->
+                            enabledModelsTransient.value.copy(
+                                blockedMessage =
+                                    "Reassign this model from " +
+                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
+                                        "first, then disable it.",
+                            )
+                        com.browntowndev.enclave.domain.model.config
+                        .SetEnabledModelOutcome.InvalidModelId ->
+                            enabledModelsTransient.value.copy(
+                                blockedMessage = "Could not update this model.",
+                            )
+                        com.browntowndev.enclave.domain.model.config
+                        .SetEnabledModelOutcome.Updated ->
+                            enabledModelsTransient.value.copy(blockedMessage = null)
+                    }
+            }
+        }
     }
