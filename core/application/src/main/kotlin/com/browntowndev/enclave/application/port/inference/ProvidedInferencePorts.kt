@@ -23,9 +23,6 @@ const val PROVIDED_EXA_CONTENTS_FUNCTION = "providedExaContents"
 /** Gen 2 function name for Provided X recent search (ENC-1156). */
 const val PROVIDED_X_SEARCH_FUNCTION = "providedXSearch"
 
-/** Gen 2 function name for Provided streaming TTS (ENC-1158). */
-const val PROVIDED_TTS_FUNCTION = "providedTts"
-
 /** Gen 2 function name for Provided fal image generation (ENC-1164). */
 const val PROVIDED_IMAGE_GENERATION_FUNCTION = "providedImageGeneration"
 

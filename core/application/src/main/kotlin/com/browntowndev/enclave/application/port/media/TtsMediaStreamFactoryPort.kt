@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.port.media
 
+import com.browntowndev.enclave.domain.model.config.TtsCredential
+
 /**
  * Port for creating [TtsMediaStream] instances for a given provider.
  *
@@ -14,14 +16,15 @@ interface TtsMediaStreamFactoryPort {
      * Creates a [TtsMediaStreamServicePort] for the given provider and credentials.
      *
      * @param provider The API provider.
-     * @param apiKey The API key to use.
+     * @param credential The single resolved credential: a device key
+     *   for direct providers, Provided/Vaulted for relay-bound ones.
      * @param baseUrl Optional base URL override.
      * @return A [TtsMediaStreamServicePort] that can produce audio streams,
      *   or null if the provider does not support Media3 streaming (should not happen for known providers).
      */
     fun create(
         provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
-        apiKey: String,
+        credential: TtsCredential,
         baseUrl: String? = null,
     ): TtsMediaStreamServicePort?
 }

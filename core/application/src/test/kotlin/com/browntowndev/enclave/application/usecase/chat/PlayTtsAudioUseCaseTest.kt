@@ -21,6 +21,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -67,7 +68,7 @@ class PlayTtsAudioUseCaseTest {
 
             assertTrue(result.isSuccess)
             assertEquals(
-                listOf(FakeTtsServiceFactory.CreateCall(ApiProvider.OPENAI, "sk-test", null)),
+                listOf(FakeTtsServiceFactory.CreateCall(ApiProvider.OPENAI, TtsCredential.DeviceKey("sk-test"), null)),
                 ttsFactory.createCalls,
             )
             assertEquals(

@@ -4,20 +4,22 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.TtsVoices
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ProvidedTtsAssetTest {
     @Test
-    fun `synthetic asset carries no credential and defaults to the OpenAI voice set`() {
+    fun `synthetic asset carries no credential and defaults to the xAI voice set`() {
         val asset = ProvidedTtsAsset.asset
 
         assertEquals(ApiProvider.PROVIDED, asset.provider)
         assertEquals("", asset.credentialAlias)
+        assertNull(asset.modelName)
         assertEquals(null, asset.baseUrl)
         assertEquals(ProvidedTtsAsset.DEFAULT_VOICE, asset.voiceName)
         assertTrue(TtsVoices.getVoicesForProvider(ApiProvider.PROVIDED).any { it.id == asset.voiceName })
-        assertEquals(TtsVoices.openAiVoices, TtsVoices.getVoicesForProvider(ApiProvider.PROVIDED))
+        assertEquals(TtsVoices.xAiVoices, TtsVoices.getVoicesForProvider(ApiProvider.PROVIDED))
     }
 
     @Test

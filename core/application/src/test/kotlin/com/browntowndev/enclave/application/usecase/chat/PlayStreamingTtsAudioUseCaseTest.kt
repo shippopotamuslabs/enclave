@@ -19,9 +19,11 @@ import com.browntowndev.enclave.core.testing.FakeStreamingTtsService
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.FakeTtsService
 import com.browntowndev.enclave.core.testing.FakeTtsServiceFactory
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
+import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -324,6 +326,38 @@ class PlayStreamingTtsAudioUseCaseTest {
         }
 
     @Test
+    fun `invoke streams vaulted xai without a device key and threads the alias`() =
+        runTest {
+            val vaultedAlias = ByokVaultCredentialMarker.aliasFor("cred-1")
+            val ttsAsset =
+                TtsProviderAsset(
+                    TtsProviderId("1"),
+                    "xAI",
+                    ApiProvider.XAI,
+                    "eve",
+                    null,
+                    null,
+                    vaultedAlias,
+                )
+            assignTtsAsset(ttsAsset)
+            val streamingService = FakeStreamingTtsService()
+            streamingService.chunks = flowOf(TtsAudioChunk.Done)
+            ttsFactory.streamingService = streamingService
+
+            useCase("Hello").test {
+                awaitItem() // Initializing
+                awaitItem() // Playing
+                assertTrue(awaitItem() is StreamingPlaybackStatus.Completed)
+                awaitComplete()
+            }
+
+            assertEquals(
+                listOf(FakeTtsServiceFactory.CreateCall(ApiProvider.XAI, TtsCredential.Vaulted("cred-1"), null)),
+                ttsFactory.createStreamingCalls,
+            )
+        }
+
+    @Test
     fun `invoke emits error when streaming service returns error chunk`() =
         runTest {
             val ttsAsset =
@@ -418,11 +452,11 @@ class PlayStreamingTtsAudioUseCaseTest {
             useCase("Hello").collect {}
 
             assertEquals(
-                listOf(FakeTtsServiceFactory.CreateCall(ApiProvider.GOOGLE, "test-api-key", "https://custom.api.com")),
+                listOf(FakeTtsServiceFactory.CreateCall(ApiProvider.GOOGLE, TtsCredential.DeviceKey("test-api-key"), "https://custom.api.com")),
                 ttsFactory.createStreamingCalls,
             )
             assertEquals(
-                listOf(FakeTtsServiceFactory.CreateCall(ApiProvider.GOOGLE, "test-api-key", "https://custom.api.com")),
+                listOf(FakeTtsServiceFactory.CreateCall(ApiProvider.GOOGLE, TtsCredential.DeviceKey("test-api-key"), "https://custom.api.com")),
                 ttsFactory.createCalls,
             )
             assertEquals(

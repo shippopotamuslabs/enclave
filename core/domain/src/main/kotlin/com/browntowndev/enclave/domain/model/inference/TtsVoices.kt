@@ -52,9 +52,10 @@ object TtsVoices {
             ApiProvider.XAI -> xAiVoices
             ApiProvider.GOOGLE -> googleVoices
             ApiProvider.FAL -> falVoices
-            // Provided TTS streams through the same OpenAI speech upstream
-            // the BYOK OpenAI client uses (ENC-1158), so its voice set mirrors it.
-            ApiProvider.PROVIDED -> openAiVoices
+            // Provided TTS streams through the speech relay (ENC-1167),
+            // whose upstream is xAI TTS, so its voice set is the xAI set.
+            // OpenAI voice names are never sent to the relay.
+            ApiProvider.PROVIDED -> xAiVoices
             else -> emptyList()
         }
 }

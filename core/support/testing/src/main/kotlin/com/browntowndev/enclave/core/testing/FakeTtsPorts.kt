@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
+import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
 import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePort
@@ -59,7 +60,7 @@ class FakeStreamingTtsService : StreamingTtsServicePort {
 class FakeTtsServiceFactory : TtsServiceFactoryPort {
     data class CreateCall(
         val provider: ApiProvider,
-        val apiKey: String,
+        val credential: TtsCredential,
         val baseUrl: String?,
     )
 
@@ -71,19 +72,19 @@ class FakeTtsServiceFactory : TtsServiceFactoryPort {
 
     override fun create(
         provider: ApiProvider,
-        apiKey: String,
+        credential: TtsCredential,
         baseUrl: String?,
     ): TtsServicePort {
-        createCalls += CreateCall(provider, apiKey, baseUrl)
+        createCalls += CreateCall(provider, credential, baseUrl)
         return batchService
     }
 
     override fun createStreaming(
         provider: ApiProvider,
-        apiKey: String,
+        credential: TtsCredential,
         baseUrl: String?,
     ): StreamingTtsServicePort? {
-        createStreamingCalls += CreateCall(provider, apiKey, baseUrl)
+        createStreamingCalls += CreateCall(provider, credential, baseUrl)
         return streamingService
     }
 }
