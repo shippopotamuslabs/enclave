@@ -101,10 +101,11 @@ class RealtimeAudioCaptureImpl
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .build()
 
-        // Caller guarantee: captureEvents() runs validateCapturePreconditions()
-        // first, which throws IllegalStateException unless RECORD_AUDIO is
-        // granted; a SecurityException from build() is also caught and wrapped
-        // below. Lint cannot see the cross-method permission check.
+        // RECORD_AUDIO is enforced before this runs: validateCapturePreconditions
+        // requires checkSelfPermission == PERMISSION_GRANTED at the top of the
+        // capture flow, and a SecurityException from build() is caught below and
+        // wrapped as its cause. Lint cannot see the check, so the suppression sits
+        // here, on the function that actually calls AudioRecord.Builder.build().
         @SuppressLint("MissingPermission")
         private fun createCaptureAudioRecord(
             audioFormat: AudioFormat,
