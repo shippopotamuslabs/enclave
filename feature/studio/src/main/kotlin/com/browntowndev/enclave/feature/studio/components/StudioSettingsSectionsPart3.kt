@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveStepper
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
@@ -106,15 +107,17 @@ private fun VideoDurationPills(
     onUpdateSettings: (StudioVideoSettingsUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PillSelector(
-        selected =
-            settings.apiDuration
-                ?: durationOptions.firstOrNull { token ->
-                    token.removeSuffix("s").toIntOrNull() == settings.videoDuration
-                }
-                ?: "${settings.videoDuration}s",
+    val selectedLabel =
+        settings.apiDuration
+            ?: durationOptions.firstOrNull { token ->
+                token.removeSuffix("s").toIntOrNull() == settings.videoDuration
+            }
+            ?: "${settings.videoDuration}s"
+    EnclaveSegmentedControl(
         options = durationOptions,
-        onSelected = { durationStr ->
+        selectedIndex = durationOptions.indexOf(selectedLabel).coerceAtLeast(0),
+        onOptionSelected = { index ->
+            val durationStr = durationOptions[index]
             val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
             onUpdateSettings(
                 settings.copy(

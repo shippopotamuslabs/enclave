@@ -228,7 +228,9 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeExtension.onNodeWithTag("ThinkingSwitch").assertIsNotEnabled()
+        // ENC-1069: the toggle row carries merged toggleable semantics, so the
+        // switch node is located in the unmerged tree; the assertion is unchanged.
+        composeExtension.onNodeWithTag("ThinkingSwitch", useUnmergedTree = true).assertIsNotEnabled()
     }
 
     @Test

@@ -277,11 +277,14 @@ private fun VideoSettingsSection(
                     label = "Resolution",
                     controlFullWidth = true,
                 ) {
-                    PillSelector(
-                        selected = settings.videoResolution,
+                    EnclaveSegmentedControl(
                         options = caps.supportedVideoResolutions,
-                        onSelected = { res ->
-                            onUpdateSettings(settings.copy(videoResolution = res))
+                        selectedIndex =
+                            caps.supportedVideoResolutions.indexOf(settings.videoResolution).coerceAtLeast(0),
+                        onOptionSelected = { index ->
+                            onUpdateSettings(
+                                settings.copy(videoResolution = caps.supportedVideoResolutions[index]),
+                            )
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -350,10 +353,11 @@ private fun ImageQualitySetting(
             subLabel = "Speed for faster generations; Quality for higher fidelity.",
             controlFullWidth = true,
         ) {
-            PillSelector(
-                selected = settings.quality.displayName,
+            EnclaveSegmentedControl(
                 options = qualityOptions,
-                onSelected = { qualityDisplayName ->
+                selectedIndex = qualityOptions.indexOf(settings.quality.displayName).coerceAtLeast(0),
+                onOptionSelected = { index ->
+                    val qualityDisplayName = qualityOptions[index]
                     val quality =
                         caps.supportedImageQualities.first {
                             it.displayName == qualityDisplayName
@@ -379,13 +383,14 @@ private fun ImageResolutionSetting(
             label = "Resolution",
             controlFullWidth = true,
         ) {
-            PillSelector(
-                selected =
-                    settings.imageResolution?.takeIf { it in resolutionOptions }
-                        ?: resolutionOptions.first(),
+            val selectedResolution =
+                settings.imageResolution?.takeIf { it in resolutionOptions }
+                    ?: resolutionOptions.first()
+            EnclaveSegmentedControl(
                 options = resolutionOptions,
-                onSelected = { resolution ->
-                    onUpdateSettings(settings.copy(imageResolution = resolution))
+                selectedIndex = resolutionOptions.indexOf(selectedResolution).coerceAtLeast(0),
+                onOptionSelected = { index ->
+                    onUpdateSettings(settings.copy(imageResolution = resolutionOptions[index]))
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -409,11 +414,11 @@ private fun ImageStepsSetting(
             label = "Diffusion Steps",
             controlFullWidth = true,
         ) {
-            PillSelector(
-                selected = selectedStep,
+            EnclaveSegmentedControl(
                 options = stepOptions,
-                onSelected = { step ->
-                    onUpdateSettings(settings.copy(diffusionSteps = step.toInt()))
+                selectedIndex = stepOptions.indexOf(selectedStep).coerceAtLeast(0),
+                onOptionSelected = { index ->
+                    onUpdateSettings(settings.copy(diffusionSteps = stepOptions[index].toInt()))
                 },
                 modifier = Modifier.fillMaxWidth(),
             )

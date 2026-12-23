@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.history
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,14 +20,11 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveActionRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
@@ -201,34 +198,40 @@ internal fun ChatOptionsContent(
     onUnpin: () -> Unit,
     onPin: () -> Unit,
 ) {
+    // ENC-1069 (ENC-1049): the sheet-local BottomSheetOption rows are now
+    // EnclaveActionRow rows (transparent fill, plain tinted glyph); row
+    // metrics grow to the shared row padding (accepted per ENC-1049 Q6).
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(bottom = 32.dp),
     ) {
-        BottomSheetOption(
+        ChatOptionRow(
+            title = "Delete",
             icon = Icons.Default.Delete,
-            text = "Delete",
             contentColor = EnclaveThemeAccessor.colors.error,
             onClick = onDelete,
             modifier = Modifier.testTag("DeleteOption"),
         )
-        BottomSheetOption(
+        ChatOptionRow(
+            title = "Rename",
             icon = Icons.Default.Edit,
-            text = "Rename",
+            contentColor = EnclaveThemeAccessor.colors.textPrimary,
             onClick = onRename,
         )
         if (isPinned) {
-            BottomSheetOption(
+            ChatOptionRow(
+                title = "Unpin",
                 icon = Icons.Outlined.PushPin,
-                text = "Unpin",
+                contentColor = EnclaveThemeAccessor.colors.textPrimary,
                 onClick = onUnpin,
             )
         } else {
-            BottomSheetOption(
+            ChatOptionRow(
+                title = "Pin",
                 icon = Icons.Default.PushPin,
-                text = "Pin",
+                contentColor = EnclaveThemeAccessor.colors.textPrimary,
                 onClick = onPin,
             )
         }
@@ -236,53 +239,22 @@ internal fun ChatOptionsContent(
 }
 
 @Composable
-private fun BottomSheetOption(
-    text: String,
-    contentColor: Color = EnclaveThemeAccessor.colors.textPrimary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
-) {
-    // Non-simple content (icon + label): borderless clickable row preserving TextButton layout/tint.
-    CompositionLocalProvider(LocalContentColor provides contentColor) {
-        Row(
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-                    .clickable(onClick = onClick)
-                    .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            icon()
-            Spacer(modifier = Modifier.width(16.dp))
-            Text(text = text, style = EnclaveThemeAccessor.spec.typography.bodyLarge, color = contentColor)
-        }
-    }
-}
-
-@Composable
-private fun BottomSheetOption(
-    painter: Painter,
-    text: String,
-    contentColor: Color = EnclaveThemeAccessor.colors.textPrimary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    BottomSheetOption(text, contentColor, onClick, modifier) {
-        Icon(painter = painter, contentDescription = null)
-    }
-}
-
-@Composable
-private fun BottomSheetOption(
+private fun ChatOptionRow(
+    title: String,
     icon: ImageVector,
-    text: String,
-    contentColor: Color = EnclaveThemeAccessor.colors.textPrimary,
+    contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BottomSheetOption(text, contentColor, onClick, modifier) {
-        Icon(imageVector = icon, contentDescription = null)
-    }
+    EnclaveActionRow(
+        title = title,
+        icon = icon,
+        onClick = onClick,
+        modifier = modifier,
+        titleColor = contentColor,
+        containerColor = Color.Transparent,
+        leadingContent = {
+            Icon(imageVector = icon, contentDescription = null, tint = contentColor)
+        },
+    )
 }

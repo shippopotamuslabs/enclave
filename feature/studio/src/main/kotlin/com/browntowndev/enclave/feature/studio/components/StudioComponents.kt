@@ -17,7 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.studio.ModelPickerPane
@@ -127,22 +126,6 @@ fun StudioOptionsBottomSheet(
             onCancelModelPicker = onCancelModelPicker,
         )
     }
-}
-
-@Composable
-fun PillSelector(
-    selected: String,
-    options: List<String>,
-    onSelected: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
-    EnclaveSegmentedControl(
-        options = options,
-        selectedIndex = selectedIndex,
-        onOptionSelected = { index -> onSelected(options[index]) },
-        modifier = modifier,
-    )
 }
 
 // ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.

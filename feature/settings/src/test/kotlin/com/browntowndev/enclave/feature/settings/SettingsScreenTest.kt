@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
@@ -118,8 +117,10 @@ class SettingsScreenTest {
         // Experience below the fold; scroll the lazy list until the row composes.
         composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Haptic Response"))
         composeExtension.onNodeWithText("Haptic Response").assertIsDisplayed()
+        // ENC-1069: the toggle row carries merged toggleable semantics (title
+        // text + On state on the one row node); the assertion is unchanged.
         composeExtension
-            .onNode(hasAnySibling(hasText("Haptic Response")) and isOn(), useUnmergedTree = true)
+            .onNode(hasText("Haptic Response") and isOn())
             .assertIsOn()
         // ENC-1086: main Settings shows the Connectors entry and no GitHub section.
         composeExtension.onAllNodesWithText("Connect your GitHub account.").assertCountEquals(0)

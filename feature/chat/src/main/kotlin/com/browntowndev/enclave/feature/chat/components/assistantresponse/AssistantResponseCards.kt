@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -213,22 +215,17 @@ private fun ArtifactCardThumbnail(badgeLabel: String) {
                 modifier = Modifier.size(32.dp),
             )
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
-            Box(
-                modifier =
-                    Modifier.enclaveSurface(
-                        backgroundColor = EnclaveThemeAccessor.colors.accent,
-                        borderColor = EnclaveThemeAccessor.colors.accent,
-                        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
-                    ),
-            ) {
-                Text(
-                    text = badgeLabel,
-                    modifier = Modifier.padding(horizontal = ShippopotamusSpacing.s4, vertical = 1.dp),
-                    style =
-                        EnclaveThemeAccessor.spec.typography.artifactBadge,
-                    color = EnclaveThemeAccessor.colors.onAccent,
-                )
-            }
+            // ENC-1069 (ENC-1049): the artifact badge adopts EnclaveBadge with
+            // parity via its additive style/shape/padding parameters.
+            EnclaveBadge(
+                label = badgeLabel,
+                containerColor = EnclaveThemeAccessor.colors.accent,
+                contentColor = EnclaveThemeAccessor.colors.onAccent,
+                textStyle = EnclaveThemeAccessor.spec.typography.artifactBadge,
+                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
+                contentPadding =
+                    PaddingValues(horizontal = ShippopotamusSpacing.s4, vertical = 1.dp),
+            )
         }
     }
 }
