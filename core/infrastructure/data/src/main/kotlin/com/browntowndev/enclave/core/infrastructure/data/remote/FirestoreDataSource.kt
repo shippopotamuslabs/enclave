@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.Firest
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDependencies
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncEntityReconciler
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncEvent
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncEventApplier
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncEventDispatcher
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncEventFeedClient
@@ -140,13 +141,7 @@ class FirestoreDataSource
 
         private suspend fun replayRemoteChangesPage(userId: String): CloudSyncEventReplayResult =
             eventApplyMutex.withLock {
-                val activeOwner = syncStateStore.activeOwnerUid()
-                if (activeOwner != null && activeOwner != userId) {
-                    throw IllegalStateException("Remote sync owner mismatch: local sync state belongs to another account")
-                }
-                if (activeOwner == null) {
-                    syncStateStore.setActiveOwnerUid(userId)
-                }
+                assertReplayOwner(userId)
                 hydrationRecovery.resetStaleCursorIfLocalStoreEmpty(userId)
                 feedIntegrityRecovery.ensureFeedBootstrapped(userId)
                 feedIntegrityRecovery.recoverIfFeedEpochChanged(userId)
@@ -154,44 +149,78 @@ class FirestoreDataSource
                 while (true) {
                     val lastApplied = syncStateStore.lastAppliedSequence(userId)
                     val page = syncEventFeedClient.fetchNextPage(userId, lastApplied)
-                    try {
-                        documentCache.prefetch(userId, page)
-                        var applied = 0
-                        var newLast = lastApplied
-                        for (event in page) {
-                            try {
-                                val result = syncEventApplier.apply(userId, event)
-                                applied += result.appliedCount
-                                if (result.lastAppliedSequence > newLast) newLast = result.lastAppliedSequence
-                            } catch (gap: SyncFeedSequenceGapException) {
-                                if (retriedAfterRecovery) throw gap
-                                feedIntegrityRecovery.recoverFromSequenceGap(userId, gap.expectedSequence)
-                                retriedAfterRecovery = true
-                                applied = 0
-                                break
-                            }
-                        }
-                        if (retriedAfterRecovery && applied == 0 && page.isNotEmpty()) {
-                            continue
-                        }
-                        if (newLast > lastApplied) {
-                            syncStateStore.setLastAppliedSequence(userId, newLast)
-                        }
-                        syncContext.loggingPort.debug(
-                            FirestoreSyncContext.TAG,
-                            "syncRemoteChangesFromCloud: replay from sequence > $lastApplied, " +
-                                "fetched=${page.size}, applied=$applied, lastApplied=$newLast",
-                        )
-                        return@withLock CloudSyncEventReplayResult(
-                            eventsApplied = applied,
-                            lastAppliedSequence = newLast,
+                    when (
+                        val outcome =
+                            applyReplayPage(
+                                userId = userId,
+                                page = page,
+                                lastApplied = lastApplied,
+                                retriedAfterRecovery = retriedAfterRecovery,
+                            )
+                    ) {
+                        is ReplayPageOutcome.Completed -> return@withLock CloudSyncEventReplayResult(
+                            eventsApplied = outcome.eventsApplied,
+                            lastAppliedSequence = outcome.lastAppliedSequence,
                             hasMore = page.size >= PAGE_SIZE_THRESHOLD,
                         )
-                    } finally {
-                        documentCache.clear()
+                        ReplayPageOutcome.GapRecovered -> retriedAfterRecovery = true
                     }
                 }
                 error("replayRemoteChangesPage exhausted without returning a page result")
+            }
+
+        private suspend fun assertReplayOwner(userId: String) {
+            val activeOwner = syncStateStore.activeOwnerUid()
+            if (activeOwner != null && activeOwner != userId) {
+                throw IllegalStateException("Remote sync owner mismatch: local sync state belongs to another account")
+            }
+            if (activeOwner == null) {
+                syncStateStore.setActiveOwnerUid(userId)
+            }
+        }
+
+        private sealed interface ReplayPageOutcome {
+            data class Completed(
+                val eventsApplied: Int,
+                val lastAppliedSequence: Long,
+            ) : ReplayPageOutcome
+
+            data object GapRecovered : ReplayPageOutcome
+        }
+
+        private suspend fun applyReplayPage(
+            userId: String,
+            page: List<com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncEvent>,
+            lastApplied: Long,
+            retriedAfterRecovery: Boolean,
+        ): ReplayPageOutcome =
+            try {
+                documentCache.prefetch(userId, page)
+                var applied = 0
+                var newLast = lastApplied
+                for (event in page) {
+                    val appliedEvent =
+                        applyReplayEvent(
+                            applier = syncEventApplier,
+                            feedIntegrityRecovery = feedIntegrityRecovery,
+                            userId = userId,
+                            event = event,
+                            retriedAfterRecovery = retriedAfterRecovery,
+                        ) ?: return ReplayPageOutcome.GapRecovered
+                    applied += appliedEvent.appliedCount
+                    newLast = maxOf(newLast, appliedEvent.lastAppliedSequence)
+                }
+                if (newLast > lastApplied) {
+                    syncStateStore.setLastAppliedSequence(userId, newLast)
+                }
+                syncContext.loggingPort.debug(
+                    FirestoreSyncContext.TAG,
+                    "syncRemoteChangesFromCloud: replay from sequence > $lastApplied, " +
+                        "fetched=${page.size}, applied=$applied, lastApplied=$newLast",
+                )
+                ReplayPageOutcome.Completed(eventsApplied = applied, lastAppliedSequence = newLast)
+            } finally {
+                documentCache.clear()
             }
 
         override suspend fun getRemainingEventsCount(): Result<Long> =
@@ -698,4 +727,26 @@ class FirestoreSyncDependenciesFacade
 
             private const val DELETE_USER_ACCOUNT_CALLABLE = "deleteUserAccount"
         }
+    }
+
+/**
+ * Applies one replay event for [FirestoreDataSource.applyReplayPage] (kept
+ * file-level so the enclosing class stays under TooManyFunctions). Returns
+ * the apply result, or null when a sequence gap was recovered — the caller
+ * then stops the page without persisting the in-flight progress, exactly as
+ * the inline catch did. A gap after recovery is rethrown to the caller.
+ */
+private suspend fun applyReplayEvent(
+    applier: FirestoreSyncEventDispatcher,
+    feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery,
+    userId: String,
+    event: FirestoreSyncEvent,
+    retriedAfterRecovery: Boolean,
+): FirestoreSyncEventApplier.ApplyResult? =
+    try {
+        applier.apply(userId, event)
+    } catch (gap: SyncFeedSequenceGapException) {
+        if (retriedAfterRecovery) throw gap
+        feedIntegrityRecovery.recoverFromSequenceGap(userId, gap.expectedSequence)
+        null
     }

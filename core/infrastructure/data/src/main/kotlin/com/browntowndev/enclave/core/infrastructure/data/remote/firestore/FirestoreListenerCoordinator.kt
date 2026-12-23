@@ -223,6 +223,28 @@ internal class FirestoreListenerCoordinator(
         StoppedByAction,
     }
 
+    private suspend fun handleDrainFailure(
+        failure: Throwable,
+        sequence: Long,
+        event: FirestoreSyncEvent,
+        userId: String,
+    ): ContiguousWalkStep {
+        val recovery = feedIntegrityRecovery
+        if (failure is SyncFeedSequenceGapException && recovery != null) {
+            recovery.recoverFromSequenceGap(userId, failure.expectedSequence)
+            return ContiguousWalkStep.Stop
+        }
+        pendingLiveEvents[sequence] = event
+        if (failure is SyncFeedSequenceGapException) throw failure
+        if (failure is CancellationException) throw failure
+        ctx.loggingPort.error(
+            FirestoreSyncContext.TAG,
+            "sync_events listener apply failed at sequence $sequence",
+            failure,
+        )
+        return ContiguousWalkStep.Stop
+    }
+
     private suspend fun drainContiguousEvents(userId: String) {
         var lastApplied = syncStateStore.lastAppliedSequence(userId)
         pruneAppliedEvents(lastApplied)
@@ -237,20 +259,12 @@ internal class FirestoreListenerCoordinator(
                     }
                 val failure = applyOutcome.exceptionOrNull()
                 if (failure != null) {
-                    val recovery = feedIntegrityRecovery
-                    if (failure is SyncFeedSequenceGapException && recovery != null) {
-                        recovery.recoverFromSequenceGap(userId, failure.expectedSequence)
-                        return@walkContiguousRun ContiguousWalkStep.Stop
-                    }
-                    pendingLiveEvents[sequence] = event
-                    if (failure is SyncFeedSequenceGapException) throw failure
-                    if (failure is CancellationException) throw failure
-                    ctx.loggingPort.error(
-                        FirestoreSyncContext.TAG,
-                        "sync_events listener apply failed at sequence $sequence",
-                        failure,
+                    return@walkContiguousRun handleDrainFailure(
+                        failure = failure,
+                        sequence = sequence,
+                        event = event,
+                        userId = userId,
                     )
-                    return@walkContiguousRun ContiguousWalkStep.Stop
                 }
                 val result = applyOutcome.getOrThrow()
                 if (result.lastAppliedSequence > lastApplied) {

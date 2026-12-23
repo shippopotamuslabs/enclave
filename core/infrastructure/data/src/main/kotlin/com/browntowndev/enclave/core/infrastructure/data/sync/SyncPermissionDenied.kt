@@ -75,38 +75,46 @@ internal fun List<Throwable>.primaryFailureContext(): WorkerFailureContext? {
  */
 internal fun Throwable?.syncOperationErrorType(): OperationErrorType {
     for (current in causeChain()) {
-        val typed =
-            when (current) {
-                is FirebaseFirestoreException ->
-                    when (current.code) {
-                        FirebaseFirestoreException.Code.PERMISSION_DENIED -> OperationErrorType.AUTH_NOT_ENTITLED
-                        FirebaseFirestoreException.Code.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
-                        FirebaseFirestoreException.Code.NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
-                        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> OperationErrorType.RATE_LIMITED
-                        FirebaseFirestoreException.Code.UNAVAILABLE -> OperationErrorType.NETWORK_OFFLINE
-                        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> OperationErrorType.NETWORK_TIMEOUT
-                        else -> null
-                    }
-                is FirebaseFunctionsException ->
-                    when (current.code) {
-                        FirebaseFunctionsException.Code.PERMISSION_DENIED -> OperationErrorType.AUTH_NOT_ENTITLED
-                        FirebaseFunctionsException.Code.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
-                        FirebaseFunctionsException.Code.NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
-                        FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED -> OperationErrorType.RATE_LIMITED
-                        FirebaseFunctionsException.Code.UNAVAILABLE -> OperationErrorType.NETWORK_OFFLINE
-                        FirebaseFunctionsException.Code.DEADLINE_EXCEEDED -> OperationErrorType.NETWORK_TIMEOUT
-                        else -> null
-                    }
-                is StorageException ->
-                    when (current.errorCode) {
-                        StorageException.ERROR_NOT_AUTHORIZED -> OperationErrorType.AUTH_NOT_ENTITLED
-                        StorageException.ERROR_OBJECT_NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
-                        StorageException.ERROR_QUOTA_EXCEEDED -> OperationErrorType.RATE_LIMITED
-                        else -> null
-                    }
-                else -> null
-            }
-        if (typed != null) return typed
+        typedSyncErrorType(current)?.let { return it }
     }
     return genericOperationErrorType()
 }
+
+/** The typed Firebase signal carried by [current], or null when it carries none. */
+private fun typedSyncErrorType(current: Throwable): OperationErrorType? =
+    when (current) {
+        is FirebaseFirestoreException -> firestoreSyncErrorType(current.code)
+        is FirebaseFunctionsException -> functionsSyncErrorType(current.code)
+        is StorageException -> storageSyncErrorType(current.errorCode)
+        else -> null
+    }
+
+private fun firestoreSyncErrorType(code: FirebaseFirestoreException.Code): OperationErrorType? =
+    when (code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED -> OperationErrorType.AUTH_NOT_ENTITLED
+        FirebaseFirestoreException.Code.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
+        FirebaseFirestoreException.Code.NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
+        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> OperationErrorType.RATE_LIMITED
+        FirebaseFirestoreException.Code.UNAVAILABLE -> OperationErrorType.NETWORK_OFFLINE
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> OperationErrorType.NETWORK_TIMEOUT
+        else -> null
+    }
+
+private fun functionsSyncErrorType(code: FirebaseFunctionsException.Code): OperationErrorType? =
+    when (code) {
+        FirebaseFunctionsException.Code.PERMISSION_DENIED -> OperationErrorType.AUTH_NOT_ENTITLED
+        FirebaseFunctionsException.Code.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
+        FirebaseFunctionsException.Code.NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
+        FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED -> OperationErrorType.RATE_LIMITED
+        FirebaseFunctionsException.Code.UNAVAILABLE -> OperationErrorType.NETWORK_OFFLINE
+        FirebaseFunctionsException.Code.DEADLINE_EXCEEDED -> OperationErrorType.NETWORK_TIMEOUT
+        else -> null
+    }
+
+private fun storageSyncErrorType(errorCode: Int): OperationErrorType? =
+    when (errorCode) {
+        StorageException.ERROR_NOT_AUTHORIZED -> OperationErrorType.AUTH_NOT_ENTITLED
+        StorageException.ERROR_OBJECT_NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
+        StorageException.ERROR_QUOTA_EXCEEDED -> OperationErrorType.RATE_LIMITED
+        else -> null
+    }

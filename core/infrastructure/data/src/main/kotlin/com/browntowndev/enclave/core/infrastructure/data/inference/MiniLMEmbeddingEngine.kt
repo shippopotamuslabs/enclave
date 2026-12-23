@@ -66,55 +66,77 @@ class MiniLMEmbeddingEngine
                 val env = env ?: throw IllegalStateException("ONNX Environment not initialized")
                 val session = session ?: throw IllegalStateException("ONNX Session not initialized")
 
-                val shape = longArrayOf(1, 256)
-                val inputIdsTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(tokenization.inputIds), shape)
-                val attentionMaskTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(tokenization.attentionMask), shape)
-                val tokenTypeIdsTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(tokenization.tokenTypeIds), shape)
+                runInference(env = env, session = session, tokenization = tokenization)
+            }
 
-                val inputs =
-                    mapOf(
-                        "input_ids" to inputIdsTensor,
-                        "attention_mask" to attentionMaskTensor,
-                        "token_type_ids" to tokenTypeIdsTensor,
-                    )
+        private fun runInference(
+            env: OrtEnvironment,
+            session: OrtSession,
+            tokenization: KotlinWordPieceTokenizer.TokenizationResult,
+        ): FloatArray {
+            val shape = longArrayOf(1, 256)
+            val inputIdsTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(tokenization.inputIds), shape)
+            val attentionMaskTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(tokenization.attentionMask), shape)
+            val tokenTypeIdsTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(tokenization.tokenTypeIds), shape)
 
-                session.run(inputs).use { result ->
-                    val outputTensor = result.get(0) as OnnxTensor
-                    val floatBuffer = outputTensor.floatBuffer
+            val inputs =
+                mapOf(
+                    "input_ids" to inputIdsTensor,
+                    "attention_mask" to attentionMaskTensor,
+                    "token_type_ids" to tokenTypeIdsTensor,
+                )
 
-                    // Mean Pooling
-                    val sums = FloatArray(EMBEDDING_DIMENSION) { 0.0f }
-                    var validTokenCount = 0
-                    for (i in 0 until 256) {
-                        if (tokenization.attentionMask[i] == 1L) {
-                            validTokenCount++
-                            for (j in 0 until EMBEDDING_DIMENSION) {
-                                sums[j] += floatBuffer.get(i * EMBEDDING_DIMENSION + j)
-                            }
-                        }
-                    }
+            return session.run(inputs).use { result ->
+                val outputTensor = result.get(0) as OnnxTensor
+                val pooled = meanPool(floatBuffer = outputTensor.floatBuffer, attentionMask = tokenization.attentionMask)
+                l2Normalize(pooled)
+            }
+        }
 
-                    if (validTokenCount > 0) {
-                        for (j in 0 until EMBEDDING_DIMENSION) {
-                            sums[j] /= validTokenCount.toFloat()
-                        }
-                    }
-
-                    // L2 Normalization
-                    var normSquare = 0.0f
+        /** Mean pooling over the rows the attention mask marks valid. */
+        private fun meanPool(
+            floatBuffer: java.nio.FloatBuffer,
+            attentionMask: LongArray,
+        ): FloatArray {
+            val sums = FloatArray(EMBEDDING_DIMENSION) { 0.0f }
+            var validTokenCount = 0
+            for (i in 0 until 256) {
+                if (attentionMask[i] == 1L) {
+                    validTokenCount++
                     for (j in 0 until EMBEDDING_DIMENSION) {
-                        normSquare += sums[j] * sums[j]
+                        sums[j] += floatBuffer.get(i * EMBEDDING_DIMENSION + j)
                     }
-                    val norm = sqrt(normSquare)
-                    if (norm > 0) {
-                        for (j in 0 until EMBEDDING_DIMENSION) {
-                            sums[j] /= norm
-                        }
-                    }
-
-                    sums
                 }
             }
+            averageRows(sums, validTokenCount)
+            return sums
+        }
+
+        private fun averageRows(
+            sums: FloatArray,
+            validTokenCount: Int,
+        ) {
+            if (validTokenCount > 0) {
+                for (j in 0 until EMBEDDING_DIMENSION) {
+                    sums[j] /= validTokenCount.toFloat()
+                }
+            }
+        }
+
+        /** L2 normalization in place; a zero vector stays zero. */
+        private fun l2Normalize(sums: FloatArray): FloatArray {
+            var normSquare = 0.0f
+            for (j in 0 until EMBEDDING_DIMENSION) {
+                normSquare += sums[j] * sums[j]
+            }
+            val norm = sqrt(normSquare)
+            if (norm > 0) {
+                for (j in 0 until EMBEDDING_DIMENSION) {
+                    sums[j] /= norm
+                }
+            }
+            return sums
+        }
 
         override suspend fun close() =
             mutex.withLock {

@@ -150,7 +150,6 @@ class DownloadWorkRepository
          * 7. Enqueued/blocked finalizer
          * 8. Any non-cancelled worker
          */
-        @Suppress("ReturnCount")
         internal fun selectBestWorkInfo(workInfos: List<WorkInfo>): WorkInfo? {
             if (workInfos.isEmpty()) return null
 
@@ -158,43 +157,53 @@ class DownloadWorkRepository
             val downloadWorkers = workInfos.filter { getStage(it) == DownloadWorkKeys.STAGE_DOWNLOAD }
             val otherWorkers = workInfos.filter { getStage(it) == null }
 
-            // Priority 1: Running finalizer
-            finalizeWorkers.find { it.state == WorkInfo.State.RUNNING }?.let { return it }
-
-            // Priority 2: Succeeded finalizer (terminal)
-            finalizeWorkers.find { it.state == WorkInfo.State.SUCCEEDED }?.let { return it }
-
-            // Priority 3: Failed worker. Prefer one carrying terminal session
-            // output (ENC-863): a cascade-failed dependent finalizer has EMPTY
-            // output and must not shadow the real failure by list position.
-            workInfos
-                .firstOrNull {
-                    it.state == WorkInfo.State.FAILED &&
-                        !it.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID).isNullOrEmpty()
-                }?.let { return it }
-            workInfos.find { it.state == WorkInfo.State.FAILED }?.let { return it }
-
-            // Priority 4: Running downloader
-            downloadWorkers.find { it.state == WorkInfo.State.RUNNING }?.let { return it }
-            otherWorkers.find { it.state == WorkInfo.State.RUNNING }?.let { return it }
-
-            // Priority 5: Enqueued downloader (initial constraint-waiting state on first install)
-            downloadWorkers.find { it.state == WorkInfo.State.ENQUEUED }?.let { return it }
-
-            // Priority 6: Succeeded downloader (intermediate — waiting for finalizer to start)
-            downloadWorkers.find { it.state == WorkInfo.State.SUCCEEDED }?.let { return it }
-
-            // Priority 7: Enqueued/blocked finalizer, then any other enqueued/blocked
-            finalizeWorkers
-                .find { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
-                ?.let { return it }
-            workInfos
-                .find { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
-                ?.let { return it }
-
-            // Priority 8: Any non-cancelled worker
-            return workInfos.firstOrNull { it.state != WorkInfo.State.CANCELLED }
+            // Candidates in the documented priority order (priorities 1-7);
+            // priority 8 is the non-cancelled fallback.
+            return listOfNotNull(
+                // Priority 1: Running finalizer
+                firstInState(finalizeWorkers, WorkInfo.State.RUNNING),
+                // Priority 2: Succeeded finalizer (terminal)
+                firstInState(finalizeWorkers, WorkInfo.State.SUCCEEDED),
+                // Priority 3: Failed worker carrying terminal session output
+                // first (ENC-863), then any failed worker.
+                firstFailedWithSessionOutput(workInfos),
+                firstInState(workInfos, WorkInfo.State.FAILED),
+                // Priority 4: Running downloader, then any other running worker
+                firstInState(downloadWorkers, WorkInfo.State.RUNNING),
+                firstInState(otherWorkers, WorkInfo.State.RUNNING),
+                // Priority 5: Enqueued downloader (constraint-waiting on first install)
+                firstInState(downloadWorkers, WorkInfo.State.ENQUEUED),
+                // Priority 6: Succeeded downloader (waiting for finalizer to start)
+                firstInState(downloadWorkers, WorkInfo.State.SUCCEEDED),
+                // Priority 7: Enqueued/blocked finalizer, then any enqueued/blocked
+                firstInAnyState(finalizeWorkers, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED),
+                firstInAnyState(workInfos, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED),
+            ).firstOrNull() ?: firstNonCancelled(workInfos)
         }
+
+        private fun firstInState(
+            workers: List<WorkInfo>,
+            state: WorkInfo.State,
+        ): WorkInfo? = workers.firstOrNull { it.state == state }
+
+        private fun firstInAnyState(
+            workers: List<WorkInfo>,
+            vararg states: WorkInfo.State,
+        ): WorkInfo? = workers.firstOrNull { it.state in states }
+
+        /**
+         * Priority-3 preference (ENC-863): a cascade-failed dependent finalizer
+         * has EMPTY output and must not shadow the downloader's session/error
+         * output by list position.
+         */
+        private fun firstFailedWithSessionOutput(workInfos: List<WorkInfo>): WorkInfo? =
+            workInfos.firstOrNull {
+                it.state == WorkInfo.State.FAILED &&
+                    !it.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID).isNullOrEmpty()
+            }
+
+        private fun firstNonCancelled(workInfos: List<WorkInfo>): WorkInfo? =
+            workInfos.firstOrNull { it.state != WorkInfo.State.CANCELLED }
 
         private fun getStage(info: WorkInfo): String? {
             // Primary: class-name tags populated at enqueue time (always available before worker runs)

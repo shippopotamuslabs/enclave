@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.domain.model.config.LocalModelArtifact
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -115,29 +116,47 @@ class ModelFileScanner
 
                 if (artifacts.isNotEmpty()) {
                     artifacts.forEach { artifact ->
-                        val file = getSafeFile(modelsDir, artifact.localFileName)
-                        if (file.exists()) {
-                            val deleted = file.delete()
-                            if (!deleted) {
-                                logger.warning(TAG, "Failed to delete model file: ${file.absolutePath}")
-                            }
-                        }
-
-                        val tempFile = getSafeFile(modelsDir, "${artifact.localFileName}${ModelConfig.TEMP_EXTENSION}")
-                        if (tempFile.exists()) {
-                            val tempDeleted = tempFile.delete()
-                            if (!tempDeleted) {
-                                logger.warning(TAG, "Failed to delete temp file: ${tempFile.absolutePath}")
-                            }
-                        }
-                        val metaFile = getSafeFile(modelsDir, "${artifact.localFileName}${ModelConfig.TEMP_META_EXTENSION}")
-                        if (metaFile.exists()) {
-                            metaFile.delete()
-                        }
+                        deleteArtifactFileSet(modelsDir = modelsDir, localFileName = artifact.localFileName)
                     }
                 } else {
                     logger.warning(TAG, "Could not find model with ID $localModelId to delete file")
                 }
+            }
+        }
+
+        private fun deleteArtifactFileSet(
+            modelsDir: File,
+            localFileName: String,
+        ) {
+            deleteFileWithWarning(modelsDir = modelsDir, fileName = localFileName, failureLabel = "model file")
+            deleteFileWithWarning(
+                modelsDir = modelsDir,
+                fileName = "$localFileName${ModelConfig.TEMP_EXTENSION}",
+                failureLabel = "temp file",
+            )
+            deleteMetaFileQuietly(modelsDir = modelsDir, localFileName = localFileName)
+        }
+
+        private fun deleteFileWithWarning(
+            modelsDir: File,
+            fileName: String,
+            failureLabel: String,
+        ) {
+            val file = getSafeFile(modelsDir, fileName)
+            if (!file.exists()) return
+            val deleted = file.delete()
+            if (!deleted) {
+                logger.warning(TAG, "Failed to delete $failureLabel: ${file.absolutePath}")
+            }
+        }
+
+        private fun deleteMetaFileQuietly(
+            modelsDir: File,
+            localFileName: String,
+        ) {
+            val metaFile = getSafeFile(modelsDir, "$localFileName${ModelConfig.TEMP_META_EXTENSION}")
+            if (metaFile.exists()) {
+                metaFile.delete()
             }
         }
 
@@ -267,6 +286,12 @@ class ModelFileScanner
             return classified
         }
 
+        private data class ArtifactScanResult(
+            val missing: Boolean = false,
+            val invalid: Boolean = false,
+            val partialBytes: Long? = null,
+        )
+
         private fun scanAssetArtifacts(
             modelsDir: File,
             expectedAsset: LocalModelAsset,
@@ -275,65 +300,101 @@ class ModelFileScanner
             var assetInvalid = false
             val partialBytes = mutableMapOf<String, Long>()
             expectedAsset.metadata.requiredArtifacts().forEach { artifact ->
-                val filename = artifact.localFileName
-                val file = getSafeFile(modelsDir, filename)
-                val tempFile = getSafeFile(modelsDir, "${filename}${ModelConfig.TEMP_EXTENSION}")
-                val metaFile = getSafeFile(modelsDir, "${filename}${ModelConfig.TEMP_META_EXTENSION}")
-
-                val fileExists = file.exists()
-                val tempExists = tempFile.exists()
-                val tempLength = if (tempExists) tempFile.length() else 0L
-
-                when {
-                    tempExists && tempLength > 0 -> {
-                        val meta = DownloadMetaFile.readOrNull(metaFile)
-                        val resumeOffset = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
-                        val isValidPartial =
-                            meta != null &&
-                                ModelScanClassifier.isValidPartialDownload(
-                                    metaExpectedSizeBytes = meta.expectedSizeBytes,
-                                    metaExpectedSha256 = meta.expectedSha256,
-                                    artifact = artifact,
-                                    resumeOffset = resumeOffset,
-                                )
-                        if (isValidPartial) {
-                            partialBytes[filename] = resumeOffset
-                            logger.debug(TAG, "Model artifact $filename has valid partial download")
-                        } else {
-                            logger.warning(TAG, "Model artifact $filename has invalid/stale partial download. Deleting.")
-                            tempFile.delete()
-                            metaFile.delete()
-                            assetMissing = true
-                        }
-                    }
-                    fileExists && file.length() == artifact.sizeInBytes -> {
-                        logger.debug(TAG, "Model artifact $filename is valid (size matches)")
-                    }
-                    fileExists -> {
-                        assetInvalid = true
-                        logger.warning(
-                            TAG,
-                            "Model artifact $filename has size mismatch! " +
-                                "Expected: ${artifact.sizeInBytes}, Actual: ${file.length()}. Will re-download.",
-                        )
-                    }
-                    else -> {
-                        assetMissing = true
-                        logger.debug(TAG, "Model artifact $filename is missing")
-                        if (tempExists) {
-                            tempFile.delete()
-                        }
-                        if (metaFile.exists()) {
-                            metaFile.delete()
-                        }
-                    }
-                }
+                val result = scanArtifact(modelsDir = modelsDir, artifact = artifact)
+                if (result.missing) assetMissing = true
+                if (result.invalid) assetInvalid = true
+                result.partialBytes?.let { partialBytes[artifact.localFileName] = it }
             }
             return AssetScanOutcome(
                 missing = assetMissing,
                 invalid = assetInvalid,
                 partialBytes = partialBytes,
             )
+        }
+
+        private fun scanArtifact(
+            modelsDir: File,
+            artifact: LocalModelArtifact,
+        ): ArtifactScanResult {
+            val filename = artifact.localFileName
+            val file = getSafeFile(modelsDir, filename)
+            val tempFile = getSafeFile(modelsDir, "${filename}${ModelConfig.TEMP_EXTENSION}")
+            val metaFile = getSafeFile(modelsDir, "${filename}${ModelConfig.TEMP_META_EXTENSION}")
+
+            val fileExists = file.exists()
+            val tempExists = tempFile.exists()
+            val tempLength = if (tempExists) tempFile.length() else 0L
+
+            return when {
+                tempExists && tempLength > 0 -> scanPartialArtifact(
+                    artifact = artifact,
+                    tempFile = tempFile,
+                    metaFile = metaFile,
+                    tempLength = tempLength,
+                )
+                fileExists && file.length() == artifact.sizeInBytes -> {
+                    logger.debug(TAG, "Model artifact $filename is valid (size matches)")
+                    ArtifactScanResult()
+                }
+                fileExists -> {
+                    logger.warning(
+                        TAG,
+                        "Model artifact $filename has size mismatch! " +
+                            "Expected: ${artifact.sizeInBytes}, Actual: ${file.length()}. Will re-download.",
+                    )
+                    ArtifactScanResult(invalid = true)
+                }
+                else -> scanMissingArtifact(
+                    tempFile = tempFile,
+                    metaFile = metaFile,
+                    filename = filename,
+                    tempExists = tempExists,
+                )
+            }
+        }
+
+        private fun scanPartialArtifact(
+            artifact: LocalModelArtifact,
+            tempFile: File,
+            metaFile: File,
+            tempLength: Long,
+        ): ArtifactScanResult {
+            val filename = artifact.localFileName
+            val meta = DownloadMetaFile.readOrNull(metaFile)
+            val resumeOffset = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
+            val isValidPartial =
+                meta != null &&
+                    ModelScanClassifier.isValidPartialDownload(
+                        metaExpectedSizeBytes = meta.expectedSizeBytes,
+                        metaExpectedSha256 = meta.expectedSha256,
+                        artifact = artifact,
+                        resumeOffset = resumeOffset,
+                    )
+            return if (isValidPartial) {
+                logger.debug(TAG, "Model artifact $filename has valid partial download")
+                ArtifactScanResult(partialBytes = resumeOffset)
+            } else {
+                logger.warning(TAG, "Model artifact $filename has invalid/stale partial download. Deleting.")
+                tempFile.delete()
+                metaFile.delete()
+                ArtifactScanResult(missing = true)
+            }
+        }
+
+        private fun scanMissingArtifact(
+            tempFile: File,
+            metaFile: File,
+            filename: String,
+            tempExists: Boolean,
+        ): ArtifactScanResult {
+            logger.debug(TAG, "Model artifact $filename is missing")
+            if (tempExists) {
+                tempFile.delete()
+            }
+            if (metaFile.exists()) {
+                metaFile.delete()
+            }
+            return ArtifactScanResult(missing = true)
         }
 
         private fun removeOrphanedLegacyCollisionFiles(

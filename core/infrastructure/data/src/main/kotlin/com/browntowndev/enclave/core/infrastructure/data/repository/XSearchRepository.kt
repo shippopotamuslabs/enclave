@@ -202,107 +202,135 @@ open class XSearchRepository
             ordering: XPostOrdering = XPostOrdering.IMPACT,
             skipDiscoveryFilters: Boolean = false,
         ): XSearchPaginatedResult {
-            val apiKey =
-                apiKeyManager.get(ApiKeyManager.X_SEARCH_ALIAS)
-                    ?: throw IllegalStateException("X API key is required when X search is enabled")
-
+            val apiKey = requiredApiKey()
             val sanitizedNext = sanitizePaginationToken(nextToken)
-            val cacheKey = "${query.trim().lowercase()}|$sortOrder|${sanitizedNext ?: ""}"
-            val cached = cache[cacheKey]
-            val body =
-                if (cached != null && System.currentTimeMillis() - cached.timestamp < CACHE_TTL_MS) {
-                    cached.body
-                } else {
-                    val responseBody = fetchRecentSearchRaw(query, sortOrder, sanitizedNext, apiKey)
-                    cache[cacheKey] = CachedResponse(responseBody, System.currentTimeMillis())
-                    responseBody
-                }
+            val body = cachedSearchBody(query = query, sortOrder = sortOrder, sanitizedNext = sanitizedNext, apiKey = apiKey)
 
             val response = xApiJson.decodeFromString<XSearchResponse>(body)
             val tweets = response.data ?: return XSearchPaginatedResult(emptyList(), null)
 
-            val allUsers =
-                response.includes
-                    ?.users
-                    .orEmpty()
-                    .toMutableList()
-            ensureUsersForAuthorIds(tweets.map { it.author_id }, allUsers, apiKey)
-            val usersMap = allUsers.associateBy { it.id }
+            val usersMap = resolvedUsersMap(response = response, tweets = tweets, apiKey = apiKey)
             val mediaMap = response.includes?.media?.associateBy { it.media_key } ?: emptyMap()
-
             val seenTexts = mutableSetOf<String>()
             val now = Instant.now()
 
             val posts =
-                tweets
-                    .mapNotNull { tweet ->
-                        val text = tweet.text
-                        val metrics = tweet.public_metrics
-                        val user = usersMap[tweet.author_id]
-
-                        val engagementScore = XPostScoring.calculateEngagementScore(metrics)
-
-                        if (!skipDiscoveryFilters) {
-                            if (XPostScoring.isSpam(text, metrics, engagementScore)) return@mapNotNull null
-
-                            val normalized = XPostScoring.normalizeText(text)
-                            if (normalized.length >= XPostScoring.MIN_TEXT_DEDUPE_LENGTH && !seenTexts.add(normalized)) {
-                                return@mapNotNull null
-                            }
-                        }
-
-                        val impactScore = XPostScoring.calculateImpactScore(tweet, user, engagementScore, now)
-
-                        val media = tweet.attachments?.media_keys?.mapNotNull { mediaMap[it] }
-                        val urls = tweet.entities?.urls?.map { it.expanded_url }
-                        val type = tweet.referenced_tweets?.firstOrNull()?.type
-                        val author = resolveAuthor(user, tweet.id)
-
-                        XPost(
-                            id = tweet.id,
-                            text = tweet.text,
-                            author_id = tweet.author_id,
-                            user_name = author.displayName,
-                            username = author.username,
-                            url = author.statusUrl,
-                            created_at = tweet.created_at,
-                            metrics = metrics,
-                            media = media,
-                            urls = urls,
-                            type = type,
-                            impact_score = impactScore,
-                        )
-                    }.let { ranked ->
-                        when (ordering) {
-                            XPostOrdering.IMPACT -> ranked.sortedByDescending { it.impact_score }
-                            XPostOrdering.RECENCY -> ranked.sortedByDescending { it.created_at ?: "" }
-                        }
-                    }
-
-            val distinctPosts =
-                when (ordering) {
-                    XPostOrdering.RECENCY -> posts.take(maxTotalPosts)
-                    XPostOrdering.IMPACT -> {
-                        val capped = mutableListOf<XPost>()
-                        val authorCounts = mutableMapOf<String, Int>()
-                        for (post in posts) {
-                            val authorId = post.author_id ?: "unknown"
-                            val count = authorCounts.getOrDefault(authorId, 0)
-                            if (count < maxPostsPerAuthor) {
-                                capped.add(post)
-                                authorCounts[authorId] = count + 1
-                            }
-                            if (capped.size >= maxTotalPosts) break
-                        }
-                        capped
-                    }
+                tweets.mapNotNull { tweet ->
+                    mapSearchTweet(
+                        tweet = tweet,
+                        usersMap = usersMap,
+                        mediaMap = mediaMap,
+                        now = now,
+                        seenTexts = seenTexts,
+                        skipDiscoveryFilters = skipDiscoveryFilters,
+                    )
                 }
+            val ranked = sortPosts(posts, ordering)
+            val distinctPosts =
+                capPosts(
+                    posts = ranked,
+                    ordering = ordering,
+                    maxPostsPerAuthor = maxPostsPerAuthor,
+                    maxTotalPosts = maxTotalPosts,
+                )
 
             return XSearchPaginatedResult(
                 data = distinctPosts,
                 next_token = sanitizePaginationToken(response.meta?.next_token),
                 pagination_source = "search",
             )
+        }
+
+        private fun requiredApiKey(): String =
+            apiKeyManager.get(ApiKeyManager.X_SEARCH_ALIAS)
+                ?: throw IllegalStateException("X API key is required when X search is enabled")
+
+        private fun cachedSearchBody(
+            query: String,
+            sortOrder: String,
+            sanitizedNext: String?,
+            apiKey: String,
+        ): String {
+            val cacheKey = "${query.trim().lowercase()}|$sortOrder|${sanitizedNext ?: ""}"
+            val cached = cache[cacheKey]
+            if (cached != null && System.currentTimeMillis() - cached.timestamp < CACHE_TTL_MS) {
+                return cached.body
+            }
+            val responseBody = fetchRecentSearchRaw(query, sortOrder, sanitizedNext, apiKey)
+            cache[cacheKey] = CachedResponse(responseBody, System.currentTimeMillis())
+            return responseBody
+        }
+
+        private fun resolvedUsersMap(
+            response: XSearchResponse,
+            tweets: List<XTweet>,
+            apiKey: String,
+        ): Map<String, XUser> {
+            val allUsers =
+                response.includes
+                    ?.users
+                    .orEmpty()
+                    .toMutableList()
+            ensureUsersForAuthorIds(tweets.map { it.author_id }, allUsers, apiKey)
+            return allUsers.associateBy { it.id }
+        }
+
+        private fun mapSearchTweet(
+            tweet: XTweet,
+            usersMap: Map<String, XUser>,
+            mediaMap: Map<String, XMedia>,
+            now: Instant,
+            seenTexts: MutableSet<String>,
+            skipDiscoveryFilters: Boolean,
+        ): XPost? {
+            val text = tweet.text
+            val metrics = tweet.public_metrics
+            val user = usersMap[tweet.author_id]
+            val engagementScore = XPostScoring.calculateEngagementScore(metrics)
+
+            if (
+                !skipDiscoveryFilters &&
+                    shouldSkipForDiscovery(
+                        text = text,
+                        metrics = metrics,
+                        engagementScore = engagementScore,
+                        seenTexts = seenTexts,
+                    )
+            ) {
+                return null
+            }
+
+            val impactScore = XPostScoring.calculateImpactScore(tweet, user, engagementScore, now)
+            val media = tweet.attachments?.media_keys?.mapNotNull { mediaMap[it] }
+            val urls = tweet.entities?.urls?.map { it.expanded_url }
+            val type = tweet.referenced_tweets?.firstOrNull()?.type
+            val author = resolveAuthor(user, tweet.id)
+
+            return XPost(
+                id = tweet.id,
+                text = tweet.text,
+                author_id = tweet.author_id,
+                user_name = author.displayName,
+                username = author.username,
+                url = author.statusUrl,
+                created_at = tweet.created_at,
+                metrics = metrics,
+                media = media,
+                urls = urls,
+                type = type,
+                impact_score = impactScore,
+            )
+        }
+
+        private fun shouldSkipForDiscovery(
+            text: String,
+            metrics: XPublicMetrics?,
+            engagementScore: Double,
+            seenTexts: MutableSet<String>,
+        ): Boolean {
+            if (XPostScoring.isSpam(text, metrics, engagementScore)) return true
+            val normalized = XPostScoring.normalizeText(text)
+            return normalized.length >= XPostScoring.MIN_TEXT_DEDUPE_LENGTH && !seenTexts.add(normalized)
         }
 
         fun fetchUserTimeline(
@@ -742,20 +770,7 @@ open class XSearchRepository
                 apiKeyManager.get(ApiKeyManager.X_SEARCH_ALIAS)
                     ?: throw IllegalStateException("X API key is required when X search is enabled")
 
-            val woeid =
-                when (location.trim().lowercase()) {
-                    "worldwide" -> "1"
-                    "united states" -> "23424977"
-                    "united kingdom" -> "23424975"
-                    "canada" -> "23424960"
-                    "australia" -> "23424900"
-                    "germany" -> "23424901"
-                    "france" -> "23424902"
-                    "japan" -> "23424903"
-                    "india" -> "23424904"
-                    "brazil" -> "23424905"
-                    else -> "1"
-                }
+            val woeid = woeidForLocation(location)
 
             val url =
                 "https://api.x.com/2/trends/by/woeid/$woeid"
@@ -794,3 +809,64 @@ data class XThreadResponse(
     val anchor_tweet_id: String,
     val warning: String? = null,
 )
+
+// File-level pure helpers extracted from XSearchRepository (ENC-929
+// TooManyFunctions): none of them touches class state.
+
+private fun sortPosts(
+    posts: List<XPost>,
+    ordering: XPostOrdering,
+): List<XPost> =
+    when (ordering) {
+        XPostOrdering.IMPACT -> posts.sortedByDescending { it.impact_score }
+        XPostOrdering.RECENCY -> posts.sortedByDescending { it.created_at ?: "" }
+    }
+
+private fun capPosts(
+    posts: List<XPost>,
+    ordering: XPostOrdering,
+    maxPostsPerAuthor: Int,
+    maxTotalPosts: Int,
+): List<XPost> =
+    when (ordering) {
+        XPostOrdering.RECENCY -> posts.take(maxTotalPosts)
+        XPostOrdering.IMPACT -> capPostsByAuthor(
+            posts = posts,
+            maxPostsPerAuthor = maxPostsPerAuthor,
+            maxTotalPosts = maxTotalPosts,
+        )
+    }
+
+private fun capPostsByAuthor(
+    posts: List<XPost>,
+    maxPostsPerAuthor: Int,
+    maxTotalPosts: Int,
+): List<XPost> {
+    val capped = mutableListOf<XPost>()
+    val authorCounts = mutableMapOf<String, Int>()
+    for (post in posts) {
+        val authorId = post.author_id ?: "unknown"
+        val count = authorCounts.getOrDefault(authorId, 0)
+        if (count < maxPostsPerAuthor) {
+            capped.add(post)
+            authorCounts[authorId] = count + 1
+        }
+        if (capped.size >= maxTotalPosts) break
+    }
+    return capped
+}
+
+private fun woeidForLocation(location: String): String =
+    when (location.trim().lowercase()) {
+        "worldwide" -> "1"
+        "united states" -> "23424977"
+        "united kingdom" -> "23424975"
+        "canada" -> "23424960"
+        "australia" -> "23424900"
+        "germany" -> "23424901"
+        "france" -> "23424902"
+        "japan" -> "23424903"
+        "india" -> "23424904"
+        "brazil" -> "23424905"
+        else -> "1"
+    }
