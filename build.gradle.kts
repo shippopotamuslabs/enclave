@@ -688,19 +688,14 @@ subprojects {
             }
         }
 
-        // ENC-924: per-module detekt baseline at <module>/config/detekt/
-        // baseline.xml (the plugin's native grain). The extension value
-        // feeds each module's detektBaseline task, which writes only its
-        // own file, so regeneration is atomic per module and burn-down
-        // tickets (ENC-929..943) touch only the modules they clean up.
-        // A missing baseline file is tolerated by both Gradle
-        // (@Optional @InputFile) and detekt core (no filtering), so
-        // modules with zero current violations need no file.
-        val detektBaselineFile = file("config/detekt/baseline.xml")
-
+        // ENC-943: no detekt baselines. The extension baseline is left
+        // unset and no task baseline convention is wired, so detekt runs
+        // baseline-free and cannot silently regenerate/filter entries.
+        // The plugin's detektBaseline task remains available only as an
+        // explicit opt-in (it writes to the plugin default location when
+        // invoked directly); no baseline file exists in the tree.
         configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
             config.setFrom("$rootDir/config/detekt/detekt.yml")
-            baseline = detektBaselineFile
             buildUponDefaultConfig = true
             allRules = false
             ignoreFailures = false
@@ -712,23 +707,6 @@ subprojects {
 
         tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
             generatedBindings.forEach { exclude(it) }
-            // ENC-924: point every detekt task (plain and type-resolution
-            // variants) at this module's baseline file. Set here, not only on the
-            // extension, because the plugin captures extension.baseline
-            // into task conventions at registration time (plain tasks only
-            // when the file already exists, type-resolution tasks preferring
-            // per-variant baseline-<variant>.xml files); this convention,
-            // registered after apply, wins for all of them.
-            // Absent file = module with zero current violations (its
-            // detektBaseline task creates no file); fall back to an
-            // empty property so the optional input stays unset instead
-            // of failing input validation.
-            baseline.convention(
-                providers.provider { detektBaselineFile }
-                    .filter { it.exists() }
-                    .map { objects.fileProperty().fileValue(it) }
-                    .flatMap { it },
-            )
         }
 
         tasks.matching { it.name.startsWith("assemble") }.configureEach {

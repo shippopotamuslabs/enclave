@@ -1,7 +1,0 @@
-<?xml version="1.0" ?>
-<SmellBaseline>
-  <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>NestedBlockDepth:GitHubPrViewerViewModel.kt$GitHubPrViewerViewModel$private suspend fun loadSession(chatId: String)</ID>
-  </CurrentIssues>
-</SmellBaseline>
