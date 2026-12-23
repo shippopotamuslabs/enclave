@@ -62,8 +62,8 @@ open class SearchToolExecutorImpl
                     "searchProvider=${settings.searchProvider} queryChars=${query.length}",
             )
 
-            val byokKeyPresent = byokKeyPresent(settings)
-            val vaultCredentialId = vaultCredentialId(settings)
+            val byokKeyPresent = settings.byokKeyPresent()
+            val vaultCredentialId = settings.vaultCredentialId()
             val proxySearchRepository = providedSearchRepository
             val route =
                 resolveProvidedSearchRoute(
@@ -119,18 +119,6 @@ open class SearchToolExecutorImpl
                 throw IllegalStateException("Search is disabled in settings")
             }
         }
-
-        private fun byokKeyPresent(settings: SettingsData): Boolean =
-            when (settings.searchProvider) {
-                SearchProvider.TAVILY -> settings.tavilyKeyPresent
-                SearchProvider.EXA -> settings.exaKeyPresent
-            }
-
-        private fun vaultCredentialId(settings: SettingsData): String? =
-            when (settings.searchProvider) {
-                SearchProvider.TAVILY -> settings.tavilyVaultCredentialId
-                SearchProvider.EXA -> settings.exaVaultCredentialId
-            }
 
         private suspend fun runSelectedSearch(
             settings: SettingsData,

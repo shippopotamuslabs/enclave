@@ -71,6 +71,18 @@ class ModelDownloadWorker
             private val json = Json { ignoreUnknownKeys = true }
         }
 
+        /**
+         * Per-run inputs threaded through the outcome handlers, mirroring
+         * DownloadFinalizeWorker's FinalizeInputs. Recorder and outcome stay
+         * separate parameters at the handler boundaries.
+         */
+        private data class DownloadRunContext(
+            val sessionId: String,
+            val requestKind: String,
+            val targetModelId: String?,
+            val uniqueSpecs: List<DownloadFileSpec>,
+        )
+
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
             promoteToForegroundOrRetry(recorder)?.let { return it }
 
@@ -96,6 +108,13 @@ class ModelDownloadWorker
             }
 
             val uniqueSpecs = specs.distinctBy { it.sha256 }
+            val runContext =
+                DownloadRunContext(
+                    sessionId = sessionId,
+                    requestKind = requestKind,
+                    targetModelId = targetModelId,
+                    uniqueSpecs = uniqueSpecs,
+                )
             logger.info(
                 TAG,
                 "Starting download of ${uniqueSpecs.size} unique file specs: ${uniqueSpecs.joinToString { it.remoteFileName }}",
@@ -129,10 +148,7 @@ class ModelDownloadWorker
                     handleDownloadOutcome(
                         recorder = recorder,
                         outcome = outcome,
-                        sessionId = sessionId,
-                        requestKind = requestKind,
-                        targetModelId = targetModelId,
-                        uniqueSpecs = uniqueSpecs,
+                        runContext = runContext,
                     )
                 } catch (e: CancellationException) {
                     throw e
@@ -311,33 +327,27 @@ class ModelDownloadWorker
         private suspend fun handleDownloadOutcome(
             recorder: WorkerFailureRecorder,
             outcome: DownloadModelFilesUseCase.Outcome,
-            sessionId: String,
-            requestKind: String,
-            targetModelId: String?,
-            uniqueSpecs: List<DownloadFileSpec>,
+            runContext: DownloadRunContext,
         ): WorkerRunResult {
             outcome.failuresBySha.forEach { (sha, message) ->
-                progressTracker.updateFileState(sessionId, sha) {
+                progressTracker.updateFileState(runContext.sessionId, sha) {
                     it.copy(status = FileStatus.FAILED, error = message)
                 }
             }
             return if (outcome.failuresBySha.isEmpty()) {
-                logger.info(TAG, "All ${uniqueSpecs.size} unique file specs downloaded successfully")
+                logger.info(TAG, "All ${runContext.uniqueSpecs.size} unique file specs downloaded successfully")
                 val shasJson = Json.encodeToString(outcome.downloadedShas)
                 downloadSuccessResult(
-                    sessionId = sessionId,
-                    requestKind = requestKind,
-                    targetModelId = targetModelId,
+                    sessionId = runContext.sessionId,
+                    requestKind = runContext.requestKind,
+                    targetModelId = runContext.targetModelId,
                     downloadedShasJson = shasJson,
                 )
             } else {
                 handleFailedOutcome(
                     recorder = recorder,
                     outcome = outcome,
-                    sessionId = sessionId,
-                    requestKind = requestKind,
-                    targetModelId = targetModelId,
-                    uniqueSpecs = uniqueSpecs,
+                    runContext = runContext,
                 )
             }
         }
@@ -345,10 +355,7 @@ class ModelDownloadWorker
         private suspend fun handleFailedOutcome(
             recorder: WorkerFailureRecorder,
             outcome: DownloadModelFilesUseCase.Outcome,
-            sessionId: String,
-            requestKind: String,
-            targetModelId: String?,
-            uniqueSpecs: List<DownloadFileSpec>,
+            runContext: DownloadRunContext,
         ): WorkerRunResult {
             val currentAttempt = runAttemptCount
             val failedStates =
@@ -371,15 +378,13 @@ class ModelDownloadWorker
                 terminalFailureResult(
                     hasNonRetryableFailure = hasNonRetryableFailure,
                     currentAttempt = currentAttempt,
-                    sessionId = sessionId,
-                    requestKind = requestKind,
-                    targetModelId = targetModelId,
+                    runContext = runContext,
                 )
             } else {
                 logger.warning(
                     TAG,
                     "Download completed with ${outcome.failuresBySha.size} failed out of " +
-                        "${uniqueSpecs.size}, will retry (attempt $currentAttempt)",
+                        "${runContext.uniqueSpecs.size}, will retry (attempt $currentAttempt)",
                 )
                 WorkerRunResult.retry()
             }
@@ -388,9 +393,7 @@ class ModelDownloadWorker
         private fun terminalFailureResult(
             hasNonRetryableFailure: Boolean,
             currentAttempt: Int,
-            sessionId: String,
-            requestKind: String,
-            targetModelId: String?,
+            runContext: DownloadRunContext,
         ): WorkerRunResult {
             if (hasNonRetryableFailure) {
                 logger.error(TAG, "Non-retryable download failure detected, failing permanently")
@@ -401,10 +404,10 @@ class ModelDownloadWorker
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to
                         buildTerminalFailureMessage(progressTracker, currentAttempt + 1),
-                    DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
+                    DownloadWorkKeys.KEY_REQUEST_KIND to runContext.requestKind,
                     DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
-                    DownloadWorkKeys.KEY_SESSION_ID to sessionId,
-                    DownloadWorkKeys.KEY_TARGET_MODEL_ID to (targetModelId ?: ""),
+                    DownloadWorkKeys.KEY_SESSION_ID to runContext.sessionId,
+                    DownloadWorkKeys.KEY_TARGET_MODEL_ID to (runContext.targetModelId ?: ""),
                 ),
             )
         }

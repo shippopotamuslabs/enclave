@@ -216,12 +216,14 @@ open class XSearchRepository
 
             val posts =
                 tweets.mapNotNull { tweet ->
-                    mapSearchTweet(
+                    mapTweetToPost(
                         tweet = tweet,
                         usersMap = usersMap,
                         mediaMap = mediaMap,
                         now = now,
+                        anchorId = null,
                         seenTexts = seenTexts,
+                        applyRanking = true,
                         skipDiscoveryFilters = skipDiscoveryFilters,
                     )
                 }
@@ -273,53 +275,6 @@ open class XSearchRepository
                     .toMutableList()
             ensureUsersForAuthorIds(tweets.map { it.author_id }, allUsers, apiKey)
             return allUsers.associateBy { it.id }
-        }
-
-        private fun mapSearchTweet(
-            tweet: XTweet,
-            usersMap: Map<String, XUser>,
-            mediaMap: Map<String, XMedia>,
-            now: Instant,
-            seenTexts: MutableSet<String>,
-            skipDiscoveryFilters: Boolean,
-        ): XPost? {
-            val text = tweet.text
-            val metrics = tweet.public_metrics
-            val user = usersMap[tweet.author_id]
-            val engagementScore = XPostScoring.calculateEngagementScore(metrics)
-
-            if (
-                !skipDiscoveryFilters &&
-                    shouldSkipForDiscovery(
-                        text = text,
-                        metrics = metrics,
-                        engagementScore = engagementScore,
-                        seenTexts = seenTexts,
-                    )
-            ) {
-                return null
-            }
-
-            val impactScore = XPostScoring.calculateImpactScore(tweet, user, engagementScore, now)
-            val media = tweet.attachments?.media_keys?.mapNotNull { mediaMap[it] }
-            val urls = tweet.entities?.urls?.map { it.expanded_url }
-            val type = tweet.referenced_tweets?.firstOrNull()?.type
-            val author = resolveAuthor(user, tweet.id)
-
-            return XPost(
-                id = tweet.id,
-                text = tweet.text,
-                author_id = tweet.author_id,
-                user_name = author.displayName,
-                username = author.username,
-                url = author.statusUrl,
-                created_at = tweet.created_at,
-                metrics = metrics,
-                media = media,
-                urls = urls,
-                type = type,
-                impact_score = impactScore,
-            )
         }
 
         private fun shouldSkipForDiscovery(
@@ -396,18 +351,12 @@ open class XSearchRepository
                         )
                     }.sortedByDescending { it.impact_score }
 
-            val distinctPosts = mutableListOf<XPost>()
-            val authorCounts = mutableMapOf<String, Int>()
-
-            for (post in posts) {
-                val authorId = post.author_id ?: "unknown"
-                val count = authorCounts.getOrDefault(authorId, 0)
-                if (count < MAX_POSTS_PER_AUTHOR) {
-                    distinctPosts.add(post)
-                    authorCounts[authorId] = count + 1
-                }
-                if (distinctPosts.size >= MAX_TOTAL_POSTS) break
-            }
+            val distinctPosts =
+                capPostsByAuthor(
+                    posts = posts,
+                    maxPostsPerAuthor = MAX_POSTS_PER_AUTHOR,
+                    maxTotalPosts = MAX_TOTAL_POSTS,
+                )
 
             return json.encodeToString(distinctPosts)
         }
@@ -621,14 +570,19 @@ open class XSearchRepository
             seenTexts: MutableSet<String>,
             applyRanking: Boolean,
             forceInclude: Boolean = false,
+            skipDiscoveryFilters: Boolean = false,
         ): XPost? {
             val isAnchor = tweet.id == anchorId
-            if (!forceInclude && !isAnchor) {
+            if (!forceInclude && !isAnchor && !skipDiscoveryFilters) {
                 val engagementScore = XPostScoring.calculateEngagementScore(tweet.public_metrics)
-                if (XPostScoring.isSpam(tweet.text, tweet.public_metrics, engagementScore)) return null
-
-                val normalized = XPostScoring.normalizeText(tweet.text)
-                if (normalized.length >= XPostScoring.MIN_TEXT_DEDUPE_LENGTH && !seenTexts.add(normalized)) {
+                if (
+                    shouldSkipForDiscovery(
+                        text = tweet.text,
+                        metrics = tweet.public_metrics,
+                        engagementScore = engagementScore,
+                        seenTexts = seenTexts,
+                    )
+                ) {
                     return null
                 }
             }

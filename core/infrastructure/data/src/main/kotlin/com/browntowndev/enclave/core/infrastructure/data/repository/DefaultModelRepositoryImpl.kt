@@ -113,6 +113,32 @@ class DefaultModelRepositoryImpl
             val modelId: String? = null,
         )
 
+        /**
+         * One stored string plus the AAD coordinates needed to decrypt it.
+         * The view resolvers build these per assignment kind and decrypt
+         * uniformly through [decryptRefOrNull].
+         */
+        private data class ViewFieldRef(
+            val stored: String,
+            val owner: String,
+            val field: String,
+            val entityId: String,
+        )
+
+        /**
+         * Per-kind view name references, resolved once per assignment view.
+         * Display name is normally a decrypt ref; the local kind keeps its
+         * raw [displayNameRaw] value instead (never decrypted, current
+         * behavior), and [providerName] is already resolved because provider
+         * names are never encrypted.
+         */
+        private data class ViewKindRefs(
+            val displayNameRef: ViewFieldRef? = null,
+            val displayNameRaw: String? = null,
+            val presetNameRef: ViewFieldRef? = null,
+            val providerName: String? = null,
+        )
+
         private suspend fun resolveAssignment(entity: DefaultModelEntity): DefaultModelAssignment {
             val details = resolveAssignmentDetails(entity)
             return DefaultModelAssignment(
@@ -253,128 +279,182 @@ class DefaultModelRepositoryImpl
             )
         }
 
-        private fun DefaultModelAssignmentView.toDomain(): DefaultModelAssignment =
-            DefaultModelAssignment(
+        private fun DefaultModelAssignmentView.toDomain(): DefaultModelAssignment {
+            val refs = viewKindRefs()
+            return DefaultModelAssignment(
                 modelType = modelType,
                 localConfigId = localConfigId,
                 apiConfigId = apiConfigId,
                 ttsProviderId = ttsProviderId,
                 mediaProviderId = mediaProviderId,
                 liveVoiceProviderId = liveVoiceProviderId,
-                displayName = resolveViewDisplayName(),
-                presetName = resolveViewPresetName(),
+                displayName = resolveViewDisplayName(refs),
+                presetName = resolveViewPresetName(refs),
                 modelId = resolveViewModelId(),
                 source = source,
                 providedModelId = providedModelId,
-                providerName = resolveViewProviderName(),
+                providerName = resolveViewProviderName(refs),
             )
+        }
 
         private fun DefaultModelAssignmentView.resolveViewModelId(): String? =
             firstNonBlankModelId(apiModelId, providedModelId)
 
-        private fun DefaultModelAssignmentView.resolveViewDisplayName(): String? =
+        /**
+         * The assignment kind for view names, resolved once per view. The
+         * per-field helpers below dispatch on this kind rather than each
+         * repeating the five-way null checks (which pushed the combined
+         * function over the cyclomatic threshold); decryption still happens
+         * uniformly in [decryptRefOrNull], and the local display name stays
+         * raw.
+         */
+        private enum class ViewKind {
+            LOCAL,
+            API,
+            TTS,
+            MEDIA,
+            LIVE_VOICE,
+            UNKNOWN,
+        }
+
+        private fun DefaultModelAssignmentView.viewKind(): ViewKind =
             when {
-                localConfigId != null -> localAssetName
-                apiConfigId != null ->
-                    apiCredentialsId?.let { credId ->
-                        apiAssetName?.let {
-                            decryptFieldOrNull(
-                                stored = it,
-                                owner = "ApiCredentialsEntity",
-                                field = "displayName",
-                                entityId = credId.value,
-                            )
-                        }
-                    }
-                ttsProviderId != null ->
-                    ttsAssetName?.let {
-                        decryptFieldOrNull(
-                            stored = it,
-                            owner = "TtsProviderEntity",
-                            field = "displayName",
-                            entityId = ttsProviderId.value,
-                        )
-                    }
-                mediaProviderId != null ->
-                    mediaAssetName?.let {
-                        decryptFieldOrNull(
-                            stored = it,
-                            owner = "MediaProviderEntity",
-                            field = "displayName",
-                            entityId = mediaProviderId.value,
-                        )
-                    }
-                liveVoiceProviderId != null ->
-                    liveVoiceAssetName?.let {
-                        decryptFieldOrNull(
-                            stored = it,
-                            owner = "LiveVoiceProviderEntity",
-                            field = "displayName",
-                            entityId = liveVoiceProviderId.value,
-                        )
-                    }
-                else -> null
+                localConfigId != null -> ViewKind.LOCAL
+                apiConfigId != null -> ViewKind.API
+                ttsProviderId != null -> ViewKind.TTS
+                mediaProviderId != null -> ViewKind.MEDIA
+                liveVoiceProviderId != null -> ViewKind.LIVE_VOICE
+                else -> ViewKind.UNKNOWN
             }
 
-        private fun DefaultModelAssignmentView.resolveViewPresetName(): String? =
-            when {
-                localConfigId != null ->
-                    localPresetName?.let {
-                        decryptFieldOrNull(
-                            stored = it,
-                            owner = "LocalModelConfigurationEntity",
-                            field = "displayName",
-                            entityId = localConfigId.value,
-                        )
-                    }
-                apiConfigId != null ->
-                    apiPresetName?.let {
-                        decryptFieldOrNull(
-                            stored = it,
-                            owner = "ApiModelConfigurationEntity",
-                            field = "displayName",
-                            entityId = apiConfigId.value,
-                        )
-                    }
-                ttsProviderId != null ->
-                    ttsVoiceName?.let {
-                        decryptFieldOrNull(
-                            stored = it,
-                            owner = "TtsProviderEntity",
-                            field = "voiceName",
-                            entityId = ttsProviderId.value,
-                        )
-                    }
-                mediaProviderId != null ->
-                    mediaModelName?.let {
-                        decryptFieldOrNull(
-                            stored = it,
-                            owner = "MediaProviderEntity",
-                            field = "modelName",
-                            entityId = mediaProviderId.value,
-                        )
-                    }
-                liveVoiceProviderId != null ->
-                    liveVoiceVoiceName?.let {
-                        decryptFieldOrNull(
-                            stored = it,
-                            owner = "LiveVoiceProviderEntity",
-                            field = "voiceName",
-                            entityId = liveVoiceProviderId.value,
-                        )
-                    }
-                else -> null
+        private fun DefaultModelAssignmentView.viewKindRefs(): ViewKindRefs {
+            val kind = viewKind()
+            return ViewKindRefs(
+                displayNameRef = displayNameRefFor(kind),
+                displayNameRaw = if (kind == ViewKind.LOCAL) localAssetName else null,
+                presetNameRef = presetNameRefFor(kind),
+                providerName = providerNameFor(kind),
+            )
+        }
+
+        private fun DefaultModelAssignmentView.displayNameRefFor(kind: ViewKind): ViewFieldRef? =
+            when (kind) {
+                ViewKind.LOCAL, ViewKind.UNKNOWN -> null
+                ViewKind.API ->
+                    viewFieldRef(
+                        stored = apiAssetName,
+                        owner = "ApiCredentialsEntity",
+                        field = "displayName",
+                        entityId = apiCredentialsId?.value,
+                    )
+                ViewKind.TTS ->
+                    viewFieldRef(
+                        stored = ttsAssetName,
+                        owner = "TtsProviderEntity",
+                        field = "displayName",
+                        entityId = ttsProviderId?.value,
+                    )
+                ViewKind.MEDIA ->
+                    viewFieldRef(
+                        stored = mediaAssetName,
+                        owner = "MediaProviderEntity",
+                        field = "displayName",
+                        entityId = mediaProviderId?.value,
+                    )
+                ViewKind.LIVE_VOICE ->
+                    viewFieldRef(
+                        stored = liveVoiceAssetName,
+                        owner = "LiveVoiceProviderEntity",
+                        field = "displayName",
+                        entityId = liveVoiceProviderId?.value,
+                    )
             }
 
-        private fun DefaultModelAssignmentView.resolveViewProviderName(): String? =
-            when {
-                localConfigId != null -> "Local"
-                apiConfigId != null -> apiProviderName?.displayName
-                ttsProviderId != null -> ttsProviderName?.displayName
-                mediaProviderId != null -> mediaProviderName?.displayName
-                liveVoiceProviderId != null -> liveVoiceProviderName?.displayName
-                else -> null
+        private fun DefaultModelAssignmentView.presetNameRefFor(kind: ViewKind): ViewFieldRef? =
+            when (kind) {
+                ViewKind.UNKNOWN -> null
+                ViewKind.LOCAL ->
+                    viewFieldRef(
+                        stored = localPresetName,
+                        owner = "LocalModelConfigurationEntity",
+                        field = "displayName",
+                        entityId = localConfigId?.value,
+                    )
+                ViewKind.API ->
+                    viewFieldRef(
+                        stored = apiPresetName,
+                        owner = "ApiModelConfigurationEntity",
+                        field = "displayName",
+                        entityId = apiConfigId?.value,
+                    )
+                ViewKind.TTS ->
+                    viewFieldRef(
+                        stored = ttsVoiceName,
+                        owner = "TtsProviderEntity",
+                        field = "voiceName",
+                        entityId = ttsProviderId?.value,
+                    )
+                ViewKind.MEDIA ->
+                    viewFieldRef(
+                        stored = mediaModelName,
+                        owner = "MediaProviderEntity",
+                        field = "modelName",
+                        entityId = mediaProviderId?.value,
+                    )
+                ViewKind.LIVE_VOICE ->
+                    viewFieldRef(
+                        stored = liveVoiceVoiceName,
+                        owner = "LiveVoiceProviderEntity",
+                        field = "voiceName",
+                        entityId = liveVoiceProviderId?.value,
+                    )
             }
+
+        private fun DefaultModelAssignmentView.providerNameFor(kind: ViewKind): String? =
+            when (kind) {
+                ViewKind.LOCAL -> "Local"
+                ViewKind.API -> apiProviderName?.displayName
+                ViewKind.TTS -> ttsProviderName?.displayName
+                ViewKind.MEDIA -> mediaProviderName?.displayName
+                ViewKind.LIVE_VOICE -> liveVoiceProviderName?.displayName
+                ViewKind.UNKNOWN -> null
+            }
+
+        private fun viewFieldRef(
+            stored: String?,
+            owner: String,
+            field: String,
+            entityId: String?,
+        ): ViewFieldRef? =
+            stored?.let { storedValue ->
+                entityId?.let { idValue ->
+                    ViewFieldRef(
+                        stored = storedValue,
+                        owner = owner,
+                        field = field,
+                        entityId = idValue,
+                    )
+                }
+            }
+
+        private fun decryptRefOrNull(ref: ViewFieldRef?): String? =
+            ref?.let {
+                decryptFieldOrNull(
+                    stored = it.stored,
+                    owner = it.owner,
+                    field = it.field,
+                    entityId = it.entityId,
+                )
+            }
+
+        private fun resolveViewDisplayName(refs: ViewKindRefs): String? =
+            decryptRefOrNull(refs.displayNameRef) ?: refs.displayNameRaw
+
+        private fun resolveViewPresetName(refs: ViewKindRefs): String? =
+            decryptRefOrNull(refs.presetNameRef)
+
+        private fun resolveViewProviderName(refs: ViewKindRefs): String? =
+            refs.providerName
 
         private fun decryptField(
             stored: String,

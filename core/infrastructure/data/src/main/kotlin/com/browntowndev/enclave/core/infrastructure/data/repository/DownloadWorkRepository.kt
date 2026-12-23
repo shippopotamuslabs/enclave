@@ -2,10 +2,9 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.browntowndev.enclave.core.infrastructure.data.download.DownloadFinalizeWorker
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKeys
-import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
+import com.browntowndev.enclave.core.infrastructure.data.download.resolveDownloadWorkerStage
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import kotlinx.coroutines.CancellationException
@@ -205,22 +204,16 @@ class DownloadWorkRepository
         private fun firstNonCancelled(workInfos: List<WorkInfo>): WorkInfo? =
             workInfos.firstOrNull { it.state != WorkInfo.State.CANCELLED }
 
-        private fun getStage(info: WorkInfo): String? {
-            // Primary: class-name tags populated at enqueue time (always available before worker runs)
-            val tagStage =
-                try {
-                    when {
-                        info.tags.any { it == ModelDownloadWorker::class.java.name } -> DownloadWorkKeys.STAGE_DOWNLOAD
-                        info.tags.any { it == DownloadFinalizeWorker::class.java.name } -> DownloadWorkKeys.STAGE_FINALIZE
-                        else -> null
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-            if (tagStage != null) return tagStage
-
-            // Fallback: output/progress data (only available after the worker has run)
-            return runCatching { info.outputData.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
-                ?: runCatching { info.progress.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
-        }
+        private fun getStage(info: WorkInfo): String? =
+            // Primary: class-name tags populated at enqueue time (always available before worker runs);
+            // fallback: output/progress data (only available after the worker has run).
+            resolveDownloadWorkerStage(
+                tags = info.tags,
+                outputStage = {
+                    runCatching { info.outputData.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
+                },
+                progressStage = {
+                    runCatching { info.progress.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
+                },
+            )
     }

@@ -151,16 +151,8 @@ open class ExtractToolExecutorImpl
             extractDepth: String,
             format: String,
         ): String {
-            val byokKeyPresent =
-                when (settings.searchProvider) {
-                    SearchProvider.TAVILY -> settings.tavilyKeyPresent
-                    SearchProvider.EXA -> settings.exaKeyPresent
-                }
-            val vaultCredentialId =
-                when (settings.searchProvider) {
-                    SearchProvider.TAVILY -> settings.tavilyVaultCredentialId
-                    SearchProvider.EXA -> settings.exaVaultCredentialId
-                }
+            val byokKeyPresent = settings.byokKeyPresent()
+            val vaultCredentialId = settings.vaultCredentialId()
             val proxySearchRepository = providedSearchRepository
             val route =
                 resolveProvidedSearchRoute(

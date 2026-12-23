@@ -127,12 +127,14 @@ class ModelFileScanner
         private fun deleteArtifactFileSet(
             modelsDir: File,
             localFileName: String,
+            quietTempDeletion: Boolean = false,
         ) {
             deleteFileWithWarning(modelsDir = modelsDir, fileName = localFileName, failureLabel = "model file")
             deleteFileWithWarning(
                 modelsDir = modelsDir,
                 fileName = "$localFileName${ModelConfig.TEMP_EXTENSION}",
                 failureLabel = "temp file",
+                quiet = quietTempDeletion,
             )
             deleteMetaFileQuietly(modelsDir = modelsDir, localFileName = localFileName)
         }
@@ -141,11 +143,12 @@ class ModelFileScanner
             modelsDir: File,
             fileName: String,
             failureLabel: String,
+            quiet: Boolean = false,
         ) {
             val file = getSafeFile(modelsDir, fileName)
             if (!file.exists()) return
             val deleted = file.delete()
-            if (!deleted) {
+            if (!deleted && !quiet) {
                 logger.warning(TAG, "Failed to delete $failureLabel: ${file.absolutePath}")
             }
         }
@@ -163,21 +166,13 @@ class ModelFileScanner
         override suspend fun deleteModelFileByLocalFileName(localFileName: String) {
             withContext(Dispatchers.IO) {
                 val modelsDir = modelsDirectory()
-                val file = getSafeFile(modelsDir, localFileName)
-                if (file.exists()) {
-                    val deleted = file.delete()
-                    if (!deleted) {
-                        logger.warning(TAG, "Failed to delete model file: ${file.absolutePath}")
-                    }
-                }
-                val tempFile = getSafeFile(modelsDir, "${localFileName}${ModelConfig.TEMP_EXTENSION}")
-                if (tempFile.exists()) {
-                    tempFile.delete()
-                }
-                val metaFile = getSafeFile(modelsDir, "${localFileName}${ModelConfig.TEMP_META_EXTENSION}")
-                if (metaFile.exists()) {
-                    metaFile.delete()
-                }
+                // By-name path stays quiet on temp deletion, as before; the
+                // by-id path (quietTempDeletion defaults false) keeps warning.
+                deleteArtifactFileSet(
+                    modelsDir = modelsDir,
+                    localFileName = localFileName,
+                    quietTempDeletion = true,
+                )
             }
         }
 

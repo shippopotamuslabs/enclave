@@ -37,7 +37,16 @@ class WorkProgressParser
 
             // Derive worker stage: tags (always set at enqueue) take priority over
             // output/progress data (only set after the worker runs).
-            val workerStage = resolveWorkerStage(workInfo)
+            val workerStage =
+                resolveDownloadWorkerStage(
+                    tags = workInfo.tags,
+                    outputStage = {
+                        runCatching { workInfo.outputData.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
+                    },
+                    progressStage = {
+                        runCatching { workInfo.progress.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
+                    },
+                )
 
             return when (workInfo.state) {
                 ObservedDownloadState.SUCCEEDED ->
@@ -65,24 +74,6 @@ class WorkProgressParser
                 firstEnqueuedTime = null
             }
         }
-
-        private fun resolveWorkerStage(workInfo: ObservedDownloadWork): String? {
-            val tagStage = workerStageFromTags(workInfo)
-            return tagStage
-                ?: runCatching { workInfo.outputData.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
-                ?: runCatching { workInfo.progress.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
-        }
-
-        private fun workerStageFromTags(workInfo: ObservedDownloadWork): String? =
-            try {
-                when {
-                    workInfo.tags.any { it == ModelDownloadWorker::class.java.name } -> DownloadWorkKeys.STAGE_DOWNLOAD
-                    workInfo.tags.any { it == DownloadFinalizeWorker::class.java.name } -> DownloadWorkKeys.STAGE_FINALIZE
-                    else -> null
-                }
-            } catch (_: Exception) {
-                null
-            }
 
         private fun parseSucceededState(
             workInfo: ObservedDownloadWork,

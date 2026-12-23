@@ -158,11 +158,17 @@ class FirestoreDataSource
                                 retriedAfterRecovery = retriedAfterRecovery,
                             )
                     ) {
-                        is ReplayPageOutcome.Completed -> return@withLock CloudSyncEventReplayResult(
-                            eventsApplied = outcome.eventsApplied,
-                            lastAppliedSequence = outcome.lastAppliedSequence,
-                            hasMore = page.size >= PAGE_SIZE_THRESHOLD,
-                        )
+                        is ReplayPageOutcome.Completed ->
+                            completedReplayPageResult(
+                                syncStateStore = syncStateStore,
+                                userId = userId,
+                                lastApplied = lastApplied,
+                                retriedAfterRecovery = retriedAfterRecovery,
+                                pageIsNotEmpty = page.isNotEmpty(),
+                                eventsApplied = outcome.eventsApplied,
+                                outcomeLastApplied = outcome.lastAppliedSequence,
+                                hasMore = page.size >= PAGE_SIZE_THRESHOLD,
+                            )?.let { return@withLock it }
                         ReplayPageOutcome.GapRecovered -> retriedAfterRecovery = true
                     }
                 }
@@ -209,9 +215,6 @@ class FirestoreDataSource
                         ) ?: return ReplayPageOutcome.GapRecovered
                     applied += appliedEvent.appliedCount
                     newLast = maxOf(newLast, appliedEvent.lastAppliedSequence)
-                }
-                if (newLast > lastApplied) {
-                    syncStateStore.setLastAppliedSequence(userId, newLast)
                 }
                 syncContext.loggingPort.debug(
                     FirestoreSyncContext.TAG,
@@ -750,3 +753,32 @@ private suspend fun applyReplayEvent(
         feedIntegrityRecovery.recoverFromSequenceGap(userId, gap.expectedSequence)
         null
     }
+
+/**
+ * Caller-side completion for a replay page, restoring main's post-recovery
+ * guard exactly: a page that applied nothing after a gap recovery loops
+ * again WITHOUT persisting, so the recovered feed is re-read from the same
+ * cursor (null signals the caller to loop). Otherwise the advanced cursor
+ * is persisted here — applyReplayPage no longer persists — and the result
+ * is built as before.
+ */
+private suspend fun completedReplayPageResult(
+    syncStateStore: FirestoreSyncStateStore,
+    userId: String,
+    lastApplied: Long,
+    retriedAfterRecovery: Boolean,
+    pageIsNotEmpty: Boolean,
+    eventsApplied: Int,
+    outcomeLastApplied: Long,
+    hasMore: Boolean,
+): CloudSyncEventReplayResult? {
+    if (retriedAfterRecovery && eventsApplied == 0 && pageIsNotEmpty) return null
+    if (outcomeLastApplied > lastApplied) {
+        syncStateStore.setLastAppliedSequence(userId, outcomeLastApplied)
+    }
+    return CloudSyncEventReplayResult(
+        eventsApplied = eventsApplied,
+        lastAppliedSequence = outcomeLastApplied,
+        hasMore = hasMore,
+    )
+}

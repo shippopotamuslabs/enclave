@@ -1,9 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.domain.model.config.isByokVaultSearchEligible
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ModelSource
+import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -58,6 +60,20 @@ internal suspend fun resolveProvidedSearchRoute(
 /** The envelope credential id for the proxy BYOK branch, else null (Provided branch). */
 internal fun ProvidedSearchRoute.byokCredentialId(vaultCredentialId: String?): String? =
     if (this == ProvidedSearchRoute.ProxyByok) vaultCredentialId else null
+
+/** Whether a BYOK key for the configured search provider is present. */
+internal fun SettingsData.byokKeyPresent(): Boolean =
+    when (searchProvider) {
+        SearchProvider.TAVILY -> tavilyKeyPresent
+        SearchProvider.EXA -> exaKeyPresent
+    }
+
+/** The vault credential id for the configured search provider, if any. */
+internal fun SettingsData.vaultCredentialId(): String? =
+    when (searchProvider) {
+        SearchProvider.TAVILY -> tavilyVaultCredentialId
+        SearchProvider.EXA -> exaVaultCredentialId
+    }
 
 /** Distinct tool-error JSON for a proxy failure, by error code. */
 internal fun providedProxyErrorJson(error: ProvidedSearchProxyException): String =

@@ -83,31 +83,25 @@ internal fun Throwable?.syncOperationErrorType(): OperationErrorType {
 /** The typed Firebase signal carried by [current], or null when it carries none. */
 private fun typedSyncErrorType(current: Throwable): OperationErrorType? =
     when (current) {
-        is FirebaseFirestoreException -> firestoreSyncErrorType(current.code)
-        is FirebaseFunctionsException -> functionsSyncErrorType(current.code)
+        is FirebaseFirestoreException -> nameSyncErrorType(current.code.name)
+        is FirebaseFunctionsException -> nameSyncErrorType(current.code.name)
         is StorageException -> storageSyncErrorType(current.errorCode)
         else -> null
     }
 
-private fun firestoreSyncErrorType(code: FirebaseFirestoreException.Code): OperationErrorType? =
-    when (code) {
-        FirebaseFirestoreException.Code.PERMISSION_DENIED -> OperationErrorType.AUTH_NOT_ENTITLED
-        FirebaseFirestoreException.Code.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
-        FirebaseFirestoreException.Code.NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
-        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> OperationErrorType.RATE_LIMITED
-        FirebaseFirestoreException.Code.UNAVAILABLE -> OperationErrorType.NETWORK_OFFLINE
-        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> OperationErrorType.NETWORK_TIMEOUT
-        else -> null
-    }
-
-private fun functionsSyncErrorType(code: FirebaseFunctionsException.Code): OperationErrorType? =
-    when (code) {
-        FirebaseFunctionsException.Code.PERMISSION_DENIED -> OperationErrorType.AUTH_NOT_ENTITLED
-        FirebaseFunctionsException.Code.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
-        FirebaseFunctionsException.Code.NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
-        FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED -> OperationErrorType.RATE_LIMITED
-        FirebaseFunctionsException.Code.UNAVAILABLE -> OperationErrorType.NETWORK_OFFLINE
-        FirebaseFunctionsException.Code.DEADLINE_EXCEEDED -> OperationErrorType.NETWORK_TIMEOUT
+/**
+ * Shared name-based mapping for the Firestore and Functions code enums,
+ * which carry identical names for the codes mapped here. Matching on
+ * [codeName] keeps one table for both Firebase surfaces.
+ */
+private fun nameSyncErrorType(codeName: String): OperationErrorType? =
+    when (codeName) {
+        "PERMISSION_DENIED" -> OperationErrorType.AUTH_NOT_ENTITLED
+        "UNAUTHENTICATED" -> OperationErrorType.AUTH_UNAUTHENTICATED
+        "NOT_FOUND" -> OperationErrorType.RESOURCE_NOT_FOUND
+        "RESOURCE_EXHAUSTED" -> OperationErrorType.RATE_LIMITED
+        "UNAVAILABLE" -> OperationErrorType.NETWORK_OFFLINE
+        "DEADLINE_EXCEEDED" -> OperationErrorType.NETWORK_TIMEOUT
         else -> null
     }
 
