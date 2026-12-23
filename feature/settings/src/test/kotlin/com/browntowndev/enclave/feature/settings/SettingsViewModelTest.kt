@@ -1293,28 +1293,32 @@ class SettingsViewModelTest {
             assertEquals(null, section.blockedMessage)
         }
 
+    private fun kotlinx.coroutines.test.TestScope.seedBlockedGpt5Assignment() {
+        enabledModelsPort.seed(
+            com.browntowndev.enclave.domain.model.config.EnabledModelsState(
+                enabledModelIds = setOf("openai/gpt-5"),
+                isSeeded = true,
+            ),
+        )
+        enabledModelsDefaultPort.emitDefaults(
+            listOf(
+                com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
+                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                    providedModelId = "openai/gpt-5",
+                ),
+            ),
+        )
+        advanceUntilIdle()
+        viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+    }
+
     @Test
     fun `blocked message clears on tab switch`() =
         runTest {
-            enabledModelsPort.seed(
-                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
-                    enabledModelIds = setOf("openai/gpt-5"),
-                    isSeeded = true,
-                ),
-            )
-            enabledModelsDefaultPort.emitDefaults(
-                listOf(
-                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
-                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
-                        providedModelId = "openai/gpt-5",
-                    ),
-                ),
-            )
-            advanceUntilIdle()
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-            advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+            seedBlockedGpt5Assignment()
 
             viewModel.onModelConfigurationTabChange(ModelConfigurationTabUi.MODEL_ROLES)
             advanceUntilIdle()
@@ -1325,25 +1329,7 @@ class SettingsViewModelTest {
     @Test
     fun `blocked message clears on successful toggle`() =
         runTest {
-            enabledModelsPort.seed(
-                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
-                    enabledModelIds = setOf("openai/gpt-5"),
-                    isSeeded = true,
-                ),
-            )
-            enabledModelsDefaultPort.emitDefaults(
-                listOf(
-                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
-                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
-                        providedModelId = "openai/gpt-5",
-                    ),
-                ),
-            )
-            advanceUntilIdle()
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-            advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+            seedBlockedGpt5Assignment()
 
             viewModel.onToggleEnabledModel(modelId = "anthropic/claude-sonnet-4.5", enabled = true)
             advanceUntilIdle()
@@ -1356,25 +1342,7 @@ class SettingsViewModelTest {
     @Test
     fun `blocked message clears on search query change`() =
         runTest {
-            enabledModelsPort.seed(
-                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
-                    enabledModelIds = setOf("openai/gpt-5"),
-                    isSeeded = true,
-                ),
-            )
-            enabledModelsDefaultPort.emitDefaults(
-                listOf(
-                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
-                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
-                        providedModelId = "openai/gpt-5",
-                    ),
-                ),
-            )
-            advanceUntilIdle()
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-            advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+            seedBlockedGpt5Assignment()
 
             viewModel.onEnabledModelsSearchQueryChange(query = "deepseek")
             advanceUntilIdle()
@@ -1385,25 +1353,7 @@ class SettingsViewModelTest {
     @Test
     fun `blocked message clears on lab change`() =
         runTest {
-            enabledModelsPort.seed(
-                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
-                    enabledModelIds = setOf("openai/gpt-5"),
-                    isSeeded = true,
-                ),
-            )
-            enabledModelsDefaultPort.emitDefaults(
-                listOf(
-                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
-                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
-                        providedModelId = "openai/gpt-5",
-                    ),
-                ),
-            )
-            advanceUntilIdle()
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-            advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+            seedBlockedGpt5Assignment()
 
             viewModel.onEnabledModelsLabChange(lab = "openai")
             advanceUntilIdle()
@@ -1414,25 +1364,7 @@ class SettingsViewModelTest {
     @Test
     fun `blocked message clears on sort change`() =
         runTest {
-            enabledModelsPort.seed(
-                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
-                    enabledModelIds = setOf("openai/gpt-5"),
-                    isSeeded = true,
-                ),
-            )
-            enabledModelsDefaultPort.emitDefaults(
-                listOf(
-                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
-                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
-                        providedModelId = "openai/gpt-5",
-                    ),
-                ),
-            )
-            advanceUntilIdle()
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
-            advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+            seedBlockedGpt5Assignment()
 
             viewModel.onEnabledModelsSortChange(sort = EnabledModelsSortUi.PRICE)
             advanceUntilIdle()

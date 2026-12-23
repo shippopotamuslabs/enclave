@@ -86,7 +86,6 @@ fun AssignmentSheetTonalDarkPreview() {
     }
 }
 
-
 @PreviewTest
 @Preview(name = "EnabledModels Tonal Light", showBackground = true)
 @Composable
@@ -121,7 +120,6 @@ private fun ModelConfigurationSample() {
         )
     }
 }
-
 
 @Composable
 private fun EnabledModelsSample() {
