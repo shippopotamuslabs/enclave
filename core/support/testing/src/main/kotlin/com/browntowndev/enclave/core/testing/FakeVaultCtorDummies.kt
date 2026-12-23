@@ -295,13 +295,13 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
     /** Recorded calls for assertions (ENC-28). */
     data class FetchModelsCall(
         val provider: ApiProvider,
-        val apiKey: String,
+        val credential: String,
         val baseUrl: String?,
     )
 
     data class FetchModelCall(
         val provider: ApiProvider,
-        val apiKey: String,
+        val credential: String,
         val modelId: String,
         val baseUrl: String?,
     )
@@ -317,20 +317,20 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
 
     override suspend fun fetchModels(
         provider: ApiProvider,
-        apiKey: String,
+        credential: String,
         baseUrl: String?,
     ): ApiModelCatalogResult {
-        fetchModelsCalls += FetchModelsCall(provider, apiKey, baseUrl)
+        fetchModelsCalls += FetchModelsCall(provider, credential, baseUrl)
         return modelsResult
     }
 
     override suspend fun fetchModel(
         provider: ApiProvider,
-        apiKey: String,
+        credential: String,
         modelId: String,
         baseUrl: String?,
     ): DiscoveredApiModel? {
-        fetchModelCalls += FetchModelCall(provider, apiKey, modelId, baseUrl)
+        fetchModelCalls += FetchModelCall(provider, credential, modelId, baseUrl)
         return modelResult
     }
 

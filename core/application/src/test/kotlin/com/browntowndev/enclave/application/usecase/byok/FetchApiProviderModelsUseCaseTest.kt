@@ -117,6 +117,29 @@ class FetchApiProviderModelsUseCaseTest {
         }
 
     @Test
+    fun `vaulted alias resolves to the marker without a device key lookup`() =
+        runTest {
+            // Vaulted rows hold no device key (ENC-1159): discovery must
+            // still proceed, carrying the marker alias to the port.
+            apiModelCatalog.modelsResult =
+                ApiModelCatalogResult(listOf(DiscoveredApiModel(id = "acme/special-model")))
+
+            val catalog =
+                useCase(
+                    provider = ApiProvider.OPENROUTER,
+                    currentApiKey = "",
+                    credentialAlias = "vaulted:cred-9",
+                    baseUrl = null,
+                )
+
+            assertEquals(listOf(DiscoveredApiModel(id = "acme/special-model")), catalog.models)
+            assertEquals(
+                listOf(FakeApiModelCatalogPort.FetchModelsCall(ApiProvider.OPENROUTER, "vaulted:cred-9", null)),
+                apiModelCatalog.fetchModelsCalls,
+            )
+        }
+
+    @Test
     fun `fails when no api key is available`() =
         runTest {
             // No key stored for the alias, so getApiKey returns null.

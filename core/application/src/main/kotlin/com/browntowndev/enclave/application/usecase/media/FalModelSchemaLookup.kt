@@ -26,7 +26,7 @@ suspend fun ApiModelCatalogPort.fetchFalInputSchema(
         providerAsset.modelName?.trim()?.takeIf { it.isNotBlank() } ?: return null
     return fetchModel(
         provider = ApiProvider.FAL,
-        apiKey = apiKey,
+        credential = apiKey,
         modelId = modelId,
         baseUrl = providerAsset.baseUrl,
     )?.inputSchema

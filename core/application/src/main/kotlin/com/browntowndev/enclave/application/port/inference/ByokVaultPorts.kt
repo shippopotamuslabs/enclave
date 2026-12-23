@@ -9,6 +9,9 @@ const val BYOK_CREDENTIAL_ENROLL_FUNCTION = "byokCredentialEnroll"
 /** Gen 2 function name for BYOK vault delete (ENC-1159). */
 const val BYOK_CREDENTIAL_DELETE_FUNCTION = "byokCredentialDelete"
 
+/** Gen 2 function name for BYOK live model discovery via the proxy (ENC-1035). */
+const val BYOK_MODEL_DISCOVERY_FUNCTION = "byokModelDiscovery"
+
 /**
  * Server vault access for BYOK credentials (ENC-1159). Enrollment sends
  * the plaintext provider key to the vault exactly once; it is stored

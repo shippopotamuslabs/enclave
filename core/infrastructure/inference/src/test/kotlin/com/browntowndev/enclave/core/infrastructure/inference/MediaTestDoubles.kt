@@ -47,7 +47,7 @@ class SequencedFalService : FakeFalService() {
 class RecordingApiModelCatalogPort : ApiModelCatalogPort {
     data class FetchModelCall(
         val provider: ApiProvider,
-        val apiKey: String,
+        val credential: String,
         val modelId: String,
         val baseUrl: String?,
     )
@@ -58,17 +58,17 @@ class RecordingApiModelCatalogPort : ApiModelCatalogPort {
 
     override suspend fun fetchModels(
         provider: ApiProvider,
-        apiKey: String,
+        credential: String,
         baseUrl: String?,
     ): ApiModelCatalogResult = ApiModelCatalogResult(emptyList())
 
     override suspend fun fetchModel(
         provider: ApiProvider,
-        apiKey: String,
+        credential: String,
         modelId: String,
         baseUrl: String?,
     ): DiscoveredApiModel? {
-        fetchModelCalls += FetchModelCall(provider, apiKey, modelId, baseUrl)
+        fetchModelCalls += FetchModelCall(provider, credential, modelId, baseUrl)
         failure?.let { throw it }
         return models[modelId to baseUrl]
     }

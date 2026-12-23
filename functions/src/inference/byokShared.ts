@@ -21,6 +21,31 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+export const MAX_BYOK_API_KEY_CHARS = 1024;
+// ASCII control chars (incl. DEL) or any whitespace inside the trimmed key.
+const INVALID_BYOK_API_KEY_CHARS = /[\s\u0000-\u001f\u007f]/;
+
+/**
+ * Shared BYOK key validation (enroll + typed discovery, ENC-1035):
+ * returns the trimmed key, or undefined when the value is not a
+ * string, is empty after trim, exceeds 1024 chars, or contains any
+ * whitespace/control character.
+ */
+export function trimmedValidByokApiKey(value: unknown): string | undefined {
+    if (typeof value !== 'string') {
+        return undefined;
+    }
+    const trimmed = value.trim();
+    if (
+        trimmed.length === 0 ||
+        trimmed.length > MAX_BYOK_API_KEY_CHARS ||
+        INVALID_BYOK_API_KEY_CHARS.test(trimmed)
+    ) {
+        return undefined;
+    }
+    return trimmed;
+}
+
 export function parseRequestJson(
     req: HttpProxyRequestLike,
 ): Record<string, unknown> | undefined {
