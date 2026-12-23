@@ -14,15 +14,14 @@ import com.google.firebase.firestore.DocumentSnapshot
 internal class ApiModelConfigSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<ApiModelConfigurationEntity> {
+
+    private val delegate = ApiModelConfigSyncHandlerDelegate(ctx)
+
     override suspend fun repairForSync(entity: ApiModelConfigurationEntity): ApiModelConfigurationEntity {
         val repaired = SensitiveEntityFieldEncryptors.encrypt(entity, ctx.sensitiveSelfHealer)
         if (repaired == entity) return entity
-        persistRepaired(repaired)
+        delegate.persistRepaired(repaired)
         return repaired
-    }
-
-    private suspend fun persistRepaired(entity: ApiModelConfigurationEntity) {
-        ctx.daos.apiModelConfigurationsDao.upsert(entity)
     }
 
     override val collectionPath = "api_model_configs"
@@ -81,9 +80,9 @@ internal class ApiModelConfigSyncHandler(
         )
 
     override fun fromFirestore(doc: DocumentSnapshot): ApiModelConfigurationEntity {
-        val sampling = samplingFields(doc)
-        val disabled = disabledFlags(doc)
-        val openRouter = openRouterFields(doc)
+        val sampling = delegate.samplingFields(doc)
+        val disabled = delegate.disabledFlags(doc)
+        val openRouter = delegate.openRouterFields(doc)
         return ApiModelConfigurationEntity(
             id = ApiModelConfigurationId(doc.id),
             apiCredentialsId = ApiCredentialsId(doc.getString("api_credentials_id") ?: ""),
@@ -122,79 +121,6 @@ internal class ApiModelConfigSyncHandler(
             deleted = doc.getBoolean("deleted") ?: false,
         )
     }
-
-    private data class SamplingFields(
-        val maxTokens: Int,
-        val contextWindow: Int,
-        val temperature: Double,
-        val topP: Double,
-        val topK: Int?,
-        val minP: Double,
-        val frequencyPenalty: Double,
-        val presencePenalty: Double,
-    )
-
-    private fun samplingFields(doc: DocumentSnapshot) =
-        SamplingFields(
-            maxTokens = doc.getLong("max_tokens")?.toInt() ?: 4096,
-            contextWindow = doc.getLong("context_window")?.toInt() ?: 4096,
-            temperature = doc.getDouble("temperature") ?: 0.7,
-            topP = doc.getDouble("top_p") ?: 0.95,
-            topK = doc.getLong("top_k")?.toInt(),
-            minP = doc.getDouble("min_p") ?: 0.05,
-            frequencyPenalty = doc.getDouble("frequency_penalty") ?: 0.0,
-            presencePenalty = doc.getDouble("presence_penalty") ?: 0.0,
-        )
-
-    private data class DisabledFlags(
-        val maxTokensDisabled: Boolean,
-        val temperatureDisabled: Boolean,
-        val topPDisabled: Boolean,
-        val topKDisabled: Boolean,
-        val minPDisabled: Boolean,
-        val frequencyPenaltyDisabled: Boolean,
-        val presencePenaltyDisabled: Boolean,
-    )
-
-    private fun disabledFlags(doc: DocumentSnapshot) =
-        DisabledFlags(
-            maxTokensDisabled = doc.getBoolean("max_tokens_disabled") ?: false,
-            temperatureDisabled = doc.getBoolean("temperature_disabled") ?: false,
-            topPDisabled = doc.getBoolean("top_p_disabled") ?: false,
-            topKDisabled = doc.getBoolean("top_k_disabled") ?: false,
-            minPDisabled = doc.getBoolean("min_p_disabled") ?: false,
-            frequencyPenaltyDisabled = doc.getBoolean("frequency_penalty_disabled") ?: false,
-            presencePenaltyDisabled = doc.getBoolean("presence_penalty_disabled") ?: false,
-        )
-
-    private data class OpenRouterFields(
-        val reasoningEffort: String?,
-        val openRouterProviderSort: String?,
-        val openRouterAllowFallbacks: Boolean?,
-        val openRouterRequireParameters: Boolean?,
-        val openRouterDataCollectionPolicy: String?,
-        val openRouterZeroDataRetention: Boolean?,
-        val openRouterPreferredProvider: String?,
-        val includeReasoningContentOnRequest: Boolean,
-        val promptPriceUsdPerMillion: Double?,
-        val completionPriceUsdPerMillion: Double?,
-        val cachedPromptPriceUsdPerMillion: Double?,
-    )
-
-    private fun openRouterFields(doc: DocumentSnapshot) =
-        OpenRouterFields(
-            reasoningEffort = doc.getString("reasoning_effort"),
-            openRouterProviderSort = doc.getString("openrouter_provider_sort"),
-            openRouterAllowFallbacks = doc.getBoolean("openrouter_allow_fallbacks"),
-            openRouterRequireParameters = doc.getBoolean("openrouter_require_parameters"),
-            openRouterDataCollectionPolicy = doc.getString("openrouter_data_collection"),
-            openRouterZeroDataRetention = doc.getBoolean("openrouter_zdr"),
-            openRouterPreferredProvider = doc.getString("openrouter_preferred_provider"),
-            includeReasoningContentOnRequest = doc.getBoolean("include_reasoning_content_on_request") ?: false,
-            promptPriceUsdPerMillion = doc.getDouble("prompt_price_usd_per_million"),
-            completionPriceUsdPerMillion = doc.getDouble("completion_price_usd_per_million"),
-            cachedPromptPriceUsdPerMillion = doc.getDouble("cached_prompt_price_usd_per_million"),
-        )
 
     override suspend fun upsertLocal(
         entity: ApiModelConfigurationEntity,

@@ -1,13 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
-import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
-import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
-import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
@@ -34,7 +30,6 @@ class ModelDownloadOrchestratorImpl
         override val speedTracker: DownloadSpeedTrackerPort,
     ) : ModelDownloadOrchestratorPort {
         companion object {
-            private const val TAG = "ModelDownloadOrchestrator"
             private const val TRACE_THROTTLE_MS = 5000L
         }
 
@@ -45,6 +40,13 @@ class ModelDownloadOrchestratorImpl
         override val downloadState: StateFlow<DownloadState> = _downloadState.asStateFlow()
 
         private val stateManager = DownloadStateManager(_downloadState)
+
+        private val delegate =
+            ModelDownloadOrchestratorImplDelegate(
+                logger = logger,
+                workScheduler = workScheduler,
+                stateManager = stateManager,
+            )
 
         private var lastTraceTimeMs = 0L
 
@@ -77,7 +79,7 @@ class ModelDownloadOrchestratorImpl
             startupModelsResult = result
 
             val modelsCount = result.modelsToDownload.size
-            logger.info(TAG, "Orchestrator initialized from startup result ($modelsCount models to download)")
+            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Orchestrator initialized from startup result ($modelsCount models to download)")
 
             val scan = result.scanResult
 
@@ -119,13 +121,13 @@ class ModelDownloadOrchestratorImpl
             startupModelsResult = modelsResult
 
             val sessionId = sessionManager.createNewSession()
-            logger.debug(TAG, "Starting download session with pre-computed result: $sessionId")
+            logger.debug(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting download session with pre-computed result: $sessionId")
 
             val modelsToDownload = modelsResult.modelsToDownload
             val scan = modelsResult.scanResult
 
             if (modelsToDownload.isEmpty()) {
-                logger.info(TAG, "No models to download - returning READY")
+                logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "No models to download - returning READY")
                 stateManager.updateStatus(DownloadStatus.READY)
                 return true
             }
@@ -136,7 +138,7 @@ class ModelDownloadOrchestratorImpl
             // updated WiFi state during app startup, blocking downloads that should start.
             if (!deviceEnvironmentRepository.hasRequiredStorage()) {
                 val errorMsg = ModelConfig.INSUFFICIENT_STORAGE_MESSAGE
-                logger.info(TAG, "Validation failed - $errorMsg")
+                logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Validation failed - $errorMsg")
                 val initResult =
                     initializeFileProgress(
                         scan,
@@ -150,7 +152,7 @@ class ModelDownloadOrchestratorImpl
             }
 
             requestedWifiOnly = wifiOnly
-            logger.info(TAG, "Starting downloads for ${modelsToDownload.size} models (wifiOnly=$wifiOnly)")
+            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting downloads for ${modelsToDownload.size} models (wifiOnly=$wifiOnly)")
             speedTracker.clearAll()
 
             val initResult =
@@ -167,7 +169,7 @@ class ModelDownloadOrchestratorImpl
                     modelsToDownload.any { candidate -> candidate.matchesPhysicalAsset(asset) }
                 }
             val localZipShas = scan.localZipInstallModels.mapTo(mutableSetOf()) { it.metadata.sha256 }
-            return dispatchDownloadOrLocalInstall(
+            return delegate.dispatchDownloadOrLocalInstall(
                 assetsToEnqueue = assetsToEnqueue,
                 localZipShas = localZipShas,
                 sessionId = sessionId,
@@ -175,91 +177,19 @@ class ModelDownloadOrchestratorImpl
             )
         }
 
-        private suspend fun dispatchDownloadOrLocalInstall(
-            assetsToEnqueue: List<LocalModelAsset>,
-            localZipShas: Set<String>,
-            sessionId: String,
-            wifiOnly: Boolean,
-        ): Boolean {
-            val uniqueAssets = assetsToEnqueue.distinctBy { it.metadata.sha256 }
-            val (localZipAssets, remoteAssets) = uniqueAssets.partition { it.metadata.sha256 in localZipShas }
-            val fileSpecs = remoteAssets.map(::toDownloadFileSpec)
-            val request =
-                DownloadWorkRequest(
-                    files = fileSpecs,
-                    sessionId = sessionId,
-                    requestKind = DownloadRequestKind.INITIALIZE_MODELS,
-                    targetModelId = null,
-                    wifiOnly = wifiOnly,
-                    localInstallShas = localZipAssets.map { it.metadata.sha256 },
-                )
-
-            if (localZipAssets.isNotEmpty()) {
-                logger.info(
-                    TAG,
-                    "Routing ${localZipAssets.size} verified local zip pack(s) to offline extraction " +
-                        "and ${fileSpecs.size} asset(s) to remote download.",
-                )
-            } else {
-                logger.info(
-                    TAG,
-                    "Enqueuing ${assetsToEnqueue.size} assets for ${fileSpecs.size} physical downloads: ${
-                        assetsToEnqueue.joinToString { asset ->
-                            val label =
-                                asset.metadata.displayName.ifBlank {
-                                    asset.configurations.firstOrNull()?.displayName ?: asset.metadata.localFileName
-                                }
-                            asset.metadata.utilityType?.let { "${it.name} -> $label" } ?: label
-                        }
-                    }",
-                )
-            }
-            try {
-                workScheduler.enqueue(request)
-            } catch (e: DownloadWorkPayloadTooLargeException) {
-                val errorMsg =
-                    "Too many models to download in one batch (${e.fileSpecCount} files). " +
-                        "Try again after removing unused models."
-                logger.error(TAG, errorMsg, e)
-                stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
-                return false
-            }
-
-            // Set DOWNLOADING status immediately for remote work — WorkManager handles WiFi gating
-            // via UNMETERED constraint. Pure local extraction jumps straight to FINALIZING.
-            stateManager.updateStatus(
-                if (request.isLocalOnly) DownloadStatus.FINALIZING else DownloadStatus.DOWNLOADING,
-            )
-            return true
-        }
-
-        private fun toDownloadFileSpec(asset: LocalModelAsset): DownloadFileSpec =
-            DownloadFileSpec(
-                remoteFileName = asset.metadata.remoteFileName,
-                localFileName = asset.metadata.localFileName,
-                sha256 = asset.metadata.sha256,
-                sizeInBytes = asset.metadata.sizeInBytes,
-                huggingFaceModelName = asset.metadata.huggingFaceModelName,
-                huggingFacePath = asset.metadata.huggingFacePath,
-                huggingFaceRevision = asset.metadata.huggingFaceRevision,
-                source = asset.metadata.source.name,
-                modelFileFormat = asset.metadata.modelFileFormat.name,
-                utilityType = asset.metadata.utilityType?.name,
-                mmprojRemoteFileName = asset.metadata.mmprojRemoteFileName,
-                mmprojLocalFileName = asset.metadata.mmprojLocalFileName,
-                mmprojSha256 = asset.metadata.mmprojSha256,
-                mmprojSizeInBytes = asset.metadata.mmprojSizeInBytes,
-            )
 
         override suspend fun updateFromProgressUpdate(update: DownloadProgressUpdate) {
             val now = System.currentTimeMillis()
             val shouldTrace = (now - lastTraceTimeMs) >= TRACE_THROTTLE_MS
 
             if (shouldTrace) {
-                logger.debug(TAG, "[TRACE] updateFromProgressUpdate: status=${update.status}")
+                logger.debug(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "[TRACE] updateFromProgressUpdate: status=${update.status}")
                 lastTraceTimeMs = now
                 update.currentDownloads?.forEach { dl ->
-                    logger.debug(TAG, "[TRACE] File: ${dl.filename}, bytes=${dl.bytesDownloaded}/${dl.totalBytes}, status=${dl.status}")
+                    logger.debug(
+                        MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+                        "[TRACE] File: ${dl.filename}, bytes=${dl.bytesDownloaded}/${dl.totalBytes}, status=${dl.status}",
+                    )
                 }
             }
 
@@ -270,18 +200,18 @@ class ModelDownloadOrchestratorImpl
         }
 
         override fun pauseDownloads() {
-            logger.info(TAG, "Pausing downloads")
+            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Pausing downloads")
             workScheduler.cancel()
             stateManager.updateStatus(DownloadStatus.PAUSED)
         }
 
         override suspend fun resumeDownloads() {
-            logger.info(TAG, "Resuming downloads (wifiOnly=$requestedWifiOnly)")
+            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Resuming downloads (wifiOnly=$requestedWifiOnly)")
             startDownloads(wifiOnly = requestedWifiOnly)
         }
 
         override suspend fun cancelDownloads() {
-            logger.info(TAG, "Cancelling downloads and cleaning up")
+            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Cancelling downloads and cleaning up")
             workScheduler.cancel()
             workScheduler.cleanupTempFiles()
             speedTracker.clearAll()
@@ -299,7 +229,7 @@ class ModelDownloadOrchestratorImpl
             // If startupModelsResult is null (edge case), set error and return
             // This can happen if the download screen was opened without proper initialization
             if (startupModelsResult == null) {
-                logger.warning(TAG, "retryFailed called but startupModelsResult is null - setting error state")
+                logger.warning(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "retryFailed called but startupModelsResult is null - setting error state")
                 stateManager.updateState {
                     copy(status = DownloadStatus.ERROR, errorMessage = "Download state lost. Please restart the app.")
                 }
@@ -313,7 +243,10 @@ class ModelDownloadOrchestratorImpl
             stateManager.updateState { copy(waitingForUnmeteredNetwork = false) }
             // If startupModelsResult is null (edge case), set error and return
             if (startupModelsResult == null) {
-                logger.warning(TAG, "downloadOnMobileData called but startupModelsResult is null - setting error state")
+                logger.warning(
+                    MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+                    "downloadOnMobileData called but startupModelsResult is null - setting error state",
+                )
                 stateManager.updateState {
                     copy(status = DownloadStatus.ERROR, errorMessage = "Download state lost. Please restart the app.")
                 }
@@ -325,9 +258,4 @@ class ModelDownloadOrchestratorImpl
         override fun setError(message: String) {
             stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = message) }
         }
-
-        private fun LocalModelAsset.matchesPhysicalAsset(other: LocalModelAsset): Boolean =
-            metadata.sha256 == other.metadata.sha256 &&
-                metadata.localFileName == other.metadata.localFileName &&
-                metadata.modelFileFormat == other.metadata.modelFileFormat
     }

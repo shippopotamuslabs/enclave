@@ -14,21 +14,14 @@ import com.google.firebase.firestore.DocumentSnapshot
 internal class StudioAlbumSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<StudioAlbumEntity> {
+
+    private val delegate = StudioAlbumSyncHandlerDelegate(ctx)
+
     override suspend fun repairForSync(entity: StudioAlbumEntity): StudioAlbumEntity {
         val repaired = SensitiveEntityFieldEncryptors.encrypt(entity, ctx.sensitiveSelfHealer)
         if (repaired == entity) return entity
-        persistRepaired(repaired)
+        delegate.persistRepaired(repaired)
         return repaired
-    }
-
-    private suspend fun persistRepaired(entity: StudioAlbumEntity) {
-        ctx.daos.studioAlbumDao.upsertAlbum(
-            id = entity.id,
-            name = entity.name,
-            pendingSync = entity.pendingSync,
-            updatedAt = entity.updatedAt,
-            deleted = entity.deleted,
-        )
     }
 
     override val collectionPath = "studio_albums"

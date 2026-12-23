@@ -5,28 +5,24 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
-import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
-import com.browntowndev.enclave.core.infrastructure.data.security.decryptApiCredentialsKey
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
-import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 
 internal class ApiCredentialsSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<ApiCredentialsEntity> {
+
+    private val delegate = ApiCredentialsSyncHandlerDelegate(ctx)
+
     override suspend fun repairForSync(entity: ApiCredentialsEntity): ApiCredentialsEntity {
         val repaired = SensitiveEntityFieldEncryptors.encrypt(entity, ctx.sensitiveSelfHealer)
         if (repaired == entity) return entity
-        persistRepaired(repaired)
+        delegate.persistRepaired(repaired)
         return repaired
-    }
-
-    private suspend fun persistRepaired(entity: ApiCredentialsEntity) {
-        ctx.daos.apiCredentialsDao.upsert(entity)
     }
 
     override val collectionPath = "api_credentials"
@@ -46,39 +42,11 @@ internal class ApiCredentialsSyncHandler(
             "base_url" to local.baseUrl?.let { it.encryptedForFirestore(ctx, collectionPath, local.id.value, "base_url") },
             "credential_alias" to local.credentialAlias,
             "encrypted_api_key" to (local.encryptedApiKey?.let { Blob.fromBytes(it) }),
-            "api_key_signature" to uploadSignature(local),
+            "api_key_signature" to delegate.uploadSignature(local),
             "created_at" to local.createdAt,
             "updated_at" to local.updatedAt,
             "deleted" to local.deleted,
         )
-
-    /**
-     * ENC-356 slice D: a legacy unsalted signature is recomputed as the DEK-keyed HMAC form
-     * for upload whenever the key is readable under the unlocked DEK, so old Firestore
-     * documents migrate on the next sync write this app controls. Sync matching itself is
-     * by document id, and [fromFirestore] keeps accepting legacy values verbatim; when the
-     * vault is locked or the key unreadable the stored value passes through unchanged
-     * (encrypted fields already require the DEK, so this only defers migration).
-     */
-    private fun uploadSignature(local: ApiCredentialsEntity): String? {
-        val stored = local.apiKeySignature
-        if (!isLegacyApiCredentialsSignature(stored)) return stored
-        val dek = ctx.cryptoManager.getCachedDek() ?: return stored
-        val encryptedKey = local.encryptedApiKey ?: return stored
-        val plaintext =
-            ctx.cryptoManager
-                .decryptLegacyFallback(
-                    encryptedKey,
-                    AadContext("ApiCredentialsEntity", "encryptedApiKey", local.id.value).toBytes(),
-                ).getOrNull()
-                ?: return stored
-        return buildApiCredentialsIdentityHmacSignature(
-            provider = local.provider,
-            baseUrl = local.baseUrl,
-            apiKey = plaintext,
-            dek = dek,
-        )
-    }
 
     override fun fromFirestore(doc: DocumentSnapshot) =
         ApiCredentialsEntity(
@@ -110,29 +78,17 @@ internal class ApiCredentialsSyncHandler(
             ) {
                 ctx.apiKeyManager.deleteFromRemote(existing.credentialAlias)
             }
-            syncApiKeyCache(entity)
+            delegate.syncApiKeyCache(entity)
         } else {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,
                 "ApiCredentials ${entity.id.value} local is newer or same age, skipping remote update",
             )
             if (existing.credentialAlias.isNotBlank() && !ctx.apiKeyManager.has(existing.credentialAlias)) {
-                syncApiKeyCache(existing)
+                delegate.syncApiKeyCache(existing)
             }
         }
         return UpsertLocalOutcome.Applied
-    }
-
-    private fun syncApiKeyCache(entity: ApiCredentialsEntity) {
-        if (entity.deleted) {
-            if (entity.credentialAlias.isNotBlank()) {
-                ctx.apiKeyManager.deleteFromRemote(entity.credentialAlias)
-            }
-            return
-        }
-        if (entity.credentialAlias.isBlank()) return
-        val plaintext = decryptApiCredentialsKey(entity, ctx.cryptoManager) ?: return
-        ctx.apiKeyManager.saveFromRemote(entity.credentialAlias, plaintext)
     }
 
     override suspend fun deleteLocal(id: String) {

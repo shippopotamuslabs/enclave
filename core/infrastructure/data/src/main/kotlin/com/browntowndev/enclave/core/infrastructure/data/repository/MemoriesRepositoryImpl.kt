@@ -5,7 +5,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.MemoryEmbeddingMatch
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
@@ -35,12 +34,19 @@ class MemoriesRepositoryImpl
         private val cleanupDao: CleanupDao,
         private val transactionProvider: TransactionProviderPort,
     ) : MemoriesPort {
-        private fun triggerSync() = syncTrigger.trigger()
+        private val delegate =
+            MemoriesRepositoryImplDelegate(
+                syncTrigger = syncTrigger,
+                memoriesDao = memoriesDao,
+                embeddingDao = embeddingDao,
+                embeddingEngine = embeddingEngine,
+                healer = healer,
+            )
 
         override fun getAllMemoriesFlow(): Flow<List<Memory>> =
             memoriesDao.getAllMemoriesFlow().mapLatest { entities ->
                 val repairs = mutableListOf<SensitiveRoomReadRepair>()
-                val out = entities.map { toDomain(it, repairs) }
+                val out = entities.map { delegate.toDomain(it, repairs) }
                 readRepairApplier.apply(repairs)
                 out
             }
@@ -55,7 +61,7 @@ class MemoriesRepositoryImpl
                             MemoryCategory.PREFERENCES,
                             MemoryCategory.PSYCH_PROFILE,
                         ),
-                    ).map { toDomain(it, repairs) }
+                    ).map { delegate.toDomain(it, repairs) }
             readRepairApplier.apply(repairs)
             return out
         }
@@ -70,9 +76,9 @@ class MemoriesRepositoryImpl
                     healer,
                 )
             memoriesDao.insertMemory(entity)
-            updateEmbedding(entity.id, content)
-            triggerSync()
-            return toDomain(entity, null)
+            delegate.updateEmbedding(entity.id, content)
+            delegate.triggerSync()
+            return delegate.toDomain(entity, null)
         }
 
         override suspend fun updateMemory(
@@ -92,21 +98,21 @@ class MemoriesRepositoryImpl
                     healer,
                 )
             memoriesDao.updateMemory(updated)
-            updateEmbedding(updated.id, content)
-            triggerSync()
+            delegate.updateEmbedding(updated.id, content)
+            delegate.triggerSync()
         }
 
         override suspend fun getMemoryById(id: String): Memory? {
             val repairs = mutableListOf<SensitiveRoomReadRepair>()
-            val out = memoriesDao.getMemoryById(id)?.let { toDomain(it, repairs) }
+            val out = memoriesDao.getMemoryById(id)?.let { delegate.toDomain(it, repairs) }
             readRepairApplier.apply(repairs)
             return out
         }
 
         override suspend fun deleteMemory(id: String) {
             memoriesDao.softDeleteById(id)
-            deleteEmbedding(id)
-            triggerSync()
+            delegate.deleteEmbedding(id)
+            delegate.triggerSync()
         }
 
         override suspend fun deleteAllMemories() {
@@ -116,21 +122,6 @@ class MemoriesRepositoryImpl
                 cleanupDao.deleteMemoryEmbeddings(SimpleSQLiteQuery("DELETE FROM memory_embeddings"))
             }
             syncTrigger.triggerCloudMemoriesPurge(purgeCutoffMillis)
-        }
-
-        private suspend fun updateEmbedding(
-            id: String,
-            content: String,
-        ) {
-            val vector = embeddingEngine.getEmbedding(content)
-            val vectorString = vector.joinToString(",", prefix = "[", postfix = "]")
-            val query = SimpleSQLiteQuery("INSERT OR REPLACE INTO memory_embeddings(id, vector) VALUES ('$id', '$vectorString')")
-            embeddingDao.insertEmbedding(query)
-        }
-
-        private suspend fun deleteEmbedding(id: String) {
-            val query = SimpleSQLiteQuery("DELETE FROM memory_embeddings WHERE id = '$id'")
-            embeddingDao.insertEmbedding(query) // Re-using insert method for general execution
         }
 
         override suspend fun searchMemories(
@@ -160,39 +151,11 @@ class MemoriesRepositoryImpl
                 buildList {
                     for (match in matches) {
                         if (size >= limit) break
-                        resolveRelevantMemory(match, maxDistance, excludeCategories, repairs)?.let(::add)
+                        delegate.resolveRelevantMemory(match, maxDistance, excludeCategories, repairs)?.let(::add)
                     }
                 }
 
             readRepairApplier.apply(repairs)
             return results
-        }
-
-        private suspend fun resolveRelevantMemory(
-            match: MemoryEmbeddingMatch,
-            maxDistance: Float?,
-            excludeCategories: Set<MemoryCategory>,
-            repairs: MutableList<SensitiveRoomReadRepair>,
-        ): Memory? {
-            if (maxDistance != null && match.distance > maxDistance) return null
-
-            val entity = memoriesDao.getMemoryById(match.id) ?: return null
-            if (entity.deleted || entity.category in excludeCategories) return null
-
-            return toDomain(entity, repairs)
-        }
-
-        private fun toDomain(
-            entity: MemoriesEntity,
-            readRepairs: MutableList<SensitiveRoomReadRepair>?,
-        ): Memory {
-            val decrypted = SensitiveEntityFieldEncryptors.decrypt(entity, healer, readRepairs)
-            return Memory(
-                id = decrypted.id,
-                category = decrypted.category,
-                content = decrypted.content,
-                createdAt = decrypted.createdAt,
-                updatedAt = decrypted.updatedAt,
-            )
         }
     }

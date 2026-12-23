@@ -1,6 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
@@ -13,26 +18,19 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
-import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
-import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Suppress("TooManyFunctions")
 @Singleton
@@ -50,14 +48,36 @@ class StudioRepositoryImpl
         private val mediaStore: EncryptedMediaFileStore,
         @param:ApplicationContext private val context: Context,
     ) : StudioPort {
-        private fun triggerSync() = syncTrigger.trigger()
-
         // ENC-780: sanctioned per the rule's contract record - singleton repository owns its scope for its lifetime.
         private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val ephemeralMedia = MutableStateFlow<List<StudioMediaAsset>>(emptyList())
-        private val generationError = MutableStateFlow<String?>(null)
-        private val generationProgress = MutableStateFlow<ImageGenerationProgress?>(null)
-        private val activeGeneration = MutableStateFlow<ActiveStudioGeneration?>(null)
+
+        private val generationDelegate =
+            StudioRepositoryImplGenerationDelegate(
+                activeGenerationPersistence = activeGenerationPersistence,
+                repositoryScope = repositoryScope,
+            )
+        private val albumDelegate =
+            StudioRepositoryImplAlbumDelegate(
+                studioMediaDao = studioMediaDao,
+                studioAlbumDao = studioAlbumDao,
+                transactionProvider = transactionProvider,
+                healer = healer,
+                triggerSync = { triggerSync() },
+            )
+        private val mediaWriteDelegate =
+            StudioRepositoryImplMediaWriteDelegate(
+                studioMediaDao = studioMediaDao,
+                healer = healer,
+                mediaStore = mediaStore,
+                context = context,
+                getMediaById = { id -> getMediaById(id) },
+                localPath = { localUri -> localPath(localUri) },
+                triggerSync = { triggerSync() },
+            )
+        private val ephemeralDelegate = StudioRepositoryImplEphemeralDelegate()
+
+        private fun triggerSync() = syncTrigger.trigger()
+
         private val decryptedMediaCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, StudioMediaAsset>>()
 
         init {
@@ -93,93 +113,56 @@ class StudioRepositoryImpl
                 out
             }
 
-        override fun observeEphemeralMedia(): Flow<List<StudioMediaAsset>> = ephemeralMedia
+        override fun observeEphemeralMedia(): Flow<List<StudioMediaAsset>> = ephemeralDelegate.ephemeralMedia
 
-        override fun observeGenerationError(): Flow<String?> = generationError
+        override fun observeGenerationError(): Flow<String?> = generationDelegate.generationError
 
-        override fun observeGenerationProgress(): Flow<ImageGenerationProgress?> = generationProgress
+        override fun observeGenerationProgress(): Flow<ImageGenerationProgress?> = generationDelegate.generationProgress
 
-        override fun observeActiveGeneration(): Flow<ActiveStudioGeneration?> = activeGeneration
+        override fun observeActiveGeneration(): Flow<ActiveStudioGeneration?> = generationDelegate.activeGeneration
 
         override suspend fun reportGenerationError(message: String?) {
-            generationError.value = message
+            generationDelegate.reportGenerationError(message)
         }
-
         override suspend fun clearGenerationError() {
-            generationError.value = null
+            generationDelegate.clearGenerationError()
         }
-
         override fun reportGenerationProgress(progress: ImageGenerationProgress?) {
-            generationProgress.update { progress }
+            generationDelegate.reportGenerationProgress(progress)
         }
-
         override fun clearGenerationProgress() {
-            generationProgress.update { null }
+            generationDelegate.clearGenerationProgress()
         }
-
         @Synchronized
         override fun reportActiveGeneration(generation: ActiveStudioGeneration): Boolean {
-            if (activeGeneration.value != null) {
-                return false
-            }
-            activeGeneration.update { generation }
-            repositoryScope.launch {
-                activeGenerationPersistence.persist(generation)
-            }
-            return true
+            return generationDelegate.reportActiveGeneration(generation)
         }
-
         @Synchronized
-        override fun hasActiveGeneration(): Boolean = activeGeneration.value != null
-
+        override fun hasActiveGeneration(): Boolean = generationDelegate.hasActiveGeneration()
         @Synchronized
         override fun clearActiveGeneration() {
-            activeGeneration.update { null }
-            repositoryScope.launch {
-                activeGenerationPersistence.clear()
-            }
+            generationDelegate.clearActiveGeneration()
         }
-
         @Synchronized
         override fun clearActiveGenerationIfOwned(generationId: String): Boolean {
-            if (activeGeneration.value?.id != generationId) {
-                return false
-            }
-            clearActiveGeneration()
-            return true
+            return generationDelegate.clearActiveGenerationIfOwned(generationId)
         }
-
         @Synchronized
         override fun clearGenerationProgressIfOwned(generationId: String): Boolean {
-            if (activeGeneration.value?.id != generationId) {
-                return false
-            }
-            clearGenerationProgress()
-            return true
+            return generationDelegate.clearGenerationProgressIfOwned(generationId)
         }
-
         override suspend fun reconcilePersistedActiveGeneration() {
-            if (activeGenerationPersistence.load() == null || activeGeneration.value != null) {
-                return
-            }
-            // Stale claims are expected after process death or an intentional session reset.
-            // Clear them quietly; there is no in-process generation to resume.
-            activeGenerationPersistence.clear()
+            generationDelegate.reconcilePersistedActiveGeneration()
         }
-
         override suspend fun addEphemeralMedia(asset: StudioMediaAsset) {
-            if (ephemeralMedia.value.any { it.id == asset.id }) return
-            ephemeralMedia.value = ephemeralMedia.value + asset
+            ephemeralDelegate.addEphemeralMedia(asset)
         }
-
         override suspend fun updateEphemeralMedia(asset: StudioMediaAsset) {
-            ephemeralMedia.value = ephemeralMedia.value.map { if (it.id == asset.id) asset else it }
+            ephemeralDelegate.updateEphemeralMedia(asset)
         }
-
         override suspend fun removeEphemeralMedia(id: String) {
-            ephemeralMedia.value = ephemeralMedia.value.filter { it.id != id }
+            ephemeralDelegate.removeEphemeralMedia(id)
         }
-
         override suspend fun saveMedia(
             localUri: String,
             prompt: String,
@@ -187,87 +170,24 @@ class StudioRepositoryImpl
             albumId: String?,
             createdAt: Long?,
         ): StudioMediaAsset {
-            val finalUri =
-                withContext(Dispatchers.IO) {
-                    if (localUri.startsWith("file://")) {
-                        val file = File(localPath(localUri))
-                        if (file.exists() && file.absolutePath.contains(context.cacheDir.path)) {
-                            val destinationFile = File(context.filesDir, file.name)
-                            mediaStore.copyToEncryptedDestination(file, destinationFile)
-                            file.delete()
-                            "file://${destinationFile.absolutePath}"
-                        } else {
-                            localUri
-                        }
-                    } else {
-                        localUri
-                    }
-                }
-
-            val newId =
-                java.util.UUID
-                    .randomUUID()
-                    .toString()
-            val plain =
-                StudioMediaEntity(
-                    id = newId,
-                    prompt = prompt,
-                    mediaUri = finalUri,
-                    mediaType = mediaType,
-                    createdAt = createdAt ?: System.currentTimeMillis(),
-                    albumId = albumId.toPersistentAlbumId(),
-                    pendingSync = 1,
-                )
-            studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
-            triggerSync()
-            return requireNotNull(getMediaById(newId)) {
-                "Inserted media $newId could not be reloaded"
-            }
+            return mediaWriteDelegate.saveMedia(localUri, prompt, mediaType, albumId, createdAt)
         }
-
         override suspend fun saveMedia(
             bytes: ByteArray,
             prompt: String,
             mediaType: String,
             albumId: String?,
             createdAt: Long?,
-        ): StudioMediaAsset =
-            withContext(Dispatchers.IO) {
-                val extension = StudioMediaExtensionResolver.extensionFor(mediaType)
-                val fileName = "studio_${UUID.randomUUID()}.$extension"
-                val file = File(context.filesDir, fileName)
-                mediaStore.writeEncryptedOrThrow(file, bytes)
-
-                val persistedUri = "file://${file.absolutePath}"
-                saveMedia(persistedUri, prompt, mediaType, albumId, createdAt)
-            }
-
+        ): StudioMediaAsset = mediaWriteDelegate.saveMedia(bytes, prompt, mediaType, albumId, createdAt)
         override suspend fun updateMedia(asset: StudioMediaAsset) {
-            val existing = studioMediaDao.getMediaById(asset.id)
-            val plain =
-                StudioMediaEntity(
-                    id = asset.id,
-                    prompt = asset.prompt,
-                    mediaUri = asset.localUri,
-                    mediaType = asset.mediaType,
-                    createdAt = asset.createdAt,
-                    albumId = asset.albumId.toPersistentAlbumId(),
-                    remoteUrl = existing?.remoteUrl,
-                    remoteThumbnailUrl = existing?.remoteThumbnailUrl,
-                    syncStatus = existing?.syncStatus ?: "PENDING_UPLOAD",
-                    stagingRemoteUrl = existing?.stagingRemoteUrl,
-                    pendingSync = 1,
-                )
-            studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
-            triggerSync()
+            mediaWriteDelegate.updateMedia(asset)
         }
-
         override suspend fun promoteEphemeralMedia(
             id: String,
             albumId: String?,
         ): StudioMediaAsset {
             val ephemeral =
-                ephemeralMedia.value.find { it.id == id }
+                ephemeralDelegate.ephemeralMedia.value.find { it.id == id }
                     ?: throw IllegalArgumentException("Ephemeral media not found: $id")
 
             val savedAsset =
@@ -311,24 +231,22 @@ class StudioRepositoryImpl
                     ephemeralDir.deleteRecursively()
                 }
             }
-            ephemeralMedia.value = emptyList()
-            generationError.value = null
-            generationProgress.update { null }
+            ephemeralDelegate.ephemeralMedia.value = emptyList()
+            generationDelegate.generationError.value = null
+            generationDelegate.generationProgress.update { null }
         }
 
         override suspend fun clearInMemoryCaches() {
             decryptedMediaCache.clear()
-            ephemeralMedia.value = emptyList()
-            generationError.value = null
-            generationProgress.value = null
+            ephemeralDelegate.ephemeralMedia.value = emptyList()
+            generationDelegate.generationError.value = null
+            generationDelegate.generationProgress.value = null
             clearActiveGeneration()
         }
 
         override suspend fun deleteMedia(id: String) {
-            studioMediaDao.softDeleteById(id)
-            triggerSync()
+            mediaWriteDelegate.deleteMedia(id)
         }
-
         override suspend fun deleteAllMedia() {
             val purgeCutoffMillis = System.currentTimeMillis()
             transactionProvider.runInTransaction {
@@ -360,18 +278,8 @@ class StudioRepositoryImpl
             id: String,
             bytes: ByteArray,
         ) {
-            val raw = studioMediaDao.getMediaById(id) ?: return
-            val plain = SensitiveEntityFieldEncryptors.decrypt(raw, healer, null)
-            val extension = StudioMediaExtensionResolver.extensionFor(plain.mediaType)
-            val file = File(context.filesDir, "studio_synced_$id.$extension")
-            withContext(Dispatchers.IO) {
-                mediaStore.writeEncryptedOrThrow(file, bytes)
-            }
-
-            val updated = plain.copy(mediaUri = "file://${file.absolutePath}")
-            studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(updated, healer))
+            mediaWriteDelegate.materializeDownloadedMedia(id, bytes)
         }
-
         private fun localFileExists(localUri: String): Boolean {
             if (localUri.startsWith("content://")) {
                 return runCatching {
@@ -386,57 +294,23 @@ class StudioRepositoryImpl
         private fun localPath(localUri: String): String = localUri.replace("file://", "")
 
         override suspend fun createAlbum(name: String): String {
-            val id =
-                java.util.UUID
-                    .randomUUID()
-                    .toString()
-            val plain = StudioAlbumEntity(id = id, name = name.trim(), pendingSync = 1)
-            studioAlbumDao.insertAlbum(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
-            triggerSync()
-            return id
+            return albumDelegate.createAlbum(name)
         }
-
         override suspend fun renameAlbum(
             id: String,
             name: String,
         ) {
-            val trimmedName = name.trim()
-            if (trimmedName.isEmpty()) return
-            val existing = studioAlbumDao.getAlbumById(id) ?: return
-            val renamed =
-                SensitiveEntityFieldEncryptors.encrypt(
-                    existing.copy(name = trimmedName, pendingSync = 1, updatedAt = System.currentTimeMillis()),
-                    healer,
-                )
-            studioAlbumDao.upsertAlbum(
-                id = renamed.id,
-                name = renamed.name,
-                pendingSync = renamed.pendingSync,
-                updatedAt = renamed.updatedAt,
-                deleted = renamed.deleted,
-            )
-            triggerSync()
+            albumDelegate.renameAlbum(id, name)
         }
-
         override suspend fun deleteAlbum(id: String) {
-            transactionProvider.runInTransaction {
-                studioMediaDao.reassignMediaToDefault(id)
-                studioAlbumDao.softDeleteById(id)
-            }
-            triggerSync()
+            albumDelegate.deleteAlbum(id)
         }
-
         override suspend fun moveMediaToAlbum(
             mediaIds: List<String>,
             albumId: String,
         ) {
-            studioMediaDao.updateMediaAlbum(
-                mediaIds = mediaIds,
-                albumId = albumId.toPersistentAlbumId(),
-            )
-            triggerSync()
+            albumDelegate.moveMediaToAlbum(mediaIds, albumId)
         }
-
         override suspend fun readMediaBytes(localUri: String): ByteArray? =
             withContext(Dispatchers.IO) {
                 if (localUri.startsWith("content://")) {
@@ -472,6 +346,4 @@ class StudioRepositoryImpl
                 name = e.name,
             )
         }
-
-        private fun String?.toPersistentAlbumId(): String? = if (this == DEFAULT_GALLERY_ALBUM_ID) null else this
     }
