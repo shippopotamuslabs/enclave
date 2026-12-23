@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.toProviderCapabilities
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.usecase.byok.resolveCatalogCredential
 import javax.inject.Inject
 
 open class ResolveMediaProviderCapabilitiesUseCase
@@ -32,12 +33,12 @@ open class ResolveMediaProviderCapabilitiesUseCase
         private suspend fun loadFalInputSchema(mediaProvider: MediaProviderAsset?): ModelGenerationInputSchema? {
             val providerAsset =
                 mediaProvider?.takeIf { it.provider == ApiProvider.FAL } ?: return null
-            val apiKey =
-                apiKeyProvider
-                    .getApiKey(providerAsset.credentialAlias)
-                    ?.trim()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: return null
-            return apiModelCatalog.fetchFalInputSchema(providerAsset, apiKey)
+            val credential =
+                resolveCatalogCredential(
+                    currentApiKey = "",
+                    credentialAlias = providerAsset.credentialAlias,
+                    apiKeyProvider = apiKeyProvider,
+                ).trim()
+            return apiModelCatalog.fetchFalInputSchema(providerAsset, credential)
         }
     }

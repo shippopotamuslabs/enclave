@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROL
 import com.browntowndev.enclave.application.port.inference.BYOK_MODEL_DISCOVERY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_FAL_MODEL_CATALOG_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_LIVE_CATALOG_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTION
@@ -24,7 +25,7 @@ class FakeProvidedInferenceTokenPort(
 }
 
 /** Fake for the Provided endpoints port (ENC-1148, ENC-1155, ENC-1156). */
-// ENC-943 (LongParameterList, 11 params): Test fake mirrors the substituted port's signature.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 12 params): Test fake mirrors the substituted port's signature.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 class FakeProvidedEndpointsPort(
     var inferenceUrl: String? = "https://example.test/inferenceProxy",
@@ -38,6 +39,7 @@ class FakeProvidedEndpointsPort(
     var byokDeleteUrl: String? = "https://example.test/byokCredentialDelete",
     var byokDiscoveryUrl: String? = "https://example.test/byokModelDiscovery",
     var liveCatalogUrl: String? = "https://example.test/providedLiveCatalog",
+    var falModelCatalogUrl: String? = "https://example.test/providedFalModelCatalog",
 ) : ProvidedEndpointsPort {
     override fun url(functionName: String): String? =
         when (functionName) {
@@ -52,6 +54,7 @@ class FakeProvidedEndpointsPort(
             BYOK_CREDENTIAL_DELETE_FUNCTION -> byokDeleteUrl
             BYOK_MODEL_DISCOVERY_FUNCTION -> byokDiscoveryUrl
             PROVIDED_LIVE_CATALOG_FUNCTION -> liveCatalogUrl
+            PROVIDED_FAL_MODEL_CATALOG_FUNCTION -> falModelCatalogUrl
             else -> null
         }
 }

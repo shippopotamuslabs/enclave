@@ -184,6 +184,36 @@ class ImageGenerationPortImplTest {
         }
 
     @Test
+    fun generateImage_vaultedFalProviderWithReference_forwardsVaultAliasToCatalog() =
+        runTest {
+            val falProvider =
+                provider(
+                    provider = ApiProvider.FAL,
+                    modelName = "fal-ai/nano-banana/edit",
+                    credentialAlias = "vaulted:cred-9",
+                ).copy(tasks = setOf(MediaTask.EDIT_IMAGE))
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+            val descriptor = ReferenceImageField(name = "image_urls", nestedUrlObject = false, isArray = true)
+            apiModelCatalog.models["fal-ai/nano-banana/edit" to null] =
+                DiscoveredApiModel(
+                    id = "fal-ai/nano-banana/edit",
+                    inputSchema = ModelGenerationInputSchema(referenceImageField = descriptor),
+                )
+            falAdapter.result = Result.success(listOf("fal".toByteArray()))
+
+            val result =
+                port.generateImage(
+                    "draw",
+                    remoteTarget(),
+                    ImageGenerationSettings(referenceImageUri = "cache://reference.png"),
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(descriptor, falAdapter.calls.single().referenceImageField)
+            assertEquals("vaulted:cred-9", apiModelCatalog.fetchModelCalls.single().credential)
+        }
+
+    @Test
     fun generateImage_falUnavailableDescriptor_logsVisibleDegradationWarning() =
         runTest {
             // ENC-950 fix round 2 (item 1): normal descriptor absence is

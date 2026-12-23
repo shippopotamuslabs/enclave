@@ -4,7 +4,12 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.media.ImageInputRequirement
+import com.browntowndev.enclave.domain.model.media.OutputMediaKind
+import com.browntowndev.enclave.domain.model.media.OutputMediaUrlPath
+import com.browntowndev.enclave.domain.model.media.ReferenceImageField
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,7 +34,10 @@ class ApiModelCatalogRepositoryImplTest {
     private var capturedRequest: Request? = null
     private var capturedBody: String? = null
 
-    private fun repoWith(responseBody: String): ApiModelCatalogRepositoryImpl {
+    private fun repoWith(
+        responseBody: String,
+        statusCode: Int = 200,
+    ): ApiModelCatalogRepositoryImpl {
         val interceptor =
             Interceptor { chain ->
                 val request = chain.request()
@@ -44,14 +52,18 @@ class ApiModelCatalogRepositoryImplTest {
                     .Builder()
                     .request(request)
                     .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
+                    .code(statusCode)
+                    .message(if (statusCode in 200..299) "OK" else "Error")
                     .body(responseBody.toResponseBody("application/json".toMediaType()))
                     .build()
             }
         return ApiModelCatalogRepositoryImpl(
             tokenPort = FakeProvidedInferenceTokenPort("test-id-token"),
-            endpointsPort = FakeProvidedEndpointsPort(byokDiscoveryUrl = "https://example.test/byokModelDiscovery"),
+            endpointsPort =
+                FakeProvidedEndpointsPort(
+                    byokDiscoveryUrl = "https://example.test/byokModelDiscovery",
+                    falModelCatalogUrl = "https://example.test/providedFalModelCatalog",
+                ),
             loggingPort = FakeLoggingPort(),
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         )
@@ -131,18 +143,131 @@ class ApiModelCatalogRepositoryImplTest {
         }
 
     @Test
-    fun `fetchModels serves no fal rows and makes no request`() =
+    fun `fetchModel parses fal descriptor from providedFalModelCatalog for vaulted credential`() =
         runTest {
-            // ENC-950: fal is discovery-only (manual model-ID entry);
-            // the empty result is local, with no proxy call.
-            val repo = repoWith("""{"models":[]}""")
+            val payload =
+                """
+                {
+                  "models": [
+                    {
+                      "id": "fal-ai/nano-banana/edit",
+                      "name": "Nano Banana Edit",
+                      "isImageGenerationCapable": true,
+                      "isVideoGenerationCapable": false,
+                      "isAudioGenerationCapable": false,
+                      "tasks": ["EDIT_IMAGE"],
+                      "inputSchema": {
+                        "aspectRatioOptions": ["1:1", "16:9"],
+                        "resolutionOptions": ["1K", "2K"],
+                        "videoDurationSeconds": [],
+                        "videoDurationTokens": [],
+                        "numImagesRange": {"min": 1, "max": 4},
+                        "imageInput": "REQUIRED",
+                        "referenceImageField": {
+                          "name": "image_urls",
+                          "nestedUrlObject": false,
+                          "isArray": true
+                        }
+                      },
+                      "outputSchema": {
+                        "mediaUrlPaths": [
+                          {"segments": ["images", "*", "url"], "kind": "IMAGE", "priority": 0}
+                        ]
+                      }
+                    }
+                  ]
+                }
+                """.trimIndent()
+            val repo = repoWith(payload)
 
-            val catalog = repo.fetchModels(ApiProvider.FAL, credential = "key")
+            val model =
+                repo.fetchModel(
+                    provider = ApiProvider.FAL,
+                    credential = ByokVaultCredentialMarker.aliasFor("fal-cred-1"),
+                    modelId = "fal-ai/nano-banana/edit",
+                )
 
-            assertTrue(catalog.models.isEmpty())
-            assertNull(capturedRequest)
-            assertNull(repo.fetchModel(ApiProvider.FAL, "key", "fal-ai/flux-pro/kontext"))
-            assertNull(capturedRequest)
+            assertEquals("https://example.test/providedFalModelCatalog", capturedRequest?.url.toString())
+            val body = capturedBody.orEmpty()
+            assertTrue(body.contains(""""credentialId":"fal-cred-1""""), body)
+            assertTrue(body.contains(""""modelId":"fal-ai/nano-banana/edit""""), body)
+            assertTrue(!body.contains("apiKey"), body)
+            assertEquals("fal-ai/nano-banana/edit", model?.id)
+            assertEquals(true, model?.isImageGenerationCapable)
+            assertEquals(setOf(MediaTask.EDIT_IMAGE), model?.tasks)
+            assertEquals(ImageInputRequirement.REQUIRED, model?.inputSchema?.imageInput)
+            assertEquals(
+                ReferenceImageField(name = "image_urls", nestedUrlObject = false, isArray = true),
+                model?.inputSchema?.referenceImageField,
+            )
+            assertEquals(1..4, model?.inputSchema?.numImagesRange)
+            assertEquals(
+                listOf(OutputMediaUrlPath(listOf("images", "*", "url"), OutputMediaKind.IMAGE, 0)),
+                model?.outputSchema?.mediaUrlPaths,
+            )
+        }
+
+    @Test
+    fun `fetchModels sends blank fal credential with no credentialId or apiKey for server key path`() =
+        runTest {
+            val payload =
+                """
+                {
+                  "models": [
+                    {
+                      "id": "fal-ai/flux-pro/kontext",
+                      "name": "Kontext",
+                      "isImageGenerationCapable": true,
+                      "isVideoGenerationCapable": false,
+                      "isAudioGenerationCapable": false,
+                      "tasks": ["EDIT_IMAGE"],
+                      "inputSchema": {
+                        "aspectRatioOptions": ["1:1"],
+                        "resolutionOptions": [],
+                        "videoDurationSeconds": [],
+                        "videoDurationTokens": [],
+                        "imageInput": "REQUIRED",
+                        "referenceImageField": {
+                          "name": "image_url",
+                          "nestedUrlObject": false,
+                          "isArray": false
+                        }
+                      },
+                      "outputSchema": { "mediaUrlPaths": [] }
+                    }
+                  ]
+                }
+                """.trimIndent()
+            val repo = repoWith(payload)
+
+            val result = repo.fetchModels(ApiProvider.FAL, credential = "")
+
+            assertEquals("https://example.test/providedFalModelCatalog", capturedRequest?.url.toString())
+            val body = capturedBody.orEmpty()
+            assertTrue(!body.contains("credentialId"), body)
+            assertTrue(!body.contains("apiKey"), body)
+            assertEquals(listOf("fal-ai/flux-pro/kontext"), result.models.map { it.id })
+        }
+
+    @Test
+    fun `fetchModel sends typed fal key as apiKey and propagates 502 schema failures`() =
+        runTest {
+            val repo =
+                repoWith(
+                    responseBody = """{"error":{"code":"upstream_error","message":"fal returned no usable OpenAPI schema"}}""",
+                    statusCode = 502,
+                )
+
+            val thrown =
+                runCatching {
+                    repo.fetchModel(ApiProvider.FAL, credential = "fal-typed", modelId = "fal-ai/no-schema")
+                }.exceptionOrNull()
+
+            assertTrue(thrown is IllegalStateException)
+            assertTrue(thrown?.message?.contains("no usable OpenAPI schema") == true)
+            val body = capturedBody.orEmpty()
+            assertTrue(body.contains(""""apiKey":"fal-typed""""), body)
+            assertTrue(!body.contains("credentialId"), body)
         }
 
     @Test

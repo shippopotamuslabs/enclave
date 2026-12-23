@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
 import com.browntowndev.enclave.application.port.inference.BYOK_MODEL_DISCOVERY_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_FAL_MODEL_CATALOG_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
@@ -31,14 +32,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Live BYOK model discovery through the Enclave proxy (ENC-1035):
- * POSTs `{provider, credentialId|apiKey}` to the `byokModelDiscovery`
- * function with the signed-in user's ID token; the server alone
- * chooses the key branch (vault unwrap vs just-typed key), calls the
- * provider's live models endpoint, and returns the normalized list.
- * The client never calls a provider API and never consults the
- * Provided catalog here. fal stays discovery-empty (manual model-ID
- * entry, ENC-950): no server models path exists for it.
+ * Live model discovery through Enclave functions:
+ * - Chat/BYOK providers (ENC-1035): POSTs `{provider, credentialId|apiKey}`
+ *   to `byokModelDiscovery` with the signed-in user's ID token; the server
+ *   alone chooses the key branch and returns the normalized list.
+ * - fal.ai (ENC-1027): POSTs `{credentialId|apiKey?, modelId?}` to
+ *   `providedFalModelCatalog`; the server fetches live OpenAPI 3.0/3.1
+ *   descriptors with the caller's BYOK fal key when present or the
+ *   server-held `FAL_API_KEY` otherwise, failing closed on missing schemas.
  */
 @Singleton
 class ApiModelCatalogRepositoryImpl
@@ -57,10 +58,12 @@ class ApiModelCatalogRepositoryImpl
             require(ApiProviderModelPolicy.supportsModelDiscovery(provider)) {
                 "Model discovery is not supported for provider $provider."
             }
-            if (provider == ApiProvider.FAL) {
-                return ApiModelCatalogResult(emptyList())
-            }
-            val models = discover(provider, credential)
+            val models =
+                if (provider == ApiProvider.FAL) {
+                    discoverFal(credential = credential, modelId = null)
+                } else {
+                    discover(provider, credential)
+                }
             return ApiModelCatalogResult(
                 models
                     .mapNotNull { it.applyCatalogCapabilities(provider) }
@@ -74,10 +77,53 @@ class ApiModelCatalogRepositoryImpl
             credential: String,
             modelId: String,
             baseUrl: String?,
-        ): DiscoveredApiModel? =
-            fetchModels(provider = provider, credential = credential, baseUrl = baseUrl)
+        ): DiscoveredApiModel? {
+            val trimmedId = modelId.trim()
+            if (provider == ApiProvider.FAL) {
+                return discoverFal(credential = credential, modelId = trimmedId)
+                    .firstOrNull { it.id == trimmedId }
+                    ?.applyCatalogCapabilities(ApiProvider.FAL)
+            }
+            return fetchModels(provider = provider, credential = credential, baseUrl = baseUrl)
                 .models
-                .firstOrNull { it.id == modelId.trim() }
+                .firstOrNull { it.id == trimmedId }
+        }
+
+        private suspend fun discoverFal(
+            credential: String,
+            modelId: String?,
+        ): List<DiscoveredApiModel> {
+            val token = requiredToken()
+            val endpoint =
+                endpointsPort.url(PROVIDED_FAL_MODEL_CATALOG_FUNCTION)?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("fal model catalog endpoint is not configured.")
+            val vaultCredentialId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credential)
+            val body =
+                buildJsonObject {
+                    when {
+                        vaultCredentialId != null -> put("credentialId", vaultCredentialId)
+                        credential.isNotBlank() -> put("apiKey", credential)
+                    }
+                    modelId?.takeIf { it.isNotBlank() }?.let { put("modelId", it) }
+                }
+            val request =
+                Request
+                    .Builder()
+                    .url(endpoint)
+                    .header("Authorization", "Bearer $token")
+                    .header("Content-Type", "application/json")
+                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+            val (statusCode, text) = executeTextOrThrow(request)
+            if (statusCode !in SUCCESS_RANGE) {
+                val info = ProvidedHttpSupport.parseErrorInfo(statusCode, text, loggingPort, TAG)
+                throw IllegalStateException(
+                    "fal model catalog failed (${info.code.ifBlank { "http_$statusCode" }}): " +
+                        (info.message.ifBlank { "request failed with HTTP $statusCode" }),
+                )
+            }
+            return parseFalCatalogModels(text)
+        }
 
         private suspend fun requiredToken(): String =
             tokenPort.idToken()?.takeIf { it.isNotBlank() }

@@ -10,8 +10,11 @@ import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.util.Base64
 import javax.inject.Inject
@@ -160,19 +163,12 @@ open class FalImageGenerationAdapter
         }
 
         /**
-         * ENC-950: the reference-image wire shape comes from the model
-         * schema descriptor ([ReferenceImageField]), never the model id.
-         * Without a descriptor the fal queue flat `image_url` convention
-         * applies for every model (the same shape the video adapter
-         * always uses); discovered nested/flat descriptors override it.
-         *
-         * Producer gap: no production producer populates descriptors yet
-         * (the fal catalog seam serves no schemas today — ENC-1168
-         * follow-on), so the flat default is the production path today.
-         * Models whose schema requires a nested field remain a
-         * producer-gap limitation until discovery supplies schemas; a
-         * fal-side rejection then surfaces as an ordinary API error.
-         * The descriptor path is ready the moment a producer lands.
+         * ENC-950 / ENC-1027: the reference-image wire shape comes from the
+         * model schema descriptor ([ReferenceImageField]) produced live by
+         * `providedFalModelCatalog`, never the model id. Without a descriptor
+         * (e.g. a transient schema lookup failure or an uncatalogued manual
+         * model id), the fal queue flat `image_url` convention applies as a
+         * warned degradation fallback (logged in `ImageGenerationPortImpl`).
          */
         private fun kotlinx.serialization.json.JsonObjectBuilder.putReferenceImage(
             reference: FalReferenceImage,
@@ -181,10 +177,19 @@ open class FalImageGenerationAdapter
             if (bytes == null || !reference.supported) return
             val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(bytes)}"
             val field = reference.field
-            if (field != null && field.nestedUrlObject) {
-                putJsonObject(field.name) { put("url", dataUri) }
-            } else {
-                put(field?.name ?: DEFAULT_REFERENCE_IMAGE_FIELD, dataUri)
+            when {
+                field != null && field.isArray ->
+                    putJsonArray(field.name) {
+                        if (field.nestedUrlObject) {
+                            addJsonObject { put("url", dataUri) }
+                        } else {
+                            add(dataUri)
+                        }
+                    }
+                field != null && field.nestedUrlObject ->
+                    putJsonObject(field.name) { put("url", dataUri) }
+                else ->
+                    put(field?.name ?: DEFAULT_REFERENCE_IMAGE_FIELD, dataUri)
             }
         }
 

@@ -10,19 +10,17 @@ enum class ImageInputRequirement {
 
 /**
  * Reference-image request field declared by a provider model schema
- * (ENC-950): [name] is the JSON property carrying the reference image,
- * and [nestedUrlObject] selects the `{"url": ...}` object shape over a
- * flat URL string. Intended to be derived from schema field
- * presence/types by the discovery layer — never from the model id.
- *
- * Producer gap (ENC-950 review): no production producer populates
- * descriptors or schemas yet — the fal catalog seam serves no schemas
- * today (ENC-1168 server-catalog follow-on). This type and its
- * consumers are ready for when discovery supplies schemas.
+ * (ENC-950, produced live by `providedFalModelCatalog` in ENC-1027):
+ * [name] is the JSON property carrying the reference image,
+ * [nestedUrlObject] selects the `{"url": ...}` object shape over a flat
+ * URL string, and [isArray] wraps the value in a single-element JSON
+ * array (e.g. `image_urls: ["..."]` or `images: [{"url": "..."}]`).
+ * Derived from schema field presence/types — never from the model id.
  */
 data class ReferenceImageField(
     val name: String,
     val nestedUrlObject: Boolean,
+    val isArray: Boolean = false,
 )
 
 /**
@@ -41,8 +39,9 @@ data class ModelGenerationInputSchema(
     val imageInput: ImageInputRequirement = ImageInputRequirement.NONE,
     /**
      * Reference-image field shape when the schema declares one; null when
-     * unknown. No production producer populates this yet (ENC-1168
-     * catalog-seam follow-on) — see [ReferenceImageField].
+     * the model declares none or schema lookup is unavailable.
+     * Populated from fal OpenAPI schemas via `providedFalModelCatalog`
+     * (ENC-1027).
      */
     val referenceImageField: ReferenceImageField? = null,
 )

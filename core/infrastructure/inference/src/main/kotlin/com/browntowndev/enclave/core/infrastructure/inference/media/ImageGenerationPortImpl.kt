@@ -214,8 +214,13 @@ class ImageGenerationPortImpl
             if (referenceImageBytes == null || !supportsEdit) return null
             val descriptor =
                 try {
-                    val apiKey = apiKeyProvider.getApiKey(provider.credentialAlias).orEmpty()
-                    apiModelCatalog.fetchFalInputSchema(provider, apiKey)?.referenceImageField
+                    val credential =
+                        if (ByokVaultCredentialMarker.vaultCredentialIdFromAlias(provider.credentialAlias) != null) {
+                            provider.credentialAlias
+                        } else {
+                            apiKeyProvider.getApiKey(provider.credentialAlias).orEmpty()
+                        }
+                    apiModelCatalog.fetchFalInputSchema(provider, credential)?.referenceImageField
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (failure: Exception) {
