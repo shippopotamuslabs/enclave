@@ -24,12 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
-import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
@@ -38,7 +36,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 
@@ -376,7 +373,7 @@ private fun VoiceDropdownSection(
     )
 }
 
-private data class ModelSelectionSheetIfVisibleArgs(
+internal data class ModelSelectionSheetIfVisibleArgs(
     val show: Boolean,
     val uiState: SettingsUiState,
     val draft: LiveVoiceProviderAssetUi,
@@ -387,61 +384,3 @@ private data class ModelSelectionSheetIfVisibleArgs(
     val onUpdateModelSortOption: (ModelSortOption) -> Unit,
     val onDismiss: () -> Unit,
 )
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ModelSelectionSheetIfVisible(
-    modelSelectionSheetIfVisibleArgs: ModelSelectionSheetIfVisibleArgs,
-) {
-    if (!modelSelectionSheetIfVisibleArgs.show) return
-    val discovery = modelSelectionSheetIfVisibleArgs.uiState.liveVoiceProviderEditor.discovery
-    ModelSelectionBottomSheet(
-        availableModels = discovery.models,
-        filteredModels = discovery.filteredModels,
-        searchQuery = discovery.searchQuery,
-        providerFilters = discovery.providerFilters,
-        sortOption = discovery.sortOption,
-        onUpdateSearchQuery = modelSelectionSheetIfVisibleArgs.onUpdateModelSearchQuery,
-        onToggleProviderFilter = modelSelectionSheetIfVisibleArgs.onToggleModelProviderFilter,
-        onClearProviderFilters = modelSelectionSheetIfVisibleArgs.onClearModelProviderFilters,
-        onUpdateSortOption = modelSelectionSheetIfVisibleArgs.onUpdateModelSortOption,
-        onModelSelected = { selectedModelId ->
-            modelSelectionSheetIfVisibleArgs.onLiveVoiceAssetFieldChange(modelSelectionSheetIfVisibleArgs.draft.copy(modelName =
-                selectedModelId))
-        },
-        onDismissRequest = modelSelectionSheetIfVisibleArgs.onDismiss,
-    )
-}
-
-@Preview(showBackground = true, name = "Live Voice Configure Screen")
-@Composable
-fun LiveVoiceConfigureScreenPreview() {
-    EnclaveTheme {
-        LiveVoiceConfigureScreen(
-            uiState =
-                MockSettingsData.baseUiState.copy(
-                    liveVoiceProviderEditor =
-                        LiveVoiceProviderEditorUiState(
-                            assetDraft =
-                                LiveVoiceProviderAssetUi(
-                                    displayName = "My OpenAI Live Voice",
-                                    provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
-                                    voiceName = "alloy",
-                                    modelName = ApiProviderUi.OPENAI.liveVoiceDefaultModelId,
-                                ),
-                        ),
-                ),
-            apiKey = "test-key",
-            onNavigateBack = {},
-            onLiveVoiceAssetFieldChange = {},
-            onApiKeyChange = {},
-            onSelectReusableApiCredential = {},
-            onSaveLiveVoiceProvider = {},
-            onFetchLiveVoiceModels = {},
-            onUpdateModelSearchQuery = {},
-            onToggleModelProviderFilter = {},
-            onClearModelProviderFilters = {},
-            onUpdateModelSortOption = {},
-        )
-    }
-}

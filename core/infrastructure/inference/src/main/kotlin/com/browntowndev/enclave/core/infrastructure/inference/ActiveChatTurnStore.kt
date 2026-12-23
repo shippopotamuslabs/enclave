@@ -5,19 +5,14 @@ import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationReq
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -31,6 +26,8 @@ class ActiveChatTurnStore
         private val cleanupJobs = ConcurrentHashMap<ActiveChatTurnKey, Job>()
         // ENC-780: sanctioned per the rule's contract record - singleton store owns its cleanup scope for its lifetime.
         private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val cleanup =
+            ActiveChatTurnStoreCleanup(entries = entries, cleanupJobs = cleanupJobs, cleanupScope = cleanupScope)
 
         override fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?> = entryFor(key).flow
 
@@ -54,7 +51,7 @@ class ActiveChatTurnStore
                     snapshot.copy(messages = mergedMessages)
                 }
                 if (entry.flow.value.isTerminalSnapshot()) {
-                    scheduleTerminalCleanup(key, entry)
+                    cleanup.scheduleTerminalCleanup(key, entry)
                 } else {
                     cleanupJobs.remove(key)?.cancel()
                 }
@@ -148,11 +145,11 @@ class ActiveChatTurnStore
         }
 
         override suspend fun acknowledgeHandoff(key: ActiveChatTurnKey) {
-            retire(key)
+            cleanup.retire(key)
         }
 
         override suspend fun clear(key: ActiveChatTurnKey) {
-            retire(key)
+            cleanup.retire(key)
         }
 
         override suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages? = entries[key]?.flow?.value
@@ -161,58 +158,9 @@ class ActiveChatTurnStore
 
         private fun entryFor(key: ActiveChatTurnKey): Entry = entries.computeIfAbsent(key) { Entry() }
 
-        private fun emptySnapshot(assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId): AccumulatedMessages =
-            AccumulatedMessages(
-                messages =
-                    mapOf(
-                        assistantMessageId to
-                            MessageSnapshot(
-                                messageId = assistantMessageId,
-                                modelType = ModelType.FAST,
-                                content = "",
-                                thinkingRaw = "",
-                            ),
-                    ),
-            )
-
-        private suspend fun retire(key: ActiveChatTurnKey) {
-            cleanupJobs.remove(key)?.cancel()
-            val entry = entries[key] ?: return
-            entry.mutex.withLock {
-                entry.flow.update { null }
-                entries.remove(key, entry)
-            }
-        }
-
-        private fun scheduleTerminalCleanup(
-            key: ActiveChatTurnKey,
-            entry: Entry,
-        ) {
-            cleanupJobs.remove(key)?.cancel()
-            cleanupJobs[key] =
-                cleanupScope.launch {
-                    delay(TERMINAL_CLEANUP_DELAY_MS)
-                    entry.mutex.withLock {
-                        if (entries[key] === entry && entry.flow.value.isTerminalSnapshot()) {
-                            entry.flow.update { null }
-                            entries.remove(key, entry)
-                        }
-                    }
-                    cleanupJobs.remove(key, coroutineContext[Job])
-                }
-        }
-
-        private data class Entry(
-            val flow: MutableStateFlow<AccumulatedMessages?> = MutableStateFlow(null),
-            val mutex: Mutex = Mutex(),
-        )
-
-        private companion object {
-            private const val TERMINAL_CLEANUP_DELAY_MS = 5 * 60 * 1000L
-        }
     }
 
-private fun AccumulatedMessages?.isTerminalSnapshot(): Boolean =
+internal fun AccumulatedMessages?.isTerminalSnapshot(): Boolean =
     this != null &&
         messages.isNotEmpty() &&
         messages.values.all { snapshot ->

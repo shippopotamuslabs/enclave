@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.ui.component.assignment
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,16 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChevronCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -157,7 +151,7 @@ fun AssignmentSelectionContent(
     }
 }
 
-private class AssignmentAssetLists(
+internal class AssignmentAssetLists(
     val localAssets: List<LocalModelAssetUi>,
     val apiAssets: List<ApiModelAssetUi>,
     val providedAssets: List<ProvidedModelAssetUi>,
@@ -438,223 +432,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
             isSelected =
                 asset.configurations.any { (selection as? AssignmentSelection.Api)?.id == it.id },
             onClick = { onOpenApiConfig(asset) },
-        )
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedItems(
-    lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
-) {
-    items(
-        items = lists.providedAssets,
-        key = { "provided_${it.modelId}" },
-        contentType = { "assignment_provided_asset" },
-    ) { asset ->
-        EnclaveChevronCard(
-            title = asset.displayName,
-            subtitle = asset.modelId,
-            footer = "Provided",
-            isMultimodal = asset.isMultimodal,
-            isSelected = (selection as? AssignmentSelection.Provided)?.modelId == asset.modelId,
-            onClick = { onSelectionChange(AssignmentSelection.Provided(asset.modelId)) },
-        )
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.assignmentTtsItems(
-    lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
-) {
-    items(lists.ttsAssets, key = { "tts_${it.id}" }, contentType = { "assignment_tts_asset" }) { asset ->
-        EnclaveChevronCard(
-            title = asset.displayName,
-            subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
-            footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.Tts)?.id == asset.id,
-            onClick = { onSelectionChange(AssignmentSelection.Tts(asset.id)) },
-        )
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.assignmentLiveVoiceItems(
-    lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
-) {
-    items(
-        items = lists.liveVoiceAssets,
-        key = { "live_voice_${it.id}" },
-        contentType = { "assignment_live_voice_asset" },
-    ) { asset ->
-        EnclaveChevronCard(
-            title = asset.displayName,
-            subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
-            footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.LiveVoice)?.id == asset.id,
-            onClick = { onSelectionChange(AssignmentSelection.LiveVoice(asset.id)) },
-        )
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.assignmentMediaItems(
-    lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
-) {
-    items(
-        items = lists.mediaAssets,
-        key = { "media_${it.id}" },
-        contentType = { "assignment_media_asset" },
-    ) { asset ->
-        EnclaveChevronCard(
-            title = asset.displayName,
-            subtitle = "${asset.provider.displayName} • ${asset.modelName}",
-            footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.Media)?.id == asset.id,
-            onClick = { onSelectionChange(AssignmentSelection.Media(asset.id)) },
-        )
-    }
-}
-
-@Composable
-private fun AssignmentLocalConfigList(
-    asset: LocalModelAssetUi,
-    selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
-) {
-    LazyColumn(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(asset.configurations, key = { it.id }, contentType = { "assignment_local_config" }) { config ->
-            ConfigSelectionCard(
-                label = config.displayName,
-                isSelected = (selection as? AssignmentSelection.Local)?.id == config.id,
-                onClick = { onSelectionChange(AssignmentSelection.Local(config.id)) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun AssignmentApiConfigList(
-    asset: ApiModelAssetUi,
-    selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
-) {
-    LazyColumn(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(asset.configurations, key = { it.id }, contentType = { "assignment_api_config" }) { config ->
-            ConfigSelectionCard(
-                label = config.displayName,
-                subtitle = config.modelId.takeIf { it.isNotBlank() },
-                isSelected = (selection as? AssignmentSelection.Api)?.id == config.id,
-                onClick = { onSelectionChange(AssignmentSelection.Api(config.id)) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun AssignmentSelectionFooterRow(
-    selection: AssignmentSelection?,
-    onDismiss: () -> Unit,
-    onSelect: (AssignmentSelection) -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        EnclaveSecondaryButton(
-            text = "Cancel",
-            onClick = onDismiss,
-            modifier = Modifier.weight(1f),
-        )
-        EnclavePrimaryButton(
-            text = "Confirm",
-            onClick = { selection?.let(onSelect) },
-            enabled = selection != null,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun ConfigSelectionCard(
-    label: String,
-    subtitle: String? = null,
-    isSelected: Boolean = false,
-    onClick: () -> Unit,
-) {
-    EnclaveSelectionCard(
-        title = label,
-        subtitle = subtitle,
-        isSelected = isSelected,
-        onClick = onClick,
-    )
-}
-
-@Preview(showBackground = true, name = "Assignment Selection Content")
-@Composable
-private fun PreviewAssignmentSelectionContent() {
-    EnclaveTheme {
-        AssignmentSelectionContent(
-            modifier = Modifier.padding(bottom = 32.dp),
-            slotLabel = "Main",
-            localAssets = emptyList(),
-            apiAssets = emptyList(),
-            ttsAssets = emptyList(),
-            liveVoiceAssets = emptyList(),
-            mediaAssets = emptyList(),
-            onDismiss = {},
-            onSelect = {},
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "Assignment Selection Provided")
-@Composable
-private fun PreviewAssignmentSelectionProvided() {
-    EnclaveTheme {
-        AssignmentSelectionContent(
-            modifier = Modifier.padding(bottom = 32.dp),
-            slotLabel = "Main",
-            localAssets = emptyList(),
-            apiAssets = emptyList(),
-            ttsAssets = emptyList(),
-            liveVoiceAssets = emptyList(),
-            mediaAssets = emptyList(),
-            providedAssets =
-                listOf(
-                    ProvidedModelAssetUi(
-                        modelId = "openai/gpt-5",
-                        displayName = "OpenAI: GPT-5",
-                        isMultimodal = true,
-                    ),
-                    ProvidedModelAssetUi(
-                        modelId = "deepseek/deepseek-chat-v3.1",
-                        displayName = "DeepSeek: DeepSeek V3.1",
-                    ),
-                ),
-            selectedProvidedModelId = "openai/gpt-5",
-            onDismiss = {},
-            onSelect = {},
         )
     }
 }

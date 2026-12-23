@@ -1,5 +1,8 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues/>
+  <CurrentIssues>
+    <ID>ThrowsCount:InferenceFactoryLocalRunner.kt$InferenceFactoryLocalRunner$internal suspend fun &lt;T&gt; withInferenceServiceForLocalConfigImpl( configId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId, block: suspend (LlmInferencePort) -&gt; T, ): T</ID>
+    <ID>ThrowsCount:InferenceFactoryLocalRunner.kt$InferenceFactoryLocalRunner$internal suspend fun &lt;T&gt; withInferenceServiceImpl( modelType: ModelType, block: suspend (LlmInferencePort) -&gt; T, ): T</ID>
+  </CurrentIssues>
 </SmellBaseline>

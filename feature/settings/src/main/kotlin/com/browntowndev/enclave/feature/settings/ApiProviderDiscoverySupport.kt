@@ -2,21 +2,18 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
-import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
-import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
 /**
  * Reusable credential wins over the draft's own alias; blank aliases never
  * resolve. Shared by the generic transient state and the BYOK coordinator.
  */
+
 internal fun resolveReusableCredentialAlias(selectedReusableAlias: String?, assetCredentialAlias: String): String? =
     selectedReusableAlias?.takeIf { it.isNotBlank() } ?: assetCredentialAlias.takeIf { it.isNotBlank() }
 
@@ -66,36 +63,3 @@ internal fun List<DiscoveredApiModel>.mergeSelectedModel(preset: ApiModelConfigU
         any { it.id == preset.modelId } -> this
         else -> listOf(DiscoveredApiModel(id = preset.modelId)) + this
     }
-
-internal fun List<DiscoveredApiModel>.filterLiveVoiceModels(provider: ApiProvider): List<DiscoveredApiModel> =
-    filter { model ->
-        when (provider) {
-            ApiProvider.OPENAI -> model.id.contains("realtime", ignoreCase = true)
-            ApiProvider.XAI -> model.id.contains("voice", ignoreCase = true) || model.isAudioGenerationCapable
-            ApiProvider.GOOGLE -> model.id.contains("live", ignoreCase = true) || model.isAudioGenerationCapable
-            else -> false
-        }
-    }
-
-internal fun List<DiscoveredApiModel>.filterTtsModels(provider: ApiProvider): List<DiscoveredApiModel> =
-    ApiProviderModelPolicy.filterTtsModels(this, provider)
-
-internal fun List<DiscoveredApiModel>.filterChatModels(): List<DiscoveredApiModel> = filter { it.isChatCapable }
-
-internal fun String.isFalTtsModelCandidate(): Boolean = ApiProviderModelPolicy.isFalTtsModelCandidate(this)
-
-internal fun String.isFalMusicModelCandidate(): Boolean = ApiProviderModelPolicy.isFalMusicModelCandidate(this)
-
-internal fun ApiModelAssetUi.toDiscoveryScope(): ApiModelDiscoveryScope =
-    ApiModelDiscoveryScope(
-        provider = provider.toDomain(),
-        baseUrl = baseUrl.normalizedDiscoveryBaseUrl(),
-        credentialAlias = credentialAlias.takeIf(String::isNotBlank),
-    )
-
-internal fun apiConnectionFingerprint(
-    provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
-    baseUrl: String?,
-    apiKey: String,
-    credentialAlias: String?,
-): String = "${provider.name}|${baseUrl.normalizedDiscoveryBaseUrl()}|${apiKey.ifBlank { credentialAlias.orEmpty() }}"

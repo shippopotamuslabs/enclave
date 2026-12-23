@@ -11,12 +11,10 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
-import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.domain.util.ChatTurnTiming
@@ -30,7 +28,6 @@ import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUse
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
-import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -63,7 +60,6 @@ private data class StartGenerationArgs(
     val turnKey: ActiveChatTurnKey,
 )
 
-
 private data class SendMessageNowArgs(
     val input: String,
     val responseMode: ChatResponseMode,
@@ -72,7 +68,6 @@ private data class SendMessageNowArgs(
     val initialChatId: ChatId?,
     val onInputCleared: () -> Unit,
 )
-
 
 /** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; snapshot/chat/pipeline access now runs behind use cases (ENC-651). */
 @ViewModelScoped
@@ -184,33 +179,6 @@ open class InferenceOrchestrator
                 ),
             )
         }
-
-        private fun hasSendInput(
-            input: String,
-            selectedImageUris: List<String>,
-            fileAttachments: List<FileAttachment>,
-        ): Boolean =
-            input.isNotBlank() || selectedImageUris.isNotEmpty() || fileAttachments.isNotEmpty()
-
-        private fun buildUserMessage(
-            input: String,
-            selectedImageUris: List<String>,
-            fileAttachments: List<FileAttachment>,
-            chatIdForMessage: ChatId?,
-        ): Message =
-            Message(
-                id = MessageId(UUID.randomUUID().toString()),
-                chatId = chatIdForMessage,
-                content =
-                    Content(
-                        text = input,
-                        imageUris = selectedImageUris,
-                        fileAttachments = fileAttachments,
-                    ),
-                role = Role.USER,
-                messageState = MessageState.COMPLETE,
-                createdAt = System.currentTimeMillis(),
-            )
 
         private suspend fun submitPromptOrNull(
             domainMessage: Message,

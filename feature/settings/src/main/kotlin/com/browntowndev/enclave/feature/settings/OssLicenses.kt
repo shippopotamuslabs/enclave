@@ -2,7 +2,7 @@
 
 package com.browntowndev.enclave.feature.settings
 
-internal object OssLicenses {
+internal object OssLicensesEntriesA {
     val entries: List<OssLicenseEntry> =
         listOf(
             OssLicenseEntry(
@@ -226,6 +226,12 @@ internal object OssLicenses {
                     Licensed under the Apache License, Version 2.0.
                     """.trimIndent(),
             ),
+        )
+}
+
+internal object OssLicensesEntriesB {
+    val entries: List<OssLicenseEntry> =
+        listOf(
             OssLicenseEntry(
                 name = "kotlinx-serialization",
                 version = "1.11.0",
@@ -448,5 +454,10 @@ internal object OssLicenses {
                     https://github.com/ggerganov/whisper.cpp
                     """.trimIndent(),
             ),
-        ).sortedBy { it.name.lowercase() }
+        )
+}
+
+internal object OssLicenses {
+    val entries: List<OssLicenseEntry> =
+        (OssLicensesEntriesA.entries + OssLicensesEntriesB.entries).sortedBy { it.name.lowercase() }
 }

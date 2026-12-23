@@ -1,0 +1,69 @@
+package com.browntowndev.enclave.core.infrastructure.inference
+
+import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
+
+internal const val TERMINAL_CLEANUP_DELAY_MS = 5 * 60 * 1000L
+
+internal data class Entry(
+    val flow: MutableStateFlow<AccumulatedMessages?> = MutableStateFlow(null),
+    val mutex: Mutex = Mutex(),
+)
+
+internal fun emptySnapshot(assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId): AccumulatedMessages =
+    AccumulatedMessages(
+        messages =
+            mapOf(
+                assistantMessageId to
+                    MessageSnapshot(
+                        messageId = assistantMessageId,
+                        modelType = ModelType.FAST,
+                        content = "",
+                        thinkingRaw = "",
+                    ),
+            ),
+    )
+
+internal class ActiveChatTurnStoreCleanup(
+    private val entries: ConcurrentHashMap<ActiveChatTurnKey, Entry>,
+    private val cleanupJobs: ConcurrentHashMap<ActiveChatTurnKey, Job>,
+    private val cleanupScope: CoroutineScope,
+) {
+    internal suspend fun retire(key: ActiveChatTurnKey) {
+        cleanupJobs.remove(key)?.cancel()
+        val entry = entries[key] ?: return
+        entry.mutex.withLock {
+            entry.flow.update { null }
+            entries.remove(key, entry)
+        }
+    }
+
+    internal fun scheduleTerminalCleanup(
+        key: ActiveChatTurnKey,
+        entry: Entry,
+    ) {
+        cleanupJobs.remove(key)?.cancel()
+        cleanupJobs[key] =
+            cleanupScope.launch {
+                delay(TERMINAL_CLEANUP_DELAY_MS)
+                entry.mutex.withLock {
+                    if (entries[key] === entry && entry.flow.value.isTerminalSnapshot()) {
+                        entry.flow.update { null }
+                        entries.remove(key, entry)
+                    }
+                }
+                cleanupJobs.remove(key, coroutineContext[Job])
+            }
+    }
+}

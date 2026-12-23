@@ -69,16 +69,6 @@ class StudioPromptCoordinator
             settings.value = defaultSettingsFor(type, referenceImageUri = null)
         }
 
-        private fun defaultSettingsFor(
-            type: MediaCapability,
-            referenceImageUri: String?,
-        ): GenerationSettings =
-            when (type) {
-                MediaCapability.IMAGE -> ImageGenerationSettings(referenceImageUri = referenceImageUri)
-                MediaCapability.VIDEO -> VideoGenerationSettings(referenceImageUri = referenceImageUri)
-                MediaCapability.MUSIC -> MusicGenerationSettings()
-            }
-
         fun onTemplateSelected(template: StudioTemplate) {
             selectedTemplateId.value = if (selectedTemplateId.value == template.id) null else template.id
         }

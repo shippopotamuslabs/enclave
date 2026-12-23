@@ -8,9 +8,6 @@ import com.browntowndev.enclave.domain.model.download.DownloadScreenPlan
 import com.browntowndev.enclave.domain.model.download.DownloadScreenPlanner
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
-import com.browntowndev.enclave.domain.model.download.FileProgress
-import com.browntowndev.enclave.domain.model.download.FileStatus
-import com.browntowndev.enclave.domain.model.download.OptionalDownloadPack
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.OptionalPackDownloadStatus
 import kotlinx.coroutines.CoroutineScope
@@ -28,18 +25,18 @@ import kotlinx.coroutines.launch
  * skip confirmation sheets, and per-pack failure containment for [DownloadViewModel] (ENC-856).
  */
 internal class OptionalPackBatchCoordinator(
-    private val screenPlan: DownloadScreenPlan,
-    private val modelsResult: DownloadModelsResult,
+    internal val screenPlan: DownloadScreenPlan,
+    internal val modelsResult: DownloadModelsResult,
     private val initialErrorMessage: String?,
     initialOrchestratorState: DownloadState,
     observeOptionalPackDecisions: ObserveOptionalPackDecisionsUseCase,
     private val setOptionalPackDecision: SetOptionalPackDecisionUseCase,
-    private val scope: CoroutineScope,
-    private val onStartBatch: suspend (DownloadModelsResult) -> Boolean,
+    internal val scope: CoroutineScope,
+    internal val onStartBatch: suspend (DownloadModelsResult) -> Boolean,
     private val onCancelActiveWork: suspend () -> Unit,
-    private val onObserveWorkProgress: () -> Unit,
+    internal val onObserveWorkProgress: () -> Unit,
 ) {
-    private data class OptionalPackRuntimeState(
+    internal data class OptionalPackRuntimeState(
         val status: OptionalPackDownloadStatus = OptionalPackDownloadStatus.IDLE,
         val bytesDownloaded: Long = 0L,
         val totalBytes: Long = 0L,
@@ -49,7 +46,7 @@ internal class OptionalPackBatchCoordinator(
         val errorMessage: String? = null,
     )
 
-    private val pendingOptionalQueue = ArrayDeque<String>()
+    internal val pendingOptionalQueue = ArrayDeque<String>()
 
     private val initialBatchTarget: DownloadBatchTarget? =
         if (screenPlan.hasMissingEssentials ||
@@ -61,13 +58,13 @@ internal class OptionalPackBatchCoordinator(
             null
         }
 
-    private val _activeBatch = MutableStateFlow(initialBatchTarget)
+    internal val _activeBatch = MutableStateFlow(initialBatchTarget)
     val activeBatch: StateFlow<DownloadBatchTarget?> = _activeBatch.asStateFlow()
 
     private val _essentialsState = MutableStateFlow(initialOrchestratorState)
     val essentialsState: StateFlow<DownloadState> = _essentialsState.asStateFlow()
 
-    private val _optionalRuntimeStates =
+    internal val _optionalRuntimeStates =
         MutableStateFlow(
             screenPlan.optionalPacks.associate { pack ->
                 pack.packId to OptionalPackRuntimeState(totalBytes = pack.totalBytes)
@@ -189,191 +186,6 @@ internal class OptionalPackBatchCoordinator(
                 onCancelActiveWork()
                 startNextQueuedLoop()
             }
-        }
-    }
-
-    private fun buildOptionalPackUiModels(
-        runtimeStates: Map<String, OptionalPackRuntimeState>,
-        decisions: Map<String, OptionalPackDecision>,
-        sessionSkipped: Set<String>,
-    ): List<OptionalPackUiModel> =
-        screenPlan.optionalPacks.mapNotNull { pack ->
-            val persistedDeclined = decisions[pack.packId] == OptionalPackDecision.DECLINED
-            if (persistedDeclined || pack.packId in sessionSkipped) {
-                return@mapNotNull null
-            }
-            val runtime = runtimeStates[pack.packId] ?: OptionalPackRuntimeState(totalBytes = pack.totalBytes)
-            OptionalPackUiModel(
-                packId = pack.packId,
-                displayName = pack.displayName,
-                totalBytes = runtime.totalBytes.takeIf { it > 0L } ?: pack.totalBytes,
-                bytesDownloaded = runtime.bytesDownloaded,
-                progress = runtime.progress,
-                speedMBs = runtime.speedMBs,
-                postProcessProgress = runtime.postProcessProgress,
-                status = runtime.status.toUi(),
-                errorMessage = runtime.errorMessage,
-            )
-        }
-
-    private fun applyOptionalBatchState(
-        pack: OptionalDownloadPack,
-        state: DownloadState,
-    ) {
-        val packFiles = state.currentDownloads.filter { it.sha256.lowercase() in pack.fileShas }
-        val hasFailedFile =
-            state.status == DownloadStatus.ERROR || packFiles.any { it.status == FileStatus.FAILED }
-        if (hasFailedFile) {
-            val failureMessage = state.errorMessage ?: "Download failed"
-            updateOptionalRuntime(pack.packId) {
-                copy(
-                    status = OptionalPackDownloadStatus.FAILED,
-                    speedMBs = null,
-                    errorMessage = failureMessage,
-                )
-            }
-            _activeBatch.value = null
-            launchNextQueuedOptionalPack()
-            return
-        }
-        when (state.status) {
-            DownloadStatus.READY -> {
-                updateOptionalRuntime(pack.packId) {
-                    copy(
-                        status = OptionalPackDownloadStatus.COMPLETE,
-                        bytesDownloaded = pack.totalBytes,
-                        totalBytes = pack.totalBytes,
-                        progress = 1f,
-                        speedMBs = null,
-                        postProcessProgress = null,
-                        errorMessage = null,
-                    )
-                }
-                _activeBatch.value = null
-                launchNextQueuedOptionalPack()
-            }
-            DownloadStatus.FINALIZING -> {
-                val extractProgress = state.postProcessProgress ?: state.overallProgress
-                updateOptionalRuntime(pack.packId) {
-                    copy(
-                        status = OptionalPackDownloadStatus.FINALIZING,
-                        bytesDownloaded = pack.totalBytes,
-                        totalBytes = pack.totalBytes,
-                        progress = extractProgress.coerceIn(0f, 1f),
-                        speedMBs = null,
-                        postProcessProgress = state.postProcessProgress,
-                        errorMessage = null,
-                    )
-                }
-            }
-            DownloadStatus.DOWNLOADING,
-            DownloadStatus.WIFI_BLOCKED,
-            -> {
-                applyDownloadingOptionalBatchState(pack = pack, state = state, packFiles = packFiles)
-            }
-            else -> Unit
-        }
-    }
-
-    private fun applyDownloadingOptionalBatchState(
-        pack: OptionalDownloadPack,
-        state: DownloadState,
-        packFiles: List<FileProgress>,
-    ) {
-        val downloaded = packFiles.sumOf { it.bytesDownloaded }
-        val total = packFiles.sumOf { it.totalBytes }.takeIf { it > 0L } ?: pack.totalBytes
-        val computedProgress =
-            if (total > 0L && packFiles.isNotEmpty()) {
-                (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-            } else {
-                state.overallProgress.coerceIn(0f, 1f)
-            }
-        updateOptionalRuntime(pack.packId) {
-            copy(
-                status = OptionalPackDownloadStatus.DOWNLOADING,
-                bytesDownloaded = downloaded,
-                totalBytes = total,
-                progress = computedProgress,
-                speedMBs = state.currentSpeedMBs,
-                errorMessage = null,
-            )
-        }
-    }
-
-    private fun enqueueOptionalPack(packId: String) {
-        if (_activeBatch.value == DownloadBatchTarget.Optional(packId)) {
-            return
-        }
-        if (packId !in pendingOptionalQueue) {
-            pendingOptionalQueue.addLast(packId)
-        }
-        updateOptionalRuntime(packId) {
-            copy(
-                status = OptionalPackDownloadStatus.QUEUED,
-                speedMBs = null,
-                errorMessage = null,
-            )
-        }
-    }
-
-    private fun launchNextQueuedOptionalPack() {
-        scope.launch {
-            startNextQueuedLoop()
-        }
-    }
-
-    private suspend fun startNextQueuedLoop() {
-        if (_activeBatch.value != null) return
-        val nextId = pendingOptionalQueue.removeFirstOrNull() ?: return
-        val pack = screenPlan.optionalPacks.firstOrNull { it.packId == nextId } ?: return
-        startOptionalPackBatchLoop(pack)
-    }
-
-    private suspend fun startOptionalPackBatchLoop(initialPack: OptionalDownloadPack) {
-        var currentPack: OptionalDownloadPack? = initialPack
-        while (currentPack != null) {
-            val pack = currentPack
-            updateOptionalRuntime(pack.packId) {
-                copy(
-                    status = OptionalPackDownloadStatus.DOWNLOADING,
-                    bytesDownloaded = 0L,
-                    totalBytes = pack.totalBytes,
-                    progress = 0f,
-                    speedMBs = null,
-                    postProcessProgress = null,
-                    errorMessage = null,
-                )
-            }
-            // Set active target before starting orchestrator work so all emissions attribute to this pack.
-            _activeBatch.value = DownloadBatchTarget.Optional(pack.packId)
-            val packSlice = DownloadScreenPlanner.sliceForAssets(modelsResult, pack.assets)
-            val started = onStartBatch(packSlice)
-            if (started) {
-                onObserveWorkProgress()
-                return
-            }
-            updateOptionalRuntime(pack.packId) {
-                copy(
-                    status = OptionalPackDownloadStatus.FAILED,
-                    speedMBs = null,
-                    errorMessage = "Download failed",
-                )
-            }
-            if (_activeBatch.value == DownloadBatchTarget.Optional(pack.packId)) {
-                _activeBatch.value = null
-            }
-            val nextId = pendingOptionalQueue.removeFirstOrNull()
-            currentPack = nextId?.let { id -> screenPlan.optionalPacks.firstOrNull { it.packId == id } }
-        }
-    }
-
-    private fun updateOptionalRuntime(
-        packId: String,
-        transform: OptionalPackRuntimeState.() -> OptionalPackRuntimeState,
-    ) {
-        _optionalRuntimeStates.update { states ->
-            val current = states[packId] ?: OptionalPackRuntimeState()
-            states + (packId to current.transform())
         }
     }
 

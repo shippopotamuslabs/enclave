@@ -15,7 +15,6 @@ import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionController
-import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase
 import com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase
 import com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase
@@ -34,8 +33,6 @@ import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
 import com.browntowndev.enclave.domain.util.BargeInDetector
 import com.browntowndev.enclave.domain.util.PcmRms
-import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
-import com.browntowndev.enclave.domain.util.formatFixed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -67,12 +64,12 @@ class LiveVoiceCoordinator
         internal val liveVoiceSessionController: LiveVoiceSessionController,
         private val persistVoiceTurnUseCase: PersistVoiceTurnUseCase,
         private val captureRealtimeAudioUseCase: CaptureRealtimeAudioUseCase,
-        private val streamingAudioPlaybackUseCase: StreamingAudioPlaybackUseCase,
+        internal val streamingAudioPlaybackUseCase: StreamingAudioPlaybackUseCase,
         internal val errorHandler: ViewModelErrorHandler,
         internal val loggingPort: LoggingPort,
         private val executeToolCallUseCase: ExecuteToolCallUseCase,
-        private val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
-        private val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase,
+        internal val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
+        internal val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase,
         private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase,
         private val parseWebSearchResultUseCase: ParseWebSearchResultUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
@@ -87,12 +84,12 @@ class LiveVoiceCoordinator
         internal var startJob: Job? = null
         private var endJob: Job? = null
         internal var sessionGeneration: Int = 0
-        private var isTearingDown: Boolean = false
+        internal var isTearingDown: Boolean = false
 
         internal var currentAsset: LiveVoiceProviderAsset? = null
         private val toolJobs = ConcurrentHashMap<String, Job>()
         internal val acceptedToolCallIds = ConcurrentHashMap.newKeySet<String>()
-        private var activeToolCallBanner: ToolCallBannerUi? = null
+        internal var activeToolCallBanner: ToolCallBannerUi? = null
         internal var currentAssistantMessageId: MessageId? = null
         internal val turnWebSearchSources = mutableListOf<WebSearchSource>()
         internal val taintTracker = AgentTurnTaintTracker()
@@ -115,7 +112,6 @@ class LiveVoiceCoordinator
         internal var assistantTranscriptFinalized: Boolean = false
         internal var responseCompleteAwaitingTranscript: Boolean = false
         internal var assistantResponseCancelled: Boolean = false
-        private val sessionEventRouter = SessionEventRouter()
 
         fun start(
             scope: CoroutineScope,
@@ -135,10 +131,6 @@ class LiveVoiceCoordinator
                 }
             }
         }
-
-
-
-
 
         fun end(scope: CoroutineScope) {
             val finalUser = userCaption
@@ -194,11 +186,11 @@ class LiveVoiceCoordinator
                         // event lets audio chunks interleave and re-enter ensurePlayerInitialized(),
                         // which releases the AudioTrack mid-playback (no audio) and races caption
                         // state. Awaiting handleEvent here serializes the session event stream.
-                        sessionEventRouter.handle(event)
+                        handleLiveVoiceEvent(event)
                     }.launchIn(scope)
         }
 
-        private suspend fun ensurePlayerInitialized() {
+        internal suspend fun ensurePlayerInitialized() {
             val config = liveVoicePlaybackConfig()
             if (!playerInitialized) {
                 streamingAudioPlaybackUseCase.initialize(config)
@@ -220,7 +212,7 @@ class LiveVoiceCoordinator
                 useVoiceCommunicationRoute = captureAudioSessionId != null,
             )
 
-        private fun startCapturePump() {
+        internal fun startCapturePump() {
             val scope = activeScope ?: return
             captureJob?.cancel()
             captureJob =
@@ -275,10 +267,7 @@ class LiveVoiceCoordinator
             uploadFrameFor(frame, mayUploadMic)?.let { liveVoiceSessionController.sendAudio(it) }
         }
 
-
-
-
-        private fun beginAssistantTurn() {
+        internal fun beginAssistantTurn() {
             if (turnPersisted) return
             if (currentAssistantMessageId == null) {
                 currentAssistantMessageId = MessageId(UUID.randomUUID().toString())
@@ -312,7 +301,7 @@ class LiveVoiceCoordinator
             activateListeningAfterBargeIn()
         }
 
-        private suspend fun finalizeAssistantTurnPersistence() {
+        internal suspend fun finalizeAssistantTurnPersistence() {
             if (turnPersisted) return
             // Gemini Live ends turns with turnComplete and streams only transcript
             // deltas -- no transcript-final event ever arrives (ENC-637). Persist
@@ -350,7 +339,7 @@ class LiveVoiceCoordinator
                 )
         }
 
-        private fun transitionToListeningAfterAssistant() {
+        internal fun transitionToListeningAfterAssistant() {
             if (_state.value !is LiveVoiceUiState.AssistantSpeaking &&
                 _state.value !is LiveVoiceUiState.Listening
             ) {
@@ -370,17 +359,17 @@ class LiveVoiceCoordinator
         }
 
         internal var latestMicLevel: Float = 0f
-        private var latestAssistantAudioLevel: Float = 0f
+        internal var latestAssistantAudioLevel: Float = 0f
         private val assistantAudioLevelSamples = ArrayDeque<Float>()
 
-        private fun enqueueAssistantAudioLevelSamples(pcm16: ByteArray) {
+        internal fun enqueueAssistantAudioLevelSamples(pcm16: ByteArray) {
             PcmRms.windowLevels(pcm16).forEach { assistantAudioLevelSamples.addLast(it) }
             while (assistantAudioLevelSamples.size > ASSISTANT_LEVEL_SAMPLE_QUEUE_MAX) {
                 assistantAudioLevelSamples.removeFirst()
             }
         }
 
-        private fun advanceAssistantAudioLevel() {
+        internal fun advanceAssistantAudioLevel() {
             val nextSample = assistantAudioLevelSamples.pollFirst()
             latestAssistantAudioLevel =
                 if (nextSample != null) {
@@ -395,7 +384,7 @@ class LiveVoiceCoordinator
             latestAssistantAudioLevel = 0f
         }
 
-        private fun updateActiveUiState() {
+        internal fun updateActiveUiState() {
             val current = _state.value
             _state.value =
                 when (current) {
@@ -450,7 +439,7 @@ class LiveVoiceCoordinator
             resetAssistantAudioVisualization()
         }
 
-        private suspend fun persistCurrentTurnOnce(
+        internal suspend fun persistCurrentTurnOnce(
             userText: String = userCaption,
             assistantText: String = assistantCaption,
         ) {
@@ -479,13 +468,7 @@ class LiveVoiceCoordinator
             turnWebSearchSources.clear()
         }
 
-        private fun isBenignLiveVoiceError(message: String): Boolean {
-            val normalized = message.lowercase()
-            return normalized.contains("no active response") ||
-                normalized.contains("cancellation failed")
-        }
-
-        private fun teardown(resetToIdle: Boolean) {
+        internal fun teardown(resetToIdle: Boolean) {
             isTearingDown = true
             taintTracker.reset()
             currentAsset = null
@@ -498,7 +481,7 @@ class LiveVoiceCoordinator
             }
         }
 
-        private inner class ToolCallExecutor {
+        internal inner class ToolCallExecutor {
             fun handleRequested(event: LiveVoiceEvent.ToolCallRequested) {
                 val scope = activeScope ?: return
                 if (!acceptedToolCallIds.add(event.callId)) {
@@ -641,155 +624,8 @@ class LiveVoiceCoordinator
             }
         }
 
-        private val toolCallExecutor = ToolCallExecutor()
+        internal val toolCallExecutor = ToolCallExecutor()
 
-        private inner class SessionEventRouter {
-            suspend fun handle(event: LiveVoiceEvent) {
-                if (isTearingDown) return
-                loggingPort.debug(TAG, "Live Voice event: ${event::class.simpleName}")
-                when (event) {
-                    LiveVoiceEvent.Connected -> handleConnected()
-                    is LiveVoiceEvent.UserTranscriptDelta -> handleUserTranscriptDelta(event)
-                    is LiveVoiceEvent.UserTranscriptDone -> handleUserTranscriptDone(event)
-                    is LiveVoiceEvent.AssistantTranscriptDelta -> handleAssistantTranscriptDelta(event)
-                    is LiveVoiceEvent.AssistantTranscriptDone -> handleAssistantTranscriptDone(event)
-                    is LiveVoiceEvent.AssistantAudioChunk -> handleAssistantAudioChunk(event)
-                    LiveVoiceEvent.SpeechStarted -> handleSpeechStarted()
-                    is LiveVoiceEvent.Error -> handleError(event)
-                    LiveVoiceEvent.Closed -> handleClosed()
-                    LiveVoiceEvent.AssistantResponseComplete -> handleAssistantResponseComplete()
-                    LiveVoiceEvent.SpeechStopped -> handleSpeechStopped()
-                    is LiveVoiceEvent.ToolCallRequested ->
-                        toolCallExecutor.handleRequested(event)
-                }
-            }
-
-            private fun handleConnected() {
-                voiceChatAudioRouteUseCase.activateSpeakerphone()
-                _state.value =
-                    LiveVoiceUiState.Listening(
-                        userCaption = userCaption,
-                        assistantCaption = assistantCaption,
-                        isMuted = isMuted,
-                        micLevel = 0f,
-                    )
-                startCapturePump()
-            }
-
-            private fun handleUserTranscriptDelta(event: LiveVoiceEvent.UserTranscriptDelta) {
-                userCaption += event.text
-                updateActiveUiState()
-            }
-
-            private fun handleUserTranscriptDone(event: LiveVoiceEvent.UserTranscriptDone) {
-                if (turnPersisted) {
-                    turnPersisted = false
-                    assistantTranscriptFinalized = false
-                    responseCompleteAwaitingTranscript = false
-                    currentAssistantMessageId = null
-                    turnWebSearchSources.clear()
-                }
-                userCaption = event.text
-                if (event.text.isNotBlank()) {
-                    registerAllowedExtractUrlsUseCase(chatId, event.text)
-                }
-                updateActiveUiState()
-            }
-
-            private fun handleAssistantTranscriptDelta(event: LiveVoiceEvent.AssistantTranscriptDelta) {
-                if (shouldIgnoreAssistantTranscriptEvents() || turnPersisted) return
-                // Begin only on the first delta of a turn: re-beginning on every
-                // delta wipes the accumulated caption (ENC-637 delta-only flow).
-                if (_state.value is LiveVoiceUiState.Listening && !isAssistantResponseActive) {
-                    beginAssistantTurn()
-                }
-                assistantCaption += event.text
-                updateActiveUiState()
-            }
-
-            private suspend fun handleAssistantTranscriptDone(event: LiveVoiceEvent.AssistantTranscriptDone) {
-                if (shouldIgnoreAssistantTranscriptEvents() || turnPersisted) return
-                assistantCaption = event.text
-                assistantTranscriptFinalized = true
-                if (responseCompleteAwaitingTranscript) {
-                    persistCurrentTurnOnce()
-                    responseCompleteAwaitingTranscript = false
-                    turnPersisted = false
-                    assistantTranscriptFinalized = false
-                }
-                updateActiveUiState()
-            }
-
-            private suspend fun handleAssistantAudioChunk(event: LiveVoiceEvent.AssistantAudioChunk) {
-                if (shouldIgnoreAssistantAudioChunk()) return
-                if (_state.value !is LiveVoiceUiState.AssistantSpeaking) {
-                    beginAssistantTurn()
-                }
-                ensurePlayerInitialized()
-                if (!playbackStarted) {
-                    streamingAudioPlaybackUseCase.startPlayback()
-                    playbackStarted = true
-                }
-                streamingAudioPlaybackUseCase.enqueueChunk(event.pcm16)
-                enqueueAssistantAudioLevelSamples(event.pcm16)
-                advanceAssistantAudioLevel()
-                _state.value =
-                    LiveVoiceUiState.AssistantSpeaking(
-                        userCaption = userCaption,
-                        assistantCaption = assistantCaption,
-                        isMuted = isMuted,
-                        audioLevel = latestAssistantAudioLevel,
-                        activeToolCallBanner = activeToolCallBanner,
-                    )
-            }
-
-            private suspend fun handleSpeechStarted() {
-                if (!isInterruptibleAssistantOutput()) return
-                loggingPort.debug(TAG, "Server detected user speech during assistant playback")
-                interruptAssistantOutput(persistPartialTurn = false)
-            }
-
-            private fun handleError(event: LiveVoiceEvent.Error) {
-                if (isBenignLiveVoiceError(event.message)) {
-                    loggingPort.debug(TAG, "Ignoring benign live voice error: ${event.message}")
-                    return
-                }
-                _state.value = LiveVoiceUiState.Error(event.message)
-                teardown(resetToIdle = false)
-            }
-
-            private fun handleClosed() {
-                teardown(resetToIdle = true)
-            }
-
-            private suspend fun handleAssistantResponseComplete() {
-                isAssistantResponseActive = false
-                val wasAlreadyPersisted = turnPersisted
-                finalizeAssistantTurnPersistence()
-                transitionToListeningAfterAssistant()
-                if (turnPersisted) {
-                    turnPersisted = false
-                    assistantTranscriptFinalized = false
-                }
-                if (!wasAlreadyPersisted) {
-                    assistantResponseCancelled = false
-                }
-            }
-
-            private fun handleSpeechStopped() {
-                userBargeInActive = false
-                suppressAssistantOutput = false
-                assistantResponseCancelled = false
-                bargeInDetector.resetBargeInState()
-                transitionToListeningAfterAssistant()
-            }
-
-            private fun shouldIgnoreAssistantTranscriptEvents(): Boolean =
-                assistantResponseCancelled || userBargeInActive || suppressAssistantOutput
-
-            private fun shouldIgnoreAssistantAudioChunk(): Boolean =
-                isTearingDown || assistantResponseCancelled || suppressAssistantOutput || turnPersisted
-        }
 
         internal companion object {
             @VisibleForTesting
@@ -838,127 +674,3 @@ class LiveVoiceCoordinator
                 }
         }
     }
-
-private fun LiveVoiceCoordinator.resetSessionState(
-    scope: CoroutineScope,
-    chatId: ChatId?,
-) {
-    activeScope = scope
-    this.chatId = chatId
-    userCaption = ""
-    assistantCaption = ""
-    isMuted = false
-    playerInitialized = false
-    playbackStarted = false
-    captureAudioSessionId = null
-    isEchoCancellationActive = false
-    userBargeInActive = false
-    suppressAssistantOutput = false
-    bargeInDetector.resetBargeInState()
-    isAssistantResponseActive = false
-    turnPersisted = false
-    assistantTranscriptFinalized = false
-    responseCompleteAwaitingTranscript = false
-    assistantResponseCancelled = false
-    acceptedToolCallIds.clear()
-    currentAssistantMessageId = null
-    turnWebSearchSources.clear()
-    taintTracker.reset()
-    latestMicLevel = 0f
-    resetAssistantAudioVisualization()
-    _state.value = LiveVoiceUiState.Connecting
-}
-
-private fun LiveVoiceCoordinator.startSessionOpen(
-    scope: CoroutineScope,
-    generation: Int,
-) {
-    startJob =
-        scope.launch(
-            errorHandler.coroutineExceptionHandler("chat.livevoice.start", "Failed to start Live Voice", ""),
-        ) {
-            liveVoiceSessionController.open().fold(
-                onSuccess = { openResult -> onSessionOpened(scope, generation, openResult) },
-                onFailure = { error -> onSessionOpenFailed(generation, error) },
-            )
-        }
-}
-
-private suspend fun LiveVoiceCoordinator.onSessionOpened(
-    scope: CoroutineScope,
-    generation: Int,
-    openResult: LiveVoiceSessionOpenResult,
-) {
-    if (generation != sessionGeneration) {
-        // Stale open: never attach, so this session can
-        // never be routed to; close it here instead.
-        try {
-            openResult.session.close()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Best-effort cleanup of a stale session; log and continue.
-            loggingPort.warning(LiveVoiceCoordinator.TAG, "Failed to close stale Live Voice session", e)
-        }
-        return
-    }
-    liveVoiceSessionController.attach(openResult.session)
-    currentAsset = openResult.asset
-    applyProviderConfig(openResult.asset)
-    subscribeToEvents(scope, generation)
-}
-
-private fun LiveVoiceCoordinator.onSessionOpenFailed(
-    generation: Int,
-    error: Throwable,
-) {
-    if (generation != sessionGeneration) return
-    _state.value =
-        LiveVoiceUiState.Error(
-            error.message ?: "Failed to start Live Voice",
-        )
-}
-
-private suspend fun LiveVoiceCoordinator.maybeInterruptForBargeIn(micLevel: Float) {
-    if (!isInterruptibleAssistantOutput() || isMuted) return
-    bargeInDetector.updateBaseline(micLevel)
-    if (userBargeInActive || !bargeInDetector.observeHighEnergy(micLevel, shouldUseFullDuplexCapture())) {
-        return
-    }
-    loggingPort.debug(
-        LiveVoiceCoordinator.TAG,
-        "Local barge-in detected at mic level ${micLevel.formatFixed(3)}",
-    )
-    interruptAssistantOutput(persistPartialTurn = true)
-}
-
-private fun LiveVoiceCoordinator.uploadFrameFor(
-    frame: ByteArray,
-    mayUploadMic: Boolean,
-): ByteArray? =
-    when (_state.value) {
-        is LiveVoiceUiState.Listening -> listeningUploadFrame(frame, mayUploadMic)
-        is LiveVoiceUiState.AssistantSpeaking ->
-            if (mayUploadMic) {
-                RealtimeAudioCaptureGain.amplifyPcm16Le(frame, LiveVoiceCoordinator.ASSISTANT_MIC_UPLOAD_GAIN)
-            } else {
-                null
-            }
-        else -> null
-    }
-
-private fun LiveVoiceCoordinator.listeningUploadFrame(
-    frame: ByteArray,
-    mayUploadMic: Boolean,
-): ByteArray? {
-    // Tail playback can still be draining while UI is Listening; keep counting
-    // consecutive loud frames so local barge-in can stop buffered audio.
-    if (!playbackStarted) {
-        bargeInDetector.resetHighEnergyCount()
-    }
-    return if (mayUploadMic) {
-        RealtimeAudioCaptureGain.amplifyPcm16Le(frame, LiveVoiceCoordinator.LISTENING_MIC_UPLOAD_GAIN)
-    } else {
-        null
-    }
-}

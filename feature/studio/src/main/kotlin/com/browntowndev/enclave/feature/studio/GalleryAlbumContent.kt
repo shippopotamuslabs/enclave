@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.browntowndev.enclave.core.ui.component.VideoThumbnail
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionMark
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -459,21 +458,6 @@ private fun AlbumMediaTileContent(
                     }
                 }
             },
-        )
-    }
-}
-
-@Composable
-private fun DownloadingTile(modifier: Modifier = Modifier) {
-    Box(
-        modifier =
-            modifier.background(EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.4f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        EnclaveCircularProgressIndicator(
-            modifier = Modifier.size(28.dp),
-            strokeWidth = 2.5.dp,
-            color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 }

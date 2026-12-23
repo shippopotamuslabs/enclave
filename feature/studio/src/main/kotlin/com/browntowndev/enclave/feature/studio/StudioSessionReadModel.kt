@@ -6,15 +6,6 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.feature.studio.coordinators.CapabilitiesPlaybackInputs
-import com.browntowndev.enclave.feature.studio.coordinators.GenerationInputs
-import com.browntowndev.enclave.feature.studio.coordinators.OptionalPackInputs
-import com.browntowndev.enclave.feature.studio.coordinators.OverrideInputs
-import com.browntowndev.enclave.feature.studio.coordinators.PlaybackInputs
-import com.browntowndev.enclave.feature.studio.coordinators.PromptCoreInputs
-import com.browntowndev.enclave.feature.studio.coordinators.PromptInputs
-import com.browntowndev.enclave.feature.studio.coordinators.PromptMetaInputs
-import com.browntowndev.enclave.feature.studio.coordinators.SelectionInputs
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
@@ -28,7 +19,6 @@ import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordina
 import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -147,169 +137,42 @@ internal class StudioSessionReadModel(
                 }
             }.distinctUntilChanged()
 
-    private val promptCoreFlow =
-        combine(
-            promptCoordinator.prompt,
-            promptCoordinator.mediaType,
-            promptCoordinator.settings,
-        ) { prompt, mediaType, settings ->
-            PromptCoreInputs(
-                prompt = prompt,
-                mediaType = mediaType,
-                settings = settings,
-            )
-        }
+    private val promptFlows =
+        StudioSessionPromptFlows(
+            promptCoordinator = promptCoordinator,
+            generationCoordinator = generationCoordinator,
+            albumSelectionCoordinator = albumSelectionCoordinator,
+            sessionMedia = sessionMedia,
+        )
 
-    private val promptMetaFlow =
-        combine(
-            promptCoordinator.selectedTemplateId,
-            promptCoordinator.isSettingsOpen,
-            promptCoordinator.continualMode,
-            promptCoordinator.referenceMediaType,
-        ) { templateId, isSettingsOpen, continualMode, referenceMediaType ->
-            PromptMetaInputs(
-                selectedTemplateId = templateId,
-                isSettingsOpen = isSettingsOpen,
-                continualMode = continualMode,
-                referenceMediaType = referenceMediaType,
-            )
-        }
+    private val promptInputsFlow = promptFlows.promptInputsFlow
 
-    private val promptInputsFlow =
-        combine(promptCoreFlow, promptMetaFlow) { core, meta ->
-            PromptInputs(
-                prompt = core.prompt,
-                mediaType = core.mediaType,
-                settings = core.settings,
-                selectedTemplateId = meta.selectedTemplateId,
-                isSettingsOpen = meta.isSettingsOpen,
-                continualMode = meta.continualMode,
-                referenceMediaType = meta.referenceMediaType,
-            )
-        }
+    private val generationInputsFlow = promptFlows.generationInputsFlow
 
-    private val generationInputsFlow =
-        combine(
-            combine(
-                generationCoordinator.isGenerating,
-                generationCoordinator.lastSubmittedPrompt,
-                generationCoordinator.isContinualGenerationActive,
-                generationCoordinator.error,
-                generationCoordinator.generationProgressLabel,
-            ) { isGenerating, lastSubmittedPrompt, isContinualGenerationActive, error, generationProgressLabel ->
-                GenerationInputs(
-                    isGenerating = isGenerating,
-                    lastSubmittedPrompt = lastSubmittedPrompt,
-                    isContinualGenerationActive = isContinualGenerationActive,
-                    error = error,
-                    generationProgressLabel = generationProgressLabel,
-                    activeGenerationExpectedCount = 1,
-                    activeGenerationBaselineMediaCount = 0,
-                    videoGenerationState = VideoGenerationState.Idle,
-                )
-            },
-            combine(
-                generationCoordinator.activeGenerationExpectedCount,
-                generationCoordinator.activeGenerationBaselineMediaCount,
-            ) { activeGenerationExpectedCount, activeGenerationBaselineMediaCount ->
-                activeGenerationExpectedCount to activeGenerationBaselineMediaCount
-            },
-        ) { generationInputs, generationTracking ->
-            generationInputs.copy(
-                activeGenerationExpectedCount = generationTracking.first,
-                activeGenerationBaselineMediaCount = generationTracking.second,
-            )
-        }.combine(generationCoordinator.videoGenerationState) { generationInputs, videoGenerationState ->
-            generationInputs.copy(videoGenerationState = videoGenerationState)
-        }
+    private val selectionInputsFlow = promptFlows.selectionInputsFlow
 
-    private val selectionInputsFlow =
-        combine(
-            sessionMedia,
-            albumSelectionCoordinator.sessionSavedAssetIds,
-            albumSelectionCoordinator.selectedMediaItemIds,
-            albumSelectionCoordinator.albumsFlow,
-            albumSelectionCoordinator.isSaveBottomSheetOpen,
-        ) { sessionMediaItems, sessionSavedAssetIds, selectedMediaItemIds, albums, isSaveBottomSheetOpen ->
-            SelectionInputs(
-                sessionMedia = sessionMediaItems,
-                sessionSavedAssetIds = sessionSavedAssetIds,
-                selectedMediaItemIds = selectedMediaItemIds,
-                albums = albums,
-                isSaveBottomSheetOpen = isSaveBottomSheetOpen,
-            )
-        }
+    private val playbackFlows =
+        StudioSessionPlaybackFlows(
+            sessionInputs = sessionInputs,
+            overrideCoordinator = overrideCoordinator,
+            optionalPackCoordinator = optionalPackCoordinator,
+            remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
+            speechCoordinator = speechCoordinator,
+            playbackCoordinator = playbackCoordinator,
+            capabilities = capabilities,
+            isCapabilitiesLoading = isCapabilitiesLoading,
+            activeProviderFlow = activeProviderFlow,
+            activeModelDisplayNameFlow = activeModelDisplayNameFlow,
+            hasImageEditModelFlow = hasImageEditModelFlow,
+            hasImageToVideoModelFlow = hasImageToVideoModelFlow,
+            isImageGenerationConfiguredFlow = isImageGenerationConfiguredFlow,
+        )
 
-    private val capabilitiesPlaybackFlow =
-        combine(
-            capabilities,
-            isCapabilitiesLoading,
-            activeProviderFlow,
-            activeModelDisplayNameFlow,
-        ) { capabilitySnapshot, capabilitiesLoading, activeProvider, activeModelDisplayName ->
-            CapabilitiesPlaybackInputs(
-                capabilities = capabilitySnapshot,
-                isCapabilitiesLoading =
-                    capabilitiesLoading &&
-                        remoteCapabilitiesCoordinator.requiresRemoteCapabilitiesLoading(activeProvider),
-                activeModelDisplayName = activeModelDisplayName,
-            )
-        }
+    private val playbackInputsFlow = playbackFlows.playbackInputsFlow
 
-    private val playbackInputsFlow =
-        combine(
-            capabilitiesPlaybackFlow,
-            speechCoordinator.speechState,
-            playbackCoordinator.isPlayingTts,
-            hasImageEditModelFlow,
-            hasImageToVideoModelFlow,
-        ) { capabilitiesPlayback, speechState, isPlayingTts, hasImageEdit, hasImageToVideo ->
-            PlaybackInputs(
-                capabilities = capabilitiesPlayback.capabilities,
-                isCapabilitiesLoading = capabilitiesPlayback.isCapabilitiesLoading,
-                speechState = speechState,
-                isPlayingTts = isPlayingTts,
-                hasImageEditModel = hasImageEdit,
-                hasImageToVideoModel = hasImageToVideo,
-                activeModelDisplayName = capabilitiesPlayback.activeModelDisplayName,
-            )
-        }
+    private val overrideInputsFlow = playbackFlows.overrideInputsFlow
 
-    private val modelPickerAssetsFlow: Flow<StudioCapablePresetsUi> =
-        overrideCoordinator.state
-            .map { it.picker.modelType }
-            .distinctUntilChanged()
-            .flatMapLatest { modelType ->
-                if (modelType != null) {
-                    sessionInputs.getStudioCapablePresetsUseCase(modelType).map { it.toPickerUi() }
-                } else {
-                    flowOf(StudioCapablePresetsUi.EMPTY)
-                }
-            }
-
-    private val overrideInputsFlow: Flow<OverrideInputs> =
-        combine(
-            overrideCoordinator.state,
-            modelPickerAssetsFlow,
-        ) { overrideState, pickerAssets ->
-            OverrideInputs(
-                modelPickerAssets = pickerAssets,
-                isModelPickerVisible = overrideState.picker.isVisible,
-                selectedModelIdInPicker = overrideState.picker.pendingSelection?.optionId(),
-                resolvedModelTypeLabel = overrideState.picker.modelType?.displayName(),
-            )
-        }
-
-    private val optionalPackInputsFlow: Flow<OptionalPackInputs> =
-        combine(
-            isImageGenerationConfiguredFlow,
-            optionalPackCoordinator.prompt,
-        ) { isImageGenerationConfigured, optionalPackPrompt ->
-            OptionalPackInputs(
-                isImageGenerationConfigured = isImageGenerationConfigured,
-                optionalPackPrompt = optionalPackPrompt,
-            )
-        }
+    private val optionalPackInputsFlow = playbackFlows.optionalPackInputsFlow
 
     val uiState: StateFlow<StudioUiState> =
         combine(
