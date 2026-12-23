@@ -1,6 +1,7 @@
 # UNIT_TESTING.md
 
-Scope: Android unit tests. Canon: `contracts/gospel/engineering/testing.md`
+Scope: Android unit tests and instrumented tests (`src/androidTest/`).
+Canon: `contracts/gospel/engineering/testing.md`
 (evidence levels, doubles, assertions) and
 `contracts/gospel/android/testing.md` (JUnit/Turbine stack, fakes, patterns).
 This file keeps Enclave's stack, fakes, worked references, and gates.
@@ -68,7 +69,8 @@ for pattern reference only. Prefer tracked precedents: the fakes in
 - Firestore sync test coverage stays as-is; don't replace Enclave sync patterns with upstream examples.
 - `./gradlew detekt` must pass at `maxIssues: 0`, including
   `ForbiddenMockKInTests`, `ForbiddenVerifyInViewModelTests`, and
-  `ForbiddenJUnit4InTests` (ENC-903; the exact legacy files censused at
-  introduction are allowlisted inside the rule, entries only shrink as
-  files migrate). Landing
+  `ForbiddenJUnit4InTests` (ENC-903; extended to `src/androidTest/` and
+  its in-rule allowlist emptied by ENC-889 — every censused legacy file,
+  including `UnlockVaultScreenTest` and both `:app` instrumented tests,
+  has migrated to JUnit 5). Landing
   composition: `contracts/WORKFLOW.md`.

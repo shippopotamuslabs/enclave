@@ -77,7 +77,10 @@ val jacocoVersion = libs.versions.jacocoVersion.get()
 
 // ENC-783: shared static-analysis scope, used by both the detekt/ktlint
 // block in subprojects {} below and the CPD configuration at the bottom
-// of this file, so the two analyses cover exactly the same code.
+// of this file. The module exclusions and generated-binding exclusions
+// are shared; source dirs match except detekt also scans
+// src/androidTest (ENC-889, extension source below) while CPD stays on
+// src/main + src/test (cpdSourceDirs below).
 // Modules neither analysis runs on.
 val excludedModules = listOf(":llama-android", ":detekt-rules")
 
@@ -93,8 +96,10 @@ val excludedModules = listOf(":llama-android", ":detekt-rules")
 val generatedBindings = listOf("**/agent_core.kt", "**/classifier_core.kt", "**/docgen_core.kt")
 
 // CPD source directories, relative to each subproject. This list mirrors
-// detekt's default source scope (src/main + src/test, Kotlin and Java);
-// any new source root a module adds must be added here for CPD to see it.
+// detekt's source scope minus src/androidTest (ENC-889 adds that root to
+// detekt's extension source only; CPD deliberately stays on
+// src/main + src/test, Kotlin and Java); any new source root a module
+// adds must be added here for CPD to see it.
 val cpdSourceDirs = listOf("src/main/kotlin", "src/main/java", "src/test/kotlin", "src/test/java")
 
 // ENC-618: captured at root scope (like jacocoVersion above) because the
@@ -699,6 +704,12 @@ subprojects {
             buildUponDefaultConfig = true
             allRules = false
             ignoreFailures = false
+            // ENC-889: extension source feeds the plain detekt task, whose
+            // defaults are src/main + src/test only. Without this addition
+            // src/androidTest is never scanned and the androidTest scope of
+            // ForbiddenJUnit4InTests is dead in the gate. Missing dirs are
+            // harmless: the plugin filters extension source by exists().
+            source.from("src/androidTest/kotlin", "src/androidTest/java")
         }
 
         dependencies {
@@ -770,9 +781,10 @@ subprojects {
 // Advisory only: ignoreFailures stays true here (and the CI job is
 // continue-on-error) until the existing clones this surfaces are
 // drained; gating on new duplication is a later step, not this ticket.
-// Source scope mirrors detekt: the subprojects block above sets no
-// detekt source override, so detekt's defaults (src/main + src/test)
-// apply, minus the two modules detekt/ktlint exclude there.
+// Source scope mirrors detekt minus src/androidTest: the subprojects
+// block adds androidTest to detekt's extension source (ENC-889), while
+// CPD stays on the cpdSourceDirs list above, minus the two modules
+// detekt/ktlint exclude there.
 // toolVersion lives on the plugin extension, not the Cpd task.
 configure<de.aaschmid.gradle.plugins.cpd.CpdExtension> {
     toolVersion = libs.versions.pmd.get()

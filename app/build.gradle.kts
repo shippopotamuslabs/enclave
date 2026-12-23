@@ -16,6 +16,12 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
+    // ENC-889: JUnit 5 for androidTest. The plugin keeps
+    // testInstrumentationRunner = AndroidJUnitRunner (below) and, with
+    // junit-jupiter on androidTestImplementation, auto-configures the
+    // JUnit Platform instrumentation runner. Google ships no first-party
+    // JUnit 5 instrumented runner (android/android-test#224).
+    alias(libs.plugins.android.junit)
     // ENC-625: standalone screenshot plugin removed; AGP test suite is
     // wired centrally in root build.gradle.kts (ENC-624 programme).
 }
@@ -288,6 +294,12 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.hilt.android.testing)
+    // ENC-889: Jupiter API/engine for androidTest; presence on this
+    // configuration is what makes the mannodermaus plugin (above)
+    // configure JUnit 5 instrumentation tests. testFixtures(ui) supplies
+    // the shared ComposeRuleExtension bridge used by MainScreenErrorTest.
+    androidTestImplementation(libs.junit.jupiter)
+    androidTestImplementation(testFixtures(project(":core:presentation:ui")))
     kspAndroidTest(libs.hilt.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

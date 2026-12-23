@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,24 +13,25 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.VaultUserUiState
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.settings.components.UnlockVaultScreen
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class UnlockVaultScreenTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun unauthenticatedUserSeesPasswordUnlockAndOptionalGoogleSync() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 UnlockVaultScreen(
                     authState = VaultAuthUiState.Unauthenticated,
@@ -42,15 +42,15 @@ class UnlockVaultScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Sign in with Google for sync").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Enclave Password").assertExists()
-        composeTestRule.onNodeWithText("Unlock").assertExists()
-        composeTestRule.onNodeWithText("Skip for now").assertDoesNotExist()
+        composeExtension.onNodeWithText("Sign in with Google for sync").assertIsDisplayed()
+        composeExtension.onNodeWithText("Enclave Password").assertExists()
+        composeExtension.onNodeWithText("Unlock").assertExists()
+        composeExtension.onNodeWithText("Skip for now").assertDoesNotExist()
     }
 
     @Test
     fun authenticatedUserStillMustUnlockWithPassword() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 UnlockVaultScreen(
                     authState =
@@ -69,16 +69,16 @@ class UnlockVaultScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Welcome back, Ada").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Enclave Password").assertExists()
-        composeTestRule.onNodeWithText("Sign in with Google for sync").assertDoesNotExist()
+        composeExtension.onNodeWithText("Welcome back, Ada").assertIsDisplayed()
+        composeExtension.onNodeWithText("Enclave Password").assertExists()
+        composeExtension.onNodeWithText("Sign in with Google for sync").assertDoesNotExist()
     }
 
     @Test
     fun unlockingStateShowsLoadingWhileUnlockingThenReturnsToPasswordForm() {
         var isUnlocking by mutableStateOf(true)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 UnlockVaultScreen(
                     authState =
@@ -98,20 +98,20 @@ class UnlockVaultScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Signing In...").assertExists()
-        composeTestRule.onAllNodesWithText("Enclave Password").assertCountEquals(0)
+        composeExtension.onNodeWithText("Signing In...").assertExists()
+        composeExtension.onAllNodesWithText("Enclave Password").assertCountEquals(0)
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             isUnlocking = false
         }
 
-        composeTestRule.onNodeWithText("Signing In...").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Enclave Password").assertExists()
+        composeExtension.onNodeWithText("Signing In...").assertDoesNotExist()
+        composeExtension.onNodeWithText("Enclave Password").assertExists()
     }
 
     @Test
     fun configuredBiometricsShowUseBiometricsActionInsteadOfToggle() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 UnlockVaultScreen(
                     authState =
@@ -132,15 +132,15 @@ class UnlockVaultScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Use Biometrics").assertExists()
-        composeTestRule.onAllNodesWithText("Biometric Unlock").assertCountEquals(0)
-        composeTestRule.onNode(isToggleable()).assertDoesNotExist()
+        composeExtension.onNodeWithText("Use Biometrics").assertExists()
+        composeExtension.onAllNodesWithText("Biometric Unlock").assertCountEquals(0)
+        composeExtension.onNode(isToggleable()).assertDoesNotExist()
     }
 
     @Test
     fun useBiometricsActionInvokesCallback() {
         var clicked = false
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 UnlockVaultScreen(
                     authState =
@@ -161,7 +161,7 @@ class UnlockVaultScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("use_biometrics_button").performScrollTo().performClick()
+        composeExtension.onNodeWithTag("use_biometrics_button").performScrollTo().performClick()
         assertTrue(clicked)
     }
 }

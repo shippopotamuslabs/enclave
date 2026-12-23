@@ -103,9 +103,12 @@ class ForbiddenJUnit4InTestsTest {
     }
 
     @Test
-    fun allowsAllowlistedLegacyFile() {
+    fun flagsFormerlyAllowlistedUnlockVaultFileAfterMigration() {
+        // ENC-889: UnlockVaultScreenTest migrated to Jupiter and its
+        // allowlist entry was removed; the same imports now flag (2:
+        // Rule + Test; RunWith is bridge machinery, not counted).
         assertEquals(
-            0,
+            2,
             findings(
                 "feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/UnlockVaultScreenTest.kt",
                 """
@@ -146,14 +149,34 @@ class ForbiddenJUnit4InTestsTest {
     }
 
     @Test
-    fun ignoresAndroidTestSources() {
-        // Scope is unit tests only (ENC-903); androidTest deliberately uncovered.
+    fun flagsJUnit4ImportsInAndroidTestSources() {
+        // ENC-889: androidTest is covered alongside unit tests.
+        assertEquals(
+            3,
+            findings(
+                "app/src/androidTest/kotlin/SampleTest.kt",
+                """
+                import org.junit.Assert.assertTrue
+                import org.junit.Before
+                import org.junit.Test
+                import org.junit.jupiter.api.BeforeEach
+                import org.junit.jupiter.api.Test
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun allowsJUnit5ImportsInAndroidTestSources() {
         assertEquals(
             0,
             findings(
                 "app/src/androidTest/kotlin/SampleTest.kt",
                 """
-                import org.junit.Test
+                import org.junit.jupiter.api.Assertions.assertTrue
+                import org.junit.jupiter.api.BeforeEach
+                import org.junit.jupiter.api.Test
+                import org.junit.jupiter.api.extension.RegisterExtension
                 """.trimIndent(),
             ),
         )

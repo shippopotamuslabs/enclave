@@ -84,6 +84,13 @@ konsist = "0.18.1"
 baselineprofile = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.0"
+# ENC-889: mannodermaus android-junit-framework plugin (renamed from
+# android-junit5; plugin id de.mannodermaus.android-junit). It puts
+# instrumented tests on the JUnit Platform and auto-configures JUnit 5
+# support when junit-jupiter is on androidTestImplementation, keeping
+# testInstrumentationRunner = AndroidJUnitRunner. 2.0.2 is the current
+# release for AGP >= 8.2 (see the plugin compatibility map).
+androidJunitPlugin = "2.0.2"
 
 [libraries]
 javax-inject = { group = "javax.inject", name = "javax.inject", version.ref = "javax-inject" }
@@ -235,3 +242,6 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 # and the :app consumer.
 android-test = { id = "com.android.test", version.ref = "agp" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
+# ENC-889: see androidJunitPlugin above. Applied only in :app, the module
+# that has androidTest sources.
+android-junit = { id = "de.mannodermaus.android-junit", version.ref = "androidJunitPlugin" }
