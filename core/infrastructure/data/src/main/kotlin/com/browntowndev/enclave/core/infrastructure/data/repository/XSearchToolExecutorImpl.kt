@@ -1,12 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
@@ -21,9 +19,7 @@ open class XSearchToolExecutorImpl
     constructor(
         private val loggingPort: LoggingPort,
         private val settingsRepository: SettingsPort,
-        private val xSearchRepository: XSearchRepository,
         private val buildXQueryUseCase: BuildXQueryUseCase,
-        private val defaultModelPort: DefaultModelPort? = null,
         private val providedSearchRepository: ProvidedSearchRepository? = null,
     ) : ToolExecutorPort {
         companion object {
@@ -53,46 +49,27 @@ open class XSearchToolExecutorImpl
                     "queryChars=${query.length} sortOrder=${params.sort_order.name}",
             )
 
-            val vaultCredentialId = settings.xVaultCredentialId
-            val proxySearchRepository = providedSearchRepository
-            val route =
-                resolveProvidedSearchRoute(
-                    defaultModelPort = defaultModelPort,
-                    modelType = request.modelType,
-                    byokKeyPresent = settings.xApiKeyPresent,
-                    vaultCredentialId = vaultCredentialId,
-                    providedSearchRepository = proxySearchRepository,
-                )
-            val providedRepository =
-                if (route != ProvidedSearchRoute.Direct) proxySearchRepository else null
-            val byokCredentialId = route.byokCredentialId(vaultCredentialId)
+            val inputs =
+                resolveXSearchInputs(settings, providedSearchRepository)
+                    ?: return unavailableProvidedResult(
+                        toolName = request.toolName,
+                        message = "X search runs through Enclave functions and requires sign-in.",
+                    )
 
+            val outcome =
+                executeProvidedSearchCall(
+                    toolName = request.toolName,
+                    tag = TAG,
+                    loggingPort = loggingPort,
+                    proxyLogPrefix = "Provided X search",
+                    networkLogPrefix = "X Search",
+                ) {
+                    inputs.repository.xSearch(query, params.sort_order.name, inputs.byokCredentialId)
+                }
             val resultJson =
-                try {
-                    if (providedRepository != null) {
-                        providedRepository.xSearch(query, params.sort_order.name, byokCredentialId)
-                    } else {
-                        xSearchRepository.search(query, params.sort_order.name)
-                    }
-                } catch (e: ProvidedSearchProxyException) {
-                    loggingPort.warning(TAG, "Provided X search failed code=${e.code}")
-                    return ToolExecutionResult(
-                        toolName = request.toolName,
-                        resultJson = providedProxyErrorJson(e),
-                    )
-                } catch (e: UpstreamProviderException) {
-                    loggingPort.warning(
-                        TAG,
-                        "X Search failed with network error: ${
-                            com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-                                .scrub(e.message)
-                                .orEmpty()
-                        }",
-                    )
-                    return ToolExecutionResult(
-                        toolName = request.toolName,
-                        resultJson = "{\"success\":false,\"error\":\"Network error: ${e.message}\"}",
-                    )
+                when (outcome) {
+                    is ProvidedSearchCallOutcome.Success -> outcome.resultJson
+                    is ProvidedSearchCallOutcome.Failure -> return outcome.result
                 }
 
             loggingPort.info(

@@ -105,7 +105,6 @@ internal class ByokProvidersCoordinator
                     discoveredApiModels = emptyList<DiscoveredApiModel>().mergeSelectedModel(it.presetDraft),
                     connectionTestStatus = ApiConnectionTestStatus.IDLE,
                     connectionTestFingerprint = null,
-                    storeInVault = asset?.byokVaultCredentialId != null,
                     vaultSaveError = null,
                 )
             }
@@ -246,18 +245,6 @@ internal class ByokProvidersCoordinator
             )
         }
 
-        fun onStoreInVaultChange(
-            apiState: MutableStateFlow<ApiProvidersTransientState>,
-            enabled: Boolean,
-        ) {
-            apiState.update { state ->
-                // The vault proxy uses canonical provider endpoints only,
-                // so enabling the vault clears any custom base URL.
-                val draft = if (enabled) state.assetDraft?.copy(baseUrl = null) else state.assetDraft
-                state.copy(assetDraft = draft, storeInVault = enabled, vaultSaveError = null)
-            }
-        }
-
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
@@ -288,21 +275,48 @@ internal class ByokProvidersCoordinator
             isSignedIn: Boolean = false,
         ) {
             val assetDraft = apiState.value.assetDraft ?: return
-            if (
-                vaultCoordinator.onSaveVaultedCredentialsIfWanted(
-                    scope = scope,
-                    apiState = apiState,
-                    currentApiKey = currentApiKey,
-                    assetDraft = assetDraft,
-                    isSignedIn = isSignedIn,
-                    onSuccess = onSuccess,
-                    onShowSnackbar = onShowSnackbar,
-                )
+            when (
+                val outcome =
+                    vaultCoordinator.onSaveVaultedCredentialsIfWanted(
+                        scope = scope,
+                        apiState = apiState,
+                        currentApiKey = currentApiKey,
+                        assetDraft = assetDraft,
+                        isSignedIn = isSignedIn,
+                        onSuccess = onSuccess,
+                        onShowSnackbar = onShowSnackbar,
+                    )
             ) {
-                return
+                VaultedCredentialSaveOutcome.Handled -> return
+                is VaultedCredentialSaveOutcome.Blocked -> {
+                    onShowSnackbar(outcome.message)
+                    return
+                }
+                VaultedCredentialSaveOutcome.NotApplicable -> Unit
             }
+            // Blank-key salvage (ENC-1165): a blank-key edit of an existing
+            // row (credential unchanged) and sharing an already vaulted
+            // credential selected as the reusable source (the new row
+            // carries the same vaulted:<id> marker, no key material) are
+            // the only saves that reach here; a device-key source is
+            // blocked instead of stored on device.
             val sourceCredentialAlias =
                 saveSourceCredentialAlias(apiState.value.selectedReusableApiCredentialAlias, currentApiKey.value)
+            val sharedVaultAlias =
+                sourceCredentialAlias?.takeIf {
+                    com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                        .vaultCredentialIdFromAlias(it) != null
+                }
+            if (sourceCredentialAlias != null && sharedVaultAlias == null) {
+                onShowSnackbar(
+                    if (!isSignedIn) {
+                        "Sign in to store your provider key in your vault."
+                    } else {
+                        "Keys stored on this device can no longer be used. Store the key in your vault instead."
+                    },
+                )
+                return
+            }
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
@@ -312,33 +326,6 @@ internal class ByokProvidersCoordinator
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                // Legacy save on a vaulted draft with a typed key or a
-                // reusable source converts it to a device credential: the
-                // server vault credential is deleted first and the row is
-                // saved under a fresh alias (blank here; the repository
-                // mints one), never under the vaulted: marker. A failed
-                // server delete aborts the save with the row untouched.
-                // A blank re-save (no key, no reusable source) falls
-                // through and keeps the vaulted row as-is.
-                val vaultCredentialId = assetDraft.byokVaultCredentialId
-                val convertsFromVault =
-                    vaultCredentialId != null &&
-                        (currentApiKey.value.isNotBlank() || sourceCredentialAlias != null)
-                if (convertsFromVault && vaultCredentialId != null) {
-                    try {
-                        deleteByokVaultCredentialUseCase(vaultCredentialId)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        loggingPort.error(
-                            COORDINATOR_TAG,
-                            "Failed to delete BYOK vault credential before device save",
-                            e,
-                        )
-                        onShowSnackbar(byokVaultErrorMessage(e, ByokVaultOperation.DELETE))
-                        return@launch
-                    }
-                }
                 val result =
                     apiProviderUseCases
                         .saveApiProviderDraft(
@@ -347,9 +334,9 @@ internal class ByokProvidersCoordinator
                                 displayName = assetDraft.displayName,
                                 provider = assetDraft.provider.toDomain(),
                                 baseUrl = assetDraft.baseUrl,
-                                credentialAlias = if (convertsFromVault) "" else assetDraft.credentialAlias,
-                                apiKey = currentApiKey.value,
-                                sourceCredentialAlias = sourceCredentialAlias,
+                                credentialAlias = sharedVaultAlias ?: assetDraft.credentialAlias,
+                                apiKey = "",
+                                sourceCredentialAlias = null,
                             ),
                         ).getOrElse { throw it }
 
@@ -368,7 +355,6 @@ internal class ByokProvidersCoordinator
                         discoveredApiModelScope = updatedAsset.toDiscoveryScope(),
                         connectionTestStatus = ApiConnectionTestStatus.IDLE,
                         connectionTestFingerprint = null,
-                        storeInVault = false,
                         vaultSaveError = null,
                     )
                 }
@@ -397,7 +383,6 @@ internal class ByokProvidersCoordinator
                     presetDraft = null,
                     connectionTestStatus = ApiConnectionTestStatus.IDLE,
                     connectionTestFingerprint = null,
-                    storeInVault = false,
                     vaultSaveError = null,
                 )
             }
@@ -485,8 +470,8 @@ internal class ByokProvidersCoordinator
             // vault proxy path is exercised by real chat calls, not here.
             if (
                 assetDraft.byokVaultCredentialId != null &&
-                    currentApiKey.value.isBlank() &&
-                    apiState.value.selectedReusableApiCredentialAlias == null
+                currentApiKey.value.isBlank() &&
+                apiState.value.selectedReusableApiCredentialAlias == null
             ) {
                 return
             }
@@ -689,7 +674,6 @@ internal class ByokProvidersCoordinator
          * degrades to a local warning and never breaks the sheet flow.
          */
         private companion object {
-            const val COORDINATOR_TAG = "ByokProvidersCoordinator"
             const val OPERATION_NAME = "settings.provider.openrouter.endpoints"
         }
     }

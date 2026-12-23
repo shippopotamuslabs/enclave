@@ -26,6 +26,7 @@ import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
@@ -67,7 +68,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -77,7 +77,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import javax.inject.Provider
-import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 @Tag("slow")
 class CompositeToolExecutorTest {
@@ -91,10 +90,6 @@ class CompositeToolExecutorTest {
     private lateinit var artifactToolExecutor: FakeArtifactToolExecutor
     private lateinit var searchArtifactToolExecutor: FakeSearchArtifactToolExecutor
     private lateinit var xSearchToolExecutor: FakeXSearchToolExecutor
-    private lateinit var xGetThreadToolExecutor: FakeXGetThreadToolExecutor
-    private lateinit var xTrendingToolExecutor: FakeXTrendingToolExecutor
-    private lateinit var xUserTweetsToolExecutor: FakeXUserTweetsToolExecutor
-    private lateinit var xMentionSearchToolExecutor: FakeXMentionSearchToolExecutor
     private lateinit var mediaToolExecutor: FakeMediaToolExecutor
     private lateinit var cacSessionPort: FakeCacSessionPort
     private lateinit var cacBindingStore: FakeCacChatBindingStorePort
@@ -118,10 +113,6 @@ class CompositeToolExecutorTest {
         artifactToolExecutor = FakeArtifactToolExecutor(deps)
         searchArtifactToolExecutor = FakeSearchArtifactToolExecutor(deps)
         xSearchToolExecutor = FakeXSearchToolExecutor(deps)
-        xGetThreadToolExecutor = FakeXGetThreadToolExecutor(deps)
-        xTrendingToolExecutor = FakeXTrendingToolExecutor(deps)
-        xUserTweetsToolExecutor = FakeXUserTweetsToolExecutor(deps)
-        xMentionSearchToolExecutor = FakeXMentionSearchToolExecutor(deps)
         mediaToolExecutor = FakeMediaToolExecutor(deps)
         cacSessionPort = FakeCacSessionPort()
         cacBindingStore = FakeCacChatBindingStorePort()
@@ -141,10 +132,6 @@ class CompositeToolExecutorTest {
                 artifactToolExecutor = artifactToolExecutor,
                 searchArtifactToolExecutor = searchArtifactToolExecutor,
                 xSearchToolExecutor = xSearchToolExecutor,
-                xGetThreadToolExecutor = xGetThreadToolExecutor,
-                xTrendingToolExecutor = xTrendingToolExecutor,
-                xUserTweetsToolExecutor = xUserTweetsToolExecutor,
-                xMentionSearchToolExecutor = xMentionSearchToolExecutor,
                 mediaToolExecutor = mediaToolExecutor,
                 cacCodingToolExecutor =
                     CacCodingToolExecutor(
@@ -361,10 +348,6 @@ class CompositeToolExecutorTest {
                     manageMemoriesToolExecutor.script,
                     artifactToolExecutor.script,
                     xSearchToolExecutor.script,
-                    xGetThreadToolExecutor.script,
-                    xTrendingToolExecutor.script,
-                    xUserTweetsToolExecutor.script,
-                    xMentionSearchToolExecutor.script,
                     mediaToolExecutor.script,
                 )
             scripts.forEach {
@@ -421,6 +404,22 @@ class CompositeToolExecutorTest {
                         result.resultJson.contains("cac_not_configured"),
                         "Tool ${tool.name} should reach the CAC use case and soft-fail unconfigured: ${result.resultJson}",
                     )
+                } else if (
+                    tool.name in
+                    setOf(
+                        ToolDefinition.X_GET_THREAD.name,
+                        ToolDefinition.X_TRENDING.name,
+                        ToolDefinition.X_USER_TWEETS.name,
+                        ToolDefinition.X_MENTION_SEARCH.name,
+                    )
+                ) {
+                    // ENC-1165: these X lookups have no Provided function and
+                    // soft-fail unsupported at the composite boundary.
+                    val result = compositeToolExecutor.execute(request)
+                    assertTrue(
+                        result.resultJson.contains("\"unsupported\""),
+                        "Tool ${tool.name} should soft-fail unsupported: ${result.resultJson}",
+                    )
                 } else if (tool.name in codingToolNames) {
                     // Start/stop are gate-handled by the inference host (ENC-392/395);
                     // without the gate they soft-fail here. Command/file/process/
@@ -445,7 +444,8 @@ class CompositeToolExecutorTest {
     fun `run_command routes through codec to cac use case`() =
         runTest {
             cacEntitlementPort.setEntitlementState(
-                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+                    .Entitled(),
             )
             cacSettingsPort.seed(
                 SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
@@ -489,7 +489,8 @@ class CompositeToolExecutorTest {
     fun `list_processes routes through codec to cac use case`() =
         runTest {
             cacEntitlementPort.setEntitlementState(
-                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+                    .Entitled(),
             )
             cacSettingsPort.seed(
                 SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
@@ -540,7 +541,8 @@ class CompositeToolExecutorTest {
     fun `set_coding_todos routes through codec to cac use case and emits telemetry success`() =
         runTest {
             cacEntitlementPort.setEntitlementState(
-                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+                    .Entitled(),
             )
             cacSettingsPort.seed(
                 SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
@@ -592,7 +594,8 @@ class CompositeToolExecutorTest {
     fun `set_coding_todos soft failure emits warning telemetry with the failure code`() =
         runTest {
             cacEntitlementPort.setEntitlementState(
-                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+                    .Entitled(),
             )
             cacSettingsPort.seed(
                 SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
@@ -641,7 +644,8 @@ class CompositeToolExecutorTest {
     fun `list_coding_environments routes through codec to cac use case without a binding`() =
         runTest {
             cacEntitlementPort.setEntitlementState(
-                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+                    .Entitled(),
             )
             cacSettingsPort.seed(
                 SettingsData(
@@ -673,6 +677,8 @@ class CompositeToolExecutorTest {
     @Test
     fun `SCENARIO_COMPOSITE_EXECUTOR_ROUTING`() =
         runTest {
+            // ENC-1165: X thread/trending/user-tweets/mention lookups have no
+            // Provided function and soft-fail as unsupported (no direct calls).
             val getThreadRequest =
                 ToolCallRequest(toolName = "x_get_thread", argumentsJson = "{}", provider = "x", modelType = ModelType.FAST)
             val trendingRequest = ToolCallRequest(toolName = "x_trending", argumentsJson = "{}", provider = "x", modelType = ModelType.FAST)
@@ -681,15 +687,10 @@ class CompositeToolExecutorTest {
             val mentionSearchRequest =
                 ToolCallRequest(toolName = "x_mention_search", argumentsJson = "{}", provider = "x", modelType = ModelType.FAST)
 
-            xGetThreadToolExecutor.script.nextResult = ToolExecutionResult("x_get_thread", "thread_result")
-            xTrendingToolExecutor.script.nextResult = ToolExecutionResult("x_trending", "trending_result")
-            xUserTweetsToolExecutor.script.nextResult = ToolExecutionResult("x_user_tweets", "user_tweets_result")
-            xMentionSearchToolExecutor.script.nextResult = ToolExecutionResult("x_mention_search", "mention_search_result")
-
-            assertEquals("thread_result", compositeToolExecutor.execute(getThreadRequest).resultJson)
-            assertEquals("trending_result", compositeToolExecutor.execute(trendingRequest).resultJson)
-            assertEquals("user_tweets_result", compositeToolExecutor.execute(userTweetsRequest).resultJson)
-            assertEquals("mention_search_result", compositeToolExecutor.execute(mentionSearchRequest).resultJson)
+            assertTrue(compositeToolExecutor.execute(getThreadRequest).resultJson.contains("\"unsupported\""))
+            assertTrue(compositeToolExecutor.execute(trendingRequest).resultJson.contains("\"unsupported\""))
+            assertTrue(compositeToolExecutor.execute(userTweetsRequest).resultJson.contains("\"unsupported\""))
+            assertTrue(compositeToolExecutor.execute(mentionSearchRequest).resultJson.contains("\"unsupported\""))
         }
 
     /** Scripted behavior shared by every recording executor fake below. */
@@ -713,10 +714,9 @@ class CompositeToolExecutorTest {
         val loggingPort = FakeLoggingPort()
         val settingsRepository = FakeSettingsPort()
         val messageRepository = FakeMessagePort()
-        val tavilySearchRepository = TavilySearchRepository(OkHttpClient(), apiKeyManager)
-        val exaSearchRepository = ExaSearchRepository(OkHttpClient(), apiKeyManager)
-        val xSearchRepository =
-            XSearchRepository(OkHttpClient(), apiKeyManager, XUserTimelineFetcher(OkHttpClient(), apiKeyManager))
+        val tavilySearchRepository = TavilySearchRepository()
+        val exaSearchRepository = ExaSearchRepository()
+        val xSearchRepository = XSearchRepository()
         val webSearchSourceDao = database.webSearchSourceDao()
         val documentDao = database.documentDao()
         val embeddingDao = database.embeddingDao()
@@ -724,7 +724,7 @@ class CompositeToolExecutorTest {
         val analyzeImageUseCase =
             AnalyzeImageUseCase(
                 inferenceFactoryProvider = Provider { FakeInferenceFactory() },
-            ioDispatcher = Dispatchers.IO,
+                ioDispatcher = Dispatchers.IO,
             )
         val generateMediaUseCase: GenerateMediaUseCase
 
@@ -790,8 +790,6 @@ class CompositeToolExecutorTest {
     ) : SearchToolExecutorImpl(
             loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
-            tavilySearchRepository = deps.tavilySearchRepository,
-            exaSearchRepository = deps.exaSearchRepository,
             telemetryEventPort = null,
         ) {
         val script = ExecutorScript()
@@ -804,8 +802,6 @@ class CompositeToolExecutorTest {
     ) : ExtractToolExecutorImpl(
             loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
-            tavilySearchRepository = deps.tavilySearchRepository,
-            exaSearchRepository = deps.exaSearchRepository,
             webSearchSourceDao = deps.webSearchSourceDao,
             eventBus = deps.toolExecutionEventBus,
             extractedUrlTracker = FakeExtractedUrlTracker(),
@@ -906,56 +902,7 @@ class CompositeToolExecutorTest {
     ) : XSearchToolExecutorImpl(
             loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
-            xSearchRepository = deps.xSearchRepository,
             buildXQueryUseCase = BuildXQueryUseCase(),
-        ) {
-        val script = ExecutorScript()
-
-        override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = script.run(request)
-    }
-
-    private class FakeXGetThreadToolExecutor(
-        deps: InertDeps,
-    ) : XGetThreadToolExecutor(
-            loggingPort = deps.loggingPort,
-            settingsRepository = deps.settingsRepository,
-            xSearchRepository = deps.xSearchRepository,
-        ) {
-        val script = ExecutorScript()
-
-        override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = script.run(request)
-    }
-
-    private class FakeXTrendingToolExecutor(
-        deps: InertDeps,
-    ) : XTrendingToolExecutor(
-            loggingPort = deps.loggingPort,
-            settingsRepository = deps.settingsRepository,
-            xSearchRepository = deps.xSearchRepository,
-        ) {
-        val script = ExecutorScript()
-
-        override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = script.run(request)
-    }
-
-    private class FakeXUserTweetsToolExecutor(
-        deps: InertDeps,
-    ) : XUserTweetsToolExecutor(
-            loggingPort = deps.loggingPort,
-            settingsRepository = deps.settingsRepository,
-            xSearchRepository = deps.xSearchRepository,
-        ) {
-        val script = ExecutorScript()
-
-        override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = script.run(request)
-    }
-
-    private class FakeXMentionSearchToolExecutor(
-        deps: InertDeps,
-    ) : XMentionSearchToolExecutor(
-            loggingPort = deps.loggingPort,
-            settingsRepository = deps.settingsRepository,
-            xSearchRepository = deps.xSearchRepository,
         ) {
         val script = ExecutorScript()
 

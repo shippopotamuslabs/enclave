@@ -356,6 +356,16 @@ class SettingsViewModelTest {
                         .FakeCloudSyncPort(),
                 ),
                 errorHandler,
+                com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCaseImpl(
+                    com.browntowndev.enclave.core.testing
+                        .FakeByokVaultPort(),
+                ),
+                com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl(
+                    com.browntowndev.enclave.core.testing
+                        .FakeByokVaultPort(),
+                ),
+                com.browntowndev.enclave.core.testing
+                    .FakeLoggingPort(),
             )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
 
@@ -663,7 +673,13 @@ class SettingsViewModelTest {
             assertEquals(1, saveTtsProviderCalls.size)
             assertEquals("Google TTS", saveTtsProviderCalls.single().displayName)
             assertEquals(
-                listOf(FakeSetDefaultModelUseCase.Args(ModelType.TTS, com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(ttsId))),
+                listOf(
+                    FakeSetDefaultModelUseCase.Args(
+                        ModelType.TTS,
+                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                            .Tts(ttsId),
+                    ),
+                ),
                 setDefaultModelCalls,
             )
         }
@@ -687,7 +703,13 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                listOf(FakeSetDefaultModelUseCase.Args(ModelType.TTS, com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(ttsId))),
+                listOf(
+                    FakeSetDefaultModelUseCase.Args(
+                        ModelType.TTS,
+                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                            .Tts(ttsId),
+                    ),
+                ),
                 setDefaultModelCalls,
             )
             assertEquals(
@@ -751,6 +773,8 @@ class SettingsViewModelTest {
     @Test
     fun `onSaveXSearchSettings saves enabled status and api key`() =
         runTest {
+            getAuthStateUseCase.authState.value =
+                AuthState.Authenticated(UserProfile("uid", null, null, null))
             viewModel.onXSearchEnabledChange(true)
             viewModel.onXApiKeyChange("x-api-key")
 
@@ -758,7 +782,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(true), updateXSearchEnabledCalls)
-            assertEquals(listOf("x-api-key"), saveXApiKeyCalls)
+            assertEquals(listOf("vaulted:cred-server-1"), saveXApiKeyCalls)
             assertEquals("", viewModel.uiState.value.xSearchEditor.currentApiKey)
             assertEquals(false, viewModel.uiState.value.xSearchEditor.enabled)
         }
@@ -979,14 +1003,14 @@ class SettingsViewModelTest {
 
             viewModel.onStartCreateApiModelAsset()
             viewModel.onApiModelAssetFieldChange(draft)
-            viewModel.onApiKeyChange("new-key")
+            viewModel.onApiKeyChange("")
 
             viewModel.onSaveApiCredentials(onSuccess = { _, _ -> })
             advanceUntilIdle()
 
             assertEquals(1, saveApiProviderDraftCalls.size)
             assertEquals(ApiCredentialsId(draft.credentialsId), saveApiProviderDraftCalls.single().id)
-            assertEquals("new-key", saveApiProviderDraftCalls.single().apiKey)
+            assertEquals("", saveApiProviderDraftCalls.single().apiKey)
             assertEquals(
                 "OpenAI",
                 viewModel.uiState.value.apiProviderEditor.assetDraft
@@ -1463,7 +1487,9 @@ class SettingsViewModelTest {
             viewModel.onShowModelConfigSheet(show = true)
             advanceUntilIdle()
 
-            val initialPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            val initialPack =
+                viewModel.uiState.value.localModelsSheet.modelPacks
+                    .single()
             assertEquals(OptionalPackStatusUi.DECLINED, initialPack.status)
             assertEquals("Declined", initialPack.statusLabel)
             assertTrue(initialPack.showDownloadAction)
@@ -1484,7 +1510,9 @@ class SettingsViewModelTest {
             optionalPackDecisionPort.setDecision(ModelPackTestFixtures.SDXL_PACK_ID, OptionalPackDecision.CHOSEN)
             advanceUntilIdle()
 
-            val updatedPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            val updatedPack =
+                viewModel.uiState.value.localModelsSheet.modelPacks
+                    .single()
             assertEquals(OptionalPackStatusUi.DOWNLOADED, updatedPack.status)
             assertEquals("Downloaded", updatedPack.statusLabel)
             assertFalse(updatedPack.showDownloadAction)
@@ -1539,7 +1567,9 @@ class SettingsViewModelTest {
                 setOf(ModelPackTestFixtures.SDXL_DIFFUSION_SHA.lowercase()),
                 getModelPacksForSettingsUseCase.lastFailedDownloadShas,
             )
-            val updatedPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            val updatedPack =
+                viewModel.uiState.value.localModelsSheet.modelPacks
+                    .single()
             assertEquals(OptionalPackStatusUi.FAILED, updatedPack.status)
             assertEquals("Download failed", updatedPack.statusLabel)
         }
@@ -1547,6 +1577,8 @@ class SettingsViewModelTest {
     @Test
     fun `search save handlers read latest persisted key presence when uiState is unsubscribed`() =
         runTest {
+            getAuthStateUseCase.authState.value =
+                AuthState.Authenticated(UserProfile("uid", null, null, null))
             val unsubscribedViewModel = createUnsubscribedViewModel()
             settingsFlow.value =
                 SettingsData(

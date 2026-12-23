@@ -586,6 +586,16 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                         .FakeCloudSyncPort(),
                 ),
                 errorHandler,
+                com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCaseImpl(
+                    com.browntowndev.enclave.core.testing
+                        .FakeByokVaultPort(),
+                ),
+                com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl(
+                    com.browntowndev.enclave.core.testing
+                        .FakeByokVaultPort(),
+                ),
+                com.browntowndev.enclave.core.testing
+                    .FakeLoggingPort(),
             ),
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler),
         deletionHelper = deletionHelper,

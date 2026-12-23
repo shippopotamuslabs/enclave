@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.fal
 
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -16,20 +14,19 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Base64
 import javax.inject.Inject
 
-data class FalRequest(
-    val requestId: String?,
-    val statusUrl: String,
-    val responseUrl: String?,
-    val cancelUrl: String?,
-)
-
+/**
+ * fal HTTP helpers retained after ENC-1165: [runSync] serves the fal TTS
+ * engine (speech transport is ENC-1166/1167 scope), and the media-URL
+ * extraction / byte-resolution helpers parse the final fal result JSON
+ * the Provided media functions return. Direct queue submission/polling
+ * for cloud generation is gone — generation runs server-side in the
+ * `providedImageGeneration` / `providedVideoGeneration` functions.
+ */
 open class FalService
     @Inject
     constructor(
         private val okHttpClient: OkHttpClient,
     ) {
-        private val queueStatusStream = FalQueueStatusStream(okHttpClient, json)
-
         open suspend fun runSync(
             apiKey: String,
             modelId: String,
@@ -46,100 +43,6 @@ open class FalService
                     .build(),
                 failurePrefix = "fal sync request failed",
             )
-
-        open suspend fun submitQueue(
-            apiKey: String,
-            modelId: String,
-            body: JsonObject,
-            baseUrl: String?,
-        ): FalRequest {
-            val response =
-                executeJson(
-                    Request
-                        .Builder()
-                        .url("${queueBaseUrl(baseUrl)}/${modelId.trim('/')}")
-                        .header("Authorization", "Key ${apiKey.trim()}")
-                        .header("Accept", "application/json")
-                        .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
-                        .build(),
-                    failurePrefix = "fal queue submit failed",
-                )
-            return FalRequest(
-                requestId = response.optionalString("request_id"),
-                statusUrl = FalUrlValidator.requireAllowedFalQueueUrl(response.requiredString("status_url"), "fal status_url"),
-                responseUrl =
-                    response.optionalString("response_url")?.let {
-                        FalUrlValidator.requireAllowedFalQueueUrl(it, "fal response_url")
-                    },
-                cancelUrl =
-                    response.optionalString("cancel_url")?.let {
-                        FalUrlValidator.requireAllowedFalQueueUrl(it, "fal cancel_url")
-                    },
-            )
-        }
-
-        /** Suspends until the queue reports a terminal status via Fal's SSE status stream. */
-        open suspend fun awaitStatusStream(
-            apiKey: String,
-            statusUrl: String,
-        ): JsonObject {
-            val validatedStatusUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal status_url")
-            return withContext(Dispatchers.IO) {
-                queueStatusStream.awaitTerminalStatus(apiKey = apiKey, statusUrl = validatedStatusUrl)
-            }
-        }
-
-        open suspend fun status(
-            apiKey: String,
-            statusUrl: String,
-        ): JsonObject {
-            val validatedStatusUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal status_url")
-            return executeJson(
-                Request
-                    .Builder()
-                    .url(validatedStatusUrl)
-                    .header("Authorization", "Key ${apiKey.trim()}")
-                    .header("Accept", "application/json")
-                    .get()
-                    .build(),
-                failurePrefix = "fal queue status failed",
-                retryOnTransient = true,
-            )
-        }
-
-        open suspend fun result(
-            apiKey: String,
-            responseUrl: String,
-        ): JsonObject {
-            val validatedResponseUrl = FalUrlValidator.requireAllowedFalQueueUrl(responseUrl, "fal response_url")
-            return executeJson(
-                Request
-                    .Builder()
-                    .url(validatedResponseUrl)
-                    .header("Authorization", "Key ${apiKey.trim()}")
-                    .header("Accept", "application/json")
-                    .get()
-                    .build(),
-                failurePrefix = "fal queue result failed",
-                retryOnTransient = true,
-            )
-        }
-
-        open suspend fun cancel(
-            apiKey: String,
-            statusUrl: String,
-        ) {
-            val validatedUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal cancel_url")
-            executeBytes(
-                Request
-                    .Builder()
-                    .url(validatedUrl)
-                    .header("Authorization", "Key ${apiKey.trim()}")
-                    .delete()
-                    .build(),
-                failurePrefix = "fal queue cancel failed",
-            )
-        }
 
         open suspend fun downloadBytes(
             url: String,
@@ -203,11 +106,6 @@ open class FalService
             response: JsonObject,
             outputSchema: ModelGenerationOutputSchema? = null,
         ): List<String> = FalResponseMediaUrls.primaryVideoUrls(response, outputSchema)
-
-        open fun statusValue(response: JsonObject): String? = response.queueStatusValue()
-
-        private fun JsonObject.requiredString(name: String): String =
-            optionalString(name) ?: throw IllegalStateException("Missing fal $name")
 
         private suspend fun executeJson(
             request: Request,
@@ -337,18 +235,9 @@ open class FalService
 
         private fun syncBaseUrl(baseUrl: String?): String =
             when (val trimmed = baseUrl?.trim()?.trimEnd('/')) {
-                null, "", DEFAULT_QUEUE_BASE_URL -> DEFAULT_SYNC_BASE_URL
+                null, "" -> DEFAULT_SYNC_BASE_URL
                 else -> FalUrlValidator.requireHttpsUrl(trimmed, "fal baseUrl")
             }
-
-        private fun queueBaseUrl(baseUrl: String?): String {
-            val trimmed = baseUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return DEFAULT_QUEUE_BASE_URL
-            return if (trimmed.equals(DEFAULT_SYNC_BASE_URL, ignoreCase = true)) {
-                DEFAULT_QUEUE_BASE_URL
-            } else {
-                FalUrlValidator.requireHttpsUrl(trimmed, "fal baseUrl")
-            }
-        }
 
         private fun String.normalizeMediaUrl(): String = if (startsWith("//")) "https:$this" else this
 
@@ -356,17 +245,7 @@ open class FalService
             // ENC-782: singleton Json (identical config to the former per-instance property).
             private val json = Json { ignoreUnknownKeys = true }
             const val DEFAULT_SYNC_BASE_URL = "https://fal.run"
-            const val DEFAULT_QUEUE_BASE_URL = "https://queue.fal.run"
             private const val DATA_URI_PREFIX = "data:"
-
-            fun deriveResponseUrl(statusUrl: String): String? {
-                val trimmed = statusUrl.trimEnd('/')
-                return if (trimmed.endsWith("/status", ignoreCase = true)) {
-                    trimmed.removeSuffix("/status")
-                } else {
-                    null
-                }
-            }
 
             private const val MAX_RETRY_ATTEMPTS = 3
             private const val RETRY_BACKOFF_MILLIS = 1_000L
@@ -376,10 +255,5 @@ open class FalService
             private val JSON_MEDIA_TYPE = "application/json".toMediaType()
         }
     }
-
-internal fun JsonObject.queueStatusValue(): String? =
-    optionalString("status")
-        ?: optionalString("state")
-        ?: optionalString("queue_status")
 
 internal fun JsonObject.optionalString(name: String): String? = get(name)?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }

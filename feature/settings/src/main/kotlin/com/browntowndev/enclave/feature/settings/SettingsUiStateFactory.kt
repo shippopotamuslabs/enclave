@@ -25,11 +25,11 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import javax.inject.Inject
 
 internal data class SheetVisibilityState(
     val customization: Boolean = false,
@@ -67,7 +67,6 @@ internal data class ApiProvidersTransientState(
     val modelSortOption: ModelSortOption = ModelSortOption.A_TO_Z,
     val connectionTestStatus: ApiConnectionTestStatus = ApiConnectionTestStatus.IDLE,
     val connectionTestFingerprint: String? = null,
-    val storeInVault: Boolean = false,
     val vaultSaveError: String? = null,
     val isOpenRouterProvidersSheetOpen: Boolean = false,
     val isLoadingEndpoints: Boolean = false,
@@ -130,17 +129,23 @@ internal data class ProviderAssetTransientState<A>(
 
     fun withSelected(asset: A?): ProviderAssetTransientState<A> =
         copy(
-            selectedAsset = asset, assetDraft = asset,
-            selectedReusableApiCredentialAlias = null, selectedReusableApiCredentialName = null,
-            discoveredApiModels = emptyList(), discoveredApiModelScope = null,
+            selectedAsset = asset,
+            assetDraft = asset,
+            selectedReusableApiCredentialAlias = null,
+            selectedReusableApiCredentialName = null,
+            discoveredApiModels = emptyList(),
+            discoveredApiModelScope = null,
         )
 
     fun withDiscovering(flag: Boolean): ProviderAssetTransientState<A> = copy(isDiscoveringApiModels = flag)
 
     fun withDiscoveryCleared(): ProviderAssetTransientState<A> = copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null)
 
-    fun withDiscovered(models: List<DiscoveredApiModel>, scope: ApiModelDiscoveryScope, truncated: Boolean) =
-        copy(discoveredApiModels = models, discoveredApiModelScope = scope, isDiscoveryTruncated = truncated)
+    fun withDiscovered(
+        models: List<DiscoveredApiModel>,
+        scope: ApiModelDiscoveryScope,
+        truncated: Boolean,
+    ) = copy(discoveredApiModels = models, discoveredApiModelScope = scope, isDiscoveryTruncated = truncated)
 
     fun resetToEmpty(): ProviderAssetTransientState<A> = ProviderAssetTransientState()
 

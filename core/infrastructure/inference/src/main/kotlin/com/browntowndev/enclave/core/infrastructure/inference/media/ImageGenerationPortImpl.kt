@@ -1,5 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media
 
+import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
+import com.browntowndev.enclave.application.port.media.ImageGenerationPort
+import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -9,26 +16,15 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.VisualGenerationSettings
 import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
-import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
-import com.browntowndev.enclave.application.port.media.ImageGenerationPort
-import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
-import com.browntowndev.enclave.application.port.repository.MediaProviderPort
-import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
 import javax.inject.Inject
 
 class ImageGenerationPortImpl
     @Inject
     constructor(
-        private val apiKeyProvider: ApiKeyProviderPort,
         private val studioRepository: StudioPort,
         private val mediaProviderRepository: MediaProviderPort,
         private val gpuCapabilityPort: GpuCapabilityPort,
         private val localStableDiffusionImageGenerator: LocalStableDiffusionImageGenerator,
-        private val openAiAdapter: OpenAiImageGenerationAdapter,
-        private val googleAdapter: GoogleImageGenerationAdapter,
-        private val xaiAdapter: XaiImageGenerationAdapter,
         private val falAdapter: FalImageGenerationAdapter,
     ) : ImageGenerationPort {
         override suspend fun generateImage(
@@ -122,63 +118,45 @@ class ImageGenerationPortImpl
                 return Result.failure(IllegalArgumentException("Model '${provider.modelName}' does not support image editing."))
             }
 
-            val apiKey =
-                apiKeyProvider.getApiKey(provider.credentialAlias)
-                    ?: return Result.failure(IllegalStateException("API key not found for alias: ${provider.credentialAlias}"))
-
             val referenceImageBytes =
                 (settings as? VisualGenerationSettings)?.referenceImageUri?.let { uri ->
                     studioRepository.readMediaBytes(uri)
                 }
 
-            return dispatchToProvider(prompt, provider, settings, apiKey, referenceImageBytes)
+            return dispatchToProvider(prompt, provider, settings, referenceImageBytes)
         }
 
+        /**
+         * ENC-1165: cloud image generation runs only through the
+         * `providedImageGeneration` function (fal). A vaulted fal
+         * credential rides as `credentialId`; otherwise the Provided
+         * branch pays. Non-fal cloud providers have no server media
+         * function and fail supportedly-unsupported instead of calling
+         * their APIs directly.
+         */
         private suspend fun dispatchToProvider(
             prompt: String,
             provider: MediaProviderAsset,
             settings: GenerationSettings,
-            apiKey: String,
             referenceImageBytes: ByteArray?,
         ): Result<List<ByteArray>> =
             when (provider.provider) {
-                ApiProvider.OPENAI ->
-                    openAiAdapter.generateImage(
-                        prompt,
-                        apiKey,
-                        provider.modelName ?: "dall-e-3",
-                        provider.baseUrl,
-                        settings,
-                        referenceImageBytes,
-                    )
-                ApiProvider.GOOGLE ->
-                    googleAdapter.generateImage(
-                        prompt,
-                        apiKey,
-                        provider.modelName ?: "imagen-3",
-                        provider.baseUrl,
-                        settings,
-                        referenceImageBytes,
-                    )
-                ApiProvider.XAI ->
-                    xaiAdapter.generateImage(
-                        prompt,
-                        apiKey,
-                        provider.modelName ?: "grok-vision-beta",
-                        provider.baseUrl,
-                        settings,
-                        referenceImageBytes,
-                    )
                 ApiProvider.FAL ->
                     falAdapter.generateImage(
                         prompt = prompt,
-                        apiKey = apiKey,
+                        vaultCredentialId =
+                            ByokVaultCredentialMarker.vaultCredentialIdFromAlias(provider.credentialAlias),
                         modelId = provider.modelName ?: "fal-ai/flux-pro/kontext",
-                        baseUrl = provider.baseUrl,
                         settings = settings,
                         referenceImage = referenceImageBytes,
                         supportsEdit = MediaTask.EDIT_IMAGE in provider.tasks,
                     )
-                else -> Result.failure(UnsupportedOperationException("Image generation not supported for provider: ${provider.provider}"))
+                else ->
+                    Result.failure(
+                        UnsupportedOperationException(
+                            "Image generation for ${provider.provider.displayName} is not available through Enclave functions. " +
+                                "Use a fal.ai media provider instead.",
+                        ),
+                    )
             }
     }

@@ -63,7 +63,8 @@ private data class ByokVaultProviderInfo(
  * and Google speak native wire formats, so their vaulted chat routing
  * joins when a native-format proxy client lands (the server allowlist
  * already accepts their paths); fal.ai is media-only with no chat
- * surface and cannot be vaulted at all.
+ * surface, but vaultable for media (ENC-1164 server matrix row `fal`),
+ * so its server id is enrolled while proxy chat stays unsupported.
  */
 private val BYOK_VAULT_PROVIDER_INFO: Map<ApiProvider, ByokVaultProviderInfo> =
     mapOf(
@@ -74,13 +75,13 @@ private val BYOK_VAULT_PROVIDER_INFO: Map<ApiProvider, ByokVaultProviderInfo> =
         ApiProvider.GOOGLE to ByokVaultProviderInfo(serverId = "google", supportsProxyChat = false),
         ApiProvider.ZAI to ByokVaultProviderInfo(serverId = "zai", supportsProxyChat = true),
         ApiProvider.DEEPSEEK to ByokVaultProviderInfo(serverId = "deepseek", supportsProxyChat = true),
-        ApiProvider.FAL to ByokVaultProviderInfo(serverId = null, supportsProxyChat = false),
+        ApiProvider.FAL to ByokVaultProviderInfo(serverId = "fal", supportsProxyChat = false),
         ApiProvider.PROVIDED to ByokVaultProviderInfo(serverId = null, supportsProxyChat = false),
     )
 
 /**
- * Server vault provider id for the proxy allowlist, or null when the
- * provider cannot be vaulted (fal.ai is media-only with no chat surface).
+ * Server vault provider id for enrollment/proxy allowlists, or null
+ * when the provider cannot be vaulted at all.
  */
 val ApiProvider.byokVaultProviderId: String?
     get() = BYOK_VAULT_PROVIDER_INFO[this]?.serverId
@@ -127,5 +128,4 @@ fun byokSearchVaultProviderForServerId(serverId: String?): ByokSearchVaultProvid
  * slot holds a marker XOR a device key, so a non-null id implies no
  * device key is present for that search provider.
  */
-fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean =
-    !vaultCredentialId.isNullOrBlank()
+fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean = !vaultCredentialId.isNullOrBlank()

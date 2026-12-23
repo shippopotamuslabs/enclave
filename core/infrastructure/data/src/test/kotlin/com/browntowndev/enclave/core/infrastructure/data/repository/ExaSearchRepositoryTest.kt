@@ -1,56 +1,17 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertThrows
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
+/**
+ * ENC-1165: Exa HTTP execution lives in the Provided functions; this
+ * class is the pure response mapper, tested here directly.
+ */
 class ExaSearchRepositoryTest {
-    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var apiKeyManager: ApiKeyManager
-    private lateinit var repository: ExaSearchRepository
-
-    @BeforeEach
-    fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        apiKeyManager = testApiKeyManager(context, testScope, "exa_search_test_prefs")
-        apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, "exa-key")
-        repository = ExaSearchRepository(okHttpClientReturning(""), apiKeyManager)
-    }
-
-    /** Real OkHttpClient whose interceptor short-circuits every call with [body]. */
-    private fun okHttpClientReturning(body: String): OkHttpClient =
-        OkHttpClient
-            .Builder()
-            .addInterceptor { chain ->
-                Response
-                    .Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(body.toResponseBody())
-                    .build()
-            }.build()
+    private val repository = ExaSearchRepository()
 
     @Test
-    fun `search posts Exa request and maps response`() {
+    fun `mapSearchResponse maps Exa response`() {
         val jsonResponse =
             """
             {
@@ -65,9 +26,7 @@ class ExaSearchRepositoryTest {
             }
             """.trimIndent()
 
-        repository = ExaSearchRepository(okHttpClientReturning(jsonResponse), apiKeyManager)
-
-        val result = repository.search("test query")
+        val result = repository.mapSearchResponse("test query", jsonResponse)
 
         assertTrue(result.contains("Exa Title"))
         assertTrue(result.contains("https://exa.ai"))
@@ -76,18 +35,7 @@ class ExaSearchRepositoryTest {
     }
 
     @Test
-    fun `search throws when Exa key is missing`() {
-        apiKeyManager.delete(ApiKeyManager.EXA_SEARCH_ALIAS)
-
-        val error =
-            assertThrows<IllegalStateException> {
-                repository.search("test query")
-            }
-        assertEquals("Exa API key is required when search is enabled and Exa is selected", error.message)
-    }
-
-    @Test
-    fun `extract posts Exa contents request and maps response`() {
+    fun `mapContentsResponse maps Exa contents response`() {
         val jsonResponse =
             """
             {
@@ -100,9 +48,7 @@ class ExaSearchRepositoryTest {
             }
             """.trimIndent()
 
-        repository = ExaSearchRepository(okHttpClientReturning(jsonResponse), apiKeyManager)
-
-        val result = repository.extract(listOf("https://exa.ai/page"))
+        val result = repository.mapContentsResponse(jsonResponse)
 
         assertTrue(result.contains("https://exa.ai/page"))
         assertTrue(result.contains("Full page content"))

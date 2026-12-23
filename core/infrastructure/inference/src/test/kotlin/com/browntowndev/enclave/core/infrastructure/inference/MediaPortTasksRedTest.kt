@@ -2,7 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.infrastructure.inference.media.ImageGenerationPortImpl
+import com.browntowndev.enclave.core.infrastructure.inference.media.VideoGenerationPortImpl
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -12,8 +13,6 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.core.infrastructure.inference.media.ImageGenerationPortImpl
-import com.browntowndev.enclave.core.infrastructure.inference.media.VideoGenerationPortImpl
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -30,7 +29,6 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
 @Tag("slow")
 class MediaPortTasksRedTest {
-    private val apiKeyProvider = FakeApiKeyProvider()
     private val studioRepository = RecordingStudioRepository()
     private val mediaProviderRepository = FakeMediaProviderPort()
     private val gpuCapabilityPort = KnobbedGpuCapabilityPort(supported = true)
@@ -45,26 +43,17 @@ class MediaPortTasksRedTest {
         val runtime = NativeLocalImageGenRuntime(context)
         imagePort =
             ImageGenerationPortImpl(
-                apiKeyProvider = apiKeyProvider,
                 studioRepository = studioRepository,
                 mediaProviderRepository = mediaProviderRepository,
                 gpuCapabilityPort = gpuCapabilityPort,
                 localStableDiffusionImageGenerator = FakeLocalStableDiffusionImageGenerator(context, runtime),
-                openAiAdapter = FakeOpenAiImageGenerationAdapter(),
-                googleAdapter = FakeGoogleImageGenerationAdapter(),
-                xaiAdapter = FakeXaiImageGenerationAdapter(),
                 falAdapter = falImageAdapter,
             )
         videoPort =
             VideoGenerationPortImpl(
-                apiKeyProvider = apiKeyProvider,
                 studioRepository = studioRepository,
-                openAiAdapter = FakeOpenAiVideoGenerationAdapter(),
-                googleAdapter = FakeGoogleVideoGenerationAdapter(),
-                xaiAdapter = FakeXaiVideoGenerationAdapter(),
                 falAdapter = falVideoAdapter,
             )
-        apiKeyProvider.saveApiKey("alias", "key")
         studioRepository.mediaBytes["cache://reference.png"] = "png".toByteArray()
         falImageAdapter.result = Result.success(listOf("image".toByteArray()))
         falVideoAdapter.result = Result.success("video".toByteArray())
@@ -83,9 +72,8 @@ class MediaPortTasksRedTest {
             assertTrue(result.isSuccess)
             val call = falImageAdapter.calls.single()
             assertEquals("draw", call.prompt)
-            assertEquals("key", call.apiKey)
+            assertEquals(null, call.vaultCredentialId)
             assertEquals("fal-ai/flux-pro/kontext", call.modelId)
-            assertEquals(null, call.baseUrl)
             assertEquals(settings, call.settings)
             assertTrue(call.referenceImage?.contentEquals("png".toByteArray()) == true)
             assertEquals(true, call.supportsEdit)
@@ -128,9 +116,8 @@ class MediaPortTasksRedTest {
             assertArrayEquals("image".toByteArray(), result.getOrThrow().single())
             val call = falImageAdapter.calls.single()
             assertEquals("draw", call.prompt)
-            assertEquals("key", call.apiKey)
+            assertEquals(null, call.vaultCredentialId)
             assertEquals("fal-ai/recraft/v3", call.modelId)
-            assertEquals(null, call.baseUrl)
             assertEquals(null, call.referenceImage)
             assertEquals(false, call.supportsEdit)
         }
@@ -150,9 +137,8 @@ class MediaPortTasksRedTest {
             assertTrue(result.isSuccess)
             val call = falVideoAdapter.calls.single()
             assertEquals("animate", call.prompt)
-            assertEquals("key", call.apiKey)
+            assertEquals(null, call.vaultCredentialId)
             assertEquals("fal-ai/minimax/video-01", call.modelId)
-            assertEquals(null, call.baseUrl)
             assertEquals(settings, call.settings)
             assertTrue(call.referenceImage?.contentEquals("png".toByteArray()) == true)
             assertEquals(true, call.supportsImageToVideo)
@@ -188,9 +174,8 @@ class MediaPortTasksRedTest {
             assertTrue(result.isSuccess)
             val call = falVideoAdapter.calls.single()
             assertEquals("animate", call.prompt)
-            assertEquals("key", call.apiKey)
+            assertEquals(null, call.vaultCredentialId)
             assertEquals("fal-ai/minimax/video-01", call.modelId)
-            assertEquals(null, call.baseUrl)
             assertEquals(null, call.referenceImage)
             assertEquals(false, call.supportsImageToVideo)
         }
