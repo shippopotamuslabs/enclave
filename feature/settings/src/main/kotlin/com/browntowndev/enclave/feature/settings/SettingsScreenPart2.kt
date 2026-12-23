@@ -92,7 +92,7 @@ internal fun SettingsProviderSheetsHost(
         onSetDefaultModel = vision.onSetDefaultModel,
     )
     ByokSheetSection(
-        byokSheetSectionArgs = ByokSheetSectionArgs(
+        callbacks = ByokSheetCallbacks(
             uiState = uiState,
             onShowByokSheet = byok.onShowByokSheet,
             onNavigateToByokConfigure = byok.onNavigateToByokConfigure,
@@ -104,6 +104,10 @@ internal fun SettingsProviderSheetsHost(
             onDeleteVaultCredential = byok.onDeleteVaultCredential,
             onConfirmDeletionWithReassignment = byok.onConfirmDeletionWithReassignment,
             onDismissDeletionSafety = byok.onDismissDeletionSafety,
+            onDismiss = {},
+            hideAndNavigate = {},
+            hideSheet = {},
+            onRequestDeleteTarget = {},
         ),
     )
     TtsSheetSection(

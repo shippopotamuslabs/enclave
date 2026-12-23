@@ -227,6 +227,7 @@ class SettingsUiStateFactory
                 val modelPackRows = presenceSlice.modelPackRows
                 val localModelPresence = presenceSlice.localModelPresence
                 assembler.create(
+                SettingsUiStateCreateArgs(
                     persistedSettings = repository.persistedSettings,
                     localAssets = repository.localAssets,
                     apiAssets = repository.apiAssets,
@@ -259,78 +260,9 @@ class SettingsUiStateFactory
                     syncIndexingStatus = searchAndVault.syncIndexingStatus,
                     localModelPresence = localModelPresence,
                     providedMonthlyUsageResult = providedMonthlyUsageResult,
-                )
+                ))
             }
 
-        @Suppress("LongParameterList")
-        internal fun create(
-            persistedSettings: SettingsData,
-            localAssets: List<LocalModelAsset>,
-            apiAssets: List<ApiModelAsset>,
-            ttsAssets: List<TtsProviderAsset>,
-            liveVoiceAssets: List<LiveVoiceProviderAsset> = emptyList(),
-            mediaAssets: List<MediaProviderAsset>,
-            defaultModels: List<DefaultModelAssignment>,
-            authState: AuthState,
-            entitlementState: EntitlementState = EntitlementState.SignedOut,
-            sheetVisibility: SheetVisibilityState,
-            memories: List<StoredMemory>,
-            feedbackText: String,
-            localModelsState: LocalModelsTransientState,
-            apiState: ApiProvidersTransientState,
-            ttsState: TtsProvidersTransientState,
-            liveVoiceState: LiveVoiceProvidersTransientState = LiveVoiceProvidersTransientState(),
-            mediaState: MediaProvidersTransientState,
-            searchSkillState: SearchSkillTransientState,
-            assignmentsState: AssignmentDialogTransientState,
-            deletionState: DeletionTransientState,
-            memoriesState: MemoriesTransientState,
-            dataControlsState: DataControlsTransientState,
-            currentTavilyApiKey: String,
-            currentExaApiKey: String,
-            currentXApiKey: String,
-            xSearchState: XSearchTransientState,
-            vaultReauthSheet: VaultReauthSheetState,
-            usageSpendSummary: UsageSpendSummary,
-            modelPackRows: List<ModelPackSettingsRow> = emptyList(),
-            syncIndexingStatus: com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus =
-                com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle,
-            localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> =
-                emptyMap(),
-            providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
-        ): SettingsUiState =
-            assembler.create(
-                persistedSettings,
-                localAssets,
-                apiAssets,
-                ttsAssets,
-                liveVoiceAssets,
-                mediaAssets,
-                defaultModels,
-                authState,
-                entitlementState,
-                sheetVisibility,
-                memories,
-                feedbackText,
-                localModelsState,
-                apiState,
-                ttsState,
-                liveVoiceState,
-                mediaState,
-                searchSkillState,
-                assignmentsState,
-                deletionState,
-                memoriesState,
-                dataControlsState,
-                currentTavilyApiKey,
-                currentExaApiKey,
-                currentXApiKey,
-                xSearchState,
-                vaultReauthSheet,
-                usageSpendSummary,
-                modelPackRows,
-                syncIndexingStatus,
-                localModelPresence,
-                providedMonthlyUsageResult,
-            )
+        internal fun create(args: SettingsUiStateCreateArgs): SettingsUiState =
+            assembler.create(args)
     }

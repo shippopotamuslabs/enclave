@@ -285,9 +285,30 @@ private fun OnboardingCompletionPage(
 @Preview(name = "OnboardingScreen — Light", showBackground = true)
 @Composable
 internal fun OnboardingScreenLightPreview() {
-    EnclaveTheme(darkTheme = false) {
+    OnboardingScreenPreview(darkTheme = false, uiState = OnboardingUiState(currentStep = 0))
+}
+
+@Preview(name = "OnboardingScreen — Dark", showBackground = true)
+@Composable
+internal fun OnboardingScreenDarkPreview() {
+    OnboardingScreenPreview(
+        darkTheme = true,
+        uiState =
+            OnboardingUiState(
+                currentStep = 1,
+                selectedModelChoice = ModelChoice.LOCAL,
+            ),
+    )
+}
+
+@Composable
+private fun OnboardingScreenPreview(
+    darkTheme: Boolean,
+    uiState: OnboardingUiState,
+) {
+    EnclaveTheme(darkTheme = darkTheme) {
         OnboardingScreen(
-            uiState = OnboardingUiState(currentStep = 0),
+            uiState = uiState,
             onAgeConfirmedChange = {},
             onAutomaticErrorTrackingChange = {},
             onTosReviewedChange = {},
@@ -320,44 +341,3 @@ internal fun OnboardingScreenLightPreview() {
     }
 }
 
-@Preview(name = "OnboardingScreen — Dark", showBackground = true)
-@Composable
-internal fun OnboardingScreenDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        OnboardingScreen(
-            uiState =
-                OnboardingUiState(
-                    currentStep = 1,
-                    selectedModelChoice = ModelChoice.LOCAL,
-                ),
-            onAgeConfirmedChange = {},
-            onAutomaticErrorTrackingChange = {},
-            onTosReviewedChange = {},
-            onTosAcceptedChange = {},
-            onNextStep = {},
-            onPreviousStep = {},
-            onModelChoiceSelected = {},
-            onProviderSelected = {},
-            onApiKeyChanged = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onTestApiProviderConnection = {},
-            discoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
-                ),
-            onShowOpenRouterProvidersSheet = {},
-            onSkipMedia = {},
-            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
-            mediaState =
-                MediaConfigureUiState(
-                    callbacks = MediaConfigureCallbacks.PREVIEW,
-                ),
-            onCompleteOnboarding = {},
-        )
-    }
-}

@@ -1,12 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.parse
 
-import com.browntowndev.enclave.application.port.profile.ConversationExportParserPort
 import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import com.browntowndev.enclave.domain.model.profile.ConversationMessage
 import com.browntowndev.enclave.domain.model.profile.ConversationProvider
 import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.MessageRole
-import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -19,64 +17,22 @@ import kotlinx.serialization.json.JsonObject
  */
 class GenericFallbackParser
     @javax.inject.Inject
-    constructor() : ConversationExportParserPort {
-        override val provider = ConversationProvider.UNKNOWN
+    constructor() : BaseExportParser(ConversationProvider.UNKNOWN) {
+        // Generic extraction is speculative, so a record with no usable
+        // messages counts as skipped rather than extracted (the provider
+        // parsers keep such records — see BaseExportParser).
+        override val requireNonEmptyMessages: Boolean = true
 
         override fun canHandle(
             entryName: String,
             contentPreview: String,
         ): Boolean = entryName.endsWith(".json") && contentPreview.trimStart().startsWith("[")
 
-        override fun parse(
-            entryName: String,
-            content: String,
-        ): Pair<List<ConversationRecord>, ParseHealthReport> {
-            val topLevel =
-                runCatching { parserJson.parseToJsonElement(content) }.getOrNull()
-                    ?: return emptyList<ConversationRecord>() to emptyReport(0)
-
-            val array = topLevel as? JsonArray ?: return emptyList<ConversationRecord>() to emptyReport(0)
-
-            val totalEntries = array.size
-            val records = mutableListOf<ConversationRecord>()
-            var totalMessages = 0
-            var messagesWithText = 0
-            var skipped = 0
-
-            for ((idx, element) in array.withIndex()) {
-                val obj =
-                    element as? JsonObject ?: run {
-                        skipped++
-                        continue
-                    }
-                runCatching {
-                    val record = tryParseAsConversation(obj, idx.toString())
-                    if (record != null && record.messages.isNotEmpty()) {
-                        records.add(record)
-                        totalMessages += record.messages.size
-                        messagesWithText += record.messages.count { it.content.isNotBlank() }
-                    } else {
-                        skipped++
-                    }
-                }.onFailure { skipped++ }
-            }
-
-            return records to
-                ParseHealthReport(
-                    provider = provider,
-                    totalEntries = totalEntries,
-                    extractedConversations = records.size,
-                    totalMessages = totalMessages,
-                    messagesWithText = messagesWithText,
-                    skippedMalformed = skipped,
-                )
-        }
-
-        private fun tryParseAsConversation(
+        override fun parseConversation(
             obj: JsonObject,
-            fallbackId: String,
+            index: Int,
         ): ConversationRecord? {
-            val id = KNOWN_ID_KEYS.firstNotNullOfOrNull { obj.stringOrNull(it) } ?: fallbackId
+            val id = KNOWN_ID_KEYS.firstNotNullOfOrNull { obj.stringOrNull(it) } ?: index.toString()
             val title = KNOWN_TITLE_KEYS.firstNotNullOfOrNull { obj.stringOrNull(it) } ?: "Untitled"
             val createdAt = KNOWN_DATE_KEYS.firstNotNullOfOrNull { obj.stringOrNull(it) }?.parseIso8601Ms()
 
@@ -87,8 +43,8 @@ class GenericFallbackParser
                     ?: return null
 
             val messages =
-                messagesArray.mapIndexedNotNull { index, msgEl ->
-                    (msgEl as? JsonObject)?.let { tryExtractMessage(it, index) }
+                messagesArray.mapIndexedNotNull { messageIndex, msgEl ->
+                    (msgEl as? JsonObject)?.let { tryExtractMessage(it, messageIndex) }
                 }
 
             return ConversationRecord(
@@ -115,16 +71,6 @@ class GenericFallbackParser
                 orderIndex = orderIndex,
             )
         }
-
-        private fun emptyReport(total: Int) =
-            ParseHealthReport(
-                provider = provider,
-                totalEntries = total,
-                extractedConversations = 0,
-                totalMessages = 0,
-                messagesWithText = 0,
-                skippedMalformed = total,
-            )
 
         companion object {
             private val KNOWN_ID_KEYS = listOf("id", "uuid", "conversation_id")

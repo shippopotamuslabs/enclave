@@ -67,26 +67,16 @@ internal class OpenRouterProvidersSheetCoordinator(
         ) {
             val nowMs = clock.currentTimeMillis()
             val outcome =
-                if (success) {
-                    OperationOutcome(
-                        eventId = UUID.randomUUID().toString(),
-                        timestampMs = nowMs,
-                        operationName = OPERATION_NAME,
-                        outcome = OperationOutcomeKind.SUCCESS,
-                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
-                    )
-                } else {
-                    OperationOutcome(
-                        eventId = UUID.randomUUID().toString(),
-                        timestampMs = nowMs,
-                        operationName = OPERATION_NAME,
-                        outcome = OperationOutcomeKind.FAILURE,
-                        failureClass = FailureClassification.EXPECTED,
-                        errorType = OperationErrorType.UNKNOWN,
-                        errorMessage = "openrouter_endpoints_failed",
-                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
-                    )
-                }
+                OperationOutcome(
+                    eventId = UUID.randomUUID().toString(),
+                    timestampMs = nowMs,
+                    operationName = OPERATION_NAME,
+                    outcome = if (success) OperationOutcomeKind.SUCCESS else OperationOutcomeKind.FAILURE,
+                    failureClass = if (success) null else FailureClassification.EXPECTED,
+                    errorType = if (success) null else OperationErrorType.UNKNOWN,
+                    errorMessage = if (success) null else "openrouter_endpoints_failed",
+                    latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
+                )
             suspendRunCatching {
                 emitOperationOutcomeUseCase(outcome)
             }.exceptionOrNull()?.let { failure ->

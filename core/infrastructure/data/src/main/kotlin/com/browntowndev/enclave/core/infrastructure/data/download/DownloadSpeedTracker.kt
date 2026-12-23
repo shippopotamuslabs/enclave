@@ -31,7 +31,6 @@ class DownloadSpeedTracker
                 CopyOnWriteArrayList()
             }
 
-        @Suppress("ReturnCount")
         override fun calculateSpeedAndEta(
             filename: String,
             bytesDownloaded: Long,
@@ -43,6 +42,26 @@ class DownloadSpeedTracker
             // Add current sample for this specific file
             samples.add(SpeedSample(currentTime, bytesDownloaded))
 
+            return speedAndEta(samples, bytesDownloaded, totalSize, currentTime)
+        }
+
+        override fun calculateAggregateSpeedAndEta(
+            totalBytesDownloaded: Long,
+            totalSize: Long,
+        ): Pair<Double, Long> {
+            val currentTime = clock.currentTimeMillis()
+            aggregateSpeedSamples.add(SpeedSample(currentTime, totalBytesDownloaded))
+
+            return speedAndEta(aggregateSpeedSamples, totalBytesDownloaded, totalSize, currentTime)
+        }
+
+        @Suppress("ReturnCount")
+        private fun speedAndEta(
+            samples: List<SpeedSample>,
+            bytesDownloaded: Long,
+            totalSize: Long,
+            currentTime: Long,
+        ): Pair<Double, Long> {
             val tenSecondsAgo = currentTime - SPEED_WINDOW_MS
             val recentSamples = samples.filter { it.timestamp >= tenSecondsAgo }
 
@@ -68,53 +87,6 @@ class DownloadSpeedTracker
             val speedMBps = (bytesDiff / (1024.0 * 1024.0)) / timeDiffSeconds
 
             val remainingBytes = totalSize - bytesDownloaded
-            if (remainingBytes <= 0) {
-                return Pair(speedMBps, 0L)
-            }
-
-            val speedBytesPerSecond = bytesDiff / timeDiffSeconds
-            if (speedBytesPerSecond <= 0) {
-                return Pair(speedMBps, -1L)
-            }
-
-            val etaSeconds = (remainingBytes / speedBytesPerSecond).toLong()
-
-            return Pair(speedMBps, etaSeconds)
-        }
-
-        @Suppress("ReturnCount")
-        override fun calculateAggregateSpeedAndEta(
-            totalBytesDownloaded: Long,
-            totalSize: Long,
-        ): Pair<Double, Long> {
-            val currentTime = clock.currentTimeMillis()
-            aggregateSpeedSamples.add(SpeedSample(currentTime, totalBytesDownloaded))
-
-            val tenSecondsAgo = currentTime - SPEED_WINDOW_MS
-            val recentSamples = aggregateSpeedSamples.filter { it.timestamp >= tenSecondsAgo }
-
-            if (recentSamples.size < 2) {
-                return Pair(0.0, -1L)
-            }
-
-            val oldestSample = recentSamples.first()
-            val newestSample = recentSamples.last()
-
-            val timeDiffMs = newestSample.timestamp - oldestSample.timestamp
-            if (timeDiffMs <= 0) {
-                return Pair(0.0, -1L)
-            }
-
-            val timeDiffSeconds = timeDiffMs / 1000.0
-            val bytesDiff = newestSample.bytesDownloaded - oldestSample.bytesDownloaded
-
-            if (bytesDiff <= 0) {
-                return Pair(0.0, -1L)
-            }
-
-            val speedMBps = (bytesDiff / (1024.0 * 1024.0)) / timeDiffSeconds
-
-            val remainingBytes = totalSize - totalBytesDownloaded
             if (remainingBytes <= 0) {
                 return Pair(speedMBps, 0L)
             }

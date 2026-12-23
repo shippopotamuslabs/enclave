@@ -148,24 +148,21 @@ fun EnclaveIconButton(
     borderColor: Color = enclaveBorderColor(),
     withShadow: Boolean = false,
 ) {
-    EnclaveIconButtonSurface(
-        enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
-            onClick = onClick,
-            enabled = enabled,
-            size = size,
-            backgroundColor = backgroundColor,
-            borderColor = borderColor,
-            withShadow = withShadow,
-            shadowOffset = enclaveButtonShadowOffset(),
-            icon = {
+    EnclaveIconButtonCore(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        size = size,
+        backgroundColor = backgroundColor,
+        borderColor = borderColor,
+        withShadow = withShadow,
+        iconContent = {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
             )
         },
-        ),
-        modifier = modifier,
     )
 }
 
@@ -183,6 +180,35 @@ fun EnclaveIconButton(
     borderColor: Color = enclaveBorderColor(),
     withShadow: Boolean = false,
 ) {
+    EnclaveIconButtonCore(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        size = size,
+        backgroundColor = backgroundColor,
+        borderColor = borderColor,
+        withShadow = withShadow,
+        iconContent = {
+            Icon(
+                painter = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+            )
+        },
+    )
+}
+
+@Composable
+private fun EnclaveIconButtonCore(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    size: Dp,
+    backgroundColor: Color?,
+    borderColor: Color,
+    withShadow: Boolean,
+    iconContent: @Composable () -> Unit,
+) {
     EnclaveIconButtonSurface(
         enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
             onClick = onClick,
@@ -192,13 +218,7 @@ fun EnclaveIconButton(
             borderColor = borderColor,
             withShadow = withShadow,
             shadowOffset = enclaveButtonShadowOffset(),
-            icon = {
-            Icon(
-                painter = icon,
-                contentDescription = contentDescription,
-                tint = iconTint,
-            )
-        },
+            icon = iconContent,
         ),
         modifier = modifier,
     )

@@ -1,30 +1,18 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
-import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import java.io.IOException
 
 /**
  * BYOK-through-proxy inference client (ENC-1159, ENC-1161): for a
@@ -43,119 +31,59 @@ import java.io.IOException
  * exceptions; a passed-through upstream status keeps its own code in
  * [ProvidedInferenceException.Upstream] so a rejected provider key is
  * not mistaken for a signed-out session.
+ *
+ * The shared proxy turn pipeline lives in
+ * [ProvidedProxyInferenceServiceBase] (ENC-942); this client keeps only
+ * its envelope, log line, messages, and its by-code HTTP-error mapping.
  */
-class ByokProxyInferenceServiceImpl(
+internal class ByokProxyInferenceServiceImpl(
     private val vaultCredentialId: String,
     private val provider: ApiProvider,
     private val modelId: String,
     private val modelType: ModelType,
-    private val tokenPort: ProvidedInferenceTokenPort,
-    private val endpointPort: ProvidedEndpointsPort,
-    private val loggingPort: LoggingPort,
-    private val okHttpClient: OkHttpClient = OkHttpClient(),
-) : RustCompatibleInferenceService {
-    private val sseParser = ProvidedSseParser(loggingPort)
+    tokenPort: ProvidedInferenceTokenPort,
+    endpointPort: ProvidedEndpointsPort,
+    loggingPort: LoggingPort,
+    okHttpClient: OkHttpClient = OkHttpClient(),
+) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, loggingPort, okHttpClient) {
+    override val logTag: String get() = TAG
 
-    override val baseUrl: String? get() = endpointPort.url(PROVIDED_INFERENCE_PROXY_FUNCTION)
+    override val unsupportedSendPromptName: String get() = "ByokProxyInferenceServiceImpl"
 
-    override fun sendPrompt(
-        prompt: String,
-        closeConversation: Boolean,
-    ): Flow<InferenceEvent> =
-        error("sendPrompt not supported; ByokProxyInferenceServiceImpl is wrapped by RustLoopInferenceService")
+    override val endpointNotConfiguredMessage: String get() = "BYOK proxy endpoint is not configured."
 
-    override fun sendPrompt(
-        prompt: String,
-        options: GenerationOptions,
-        closeConversation: Boolean,
-    ): Flow<InferenceEvent> =
-        error("sendPrompt not supported; ByokProxyInferenceServiceImpl is wrapped by RustLoopInferenceService")
+    override val requestModelId: String get() = modelId
 
-    override suspend fun setHistory(messages: List<ChatMessage>) = Unit
+    override fun turnDebugMessage(): String =
+        "BYOK proxy turn modelType=$modelType provider=$provider model=$modelId"
 
-    override suspend fun closeSession() = Unit
-
-    override suspend fun completeSingleTurn(
-        sessionMessages: List<AgentLoopMessage>,
-        systemPrompt: String,
-        contextSidecars: String?,
-        availableTools: List<ToolDefinition>,
-        allowToolCall: Boolean,
-        onTextToken: suspend (String) -> Unit,
-        onThinkingToken: suspend (String) -> Unit,
-        options: GenerationOptions,
-        onLifecycleEvent: suspend (InferenceEvent) -> Unit,
-    ): AgentModelTurnResult {
-        loggingPort.debug(TAG, "BYOK proxy turn modelType=$modelType provider=$provider model=$modelId")
-        try {
-            val idToken =
-                tokenPort.idToken()?.takeIf { it.isNotBlank() }
-                    ?: throw ProvidedInferenceException.Unauthenticated()
-            val endpoint =
-                endpointPort.url(PROVIDED_INFERENCE_PROXY_FUNCTION)?.takeIf { it.isNotBlank() }
-                    ?: throw InferenceModelNotConfiguredException(
-                        "BYOK proxy endpoint is not configured.",
-                    )
-            val providerId =
-                provider.byokVaultProviderId
-                    ?: throw InferenceModelNotConfiguredException(
-                        "${provider.displayName} credentials cannot use the BYOK proxy.",
-                    )
-            val innerBody =
-                ProvidedRequestMapper.buildRequestBody(
-                    catalogModelId = modelId,
-                    promptInputs =
-                        ProvidedPromptInputs(
-                            sessionMessages = sessionMessages,
-                            systemPrompt = systemPrompt,
-                            contextSidecars = contextSidecars,
-                        ),
-                    availableTools = availableTools,
-                    allowToolCall = allowToolCall,
-                    options = options,
-                )
-            val body =
-                buildJsonObject {
-                    put("credentialId", vaultCredentialId)
-                    put("provider", providerId)
-                    put("path", CHAT_COMPLETIONS_PATH)
-                    put("body", innerBody)
-                }
-            val request =
-                Request
-                    .Builder()
-                    .url(endpoint)
-                    .header("Authorization", "Bearer $idToken")
-                    .header("Accept", "text/event-stream")
-                    .post(body.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-            return streamTurn(request, onTextToken, onThinkingToken)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ProvidedInferenceException) {
-            throw e
-        } catch (e: InferenceModelNotConfiguredException) {
-            throw e
-        } catch (e: IOException) {
-            throw ProvidedInferenceException.StreamEndedUnexpectedly(e)
-        }
+    /**
+     * Eligibility runs before body building (HEAD order, ENC-942 fix
+     * round 3): an ineligible provider must surface the typed
+     * not-configured error even when message metadata would make
+     * `buildRequestBody` throw a raw `IllegalStateException`.
+     */
+    override fun validateProviderEligible() {
+        vaultProviderId()
     }
 
-    private suspend fun streamTurn(
-        request: Request,
-        onTextToken: suspend (String) -> Unit,
-        onThinkingToken: suspend (String) -> Unit,
-    ): AgentModelTurnResult {
-        // Shared cancellable execute (ProvidedHttpSupport); the live
-        // response is then consumed incrementally as SSE below.
-        val response = ProvidedHttpSupport.executeCall(okHttpClient.newCall(request))
-        return response.use { resp ->
-            if (!resp.isSuccessful) throw mapHttpError(resp)
-            sseParser.consumeSse(resp, onTextToken, onThinkingToken)
-        }
-    }
+    private fun vaultProviderId(): String =
+        provider.byokVaultProviderId
+            ?: throw InferenceModelNotConfiguredException(
+                "${provider.displayName} credentials cannot use the BYOK proxy.",
+            )
 
-    private suspend fun mapHttpError(response: Response): ProvidedInferenceException {
+    override fun wrapRequestBody(innerBody: JsonObject): JsonObject =
+        buildJsonObject {
+            put("credentialId", vaultCredentialId)
+            // validateProviderEligible() has already thrown for an
+            // ineligible provider before body building, so this cannot throw here.
+            put("provider", vaultProviderId())
+            put("path", CHAT_COMPLETIONS_PATH)
+            put("body", innerBody)
+        }
+
+    override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
         val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
         loggingPort.warning(TAG, "BYOK proxy HTTP ${response.code} code=${info.code}")
         return when {

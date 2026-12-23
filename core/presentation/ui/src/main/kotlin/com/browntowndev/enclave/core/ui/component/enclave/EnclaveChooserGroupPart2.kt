@@ -11,23 +11,28 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Composable
 private fun EnclaveChooserGroupTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveChooserGroup {
-            EnclaveChooserRow(
-                title = "From GitHub repo…",
-                subtitle = "Clone a repo into a new environment",
-                leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
-                trailing = { EnclaveChooserChevron() },
-                onClick = {},
-            )
-            EnclaveChooserDivider()
-            EnclaveChooserRow(
-                title = "enclave",
-                subtitle = "shippopotamuslabs/enclave",
-                leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
-                trailing = { EnclaveChooserCheck() },
-                onClick = {},
-            )
-        }
+        EnclaveChooserGroupTonalPreviewContent()
+    }
+}
+
+@Composable
+private fun EnclaveChooserGroupTonalPreviewContent() {
+    EnclaveChooserGroup {
+        EnclaveChooserRow(
+            title = "From GitHub repo…",
+            subtitle = "Clone a repo into a new environment",
+            leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
+            trailing = { EnclaveChooserChevron() },
+            onClick = {},
+        )
+        EnclaveChooserDivider()
+        EnclaveChooserRow(
+            title = "enclave",
+            subtitle = "shippopotamuslabs/enclave",
+            leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
+            trailing = { EnclaveChooserCheck() },
+            onClick = {},
+        )
     }
 }
 
@@ -45,23 +50,7 @@ private fun EnclaveChooserGroupNeoDarkPreview() {
 @Composable
 private fun EnclaveChooserGroupTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveChooserGroup {
-            EnclaveChooserRow(
-                title = "From GitHub repo…",
-                subtitle = "Clone a repo into a new environment",
-                leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
-                trailing = { EnclaveChooserChevron() },
-                onClick = {},
-            )
-            EnclaveChooserDivider()
-            EnclaveChooserRow(
-                title = "enclave",
-                subtitle = "shippopotamuslabs/enclave",
-                leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
-                trailing = { EnclaveChooserCheck() },
-                onClick = {},
-            )
-        }
+        EnclaveChooserGroupTonalPreviewContent()
     }
 }
 

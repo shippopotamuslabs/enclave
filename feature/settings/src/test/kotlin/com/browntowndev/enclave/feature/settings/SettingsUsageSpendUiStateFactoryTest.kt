@@ -29,6 +29,7 @@ class SettingsUsageSpendUiStateFactoryTest {
     fun `TEL_011 zero data settings view renders deterministic empty state`() {
         val state =
             factory.create(
+                SettingsUiStateCreateArgs(
                 persistedSettings = SettingsData(),
                 localAssets = emptyList(),
                 apiAssets = emptyList(),
@@ -63,7 +64,7 @@ class SettingsUsageSpendUiStateFactoryTest {
                         missingCostTurnCount = 0,
                         providerBreakdown = emptyList(),
                     ),
-            )
+            ))
 
         assertEquals("$0.000000", state.usageSpend.totalCostLabel)
         assertEquals("No usage recorded", state.usageSpend.emptyMessage)

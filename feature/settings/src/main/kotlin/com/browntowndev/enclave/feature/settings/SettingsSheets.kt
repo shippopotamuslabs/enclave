@@ -31,9 +31,10 @@ internal fun VisionSheetSection(
     }
 }
 
-internal data class ByokSheetSectionArgs(
+internal data class ByokSheetCallbacks(
     val uiState: SettingsUiState,
     val onShowByokSheet: (Boolean) -> Unit,
+    val onDismiss: () -> Unit,
     val onNavigateToByokConfigure: () -> Unit,
     val onStartCreateApiModelAsset: () -> Unit,
     val onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
@@ -43,26 +44,29 @@ internal data class ByokSheetSectionArgs(
     val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
     val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     val onDismissDeletionSafety: () -> Unit,
+    val hideAndNavigate: (() -> Unit) -> Unit,
+    val hideSheet: () -> Unit,
+    val onRequestDeleteTarget: (ByokDeleteTarget) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ByokSheetSection(
-    byokSheetSectionArgs: ByokSheetSectionArgs,
+    callbacks: ByokSheetCallbacks,
 ) {
-    if (byokSheetSectionArgs.uiState.home.isApiProvidersSheetOpen) {
+    if (callbacks.uiState.home.isApiProvidersSheetOpen) {
         ByokBottomSheet(
-            uiState = byokSheetSectionArgs.uiState,
-            onDismiss = { byokSheetSectionArgs.onShowByokSheet(false) },
-            onNavigateToByokConfigure = byokSheetSectionArgs.onNavigateToByokConfigure,
-            onStartCreateApiModelAsset = byokSheetSectionArgs.onStartCreateApiModelAsset,
-            onSelectApiModelAsset = byokSheetSectionArgs.onSelectApiModelAsset,
-            onSelectApiModelConfig = byokSheetSectionArgs.onSelectApiModelConfig,
-            onDeleteApiModelAsset = byokSheetSectionArgs.onDeleteApiModelAsset,
-            onDeleteApiModelConfig = byokSheetSectionArgs.onDeleteApiModelConfig,
-            onDeleteVaultCredential = byokSheetSectionArgs.onDeleteVaultCredential,
-            onConfirmDeletionWithReassignment = byokSheetSectionArgs.onConfirmDeletionWithReassignment,
-            onDismissDeletionSafety = byokSheetSectionArgs.onDismissDeletionSafety,
+            uiState = callbacks.uiState,
+            onDismiss = { callbacks.onShowByokSheet(false) },
+            onNavigateToByokConfigure = callbacks.onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = callbacks.onStartCreateApiModelAsset,
+            onSelectApiModelAsset = callbacks.onSelectApiModelAsset,
+            onSelectApiModelConfig = callbacks.onSelectApiModelConfig,
+            onDeleteApiModelAsset = callbacks.onDeleteApiModelAsset,
+            onDeleteApiModelConfig = callbacks.onDeleteApiModelConfig,
+            onDeleteVaultCredential = callbacks.onDeleteVaultCredential,
+            onConfirmDeletionWithReassignment = callbacks.onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = callbacks.onDismissDeletionSafety,
         )
     }
 }

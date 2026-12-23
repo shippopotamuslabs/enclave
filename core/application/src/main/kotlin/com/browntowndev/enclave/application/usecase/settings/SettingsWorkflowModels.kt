@@ -109,20 +109,37 @@ data class ApiProviderDraftSaveResult(
     val linkedExistingAssetDisplayName: String? = null,
 )
 
+/**
+ * Shared scalar defaults for API preset drafts. The presentation mirror
+ * (`ApiModelConfigUi` in `:core:presentation:ui`, which depends on this
+ * module) references these constants so the two shapes cannot drift on the
+ * fields they share; layer-specific fields keep their own types and defaults.
+ */
+object ApiPresetConfigDefaults {
+    const val MAX_TOKENS: String = "4096"
+    const val CONTEXT_WINDOW: String = "4096"
+    const val TEMPERATURE: Double = 0.7
+    const val TOP_P: Double = 0.95
+    const val TOP_K: String = "40"
+    const val MIN_P: Double = 0.05
+    const val FREQUENCY_PENALTY: Double = 0.0
+    const val PRESENCE_PENALTY: Double = 0.0
+}
+
 data class ApiPresetDraft(
     val id: ApiModelConfigurationId = ApiModelConfigurationId(""),
     val credentialsId: ApiCredentialsId = ApiCredentialsId(""),
     val modelId: String = "",
     val isMultimodal: Boolean = false,
     val displayName: String = "",
-    val maxTokens: String = "4096",
-    val contextWindow: String = "4096",
-    val temperature: Double = 0.7,
-    val topP: Double = 0.95,
-    val topK: String = "40",
-    val minP: Double = 0.05,
-    val frequencyPenalty: Double = 0.0,
-    val presencePenalty: Double = 0.0,
+    val maxTokens: String = ApiPresetConfigDefaults.MAX_TOKENS,
+    val contextWindow: String = ApiPresetConfigDefaults.CONTEXT_WINDOW,
+    val temperature: Double = ApiPresetConfigDefaults.TEMPERATURE,
+    val topP: Double = ApiPresetConfigDefaults.TOP_P,
+    val topK: String = ApiPresetConfigDefaults.TOP_K,
+    val minP: Double = ApiPresetConfigDefaults.MIN_P,
+    val frequencyPenalty: Double = ApiPresetConfigDefaults.FREQUENCY_PENALTY,
+    val presencePenalty: Double = ApiPresetConfigDefaults.PRESENCE_PENALTY,
     val maxTokensDisabled: Boolean = false,
     val temperatureDisabled: Boolean = false,
     val topPDisabled: Boolean = false,

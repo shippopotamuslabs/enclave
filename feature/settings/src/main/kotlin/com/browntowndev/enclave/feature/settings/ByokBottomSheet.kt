@@ -136,6 +136,7 @@ private fun ByokSheetAnimatedContent(
 ) {
     val callbacks =
         ByokSheetCallbacks(
+            uiState = byokSheetAnimatedContentArgs.uiState,
             onDismiss = byokSheetAnimatedContentArgs.onDismiss,
             onNavigateToByokConfigure = byokSheetAnimatedContentArgs.onNavigateToByokConfigure,
             onStartCreateApiModelAsset = byokSheetAnimatedContentArgs.onStartCreateApiModelAsset,
@@ -146,6 +147,10 @@ private fun ByokSheetAnimatedContent(
             hideAndNavigate = byokSheetAnimatedContentArgs.hideAndNavigate,
             hideSheet = byokSheetAnimatedContentArgs.hideSheet,
             onRequestDeleteTarget = byokSheetAnimatedContentArgs.onRequestDeleteTarget,
+            onShowByokSheet = {},
+            onDeleteApiModelAsset = { _, _ -> },
+            onDeleteApiModelConfig = { _, _ -> },
+            onDeleteVaultCredential = { _, _, _ -> },
         )
     AnimatedContent(targetState = byokSheetAnimatedContentArgs.viewState, label = "ByokSheetTransition") { state ->
         when (state) {
@@ -155,19 +160,6 @@ private fun ByokSheetAnimatedContent(
         }
     }
 }
-
-private class ByokSheetCallbacks(
-    val onDismiss: () -> Unit,
-    val onNavigateToByokConfigure: () -> Unit,
-    val onStartCreateApiModelAsset: () -> Unit,
-    val onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
-    val onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
-    val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
-    val onDismissDeletionSafety: () -> Unit,
-    val hideAndNavigate: (() -> Unit) -> Unit,
-    val hideSheet: () -> Unit,
-    val onRequestDeleteTarget: (ByokDeleteTarget) -> Unit,
-)
 
 @Composable
 private fun ByokConfigBranch(

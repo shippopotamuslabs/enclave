@@ -43,6 +43,28 @@ class InMemoryMonotonicToolActivationStoreTest {
     }
 
     @Test
+    fun recordActivation_with_empty_set_is_a_noop() {
+        val store = InMemoryMonotonicToolActivationStore()
+        store.recordActivation(ChatId("chat-1"), emptySet())
+        assertTrue(store.activatedNames(ChatId("chat-1")).isEmpty())
+
+        store.recordActivation(ChatId("chat-1"), setOf("tool_a"))
+        store.recordActivation(ChatId("chat-1"), emptySet())
+        assertEquals(setOf("tool_a"), store.activatedNames(ChatId("chat-1")))
+    }
+
+    @Test
+    fun activatedNames_returns_a_snapshot_copy() {
+        val store = InMemoryMonotonicToolActivationStore()
+        store.recordActivation(ChatId("chat-1"), setOf("tool_a"))
+        val snapshot = store.activatedNames(ChatId("chat-1"))
+
+        store.recordActivation(ChatId("chat-1"), setOf("tool_b"))
+
+        assertEquals(setOf("tool_a"), snapshot)
+    }
+
+    @Test
     fun clearSession_does_not_affect_other_chatIds() {
         val store = InMemoryMonotonicToolActivationStore()
         store.recordActivation(ChatId("chat-1"), setOf("tool_a"))

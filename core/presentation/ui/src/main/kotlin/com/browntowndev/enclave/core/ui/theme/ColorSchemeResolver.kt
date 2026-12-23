@@ -11,8 +11,8 @@ import androidx.compose.material3.lightColorScheme
  * composable bridge in `Theme.kt` holds no family `when`; the dynamic-color
  * override stays in the composable because it needs `LocalContext`.
  *
- * The Neo dark/light mappings below are the former inline `Theme.kt` blocks
- * moved verbatim (identical values); the Tonal branch delegates to
+ * The Neo mapping below is the former inline `Theme.kt` dark/light pair shared
+ * verbatim over the mode-default scheme; the Tonal branch delegates to
  * [TonalColorScheme.resolve].
  *
  * F4 (Chomp round 3): `onTertiary` is pinned to `spec.colors.textPrimary` in
@@ -26,52 +26,39 @@ object ColorSchemeResolver {
     fun resolve(spec: EnclaveThemeSpec): ColorScheme =
         when (spec.id) {
             EnclaveThemeId.Tonal -> TonalColorScheme.resolve(spec)
-            EnclaveThemeId.NeoBrutalist -> if (spec.dark) neoDarkScheme(spec) else neoLightScheme(spec)
+            EnclaveThemeId.NeoBrutalist -> neoColorScheme(spec, spec.dark)
         }
 
-    private fun neoDarkScheme(spec: EnclaveThemeSpec): ColorScheme =
-        darkColorScheme(
-            primary = spec.colors.accent,
-            onPrimary = spec.colors.onAccent,
-            primaryContainer = spec.colors.surfaceSunken,
-            onPrimaryContainer = spec.colors.accent,
-            secondary = spec.colors.textMuted,
-            onSecondary = spec.colors.textPrimary,
-            tertiary = spec.colors.accentMuted,
-            onTertiary = spec.colors.textPrimary,
-            background = spec.colors.surfaceBase,
-            onBackground = spec.colors.textPrimary,
-            surface = spec.colors.surfaceRaised,
-            onSurface = spec.colors.textPrimary,
-            surfaceVariant = spec.colors.surfaceSunken,
-            onSurfaceVariant = spec.colors.textMuted,
-            outline = spec.colors.borderSubtle,
-            outlineVariant = spec.colors.borderStrong,
-            error = spec.colors.error,
-            onError = spec.colors.onError,
+    private fun neoColorScheme(
+        spec: EnclaveThemeSpec,
+        dark: Boolean,
+    ): ColorScheme {
+        val colors = spec.colors
+        val modeDefaults = if (dark) darkColorScheme() else lightColorScheme()
+        return modeDefaults.copy(
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
+            primaryContainer = colors.surfaceSunken,
+            onPrimaryContainer = colors.accent,
+            secondary = colors.textMuted,
+            onSecondary = colors.textPrimary,
+            tertiary = colors.accentMuted,
+            // F4 pin: onTertiary is textPrimary in both modes; Tonal light
+            // pairs AccentBorderSubtle with it (see bridge note above).
+            onTertiary = colors.textPrimary,
+            background = colors.surfaceBase,
+            onBackground = colors.textPrimary,
+            surface = colors.surfaceRaised,
+            onSurface = colors.textPrimary,
+            surfaceVariant = colors.surfaceSunken,
+            onSurfaceVariant = colors.textMuted,
+            outline = colors.borderSubtle,
+            outlineVariant = colors.borderStrong,
+            error = colors.error,
+            onError = colors.onError,
+            // Both factories default surfaceTint to the passed primary; pin it
+            // explicitly so copy() keeps that tracking after overriding primary.
+            surfaceTint = colors.accent,
         )
-
-    private fun neoLightScheme(spec: EnclaveThemeSpec): ColorScheme =
-        lightColorScheme(
-            primary = spec.colors.accent,
-            onPrimary = spec.colors.onAccent,
-            primaryContainer = spec.colors.surfaceSunken,
-            onPrimaryContainer = spec.colors.accent,
-            secondary = spec.colors.textMuted,
-            onSecondary = spec.colors.textPrimary,
-            tertiary = spec.colors.accentMuted,
-            // Light-mode pin (F4): Tonal light pairs AccentBorderSubtle
-            // with this textPrimary onTertiary; see bridge note above.
-            onTertiary = spec.colors.textPrimary,
-            background = spec.colors.surfaceBase,
-            onBackground = spec.colors.textPrimary,
-            surface = spec.colors.surfaceRaised,
-            onSurface = spec.colors.textPrimary,
-            surfaceVariant = spec.colors.surfaceSunken,
-            onSurfaceVariant = spec.colors.textMuted,
-            outline = spec.colors.borderSubtle,
-            outlineVariant = spec.colors.borderStrong,
-            error = spec.colors.error,
-            onError = spec.colors.onError,
-        )
+    }
 }

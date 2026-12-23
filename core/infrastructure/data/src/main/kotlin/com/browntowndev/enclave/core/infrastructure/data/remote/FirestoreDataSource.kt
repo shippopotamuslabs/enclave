@@ -360,12 +360,54 @@ class FirestoreSyncDependenciesFacade
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
         private val settingsRepository: SettingsRepositoryImpl,
         internal val syncEventFeedClient: FirestoreSyncEventFeedClient,
-        internal val syncEventApplier: FirestoreSyncEventDispatcher,
+        productionParams: ProductionSyncParams? = null,
+        syncEventApplierOverride: FirestoreSyncEventDispatcher? = null,
         internal val syncStateStore: FirestoreSyncStateStore,
         internal val documentCache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
-        internal val feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery,
+        feedIntegrityRecoveryOverride: FirestoreSyncFeedIntegrityRecovery? = null,
         internal val deleteAccountCallable: suspend () -> Unit,
     ) {
+        // Built from productionParams unless a test override was supplied
+        // (forTests). Exactly one of the two modes is used per instance.
+        internal val syncEventApplier: FirestoreSyncEventDispatcher =
+            syncEventApplierOverride
+                ?: buildProductionApplier(
+                    productionParams ?: error("productionParams required when no syncEventApplierOverride is supplied"),
+                )
+        internal val feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery =
+            feedIntegrityRecoveryOverride
+                ?: buildProductionIntegrityRecovery(
+                    productionParams ?: error("productionParams required when no feedIntegrityRecoveryOverride is supplied"),
+                )
+
+        /**
+         * Pure input bundle for the production sync wiring (ENC-942):
+         * references only — no healer/repairer/store instances. Those are
+         * created fresh by the production builders on every call, so the
+         * applier and integrity recovery each keep their own instances
+         * exactly as before the dedupe. firebaseFunctions is consumed only
+         * by the integrity-recovery builder.
+         */
+        internal data class ProductionSyncParams(
+            val firestoreProvider: () -> FirebaseFirestore,
+            val firebaseFunctions: FirebaseFunctions,
+            val chatSyncDaos: ChatSyncDaos,
+            val configSyncDaos: ConfigSyncDaos,
+            val studioSyncDaos: StudioSyncDaos,
+            val localEncryption: LocalDataEncryptionService,
+            val cryptoManager: CryptoManagerPort,
+            val loggingPort: LoggingPort,
+            val apiKeyManager: ApiKeyManager,
+            val embeddingCoordinator: EmbeddingRegenerationCoordinator,
+            val userIdProvider: () -> String?,
+            val database: com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase,
+            val stateStore: FirestoreSyncStateStore,
+            val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
+            val settingsRepository: SettingsRepositoryImpl,
+            val cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
+            val mediaDownloadTrigger: () -> Unit,
+        )
+
         @Inject
         @Suppress("LongParameterList")
         constructor(
@@ -446,29 +488,8 @@ class FirestoreSyncDependenciesFacade
             settingsRepository = settingsRepository,
             syncEventFeedClient =
                 buildProductionFeedClient(firestoreProvider, externalScope, loggingPort),
-            syncEventApplier =
-                buildProductionApplier(
-                    firestoreProvider = firestoreProvider,
-                    chatSyncDaos = chatSyncDaos,
-                    configSyncDaos = configSyncDaos,
-                    studioSyncDaos = studioSyncDaos,
-                    localEncryption = localEncryption,
-                    cryptoManager = cryptoManager,
-                    loggingPort = loggingPort,
-                    apiKeyManager = apiKeyManager,
-                    embeddingCoordinator = embeddingCoordinator,
-                    userIdProvider = userIdProvider,
-                    database = database,
-                    stateStore = sharedStateStore,
-                    searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
-                    settingsRepository = settingsRepository,
-                    cache = cache,
-                    mediaDownloadTrigger = mediaDownloadTrigger,
-                ),
-            syncStateStore = sharedStateStore,
-            documentCache = cache,
-            feedIntegrityRecovery =
-                buildProductionIntegrityRecovery(
+            productionParams =
+                ProductionSyncParams(
                     firestoreProvider = firestoreProvider,
                     firebaseFunctions = firebaseFunctions,
                     chatSyncDaos = chatSyncDaos,
@@ -487,6 +508,8 @@ class FirestoreSyncDependenciesFacade
                     cache = cache,
                     mediaDownloadTrigger = mediaDownloadTrigger,
                 ),
+            syncStateStore = sharedStateStore,
+            documentCache = cache,
             deleteAccountCallable = {
                 firebaseFunctions.getHttpsCallable(DELETE_USER_ACCOUNT_CALLABLE).call().await()
             },
@@ -529,96 +552,76 @@ class FirestoreSyncDependenciesFacade
                             ),
                 )
 
-            @Suppress("LongParameterList")
-            private fun buildProductionApplier(
-                firestoreProvider: () -> FirebaseFirestore,
-                chatSyncDaos: ChatSyncDaos,
-                configSyncDaos: ConfigSyncDaos,
-                studioSyncDaos: StudioSyncDaos,
-                localEncryption: LocalDataEncryptionService,
-                cryptoManager: CryptoManagerPort,
-                loggingPort: LoggingPort,
-                apiKeyManager: ApiKeyManager,
-                embeddingCoordinator: EmbeddingRegenerationCoordinator,
-                userIdProvider: () -> String?,
-                database: com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase,
-                stateStore: FirestoreSyncStateStore,
-                searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
-                settingsRepository: SettingsRepositoryImpl,
-                cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
-                mediaDownloadTrigger: () -> Unit,
-            ): FirestoreSyncEventApplier {
-                val healer = SensitivePersistenceSelfHealer(localEncryption, loggingPort)
-                val repairer =
-                    FirestoreSensitiveFieldRepairer(
-                        StaticSensitiveFieldCatalog(),
-                        healer,
-                    )
-                val syncContext =
-                    FirestoreSyncDependencies(
-                        firestoreProvider = firestoreProvider,
-                        daos = FirestoreSyncDaos.from(chatSyncDaos, configSyncDaos, studioSyncDaos),
-                        localEncryption = localEncryption,
-                        sensitiveSelfHealer = healer,
-                        firestoreSensitiveFieldRepairer = repairer,
-                        cryptoManager = cryptoManager,
-                        loggingPort = loggingPort,
-                        apiKeyManager = apiKeyManager,
-                        embeddingCoordinator = embeddingCoordinator,
-                        userIdProvider = userIdProvider,
-                        searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
-                        settingsRepository = settingsRepository,
-                    ).toContext()
-                val registry = FirestoreSyncAdapterRegistry(syncContext)
-                val adapterLookup = registry.adapters.associateBy { it.collectionPath }
-                val localStore =
-                    com.browntowndev.enclave.core.infrastructure.data.remote.firestore
-                        .RoomFirestoreSyncLocalStore(
-                            database = database,
-                            firestoreProvider = firestoreProvider,
-                            userIdProvider = userIdProvider,
-                            adapterLookup = adapterLookup,
-                            repairer = repairer,
-                            embeddingCoordinator = embeddingCoordinator,
-                            loggingPort = loggingPort,
-                            syncStateStore = stateStore,
-                            pendingSyncLookup =
-                                com.browntowndev.enclave.core.infrastructure.data.remote.firestore
-                                    .FirestoreSyncPendingSyncLookup(database),
-                            cache = cache,
-                            mediaDownloadTrigger = mediaDownloadTrigger,
-                        )
+            private fun buildProductionApplier(params: ProductionSyncParams): FirestoreSyncEventApplier {
+                val (_, repairer, adapterLookup) = buildProductionSyncParts(params)
+                val localStore = buildLocalStore(params, adapterLookup, repairer)
                 val sourceDocStore =
                     com.browntowndev.enclave.core.infrastructure.data.remote.firestore
-                        .FirestoreBackedSyncSourceDocumentStore(firestoreProvider, cache)
+                        .FirestoreBackedSyncSourceDocumentStore(params.firestoreProvider, params.cache)
                 return FirestoreSyncEventApplier(
                     sourceDocuments = sourceDocStore,
                     localStore = localStore,
-                    stateStore = stateStore,
+                    stateStore = params.stateStore,
                 )
             }
 
-            @Suppress("LongParameterList")
             private fun buildProductionIntegrityRecovery(
-                firestoreProvider: () -> FirebaseFirestore,
-                firebaseFunctions: FirebaseFunctions,
-                chatSyncDaos: ChatSyncDaos,
-                configSyncDaos: ConfigSyncDaos,
-                studioSyncDaos: StudioSyncDaos,
-                localEncryption: LocalDataEncryptionService,
-                cryptoManager: CryptoManagerPort,
-                loggingPort: LoggingPort,
-                apiKeyManager: ApiKeyManager,
-                embeddingCoordinator: EmbeddingRegenerationCoordinator,
-                userIdProvider: () -> String?,
-                database: com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase,
-                stateStore: FirestoreSyncStateStore,
-                searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
-                settingsRepository: SettingsRepositoryImpl,
-                cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
-                mediaDownloadTrigger: () -> Unit,
+                params: ProductionSyncParams,
             ): FirestoreSyncFeedIntegrityRecovery {
-                val healer = SensitivePersistenceSelfHealer(localEncryption, loggingPort)
+                val (syncContext, repairer, adapterLookup) = buildProductionSyncParts(params)
+                val (localStore, entityReconciler) =
+                    buildReconcilerStores(
+                        params = params,
+                        syncContext = syncContext,
+                        adapterLookup = adapterLookup,
+                        repairer = repairer,
+                    )
+                return FirestoreSyncFeedIntegrityRecovery(
+                    metaClient = FirestoreSyncFeedMetaClient(params.firestoreProvider),
+                    callableClient = FirestoreSyncFeedCallableClient(params.firebaseFunctions, params.loggingPort),
+                    entityReconciler = entityReconciler,
+                    syncStateStore = params.stateStore,
+                    loggingPort = params.loggingPort,
+                )
+            }
+
+            private fun buildReconcilerStores(
+                params: ProductionSyncParams,
+                syncContext: FirestoreSyncContext,
+                adapterLookup: Map<String, EntitySyncAdapter<*>>,
+                repairer: FirestoreSensitiveFieldRepairer,
+            ): Pair<
+                com.browntowndev.enclave.core.infrastructure.data.remote.firestore.RoomFirestoreSyncLocalStore,
+                FirestoreSyncEntityReconciler,
+            > {
+                val localStore = buildLocalStore(params, adapterLookup, repairer)
+                val entityReconciler =
+                    FirestoreSyncEntityReconciler(
+                        firestoreProvider = params.firestoreProvider,
+                        ctx = syncContext,
+                        adapterLookup = adapterLookup,
+                        localStore = localStore,
+                        pendingSyncLookup =
+                            com.browntowndev.enclave.core.infrastructure.data.remote.firestore
+                                .FirestoreSyncPendingSyncLookup(params.database),
+                        loggingPort = params.loggingPort,
+                    )
+                return localStore to entityReconciler
+            }
+
+            /**
+             * Builds the sync context shared by the production applier and
+             * integrity-recovery wiring (ENC-942): a fresh healer/repairer
+             * pair per call, exactly as the former inline copies did.
+             */
+            private fun buildProductionSyncParts(
+                params: ProductionSyncParams,
+            ): Triple<
+                FirestoreSyncContext,
+                FirestoreSensitiveFieldRepairer,
+                Map<String, EntitySyncAdapter<*>>,
+            > {
+                val healer = SensitivePersistenceSelfHealer(params.localEncryption, params.loggingPort)
                 val repairer =
                     FirestoreSensitiveFieldRepairer(
                         StaticSensitiveFieldCatalog(),
@@ -626,48 +629,45 @@ class FirestoreSyncDependenciesFacade
                     )
                 val syncContext =
                     FirestoreSyncDependencies(
-                        firestoreProvider = firestoreProvider,
-                        daos = FirestoreSyncDaos.from(chatSyncDaos, configSyncDaos, studioSyncDaos),
-                        localEncryption = localEncryption,
+                        firestoreProvider = params.firestoreProvider,
+                        daos = FirestoreSyncDaos.from(params.chatSyncDaos, params.configSyncDaos, params.studioSyncDaos),
+                        localEncryption = params.localEncryption,
                         sensitiveSelfHealer = healer,
                         firestoreSensitiveFieldRepairer = repairer,
-                        cryptoManager = cryptoManager,
-                        loggingPort = loggingPort,
-                        apiKeyManager = apiKeyManager,
-                        embeddingCoordinator = embeddingCoordinator,
-                        userIdProvider = userIdProvider,
-                        searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
-                        settingsRepository = settingsRepository,
+                        cryptoManager = params.cryptoManager,
+                        loggingPort = params.loggingPort,
+                        apiKeyManager = params.apiKeyManager,
+                        embeddingCoordinator = params.embeddingCoordinator,
+                        userIdProvider = params.userIdProvider,
+                        searchToolSettingsSyncQueue = params.searchToolSettingsSyncQueue,
+                        settingsRepository = params.settingsRepository,
                     ).toContext()
                 val adapterLookup =
                     FirestoreSyncAdapterRegistry(syncContext)
                         .adapters
                         .associateBy { it.collectionPath }
-                val (localStore, entityReconciler) =
-                    buildReconcilerStores(
-                        syncContext = syncContext,
-                        database = database,
-                        firestoreProvider = firestoreProvider,
-                        userIdProvider = userIdProvider,
-                        adapterLookup = adapterLookup,
-                        repairer = repairer,
-                        embeddingCoordinator = embeddingCoordinator,
-                        loggingPort = loggingPort,
-                        stateStore = stateStore,
-                        cache = cache,
-                        mediaDownloadTrigger = mediaDownloadTrigger,
-                    )
-                return FirestoreSyncFeedIntegrityRecovery(
-                    metaClient = FirestoreSyncFeedMetaClient(firestoreProvider),
-                    callableClient = FirestoreSyncFeedCallableClient(firebaseFunctions, loggingPort),
-                    entityReconciler = entityReconciler,
-                    syncStateStore = stateStore,
-                    loggingPort = loggingPort,
-                )
+                return Triple(syncContext, repairer, adapterLookup)
             }
 
-            private fun buildReconcilerStores(
-                syncContext: FirestoreSyncContext,
+            private fun buildLocalStore(
+                params: ProductionSyncParams,
+                adapterLookup: Map<String, EntitySyncAdapter<*>>,
+                repairer: FirestoreSensitiveFieldRepairer,
+            ): com.browntowndev.enclave.core.infrastructure.data.remote.firestore.RoomFirestoreSyncLocalStore =
+                buildLocalStore(
+                    database = params.database,
+                    firestoreProvider = params.firestoreProvider,
+                    userIdProvider = params.userIdProvider,
+                    adapterLookup = adapterLookup,
+                    repairer = repairer,
+                    embeddingCoordinator = params.embeddingCoordinator,
+                    loggingPort = params.loggingPort,
+                    stateStore = params.stateStore,
+                    cache = params.cache,
+                    mediaDownloadTrigger = params.mediaDownloadTrigger,
+                )
+
+            private fun buildLocalStore(
                 database: com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase,
                 firestoreProvider: () -> FirebaseFirestore,
                 userIdProvider: () -> String?,
@@ -678,40 +678,23 @@ class FirestoreSyncDependenciesFacade
                 stateStore: FirestoreSyncStateStore,
                 cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
                 mediaDownloadTrigger: () -> Unit,
-            ): Pair<
-                com.browntowndev.enclave.core.infrastructure.data.remote.firestore.RoomFirestoreSyncLocalStore,
-                FirestoreSyncEntityReconciler,
-            > {
-                val localStore =
-                    com.browntowndev.enclave.core.infrastructure.data.remote.firestore
-                        .RoomFirestoreSyncLocalStore(
-                            database = database,
-                            firestoreProvider = firestoreProvider,
-                            userIdProvider = userIdProvider,
-                            adapterLookup = adapterLookup,
-                            repairer = repairer,
-                            embeddingCoordinator = embeddingCoordinator,
-                            loggingPort = loggingPort,
-                            syncStateStore = stateStore,
-                            pendingSyncLookup =
-                                com.browntowndev.enclave.core.infrastructure.data.remote.firestore
-                                    .FirestoreSyncPendingSyncLookup(database),
-                            cache = cache,
-                            mediaDownloadTrigger = mediaDownloadTrigger,
-                        )
-                val entityReconciler =
-                    FirestoreSyncEntityReconciler(
+            ): com.browntowndev.enclave.core.infrastructure.data.remote.firestore.RoomFirestoreSyncLocalStore =
+                com.browntowndev.enclave.core.infrastructure.data.remote.firestore
+                    .RoomFirestoreSyncLocalStore(
+                        database = database,
                         firestoreProvider = firestoreProvider,
-                        ctx = syncContext,
+                        userIdProvider = userIdProvider,
                         adapterLookup = adapterLookup,
-                        localStore = localStore,
+                        repairer = repairer,
+                        embeddingCoordinator = embeddingCoordinator,
+                        loggingPort = loggingPort,
+                        syncStateStore = stateStore,
                         pendingSyncLookup =
                             com.browntowndev.enclave.core.infrastructure.data.remote.firestore
                                 .FirestoreSyncPendingSyncLookup(database),
-                        loggingPort = loggingPort,
+                        cache = cache,
+                        mediaDownloadTrigger = mediaDownloadTrigger,
                     )
-                return localStore to entityReconciler
-            }
 
             @Suppress("LongParameterList")
             fun forTests(
@@ -754,10 +737,10 @@ class FirestoreSyncDependenciesFacade
                     searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                     settingsRepository = settingsRepository,
                     syncEventFeedClient = syncEventFeedClient,
-                    syncEventApplier = syncEventApplier,
+                    syncEventApplierOverride = syncEventApplier,
                     syncStateStore = syncStateStore,
                     documentCache = documentCache,
-                    feedIntegrityRecovery = feedIntegrityRecovery,
+                    feedIntegrityRecoveryOverride = feedIntegrityRecovery,
                     deleteAccountCallable = deleteAccountCallable,
                 )
 

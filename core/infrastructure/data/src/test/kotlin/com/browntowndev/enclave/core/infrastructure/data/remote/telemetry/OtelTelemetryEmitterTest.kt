@@ -715,6 +715,80 @@ class OtelTelemetryEmitterTest {
             assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
         }
 
+    // ENC-942 dedupe characterization: the failure tail shared by the
+    // inference and tool outcome emitters (failure class + error type,
+    // present only on failure) must not drift between the two signals.
+    @Test
+    fun `inference failure carries failure class and error type like tool failures`() =
+        runTest {
+            val outcome =
+                InferenceOutcome(
+                    eventId = "evt-inf-failure-tail",
+                    timestampMs = 160L,
+                    provider = "OpenAI",
+                    modelId = "gpt-test",
+                    latencyMs = 90L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = false,
+                    errorMessage = "timed out",
+                    severity = TelemetrySeverity.ERROR,
+                    failureClass = FailureClassification.EXCEPTIONAL,
+                    errorType = OperationErrorType.NETWORK_TIMEOUT,
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals(
+                false,
+                log.attributes.asMap()[AttributeKey.booleanKey("success")],
+            )
+            assertEquals("timed out", stringAttr(log.attributes, "error.message"))
+            assertEquals("exceptional", stringAttr(log.attributes, "enclave.failure.class"))
+            assertEquals("network_timeout", stringAttr(log.attributes, "error.type"))
+        }
+
+    @Test
+    fun `inference and tool successes carry no failure keys`() =
+        runTest {
+            val inference =
+                InferenceOutcome(
+                    eventId = "evt-inf-success-tail",
+                    timestampMs = 170L,
+                    provider = "OpenAI",
+                    modelId = "gpt-test",
+                    latencyMs = 10L,
+                    tokenCount = 3,
+                    costUsd = null,
+                    success = true,
+                    errorMessage = null,
+                    severity = TelemetrySeverity.INFO,
+                )
+            val tool =
+                ToolOutcome(
+                    eventId = "evt-tool-success-tail",
+                    timestampMs = 180L,
+                    toolName = "web_search",
+                    latencyMs = 5L,
+                    success = true,
+                    errorMessage = null,
+                    severity = TelemetrySeverity.INFO,
+                )
+
+            val result = emitter().emitBatch(listOf(inference.toEntity(), tool.toEntity()))
+
+            assertTrue(result.isSuccess)
+            assertEquals(2, capturedLogs.size)
+            capturedLogs.forEach { log ->
+                val keys = attributeKeys(log.attributes)
+                assertFalse(keys.contains("enclave.failure.class"))
+                assertFalse(keys.contains("error.type"))
+                assertFalse(keys.contains("error.message"))
+            }
+        }
+
     @Test
     fun `proxy base url derives from project id`() {
         assertEquals(
