@@ -1,0 +1,535 @@
+import { randomBytes } from 'node:crypto';
+import { expect } from 'chai';
+import { EventEmitter } from 'node:events';
+import 'mocha';
+import { InMemoryCallableRateLimiter } from '../security/callableGuard';
+import { KmsEnvelopeClient } from './byokKms';
+import {
+    isByokProviderId,
+    isByokProxyPathAllowed,
+} from './byokProviderMatrix';
+import {
+    createFakeKmsEnvelopeClient,
+    InMemoryByokVaultStore,
+} from './byokTestFakes';
+import {
+    ByokVaultDeps,
+    handleByokCredentialEnroll,
+} from './byokVault';
+import { handleInferenceProxyRequest, InferenceProxyDeps } from './inferenceProxy';
+import {
+    InferenceProxyRequestLike,
+    InferenceProxyResponseLike,
+    InferenceUsageEvent,
+} from './inferenceProxyContract';
+import {
+    createInMemoryUsageLedgerRepository,
+    UsageLedgerRepository,
+} from './usageLedger';
+import { createUsageMeter } from './usageMeter';
+
+/**
+ * ENC-1161: BYOK branch of the unified inferenceProxy, ported from the
+ * deleted byokProxy.test.ts. Same expectations as the standalone
+ * function, plus the unification guarantees: the branch never reserves,
+ * settles, releases, fires onUsage, or resolves a Provided key — the
+ * ledger repo stays untouched.
+ */
+
+const API_KEY = 'sk-' + 'test-byok-key-do-not-log';
+const PROVIDED_KEY = '[REDACTED]';
+const VALID_TOKEN = 'valid-' + 'token';
+const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
+const SSE_PAYLOAD =
+    'data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n\n';
+const PERIOD_KEY = 'm_2023-11';
+
+class FakeRequest extends EventEmitter {
+    method?: string = 'POST';
+    headers: { authorization?: string } = { authorization: VALID_AUTH_HEADER };
+    body: unknown;
+
+    constructor(
+        overrides: {
+            method?: string;
+            headers?: { authorization?: string };
+            body?: unknown;
+        } = {},
+    ) {
+        super();
+        Object.assign(this, overrides);
+        if (overrides.headers) {
+            this.headers = overrides.headers;
+        }
+        if (overrides.body !== undefined) {
+            this.body = overrides.body;
+        }
+    }
+}
+
+class FakeResponse extends EventEmitter {
+    statusCode = 0;
+    headersSent = false;
+    jsonBody: unknown;
+    writeHeadStatus = 0;
+    writeHeadHeaders: Record<string, string> = {};
+    chunks: Buffer[] = [];
+    ended = false;
+
+    status(code: number): this {
+        this.statusCode = code;
+        return this;
+    }
+
+    json(body: unknown): void {
+        this.jsonBody = body;
+        this.headersSent = true;
+    }
+
+    writeHead(status: number, headers: Record<string, string> = {}): void {
+        this.writeHeadStatus = status;
+        this.writeHeadHeaders = headers;
+        this.headersSent = true;
+    }
+
+    write(chunk: Uint8Array | string): boolean {
+        this.chunks.push(Buffer.from(chunk as Uint8Array));
+        this.headersSent = true;
+        return true;
+    }
+
+    end(): void {
+        this.ended = true;
+        this.headersSent = true;
+    }
+
+    bodyText(): string {
+        return Buffer.concat(this.chunks).toString('utf8');
+    }
+
+    errorBody(): { error: { code: string; message: string } } {
+        return this.jsonBody as { error: { code: string; message: string } };
+    }
+}
+
+interface FetchCall {
+    url: string;
+    init: RequestInit;
+}
+
+class FakeFetch {
+    calls: FetchCall[] = [];
+    responseFactory: () => Response = () =>
+        new Response(SSE_PAYLOAD, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+        });
+
+    fetch: typeof fetch = async (url, init) => {
+        this.calls.push({ url: String(url), init: init ?? {} });
+        return this.responseFactory();
+    };
+}
+
+function codedError(code: string): Error {
+    return Object.assign(new Error(code), { code });
+}
+
+interface Harness {
+    deps: InferenceProxyDeps;
+    fetch: FakeFetch;
+    ledger: UsageLedgerRepository;
+    usageEvents: InferenceUsageEvent[];
+    upstreamKeyCalls: () => number;
+    kmsUnwraps: () => number;
+    credentialId: string;
+}
+
+const verifyIdToken = async (idToken: string): Promise<{ uid: string }> => {
+    if (idToken === VALID_TOKEN) {
+        return { uid: 'alice' };
+    }
+    if (idToken === 'token-b') {
+        return { uid: 'user-b' };
+    }
+    throw codedError('auth/invalid');
+};
+
+async function makeHarness(
+    overrides: Partial<InferenceProxyDeps> = {},
+): Promise<Harness> {
+    const store = new InMemoryByokVaultStore();
+    const baseKms = createFakeKmsEnvelopeClient(randomBytes(32));
+    let unwrapCount = 0;
+    const kms: KmsEnvelopeClient = {
+        wrapDek: (dek) => baseKms.wrapDek(dek),
+        unwrapDek: async (wrapped) => {
+            unwrapCount += 1;
+            return baseKms.unwrapDek(wrapped);
+        },
+    };
+    const vaultDeps: ByokVaultDeps = {
+        verifyIdToken,
+        assertEntitled: async () => undefined,
+        rateLimiter: new InMemoryCallableRateLimiter(),
+        store,
+        kms,
+        nowMs: () => 1_700_000_000_000,
+        newId: () => 'cred-1',
+    };
+    await handleByokCredentialEnroll(
+        new FakeRequest({
+            body: { provider: 'openai', label: 'Main', apiKey: API_KEY },
+        }),
+        new FakeResponse(),
+        vaultDeps,
+    );
+
+    const fakeFetch = new FakeFetch();
+    const usageEvents: InferenceUsageEvent[] = [];
+    const ledger = createInMemoryUsageLedgerRepository();
+    let reservationCounter = 0;
+    let upstreamKeyCalls = 0;
+    const deps: InferenceProxyDeps = {
+        verifyIdToken,
+        assertEntitled: async () => undefined,
+        rateLimiter: new InMemoryCallableRateLimiter(),
+        upstreamKey: async () => {
+            upstreamKeyCalls += 1;
+            return { rawKey: PROVIDED_KEY, fromCache: false };
+        },
+        upstreamFetch: fakeFetch.fetch,
+        onUsage: (event) => {
+            usageEvents.push(event);
+        },
+        usageMeter: createUsageMeter({
+            repo: ledger,
+            getEntitlementDocs: async () => ({ override: { freeAccess: true } }),
+            nowMs: () => 1_700_000_000_000,
+            newReservationId: () => `res-${++reservationCounter}`,
+        }),
+        nowMs: () => 1_700_000_000_000,
+        byokStore: store,
+        byokKms: kms,
+        ...overrides,
+    };
+    return {
+        deps,
+        fetch: fakeFetch,
+        ledger,
+        usageEvents,
+        upstreamKeyCalls: () => upstreamKeyCalls,
+        kmsUnwraps: () => unwrapCount,
+        credentialId: 'cred-1',
+    };
+}
+
+function byokRequest(
+    body: unknown,
+    headers?: { authorization?: string },
+): FakeRequest {
+    return new FakeRequest({
+        body,
+        ...(headers ? { headers } : {}),
+    });
+}
+
+async function run(
+    req: FakeRequest,
+    deps: InferenceProxyDeps,
+): Promise<FakeResponse> {
+    const res = new FakeResponse();
+    await handleInferenceProxyRequest(
+        req as unknown as InferenceProxyRequestLike,
+        res as unknown as InferenceProxyResponseLike,
+        deps,
+    );
+    return res;
+}
+
+async function expectLedgerUntouched(
+    harness: Harness,
+    uid: string = 'alice',
+): Promise<void> {
+    expect(await harness.ledger.getSummary(uid, PERIOD_KEY)).to.equal(undefined);
+    expect(await harness.ledger.getEntry(uid, PERIOD_KEY, 'res-1')).to.equal(undefined);
+    expect(await harness.ledger.getHold(uid, PERIOD_KEY, 'res-1')).to.equal(undefined);
+    expect(harness.usageEvents).to.have.lengthOf(0);
+}
+
+describe('inferenceProxy BYOK branch allowlist', () => {
+    it('prototype keys are not provider ids', () => {
+        for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+            expect(isByokProviderId(name), name).to.equal(false);
+        }
+        expect(isByokProviderId('openai')).to.equal(true);
+    });
+
+    it('allows only listed paths per provider', () => {
+        expect(isByokProxyPathAllowed('openai', '/chat/completions')).to.equal(true);
+        expect(isByokProxyPathAllowed('openai', '/models')).to.equal(false);
+        expect(isByokProxyPathAllowed('anthropic', '/messages')).to.equal(true);
+        expect(isByokProxyPathAllowed('anthropic', '/chat/completions')).to.equal(false);
+        expect(
+            isByokProxyPathAllowed('google', '/models/gemini-2.5-flash:generateContent'),
+        ).to.equal(true);
+        expect(
+            isByokProxyPathAllowed('google', '/models/gemini-2.5-flash:streamGenerateContent'),
+        ).to.equal(true);
+        expect(isByokProxyPathAllowed('google', '/models/gemini-2.5-flash')).to.equal(false);
+        expect(isByokProxyPathAllowed('openai', '/chat/completions?x=1')).to.equal(false);
+        expect(isByokProxyPathAllowed('openai', '/../chat/completions')).to.equal(false);
+        expect(isByokProxyPathAllowed('google', '/models/%2e%2e/x:generateContent')).to.equal(false);
+        expect(isByokProxyPathAllowed('google', '/models/%2E%2E/x:generateContent')).to.equal(false);
+        expect(isByokProxyPathAllowed('google', '/models/a%2fb:generateContent')).to.equal(false);
+        expect(isByokProxyPathAllowed('google', '/models/a%5cb:generateContent')).to.equal(false);
+        expect(isByokProxyPathAllowed('openai', 'chat/completions')).to.equal(false);
+    });
+
+    it('off-list path rejects 400 without calling upstream, decrypting, or metering', async () => {
+        const harness = await makeHarness();
+        const res = await run(
+            byokRequest({
+                credentialId: harness.credentialId,
+                provider: 'openai',
+                path: '/models/gpt-5',
+                body: { model: 'gpt-5' },
+            }),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+});
+
+describe('inferenceProxy BYOK branch execution', () => {
+    it('forwards with decrypted Bearer key, streams SSE unchanged, and never meters', async () => {
+        const harness = await makeHarness();
+        const res = await run(
+            byokRequest({
+                credentialId: harness.credentialId,
+                provider: 'openai',
+                path: '/chat/completions',
+                body: { model: 'gpt-5', stream: true, messages: [] },
+            }),
+            harness.deps,
+        );
+        expect(harness.fetch.calls).to.have.lengthOf(1);
+        expect(harness.fetch.calls[0].url).to.equal('https://api.openai.com/v1/chat/completions');
+        const headers = harness.fetch.calls[0].init.headers as Record<string, string>;
+        expect(headers.Authorization).to.equal(`Bearer ${API_KEY}`);
+        expect(res.writeHeadStatus).to.equal(200);
+        expect(res.bodyText()).to.equal(SSE_PAYLOAD);
+        expect(res.bodyText()).to.not.include(API_KEY);
+        expect(res.bodyText()).to.not.include(PROVIDED_KEY);
+        expect(res.ended).to.equal(true);
+        expect(harness.kmsUnwraps()).to.equal(1);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('passes upstream error status and body through untouched, unmetered', async () => {
+        const harness = await makeHarness();
+        const upstreamBody = '{"error":{"message":"bad model"}}';
+        harness.fetch.responseFactory = () =>
+            new Response(upstreamBody, {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        const res = await run(
+            byokRequest({
+                credentialId: harness.credentialId,
+                provider: 'openai',
+                path: '/chat/completions',
+                body: { model: 'nope' },
+            }),
+            harness.deps,
+        );
+        expect(res.writeHeadStatus).to.equal(400);
+        expect(res.bodyText()).to.equal(upstreamBody);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('passes a 302 upstream through without following the redirect', async () => {
+        const harness = await makeHarness();
+        const upstreamBody = '{"redirect":true}';
+        harness.fetch.responseFactory = () =>
+            new Response(upstreamBody, {
+                status: 302,
+                headers: { 'Content-Type': 'application/json', Location: 'https://elsewhere.example/x' },
+            });
+        const res = await run(
+            byokRequest({
+                credentialId: harness.credentialId,
+                provider: 'openai',
+                path: '/chat/completions',
+                body: { model: 'gpt-5' },
+            }),
+            harness.deps,
+        );
+        expect(harness.fetch.calls).to.have.lengthOf(1);
+        expect(harness.fetch.calls[0].init.redirect).to.equal('manual');
+        expect(res.writeHeadStatus).to.equal(302);
+        expect(res.bodyText()).to.equal(upstreamBody);
+        await expectLedgerUntouched(harness);
+    });
+});
+
+describe('inferenceProxy BYOK branch access and discrimination', () => {
+    it('cross-tenant: user B gets 404 for user A credential and upstream is not called', async () => {
+        const harness = await makeHarness();
+        const res = await run(
+            byokRequest(
+                {
+                    credentialId: harness.credentialId,
+                    provider: 'openai',
+                    path: '/chat/completions',
+                    body: { model: 'gpt-5' },
+                },
+                { authorization: 'Bearer token-' + 'b' },
+            ),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(404);
+        expect(res.errorBody().error.code).to.equal('credential_not_found');
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        await expectLedgerUntouched(harness, 'user-b');
+    });
+
+    it('provider mismatch against the stored credential is 404', async () => {
+        const harness = await makeHarness();
+        const res = await run(
+            byokRequest({
+                credentialId: harness.credentialId,
+                provider: 'anthropic',
+                path: '/messages',
+                body: { model: 'claude-x', messages: [] },
+            }),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(404);
+        expect(res.errorBody().error.code).to.equal('credential_not_found');
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('gate order: 401 before allowlist validation; upstream and KMS untouched', async () => {
+        const harness = await makeHarness();
+        const res = await run(
+            byokRequest(
+                { credentialId: harness.credentialId, provider: 'openai', path: '/off-list', body: {} },
+                {},
+            ),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(401);
+        expect(res.errorBody().error.code).to.equal('unauthenticated');
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('gate order: unentitled BYOK caller gets 403 before branch work', async () => {
+        const harness = await makeHarness({
+            assertEntitled: async () => {
+                throw codedError('permission-denied');
+            },
+        });
+        const res = await run(
+            byokRequest({
+                credentialId: harness.credentialId,
+                provider: 'openai',
+                path: '/chat/completions',
+                body: { model: 'gpt-5' },
+            }),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(403);
+        expect(res.errorBody().error.code).to.equal('entitlement_required');
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('gate order: rate-limited BYOK caller gets 429 before branch work', async () => {
+        const harness = await makeHarness({
+            rateLimiter: {
+                assertAndRecord: async () => {
+                    throw codedError('resource-exhausted');
+                },
+            } as InferenceProxyDeps['rateLimiter'],
+        });
+        const res = await run(
+            byokRequest({
+                credentialId: harness.credentialId,
+                provider: 'openai',
+                path: '/chat/completions',
+                body: { model: 'gpt-5' },
+            }),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(429);
+        expect(res.errorBody().error.code).to.equal('rate_limited');
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('non-string credentialId falls to Provided validation 400, not a crash', async () => {
+        const harness = await makeHarness();
+        const res = await run(
+            byokRequest({
+                credentialId: 42,
+                provider: 'openai',
+                path: '/chat/completions',
+                body: { model: 'gpt-5' },
+            }),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('non-string credentialId with a valid Provided body executes the metered Provided branch', async () => {
+        const harness = await makeHarness();
+        const upstreamBody = {
+            id: 'chatcmpl-1',
+            choices: [{ message: { role: 'assistant', content: 'hello' } }],
+            usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18, cost: 0.0012 },
+        };
+        harness.fetch.responseFactory = () =>
+            new Response(JSON.stringify(upstreamBody), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        const res = await run(
+            byokRequest({
+                credentialId: 42,
+                model: 'openai/gpt-5',
+                messages: [{ role: 'user', content: 'hi' }],
+            }),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(200);
+        expect(res.jsonBody).to.deep.equal(upstreamBody);
+        expect(harness.fetch.calls).to.have.lengthOf(1);
+        expect(harness.fetch.calls[0].url).to.equal(
+            'https://openrouter.ai/api/v1/chat/completions',
+        );
+        expect(harness.upstreamKeyCalls()).to.equal(1);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+        expect(entry).to.not.equal(undefined);
+        expect(entry?.kind).to.equal('tokens');
+    });
+});
