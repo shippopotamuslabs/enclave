@@ -83,6 +83,10 @@ include(":feature:studio")
 include(":feature:studio-generation-service")
 include(":feature:onboarding")
 
+// ENC-1115: Baseline Profile producer (com.android.test). Drives :app on a
+// connected device to generate the in-APK profile; never shipped itself.
+include(":macrobenchmark")
+
 // whisper-android lives in its own repo (browntown.development-group/whisper-android),
 // vendored as a submodule and consumed via composite build (ENC-53). The Maven
 // coordinates are substituted with the included build's projects during development.

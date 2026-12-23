@@ -74,6 +74,16 @@ opentelemetryAndroidBom = "1.9.0-alpha"
 opentelemetryAndroidAgent = "1.9.0"
 javax-inject = "1"
 konsist = "0.18.1"
+# ENC-1115: Baseline Profile toolchain. 1.5.0 is the latest stable of the
+# atomic androidx.benchmark group (plugin + benchmark-macro-junit4 share the
+# version); its plugin sources cap the recommended AGP range below 10.0, so
+# AGP 9.5.3 is in range, and 1.6.0 is still alpha-only. profileinstaller
+# 1.4.1 is the version the Baseline Profiles overview lists alongside
+# Macrobenchmark 1.5.0. uiautomator 2.4.0 is the version benchmark-macro
+# 1.5.0 itself depends on.
+baselineprofile = "1.5.0"
+profileinstaller = "1.4.1"
+uiautomator = "2.4.0"
 
 [libraries]
 javax-inject = { group = "javax.inject", name = "javax.inject", version.ref = "javax-inject" }
@@ -193,6 +203,12 @@ konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist"
 jna-android = { group = "net.java.dev.jna", name = "jna", version = "5.18.1" }
 sqlite-android = { group = "com.github.requery", name = "sqlite-android", version = "3.49.0" }
 security-crypto = { group = "androidx.security", name = "security-crypto", version = "1.1.0" }
+# ENC-1115: benchmark-macro-junit4 carries BaselineProfileRule +
+# MacrobenchmarkRule for the :macrobenchmark producer; profileinstaller is
+# the runtime library :app ships so the in-APK profile is applied on device.
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "baselineprofile" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+androidx-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
 detekt-api = { group = "io.gitlab.arturbosch.detekt", name = "detekt-api", version.ref = "detekt" }
 detekt-parser = { group = "io.gitlab.arturbosch.detekt", name = "detekt-parser", version.ref = "detekt" }
 robolectric-android-all-instrumented = { group = "org.robolectric", name = "android-all-instrumented", version = "14-robolectric-10818077-i7" }
@@ -212,3 +228,8 @@ google-services = { id = "com.google.gms.google-services", version.ref = "google
 jacoco = { id = "org.jacoco.jacoco", version.ref = "jacocoVersion" }
 firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsPluginVersion" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+# ENC-1115: com.android.test is the producer-module plugin for
+# :macrobenchmark; androidx.baselineprofile is applied in both the producer
+# and the :app consumer.
+android-test = { id = "com.android.test", version.ref = "agp" }
+androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
