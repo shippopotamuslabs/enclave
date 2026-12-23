@@ -4,16 +4,12 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
-import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.LlamaModelConfig
-import com.browntowndev.enclave.domain.model.inference.LlamaSamplingConfig
-import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
@@ -25,11 +21,9 @@ import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateTokenCount
 import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
 import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
 import kotlinx.coroutines.CancellationException
@@ -441,6 +435,10 @@ class LlamaInferenceServiceImpl
                         processedOptions = processedOptions,
                     )
                 ) {
+                    cleanupLlamaTempImages(
+                        options = options,
+                        processedOptions = processedOptions,
+                    )
                     return@channelFlow
                 }
 
@@ -650,47 +648,25 @@ class LlamaInferenceServiceImpl
             emitEvent: suspend (InferenceEvent) -> Unit,
             timing: InferenceTurnTiming? = null,
         ): BufferedGeneration {
-            val state = BufferedStreamState()
+            val collector =
+                BufferedGenerationCollector(
+                    emitVisible = emitVisible,
+                    timing = timing,
+                    targetModelType = targetModelType,
+                    processThinkingTokens = processThinkingTokens,
+                    emitEvent = emitEvent,
+                )
             events.catch { throw it }.collect { event ->
                 when (event) {
-                    is GenerationEvent.Token ->
-                        handleBufferedTokenEvent(
-                            event = event,
-                            state = state,
-                            targetModelType = targetModelType,
-                            emitVisible = emitVisible,
-                            timing = timing,
-                            emitEvent = emitEvent,
-                            processThinkingTokens = processThinkingTokens,
-                        )
-                    is GenerationEvent.Completed ->
-                        handleBufferedCompletedEvent(
-                            event = event,
-                            state = state,
-                            targetModelType = targetModelType,
-                            emitVisible = emitVisible,
-                            timing = timing,
-                            emitEvent = emitEvent,
-                            processThinkingTokens = processThinkingTokens,
-                        )
+                    is GenerationEvent.Token -> collector.handleToken(event)
+                    is GenerationEvent.Completed -> collector.handleCompleted(event)
                     is GenerationEvent.Error -> {
                         throw event.throwable
                     }
                 }
             }
-            return state.toBufferedGeneration()
+            return collector.toBufferedGeneration()
         }
-
-        private fun BufferedStreamState.toBufferedGeneration(): BufferedGeneration =
-            BufferedGeneration(
-                fullText = completedText.orEmpty(),
-                accumulatedThought = accumulatedThought.toString(),
-                promptTokens = promptTokens,
-                generatedTokens = generatedTokens,
-                prefixReusedTokens = prefixReusedTokens,
-            )
-
-
 
     private fun toLlamaDomainMessage(message: AgentLoopMessage): DomainChatMessage {
         val kind = message.classify(attachImages = false, pendingToolCallIds = mutableSetOf())
@@ -739,401 +715,3 @@ class LlamaInferenceServiceImpl
         }
 
     }
-
-private data class SessionSignature(
-    val modelId: LocalModelId,
-    val configId: LocalModelConfigurationId,
-    val reasoningBudget: Int,
-    val temperature: Float,
-    val topK: Int,
-    val topP: Float,
-    val maxTokens: Int,
-    val contextWindow: Int,
-)
-
-private data class BufferedGeneration(
-    val fullText: String,
-    val accumulatedThought: String = "",
-    val promptTokens: Int? = null,
-    val generatedTokens: Int? = null,
-    val prefixReusedTokens: Int? = null,
-)
-
-private data class LlamaTurnHistoryPlan(
-    val domainHistory: List<DomainChatMessage>,
-    val prevMessageCount: Int,
-)
-
-private class BufferedStreamState {
-    var completedText: String? = null
-    var promptTokens: Int? = null
-    var generatedTokens: Int? = null
-    var prefixReusedTokens: Int? = null
-    val accumulatedThought = StringBuilder()
-    var isThinking = false
-    var buffer = ""
-    var sawToken = false
-}
-
-private fun requireMmprojCompanionIfNeeded(
-    options: GenerationOptions,
-    asset: LocalModelAsset,
-    mmprojPath: String?,
-) {
-    val requiresMmproj =
-        options.imageUris.isNotEmpty() &&
-            asset.metadata.isMultimodal &&
-            asset.metadata.modelFileFormat == ModelFileFormat.GGUF
-    if (requiresMmproj && mmprojPath.isNullOrBlank()) {
-        throw IllegalStateException("Vision-capable GGUF model requires an mmproj companion file.")
-    }
-}
-
-private fun buildSamplingConfig(
-    activeConfig: ActiveModelConfiguration,
-    signature: SessionSignature,
-): LlamaSamplingConfig =
-    LlamaSamplingConfig(
-        temperature = signature.temperature,
-        topP = signature.topP,
-        topK = signature.topK,
-        minP = activeConfig.minP?.toFloat() ?: 0.0f,
-        maxTokens = signature.maxTokens,
-        contextWindow = signature.contextWindow,
-        batchSize = 512,
-        gpuLayers = 0,
-        thinkingEnabled = signature.reasoningBudget > 0,
-        repeatPenalty = activeConfig.repetitionPenalty?.toFloat() ?: 1.1f,
-    )
-
-private fun findPrefixMismatchIndex(
-    sessionMessages: List<AgentLoopMessage>,
-    storedTranscript: List<AgentLoopMessage>,
-): Int =
-    sessionMessages
-        .zip(storedTranscript)
-        .indexOfFirst { (new, old) -> new.role != old.role || new.content != old.content }
-
-private fun isKvContinuationValid(
-    revision: Long?,
-    systemPrompt: String,
-    sessionMessages: List<AgentLoopMessage>,
-    prefixMismatchIndex: Int,
-    continuationValid: Boolean,
-    storedRevision: Long?,
-    storedSystemPrompt: String?,
-    storedTranscriptSize: Int,
-): Boolean {
-    val revisionMatches = revision == storedRevision
-    val systemPromptMatches = systemPrompt == storedSystemPrompt
-    val grewTranscript = sessionMessages.size > storedTranscriptSize
-    return continuationValid &&
-        revisionMatches &&
-        systemPromptMatches &&
-        grewTranscript &&
-        prefixMismatchIndex < 0
-}
-
-private fun describePrefixMismatch(
-    sessionMessages: List<AgentLoopMessage>,
-    storedTranscript: List<AgentLoopMessage>,
-    prefixMismatchIndex: Int,
-    previewLength: Int,
-): String {
-    if (prefixMismatchIndex < 0) return ""
-    val new = sessionMessages[prefixMismatchIndex]
-    val old = storedTranscript[prefixMismatchIndex]
-    return " mismatchAt=$prefixMismatchIndex newRole=${new.role} oldRole=${old.role}" +
-        " newContent='${new.content.take(previewLength)}'" +
-        " oldContent='${old.content.take(previewLength)}'"
-}
-
-private fun resolveTurnHistoryPlan(
-    continuation: Boolean,
-    newMessagesAsSent: List<DomainChatMessage>,
-    priorTranscriptAsSent: List<DomainChatMessage>,
-): LlamaTurnHistoryPlan {
-    if (!continuation) {
-        return LlamaTurnHistoryPlan(
-            domainHistory = newMessagesAsSent,
-            prevMessageCount = 0,
-        )
-    }
-    return LlamaTurnHistoryPlan(
-        domainHistory = priorTranscriptAsSent + newMessagesAsSent,
-        prevMessageCount = priorTranscriptAsSent.size + 1,
-    )
-}
-
-private suspend fun forwardBufferedLlamaEvent(
-    event: InferenceEvent,
-    onTextToken: suspend (String) -> Unit,
-    onThinkingToken: suspend (String) -> Unit,
-) {
-    when (event) {
-        is InferenceEvent.Thinking -> onThinkingToken(event.chunk)
-        is InferenceEvent.PartialResponse -> onTextToken(event.chunk)
-        else -> Unit
-    }
-}
-
-private fun buildLlamaTurnTelemetry(
-    buffered: BufferedGeneration,
-    rawText: String,
-    turnOptions: GenerationOptions,
-    timing: InferenceTurnTiming?,
-    captureContext: InferenceTelemetrySupport.CaptureContext?,
-    telemetrySupport: InferenceTelemetrySupport?,
-): TurnTelemetry? {
-    val outputTokens =
-        buffered.generatedTokens
-            ?: estimateTokenCount(rawText)
-    val reasoningTokens = estimateTokenCount(buffered.accumulatedThought)
-    val inputTokens =
-        listOfNotNull(buffered.prefixReusedTokens, buffered.promptTokens)
-            .takeIf { it.isNotEmpty() }
-            ?.sum()
-    if (telemetrySupport == null || timing == null || captureContext == null) {
-        return null
-    }
-    return telemetrySupport.localTurnTelemetry(
-        context = captureContext,
-        providerLabel = "llama.cpp",
-        modelLabel = turnOptions.modelId ?: "local",
-        timing = timing,
-        outputTokens = outputTokens,
-        inputTokens = inputTokens,
-        cacheReadInputTokens = buffered.prefixReusedTokens,
-        reasoningTokens = reasoningTokens,
-    )
-}
-
-private fun truncateLlamaImageUris(
-    options: GenerationOptions,
-    loggingPort: LoggingPort,
-    tag: String,
-): List<String> {
-    val imageUris = options.imageUris
-    if (imageUris.size <= 1) return imageUris
-    loggingPort.warning(tag, "Llama supports only 1 image per request. Ignoring extra images.")
-    return listOf(imageUris.first())
-}
-
-private suspend fun emitLlamaPromptSegment(
-    scope: ProducerScope<InferenceEvent>,
-    segment: ProcessThinkingTokensUseCase.EmittedSegment,
-    targetModelType: ModelType,
-) {
-    when (segment.kind) {
-        SegmentKind.THINKING -> {
-            scope.send(InferenceEvent.Thinking(segment.text, targetModelType))
-        }
-        SegmentKind.VISIBLE -> {
-            scope.send(InferenceEvent.PartialResponse(segment.text, targetModelType))
-        }
-    }
-}
-
-private suspend fun emitBufferedSegment(
-    segment: ProcessThinkingTokensUseCase.EmittedSegment,
-    state: BufferedStreamState,
-    targetModelType: ModelType,
-    emitVisible: Boolean,
-    timing: InferenceTurnTiming?,
-    emitEvent: suspend (InferenceEvent) -> Unit,
-) {
-    when (segment.kind) {
-        SegmentKind.THINKING -> {
-            timing?.markFirstOutput()
-            state.accumulatedThought.append(segment.text)
-            emitEvent(InferenceEvent.Thinking(segment.text, targetModelType))
-        }
-        SegmentKind.VISIBLE -> {
-            timing?.markFirstOutput()
-            if (emitVisible) {
-                emitEvent(InferenceEvent.PartialResponse(segment.text, targetModelType))
-            }
-        }
-    }
-}
-
-private suspend fun forwardBufferedFallbackEvent(
-    event: InferenceEvent,
-    emitVisible: Boolean,
-    emitEvent: suspend (InferenceEvent) -> Unit,
-) {
-    when (event) {
-        is InferenceEvent.Thinking -> emitEvent(event)
-        is InferenceEvent.PartialResponse -> if (emitVisible) emitEvent(event)
-        else -> Unit
-    }
-}
-
-private fun buildSessionSignature(
-    asset: LocalModelAsset,
-    configId: LocalModelConfigurationId,
-    activeConfig: ActiveModelConfiguration,
-    options: GenerationOptions,
-    defaultTemperature: Float,
-    defaultTopP: Float,
-): SessionSignature {
-    val targetTemperature = options.temperature ?: activeConfig.temperature?.toFloat() ?: defaultTemperature
-    val targetTopK = options.topK ?: activeConfig.topK ?: 40
-    val targetTopP = options.topP ?: activeConfig.topP?.toFloat() ?: defaultTopP
-    val targetMaxTokens = options.maxTokens ?: activeConfig.maxTokens ?: 4096
-    val targetContextWindow = activeConfig.contextWindow ?: 4096
-    return SessionSignature(
-        modelId = asset.metadata.id,
-        configId = configId,
-        reasoningBudget = options.reasoningBudget,
-        temperature = targetTemperature,
-        topK = targetTopK,
-        topP = targetTopP,
-        maxTokens = targetMaxTokens,
-        contextWindow = targetContextWindow,
-    )
-}
-
-private suspend fun stopLlamaGenerationQuietly(
-    sessionManager: LlamaChatSessionManager,
-    loggingPort: LoggingPort,
-    tag: String,
-) {
-    // Stop the native llama.cpp engine if still generating
-    try {
-        sessionManager.stopCurrentGeneration()
-    } catch (e: Exception) {
-        // Best-effort stop; engine may already be idle or shut down
-        loggingPort.warning(tag, "Failed to stop current generation", e)
-    }
-}
-
-private suspend fun handleBufferedTokenEvent(
-    event: GenerationEvent.Token,
-    state: BufferedStreamState,
-    targetModelType: ModelType,
-    emitVisible: Boolean,
-    timing: InferenceTurnTiming?,
-    emitEvent: suspend (InferenceEvent) -> Unit,
-    processThinkingTokens: ProcessThinkingTokensUseCase,
-) {
-    state.sawToken = true
-    val processState =
-        processThinkingTokens(
-            currentBuffer = state.buffer,
-            newChunk = event.text,
-            isThinking = state.isThinking,
-        )
-    state.buffer = processState.buffer
-    state.isThinking = processState.isThinking
-    processState.emittedSegments.forEach { segment ->
-        emitBufferedSegment(
-            segment = segment,
-            state = state,
-            targetModelType = targetModelType,
-            emitVisible = emitVisible,
-            timing = timing,
-            emitEvent = emitEvent,
-        )
-    }
-}
-
-private suspend fun handleBufferedCompletedEvent(
-    event: GenerationEvent.Completed,
-    state: BufferedStreamState,
-    targetModelType: ModelType,
-    emitVisible: Boolean,
-    timing: InferenceTurnTiming?,
-    emitEvent: suspend (InferenceEvent) -> Unit,
-    processThinkingTokens: ProcessThinkingTokensUseCase,
-) {
-    state.promptTokens = event.promptTokens
-    state.generatedTokens = event.generatedTokens
-    state.prefixReusedTokens = event.prefixReusedTokens
-    if (state.sawToken) {
-        flushBufferedRemainder(
-            state = state,
-            targetModelType = targetModelType,
-            emitVisible = emitVisible,
-            timing = timing,
-            emitEvent = emitEvent,
-        )
-    } else if (event.fullText.isNotBlank()) {
-        emitProcessedText(
-            rawText = event.fullText,
-            targetModelType = targetModelType,
-            timing = timing,
-            emitEvent = { streamedEvent ->
-                forwardBufferedFallbackEvent(
-                    event = streamedEvent,
-                    emitVisible = emitVisible,
-                    emitEvent = emitEvent,
-                )
-            },
-            processThinkingTokens = processThinkingTokens,
-        )
-    }
-    state.completedText = event.fullText
-}
-
-private suspend fun flushBufferedRemainder(
-    state: BufferedStreamState,
-    targetModelType: ModelType,
-    emitVisible: Boolean,
-    timing: InferenceTurnTiming?,
-    emitEvent: suspend (InferenceEvent) -> Unit,
-) {
-    if (state.buffer.isEmpty()) return
-    if (state.isThinking) {
-        timing?.markFirstOutput()
-        state.accumulatedThought.append(state.buffer)
-        emitEvent(InferenceEvent.Thinking(state.buffer, targetModelType))
-    } else {
-        timing?.markFirstOutput()
-        if (emitVisible) {
-            emitEvent(InferenceEvent.PartialResponse(state.buffer, targetModelType))
-        }
-    }
-}
-
-private suspend fun emitProcessedText(
-    rawText: String,
-    targetModelType: ModelType,
-    emitEvent: suspend (InferenceEvent) -> Unit,
-    timing: InferenceTurnTiming? = null,
-    processThinkingTokens: ProcessThinkingTokensUseCase,
-) {
-    var isThinking = false
-    var buffer = ""
-    val state =
-        processThinkingTokens(
-            currentBuffer = buffer,
-            newChunk = rawText,
-            isThinking = isThinking,
-        )
-    buffer = state.buffer
-    isThinking = state.isThinking
-
-    state.emittedSegments.forEach { segment ->
-        when (segment.kind) {
-            SegmentKind.THINKING -> {
-                timing?.markFirstOutput()
-                emitEvent(InferenceEvent.Thinking(segment.text, targetModelType))
-            }
-            SegmentKind.VISIBLE -> {
-                timing?.markFirstOutput()
-                emitEvent(InferenceEvent.PartialResponse(segment.text, targetModelType))
-            }
-        }
-    }
-
-    if (buffer.isNotEmpty()) {
-        if (isThinking) {
-            timing?.markFirstOutput()
-            emitEvent(InferenceEvent.Thinking(buffer, targetModelType))
-        } else {
-            timing?.markFirstOutput()
-            emitEvent(InferenceEvent.PartialResponse(buffer, targetModelType))
-        }
-    }
-}

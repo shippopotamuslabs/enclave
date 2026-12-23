@@ -5,6 +5,5 @@
     <ID>NestedBlockDepth:FalQueuePoller.kt$FalQueuePoller$suspend fun pollUntilComplete( apiKey: String, request: FalRequest, ): JsonObject</ID>
     <ID>NestedBlockDepth:FalQueueStatusStream.kt$FalQueueStatusStream$fun awaitTerminalStatus( apiKey: String, statusUrl: String, ): JsonObject</ID>
     <ID>NestedBlockDepth:XAiTtsWebSocket.kt$XAiTtsWebSocket$fun createListener( tag: String, logger: LocalLoggingPort, onAudioBytes: (ByteArray) -&gt; Unit, onDone: (XAiTtsServerMessage) -&gt; Unit, onError: (XAiTtsServerMessage) -&gt; Unit, onParseError: (Exception) -&gt; Unit, onOpen: (WebSocket) -&gt; Unit = {}, onUnknownMessage: (XAiTtsServerMessage) -&gt; Unit = {}, onClosing: (Int, String) -&gt; Unit = { _, _ -&gt; }, onClosed: (Int, String) -&gt; Unit = { _, _ -&gt; }, onFailure: (Throwable, Response?) -&gt; Unit = { _, _ -&gt; }, ): WebSocketListener</ID>
-    <ID>SwallowedCancellationInSuspend:LlamaInferenceServiceImpl.kt$catch (e: Exception) { // Best-effort stop; engine may already be idle or shut down loggingPort.warning(tag, "Failed to stop current generation", e) }</ID>
   </CurrentIssues>
 </SmellBaseline>

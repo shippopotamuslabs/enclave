@@ -88,9 +88,7 @@ object GoogleRequestMapper {
     ): Request {
         val lastUserIndex = GoogleAgentLoopContentMapper.lastNonToolResultUserIndex(sessionMessages)
         val imageUris = options.imageUris.take(3600)
-        val latestMessage =
-            sessionMessages.lastOrNull()
-                ?: throw IllegalArgumentException("sessionMessages cannot be empty")
+        require(sessionMessages.isNotEmpty()) { "sessionMessages cannot be empty" }
         val latestIndex = sessionMessages.lastIndex
         val liveSidecarInsertIndex = lastUserIndex.coerceAtLeast(0)
 
@@ -111,7 +109,6 @@ object GoogleRequestMapper {
             buildSessionContents(
                 sessionMessages = sessionMessages,
                 deltaHistory = deltaHistory,
-                latestMessage = latestMessage,
                 latestIndex = latestIndex,
                 lastUserIndex = lastUserIndex,
                 imageUris = imageUris,
@@ -178,7 +175,6 @@ object GoogleRequestMapper {
     private fun buildSessionContents(
         sessionMessages: List<AgentLoopMessage>,
         deltaHistory: List<AgentLoopMessage>,
-        latestMessage: AgentLoopMessage,
         latestIndex: Int,
         lastUserIndex: Int,
         imageUris: List<String>,
@@ -211,12 +207,17 @@ object GoogleRequestMapper {
                 decryptBytes = decryptBytes,
             )
 
+        // deltaHistory is the subList slice of sessionMessages ending just before the
+        // latest row (see GooglePromptCacheSession.deltaHistory over the caller's
+        // stableHistory = sessionMessages.dropLast(1)), so its rows occupy indices
+        // [latestIndex - deltaHistory.size, latestIndex) in session order.
+        val deltaStartIndex = latestIndex - deltaHistory.size
         return buildList {
-            deltaHistory.forEach { msg ->
-                val index = sessionMessages.indexOfFirst { it.id == msg.id }
-                mapAtIndex(msg, index, attachImages = false)?.let(::add)
+            sessionMessages.withIndex().forEach { (index, message) ->
+                if (index >= deltaStartIndex) {
+                    mapAtIndex(message, index, attachImages = index == latestIndex)?.let(::add)
+                }
             }
-            mapAtIndex(latestMessage, latestIndex, attachImages = true)?.let(::add)
         }
     }
 
