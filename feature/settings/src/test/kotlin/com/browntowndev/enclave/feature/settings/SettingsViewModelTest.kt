@@ -146,7 +146,6 @@ class SettingsViewModelTest {
     private val setDefaultModelCalls get() = setDefaultModelUseCase.calls
     private val clearDefaultModelCalls get() = clearDefaultModelUseCase.calls
     private val executeDeletionCalls get() = executeModelDeletionWithReassignmentUseCase.calls
-    private val saveLocalModelPresetCalls get() = saveLocalModelPresetUseCase.calls.map { it.first }
     private val insertMemoryCalls get() = memoriesRepository.insertCalls
     private val updateMemoryCalls get() = memoriesRepository.updateCalls
     private val deleteMemoryCalls get() = memoriesRepository.deleteCalls
@@ -403,6 +402,8 @@ class SettingsViewModelTest {
                 ttsHolder = TtsConfigureStateHolder(),
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),
                 mediaHolder = MediaConfigureStateHolder(),
+                localModelHolder = LocalModelConfigureStateHolder(),
+                assignmentHolder = AssignmentStateHolder(),
             )
         }
         viewModel = createUnsubscribedViewModel()
@@ -741,22 +742,6 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `onSaveLocalModelConfig calls use case`() =
-        runTest {
-            val asset = MockSettingsData.localModels.first()
-            val config = LocalModelConfigUi(displayName = "Config 1")
-
-            var successCalls = 0
-            viewModel.onSelectLocalModelAsset(asset)
-            viewModel.onSelectLocalModelConfig(config)
-            viewModel.onSaveLocalModelConfig(onSuccess = { successCalls++ })
-            advanceUntilIdle()
-
-            assertEquals(listOf(LocalModelId(asset.metadataId)), saveLocalModelPresetCalls)
-            assertEquals(1, successCalls)
-        }
-
-    @Test
     fun `configDraft preserved after sheet dismissed`() =
         runTest {
             val asset = MockSettingsData.localModels.first()
@@ -818,29 +803,6 @@ class SettingsViewModelTest {
                 .assertEquals(1.5, draft?.temperature)
             org.junit.jupiter.api.Assertions
                 .assertEquals("8192", draft?.contextWindow)
-        }
-
-    @Test
-    fun `onSaveLocalModelConfig works after sheet dismissed`() =
-        runTest {
-            val asset = MockSettingsData.localModels.first()
-            val config =
-                LocalModelConfigUi(
-                    localModelId = asset.metadataId,
-                    displayName = "My Preset",
-                    contextWindow = "4096",
-                )
-
-            viewModel.onSelectLocalModelAsset(asset)
-            viewModel.onSelectLocalModelConfig(config)
-            viewModel.onShowModelConfigSheet(false)
-
-            var successCalls = 0
-            viewModel.onSaveLocalModelConfig(onSuccess = { successCalls++ })
-            advanceUntilIdle()
-
-            assertEquals(listOf(LocalModelId(asset.metadataId)), saveLocalModelPresetCalls)
-            assertEquals(1, successCalls)
         }
 
     @Test

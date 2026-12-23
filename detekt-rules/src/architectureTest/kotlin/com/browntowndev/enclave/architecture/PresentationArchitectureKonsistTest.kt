@@ -618,7 +618,6 @@ class PresentationArchitectureKonsistTest {
                 // Temporary Settings debt tracked by ENC-887 / ENC-888 / ENC-889
                 "com.browntowndev.enclave.feature.settings.SettingsViewModel" to
                     setOf(
-                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ModelConfigurationScreen.kt:ModelConfigurationRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel)",
                     ),
                 // ENC-521: BYOK configure + custom-headers routes each bind

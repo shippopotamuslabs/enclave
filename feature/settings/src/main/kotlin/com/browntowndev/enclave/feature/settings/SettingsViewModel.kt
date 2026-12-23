@@ -30,7 +30,6 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +38,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,9 +45,9 @@ import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-// ENC-943 (TooManyFunctions, 102 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LargeClass, 438 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LongParameterList, 22 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (TooManyFunctions, 97 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LargeClass, 390 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LongParameterList, 24 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel
@@ -77,12 +75,12 @@ internal class SettingsViewModel
         private val ttsHolder: TtsConfigureStateHolder,
         private val liveVoiceHolder: LiveVoiceConfigureStateHolder,
         private val mediaHolder: MediaConfigureStateHolder,
+        private val localModelHolder: LocalModelConfigureStateHolder,
+        private val assignmentHolder: AssignmentStateHolder,
     ) : ViewModel() {
         private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
         private val _memoriesState = MutableStateFlow(MemoriesTransientState())
         private val _feedbackText = MutableStateFlow("")
-        private val _localModelsState = MutableStateFlow(LocalModelsTransientState())
-        private val _assignmentState = MutableStateFlow(AssignmentDialogTransientState())
         private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
@@ -99,58 +97,10 @@ internal class SettingsViewModel
         private val getAuthStateUseCase = settingsUseCases.auth.getAuthState
 
         private val localModelAssetsFlow = localModelUseCases.getLocalModelAssets()
-        private val utilityModelsFlow = localModelUseCases.observeActiveUtilityModels()
-        private val downloadTerminalEventsFlow =
-            observeDownloadWorkUseCase()
-                .map { snapshot ->
-                    snapshot != null && (snapshot.isTerminalSuccess || snapshot.isTerminalFailure)
-                }.distinctUntilChanged()
 
-        private val optionalPackDecisionsFlow = localModelUseCases.observeOptionalPackDecisions()
-        private val failedDownloadShasFlow = localModelUseCases.observeFailedDownloadShas()
+        private val modelPackRowsFlow = localModelPackRowsFlow(localModelUseCases, observeDownloadWorkUseCase)
 
-        /**
-         * Shared retrigger skeleton for one-shot settings snapshots: each new
-         * trigger value cancels the in-flight fetch and emits a fresh snapshot.
-         */
-        @OptIn(ExperimentalCoroutinesApi::class)
-        private fun <T, R> retriggerOnDownloadInputs(
-            trigger: Flow<T>,
-            fetch: suspend (T) -> R,
-        ): Flow<R> =
-            trigger.flatMapLatest { value ->
-                flow { emit(fetch(value)) }
-            }
-
-        private val modelPackRowsFlow =
-            retriggerOnDownloadInputs(
-                trigger =
-                    combine(
-                        localModelAssetsFlow,
-                        utilityModelsFlow,
-                        downloadTerminalEventsFlow,
-                        optionalPackDecisionsFlow,
-                        failedDownloadShasFlow,
-                    ) { _, _, _, _, failedShas ->
-                        failedShas
-                    },
-            ) { failedShas ->
-                localModelUseCases.getModelPacksForSettings(failedShas)
-            }
-
-        private val localModelPresenceFlow =
-            retriggerOnDownloadInputs(
-                trigger =
-                    combine(
-                        localModelAssetsFlow,
-                        downloadTerminalEventsFlow,
-                        failedDownloadShasFlow,
-                    ) { assets, _, failedShas ->
-                        assets to failedShas
-                    },
-            ) { (assets, failedShas) ->
-                localModelUseCases.getLocalModelPresenceForSettings(assets, failedShas)
-            }
+        private val localModelPresenceFlow = localModelPresenceFlow(localModelUseCases, observeDownloadWorkUseCase)
         private val memoriesFlow =
             memoriesUseCases.getAllMemoriesFlow().map { memories ->
                 memories.map { StoredMemory(it.id, it.content, it.category.toUi()) }
@@ -195,13 +145,13 @@ internal class SettingsViewModel
                         sheetVisibility = _sheetVisibility,
                         memories = memoriesFlow,
                         feedbackText = _feedbackText,
-                        localModelsState = _localModelsState,
+                        localModelsState = localModelHolder.localModelsState,
                         apiState = byokState.apiState,
                         ttsState = ttsHolder.ttsState,
                         liveVoiceState = liveVoiceHolder.liveVoiceState,
                         mediaState = mediaHolder.mediaState,
                         searchSkillState = byokState.searchSkillState,
-                        assignmentsState = _assignmentState,
+                        assignmentsState = assignmentHolder.assignmentsState,
                         deletionState = byokState.deletionState,
                         memoriesState = _memoriesState,
                         dataControlsState = _dataControlsState,
@@ -350,17 +300,14 @@ internal class SettingsViewModel
         fun onDeleteAllMemories(memories: List<StoredMemory>) = memoriesDelegate.onDeleteAllMemories(viewModelScope, memories)
 
         // --- Local Models ---
-        fun onShowModelConfigSheet(show: Boolean) = localModelsDelegate.onShowModelConfigSheet(_localModelsState, show)
+        fun onShowModelConfigSheet(show: Boolean) =
+            localModelsDelegate.onShowModelConfigSheet(localModelHolder.localModelsState, show)
 
-        fun onSelectLocalModelAsset(asset: LocalModelAssetUi?) = localModelsDelegate.onSelectLocalModelAsset(_localModelsState, asset)
+        fun onSelectLocalModelAsset(asset: LocalModelAssetUi?) =
+            localModelsDelegate.onSelectLocalModelAsset(localModelHolder.localModelsState, asset)
 
-        fun onSelectLocalModelConfig(config: LocalModelConfigUi?) = localModelsDelegate.onSelectLocalModelConfig(_localModelsState, config)
-
-        fun onLocalModelConfigFieldChange(config: LocalModelConfigUi) =
-            localModelsDelegate.onModelConfigFieldChange(_localModelsState, config)
-
-        fun onSaveLocalModelConfig(onSuccess: () -> Unit) =
-            localModelsDelegate.onSaveLocalModelConfig(viewModelScope, _localModelsState, onSuccess)
+        fun onSelectLocalModelConfig(config: LocalModelConfigUi?) =
+            localModelsDelegate.onSelectLocalModelConfig(localModelHolder.localModelsState, config)
 
         fun onDeleteLocalModelConfig(
             id: LocalModelConfigurationId,
@@ -378,10 +325,6 @@ internal class SettingsViewModel
         fun onReDownloadModelPack(packId: String) = localModelsDelegate.onReDownloadModelPack(viewModelScope, packId)
 
         fun onDeleteModelPack(packId: String) = localModelsDelegate.onDeleteModelPack(viewModelScope, byokState.deletionState, packId)
-
-        fun onClearSelectedLocalModel() {
-            _localModelsState.value = _localModelsState.value.copy(selectedAsset = null, configDraft = null)
-        }
 
         // --- API Providers (BYOK) ---
         fun onShowByokSheet(show: Boolean) = apiProvidersDelegate.onShowByokSheet(byokState.apiState, show)
@@ -560,7 +503,7 @@ internal class SettingsViewModel
 
         // --- Assignments ---
         fun onSelectModelType(modelType: ModelType) {
-            assignmentsDelegate.onShowAssignmentDialog(_assignmentState, true, modelType)
+            assignmentsDelegate.onShowAssignmentDialog(assignmentHolder.assignmentsState, true, modelType)
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
                     "settings.model.selection.resolve",
@@ -581,15 +524,10 @@ internal class SettingsViewModel
             target: com.browntowndev.enclave.domain.model.config.DefaultModelTarget,
         ) = assignmentsDelegate.onSetDefaultModel(
             viewModelScope,
-            _assignmentState,
+            assignmentHolder.assignmentsState,
             modelType,
             target,
         )
-
-        fun onShowAssignmentDialog(
-            show: Boolean,
-            modelType: ModelType?,
-        ) = assignmentsDelegate.onShowAssignmentDialog(_assignmentState, show, modelType)
 
         // --- Deletion Safety ---
         fun onConfirmDeletionWithReassignment(
@@ -608,20 +546,22 @@ internal class SettingsViewModel
 
         // --- Navigation / Multi-State Resets ---
         fun onClearSelectedModel() {
-            localModelsDelegate.onSelectLocalModelAsset(_localModelsState, null)
+            localModelsDelegate.onSelectLocalModelAsset(localModelHolder.localModelsState, null)
             apiProvidersDelegate.onSelectApiProviderAsset(viewModelScope, byokState.apiState, byokState.currentApiKey, null)
         }
 
         override fun onCleared() {
-            // ENC-521: the shared BYOK, TTS, Live Voice, and Media
-            // holders outlive this graph-scoped ViewModel only until
-            // the settings graph is popped; reset them so the next
-            // settings entry starts clean, as the old graph-scoped
-            // flows did.
+            // ENC-521: the shared BYOK, TTS, Live Voice, Media,
+            // Local Model, and Assignment holders outlive this
+            // graph-scoped ViewModel only until the settings graph is
+            // popped; reset them so the next settings entry starts
+            // clean, as the old graph-scoped flows did.
             byokState.reset()
             ttsHolder.reset()
             liveVoiceHolder.reset()
             mediaHolder.reset()
+            localModelHolder.reset()
+            assignmentHolder.reset()
             super.onCleared()
         }
     }

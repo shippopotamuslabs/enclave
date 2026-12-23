@@ -19,6 +19,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -273,7 +274,7 @@ class SettingsUiStateFactory
          * gets an inert default here, once, instead of per-destination fake
          * flows at each call site.
          */
-        // ENC-943 (LongParameterList, 15 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-943 (LongParameterList, 20 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         internal fun observeDestinationUiState(
             persistedSettings: Flow<SettingsData>,
@@ -287,6 +288,11 @@ class SettingsUiStateFactory
             ttsState: StateFlow<TtsProvidersTransientState> = MutableStateFlow(TtsProvidersTransientState()),
             liveVoiceState: StateFlow<LiveVoiceProvidersTransientState> = MutableStateFlow(LiveVoiceProvidersTransientState()),
             mediaState: StateFlow<MediaProvidersTransientState> = MutableStateFlow(MediaProvidersTransientState()),
+            localModelsState: StateFlow<LocalModelsTransientState> = MutableStateFlow(LocalModelsTransientState()),
+            assignmentsState: StateFlow<AssignmentDialogTransientState> = MutableStateFlow(AssignmentDialogTransientState()),
+            localAssets: Flow<List<LocalModelAsset>> = flowOf(emptyList()),
+            modelPackRows: Flow<List<ModelPackSettingsRow>> = flowOf(emptyList()),
+            localModelPresence: Flow<Map<LocalModelId, LocalModelPresenceRow>> = flowOf(emptyMap()),
             searchSkillState: StateFlow<SearchSkillTransientState>,
             deletionState: StateFlow<DeletionTransientState>,
             currentTavilyApiKey: StateFlow<String>,
@@ -295,7 +301,7 @@ class SettingsUiStateFactory
             observeUiState(
                 SettingsUiStateSources(
                     persistedSettings = persistedSettings,
-                    localAssets = flowOf(emptyList()),
+                    localAssets = localAssets,
                     apiAssets = apiAssets,
                     ttsAssets = ttsAssets,
                     liveVoiceAssets = liveVoiceAssets,
@@ -305,13 +311,13 @@ class SettingsUiStateFactory
                     sheetVisibility = MutableStateFlow(SheetVisibilityState()),
                     memories = flowOf(emptyList()),
                     feedbackText = MutableStateFlow(""),
-                    localModelsState = MutableStateFlow(LocalModelsTransientState()),
+                    localModelsState = localModelsState,
                     apiState = apiState,
                     ttsState = ttsState,
                     liveVoiceState = liveVoiceState,
                     mediaState = mediaState,
                     searchSkillState = searchSkillState,
-                    assignmentsState = MutableStateFlow(AssignmentDialogTransientState()),
+                    assignmentsState = assignmentsState,
                     deletionState = deletionState,
                     memoriesState = MutableStateFlow(MemoriesTransientState()),
                     dataControlsState = MutableStateFlow(DataControlsTransientState()),
@@ -321,6 +327,8 @@ class SettingsUiStateFactory
                     xSearchState = MutableStateFlow(XSearchTransientState()),
                     vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden),
                     usageSpendSummary = flowOf(zeroUsageSpendSummary()),
+                    modelPackRows = modelPackRows,
+                    localModelPresence = localModelPresence,
                 ),
             )
 
