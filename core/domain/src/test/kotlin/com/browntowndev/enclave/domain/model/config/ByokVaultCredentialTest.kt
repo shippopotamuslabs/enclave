@@ -127,10 +127,10 @@ class ByokVaultCredentialTest {
 
     @Test
     fun `stt vault derivation needs a meta-provider vaulted row`() {
-        // No ApiProvider maps to the relay's STT server id today, so
-        // every row shape the shipped pickers can create resolves to
-        // the Provided branch (null); the derivation becomes live
-        // when a meta provider row can exist.
+        // No ApiProvider maps to the relay's STT server id (the META
+        // enum entry was dropped in ENC-1168 review: no picker can
+        // create a Meta row), so every row shape resolves to the
+        // Provided branch (null) until speech enrollment exists.
         assertNull(sttVaultCredentialId(emptyList()))
         assertNull(
             sttVaultCredentialId(
@@ -148,6 +148,7 @@ class ByokVaultCredentialTest {
         assertFalse(vaultedOpenAi.isByokVaultSttEligible)
         assertEquals("meta", BYOK_STT_VAULT_PROVIDER_ID)
         assertNull(apiProviderForByokVaultServerId(BYOK_STT_VAULT_PROVIDER_ID))
+        assertNull(apiProviderForByokVaultServerId("meta"))
     }
 
     @Test

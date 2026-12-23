@@ -262,7 +262,6 @@ class SettingsViewModelTest {
                         discoverApiModels = discoverApiModelsUseCase,
                         applyApiModelMetadataDefaults = applyApiModelMetadataDefaultsUseCase,
                         testApiProviderConnection = FakeTestApiProviderConnectionUseCase(),
-                        fetchOpenRouterModelEndpoints = FakeFetchOpenRouterModelEndpointsUseCase(),
                     ),
                 assignments =
                     SettingsAssignmentUseCasesImpl(

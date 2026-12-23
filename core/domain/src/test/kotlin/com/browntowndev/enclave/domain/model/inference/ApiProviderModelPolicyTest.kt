@@ -55,8 +55,9 @@ class ApiProviderModelPolicyTest {
                 isAudioGenerationCapable = true,
             ),
         )
-        // fal.ai: speech/TTS endpoints only, regardless of the audio flag.
-        assertTrue(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.FAL, "fal-ai/minimax/speech-02-hd"))
+        // ENC-1168: fal TTS candidacy is always false (direct fal TTS
+        // deleted); the isFalTtsModelCandidate predicate itself stays.
+        assertFalse(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.FAL, "fal-ai/minimax/speech-02-hd"))
         assertFalse(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.FAL, "fal-ai/stable-audio"))
         assertFalse(
             ApiProviderModelPolicy.isTtsModelCandidate(
@@ -90,10 +91,9 @@ class ApiProviderModelPolicyTest {
             listOf("gemini-3.1-flash-tts-preview"),
             ApiProviderModelPolicy.filterTtsModels(models, ApiProvider.GOOGLE).map { it.id },
         )
-        // fal candidacy is substring-based, so the Gemini tts-preview id
-        // (contains "tts") also matches; that is the pre-existing policy.
+        // ENC-1168: fal has no TTS candidates at all.
         assertEquals(
-            listOf("gemini-3.1-flash-tts-preview", "fal-ai/minimax/speech-02-hd"),
+            emptyList<String>(),
             ApiProviderModelPolicy.filterTtsModels(models, ApiProvider.FAL).map { it.id },
         )
         assertEquals(

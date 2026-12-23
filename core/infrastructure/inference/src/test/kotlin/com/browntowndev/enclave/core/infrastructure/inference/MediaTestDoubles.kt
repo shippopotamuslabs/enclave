@@ -36,10 +36,7 @@ import org.robolectric.annotation.Resetter
 class SequencedFalService : FakeFalService() {
     val resolvedMediaUrls = mutableListOf<String>()
 
-    override suspend fun resolveMediaBytes(
-        url: String,
-        apiKey: String?,
-    ): ByteArray {
+    override suspend fun resolveMediaBytes(url: String): ByteArray {
         resolvedMediaUrls += url
         return resolveMediaBytesResult
     }
@@ -75,11 +72,7 @@ class RecordingApiModelCatalogPort : ApiModelCatalogPort {
         return models[modelId to baseUrl]
     }
 
-    override suspend fun fetchModelEndpoints(
-        modelId: String,
-        apiKey: String,
-        baseUrl: String?,
-    ): List<OpenRouterModelEndpoint> = emptyList()
+
 }
 
 /** [FakeStudioPort] wrapper that also records readMediaBytes calls. */

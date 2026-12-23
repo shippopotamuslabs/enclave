@@ -304,24 +304,14 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
         val baseUrl: String?,
     )
 
-    data class FetchModelEndpointsCall(
-        val modelId: String,
-        val apiKey: String,
-        val baseUrl: String?,
-    )
-
     val fetchModelsCalls = mutableListOf<FetchModelsCall>()
     val fetchModelCalls = mutableListOf<FetchModelCall>()
-    val fetchModelEndpointsCalls = mutableListOf<FetchModelEndpointsCall>()
 
     /** Result returned by [fetchModels]; defaults to the historical empty catalog. */
     var modelsResult: ApiModelCatalogResult = ApiModelCatalogResult(models = emptyList())
 
     /** Model returned by [fetchModel]; defaults to the historical null. */
     var modelResult: DiscoveredApiModel? = null
-
-    /** Endpoints returned by [fetchModelEndpoints]; defaults to the historical empty list. */
-    var endpointsResult: List<OpenRouterModelEndpoint> = emptyList()
 
     override suspend fun fetchModels(
         provider: ApiProvider,
@@ -342,12 +332,5 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
         return modelResult
     }
 
-    override suspend fun fetchModelEndpoints(
-        modelId: String,
-        apiKey: String,
-        baseUrl: String?,
-    ): List<OpenRouterModelEndpoint> {
-        fetchModelEndpointsCalls += FetchModelEndpointsCall(modelId, apiKey, baseUrl)
-        return endpointsResult
-    }
+
 }

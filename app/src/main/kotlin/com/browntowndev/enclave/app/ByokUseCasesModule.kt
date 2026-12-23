@@ -81,9 +81,4 @@ abstract class ByokUseCasesModule {
     @Singleton
     abstract fun bindSetDefaultModelUseCase(impl: SetDefaultModelUseCaseImpl): SetDefaultModelUseCase
 
-    @Binds
-    @Singleton
-    abstract fun bindFetchOpenRouterModelEndpointsUseCase(
-        impl: com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCaseImpl,
-    ): com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 }

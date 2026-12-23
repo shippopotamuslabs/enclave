@@ -19,8 +19,6 @@ import { resolveUsagePeriod, USAGE_HOLD_TTL_MS } from './usageMeter';
  * Both endpoint families run the identical gate -> branch ->
  * reserve/settle skeleton; only the messages, charge, secret, and
  * upstream execution differ, so those are the config seams here.
- * `providedTts` still carries its own copy of this shape (streaming
- * settlement differs materially); migrating it is deferred debt.
  *
  * Pipeline semantics (unchanged from the inlined originals):
  * method (405) -> revocation-checked ID token (401) -> entitlement

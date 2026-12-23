@@ -45,19 +45,11 @@ internal class SettingsApiProvidersDelegate
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             show: Boolean,
             modelId: String = "",
-            currentApiKey: String = "",
-            credentialAlias: String? = null,
-            baseUrl: String? = null,
-            onShowSnackbar: (String) -> Unit = {},
         ) = byokCoordinator.onShowOpenRouterProvidersSheet(
             scope = scope,
             apiState = apiState,
             show = show,
             modelId = modelId,
-            currentApiKey = currentApiKey,
-            credentialAlias = credentialAlias,
-            baseUrl = baseUrl,
-            onShowSnackbar = onShowSnackbar,
         )
 
         fun onShowTtsProvidersSheet(
