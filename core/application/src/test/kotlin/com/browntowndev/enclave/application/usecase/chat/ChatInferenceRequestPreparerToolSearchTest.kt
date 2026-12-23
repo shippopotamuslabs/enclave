@@ -443,8 +443,9 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 contextWindow = 4096,
                 thinkingEnabled = false,
             )
+        val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
+        val memoriesRepository = FakeMemoriesPort()
         return ChatInferenceRequestPreparer(
-            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             activeModelProvider =
                 FakeActiveModelProvider(configuration = fastConfig).apply {
                     configurationsByType[ModelType.VISION] = visionConfig
@@ -484,7 +485,6 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 ).apply {
                     resolvedImageTarget = imageTarget
                 },
-            memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort =
                 FakeEmbeddingEngine().apply {
                     uniformEmbedding = ToolSearchTestFixtures.genericTestEmbedding()
@@ -495,6 +495,13 @@ class ChatInferenceRequestPreparerToolSearchTest {
             mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             monotonicToolActivation = monotonicToolActivation,
+            turnContextContributors =
+                TurnContextContributors.defaults(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                ),
             clock = SystemClock(),)
     }
 

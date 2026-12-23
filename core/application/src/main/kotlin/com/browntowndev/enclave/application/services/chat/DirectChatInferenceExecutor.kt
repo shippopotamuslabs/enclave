@@ -26,6 +26,7 @@ import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
+import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -88,20 +89,24 @@ open class DirectChatInferenceExecutor
                 settingsRepository = settingsRepository,
                 entitlementPort = entitlementPort,
                 messageRepository = messageRepository,
-                memoriesRepository = memoriesRepository,
                 embeddingEnginePort = embeddingEnginePort,
                 promptComposer = promptComposer,
                 defaultModelRepository = defaultModelRepository,
                 mediaProviderRepository = mediaProviderRepository,
                 mediaToolDefinitionFactoryPort = mediaToolDefinitionFactoryPort,
                 getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
-                toolArgumentsCodecPort = toolArgumentsCodecPort,
                 searchIntentClassifier = searchIntentClassifier,
-                toolExecutor = toolExecutor,
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                 allowedExtractUrlStore = allowedExtractUrlStore,
                 clock = clock,
+                turnContextContributors =
+                    TurnContextContributors.defaults(
+                        memoriesRepository = memoriesRepository,
+                        toolArgumentsCodecPort = toolArgumentsCodecPort,
+                        toolExecutor = toolExecutor,
+                        searchIntentClassifier = searchIntentClassifier,
+                    ),
             )
 
         override fun execute(

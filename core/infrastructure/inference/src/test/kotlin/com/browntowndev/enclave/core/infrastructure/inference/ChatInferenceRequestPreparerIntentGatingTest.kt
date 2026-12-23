@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
+import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
 
 import com.browntowndev.enclave.domain.util.SystemClock
 
@@ -539,10 +540,11 @@ class ChatInferenceRequestPreparerIntentGatingTest {
         settings: SettingsData = configuredWebAndX(),
         fastConfig: ActiveModelConfiguration = fastTextConfig(),
         entitlementPort: FakeEntitlementPort = FakeEntitlementPort(),
-    ): ChatInferenceRequestPreparer =
-        ChatInferenceRequestPreparer(
+    ): ChatInferenceRequestPreparer {
+        val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
+        val memoriesRepository = FakeMemoriesPort()
+        return ChatInferenceRequestPreparer(
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
-            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             activeModelProvider =
                 FakeActiveModelProvider(configuration = fastConfig).apply {
                     configurationsByType[ModelType.VISION] = null
@@ -560,7 +562,6 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                             ),
                         ),
                 ),
-            memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
             defaultModelRepository = FakeDefaultModelPort(),
@@ -568,8 +569,15 @@ class ChatInferenceRequestPreparerIntentGatingTest {
             mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = classifier,
-            toolExecutor = toolExecutor,
+            turnContextContributors =
+                TurnContextContributors.defaults(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = toolExecutor,
+                    searchIntentClassifier = classifier,
+                ),
             clock = SystemClock(),)
+    }
 
     private fun fastTextConfig(): ActiveModelConfiguration =
         ActiveModelConfiguration(

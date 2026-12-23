@@ -107,7 +107,6 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             settingsRepository = settingsRepository,
             entitlementPort = FakeEntitlementPort(),
             messageRepository = messageRepository,
-            memoriesRepository = memoriesRepository,
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
             defaultModelRepository = FakeDefaultModelPort(),
@@ -115,8 +114,13 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = searchIntentClassifier,
-            toolExecutor = toolExecutor,
-            toolArgumentsCodecPort = toolArgumentsCodecPort,
+            turnContextContributors =
+                TurnContextContributors.defaults(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = toolExecutor,
+                    searchIntentClassifier = searchIntentClassifier,
+                ),
             clock = SystemClock(),)
 
     @Test
@@ -268,14 +272,14 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
     @Test
     fun `XPRE-07 X status URL containing query parameters extracts the exact tweet ID`() {
         val prompt = "https://x.com/HarshithLucky3/status/2058763478853456162?s=20&t=abcdef"
-        val extracted = ChatInferenceRequestPreparer.parseTweetIdFromUrl(prompt)
+        val extracted = XStatusUrlParser.parseTweetIdFromUrl(prompt)
         assertEquals("2058763478853456162", extracted)
     }
 
     @Test
     fun `XPRE-08 X status URL with trailing slash extracts the exact tweet ID`() {
         val prompt = "https://twitter.com/some_user/status/1122334455/"
-        val extracted = ChatInferenceRequestPreparer.parseTweetIdFromUrl(prompt)
+        val extracted = XStatusUrlParser.parseTweetIdFromUrl(prompt)
         assertEquals("1122334455", extracted)
     }
 
