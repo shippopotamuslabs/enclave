@@ -1,17 +1,16 @@
 package com.browntowndev.enclave.domain.model.inference
 
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 class LiveVoiceProviderFilterTest {
     @Test
-    @DisplayName("LV-PROVIDER-FILTER-001")
-    fun lvProviderFilter001_realtimeCapableProviders() {
-        assertTrue(ApiProvider.OPENAI.supportsRealtimeVoice)
-        assertTrue(ApiProvider.GOOGLE.supportsRealtimeVoice)
-        assertTrue(ApiProvider.XAI.supportsRealtimeVoice)
+    @DisplayName("ENC-1168: no provider supports realtime voice after direct sessions deletion")
+    fun lvProviderFilter001_noRealtimeProviders() {
+        assertFalse(ApiProvider.OPENAI.supportsRealtimeVoice)
+        assertFalse(ApiProvider.GOOGLE.supportsRealtimeVoice)
+        assertFalse(ApiProvider.XAI.supportsRealtimeVoice)
     }
 
     @Test

@@ -134,7 +134,10 @@ private fun TtsProviderField(
     EnclaveDropdownField(
         label = "API Provider",
         selectedOption = draft.provider.toDomain(),
-        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
+        // ENC-1168: fal excluded (direct fal TTS deleted; mirrors
+        // domain TtsProviderPolicy.isSupported, which composables may
+        // not reference); the Provided entry is synthetic.
+        options = ApiProvider.entries.filter { it.supportsMediaGeneration && it != ApiProvider.FAL },
         onOptionSelected = { provider ->
             // Provider changed: previous provider's model/voice/URL/
             // credential must not leak into the new provider;

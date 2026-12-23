@@ -319,26 +319,8 @@ class ByokProvidersCoordinatorTest {
     @org.junit.jupiter.api.DisplayName("SCN-UI-STATE-001")
     fun scnUiState001_onShowOpenRouterProvidersSheetUpdatesUiStateOnSuccess() =
         runTest {
-            val fetchUseCase = apiProviderUseCases.fetchOpenRouterModelEndpoints
-
-            val mockEndpoints =
-                listOf(
-                    com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint(
-                        providerName = "Together",
-                        providerSlug = "together",
-                        contextLength = 131072,
-                        promptPriceUsdPerMillion = 0.7,
-                        completionPriceUsdPerMillion = 0.9,
-                        quantization = "fp8",
-                        isOperational = true,
-                        uptime1d = 99.95,
-                        latency30m = 0.25,
-                        throughput30m = 45.0,
-                    ),
-                )
-
-            fetchUseCase.result = mockEndpoints
-
+            // ENC-1168 (F7): the endpoints leg was deleted; the sheet
+            // opens on the empty state and still emits the success outcome.
             val apiState = MutableStateFlow(ApiProvidersTransientState())
 
             coordinator.onShowOpenRouterProvidersSheet(
@@ -346,9 +328,6 @@ class ByokProvidersCoordinatorTest {
                 apiState = apiState,
                 show = true,
                 modelId = "meta-llama/llama-3.3-70b-instruct",
-                currentApiKey = "sk-or-key",
-                credentialAlias = "alias",
-                baseUrl = "https://openrouter.ai",
             )
 
             assertTrue(apiState.value.isOpenRouterProvidersSheetOpen)
@@ -358,7 +337,7 @@ class ByokProvidersCoordinatorTest {
             advanceUntilIdle()
 
             assertFalse(apiState.value.isLoadingEndpoints)
-            assertEquals(mockEndpoints, apiState.value.openRouterEndpoints)
+            assertTrue(apiState.value.openRouterEndpoints.isEmpty())
             assertFalse(apiState.value.endpointFetchError)
 
             val outcomes = telemetryEventPort.emittedOperationOutcomes
@@ -374,73 +353,15 @@ class ByokProvidersCoordinatorTest {
         }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("SCN-ERROR-001")
-    fun scnError001_onShowOpenRouterProvidersSheetEmitsErrorOnFailure() =
-        runTest {
-            val fetchUseCase = apiProviderUseCases.fetchOpenRouterModelEndpoints
-
-            fetchUseCase.failure = java.io.IOException("HTTP 500")
-
-            val apiState = MutableStateFlow(ApiProvidersTransientState())
-            var snackbarMessage: String? = null
-
-            coordinator.onShowOpenRouterProvidersSheet(
-                scope = this,
-                apiState = apiState,
-                show = true,
-                modelId = "meta-llama/llama-3.3-70b-instruct",
-                currentApiKey = "sk-or-key",
-                credentialAlias = "alias",
-                baseUrl = "https://openrouter.ai",
-                onShowSnackbar = { msg -> snackbarMessage = msg },
-            )
-
-            advanceUntilIdle()
-
-            assertFalse(apiState.value.isLoadingEndpoints)
-            assertTrue(apiState.value.endpointFetchError)
-            assertEquals("Failed to fetch providers", snackbarMessage)
-            assertEquals(1, loggingPort.errorCalls.size)
-            assertEquals("OpenRouterProvidersSheetCoordinator", loggingPort.errorCalls.single().tag)
-            assertEquals("Failed to fetch OpenRouter model endpoints", loggingPort.errorCalls.single().message)
-            assertTrue(loggingPort.errorCalls.single().throwable is java.io.IOException)
-
-            val outcomes = telemetryEventPort.emittedOperationOutcomes
-            assertEquals(1, outcomes.size)
-            val outcome = outcomes.single()
-            assertEquals("settings.provider.openrouter.endpoints", outcome.operationName)
-            assertEquals(
-                com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind.FAILURE,
-                outcome.outcome,
-            )
-            assertEquals(
-                com.browntowndev.enclave.domain.model.telemetry.FailureClassification.EXPECTED,
-                outcome.failureClass,
-            )
-            assertEquals(
-                com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.UNKNOWN,
-                outcome.errorType,
-            )
-            assertEquals("openrouter_endpoints_failed", outcome.errorMessage)
-        }
-
-    @Test
     fun `onShowOpenRouterProvidersSheet with blank modelId does not fetch or open sheet`() =
         runTest {
-            val fetchUseCase = apiProviderUseCases.fetchOpenRouterModelEndpoints
-
             val apiState = MutableStateFlow(ApiProvidersTransientState())
-            var snackbarMessage: String? = null
 
             coordinator.onShowOpenRouterProvidersSheet(
                 scope = this,
                 apiState = apiState,
                 show = true,
                 modelId = "",
-                currentApiKey = "sk-or-key",
-                credentialAlias = "alias",
-                baseUrl = "https://openrouter.ai",
-                onShowSnackbar = { msg -> snackbarMessage = msg },
             )
 
             advanceUntilIdle()
@@ -448,8 +369,6 @@ class ByokProvidersCoordinatorTest {
             assertFalse(apiState.value.isOpenRouterProvidersSheetOpen)
             assertFalse(apiState.value.isLoadingEndpoints)
             assertFalse(apiState.value.endpointFetchError)
-            assertNull(snackbarMessage)
-            assertTrue(fetchUseCase.calls.isEmpty())
         }
 
     @Test

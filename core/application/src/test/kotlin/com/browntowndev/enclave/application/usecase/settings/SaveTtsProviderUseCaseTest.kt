@@ -75,8 +75,10 @@ class SaveTtsProviderUseCaseTest {
         }
 
     @Test
-    fun `rejects unsupported fal tts model id`() =
+    fun `rejects any fal tts provider as unavailable`() =
         runTest {
+            // ENC-1168: direct fal TTS deleted; every fal draft (even a
+            // previously supported model id) is rejected typed.
             val result =
                 SaveTtsProviderUseCase(repository)
                     .invoke(
@@ -84,7 +86,7 @@ class SaveTtsProviderUseCaseTest {
                             displayName = "FAL TTS",
                             provider = ApiProvider.FAL,
                             voiceName = "Wise_Woman",
-                            modelName = "fal-ai/elevenlabs/tts/turbo-v2.5",
+                            modelName = "fal-ai/minimax/speech-02-hd",
                             credentialAlias = "fal",
                             apiKey = "fal-key",
                         ),
@@ -92,30 +94,8 @@ class SaveTtsProviderUseCaseTest {
 
             assertTrue(result.isFailure)
             assertTrue(
-                result.exceptionOrNull()?.message?.contains("not a supported fal.ai TTS endpoint") == true,
+                result.exceptionOrNull()?.message?.contains("fal.ai TTS is unavailable") == true,
             )
-        }
-
-    @Test
-    fun `accepts supported fal tts model id`() =
-        runTest {
-            SaveTtsProviderUseCase(repository)
-                .invoke(
-                    TtsProviderDraft(
-                        displayName = "FAL TTS",
-                        provider = ApiProvider.FAL,
-                        voiceName = "Wise_Woman",
-                        modelName = "fal-ai/minimax/speech-02-hd",
-                        credentialAlias = "fal",
-                        apiKey = "fal-key",
-                    ),
-                ).getOrThrow()
-
-            assertEquals(
-                "fal-ai/minimax/speech-02-hd",
-                repository.savedCalls
-                    .single()
-                    .first.modelName,
-            )
+            assertTrue(repository.savedCalls.isEmpty())
         }
 }

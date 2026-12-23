@@ -2,53 +2,28 @@ package com.browntowndev.enclave.core.infrastructure.inference.fal
 
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
 import kotlinx.coroutines.delay
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Base64
 import javax.inject.Inject
 
 /**
- * fal HTTP helpers retained after ENC-1165: [runSync] serves the fal TTS
- * engine (speech transport is ENC-1166/1167 scope), and the media-URL
+ * fal HTTP helpers retained after ENC-1165/1168: the media-URL
  * extraction / byte-resolution helpers parse the final fal result JSON
- * the Provided media functions return. Direct queue submission/polling
- * for cloud generation is gone — generation runs server-side in the
- * `providedImageGeneration` / `providedVideoGeneration` functions.
+ * the Provided media functions return and download the resulting media
+ * bytes (no API key, no API semantics). Direct queue submission/polling
+ * and the direct fal TTS sync lane (`runSync`) are gone — generation
+ * and speech run server-side.
  */
 open class FalService
     @Inject
     constructor(
         private val okHttpClient: OkHttpClient,
     ) {
-        open suspend fun runSync(
-            apiKey: String,
-            modelId: String,
-            body: JsonObject,
-            baseUrl: String?,
-        ): JsonObject =
-            executeJson(
-                Request
-                    .Builder()
-                    .url("${syncBaseUrl(baseUrl)}/${modelId.trim('/')}")
-                    .header("Authorization", "Key ${apiKey.trim()}")
-                    .header("Accept", "application/json")
-                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
-                    .build(),
-                failurePrefix = "fal sync request failed",
-            )
-
-        open suspend fun downloadBytes(
-            url: String,
-            @Suppress("UNUSED_PARAMETER")
-            apiKey: String? = null,
-        ): ByteArray = downloadBytesWithRetry(url)
+        open suspend fun downloadBytes(url: String): ByteArray = downloadBytesWithRetry(url)
 
         private suspend fun downloadBytesWithRetry(url: String): ByteArray {
             val validatedUrl = FalUrlValidator.requireHttpsUrl(url.normalizeMediaUrl(), "fal media URL")
@@ -65,11 +40,7 @@ open class FalService
             )
         }
 
-        open suspend fun resolveMediaBytes(
-            url: String,
-            @Suppress("UNUSED_PARAMETER")
-            apiKey: String? = null,
-        ): ByteArray =
+        open suspend fun resolveMediaBytes(url: String): ByteArray =
             if (url.startsWith(DATA_URI_PREFIX)) {
                 val commaIndex = url.indexOf(',')
                 if (commaIndex == -1) {
@@ -106,82 +77,6 @@ open class FalService
             response: JsonObject,
             outputSchema: ModelGenerationOutputSchema? = null,
         ): List<String> = FalResponseMediaUrls.primaryVideoUrls(response, outputSchema)
-
-        private suspend fun executeJson(
-            request: Request,
-            failurePrefix: String,
-            retryOnTransient: Boolean = false,
-        ): JsonObject {
-            val maxAttempts = if (retryOnTransient) MAX_RETRY_ATTEMPTS else 1
-            var lastRetryError: IllegalStateException? = null
-            repeat(maxAttempts) { attempt ->
-                if (attempt > 0) delay(RETRY_BACKOFF_MILLIS * attempt)
-                when (val result = evaluateJsonResponse(request, failurePrefix, retryOnTransient)) {
-                    is JsonCallResult.Success -> return result.body
-                    is JsonCallResult.Retry -> lastRetryError = result.error
-                    is JsonCallResult.Fatal -> throw result.error
-                }
-            }
-            throw lastRetryError ?: jsonCallFailed(failurePrefix)
-        }
-
-        private fun evaluateJsonResponse(
-            request: Request,
-            failurePrefix: String,
-            retryOnTransient: Boolean,
-        ): JsonCallResult =
-            okHttpClient.newCall(request).execute().use { response ->
-                val body = response.body.string()
-                when {
-                    response.isSuccessful -> parseSuccessfulJson(body, response.code, failurePrefix)
-                    retryOnTransient && response.code.isTransientHttpStatus() ->
-                        JsonCallResult.Retry(httpError(failurePrefix, response.code, body))
-                    else -> JsonCallResult.Fatal(httpError(failurePrefix, response.code, body))
-                }
-            }
-
-        private fun parseSuccessfulJson(
-            body: String,
-            statusCode: Int,
-            failurePrefix: String,
-        ): JsonCallResult =
-            try {
-                JsonCallResult.Success(json.parseToJsonElement(body).jsonObject)
-            } catch (e: Exception) {
-                JsonCallResult.Fatal(
-                    IllegalStateException(
-                        "$failurePrefix: $statusCode ${body.take(ERROR_BODY_LOG_MAX_CHARS)}",
-                        e,
-                    ),
-                )
-            }
-
-        private fun httpError(
-            failurePrefix: String,
-            statusCode: Int,
-            body: String,
-        ): IllegalStateException =
-            IllegalStateException(
-                "$failurePrefix: $statusCode ${FalMediaResponseDiagnostics.formatHttpErrorBody(body)}",
-            )
-
-        private fun jsonCallFailed(failurePrefix: String): IllegalStateException = IllegalStateException("$failurePrefix failed")
-
-        private fun Int.isTransientHttpStatus(): Boolean = this == HTTP_TOO_MANY_REQUESTS || this == HTTP_SERVICE_UNAVAILABLE
-
-        private sealed class JsonCallResult {
-            data class Success(
-                val body: JsonObject,
-            ) : JsonCallResult()
-
-            data class Retry(
-                val error: IllegalStateException,
-            ) : JsonCallResult()
-
-            data class Fatal(
-                val error: IllegalStateException,
-            ) : JsonCallResult()
-        }
 
         private suspend fun executeBytes(
             request: Request,
@@ -233,26 +128,17 @@ open class FalService
             ) : BytesCallResult
         }
 
-        private fun syncBaseUrl(baseUrl: String?): String =
-            when (val trimmed = baseUrl?.trim()?.trimEnd('/')) {
-                null, "" -> DEFAULT_SYNC_BASE_URL
-                else -> FalUrlValidator.requireHttpsUrl(trimmed, "fal baseUrl")
-            }
-
         private fun String.normalizeMediaUrl(): String = if (startsWith("//")) "https:$this" else this
 
+        private fun Int.isTransientHttpStatus(): Boolean = this == HTTP_TOO_MANY_REQUESTS || this == HTTP_SERVICE_UNAVAILABLE
+
         companion object {
-            // ENC-782: singleton Json (identical config to the former per-instance property).
-            private val json = Json { ignoreUnknownKeys = true }
-            const val DEFAULT_SYNC_BASE_URL = "https://fal.run"
             private const val DATA_URI_PREFIX = "data:"
 
             private const val MAX_RETRY_ATTEMPTS = 3
             private const val RETRY_BACKOFF_MILLIS = 1_000L
             private const val HTTP_TOO_MANY_REQUESTS = 429
             private const val HTTP_SERVICE_UNAVAILABLE = 503
-            private const val ERROR_BODY_LOG_MAX_CHARS = 200
-            private val JSON_MEDIA_TYPE = "application/json".toMediaType()
         }
     }
 

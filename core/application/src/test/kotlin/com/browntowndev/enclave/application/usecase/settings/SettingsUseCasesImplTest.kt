@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
 import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase
-import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -80,7 +79,6 @@ private class StubSettingsApiProviderUseCases : SettingsApiProviderUseCases {
     override val discoverApiModels: DiscoverApiModelsUseCase get() = unused()
     override val applyApiModelMetadataDefaults: ApplyApiModelMetadataDefaultsUseCase get() = unused()
     override val testApiProviderConnection: TestApiProviderConnectionUseCase get() = unused()
-    override val fetchOpenRouterModelEndpoints: FetchOpenRouterModelEndpointsUseCase get() = unused()
 }
 
 private class StubSettingsAssignmentUseCases : SettingsAssignmentUseCases {

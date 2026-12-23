@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
 import com.browntowndev.enclave.application.port.inference.TtsServicePort
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleGenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.OpenAiClientProviderPort
-import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsClient
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsService
 import javax.inject.Inject
@@ -21,7 +20,6 @@ class TtsServiceFactory
         private val openAiClientProvider: OpenAiClientProviderPort,
         private val googleClientProvider: GoogleGenAiClientProviderPort,
         private val logger: LoggingPort,
-        private val falService: FalService,
         private val relayTtsClient: RelayTtsClient,
     ) : TtsServiceFactoryPort {
         override fun create(
@@ -50,12 +48,8 @@ class TtsServiceFactory
                             googleClientProvider.getClient(deviceKey(provider, credential), baseUrl, apiVersion = "v1beta").models
                         },
                     )
-                ApiProvider.FAL ->
-                    FalTtsService(
-                        falService = falService,
-                        apiKey = deviceKey(provider, credential),
-                        baseUrl = baseUrl,
-                    )
+                // Direct fal TTS was deleted in ENC-1168 (no relay
+                // replacement lane); fal falls through to unsupported.
                 else -> throw IllegalArgumentException("TTS not supported for provider: $provider")
             }
 
@@ -76,10 +70,8 @@ class TtsServiceFactory
                 ApiProvider.PROVIDED,
                 -> relayTtsService(provider, credential)
                 // Google TTS via Gemini GenAI SDK does not support streaming audio generation
-                // with the current API surface. Falls back to batch mode.
-                ApiProvider.GOOGLE,
-                ApiProvider.FAL,
-                -> null
+                // with the current API surface. Falls back to batch mode; every other
+                // provider (including fal) likewise has no streaming lane.
                 else -> null
             }
 

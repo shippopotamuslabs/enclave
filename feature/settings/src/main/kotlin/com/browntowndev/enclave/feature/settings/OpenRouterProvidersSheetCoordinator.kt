@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -19,7 +18,6 @@ import java.util.UUID
 // ByokProvidersCoordinator is the composition root that constructs this
 // sub-coordinator manually, so it declares no @Inject constructor.
 internal class OpenRouterProvidersSheetCoordinator(
-        private val apiProviderUseCases: SettingsApiProviderUseCases,
         private val loggingPort: LoggingPort,
         private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val clock: Clock,
@@ -29,10 +27,6 @@ internal class OpenRouterProvidersSheetCoordinator(
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             show: Boolean,
             modelId: String = "",
-            currentApiKey: String = "",
-            credentialAlias: String? = null,
-            baseUrl: String? = null,
-            onShowSnackbar: (String) -> Unit = {},
         ) {
             if (!show) {
                 apiState.update { it.copy(isOpenRouterProvidersSheetOpen = false) }
@@ -51,36 +45,18 @@ internal class OpenRouterProvidersSheetCoordinator(
                 )
             }
 
+            // ENC-1168 (F7): the OpenRouter endpoints leg was deleted with
+            // the direct catalog fetches; the sheet now always shows the
+            // empty state. Telemetry outcome emission is retained.
             scope.launch {
                 val startedMs = clock.currentTimeMillis()
-                try {
-                    val endpoints =
-                        apiProviderUseCases.fetchOpenRouterModelEndpoints(
-                            modelId = modelId,
-                            currentApiKey = currentApiKey,
-                            credentialAlias = credentialAlias,
-                            baseUrl = baseUrl,
-                        )
-                    emitEndpointsFetchOutcome(startedMs, success = true)
-                    apiState.update {
-                        it.copy(
-                            isLoadingEndpoints = false,
-                            openRouterEndpoints = endpoints,
-                            endpointFetchError = false,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    emitEndpointsFetchOutcome(startedMs, success = false)
-                    loggingPort.error(TAG, "Failed to fetch OpenRouter model endpoints", e)
-                    apiState.update {
-                        it.copy(
-                            isLoadingEndpoints = false,
-                            endpointFetchError = true,
-                        )
-                    }
-                    onShowSnackbar("Failed to fetch providers")
+                emitEndpointsFetchOutcome(startedMs, success = true)
+                apiState.update {
+                    it.copy(
+                        isLoadingEndpoints = false,
+                        openRouterEndpoints = emptyList(),
+                        endpointFetchError = false,
+                    )
                 }
             }
         }

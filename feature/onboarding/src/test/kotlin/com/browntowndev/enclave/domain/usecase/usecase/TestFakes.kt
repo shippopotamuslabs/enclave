@@ -9,7 +9,6 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
-import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
@@ -140,28 +139,5 @@ class FakeLoggingPort : LoggingPort {
         correlationId: String?,
     ) {
         error(tag, message, throwable)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// FakeFetchOpenRouterModelEndpointsUseCase
-// ---------------------------------------------------------------------------
-
-class FakeFetchOpenRouterModelEndpointsUseCase : FetchOpenRouterModelEndpointsUseCase {
-    var endpointsToReturn: List<OpenRouterModelEndpoint> = emptyList()
-    var failure: Throwable? = null
-    var callCount: Int = 0
-    var lastModelId: String? = null
-
-    override suspend fun invoke(
-        modelId: String,
-        currentApiKey: String,
-        credentialAlias: String?,
-        baseUrl: String?,
-    ): List<OpenRouterModelEndpoint> {
-        callCount++
-        lastModelId = modelId
-        failure?.let { throw it }
-        return endpointsToReturn
     }
 }
