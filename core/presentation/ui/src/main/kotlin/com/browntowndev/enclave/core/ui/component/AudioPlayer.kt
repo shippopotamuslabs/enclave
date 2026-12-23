@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -305,7 +303,7 @@ private fun AudioMuteButton(
 ) {
     EnclaveIconButton(
         onClick = onToggleMute,
-        icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        icon = mediaMuteIcon(isMuted),
         contentDescription = if (isMuted) "Unmute" else "Mute",
         size = 48.dp,
         backgroundColor = null,
