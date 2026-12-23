@@ -18,7 +18,6 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationP
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.OpenRouterAppInfo
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TELEMETRY_SCHEMA_VERSION
 import dagger.Binds
 import dagger.Module
@@ -38,16 +37,6 @@ object AppModule {
             appVersionName = BuildConfig.VERSION_NAME,
             appVersionCode = BuildConfig.VERSION_CODE.toLong(),
             telemetrySchemaVersion = TELEMETRY_SCHEMA_VERSION,
-        )
-
-    @Provides
-    @Singleton
-    fun provideOpenRouterAppInfo(
-        @ApplicationContext context: Context,
-    ): OpenRouterAppInfo =
-        OpenRouterAppInfo(
-            packageName = context.packageName,
-            label = context.getString(R.string.app_name),
         )
 
     @Provides

@@ -1,5 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCaseImpl
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraftUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
@@ -14,9 +19,11 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy
 import com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
+import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -685,4 +692,34 @@ class ApiModelRepositoryImplTest {
             aad: ByteArray,
         ): String = throw IllegalStateException("Encryption session locked")
     }
+
+    @Test
+    fun `vault marker draft alias is preserved for a new asset sharing a vaulted credential`() =
+        runTest {
+            val useCase =
+                SaveApiProviderDraftUseCase(
+                    saveApiCredentialsUseCase = SaveApiCredentialsUseCaseImpl(repo),
+                    saveApiModelConfigurationUseCase = SaveApiModelConfigurationUseCaseImpl(repo),
+                    getApiModelAssetsUseCase = GetApiModelAssetsUseCaseImpl(repo),
+                    apiModelRepository = repo,
+                )
+
+            val result =
+                useCase(
+                    ApiProviderDraft(
+                        displayName = "Shared",
+                        provider = ApiProvider.OPENAI,
+                        baseUrl = null,
+                        credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-9"),
+                        apiKey = "",
+                    ),
+                ).getOrThrow()
+
+            val saved = result.persistedAsset.credentials
+            assertEquals("vaulted:cred-9", saved.credentialAlias)
+            assertNull(saved.encryptedApiKey)
+            assertTrue(saved.isByokVaulted)
+            assertNull(result.linkedExistingAssetDisplayName)
+            assertTrue(result.createdPreset != null)
+        }
 }

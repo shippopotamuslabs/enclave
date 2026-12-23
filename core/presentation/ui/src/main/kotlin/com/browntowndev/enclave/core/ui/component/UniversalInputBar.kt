@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -84,6 +85,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.isActiveCaptureInput
 import com.browntowndev.enclave.application.port.media.isActiveVoiceInput
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
@@ -459,6 +461,17 @@ fun UniversalVoicePromptPlaceholder(
                         SoundWave(state = target)
                     }
                 }
+                // ENC-1166: cumulative interim transcript in the same
+                // placeholder slot while the microphone stays hot.
+                is SpeechState.Partial -> {
+                    Text(
+                        text = target.text,
+                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 else -> {
                     Text(
                         text = idlePlaceholder,
@@ -504,7 +517,7 @@ fun UniversalVoiceTrailingAction(
             EnclaveCircularProgressIndicator(modifier = Modifier.size(24.dp))
         }
     } else {
-        val isRecording = speechState is SpeechState.Listening || speechState is SpeechState.ModelLoading
+        val isRecording = speechState.isActiveCaptureInput
         val isSending = hasSendableContent && !isGenerating && !speechState.isActiveVoiceInput
         val showLiveVoiceButton =
             onLiveVoiceClick != null &&

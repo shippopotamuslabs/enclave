@@ -1,23 +1,19 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media
 
+import com.browntowndev.enclave.application.port.media.VideoGenerationPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.VisualGenerationSettings
-import com.browntowndev.enclave.application.port.media.VideoGenerationPort
-import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import javax.inject.Inject
 
 class VideoGenerationPortImpl
     @Inject
     constructor(
-        private val apiKeyProvider: ApiKeyProviderPort,
         private val studioRepository: StudioPort,
-        private val openAiAdapter: OpenAiVideoGenerationAdapter,
-        private val googleAdapter: GoogleVideoGenerationAdapter,
-        private val xaiAdapter: XaiVideoGenerationAdapter,
         private val falAdapter: FalVideoGenerationAdapter,
     ) : VideoGenerationPort {
         override suspend fun generateVideo(
@@ -30,55 +26,28 @@ class VideoGenerationPortImpl
                 return Result.failure(IllegalArgumentException("Model '${provider.modelName}' does not support image-to-video."))
             }
 
-            val apiKey =
-                apiKeyProvider.getApiKey(provider.credentialAlias)
-                    ?: return Result.failure(IllegalStateException("API key not found for alias: ${provider.credentialAlias}"))
+            if (provider.provider != ApiProvider.FAL) {
+                return Result.failure(
+                    UnsupportedOperationException(
+                        "Video generation for ${provider.provider.displayName} is not available through Enclave functions. " +
+                            "Use a fal.ai media provider instead.",
+                    ),
+                )
+            }
+
             val referenceImageBytes =
                 (settings as? VisualGenerationSettings)?.referenceImageUri?.let { uri ->
                     studioRepository.readMediaBytes(uri)
                 }
 
-            return when (provider.provider) {
-                ApiProvider.OPENAI ->
-                    openAiAdapter.generateVideo(
-                        prompt = prompt,
-                        apiKey = apiKey,
-                        modelId = provider.modelName ?: "sora-2",
-                        baseUrl = provider.baseUrl,
-                        settings = settings,
-                        referenceImage = referenceImageBytes,
-                    )
-                ApiProvider.GOOGLE ->
-                    googleAdapter.generateVideo(
-                        prompt = prompt,
-                        apiKey = apiKey,
-                        modelId = provider.modelName ?: "veo-3.1-generate-preview",
-                        baseUrl = provider.baseUrl,
-                        settings = settings,
-                    )
-                ApiProvider.XAI ->
-                    xaiAdapter.generateVideo(
-                        prompt = prompt,
-                        apiKey = apiKey,
-                        modelId = provider.modelName ?: "grok-imagine-video",
-                        baseUrl = provider.baseUrl,
-                        settings = settings,
-                        referenceImage = referenceImageBytes,
-                    )
-                ApiProvider.FAL ->
-                    falAdapter.generateVideo(
-                        prompt = prompt,
-                        apiKey = apiKey,
-                        modelId = provider.modelName ?: "fal-ai/minimax/video-01",
-                        baseUrl = provider.baseUrl,
-                        settings = settings,
-                        referenceImage = referenceImageBytes,
-                        supportsImageToVideo = MediaTask.IMAGE_TO_VIDEO in provider.tasks,
-                    )
-                else ->
-                    Result.failure(
-                        UnsupportedOperationException("Video generation not supported for provider: ${provider.provider}"),
-                    )
-            }
+            return falAdapter.generateVideo(
+                prompt = prompt,
+                vaultCredentialId =
+                    ByokVaultCredentialMarker.vaultCredentialIdFromAlias(provider.credentialAlias),
+                modelId = provider.modelName ?: "fal-ai/minimax/video-01",
+                settings = settings,
+                referenceImage = referenceImageBytes,
+                supportsImageToVideo = MediaTask.IMAGE_TO_VIDEO in provider.tasks,
+            )
         }
     }

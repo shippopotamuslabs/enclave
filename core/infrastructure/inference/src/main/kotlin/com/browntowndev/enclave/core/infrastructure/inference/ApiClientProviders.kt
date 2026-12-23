@@ -1,10 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.anthropic.client.AnthropicClient
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.browntowndev.enclave.domain.model.inference.GoogleApiConstants
 import com.browntowndev.enclave.domain.util.sha256Hex
-import com.browntowndev.enclave.core.infrastructure.inference.anthropic.AnthropicSdkBaseUrl
 import com.google.genai.Client
 import com.google.genai.types.HttpOptions
 import com.openai.client.OpenAIClient
@@ -20,14 +17,6 @@ interface OpenAiClientProviderPort {
         projectId: String? = null,
         headers: Map<String, String> = emptyMap(),
     ): OpenAIClient
-}
-
-interface AnthropicClientProviderPort {
-    fun getClient(
-        apiKey: String,
-        baseUrl: String?,
-        headers: Map<String, String> = emptyMap(),
-    ): AnthropicClient
 }
 
 interface GoogleGenAiClientProviderPort {
@@ -76,37 +65,6 @@ class OpenAiInferenceClientProvider
                                 project(projectId)
                             }
                         }
-                headers
-                    .filterValues { it.isNotBlank() }
-                    .forEach { (name, value) -> builder.putHeader(name, value) }
-                builder.build()
-            }
-        }
-    }
-
-@Singleton
-class AnthropicInferenceClientProvider
-    @Inject
-    constructor() : AnthropicClientProviderPort {
-        private val clientCache = ApiClientCache<AnthropicClient>()
-
-        override fun getClient(
-            apiKey: String,
-            baseUrl: String?,
-            headers: Map<String, String>,
-        ): AnthropicClient {
-            val normalizedBaseUrl = AnthropicSdkBaseUrl.normalize(baseUrl)
-            val normalizedHeaders = headers.normalizedHeaderCacheKey()
-            val key = "${apiKey.sha256Hex()}_${normalizedBaseUrl}_$normalizedHeaders"
-
-            return clientCache.getOrCreate(key) {
-                val builder =
-                    AnthropicOkHttpClient
-                        .builder()
-                        .apiKey(apiKey)
-                if (!normalizedBaseUrl.isNullOrBlank()) {
-                    builder.baseUrl(normalizedBaseUrl)
-                }
                 headers
                     .filterValues { it.isNotBlank() }
                     .forEach { (name, value) -> builder.putHeader(name, value) }

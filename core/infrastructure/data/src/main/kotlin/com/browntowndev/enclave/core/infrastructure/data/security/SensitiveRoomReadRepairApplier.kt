@@ -62,6 +62,30 @@ class SensitiveRoomReadRepairApplier
         private val studioMediaDao: StudioMediaDao,
         private val database: EnclaveDatabase,
     ) : SensitiveRoomRepairSink {
+        private val ownerAppliers: Map<String, suspend (String, Map<String, String>) -> Unit> =
+            mapOf(
+                "ChatEntity" to ::applyChat,
+                "MessageEntity" to ::applyMessage,
+                "MessageFileEntity" to ::applyMessageFile,
+                "ChatSummaryEntity" to ::applyChatSummary,
+                "MemoriesEntity" to ::applyMemory,
+                "MessageVisionAnalysisEntity" to ::applyVisionAnalysis,
+                "WebSearchSourceEntity" to ::applyWebSearchSource,
+                "MessageTranscriptSegmentEntity" to ::applyTranscriptSegment,
+                "DocumentEntity" to ::applyDocument,
+                "ApiCredentialsEntity" to ::applyApiCredentials,
+                "ApiModelConfigurationEntity" to ::applyApiModelConfiguration,
+                "LocalModelConfigurationEntity" to ::applyLocalModelConfiguration,
+                "TtsProviderEntity" to ::applyTtsProvider,
+                "MediaProviderEntity" to ::applyMediaProvider,
+                "StudioAlbumEntity" to ::applyStudioAlbum,
+                "StudioMediaEntity" to ::applyStudioMedia,
+                "ProfileCorpusConversationEntity" to ::applyProfileCorpusConversation,
+                "ProfileCorpusMessageEntity" to ::applyProfileCorpusMessage,
+                "ProfileFindingsEntity" to ::applyProfileFindings,
+                "MessageCommittedInferencePromptEntity" to ::applyCommittedPrompt,
+            )
+
         override suspend fun apply(repairs: List<SensitiveRoomReadRepair>) {
             if (repairs.isEmpty()) return
             val grouped =
@@ -72,28 +96,7 @@ class SensitiveRoomReadRepairApplier
                 val owner = group.first().ref.owner
                 val entityId = group.first().entityId
                 val fields = group.associate { it.ref.field to it.encryptedValue }
-                when (owner) {
-                    "ChatEntity" -> applyChat(entityId, fields)
-                    "MessageEntity" -> applyMessage(entityId, fields)
-                    "MessageFileEntity" -> applyMessageFile(entityId, fields)
-                    "ChatSummaryEntity" -> applyChatSummary(entityId, fields)
-                    "MemoriesEntity" -> applyMemory(entityId, fields)
-                    "MessageVisionAnalysisEntity" -> applyVisionAnalysis(entityId, fields)
-                    "WebSearchSourceEntity" -> applyWebSearchSource(entityId, fields)
-                    "MessageTranscriptSegmentEntity" -> applyTranscriptSegment(entityId, fields)
-                    "DocumentEntity" -> applyDocument(entityId, fields)
-                    "ApiCredentialsEntity" -> applyApiCredentials(entityId, fields)
-                    "ApiModelConfigurationEntity" -> applyApiModelConfiguration(entityId, fields)
-                    "LocalModelConfigurationEntity" -> applyLocalModelConfiguration(entityId, fields)
-                    "TtsProviderEntity" -> applyTtsProvider(entityId, fields)
-                    "MediaProviderEntity" -> applyMediaProvider(entityId, fields)
-                    "StudioAlbumEntity" -> applyStudioAlbum(entityId, fields)
-                    "StudioMediaEntity" -> applyStudioMedia(entityId, fields)
-                    "ProfileCorpusConversationEntity" -> applyProfileCorpusConversation(entityId, fields)
-                    "ProfileCorpusMessageEntity" -> applyProfileCorpusMessage(entityId, fields)
-                    "ProfileFindingsEntity" -> applyProfileFindings(entityId, fields)
-                    "MessageCommittedInferencePromptEntity" -> applyCommittedPrompt(entityId, fields)
-                }
+                ownerAppliers[owner]?.invoke(entityId, fields)
             }
         }
 

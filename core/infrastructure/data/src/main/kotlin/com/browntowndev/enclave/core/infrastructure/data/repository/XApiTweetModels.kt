@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -73,41 +72,4 @@ data class XMeta(
     val next_token: String? = null,
 )
 
-@Serializable
-data class XUserLookupResponse(
-    val data: XUser? = null,
-)
-
-@Serializable
-data class XUsersByIdsResponse(
-    val data: List<XUser>? = null,
-)
-
 internal val xApiJson = Json { ignoreUnknownKeys = true }
-
-internal fun sanitizePaginationToken(token: String?): String? =
-    token
-        ?.trim()
-        ?.trim('"', '\'')
-        ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
-
-/** Timeline tokens use `pagination_token`; recent search uses `next_token` — not interchangeable. */
-internal fun isInvalidPaginationTokenError(error: UpstreamProviderException): Boolean {
-    val message = error.message.orEmpty().lowercase()
-    return message.contains("http 400") &&
-        (
-            message.contains("pagination") ||
-                message.contains("next_token") ||
-                message.contains("pagination_token")
-        )
-}
-
-internal fun shouldFallbackTimelineToSearch(error: UpstreamProviderException): Boolean {
-    val message = error.message.orEmpty().lowercase()
-    if (message.contains("pagination")) return false
-    // Do not treat generic HTTP 400 as timeline-unavailable; that returns a search token
-    // that will fail when the model retries via the timeline endpoint.
-    return message.contains("http 403") ||
-        message.contains("http 401") ||
-        message.contains("unsupported authentication")
-}

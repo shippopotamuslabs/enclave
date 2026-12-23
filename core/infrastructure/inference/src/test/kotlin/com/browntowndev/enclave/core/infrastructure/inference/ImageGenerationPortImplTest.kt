@@ -2,7 +2,9 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
+import com.browntowndev.enclave.core.infrastructure.inference.media.ImageGenerationPortImpl
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionGenerationResult
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -16,10 +18,6 @@ import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
-import com.browntowndev.enclave.core.infrastructure.inference.media.ImageGenerationPortImpl
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionGenerationResult
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -36,14 +34,10 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
 @Tag("slow")
 class ImageGenerationPortImplTest {
-    private val apiKeyProvider = FakeApiKeyProvider()
     private val studioRepository = FakeStudioPort()
     private val mediaProviderRepository = FakeMediaProviderPort()
     private val gpuCapabilityPort = KnobbedGpuCapabilityPort(supported = true)
     private lateinit var localStableDiffusionImageGenerator: FakeLocalStableDiffusionImageGenerator
-    private val openAiAdapter = FakeOpenAiImageGenerationAdapter()
-    private val googleAdapter = FakeGoogleImageGenerationAdapter()
-    private val xaiAdapter = FakeXaiImageGenerationAdapter()
     private val falAdapter = FakeFalImageGenerationAdapter()
     private lateinit var port: ImageGenerationPortImpl
 
@@ -52,34 +46,43 @@ class ImageGenerationPortImplTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val runtime = NativeLocalImageGenRuntime(context)
         localStableDiffusionImageGenerator = FakeLocalStableDiffusionImageGenerator(context, runtime)
-        port = buildPort(apiKeyProvider)
-        apiKeyProvider.saveApiKey("alias", "key")
+        port = buildPort()
         studioRepository.mediaBytes["cache://reference.png"] = "png".toByteArray()
     }
 
-    private fun buildPort(apiKeyProvider: ApiKeyProviderPort): ImageGenerationPortImpl =
+    private fun buildPort(): ImageGenerationPortImpl =
         ImageGenerationPortImpl(
-            apiKeyProvider = apiKeyProvider,
             studioRepository = studioRepository,
             mediaProviderRepository = mediaProviderRepository,
             gpuCapabilityPort = gpuCapabilityPort,
             localStableDiffusionImageGenerator = localStableDiffusionImageGenerator,
-            openAiAdapter = openAiAdapter,
-            googleAdapter = googleAdapter,
-            xaiAdapter = xaiAdapter,
             falAdapter = falAdapter,
         )
 
     @Test
-    fun generateImage_missingApiKey_returnsFailure() =
+    fun generateImage_nonFalProvider_returnsUnsupportedFailure() =
         runTest {
-            port = buildPort(FakeApiKeyProvider())
             mediaProviderRepository.emitProviders(listOf(provider(ApiProvider.OPENAI)))
 
             val result = port.generateImage("prompt", remoteTarget(), ImageGenerationSettings())
 
             assertTrue(result.isFailure)
-            assertTrue(result.exceptionOrNull()?.message?.contains("API key not found") == true)
+            assertTrue(result.exceptionOrNull() is UnsupportedOperationException)
+            assertTrue(falAdapter.calls.isEmpty())
+        }
+
+    @Test
+    fun generateImage_vaultedFalProvider_passesCredentialId() =
+        runTest {
+            val falProvider =
+                provider(ApiProvider.FAL, modelName = "fal-ai/flux-pro/kontext", credentialAlias = "vaulted:cred-3")
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+            falAdapter.result = Result.success(listOf("fal".toByteArray()))
+
+            val result = port.generateImage("draw", remoteTarget(), ImageGenerationSettings())
+
+            assertTrue(result.isSuccess)
+            assertEquals("cred-3", falAdapter.calls.single().vaultCredentialId)
         }
 
     @Test
@@ -97,9 +100,8 @@ class ImageGenerationPortImplTest {
             assertArrayEquals("fal".toByteArray(), result.getOrThrow().single())
             val call = falAdapter.calls.single()
             assertEquals("draw", call.prompt)
-            assertEquals("key", call.apiKey)
+            assertEquals(null, call.vaultCredentialId)
             assertEquals("fal-ai/flux-pro/kontext", call.modelId)
-            assertEquals(null, call.baseUrl)
             assertEquals(settings, call.settings)
             assertTrue(call.referenceImage?.contentEquals("png".toByteArray()) == true)
             assertEquals(true, call.supportsEdit)
@@ -217,6 +219,7 @@ class ImageGenerationPortImplTest {
     private fun provider(
         provider: ApiProvider,
         modelName: String? = "custom-model",
+        credentialAlias: String = "alias",
     ): MediaProviderAsset =
         MediaProviderAsset(
             id = MediaProviderId("provider"),
@@ -224,7 +227,7 @@ class ImageGenerationPortImplTest {
             provider = provider,
             capability = MediaCapability.IMAGE,
             modelName = modelName,
-            credentialAlias = "alias",
+            credentialAlias = credentialAlias,
         )
 
     @Test

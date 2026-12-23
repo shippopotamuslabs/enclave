@@ -13,6 +13,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -49,93 +50,147 @@ object ImageDownscaler {
     ): Bitmap =
         withContext(Dispatchers.IO) {
             val uri = Uri.parse(imageUri)
-
-            fun openStream() =
-                if (uri.scheme?.lowercase() in listOf(null, "", "file")) {
-                    FileInputStream(uri.path ?: "")
-                } else {
-                    context.contentResolver.openInputStream(uri)
-                }
-
-            // ENC-356 slice C: resolve plaintext bytes once when a decryptor is
-            // supplied. Locked/corrupt (null) fails closed with a typed marker so
-            // callers never fall back to decoding ciphertext at the raw path.
             val resolvedBytes =
-                if (decryptBytes != null) {
-                    val stored = requireNotNull(openStream()) { "Unable to open image URI: $imageUri" }.use { it.readBytes() }
-                    decryptBytes(stored)
-                        ?: throw EncryptedMediaUnavailableException(
-                            "Encrypted image unavailable (vault locked or corrupt): $imageUri",
-                        )
-                } else {
-                    null
-                }
-
-            fun resolvedStream() = resolvedBytes?.let { ByteArrayInputStream(it) }
-
-            val options =
-                BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                    inMutable = true
-                    inJustDecodeBounds = true
-                    (resolvedStream() ?: openStream())?.use { BitmapFactory.decodeStream(it, null, this) }
-
-                    this.inSampleSize = calculateInSampleSize(outWidth, outHeight, reqWidth, reqHeight)
-                    inJustDecodeBounds = false
-                }
-
+                resolveDecryptedBytes(
+                    decryptBytes = decryptBytes,
+                    imageUri = imageUri,
+                    openStream = { openImageStream(context = context, uri = uri) },
+                )
+            val streamFactory: () -> InputStream? = {
+                resolvedBytes?.let { ByteArrayInputStream(it) }
+                    ?: openImageStream(context = context, uri = uri)
+            }
             val bitmap =
-                requireNotNull((resolvedStream() ?: openStream())?.use { BitmapFactory.decodeStream(it, null, options) }) {
-                    "Unable to decode image URI: $imageUri"
-                }
-
-            var rotatedBitmap = bitmap
-            try {
-                val orientation =
-                    (resolvedStream() ?: openStream())?.use { stream ->
-                        ExifInterface(stream).getAttributeInt(
-                            ExifInterface.TAG_ORIENTATION,
-                            ExifInterface.ORIENTATION_NORMAL,
-                        )
-                    } ?: ExifInterface.ORIENTATION_NORMAL
-
-                val matrix = Matrix()
-                @Suppress("MagicNumber")
-                when (orientation) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                    ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                    ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1.0f, 1.0f)
-                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
-                        matrix.preScale(1.0f, -1.0f)
-                        matrix.postRotate(180f)
-                    }
-                    ExifInterface.ORIENTATION_TRANSPOSE -> {
-                        matrix.preScale(-1.0f, 1.0f)
-                        matrix.postRotate(90f)
-                    }
-                    ExifInterface.ORIENTATION_TRANSVERSE -> {
-                        matrix.preScale(-1.0f, 1.0f)
-                        matrix.postRotate(270f)
-                    }
-                }
-                if (!matrix.isIdentity) {
-                    rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-                }
-            } catch (e: Exception) {
-                loggingPort.warning(TAG, "Failed to read or apply Exif orientation for $imageUri", e)
-            }
-
+                decodeSampledBitmap(
+                    streamFactory = streamFactory,
+                    reqWidth = reqWidth,
+                    reqHeight = reqHeight,
+                    imageUri = imageUri,
+                )
+            val rotatedBitmap =
+                applyExifOrientation(
+                    bitmap = bitmap,
+                    streamFactory = streamFactory,
+                    imageUri = imageUri,
+                    loggingPort = loggingPort,
+                )
             val resizedBitmap = resizeToFit(rotatedBitmap, reqWidth, reqHeight)
-            if (rotatedBitmap != bitmap) {
-                bitmap.recycle()
-            }
-            if (resizedBitmap != rotatedBitmap) {
-                rotatedBitmap.recycle()
-            }
-
+            recycleSupersededBitmaps(
+                original = bitmap,
+                rotated = rotatedBitmap,
+                resized = resizedBitmap,
+            )
             resizedBitmap
         }
+
+    private fun openImageStream(
+        context: Context,
+        uri: Uri,
+    ): InputStream? =
+        if (uri.scheme?.lowercase() in listOf(null, "", "file")) {
+            FileInputStream(uri.path ?: "")
+        } else {
+            context.contentResolver.openInputStream(uri)
+        }
+
+    // ENC-356 slice C: resolve plaintext bytes once when a decryptor is
+    // supplied. Locked/corrupt (null) fails closed with a typed marker so
+    // callers never fall back to decoding ciphertext at the raw path.
+    private fun resolveDecryptedBytes(
+        decryptBytes: ((ByteArray) -> ByteArray?)?,
+        imageUri: String,
+        openStream: () -> InputStream?,
+    ): ByteArray? {
+        if (decryptBytes == null) return null
+        val stored = requireNotNull(openStream()) { "Unable to open image URI: $imageUri" }.use { it.readBytes() }
+        return decryptBytes(stored)
+            ?: throw EncryptedMediaUnavailableException(
+                "Encrypted image unavailable (vault locked or corrupt): $imageUri",
+            )
+    }
+
+    private fun decodeSampledBitmap(
+        streamFactory: () -> InputStream?,
+        reqWidth: Int,
+        reqHeight: Int,
+        imageUri: String,
+    ): Bitmap {
+        val options =
+            BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inMutable = true
+                inJustDecodeBounds = true
+                streamFactory()?.use { BitmapFactory.decodeStream(it, null, this) }
+
+                this.inSampleSize = calculateInSampleSize(outWidth, outHeight, reqWidth, reqHeight)
+                inJustDecodeBounds = false
+            }
+        return requireNotNull(streamFactory()?.use { BitmapFactory.decodeStream(it, null, options) }) {
+            "Unable to decode image URI: $imageUri"
+        }
+    }
+
+    private fun applyExifOrientation(
+        bitmap: Bitmap,
+        streamFactory: () -> InputStream?,
+        imageUri: String,
+        loggingPort: LoggingPort,
+    ): Bitmap {
+        var rotatedBitmap = bitmap
+        try {
+            val orientation =
+                streamFactory()?.use { stream ->
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL,
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            val matrix = orientationMatrix(orientation)
+            if (!matrix.isIdentity) {
+                rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            }
+        } catch (e: Exception) {
+            loggingPort.warning(TAG, "Failed to read or apply Exif orientation for $imageUri", e)
+        }
+        return rotatedBitmap
+    }
+
+    private fun orientationMatrix(orientation: Int): Matrix {
+        val matrix = Matrix()
+        @Suppress("MagicNumber")
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1.0f, 1.0f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                matrix.preScale(1.0f, -1.0f)
+                matrix.postRotate(180f)
+            }
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.preScale(-1.0f, 1.0f)
+                matrix.postRotate(90f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.preScale(-1.0f, 1.0f)
+                matrix.postRotate(270f)
+            }
+        }
+        return matrix
+    }
+
+    private fun recycleSupersededBitmaps(
+        original: Bitmap,
+        rotated: Bitmap,
+        resized: Bitmap,
+    ) {
+        if (rotated != original) {
+            original.recycle()
+        }
+        if (resized != rotated) {
+            rotated.recycle()
+        }
+    }
 
     suspend fun downscaleToPngBytes(
         context: Context,

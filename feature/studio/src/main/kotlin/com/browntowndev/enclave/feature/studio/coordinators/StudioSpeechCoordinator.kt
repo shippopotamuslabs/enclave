@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
 import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.isActiveCaptureInput
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import kotlinx.coroutines.CancellationException
@@ -43,7 +44,7 @@ class StudioSpeechCoordinator
             currentPrompt: String,
         ) {
             val currentState = _speechState.value
-            if (currentState is SpeechState.ModelLoading || currentState is SpeechState.Listening) {
+            if (currentState.isActiveCaptureInput) {
                 stopListening()
                 return
             }

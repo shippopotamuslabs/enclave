@@ -9,7 +9,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAs
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
 import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
@@ -334,8 +333,7 @@ data class ApiProviderEditorUiState(
     val parameterSupport: ApiModelParameterSupportUi = ApiModelParameterSupportUi.DEFAULT,
     val discovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
     val connectionTestStatus: ApiConnectionTestStatus = ApiConnectionTestStatus.IDLE,
-    val showVaultToggle: Boolean = false,
-    val storeInVault: Boolean = false,
+    val vaultEnrollmentApplies: Boolean = false,
     val vaultSaveError: String? = null,
     val isOpenRouterProvidersSheetOpen: Boolean = false,
     val openRouterEndpointsState: OpenRouterEndpointsUiState = OpenRouterEndpointsUiState(),
@@ -809,5 +807,7 @@ sealed interface ProvidedUsageSectionUi {
         val reservedLabel: String?,
     ) : ProvidedUsageSectionUi
 
-    data class Error(val message: String) : ProvidedUsageSectionUi
+    data class Error(
+        val message: String,
+    ) : ProvidedUsageSectionUi
 }

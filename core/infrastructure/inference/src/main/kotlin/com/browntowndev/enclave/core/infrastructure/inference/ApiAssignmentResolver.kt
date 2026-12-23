@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
@@ -15,20 +14,16 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import java.util.UUID
 
 internal sealed interface ApiAssignmentResolution {
-    data class Resolved(
-        val apiConfig: ApiModelConfiguration,
-        val apiCreds: ApiCredentials,
-        val apiKey: String,
-    ) : ApiAssignmentResolution
-
     /**
      * Vault-backed credential (ENC-1159): no device key exists; chat goes
      * through the BYOK proxy with [vaultCredentialId] instead. Only for
      * OpenAI-compatible providers today (see `supportsByokVaultProxyChat`).
+     * ENC-1165: this is the only cloud-chat resolution — device-key
+     * (direct) resolution is gone.
      */
     data class Vaulted(
         val apiConfig: ApiModelConfiguration,
@@ -45,7 +40,6 @@ internal sealed interface ApiAssignmentResolution {
 
 internal class ApiAssignmentResolver(
     private val apiModelRepository: ApiModelPort,
-    private val apiKeyProvider: ApiKeyProviderPort,
     private val loggingPort: LoggingPort,
     private val telemetryEventPort: TelemetryEventPort,
 ) {
@@ -61,12 +55,10 @@ internal class ApiAssignmentResolver(
         val apiConfig = apiModelRepository.getConfigurationById(apiConfigId)
         val apiCreds = apiConfig?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
 
-        // ENC-1159 routing decision, checked BEFORE the device-key path:
-        // a vaulted row (metadata-only, no device key) never resolves a
-        // keystore key — that lookup is a guaranteed miss — and routes
-        // through the BYOK proxy when the provider supports proxy chat.
-        // Alias-plus-local-key rows are not vaulted (see the domain
-        // predicate) and keep the direct device-key path below.
+        // ENC-1159/ENC-1165 routing decision: cloud chat resolves only
+        // through the BYOK proxy (vaulted rows). A device-key row is a
+        // dedicated mismatch below — the client never calls a provider
+        // API directly, so a key stored on device cannot drive chat.
         if (apiConfig != null && apiCreds != null && apiCreds.isByokVaulted) {
             val vaultCredentialId =
                 requireNotNull(apiCreds.byokVaultCredentialId) {
@@ -89,25 +81,27 @@ internal class ApiAssignmentResolver(
                 errorType = OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
                 logMessage = "Assignment mismatch: BYOK vault provider unsupported ($detail)",
                 userMessage =
-                    "${apiCreds.provider.displayName} credentials in the BYOK vault cannot be used for chat yet. " +
-                        "Use a device API key for this provider in Settings.",
+                    "${apiCreds.provider.displayName} credentials in the BYOK vault cannot be used for chat yet.",
             )
         }
 
-        val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
-
-        if (apiConfig != null && apiCreds != null && apiKey != null) {
-            return ApiAssignmentResolution.Resolved(
-                apiConfig = apiConfig,
-                apiCreds = apiCreds,
-                apiKey = apiKey,
+        if (apiConfig != null && apiCreds != null) {
+            val detail =
+                "modelType=$modelType apiConfigId=${apiConfigId.value} " +
+                    "provider=${apiCreds.provider.name}"
+            return ApiAssignmentResolution.Mismatch(
+                errorType = OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
+                logMessage = "Assignment mismatch: device API key cannot drive cloud chat ($detail)",
+                userMessage =
+                    "${apiCreds.provider.displayName} credentials must be stored in your BYOK vault to use cloud chat. " +
+                        "Re-add the credential in Settings with vault storage.",
             )
         }
 
         val detail =
             "modelType=$modelType apiConfigId=${apiConfigId.value} " +
                 "configPresent=${apiConfig != null} credsPresent=${apiCreds != null} " +
-                "provider=${apiCreds?.provider?.name ?: "none"} keyPresent=${apiKey != null}"
+                "provider=${apiCreds?.provider?.name ?: "none"}"
         return when {
             apiConfig == null ->
                 ApiAssignmentResolution.Mismatch(
@@ -126,8 +120,8 @@ internal class ApiAssignmentResolver(
                     errorType = OperationErrorType.AUTH_UNAUTHENTICATED,
                     logMessage = "Assignment mismatch: API key missing ($detail)",
                     userMessage =
-                        "API key is missing for $modelType (${apiCreds.provider.displayName}). " +
-                            "Re-enter your API key in Settings.",
+                        "No vault credential for $modelType (${apiCreds.provider.displayName}). " +
+                            "Add the credential in Settings with vault storage.",
                 )
         }
     }

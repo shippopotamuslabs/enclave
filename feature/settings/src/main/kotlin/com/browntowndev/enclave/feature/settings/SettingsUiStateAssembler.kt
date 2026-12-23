@@ -252,7 +252,7 @@ class SettingsUiStateAssembler
                     defaultModels = defaultModels,
                     providedAssets = providedAssetsForEditingSlot,
                 )
-val assignmentRows =
+            val assignmentRows =
                 buildVisibleAssignments(
                     defaultModels = defaultModels,
                     localModels = localModels,
@@ -349,9 +349,15 @@ val assignmentRows =
                         selectedReusableCredential = selectedReusableCredential,
                         presetDraft = normalizedPresetDraft,
                         connectionTestStatus = apiState.connectionTestStatus,
-                        showVaultToggle =
-                            vaultToggleVisible(apiState.assetDraft, authState is AuthState.Authenticated),
-                        storeInVault = apiState.storeInVault,
+                        vaultEnrollmentApplies =
+                            apiState.assetDraft?.let { draft ->
+                                byokVaultEnrollmentApplies(
+                                    isSignedIn = authState is AuthState.Authenticated,
+                                    provider = draft.provider.toDomain(),
+                                    credentialsId = draft.credentialsId,
+                                    vaultCredentialId = draft.byokVaultCredentialId,
+                                )
+                            } ?: false,
                         vaultSaveError = apiState.vaultSaveError,
                         parameterSupport = parameterSupport.toUi(),
                         isOpenRouterProvidersSheetOpen = apiState.isOpenRouterProvidersSheetOpen,
@@ -636,19 +642,6 @@ val assignmentRows =
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { id -> localModels.find { it.metadataId == id } }
 
-        private fun vaultToggleVisible(
-            assetDraft: ApiModelAssetUi?,
-            isSignedIn: Boolean,
-        ): Boolean =
-            assetDraft?.let { draft ->
-                byokVaultToggleVisible(
-                    isSignedIn = isSignedIn,
-                    provider = draft.provider.toDomain(),
-                    credentialsId = draft.credentialsId,
-                    vaultCredentialId = draft.byokVaultCredentialId,
-                )
-            } ?: false
-
         private companion object {
             val VISIBLE_MODEL_ASSIGNMENT_TYPES =
                 listOf(
@@ -782,7 +775,10 @@ internal fun LocalModelAssetUi.withLocalModelPresence(
     presenceById: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow>,
 ): LocalModelAssetUi {
     val row =
-        presenceById[com.browntowndev.enclave.domain.model.config.LocalModelId(metadataId)] ?: return this
+        presenceById[
+            com.browntowndev.enclave.domain.model.config
+                .LocalModelId(metadataId),
+        ] ?: return this
     return copy(
         isFilesPresent = row.presence != PackPresenceState.NEEDS_DOWNLOAD,
         hasFailedDownload = row.hasFailedDownload,

@@ -84,29 +84,67 @@ class SearchToolPromptComposer
 
                 val identity = memories.filter { it.category == MemoryCategory.CORE_IDENTITY }
                 val preferences = memories.filter { it.category == MemoryCategory.PREFERENCES }
+                val identityBlock =
+                    coreMemorySectionBlock(
+                        heading = "## Identity & Background:\n",
+                        memories = identity,
+                        maxItems =
+                            compactCoreMemoryLimit(
+                                compact = compact,
+                                fullSize = identity.size,
+                            ),
+                        compact = compact,
+                    )
+                val preferencesBlock =
+                    coreMemorySectionBlock(
+                        heading = "## Preferences & Style:\n",
+                        memories = preferences,
+                        maxItems =
+                            remainingCompactCoreMemoryLimit(
+                                compact = compact,
+                                identitySize = identity.size,
+                                preferencesSize = preferences.size,
+                            ),
+                        compact = compact,
+                    )
 
                 return buildString {
                     append("# ABOUT THE USER:\n")
-                    if (identity.isNotEmpty()) {
-                        append("## Identity & Background:\n")
-                        identity
-                            .take(if (compact) MAX_COMPACT_CORE_MEMORY_ITEMS else identity.size)
-                            .forEach { append("- ${formatMemoryLine(it.content, compact)}\n") }
-                    }
-                    if (preferences.isNotEmpty()) {
-                        if (identity.isNotEmpty()) append("\n")
-                        append("## Preferences & Style:\n")
-                        val remaining =
-                            if (compact) {
-                                (MAX_COMPACT_CORE_MEMORY_ITEMS - identity.size).coerceAtLeast(0)
-                            } else {
-                                preferences.size
-                            }
-                        preferences
-                            .take(remaining)
-                            .forEach { append("- ${formatMemoryLine(it.content, compact)}\n") }
-                    }
+                    append(identityBlock)
+                    if (identityBlock.isNotEmpty() && preferencesBlock.isNotEmpty()) append("\n")
+                    append(preferencesBlock)
                 }.trim()
+            }
+
+            private fun compactCoreMemoryLimit(
+                compact: Boolean,
+                fullSize: Int,
+            ): Int = if (compact) MAX_COMPACT_CORE_MEMORY_ITEMS else fullSize
+
+            private fun remainingCompactCoreMemoryLimit(
+                compact: Boolean,
+                identitySize: Int,
+                preferencesSize: Int,
+            ): Int =
+                if (compact) {
+                    (MAX_COMPACT_CORE_MEMORY_ITEMS - identitySize).coerceAtLeast(0)
+                } else {
+                    preferencesSize
+                }
+
+            private fun coreMemorySectionBlock(
+                heading: String,
+                memories: List<Memory>,
+                maxItems: Int,
+                compact: Boolean,
+            ): String {
+                if (memories.isEmpty()) return ""
+                return buildString {
+                    append(heading)
+                    memories
+                        .take(maxItems)
+                        .forEach { append("- ${formatMemoryLine(it.content, compact)}\n") }
+                }
             }
 
             private fun formatMemoryLine(

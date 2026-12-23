@@ -7,8 +7,6 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
-import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
-import com.browntowndev.enclave.domain.model.config.isByokVaultProxyEligible
 import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -102,11 +100,49 @@ class EnrollByokVaultCredentialUseCaseImpl
     }
 
 /**
- * Deletes a vaulted credential: server vault row first, then the local
- * metadata row. Idempotent on both sides: a server 404
- * `credential_not_found` counts as success (the port also maps it), so
- * local cleanup still runs; any other server error surfaces and the
- * local row remains.
+ * Enrolls a key under a raw server vault provider id (search/media
+ * rows, ENC-1165) and returns the vault credential id. The plaintext
+ * key goes only to the enroll call; callers persist the
+ * `vaulted:<id>` marker in their own settings storage (search alias
+ * slot, media credential alias) — no device key is ever written.
+ */
+interface EnrollVaultCredentialByServerIdUseCase {
+    suspend operator fun invoke(
+        serverProviderId: String,
+        label: String,
+        apiKey: String,
+    ): String
+}
+
+class EnrollVaultCredentialByServerIdUseCaseImpl
+    @Inject
+    constructor(
+        private val byokVaultPort: ByokVaultPort,
+    ) : EnrollVaultCredentialByServerIdUseCase {
+        override suspend fun invoke(
+            serverProviderId: String,
+            label: String,
+            apiKey: String,
+        ): String {
+            require(serverProviderId.isNotBlank()) { "Vault provider id is required." }
+            require(apiKey.isNotBlank()) { "API key is required to store a credential in the vault." }
+            val vaultCredentialId =
+                byokVaultPort.enrollWithServerProviderId(
+                    serverProviderId = serverProviderId,
+                    label = label,
+                    apiKey = apiKey,
+                )
+            require(vaultCredentialId.isNotBlank()) { "Vault enrollment returned no credential id." }
+            return vaultCredentialId
+        }
+    }
+
+/**
+ * Deletes a vaulted credential server-side only (ENC-1165 review F12):
+ * local row/marker cleanup is owned by each caller's own flow (chat
+ * asset deletion, media asset deletion, search-key clear), never here.
+ * Idempotent: a server 404 `credential_not_found` counts as success
+ * (the port also maps it); any other server error surfaces.
  */
 interface DeleteByokVaultCredentialUseCase {
     suspend operator fun invoke(vaultCredentialId: String)
@@ -116,7 +152,6 @@ class DeleteByokVaultCredentialUseCaseImpl
     @Inject
     constructor(
         private val byokVaultPort: ByokVaultPort,
-        private val apiModelRepository: ApiModelPort,
     ) : DeleteByokVaultCredentialUseCase {
         override suspend fun invoke(vaultCredentialId: String) {
             try {
@@ -127,10 +162,6 @@ class DeleteByokVaultCredentialUseCaseImpl
                 // correct for any port implementation that surfaces it.
                 if (e.status != HTTP_NOT_FOUND || e.code != CREDENTIAL_NOT_FOUND_CODE) throw e
             }
-            apiModelRepository
-                .getAllCredentials()
-                .firstOrNull { it.isByokVaultProxyEligible && it.byokVaultCredentialId == vaultCredentialId }
-                ?.let { apiModelRepository.deleteCredentials(it.id) }
         }
 
         private companion object {

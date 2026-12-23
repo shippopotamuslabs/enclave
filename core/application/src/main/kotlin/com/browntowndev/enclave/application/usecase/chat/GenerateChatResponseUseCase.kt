@@ -109,41 +109,23 @@ open class GenerateChatResponseUseCase
                         chatRepository = chatRepository,
                         clock = clock,
                     )
-                var terminalSeen = false
-                var finishedSeen = false
+                val flags = TurnProgressFlags()
 
                 // Observe extraction events so the accumulator marks sources as extracted
                 // in real time, ensuring the UI shows the “read” indicator during generation
                 // and the persisted snapshots carry the correct flag.
                 try {
                     baseFlow.collect { state ->
-                        // Apply any URLs that have been extracted since the last emission.
-                        // The ExtractedUrlTracker is updated by the ExtractToolExecutor when a URL
-                        // is read, but the accumulator's sources still have extracted=false. We
-                        // reconcile this here so that snapshots emitted to the ViewModel carry the
-                        // correct extracted flag in real time.
-                        val extractedUrls = extractedUrlTracker.urls
-                        if (extractedUrls.isNotEmpty()) {
-                            accumulatorManager.markWebSearchSourcesExtracted(extractedUrls.toList())
-                        }
-                        if (state.isTerminal) {
-                            terminalSeen = true
-                        }
-                        if (state is MessageGenerationState.Finished) {
-                            finishedSeen = true
-                        }
-                        val accumulatedMessages = accumulatorManager.reduce(state)
-                        if (!backgroundInferenceEnabled) {
-                            activeChatTurnSnapshotPort.publish(
-                                key =
-                                    ActiveChatTurnKey(
-                                        chatId = chatId,
-                                        assistantMessageId = assistantMessageId,
-                                    ),
-                                snapshot = accumulatedMessages,
-                            )
-                        }
-                        emit(accumulatedMessages)
+                        emit(
+                            handleCollectedState(
+                                state = state,
+                                accumulatorManager = accumulatorManager,
+                                flags = flags,
+                                backgroundInferenceEnabled = backgroundInferenceEnabled,
+                                chatId = chatId,
+                                assistantMessageId = assistantMessageId,
+                            ),
+                        )
                     }
                 } finally {
                     val notSavedSnapshot =
@@ -151,8 +133,8 @@ open class GenerateChatResponseUseCase
                             accumulatorManager = accumulatorManager,
                             mode = mode,
                             backgroundInferenceEnabled = backgroundInferenceEnabled,
-                            terminalSeen = terminalSeen,
-                            finishedSeen = finishedSeen,
+                            terminalSeen = flags.terminalSeen,
+                            finishedSeen = flags.finishedSeen,
                             userMessageId = userMessageId,
                             assistantMessageId = assistantMessageId,
                             chatId = chatId,
@@ -168,6 +150,68 @@ open class GenerateChatResponseUseCase
                     }
                 }
             }.buffer(FLOW_BUFFER_SIZE).flowOn(defaultDispatcher)
+
+        /**
+         * Folds one streamed state into the accumulator: syncs extracted URLs, records
+         * terminal/finished progress, publishes the snapshot (foreground only), and
+         * returns the accumulated messages to emit.
+         */
+        private suspend fun handleCollectedState(
+            state: MessageGenerationState,
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            flags: TurnProgressFlags,
+            backgroundInferenceEnabled: Boolean,
+            chatId: ChatId,
+            assistantMessageId: MessageId,
+        ): AccumulatedMessages {
+            // Apply any URLs that have been extracted since the last emission.
+            // The ExtractedUrlTracker is updated by the ExtractToolExecutor when a URL
+            // is read, but the accumulator's sources still have extracted=false. We
+            // reconcile this here so that snapshots emitted to the ViewModel carry the
+            // correct extracted flag in real time.
+            syncExtractedUrls(
+                accumulatorManager = accumulatorManager,
+                urls = extractedUrlTracker.urls,
+            )
+            flags.observe(state)
+            val accumulatedMessages = accumulatorManager.reduce(state)
+            if (!backgroundInferenceEnabled) {
+                activeChatTurnSnapshotPort.publish(
+                    key =
+                        ActiveChatTurnKey(
+                            chatId = chatId,
+                            assistantMessageId = assistantMessageId,
+                        ),
+                    snapshot = accumulatedMessages,
+                )
+            }
+            return accumulatedMessages
+        }
+
+        /** Marks the accumulator's web sources extracted for every URL extracted so far. */
+        private fun syncExtractedUrls(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            urls: Set<String>,
+        ) {
+            if (urls.isNotEmpty()) {
+                accumulatorManager.markWebSearchSourcesExtracted(urls.toList())
+            }
+        }
+
+        /** Terminal/finished progress observed while streaming a turn. */
+        private class TurnProgressFlags {
+            var terminalSeen = false
+            var finishedSeen = false
+
+            fun observe(state: MessageGenerationState) {
+                if (state.isTerminal) {
+                    terminalSeen = true
+                }
+                if (state is MessageGenerationState.Finished) {
+                    finishedSeen = true
+                }
+            }
+        }
 
         /**
          * Final-turn persistence, run from the flow's finally under
@@ -205,77 +249,28 @@ open class GenerateChatResponseUseCase
 
                         // Ordinary reconciliation failures degrade; Error and
                         // cancellation propagate unchanged.
-                        suspend fun reconcileDegraded(block: suspend () -> Unit) {
-                            val error = suspendRunCatching(block).exceptionOrNull() ?: return
-                            if (error is Error) throw error
-                        }
-
                         reconcileDegraded {
-                            // Reconcile artifacts from the snapshot port before persisting.
-                            // Artifacts are attached out-of-band via the port, so the local
-                            // accumulator manager might not have them.
-                            val finalSnapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
-                            finalSnapshot?.messages?.forEach { (_, snapshot) ->
-                                if (snapshot.artifacts.isNotEmpty()) {
-                                    accumulatorManager.reduce(
-                                        MessageGenerationState.ArtifactsAttached(
-                                            artifacts = snapshot.artifacts,
-                                            modelType = snapshot.modelType,
-                                        ),
-                                    )
-                                }
-                                if (snapshot.generatedMediaUris.isNotEmpty()) {
-                                    accumulatorManager.reduce(
-                                        MessageGenerationState.MediaAttached(
-                                            mediaUris = snapshot.generatedMediaUris,
-                                            mediaIds = snapshot.generatedMediaAssetIds,
-                                            mediaTypes = snapshot.generatedMediaTypes,
-                                            prompts = snapshot.generatedMediaPrompts,
-                                            modelType = snapshot.modelType,
-                                        ),
-                                    )
-                                }
-                            }
+                            reconcileArtifactAndMedia(
+                                accumulatorManager = accumulatorManager,
+                                activeTurnKey = activeTurnKey,
+                            )
                         }
 
                         accumulatorManager.markIncompleteAsCancelled()
 
                         reconcileDegraded {
-                            // Reconcile with the final snapshot from the port to capture any out-of-band
-                            // events like artifact attachments that didn't come through the flow.
-                            val snapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
-                            if (snapshot != null) {
-                                accumulatorManager.reconcileWithSnapshot(snapshot)
-                            }
+                            reconcileSnapshot(
+                                accumulatorManager = accumulatorManager,
+                                activeTurnKey = activeTurnKey,
+                            )
                         }
 
-                        val persistenceError =
-                            suspendRunCatching { persistAccumulatedMessages(accumulatorManager) }
-                                .exceptionOrNull()
-
-                        if (persistenceError == null) {
-                            // Messages saved. User-message embedding failure is
-                            // degraded (tolerated) and is not a persistence failure.
-                            suspendRunCatching {
-                                val userMessage = messageRepository.getMessageById(userMessageId)
-                                if (userMessage != null && userMessage.content.text.isNotBlank()) {
-                                    val embedding = embeddingEngine.getEmbedding(userMessage.content.text)
-                                    messageRepository.saveEmbedding(userMessageId, embedding)
-                                }
-                            }
-                            extractedUrlTracker.clear()
-                        } else if (persistenceError is Error) {
-                            // Messages may already be saved (e.g. embedding
-                            // Error after the DB write): never misreport as
-                            // not-saved; propagate the Error unchanged.
-                            throw persistenceError
-                        } else if (finishedSeen) {
-                            notSavedSnapshot = accumulatorManager.markCompletedButNotSaved()
-                        }
-                        // Failed/Blocked/cancelled-incomplete turns: the
-                        // persist was still attempted above, but no
-                        // not-saved marking — those turns keep their
-                        // failure/cancellation semantics.
+                        notSavedSnapshot =
+                            persistTurn(
+                                accumulatorManager = accumulatorManager,
+                                finishedSeen = finishedSeen,
+                                userMessageId = userMessageId,
+                            )
                     }
                 }
             } finally {
@@ -284,6 +279,106 @@ open class GenerateChatResponseUseCase
                 }
             }
             return notSavedSnapshot
+        }
+
+        /** Runs [block], degrading ordinary failures; Error (and cancellation) propagate unchanged. */
+        private suspend fun reconcileDegraded(block: suspend () -> Unit) {
+            val error = suspendRunCatching(block).exceptionOrNull() ?: return
+            if (error is Error) throw error
+        }
+
+        /**
+         * Reconciles artifacts/media from the snapshot port before persisting.
+         * Artifacts are attached out-of-band via the port, so the local
+         * accumulator manager might not have them.
+         */
+        private suspend fun reconcileArtifactAndMedia(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            activeTurnKey: ActiveChatTurnKey,
+        ) {
+            val finalSnapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
+            finalSnapshot?.messages?.forEach { (_, snapshot) ->
+                if (snapshot.artifacts.isNotEmpty()) {
+                    accumulatorManager.reduce(
+                        MessageGenerationState.ArtifactsAttached(
+                            artifacts = snapshot.artifacts,
+                            modelType = snapshot.modelType,
+                        ),
+                    )
+                }
+                if (snapshot.generatedMediaUris.isNotEmpty()) {
+                    accumulatorManager.reduce(
+                        MessageGenerationState.MediaAttached(
+                            mediaUris = snapshot.generatedMediaUris,
+                            mediaIds = snapshot.generatedMediaAssetIds,
+                            mediaTypes = snapshot.generatedMediaTypes,
+                            prompts = snapshot.generatedMediaPrompts,
+                            modelType = snapshot.modelType,
+                        ),
+                    )
+                }
+            }
+        }
+
+        /**
+         * Reconciles with the final snapshot from the port to capture any out-of-band
+         * events like artifact attachments that didn't come through the flow.
+         */
+        private suspend fun reconcileSnapshot(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            activeTurnKey: ActiveChatTurnKey,
+        ) {
+            val snapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
+            if (snapshot != null) {
+                accumulatorManager.reconcileWithSnapshot(snapshot)
+            }
+        }
+
+        /**
+         * Persists the accumulated turn and returns the completed-but-not-saved snapshot
+         * when a Finished turn failed to persist (else null). On success the extracted-URL
+         * tracker clears; a persistence Error propagates unchanged. Failed/Blocked/
+         * cancelled-incomplete turns attempt the persist but keep their semantics.
+         */
+        private suspend fun persistTurn(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            finishedSeen: Boolean,
+            userMessageId: MessageId,
+        ): AccumulatedMessages? {
+            val persistenceError =
+                suspendRunCatching { persistAccumulatedMessages(accumulatorManager) }
+                    .exceptionOrNull()
+
+            return when {
+                persistenceError == null -> {
+                    // Messages saved. User-message embedding failure is
+                    // degraded (tolerated) and is not a persistence failure.
+                    saveUserEmbeddingIfPresent(userMessageId)
+                    extractedUrlTracker.clear()
+                    null
+                }
+
+                persistenceError is Error -> {
+                    // Messages may already be saved (e.g. embedding
+                    // Error after the DB write): never misreport as
+                    // not-saved; propagate the Error unchanged.
+                    throw persistenceError
+                }
+
+                finishedSeen -> accumulatorManager.markCompletedButNotSaved()
+                else -> null
+            }
+        }
+
+        /** Embeds the user message when present with text; failure is degraded (tolerated). */
+        private suspend fun saveUserEmbeddingIfPresent(userMessageId: MessageId) {
+            suspendRunCatching {
+                val userMessage = messageRepository.getMessageById(userMessageId)
+                if (userMessage != null && userMessage.content.text.isNotBlank()) {
+                    val embedding = embeddingEngine.getEmbedding(userMessage.content.text)
+                    messageRepository.saveEmbedding(userMessageId, embedding)
+                }
+            }
         }
 
         private fun responseModeToMode(responseMode: ChatResponseMode): Mode =

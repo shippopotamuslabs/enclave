@@ -22,12 +22,10 @@ import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
-import java.math.BigDecimal
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -39,6 +37,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.robolectric.junit.jupiter.RobolectricExtension
+import java.math.BigDecimal
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
@@ -179,7 +178,9 @@ class SettingsMediaTasksRedTest {
                 listOf(
                     FakeSetDefaultModelUseCase.Args(
                         modelType = ModelType.IMAGE_EDIT,
-                        target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("edit")),
+                        target =
+                            com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                                .Media(MediaProviderId("edit")),
                     ),
                 ),
                 setDefaultModelUseCase.calls,
@@ -515,6 +516,19 @@ class SettingsMediaTasksRedTest {
                 com.browntowndev.enclave.core.testing
                     .FakeFetchApiProviderModelDetailUseCase(),
             errorHandler = errorHandler,
+            enrollVaultCredentialByServerIdUseCase =
+                com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCaseImpl(
+                    com.browntowndev.enclave.core.testing
+                        .FakeByokVaultPort(),
+                ),
+            deleteByokVaultCredentialUseCase =
+                com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl(
+                    com.browntowndev.enclave.core.testing
+                        .FakeByokVaultPort(),
+                ),
+            loggingPort =
+                com.browntowndev.enclave.core.testing
+                    .FakeLoggingPort(),
         )
     }
 

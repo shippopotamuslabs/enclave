@@ -9,6 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
 import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
@@ -42,23 +43,20 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.CompositeToo
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExaSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExtractToolExecutorImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.repository.FakeProvidedSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.GetMessageContextToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.ImageInspectToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.ManageMemoriesToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.MediaToolExecutor
+import com.browntowndev.enclave.core.infrastructure.data.repository.ProvidedSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.SearchChatHistoryToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.SearchChatToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.SearchToolExecutorImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.TavilySearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.ToolExecutionEventBus
-import com.browntowndev.enclave.core.infrastructure.data.repository.XGetThreadToolExecutor
-import com.browntowndev.enclave.core.infrastructure.data.repository.XMentionSearchToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.XSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.XSearchToolExecutorImpl
-import com.browntowndev.enclave.core.infrastructure.data.repository.XTrendingToolExecutor
-import com.browntowndev.enclave.core.infrastructure.data.repository.XUserTimelineFetcher
-import com.browntowndev.enclave.core.infrastructure.data.repository.XUserTweetsToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.testApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadConfig
@@ -66,6 +64,9 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadSch
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadWorker
 import com.browntowndev.enclave.core.infrastructure.data.testWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
+import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
@@ -82,10 +83,6 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
-import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
-import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
-import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
@@ -106,7 +103,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -402,7 +398,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-024 TelemetryEventRepositoryImpl buffers InferenceOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true), FakeTelemetryCorrelationProvider())
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao,
+                    FakeLoggingPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                    FakeTelemetryCorrelationProvider(),
+                )
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("INFERENCE_OUTCOME", dao.insertedEvents.single().eventType)
@@ -412,7 +414,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-025 TelemetryEventRepositoryImpl buffers ToolOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true), FakeTelemetryCorrelationProvider())
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao,
+                    FakeLoggingPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                    FakeTelemetryCorrelationProvider(),
+                )
             repository.emitToolOutcome(sampleToolOutcome())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("TOOL_OUTCOME", dao.insertedEvents.single().eventType)
@@ -424,7 +432,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-026 TelemetryEventRepositoryImpl buffers no exception record (ENC-281)`() {
         val emitMethods =
-            TelemetryEventRepositoryImpl::class.declaredFunctions
+            TelemetryEventRepositoryImpl::class
+                .declaredFunctions
                 .map { it.name }
                 .filter { it.startsWith("emit") }
                 .toSet()
@@ -439,7 +448,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val dao = FakeTelemetryEventDao()
             dao.countResult = 50_001
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true), FakeTelemetryCorrelationProvider())
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao,
+                    FakeLoggingPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                    FakeTelemetryCorrelationProvider(),
+                )
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             assertEquals(listOf(1000), dao.evictOldestCalls)
         }
@@ -449,7 +464,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val dao = FakeTelemetryEventDao()
             dao.insertFailure = RuntimeException("Disk full")
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true), FakeTelemetryCorrelationProvider())
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao,
+                    FakeLoggingPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                    FakeTelemetryCorrelationProvider(),
+                )
             assertDoesNotThrow {
                 repository.emitInferenceOutcome(sampleInferenceOutcome())
             }
@@ -786,18 +807,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         searchProvider = SearchProvider.TAVILY,
                     ),
                 )
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val apiKeyManager = testApiKeyManager(context, CoroutineScope(SupervisorJob() + Dispatchers.Default), "tel_047_prefs")
-            val tavily = FakeTavilySearchRepository(apiKeyManager)
-            tavily.searchResult = """{"results":[]}"""
-            val exa = ExaSearchRepository(OkHttpClient(), apiKeyManager)
+            val provided = FakeProvidedSearchRepository()
+            provided.tavilyResult = """{"results":[]}"""
             val executor =
                 SearchToolExecutorImpl(
                     loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
-                    tavilySearchRepository = tavily,
-                    exaSearchRepository = exa,
                     telemetryEventPort = telemetryPort,
+                    providedSearchRepository = provided,
                 )
             executor.execute(
                 ToolCallRequest(
@@ -823,18 +840,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         searchProvider = SearchProvider.TAVILY,
                     ),
                 )
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val apiKeyManager = testApiKeyManager(context, CoroutineScope(SupervisorJob() + Dispatchers.Default), "tel_048_prefs")
-            val tavily = FakeTavilySearchRepository(apiKeyManager)
-            tavily.searchFailure = UpstreamProviderException("Network error")
-            val exa = ExaSearchRepository(OkHttpClient(), apiKeyManager)
+            val provided = FakeProvidedSearchRepository()
+            provided.failure = UpstreamProviderException("Network error")
             val executor =
                 SearchToolExecutorImpl(
                     loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
-                    tavilySearchRepository = tavily,
-                    exaSearchRepository = exa,
                     telemetryEventPort = telemetryPort,
+                    providedSearchRepository = provided,
                 )
             executor.execute(
                 ToolCallRequest(
@@ -933,7 +946,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-060 TelemetryEventRepositoryImpl buffers ProviderMetric`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true), FakeTelemetryCorrelationProvider())
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao,
+                    FakeLoggingPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                    FakeTelemetryCorrelationProvider(),
+                )
             repository.emitProviderMetric(sampleProviderMetric())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("PROVIDER_METRIC", dao.insertedEvents.single().eventType)
@@ -946,7 +965,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-061 TelemetryEventRepositoryImpl redacts sensitive fields before persistence`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true), FakeTelemetryCorrelationProvider())
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao,
+                    FakeLoggingPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                    FakeTelemetryCorrelationProvider(),
+                )
             val outcome =
                 InferenceOutcome(
                     eventId = "evt-pii",
@@ -1023,9 +1048,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 SearchToolExecutorImpl(
                     loggingPort = deps.loggingPort,
                     settingsRepository = deps.settingsRepository,
-                    tavilySearchRepository = deps.tavilySearchRepository,
-                    exaSearchRepository = deps.exaSearchRepository,
                     telemetryEventPort = null,
+                    providedSearchRepository = FakeProvidedSearchRepository(),
                 ),
             imageInspectToolExecutor =
                 ImageInspectToolExecutor(
@@ -1076,32 +1100,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 XSearchToolExecutorImpl(
                     loggingPort = deps.loggingPort,
                     settingsRepository = deps.settingsRepository,
-                    xSearchRepository = deps.xSearchRepository,
                     buildXQueryUseCase = BuildXQueryUseCase(),
-                ),
-            xGetThreadToolExecutor =
-                XGetThreadToolExecutor(
-                    loggingPort = deps.loggingPort,
-                    settingsRepository = deps.settingsRepository,
-                    xSearchRepository = deps.xSearchRepository,
-                ),
-            xTrendingToolExecutor =
-                XTrendingToolExecutor(
-                    loggingPort = deps.loggingPort,
-                    settingsRepository = deps.settingsRepository,
-                    xSearchRepository = deps.xSearchRepository,
-                ),
-            xUserTweetsToolExecutor =
-                XUserTweetsToolExecutor(
-                    loggingPort = deps.loggingPort,
-                    settingsRepository = deps.settingsRepository,
-                    xSearchRepository = deps.xSearchRepository,
-                ),
-            xMentionSearchToolExecutor =
-                XMentionSearchToolExecutor(
-                    loggingPort = deps.loggingPort,
-                    settingsRepository = deps.settingsRepository,
-                    xSearchRepository = deps.xSearchRepository,
+                    providedSearchRepository = FakeProvidedSearchRepository(),
                 ),
             mediaToolExecutor =
                 MediaToolExecutor(
@@ -1114,8 +1114,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     bindingStore = FakeCacChatBindingStorePort(),
                     settingsPort = deps.settingsRepository,
                     lifecyclePort = FakeCacSessionLifecyclePort(),
-                        entitlementPort = FakeEntitlementPort(),
-                    ),
+                    entitlementPort = FakeEntitlementPort(),
+                ),
             eventBus = ToolExecutionEventBus(),
             telemetryEventPort = telemetryPort,
         )
@@ -1126,11 +1126,10 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         return ScriptedExtractToolExecutor(
             loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
-            tavilySearchRepository = deps.tavilySearchRepository,
-            exaSearchRepository = deps.exaSearchRepository,
             webSearchSourceDao = database.webSearchSourceDao(),
             eventBus = ToolExecutionEventBus(),
             extractedUrlTracker = FakeExtractedUrlTracker(),
+            providedSearchRepository = FakeProvidedSearchRepository(),
         )
     }
 
@@ -1138,19 +1137,17 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     private class ScriptedExtractToolExecutor(
         loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
         settingsRepository: com.browntowndev.enclave.application.port.repository.SettingsPort,
-        tavilySearchRepository: TavilySearchRepository,
-        exaSearchRepository: ExaSearchRepository,
         webSearchSourceDao: com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao,
         eventBus: ToolExecutionEventBus,
         extractedUrlTracker: com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort,
+        providedSearchRepository: ProvidedSearchRepository,
     ) : ExtractToolExecutorImpl(
             loggingPort,
             settingsRepository,
-            tavilySearchRepository,
-            exaSearchRepository,
             webSearchSourceDao,
             eventBus,
             extractedUrlTracker,
+            providedSearchRepository = providedSearchRepository,
         ) {
         var nextResult: com.browntowndev.enclave.domain.model.inference.ToolExecutionResult? = null
         var nextFailure: Throwable? = null
@@ -1158,19 +1155,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         override suspend fun execute(request: ToolCallRequest): com.browntowndev.enclave.domain.model.inference.ToolExecutionResult {
             nextFailure?.let { throw it }
             return nextResult ?: error("ScriptedExtractToolExecutor: no nextResult programmed")
-        }
-    }
-
-    /** Tavily repository whose [search] result/failure is scripted per test. */
-    private class FakeTavilySearchRepository(
-        apiKeyManager: ApiKeyManager,
-    ) : TavilySearchRepository(OkHttpClient(), apiKeyManager) {
-        var searchResult: String = "{}"
-        var searchFailure: Throwable? = null
-
-        override fun search(query: String): String {
-            searchFailure?.let { throw it }
-            return searchResult
         }
     }
 
@@ -1193,14 +1177,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val loggingPort = FakeLoggingPort()
         val settingsRepository = FakeSettingsPort()
         val messageRepository = FakeMessagePort()
-        val tavilySearchRepository = TavilySearchRepository(OkHttpClient(), apiKeyManager)
-        val exaSearchRepository = ExaSearchRepository(OkHttpClient(), apiKeyManager)
-        val xSearchRepository =
-            XSearchRepository(OkHttpClient(), apiKeyManager, XUserTimelineFetcher(OkHttpClient(), apiKeyManager))
+        val tavilySearchRepository = TavilySearchRepository()
+        val exaSearchRepository = ExaSearchRepository()
+        val xSearchRepository = XSearchRepository()
         val analyzeImageUseCase =
             AnalyzeImageUseCase(
                 inferenceFactoryProvider = Provider { FakeInferenceFactory() },
-            ioDispatcher = Dispatchers.IO,
+                ioDispatcher = Dispatchers.IO,
             )
         val generateMediaUseCase: GenerateMediaUseCase
 

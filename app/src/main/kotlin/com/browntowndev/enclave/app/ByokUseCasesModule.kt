@@ -65,6 +65,12 @@ abstract class ByokUseCasesModule {
 
     @Binds
     @Singleton
+    abstract fun bindEnrollVaultCredentialByServerIdUseCase(
+        impl: com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCaseImpl,
+    ): com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCase
+
+    @Binds
+    @Singleton
     abstract fun bindSaveApiModelConfigurationUseCase(impl: SaveApiModelConfigurationUseCaseImpl): SaveApiModelConfigurationUseCase
 
     @Binds

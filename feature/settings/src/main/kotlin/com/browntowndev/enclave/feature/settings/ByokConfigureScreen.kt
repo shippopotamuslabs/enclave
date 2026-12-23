@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -161,7 +160,6 @@ internal fun ByokConfigureRoute(
                 onNavigateBack()
             })
         },
-        onStoreInVaultChange = viewModel::onStoreInVaultChange,
         onDeleteVaultCredential = { vaultCredentialId ->
             viewModel.onDeleteVaultedApiModelAsset(
                 ApiCredentialsId(uiState.apiProviderEditor.assetDraft?.credentialsId.orEmpty()),
@@ -202,7 +200,6 @@ fun ByokConfigureScreen(
     onSaveApiCredentials: () -> Unit,
     onSaveApiModelConfig: () -> Unit,
     onSaveSearchSettings: () -> Unit,
-    onStoreInVaultChange: (Boolean) -> Unit = {},
     onDeleteVaultCredential: (String) -> Unit = {},
     snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) {
@@ -245,6 +242,7 @@ fun ByokConfigureScreen(
                     onEnabledChange = onSearchEnabledChange,
                     onApiKeyChange = onSearchApiKeyChange,
                     onClearSavedKey = onClearSearchApiKey,
+                    isSignedIn = uiState.home.auth is AuthStateUi.Authenticated,
                 )
             selectedConfig != null ->
                 ByokPresetSection(
@@ -269,7 +267,6 @@ fun ByokConfigureScreen(
                     onApiKeyChange = onApiKeyChange,
                     onSelectReusableApiCredential = onSelectReusableApiCredential,
                     onTestApiProviderConnection = onTestApiProviderConnection,
-                    onStoreInVaultChange = onStoreInVaultChange,
                     onDeleteVaultCredential = onDeleteVaultCredential,
                 )
         }
@@ -448,7 +445,6 @@ private fun ByokCredentialsSection(
     onApiKeyChange: (String) -> Unit,
     onSelectReusableApiCredential: (String?) -> Unit,
     onTestApiProviderConnection: () -> Unit,
-    onStoreInVaultChange: (Boolean) -> Unit,
     onDeleteVaultCredential: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -469,16 +465,8 @@ private fun ByokCredentialsSection(
             onApiKeyChange = onApiKeyChange,
             onSelectReusableCredential = onSelectReusableApiCredential,
             onTestConnection = onTestApiProviderConnection,
-            baseUrlEnabled = !(uiState.apiProviderEditor.showVaultToggle && uiState.apiProviderEditor.storeInVault),
+            baseUrlEnabled = !uiState.apiProviderEditor.vaultEnrollmentApplies,
         )
-        if (uiState.apiProviderEditor.showVaultToggle) {
-            EnclaveToggleRow(
-                title = BYOK_VAULT_TOGGLE_TITLE,
-                subtitle = BYOK_VAULT_TOGGLE_SUBTITLE,
-                checked = uiState.apiProviderEditor.storeInVault,
-                onCheckedChange = onStoreInVaultChange,
-            )
-        }
         uiState.apiProviderEditor.vaultSaveError?.let { message ->
             Text(
                 text = message,

@@ -1,15 +1,33 @@
 package com.browntowndev.enclave.core.infrastructure.inference
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.model.inference.AgentLoopWireKeys
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilities
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
@@ -19,34 +37,13 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.application.port.inference.AgentLoopPort
-import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.application.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import com.browntowndev.enclave.domain.util.InferencePromptContentBuilder
-import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.resetAppendOnlyForNewPrompt
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
@@ -151,41 +148,29 @@ class RustLoopInferenceService(
         channelFlow {
             val startedAtMs = System.currentTimeMillis()
             try {
-                inner.resetAppendOnlyForNewPrompt(options.chatId)
-                activeChatId = options.chatId
-                toolActivationRegistry.seedTurn(options.activeTools.map { it.name })
-                val taintTracker = AgentTurnTaintTracker()
-                if (options.hasUntrustedContext || options.includedFiles.isNotEmpty() || prompt.contains("File attached:")) {
-                    taintTracker.markUntrustedExternalContent()
-                }
+                val taintTracker = seedRustLoopTurn(prompt = prompt, options = options)
                 val history = transcriptBuilder.buildHistory(options.chatId, conversationHistory.toList())
                 val userContent = buildUserContent(prompt, options)
                 val initialMessages = history + listOf(ChatMessage(Role.USER, userContent))
                 val config = buildAgentLoopConfig(options, compactionSummarizerDelegate.resolveUtilitySummarizerCapability())
-                val assistantText = StringBuilder()
-                val sessionTurnIndex = AtomicInteger(0)
+                val context =
+                    RustLoopTurnContext(
+                        startedAtMs = startedAtMs,
+                        options = options,
+                        userContent = userContent,
+                        closeConversation = closeConversation,
+                    )
                 val harnessOutputBuffer = HarnessOutputSanitizer.StreamBuffer()
-                val modelTurnInProgress = AtomicBoolean(false)
-
                 val telemetrySequenceIndex = AtomicInteger(0)
+                val producerScope: ProducerScope<InferenceEvent> = this
                 val host =
-                    RustLoopAgentLoopHost(
-                        inner = inner,
+                    buildRustLoopHost(
                         options = options,
                         taintTracker = taintTracker,
-                        rustLoopToolExecutor = rustLoopToolExecutor,
-                        compactionSummarizerDelegate = compactionSummarizerDelegate,
-                        rollingSummarizer = rollingSummarizer,
-                        transcriptBuilder = transcriptBuilder,
-                        modelType = modelType,
-                        loggingPort = loggingPort,
-                        toolActivationRegistry = toolActivationRegistry,
                         harnessOutputBuffer = harnessOutputBuffer,
-                        modelTurnInProgress = modelTurnInProgress,
+                        modelTurnInProgress = context.modelTurnInProgress,
                         telemetrySequenceIndex = telemetrySequenceIndex,
-                        buildContextSidecars = { ids -> buildContextSidecars(ids) },
-                        onProviderTranscript = { latestProviderTranscript = it },
-                        sendEvent = { event -> send(event) },
+                        scope = producerScope,
                     )
 
                 val sessionContext = buildSessionContext(options)
@@ -196,126 +181,11 @@ class RustLoopInferenceService(
                         sessionContext = sessionContext,
                         host = host,
                     ).collect { event ->
-                        when (event) {
-                            is AgentLoopEvent.TurnStarted -> {
-                                sessionTurnIndex.set(event.index)
-                                send(InferenceEvent.AnswerStreamBoundary(modelType))
-                            }
-                            is AgentLoopEvent.TextToken -> {
-                                val text =
-                                    if (modelTurnInProgress.get()) {
-                                        event.text
-                                    } else {
-                                        HarnessOutputSanitizer.sanitize(event.text)
-                                    }
-                                assistantText.append(text)
-                                send(InferenceEvent.PartialResponse(text, modelType))
-                            }
-                            is AgentLoopEvent.ThinkingToken -> send(InferenceEvent.Thinking(event.text, modelType))
-                            is AgentLoopEvent.ToolCallExecuted -> {}
-                            is AgentLoopEvent.TurnCompleted -> {}
-                            is AgentLoopEvent.CompactionApplied ->
-                                send(
-                                    InferenceEvent.CompactionApplied(
-                                        tier = event.tier,
-                                        tokensBefore = event.tokensBefore,
-                                        tokensAfter = event.tokensAfter,
-                                        modelType = modelType,
-                                        trigger = event.trigger,
-                                    ),
-                                )
-                            is AgentLoopEvent.ToolRepaired ->
-                                send(InferenceEvent.ToolRepaired(event.originalName, event.resolvedName, event.confidence, modelType))
-                            is AgentLoopEvent.KvCacheInvalidated -> {
-                                inner.clearAppendOnlyOnRustCompactionBoundary()
-                                loggingPort.info(TAG, "KV cache invalidated reason=${event.reason}")
-                            }
-                            is AgentLoopEvent.PreCompact ->
-                                send(InferenceEvent.PreCompact(event.trigger, modelType)).also {
-                                    loggingPort.debug(TAG, "pre_compact trigger=${event.trigger}")
-                                }
-                            is AgentLoopEvent.CompactionBoundaryApplied -> {
-                                inner.clearAppendOnlyOnRustCompactionBoundary(event.revisionAfter)
-                                lastSeenRevision = event.revisionAfter
-                                loggingPort.debug(
-                                    TAG,
-                                    "append_only cleared on destructive compaction revision=${event.revisionAfter}",
-                                )
-                            }
-                            is AgentLoopEvent.PostCompact -> {
-                                if (event.transcriptRevisionAfter > lastSeenRevision) {
-                                    lastSeenRevision = event.transcriptRevisionAfter
-                                }
-                                send(
-                                    InferenceEvent.PostCompact(
-                                        trigger = event.trigger,
-                                        summaryRef = event.summaryRef,
-                                        historyRef = event.historyRef,
-                                        modelType = modelType,
-                                    ),
-                                )
-                                loggingPort.debug(
-                                    TAG,
-                                    "post_compact trigger=${event.trigger} historyRef=${event.historyRef} " +
-                                        "transcriptRevisionAfter=${event.transcriptRevisionAfter}",
-                                )
-                            }
-                            is AgentLoopEvent.Finished -> {
-                                telemetryEventPort.emitInferenceExecutionOutcome(
-                                    startedAtMs = startedAtMs,
-                                    provider = provider,
-                                    modelId = modelType.name,
-                                    success = true,
-                                    baseUrl = baseUrl,
-                                    loggingPort = loggingPort,
-                                )
-                                options.userMessageId?.let { userMessageId ->
-                                    committedInferencePrompts.commit(
-                                        userMessageId = userMessageId,
-                                        content = userContent,
-                                    )
-                                }
-                                val completedTranscript =
-                                    latestProviderTranscript.takeIf { it.isNotEmpty() }
-                                        ?: transcriptBuilder.buildFallbackTranscript(userContent, assistantText.toString())
-                                options.chatId?.let { chatId ->
-                                    committedInferenceTranscripts.commit(
-                                        chatId = chatId,
-                                        messages = completedTranscript,
-                                    )
-                                }
-                                conversationHistory.clear()
-                                conversationHistory.addAll(completedTranscript)
-                                latestProviderTranscript = emptyList()
-                                if (closeConversation) closeSession()
-                                send(InferenceEvent.Finished(modelType))
-                            }
-                            is AgentLoopEvent.ModelApiRetryScheduled -> {
-                                assistantText.clear()
-                                send(
-                                    InferenceEvent.ModelApiRetryScheduled(
-                                        attempt = event.attempt,
-                                        maxAttempts = event.maxAttempts,
-                                        delayMs = event.delayMs,
-                                        reason = event.reason,
-                                        modelType = modelType,
-                                    ),
-                                )
-                            }
-                            is AgentLoopEvent.Failed -> {
-                                telemetryEventPort.emitInferenceExecutionOutcome(
-                                    startedAtMs = startedAtMs,
-                                    provider = provider,
-                                    modelId = modelType.name,
-                                    success = false,
-                                    severity = TelemetrySeverity.WARNING,
-                                    errorMessage = event.message,
-                                    baseUrl = baseUrl,
-                                    loggingPort = loggingPort,
-                                )
-                                send(InferenceEvent.Error(Exception("Agent loop failed: ${event.message}"), modelType))
-                            }
-                        }
+                        handleRustLoopEvent(
+                            scope = producerScope,
+                            event = event,
+                            context = context,
+                        )
                     }
             } catch (e: CancellationException) {
                 loggingPort.debug(TAG, "sendPrompt cancelled provider=$provider")
@@ -326,6 +196,215 @@ class RustLoopInferenceService(
                 send(InferenceEvent.Error(e, modelType))
             }
         }.flowOn(Dispatchers.IO)
+
+    private class RustLoopTurnContext(
+        val startedAtMs: Long,
+        val options: GenerationOptions,
+        val userContent: String,
+        val closeConversation: Boolean,
+        val assistantText: StringBuilder = StringBuilder(),
+        val sessionTurnIndex: AtomicInteger = AtomicInteger(0),
+        val modelTurnInProgress: AtomicBoolean = AtomicBoolean(false),
+    )
+
+    private fun seedRustLoopTurn(
+        prompt: String,
+        options: GenerationOptions,
+    ): AgentTurnTaintTracker {
+        activeChatId = options.chatId
+        toolActivationRegistry.seedTurn(options.activeTools.map { it.name })
+        val taintTracker = AgentTurnTaintTracker()
+        val hasUntrustedContent =
+            options.hasUntrustedContext || options.includedFiles.isNotEmpty() || prompt.contains("File attached:")
+        if (hasUntrustedContent) {
+            taintTracker.markUntrustedExternalContent()
+        }
+        return taintTracker
+    }
+
+    private fun buildRustLoopHost(
+        options: GenerationOptions,
+        taintTracker: AgentTurnTaintTracker,
+        harnessOutputBuffer: HarnessOutputSanitizer.StreamBuffer,
+        modelTurnInProgress: AtomicBoolean,
+        telemetrySequenceIndex: AtomicInteger,
+        scope: ProducerScope<InferenceEvent>,
+    ): RustLoopAgentLoopHost =
+        RustLoopAgentLoopHost(
+            inner = inner,
+            options = options,
+            taintTracker = taintTracker,
+            rustLoopToolExecutor = rustLoopToolExecutor,
+            compactionSummarizerDelegate = compactionSummarizerDelegate,
+            rollingSummarizer = rollingSummarizer,
+            transcriptBuilder = transcriptBuilder,
+            modelType = modelType,
+            loggingPort = loggingPort,
+            toolActivationRegistry = toolActivationRegistry,
+            harnessOutputBuffer = harnessOutputBuffer,
+            modelTurnInProgress = modelTurnInProgress,
+            telemetrySequenceIndex = telemetrySequenceIndex,
+            buildContextSidecars = { ids -> buildContextSidecars(ids) },
+            onProviderTranscript = { latestProviderTranscript = it },
+            sendEvent = { event -> scope.send(event) },
+        )
+
+    private suspend fun handleRustLoopEvent(
+        scope: ProducerScope<InferenceEvent>,
+        event: AgentLoopEvent,
+        context: RustLoopTurnContext,
+    ) {
+        when (event) {
+            is AgentLoopEvent.TurnStarted -> {
+                context.sessionTurnIndex.set(event.index)
+                scope.send(InferenceEvent.AnswerStreamBoundary(modelType))
+            }
+            is AgentLoopEvent.TextToken ->
+                handleTextTokenLoopEvent(scope = scope, event = event, context = context)
+            is AgentLoopEvent.ThinkingToken -> scope.send(InferenceEvent.Thinking(event.text, modelType))
+            is AgentLoopEvent.ToolCallExecuted -> Unit
+            is AgentLoopEvent.TurnCompleted -> Unit
+            is AgentLoopEvent.CompactionApplied ->
+                scope.send(
+                    InferenceEvent.CompactionApplied(
+                        tier = event.tier,
+                        tokensBefore = event.tokensBefore,
+                        tokensAfter = event.tokensAfter,
+                        modelType = modelType,
+                        trigger = event.trigger,
+                    ),
+                )
+            is AgentLoopEvent.ToolRepaired ->
+                scope.send(InferenceEvent.ToolRepaired(event.originalName, event.resolvedName, event.confidence, modelType))
+            is AgentLoopEvent.KvCacheInvalidated -> {
+                inner.clearAppendOnlyOnRustCompactionBoundary()
+                loggingPort.info(TAG, "KV cache invalidated reason=${event.reason}")
+            }
+            is AgentLoopEvent.PreCompact ->
+                scope.send(InferenceEvent.PreCompact(event.trigger, modelType)).also {
+                    loggingPort.debug(TAG, "pre_compact trigger=${event.trigger}")
+                }
+            is AgentLoopEvent.CompactionBoundaryApplied -> {
+                inner.clearAppendOnlyOnRustCompactionBoundary(event.revisionAfter)
+                lastSeenRevision = event.revisionAfter
+                loggingPort.debug(
+                    TAG,
+                    "append_only cleared on destructive compaction revision=${event.revisionAfter}",
+                )
+            }
+            else -> handleTerminalLoopEvent(scope = scope, event = event, context = context)
+        }
+    }
+
+    private suspend fun handleTextTokenLoopEvent(
+        scope: ProducerScope<InferenceEvent>,
+        event: AgentLoopEvent.TextToken,
+        context: RustLoopTurnContext,
+    ) {
+        val text =
+            if (context.modelTurnInProgress.get()) {
+                event.text
+            } else {
+                HarnessOutputSanitizer.sanitize(event.text)
+            }
+        context.assistantText.append(text)
+        scope.send(InferenceEvent.PartialResponse(text, modelType))
+    }
+
+    private suspend fun handleTerminalLoopEvent(
+        scope: ProducerScope<InferenceEvent>,
+        event: AgentLoopEvent,
+        context: RustLoopTurnContext,
+    ) {
+        when (event) {
+            is AgentLoopEvent.PostCompact ->
+                handlePostCompactLoopEvent(scope = scope, event = event)
+            is AgentLoopEvent.Finished ->
+                handleFinishedLoopEvent(scope = scope, context = context)
+            is AgentLoopEvent.ModelApiRetryScheduled -> {
+                context.assistantText.clear()
+                scope.send(
+                    InferenceEvent.ModelApiRetryScheduled(
+                        attempt = event.attempt,
+                        maxAttempts = event.maxAttempts,
+                        delayMs = event.delayMs,
+                        reason = event.reason,
+                        modelType = modelType,
+                    ),
+                )
+            }
+            is AgentLoopEvent.Failed -> {
+                telemetryEventPort.emitInferenceExecutionOutcome(
+                    startedAtMs = context.startedAtMs,
+                    provider = provider,
+                    modelId = modelType.name,
+                    success = false,
+                    severity = TelemetrySeverity.WARNING,
+                    errorMessage = event.message,
+                    baseUrl = baseUrl,
+                    loggingPort = loggingPort,
+                )
+                scope.send(InferenceEvent.Error(Exception("Agent loop failed: ${event.message}"), modelType))
+            }
+            else -> Unit
+        }
+    }
+
+    private suspend fun handlePostCompactLoopEvent(
+        scope: ProducerScope<InferenceEvent>,
+        event: AgentLoopEvent.PostCompact,
+    ) {
+        if (event.transcriptRevisionAfter > lastSeenRevision) {
+            lastSeenRevision = event.transcriptRevisionAfter
+        }
+        scope.send(
+            InferenceEvent.PostCompact(
+                trigger = event.trigger,
+                summaryRef = event.summaryRef,
+                historyRef = event.historyRef,
+                modelType = modelType,
+            ),
+        )
+        loggingPort.debug(
+            TAG,
+            "post_compact trigger=${event.trigger} historyRef=${event.historyRef} " +
+                "transcriptRevisionAfter=${event.transcriptRevisionAfter}",
+        )
+    }
+
+    private suspend fun handleFinishedLoopEvent(
+        scope: ProducerScope<InferenceEvent>,
+        context: RustLoopTurnContext,
+    ) {
+        telemetryEventPort.emitInferenceExecutionOutcome(
+            startedAtMs = context.startedAtMs,
+            provider = provider,
+            modelId = modelType.name,
+            success = true,
+            baseUrl = baseUrl,
+            loggingPort = loggingPort,
+        )
+        context.options.userMessageId?.let { userMessageId ->
+            committedInferencePrompts.commit(
+                userMessageId = userMessageId,
+                content = context.userContent,
+            )
+        }
+        val completedTranscript =
+            latestProviderTranscript.takeIf { it.isNotEmpty() }
+                ?: transcriptBuilder.buildFallbackTranscript(context.userContent, context.assistantText.toString())
+        context.options.chatId?.let { chatId ->
+            committedInferenceTranscripts.commit(
+                chatId = chatId,
+                messages = completedTranscript,
+            )
+        }
+        conversationHistory.clear()
+        conversationHistory.addAll(completedTranscript)
+        latestProviderTranscript = emptyList()
+        if (context.closeConversation) closeSession()
+        scope.send(InferenceEvent.Finished(modelType))
+    }
 
     override suspend fun completeSingleTurn(
         sessionMessages: List<AgentLoopMessage>,
@@ -436,9 +515,7 @@ class RustLoopInferenceService(
             includedFiles = options.includedFiles,
         )
 
-    private suspend fun buildContextSidecars(
-        contextReferenceIds: List<String>,
-    ): String? {
+    private suspend fun buildContextSidecars(contextReferenceIds: List<String>): String? {
         val isNetworkAvailable = deviceEnvironmentRepository.isNetworkAvailable()
         val networkStatus =
             if (isNetworkAvailable) {

@@ -17,9 +17,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import com.browntowndev.enclave.application.port.inference.ProvidedTranscriptionPort
+import com.browntowndev.enclave.application.port.inference.StreamingSttPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
+import com.browntowndev.enclave.domain.model.inference.StreamingSttEvent
+import com.browntowndev.enclave.domain.model.inference.StreamingSttFailure
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioSpeechCoordinatorTest {
@@ -30,7 +31,7 @@ class StudioSpeechCoordinatorTest {
             FakeUtilityModelFile(),
             TestClock(),
             FakeSettingsPort(),
-            ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
+            StreamingSttPort { kotlinx.coroutines.flow.flowOf(StreamingSttEvent.Failed(StreamingSttFailure.SIGNED_OUT)) },
         ) {
             override operator fun invoke(
                 initialText: String,

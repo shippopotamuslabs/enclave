@@ -261,7 +261,6 @@ object ToolEnvelopeParser {
         portProvider?.invoke()
             ?: throw IllegalStateException("ToolEnvelopeParserPort is not installed")
 
-    @Suppress("LoopWithTooManyJumpStatements")
     private fun unescapeJson(value: String): String {
         val result = StringBuilder(value.length)
         var index = 0
@@ -272,31 +271,60 @@ object ToolEnvelopeParser {
                 index += 1
                 continue
             }
-
-            when (val escaped = value[index + 1]) {
-                '\\' -> result.append('\\')
-                '"' -> result.append('"')
-                '/' -> result.append('/')
-                'b' -> result.append('\b')
-                'f' -> result.append('\u000C')
-                'n' -> result.append('\n')
-                'r' -> result.append('\r')
-                't' -> result.append('\t')
-                'u' -> {
-                    val hexStart = index + 2
-                    val hexEnd = hexStart + 4
-                    require(hexEnd <= value.length) {
-                        "Invalid unicode escape sequence"
-                    }
-                    val codePoint = value.substring(hexStart, hexEnd).toInt(16)
-                    result.append(codePoint.toChar())
-                    index = hexEnd
-                    continue
-                }
-                else -> result.append(escaped)
-            }
-            index += 2
+            index = appendEscape(value, index, result)
         }
         return result.toString()
+    }
+
+    /** Appends the escape sequence starting at the backslash at [index]; returns the next index. */
+    private fun appendEscape(
+        value: String,
+        index: Int,
+        result: StringBuilder,
+    ): Int {
+        val escaped = value[index + 1]
+        simpleEscape(escaped)?.let { simple ->
+            result.append(simple)
+            return index + 2
+        }
+        if (escaped == 'u') {
+            return appendUnicodeEscape(
+                value = value,
+                index = index,
+                result = result,
+            )
+        }
+        result.append(escaped)
+        return index + 2
+    }
+
+    /** One-char JSON escapes; null for `u` (handled wider) and passthrough escapes. */
+    private fun simpleEscape(escaped: Char): Char? =
+        when (escaped) {
+            '\\' -> '\\'
+            '"' -> '"'
+            '/' -> '/'
+            'b' -> '\b'
+            'f' -> '\u000C'
+            'n' -> '\n'
+            'r' -> '\r'
+            't' -> '\t'
+            else -> null
+        }
+
+    /** Appends a `\uXXXX` escape starting at [index]; returns the index past the hex digits. */
+    private fun appendUnicodeEscape(
+        value: String,
+        index: Int,
+        result: StringBuilder,
+    ): Int {
+        val hexStart = index + 2
+        val hexEnd = hexStart + 4
+        require(hexEnd <= value.length) {
+            "Invalid unicode escape sequence"
+        }
+        val codePoint = value.substring(hexStart, hexEnd).toInt(16)
+        result.append(codePoint.toChar())
+        return hexEnd
     }
 }

@@ -29,14 +29,7 @@ open class StartCloudSyncListeningUseCase
         ): StartCloudSyncResult {
             entitlementPort.entitlementState.value.cloudSyncGateFailureOrNull()?.let { return it }
 
-            if (uploadLocalFirst) {
-                val uploadResult = cloudSyncPort.syncAllLocalDataToCloud()
-                if (uploadResult.isFailure) {
-                    return StartCloudSyncResult.Failed(
-                        uploadResult.exceptionOrNull() ?: IllegalStateException("upload failed"),
-                    )
-                }
-            }
+            uploadLocalFirstOrFailure(uploadLocalFirst)?.let { return it }
 
             val totalEstimate: Long? =
                 suspendRunCatching {
@@ -44,24 +37,59 @@ open class StartCloudSyncListeningUseCase
                 }.getOrNull()
 
             // Report initial progress state
-            val initialProgress =
-                if (totalEstimate != null) {
-                    CloudSyncReplayProgress(
-                        appliedCount = 0L,
-                        totalEstimate = totalEstimate,
-                        progressFraction = 0f,
-                        status = "Syncing updates (0/$totalEstimate)...",
-                    )
-                } else {
-                    CloudSyncReplayProgress(
-                        appliedCount = 0L,
-                        totalEstimate = null,
-                        progressFraction = null,
-                        status = "Checking for updates...",
-                    )
-                }
-            onProgress?.invoke(initialProgress)
+            onProgress?.invoke(initialProgress(totalEstimate))
 
+            replayUntilDrained(
+                totalEstimate = totalEstimate,
+                onProgress = onProgress,
+            )?.let { return it }
+
+            bootstrapOrFailure()?.let { return it }
+
+            cloudSyncPort.startListening()
+            return StartCloudSyncResult.Started
+        }
+
+        /** Uploads local data when [uploadLocalFirst] is set; returns the failure result, if any. */
+        private suspend fun uploadLocalFirstOrFailure(uploadLocalFirst: Boolean): StartCloudSyncResult.Failed? {
+            if (!uploadLocalFirst) {
+                return null
+            }
+            val uploadResult = cloudSyncPort.syncAllLocalDataToCloud()
+            if (uploadResult.isFailure) {
+                return StartCloudSyncResult.Failed(
+                    uploadResult.exceptionOrNull() ?: IllegalStateException("upload failed"),
+                )
+            }
+            return null
+        }
+
+        /** Initial replay progress, with an estimate only when the remaining-events count is known. */
+        private fun initialProgress(totalEstimate: Long?): CloudSyncReplayProgress =
+            if (totalEstimate != null) {
+                CloudSyncReplayProgress(
+                    appliedCount = 0L,
+                    totalEstimate = totalEstimate,
+                    progressFraction = 0f,
+                    status = "Syncing updates (0/$totalEstimate)...",
+                )
+            } else {
+                CloudSyncReplayProgress(
+                    appliedCount = 0L,
+                    totalEstimate = null,
+                    progressFraction = null,
+                    status = "Checking for updates...",
+                )
+            }
+
+        /**
+         * Replays the remote feed page by page until drained, reporting cumulative progress;
+         * returns the failure result, or null when the feed is drained.
+         */
+        private suspend fun replayUntilDrained(
+            totalEstimate: Long?,
+            onProgress: (suspend (CloudSyncReplayProgress) -> Unit)?,
+        ): StartCloudSyncResult.Failed? {
             var safety = 0
             var cumulativeApplied = 0L
             while (true) {
@@ -74,34 +102,10 @@ open class StartCloudSyncListeningUseCase
                 val replay = replayResult.getOrThrow()
                 cumulativeApplied += replay.eventsApplied
 
-                val currentEstimate =
-                    if (totalEstimate != null) {
-                        maxOf(totalEstimate, cumulativeApplied)
-                    } else {
-                        null
-                    }
-
-                val fraction =
-                    if (currentEstimate != null && currentEstimate > 0) {
-                        val f = cumulativeApplied.toFloat() / currentEstimate
-                        if (f > 1.0f) 1.0f else f
-                    } else {
-                        null
-                    }
-
-                val status =
-                    if (currentEstimate != null) {
-                        "Syncing updates ($cumulativeApplied/$currentEstimate)..."
-                    } else {
-                        "Syncing updates..."
-                    }
-
                 onProgress?.invoke(
-                    CloudSyncReplayProgress(
-                        appliedCount = cumulativeApplied,
-                        totalEstimate = currentEstimate,
-                        progressFraction = fraction,
-                        status = status,
+                    replayProgress(
+                        cumulativeApplied = cumulativeApplied,
+                        totalEstimate = totalEstimate,
                     ),
                 )
 
@@ -111,7 +115,46 @@ open class StartCloudSyncListeningUseCase
                     return StartCloudSyncResult.Failed(IllegalStateException("replay exceeded max pages"))
                 }
             }
+            return null
+        }
 
+        /** Cumulative replay progress for one applied page, clamped to the known estimate. */
+        private fun replayProgress(
+            cumulativeApplied: Long,
+            totalEstimate: Long?,
+        ): CloudSyncReplayProgress {
+            val currentEstimate =
+                if (totalEstimate != null) {
+                    maxOf(totalEstimate, cumulativeApplied)
+                } else {
+                    null
+                }
+
+            val fraction =
+                if (currentEstimate != null && currentEstimate > 0) {
+                    val f = cumulativeApplied.toFloat() / currentEstimate
+                    if (f > 1.0f) 1.0f else f
+                } else {
+                    null
+                }
+
+            val status =
+                if (currentEstimate != null) {
+                    "Syncing updates ($cumulativeApplied/$currentEstimate)..."
+                } else {
+                    "Syncing updates..."
+                }
+
+            return CloudSyncReplayProgress(
+                appliedCount = cumulativeApplied,
+                totalEstimate = currentEstimate,
+                progressFraction = fraction,
+                status = status,
+            )
+        }
+
+        /** Bootstraps feature settings; returns the failure result, if any. */
+        private suspend fun bootstrapOrFailure(): StartCloudSyncResult.Failed? {
             val bootstrapResult = cloudSyncPort.bootstrapFeatureSettings()
             if (bootstrapResult.isFailure) {
                 return StartCloudSyncResult.Failed(
@@ -119,9 +162,7 @@ open class StartCloudSyncListeningUseCase
                         ?: IllegalStateException("feature settings bootstrap failed"),
                 )
             }
-
-            cloudSyncPort.startListening()
-            return StartCloudSyncResult.Started
+            return null
         }
 
         private companion object {
