@@ -128,47 +128,19 @@ fun HistoryScreen(
         overlayTopBar = true,
         horizontalPadding = 0.dp,
     ) { chrome ->
-        val navigationBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding =
-                PaddingValues(
-                    top = chrome.top,
-                    bottom = navigationBarsBottom,
-                ),
-        ) {
-            item {
-                HistoryNavSection(
+        HistoryListSection(
+            uiState = uiState,
+            shimmer = shimmer,
+            topPadding = chrome.top,
+            navCallbacks =
+                HistoryNavCallbacks(
                     onNewChatClick = onNewChatClick,
                     onStudioClick = onStudioClick,
                     onGalleryClick = onGalleryClick,
-                )
-            }
-
-            if (uiState.isLoading) {
-                historySkeletonItems(shimmer = shimmer)
-            } else {
-                if (uiState.pinnedChats.isNotEmpty()) {
-                    historyChatSection(
-                        header = "Pinned",
-                        chats = uiState.pinnedChats,
-                        shimmer = shimmer,
-                        onChatClick = onChatClick,
-                        onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
-                    )
-                }
-
-                if (uiState.otherChats.isNotEmpty()) {
-                    historyChatSection(
-                        header = "Recent",
-                        chats = uiState.otherChats,
-                        shimmer = shimmer,
-                        onChatClick = onChatClick,
-                        onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
-                    )
-                }
-            }
-        }
+                ),
+            onChatClick = onChatClick,
+            onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
+        )
     }
 
     HistoryOptionsHost(
@@ -185,6 +157,78 @@ fun HistoryScreen(
         onPinChat = onPinChat,
         onDeleteChat = onDeleteChat,
     )
+}
+
+@Composable
+private fun HistoryListSection(
+    uiState: HistoryUiState,
+    shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
+    topPadding: androidx.compose.ui.unit.Dp,
+    navCallbacks: HistoryNavCallbacks,
+    onChatClick: (String) -> Unit,
+    onShowOptions: (HistoryChat) -> Unit,
+) {
+    val navigationBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding =
+            PaddingValues(
+                top = topPadding,
+                bottom = navigationBarsBottom,
+            ),
+    ) {
+        historyListContent(
+            uiState = uiState,
+            shimmer = shimmer,
+            navCallbacks = navCallbacks,
+            onChatClick = onChatClick,
+            onShowOptions = onShowOptions,
+        )
+    }
+}
+
+private class HistoryNavCallbacks(
+    val onNewChatClick: () -> Unit,
+    val onStudioClick: () -> Unit,
+    val onGalleryClick: () -> Unit,
+)
+
+private fun androidx.compose.foundation.lazy.LazyListScope.historyListContent(
+    uiState: HistoryUiState,
+    shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
+    navCallbacks: HistoryNavCallbacks,
+    onChatClick: (String) -> Unit,
+    onShowOptions: (HistoryChat) -> Unit,
+) {
+    item {
+        HistoryNavSection(
+            onNewChatClick = navCallbacks.onNewChatClick,
+            onStudioClick = navCallbacks.onStudioClick,
+            onGalleryClick = navCallbacks.onGalleryClick,
+        )
+    }
+    if (uiState.isLoading) {
+        historySkeletonItems(shimmer = shimmer)
+    } else {
+        if (uiState.pinnedChats.isNotEmpty()) {
+            historyChatSection(
+                header = "Pinned",
+                chats = uiState.pinnedChats,
+                shimmer = shimmer,
+                onChatClick = onChatClick,
+                onShowOptions = onShowOptions,
+            )
+        }
+        if (uiState.otherChats.isNotEmpty()) {
+            historyChatSection(
+                header = "Recent",
+                chats = uiState.otherChats,
+                shimmer = shimmer,
+                onChatClick = onChatClick,
+                onShowOptions = onShowOptions,
+            )
+        }
+    }
 }
 
 @Composable

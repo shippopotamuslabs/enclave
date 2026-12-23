@@ -165,6 +165,43 @@ fun ModelChoiceStep(
 
     val canContinue = modelChoiceCanContinue(selectedModelChoice, selectedProvider)
 
+    ModelChoiceMainColumn(
+        modifier = modifier,
+        scrollState = scrollState,
+        selectedModelChoice = selectedModelChoice,
+        onModelChoiceSelected = onModelChoiceSelected,
+        selectedProvider = selectedProvider,
+        isConfigured = isConfigured,
+        canContinue = canContinue,
+        borderColor = borderColor,
+        onProviderSelected = onProviderSelected,
+        onConfigureSelected = { showConfigureStep = true },
+        onPrevious = onPrevious,
+        onContinueClick = {
+            if (selectedModelChoice == ModelChoice.API && !isConfigured) {
+                showConfigureStep = true
+            } else {
+                onNext()
+            }
+        },
+    )
+}
+
+@Composable
+private fun ModelChoiceMainColumn(
+    modifier: Modifier,
+    scrollState: androidx.compose.foundation.ScrollState,
+    selectedModelChoice: ModelChoice,
+    onModelChoiceSelected: (ModelChoice) -> Unit,
+    selectedProvider: ApiProviderUi?,
+    isConfigured: Boolean,
+    canContinue: Boolean,
+    borderColor: androidx.compose.ui.graphics.Color,
+    onProviderSelected: (ApiProviderUi) -> Unit,
+    onConfigureSelected: () -> Unit,
+    onPrevious: () -> Unit,
+    onContinueClick: () -> Unit,
+) {
     Column(
         modifier =
             modifier
@@ -173,40 +210,55 @@ fun ModelChoiceStep(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         // Scrollable content area
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState),
-        ) {
-            ModelChoiceCardsColumn(
-                selectedModelChoice = selectedModelChoice,
-                onModelChoiceSelected = onModelChoiceSelected,
-            )
-
-            ApiProviderConfigurationSection(
-                selectedModelChoice = selectedModelChoice,
-                selectedProvider = selectedProvider,
-                isConfigured = isConfigured,
-                borderColor = borderColor,
-                onProviderSelected = onProviderSelected,
-                onConfigureSelected = { showConfigureStep = true },
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-
+        ModelChoiceScrollableContent(
+            scrollState = scrollState,
+            selectedModelChoice = selectedModelChoice,
+            onModelChoiceSelected = onModelChoiceSelected,
+            selectedProvider = selectedProvider,
+            isConfigured = isConfigured,
+            borderColor = borderColor,
+            onProviderSelected = onProviderSelected,
+            onConfigureSelected = onConfigureSelected,
+        )
         ModelChoiceStepBottomBar(
             canContinue = canContinue,
             onPrevious = onPrevious,
-            onContinueClick = {
-                if (selectedModelChoice == ModelChoice.API && !isConfigured) {
-                    showConfigureStep = true
-                } else {
-                    onNext()
-                }
-            },
+            onContinueClick = onContinueClick,
         )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.ModelChoiceScrollableContent(
+    scrollState: androidx.compose.foundation.ScrollState,
+    selectedModelChoice: ModelChoice,
+    onModelChoiceSelected: (ModelChoice) -> Unit,
+    selectedProvider: ApiProviderUi?,
+    isConfigured: Boolean,
+    borderColor: androidx.compose.ui.graphics.Color,
+    onProviderSelected: (ApiProviderUi) -> Unit,
+    onConfigureSelected: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+    ) {
+        ModelChoiceCardsColumn(
+            selectedModelChoice = selectedModelChoice,
+            onModelChoiceSelected = onModelChoiceSelected,
+        )
+        ApiProviderConfigurationSection(
+            selectedModelChoice = selectedModelChoice,
+            selectedProvider = selectedProvider,
+            isConfigured = isConfigured,
+            borderColor = borderColor,
+            onProviderSelected = onProviderSelected,
+            onConfigureSelected = onConfigureSelected,
+        )
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

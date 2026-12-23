@@ -75,42 +75,26 @@ fun ModelPickerPane(
                 .verticalScroll(rememberScrollState()),
     ) {
         if (assets.isEmpty) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "No models available for ${modelTypeLabel ?: "this type"}.",
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            ModelPickerEmpty(modelTypeLabel = modelTypeLabel)
         } else {
-            if (assets.localAssets.isNotEmpty()) {
-                EnclaveSectionHeader(text = "On-Device")
-                Spacer(modifier = Modifier.height(8.dp))
-                assets.localAssets.forEach { option ->
-                    ModelPickerRow(option, selectedId, onStageSelection)
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-            if (assets.apiAssets.isNotEmpty()) {
-                EnclaveSectionHeader(text = "API")
-                Spacer(modifier = Modifier.height(8.dp))
-                assets.apiAssets.forEach { option ->
-                    ModelPickerRow(option, selectedId, onStageSelection)
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-            if (assets.mediaAssets.isNotEmpty()) {
-                EnclaveSectionHeader(text = "Providers")
-                Spacer(modifier = Modifier.height(8.dp))
-                assets.mediaAssets.forEach { option ->
-                    ModelPickerRow(option, selectedId, onStageSelection)
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
+            ModelPickerSection(
+                title = "On-Device",
+                options = assets.localAssets,
+                selectedId = selectedId,
+                onStageSelection = onStageSelection,
+            )
+            ModelPickerSection(
+                title = "API",
+                options = assets.apiAssets,
+                selectedId = selectedId,
+                onStageSelection = onStageSelection,
+            )
+            ModelPickerSection(
+                title = "Providers",
+                options = assets.mediaAssets,
+                selectedId = selectedId,
+                onStageSelection = onStageSelection,
+            )
         }
 
         Row(
@@ -130,6 +114,38 @@ fun ModelPickerPane(
             )
         }
         Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun ModelPickerEmpty(modelTypeLabel: String?) {
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "No models available for ${modelTypeLabel ?: "this type"}.",
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun ModelPickerSection(
+    title: String,
+    options: List<StudioModelOptionUi>,
+    selectedId: String?,
+    onStageSelection: (StudioModelOptionUi) -> Unit,
+) {
+    if (options.isNotEmpty()) {
+        EnclaveSectionHeader(text = title)
+        Spacer(modifier = Modifier.height(8.dp))
+        options.forEach { option ->
+            ModelPickerRow(option, selectedId, onStageSelection)
+        }
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 

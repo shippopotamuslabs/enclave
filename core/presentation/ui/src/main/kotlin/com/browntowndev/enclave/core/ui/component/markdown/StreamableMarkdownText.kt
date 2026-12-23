@@ -80,18 +80,12 @@ fun StreamableMarkdownText(
     }
 
     val theme =
-        remember(bodyStyle, themeFactory, spec) {
-            if (themeFactory != null) {
-                themeFactory.create()
-            } else {
-                // ENC-422: one spec-driven entry point for both families/modes;
-                // body color is tinted from the spec.
-                markdownTheme(
-                    spec = spec,
-                    bodyStyle = resolvedBodyStyle.copy(color = spec.colors.textPrimary),
-                )
-            }
-        }
+        rememberStreamableTheme(
+            bodyStyle = bodyStyle,
+            themeFactory = themeFactory,
+            spec = spec,
+            resolvedBodyStyle = resolvedBodyStyle,
+        )
 
     // Read the cache at composition entry. Non-null on re-entry after LazyColumn eviction,
     // allowing synchronous render with no async-parse spinner.
@@ -109,41 +103,97 @@ fun StreamableMarkdownText(
 
     if (!isStreaming && cachedDocument != null) {
         // Fast path: pre-parsed document is available — renders synchronously, no spinner.
-        SelectionContainer(modifier = modifier) {
-            Markdown(
-                document = cachedDocument,
-                colors = theme.colors,
-                typography = theme.typography,
-                layout = theme.layout,
-                codeColors = theme.codeColors,
-                codeTypography = theme.codeTypography,
-                codeLayout = theme.codeLayout,
-                latexConfig = theme.latexConfig,
-                components = theme.components,
-                enableScroll = enableScroll,
-                interactions = MarkdownInteractions(onLinkClick = onLinkClick),
-            )
-        }
+        StreamableCachedMarkdown(
+            modifier = modifier,
+            cachedDocument = cachedDocument,
+            theme = theme,
+            enableScroll = enableScroll,
+            onLinkClick = onLinkClick,
+        )
     } else {
         // Streaming or first render before cache is populated: library handles async parse.
         // Do not key the subtree on streaming vs complete: that disposal remeasures the
         // LazyColumn parent row and snaps scroll when streaming finishes.
-        SelectionContainer(modifier = modifier) {
-            Markdown(
-                markdown = markdown,
-                isStreaming = isStreaming,
-                colors = theme.colors,
-                typography = theme.typography,
-                layout = theme.layout,
-                codeColors = theme.codeColors,
-                codeTypography = theme.codeTypography,
-                codeLayout = theme.codeLayout,
-                latexConfig = theme.latexConfig,
-                components = theme.components,
-                enableScroll = enableScroll,
-                interactions = MarkdownInteractions(onLinkClick = onLinkClick),
+        StreamableStreamingMarkdown(
+            modifier = modifier,
+            markdown = markdown,
+            isStreaming = isStreaming,
+            theme = theme,
+            enableScroll = enableScroll,
+            onLinkClick = onLinkClick,
+        )
+    }
+}
+
+@Composable
+private fun rememberStreamableTheme(
+    bodyStyle: TextStyle?,
+    themeFactory: MarkdownThemeFactory?,
+    spec: com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec,
+    resolvedBodyStyle: TextStyle,
+): com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme =
+    remember(bodyStyle, themeFactory, spec) {
+        if (themeFactory != null) {
+            themeFactory.create()
+        } else {
+            // ENC-422: one spec-driven entry point for both families/modes;
+            // body color is tinted from the spec.
+            markdownTheme(
+                spec = spec,
+                bodyStyle = resolvedBodyStyle.copy(color = spec.colors.textPrimary),
             )
         }
+    }
+
+@Composable
+private fun StreamableCachedMarkdown(
+    modifier: Modifier,
+    cachedDocument: com.hrm.markdown.parser.ast.Document,
+    theme: com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme,
+    enableScroll: Boolean,
+    onLinkClick: ((String) -> Unit)?,
+) {
+    SelectionContainer(modifier = modifier) {
+        Markdown(
+            document = cachedDocument,
+            colors = theme.colors,
+            typography = theme.typography,
+            layout = theme.layout,
+            codeColors = theme.codeColors,
+            codeTypography = theme.codeTypography,
+            codeLayout = theme.codeLayout,
+            latexConfig = theme.latexConfig,
+            components = theme.components,
+            enableScroll = enableScroll,
+            interactions = MarkdownInteractions(onLinkClick = onLinkClick),
+        )
+    }
+}
+
+@Composable
+private fun StreamableStreamingMarkdown(
+    modifier: Modifier,
+    markdown: String,
+    isStreaming: Boolean,
+    theme: com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme,
+    enableScroll: Boolean,
+    onLinkClick: ((String) -> Unit)?,
+) {
+    SelectionContainer(modifier = modifier) {
+        Markdown(
+            markdown = markdown,
+            isStreaming = isStreaming,
+            colors = theme.colors,
+            typography = theme.typography,
+            layout = theme.layout,
+            codeColors = theme.codeColors,
+            codeTypography = theme.codeTypography,
+            codeLayout = theme.codeLayout,
+            latexConfig = theme.latexConfig,
+            components = theme.components,
+            enableScroll = enableScroll,
+            interactions = MarkdownInteractions(onLinkClick = onLinkClick),
+        )
     }
 }
 

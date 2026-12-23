@@ -52,115 +52,26 @@ fun ArtifactExportWizardContent(
     Column(
         modifier = modifier.fillMaxWidth(),
     ) {
-        EnclaveSheetHeader(
-            title = stringResource(R.string.artifact_export_sheet_title),
-            subtitle = state.title,
-            onDismiss = onDismiss,
-            trailingContent = {
-                EnclaveIconButton(
-                    onClick = onDismiss,
-                    icon = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.artifact_export_close),
-                    enabled = !state.isExporting,
-                )
-            },
-        )
+        ArtifactExportWizardHeader(state = state, onDismiss = onDismiss)
 
         Spacer(modifier = Modifier.height(12.dp))
 
         when (state.step) {
-            ArtifactExportWizardStep.CHOOSE_FORMAT -> {
-                EnclaveSectionHeader(text = stringResource(R.string.artifact_export_step_format))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WizardSelectableCard(
-                        selected = state.selectedFormat == WizardExportFormat.PDF,
-                        onClick = { onSelectFormat(WizardExportFormat.PDF) },
-                        enabled = !state.isExporting,
-                        icon = Icons.Default.PictureAsPdf,
-                        title = stringResource(R.string.artifact_export_format_pdf),
-                        subtitle = stringResource(R.string.artifact_export_format_pdf_subtitle),
-                    )
-                    WizardSelectableCard(
-                        selected = state.selectedFormat == WizardExportFormat.WORD,
-                        onClick = { onSelectFormat(WizardExportFormat.WORD) },
-                        enabled = !state.isExporting,
-                        icon = Icons.AutoMirrored.Filled.Article,
-                        title = stringResource(R.string.artifact_export_format_word),
-                        subtitle = stringResource(R.string.artifact_export_format_word_subtitle),
-                    )
-                    WizardSelectableCard(
-                        selected = state.selectedFormat == WizardExportFormat.BOTH,
-                        onClick = { onSelectFormat(WizardExportFormat.BOTH) },
-                        enabled = !state.isExporting,
-                        icon = Icons.Default.Layers,
-                        title = stringResource(R.string.artifact_export_format_both),
-                        subtitle = stringResource(R.string.artifact_export_format_both_subtitle),
-                    )
-                }
-            }
-            ArtifactExportWizardStep.CHOOSE_DESTINATION -> {
-                EnclaveSectionHeader(text = stringResource(R.string.artifact_export_step_destination))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WizardSelectableCard(
-                        selected = state.selectedDestination == WizardExportDestination.SHARE,
-                        onClick = { onSelectDestination(WizardExportDestination.SHARE) },
-                        enabled = !state.isExporting,
-                        icon = Icons.Default.Share,
-                        title = stringResource(R.string.artifact_export_dest_share),
-                        subtitle = stringResource(R.string.artifact_export_dest_share_subtitle),
-                        showNavigationChevron = false,
-                    )
-                    WizardSelectableCard(
-                        selected = state.selectedDestination == WizardExportDestination.DOWNLOAD,
-                        onClick = { onSelectDestination(WizardExportDestination.DOWNLOAD) },
-                        enabled = !state.isExporting,
-                        icon = Icons.Default.FileDownload,
-                        title = stringResource(R.string.artifact_export_dest_download),
-                        subtitle = stringResource(R.string.artifact_export_dest_download_subtitle),
-                        showNavigationChevron = false,
-                    )
-                }
-            }
-        }
-
-        if (state.isExporting) {
-            Spacer(modifier = Modifier.height(20.dp))
-            LinearProgressIndicator(
-                color = EnclaveThemeAccessor.colors.accent,
-                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                strokeCap = StrokeCap.Butt,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(EnclaveThemeAccessor.shapes.panel),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.artifact_export_in_progress),
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
-
-        state.errorMessage?.let { message ->
-            Spacer(modifier = Modifier.height(20.dp))
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.errorContainer,
-                            borderColor = EnclaveThemeAccessor.colors.error,
-                            withShadow = false,
-                        ).padding(12.dp),
-            ) {
-                Text(
-                    text = message,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+            ArtifactExportWizardStep.CHOOSE_FORMAT ->
+                ArtifactExportFormatStep(
+                    state = state,
+                    onSelectFormat = onSelectFormat,
                 )
-            }
+            ArtifactExportWizardStep.CHOOSE_DESTINATION ->
+                ArtifactExportDestinationStep(
+                    state = state,
+                    onSelectDestination = onSelectDestination,
+                )
         }
+
+        ArtifactExportProgress(isExporting = state.isExporting)
+
+        ArtifactExportErrorBanner(message = state.errorMessage)
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -170,6 +81,133 @@ fun ArtifactExportWizardContent(
             onNext = onNext,
             onConfirmExport = onConfirmExport,
         )
+    }
+}
+
+@Composable
+private fun ArtifactExportWizardHeader(
+    state: ArtifactExportSheetState.Visible,
+    onDismiss: () -> Unit,
+) {
+    EnclaveSheetHeader(
+        title = stringResource(R.string.artifact_export_sheet_title),
+        subtitle = state.title,
+        onDismiss = onDismiss,
+        trailingContent = {
+            EnclaveIconButton(
+                onClick = onDismiss,
+                icon = Icons.Default.Close,
+                contentDescription = stringResource(R.string.artifact_export_close),
+                enabled = !state.isExporting,
+            )
+        },
+    )
+}
+
+@Composable
+private fun ArtifactExportFormatStep(
+    state: ArtifactExportSheetState.Visible,
+    onSelectFormat: (WizardExportFormat) -> Unit,
+) {
+    EnclaveSectionHeader(text = stringResource(R.string.artifact_export_step_format))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WizardSelectableCard(
+            selected = state.selectedFormat == WizardExportFormat.PDF,
+            onClick = { onSelectFormat(WizardExportFormat.PDF) },
+            enabled = !state.isExporting,
+            icon = Icons.Default.PictureAsPdf,
+            title = stringResource(R.string.artifact_export_format_pdf),
+            subtitle = stringResource(R.string.artifact_export_format_pdf_subtitle),
+        )
+        WizardSelectableCard(
+            selected = state.selectedFormat == WizardExportFormat.WORD,
+            onClick = { onSelectFormat(WizardExportFormat.WORD) },
+            enabled = !state.isExporting,
+            icon = Icons.AutoMirrored.Filled.Article,
+            title = stringResource(R.string.artifact_export_format_word),
+            subtitle = stringResource(R.string.artifact_export_format_word_subtitle),
+        )
+        WizardSelectableCard(
+            selected = state.selectedFormat == WizardExportFormat.BOTH,
+            onClick = { onSelectFormat(WizardExportFormat.BOTH) },
+            enabled = !state.isExporting,
+            icon = Icons.Default.Layers,
+            title = stringResource(R.string.artifact_export_format_both),
+            subtitle = stringResource(R.string.artifact_export_format_both_subtitle),
+        )
+    }
+}
+
+@Composable
+private fun ArtifactExportDestinationStep(
+    state: ArtifactExportSheetState.Visible,
+    onSelectDestination: (WizardExportDestination) -> Unit,
+) {
+    EnclaveSectionHeader(text = stringResource(R.string.artifact_export_step_destination))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WizardSelectableCard(
+            selected = state.selectedDestination == WizardExportDestination.SHARE,
+            onClick = { onSelectDestination(WizardExportDestination.SHARE) },
+            enabled = !state.isExporting,
+            icon = Icons.Default.Share,
+            title = stringResource(R.string.artifact_export_dest_share),
+            subtitle = stringResource(R.string.artifact_export_dest_share_subtitle),
+            showNavigationChevron = false,
+        )
+        WizardSelectableCard(
+            selected = state.selectedDestination == WizardExportDestination.DOWNLOAD,
+            onClick = { onSelectDestination(WizardExportDestination.DOWNLOAD) },
+            enabled = !state.isExporting,
+            icon = Icons.Default.FileDownload,
+            title = stringResource(R.string.artifact_export_dest_download),
+            subtitle = stringResource(R.string.artifact_export_dest_download_subtitle),
+            showNavigationChevron = false,
+        )
+    }
+}
+
+@Composable
+private fun ArtifactExportProgress(isExporting: Boolean) {
+    if (isExporting) {
+        Spacer(modifier = Modifier.height(20.dp))
+        LinearProgressIndicator(
+            color = EnclaveThemeAccessor.colors.accent,
+            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+            strokeCap = StrokeCap.Butt,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(EnclaveThemeAccessor.shapes.panel),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.artifact_export_in_progress),
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+    }
+}
+
+@Composable
+private fun ArtifactExportErrorBanner(message: String?) {
+    message?.let {
+        Spacer(modifier = Modifier.height(20.dp))
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .enclaveSurface(
+                        backgroundColor = MaterialTheme.colorScheme.errorContainer,
+                        borderColor = EnclaveThemeAccessor.colors.error,
+                        withShadow = false,
+                    ).padding(12.dp),
+        ) {
+            Text(
+                text = it,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        }
     }
 }
 

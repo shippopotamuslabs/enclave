@@ -79,113 +79,170 @@ fun WelcomeAgeGateStep(
                             .fillMaxWidth()
                             .padding(20.dp),
                 ) {
-                    Text(
-                        text = "WELCOME TO ENCLAVE",
-                        style =
-                            EnclaveThemeAccessor.spec.typography.headlineMedium.copy(
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
-                            ),
-                        color = EnclaveThemeAccessor.colors.accent,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Your models. Your keys. Your vault.",
-                        style =
-                            EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        color = EnclaveThemeAccessor.colors.textPrimary,
-                    )
+                    WelcomeAgeGateHeader()
 
-                    Spacer(modifier = Modifier.height(24.dp))
-                    EnclaveGroupDivider(modifier = Modifier.padding(horizontal = 0.dp))
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    AgeGateCheckboxRow(
+                    WelcomeAgeGateSection(
                         checked = ageConfirmed,
                         onCheckedChange = onAgeConfirmedChange,
-                        label = "I confirm I am 18 or older",
-                        contentDescription = OnboardingViewModel.AGE_GATE_CONTENT_DESCRIPTION,
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    AgeGateCheckboxRow(
+                    WelcomeTrackingSection(
                         checked = automaticErrorTrackingEnabled,
                         onCheckedChange = onAutomaticErrorTrackingChange,
-                        label = "Allow automatic tracking of errors",
-                        contentDescription = OnboardingViewModel.AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text =
-                            "Optional. When enabled, Enclave may send error diagnostics to help " +
-                                "improve stability. Your chat content stays encrypted on device.",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
-                    EnclaveGroupDivider(modifier = Modifier.padding(horizontal = 0.dp))
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    EnclaveSecondaryButton(
-                        text = "REVIEW TERMS OF SERVICE",
-                        onClick = {
+                    WelcomeTosSection(
+                        tosReviewed = tosReviewed,
+                        tosAccepted = tosAccepted,
+                        onTosAcceptedChange = onTosAcceptedChange,
+                        onReviewTos = {
                             showTosBottomSheet = true
                             onTosReviewedChange(true)
                         },
-                        modifier = Modifier.fillMaxWidth(),
                     )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    AgeGateCheckboxRow(
-                        checked = tosAccepted,
-                        onCheckedChange = onTosAcceptedChange,
-                        label = "I agree to the Terms of Service",
-                        contentDescription = "TOS Gate Checkbox",
-                        enabled = tosReviewed,
-                    )
-                    if (!tosReviewed) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Please review the Terms of Service to enable agreement.",
-                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                            color = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.7f),
-                            modifier = Modifier.padding(start = 48.dp),
-                        )
-                    }
                 }
             }
 
-            saveError?.let {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = it,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.error,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+            WelcomeSaveError(saveError = saveError)
         }
 
-        if (isSaving) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                EnclaveCircularProgressIndicator()
-            }
-        } else {
-            EnclavePrimaryButton(
-                text = continueButtonText,
-                onClick = onNext,
-                enabled = ageConfirmed && tosAccepted,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        WelcomeBottomAction(
+            isSaving = isSaving,
+            continueButtonText = continueButtonText,
+            onNext = onNext,
+            enabled = ageConfirmed && tosAccepted,
+        )
+    }
+}
+
+@Composable
+private fun WelcomeAgeGateHeader() {
+    Text(
+        text = "WELCOME TO ENCLAVE",
+        style =
+            EnclaveThemeAccessor.spec.typography.headlineMedium.copy(
+                fontWeight = FontWeight.Black,
+                letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
+            ),
+        color = EnclaveThemeAccessor.colors.accent,
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text = "Your models. Your keys. Your vault.",
+        style =
+            EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+        color = EnclaveThemeAccessor.colors.textPrimary,
+    )
+}
+
+@Composable
+private fun WelcomeAgeGateSection(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Spacer(modifier = Modifier.height(24.dp))
+    EnclaveGroupDivider(modifier = Modifier.padding(horizontal = 0.dp))
+    Spacer(modifier = Modifier.height(24.dp))
+    AgeGateCheckboxRow(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        label = "I confirm I am 18 or older",
+        contentDescription = OnboardingViewModel.AGE_GATE_CONTENT_DESCRIPTION,
+    )
+}
+
+@Composable
+private fun WelcomeTrackingSection(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Spacer(modifier = Modifier.height(16.dp))
+    AgeGateCheckboxRow(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        label = "Allow automatic tracking of errors",
+        contentDescription = OnboardingViewModel.AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION,
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text =
+            "Optional. When enabled, Enclave may send error diagnostics to help " +
+                "improve stability. Your chat content stays encrypted on device.",
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+}
+
+@Composable
+private fun WelcomeTosSection(
+    tosReviewed: Boolean,
+    tosAccepted: Boolean,
+    onTosAcceptedChange: (Boolean) -> Unit,
+    onReviewTos: () -> Unit,
+) {
+    Spacer(modifier = Modifier.height(24.dp))
+    EnclaveGroupDivider(modifier = Modifier.padding(horizontal = 0.dp))
+    Spacer(modifier = Modifier.height(24.dp))
+    EnclaveSecondaryButton(
+        text = "REVIEW TERMS OF SERVICE",
+        onClick = onReviewTos,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(modifier = Modifier.height(16.dp))
+    AgeGateCheckboxRow(
+        checked = tosAccepted,
+        onCheckedChange = onTosAcceptedChange,
+        label = "I agree to the Terms of Service",
+        contentDescription = "TOS Gate Checkbox",
+        enabled = tosReviewed,
+    )
+    if (!tosReviewed) {
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Please review the Terms of Service to enable agreement.",
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.7f),
+            modifier = Modifier.padding(start = 48.dp),
+        )
+    }
+}
+
+@Composable
+private fun WelcomeSaveError(saveError: String?) {
+    saveError?.let {
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = it,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.error,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun WelcomeBottomAction(
+    isSaving: Boolean,
+    continueButtonText: String,
+    onNext: () -> Unit,
+    enabled: Boolean,
+) {
+    if (isSaving) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            EnclaveCircularProgressIndicator()
         }
+    } else {
+        EnclavePrimaryButton(
+            text = continueButtonText,
+            onClick = onNext,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

@@ -38,25 +38,7 @@ internal fun AnalysisProgressStep(
         Spacer(Modifier.height(16.dp))
 
         if (errorMessage != null) {
-            Text(
-                text = "Analysis failed: $errorMessage",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.error,
-            )
-            Spacer(Modifier.height(24.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                EnclaveSecondaryButton(
-                    text = "Back",
-                    onClick = onBack,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.padding(horizontal = 4.dp))
-                EnclavePrimaryButton(
-                    text = "Retry",
-                    onClick = onRetry,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            AnalysisErrorContent(errorMessage = errorMessage, onBack = onBack, onRetry = onRetry)
         } else if (isComplete) {
             Text(
                 text = "Analysis complete. Preparing your profile for review…",
@@ -64,33 +46,73 @@ internal fun AnalysisProgressStep(
                 color = EnclaveThemeAccessor.colors.textPrimary,
             )
         } else {
-            val passName = currentPassName ?: "Preparing…"
-            Text(
-                text = "Pass $currentPass of $totalPasses: $passName",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-            )
-            Spacer(Modifier.height(12.dp))
-            if (totalPasses > 0) {
-                LinearProgressIndicator(
-                    progress = { currentPass.toFloat() / totalPasses },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = EnclaveThemeAccessor.colors.accent,
-                    trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                )
-            } else {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = EnclaveThemeAccessor.colors.accent,
-                    trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "This may take several minutes. You can leave the app — analysis continues in the background.",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
+            AnalysisProgressContent(
+                currentPass = currentPass,
+                currentPassName = currentPassName,
+                totalPasses = totalPasses,
             )
         }
     }
+}
+
+@Composable
+private fun AnalysisErrorContent(
+    errorMessage: String,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Text(
+        text = "Analysis failed: $errorMessage",
+        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+        color = EnclaveThemeAccessor.colors.error,
+    )
+    Spacer(Modifier.height(24.dp))
+    Row(modifier = Modifier.fillMaxWidth()) {
+        EnclaveSecondaryButton(
+            text = "Back",
+            onClick = onBack,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.padding(horizontal = 4.dp))
+        EnclavePrimaryButton(
+            text = "Retry",
+            onClick = onRetry,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun AnalysisProgressContent(
+    currentPass: Int,
+    currentPassName: String?,
+    totalPasses: Int,
+) {
+    val passName = currentPassName ?: "Preparing…"
+    Text(
+        text = "Pass $currentPass of $totalPasses: $passName",
+        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+        color = EnclaveThemeAccessor.colors.textPrimary,
+    )
+    Spacer(Modifier.height(12.dp))
+    if (totalPasses > 0) {
+        LinearProgressIndicator(
+            progress = { currentPass.toFloat() / totalPasses },
+            modifier = Modifier.fillMaxWidth(),
+            color = EnclaveThemeAccessor.colors.accent,
+            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+        )
+    } else {
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth(),
+            color = EnclaveThemeAccessor.colors.accent,
+            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+        )
+    }
+    Spacer(Modifier.height(16.dp))
+    Text(
+        text = "This may take several minutes. You can leave the app — analysis continues in the background.",
+        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
 }

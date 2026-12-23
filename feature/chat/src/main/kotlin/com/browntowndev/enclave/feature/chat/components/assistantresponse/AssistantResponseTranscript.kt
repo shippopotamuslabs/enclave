@@ -41,51 +41,73 @@ internal fun AssistantResponseTranscript(
 
     segments.forEach { segment ->
         key(segment.ordinal) {
-            when (segment) {
-                is TranscriptSegmentUi.ThinkingBlock -> {
-                    if (segment.isStreaming) {
-                        LiveThinkingTranscriptRow(
-                            segment = segment,
-                            isPreview = isPreview,
-                            toolCallBanner = toolCallBanner,
-                        ) {
-                            onOpenThinkingSheet(
-                                segment.text,
-                                null,
-                                true,
-                                0,
-                            )
-                        }
-                    } else {
-                        ThoughtForHeader(
-                            durationText =
-                                formatThinkingDuration(
-                                    (segment.durationSeconds ?: 0L).toInt().coerceAtLeast(0),
-                                ),
-                            isExpanded = false,
-                        ) {
-                            onOpenThinkingSheet(
-                                segment.text,
-                                segment.durationSeconds,
-                                false,
-                                (segment.durationSeconds ?: 0L).toInt().coerceAtLeast(0),
-                            )
-                        }
-                    }
-                }
-                is TranscriptSegmentUi.AnswerBlock -> {
-                    StreamableMarkdownText(
-                        markdown = segment.text,
-                        modifier = Modifier.fillMaxWidth(),
-                        enableScroll = false,
-                        isStreaming = segment.isStreaming && isStreaming,
-                        isPreview = isPreview,
-                        bodyStyle = AssistantResponseBodyTextStyle,
-                    )
-                }
-            }
+            TranscriptSegmentRow(
+                segment = segment,
+                isStreaming = isStreaming,
+                isPreview = isPreview,
+                toolCallBanner = toolCallBanner,
+                onOpenThinkingSheet = onOpenThinkingSheet,
+            )
         }
     }
 
     trailingStatusIndicator?.invoke()
+}
+
+@Composable
+private fun TranscriptSegmentRow(
+    segment: TranscriptSegmentUi,
+    isStreaming: Boolean,
+    isPreview: Boolean,
+    toolCallBanner: ToolCallBannerUi?,
+    onOpenThinkingSheet: (
+        text: String,
+        durationSeconds: Long?,
+        streaming: Boolean,
+        elapsedForComplete: Int,
+    ) -> Unit,
+) {
+    when (segment) {
+        is TranscriptSegmentUi.ThinkingBlock -> {
+            if (segment.isStreaming) {
+                LiveThinkingTranscriptRow(
+                    segment = segment,
+                    isPreview = isPreview,
+                    toolCallBanner = toolCallBanner,
+                ) {
+                    onOpenThinkingSheet(
+                        segment.text,
+                        null,
+                        true,
+                        0,
+                    )
+                }
+            } else {
+                ThoughtForHeader(
+                    durationText =
+                        formatThinkingDuration(
+                            (segment.durationSeconds ?: 0L).toInt().coerceAtLeast(0),
+                        ),
+                    isExpanded = false,
+                ) {
+                    onOpenThinkingSheet(
+                        segment.text,
+                        segment.durationSeconds,
+                        false,
+                        (segment.durationSeconds ?: 0L).toInt().coerceAtLeast(0),
+                    )
+                }
+            }
+        }
+        is TranscriptSegmentUi.AnswerBlock -> {
+            StreamableMarkdownText(
+                markdown = segment.text,
+                modifier = Modifier.fillMaxWidth(),
+                enableScroll = false,
+                isStreaming = segment.isStreaming && isStreaming,
+                isPreview = isPreview,
+                bodyStyle = AssistantResponseBodyTextStyle,
+            )
+        }
+    }
 }

@@ -24,6 +24,24 @@ private const val PREVIEW_TOKENIZER_TOTAL_BYTES = 500_000_000L
 
 private const val PREVIEW_LARGE_MODEL_TOTAL_BYTES = 8_000_000_000L
 
+private const val PREVIEW_QWEN_DOWNLOADED_BYTES = 2_500_000_000L
+
+private const val PREVIEW_QWEN_TOTAL_BYTES = 5_000_000_000L
+
+private const val PREVIEW_QWEN_SPEED_MBS = 12.4
+
+private const val PREVIEW_EMBEDDINGS_BYTES = 2_000_000_000L
+
+private const val PREVIEW_VISION_DOWNLOADED_BYTES = 400_000_000L
+
+private const val PREVIEW_VISION_TOTAL_BYTES = 1_200_000_000L
+
+private const val PREVIEW_DOWNLOADING_PROGRESS = 0.5f
+
+private const val PREVIEW_FAILED_PROGRESS = 0.3f
+
+private const val PREVIEW_PAUSED_PROGRESS = 0.33f
+
 // ==================== PREVIEWS ====================
 
 private val fakeFilesAllDownloading =
@@ -327,6 +345,33 @@ private fun PreviewDownloadComplete() {
     }
 }
 
+private fun previewFileProgressModel(
+    sha256: String,
+    displayName: String,
+    bytesDownloaded: Long,
+    totalBytes: Long,
+    status: FileStatusUi,
+    speedMBs: Double?,
+): FileProgressUiModel =
+    FileProgressUiModel(
+        filename = "model.gguf",
+        sha256 = sha256,
+        displayName = displayName,
+        bytesDownloaded = bytesDownloaded,
+        totalBytes = totalBytes,
+        status = status,
+        speedMBs = speedMBs,
+    )
+
+@Composable
+private fun PreviewFileProgressEntry(
+    file: FileProgressUiModel,
+    progress: Float,
+    downloadStatus: DownloadStatusUi,
+) {
+    FileProgressItem(file = file, progress = progress, downloadStatus = downloadStatus, postProcessProgress = null)
+}
+
 @Preview(name = "File States")
 @Composable
 private fun PreviewFileProgressItems() {
@@ -339,82 +384,46 @@ private fun PreviewFileProgressItems() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Downloading", style = EnclaveThemeAccessor.spec.typography.titleMedium, fontWeight = FontWeight.Bold)
-            FileProgressItem(
+            PreviewFileProgressEntry(
                 file =
-                    FileProgressUiModel(
-                        filename = "model.gguf",
-                        sha256 = "sha256-1",
-                        displayName = "Qwen 3 8B",
-                        bytesDownloaded = 2_500_000_000L,
-                        totalBytes = 5_000_000_000L,
-                        status = FileStatusUi.DOWNLOADING,
-                        speedMBs = 12.4,
+                    previewFileProgressModel(
+                        "sha256-1", "Qwen 3 8B", PREVIEW_QWEN_DOWNLOADED_BYTES, PREVIEW_QWEN_TOTAL_BYTES,
+                        FileStatusUi.DOWNLOADING, PREVIEW_QWEN_SPEED_MBS,
                     ),
-                progress = 0.5f,
+                progress = PREVIEW_DOWNLOADING_PROGRESS,
                 downloadStatus = DownloadStatusUi.DOWNLOADING,
-                postProcessProgress = null,
             )
-
             Text("Complete", style = EnclaveThemeAccessor.spec.typography.titleMedium, fontWeight = FontWeight.Bold)
-            FileProgressItem(
+            PreviewFileProgressEntry(
                 file =
-                    FileProgressUiModel(
-                        filename = "model.gguf",
-                        sha256 = "sha256-2",
-                        displayName = "Embeddings",
-                        bytesDownloaded = 2_000_000_000L,
-                        totalBytes = 2_000_000_000L,
-                        status = FileStatusUi.COMPLETE,
-                        speedMBs = null,
+                    previewFileProgressModel(
+                        "sha256-2", "Embeddings", PREVIEW_EMBEDDINGS_BYTES, PREVIEW_EMBEDDINGS_BYTES,
+                        FileStatusUi.COMPLETE, null,
                     ),
                 progress = 1f,
                 downloadStatus = DownloadStatusUi.READY,
-                postProcessProgress = null,
             )
-            FileProgressItem(
+            PreviewFileProgressEntry(
                 file =
-                    FileProgressUiModel(
-                        filename = "model.gguf",
-                        sha256 = "sha256-3",
-                        displayName = "Tokenizer",
-                        bytesDownloaded = PREVIEW_PARTIAL_BYTES,
-                        totalBytes = PREVIEW_TOKENIZER_TOTAL_BYTES,
-                        status = FileStatusUi.FAILED,
-                        speedMBs = null,
+                    previewFileProgressModel(
+                        "sha256-3", "Tokenizer", PREVIEW_PARTIAL_BYTES, PREVIEW_TOKENIZER_TOTAL_BYTES, FileStatusUi.FAILED, null,
                     ),
-                progress = 0.3f,
+                progress = PREVIEW_FAILED_PROGRESS,
                 downloadStatus = DownloadStatusUi.DOWNLOADING,
-                postProcessProgress = null,
             )
-            FileProgressItem(
+            PreviewFileProgressEntry(
                 file =
-                    FileProgressUiModel(
-                        filename = "model.gguf",
-                        sha256 = "sha256-4",
-                        displayName = "Vision Encoder",
-                        bytesDownloaded = 400_000_000L,
-                        totalBytes = 1_200_000_000L,
-                        status = FileStatusUi.PAUSED,
-                        speedMBs = null,
+                    previewFileProgressModel(
+                        "sha256-4", "Vision Encoder", PREVIEW_VISION_DOWNLOADED_BYTES, PREVIEW_VISION_TOTAL_BYTES,
+                        FileStatusUi.PAUSED, null,
                     ),
-                progress = 0.33f,
+                progress = PREVIEW_PAUSED_PROGRESS,
                 downloadStatus = DownloadStatusUi.DOWNLOADING,
-                postProcessProgress = null,
             )
-            FileProgressItem(
-                file =
-                    FileProgressUiModel(
-                        filename = "model.gguf",
-                        sha256 = "sha256-5",
-                        displayName = "Large Model",
-                        bytesDownloaded = 0L,
-                        totalBytes = PREVIEW_LARGE_MODEL_TOTAL_BYTES,
-                        status = FileStatusUi.QUEUED,
-                        speedMBs = null,
-                    ),
+            PreviewFileProgressEntry(
+                file = previewFileProgressModel("sha256-5", "Large Model", 0L, PREVIEW_LARGE_MODEL_TOTAL_BYTES, FileStatusUi.QUEUED, null),
                 progress = 0f,
                 downloadStatus = DownloadStatusUi.DOWNLOADING,
-                postProcessProgress = null,
             )
         }
     }

@@ -90,73 +90,95 @@ fun ModelConfigurationScreen(
         val shimmer = rememberEnclaveShimmer(label = "shimmer")
         val isLoading = uiState.assignments.assignments.isEmpty()
 
-        LazyColumn(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            contentPadding = PaddingValues(top = chrome.top),
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
-        ) {
-            val generalChatTypes = listOf(ModelTypeUi.FAST, ModelTypeUi.THINKING)
-            val crewModeTypes = listOf(ModelTypeUi.DRAFT_ONE, ModelTypeUi.DRAFT_TWO, ModelTypeUi.MAIN, ModelTypeUi.FINAL_SYNTHESIS)
-            val audioTypes = listOf(ModelTypeUi.TTS, ModelTypeUi.LIVE_VOICE)
-            val studioMediaTypes =
-                listOf(
-                    ModelTypeUi.IMAGE_GENERATION,
-                    ModelTypeUi.IMAGE_EDIT,
-                    ModelTypeUi.VIDEO_GENERATION,
-                    ModelTypeUi.IMAGE_TO_VIDEO,
-                )
-
-            item {
-                DefaultAssignmentsCard(
-                    title = "General Chat",
-                    assignments = uiState.assignments.assignments.filter { it.modelType in generalChatTypes },
-                    onEditAssignment = { onShowAssignmentDialog(true, it) },
-                    isLoading = isLoading,
-                    shimmer = shimmer,
-                    skeletonCount = 2,
-                )
-            }
-            item {
-                DefaultAssignmentsCard(
-                    title = "Crew Mode",
-                    assignments = uiState.assignments.assignments.filter { it.modelType in crewModeTypes },
-                    onEditAssignment = { onShowAssignmentDialog(true, it) },
-                    isLoading = isLoading,
-                    shimmer = shimmer,
-                    skeletonCount = 4,
-                )
-            }
-            item {
-                DefaultAssignmentsCard(
-                    title = "Voice & Audio",
-                    assignments = uiState.assignments.assignments.filter { it.modelType in audioTypes },
-                    onEditAssignment = { onShowAssignmentDialog(true, it) },
-                    isLoading = isLoading,
-                    shimmer = shimmer,
-                    skeletonCount = 2,
-                )
-            }
-            item {
-                DefaultAssignmentsCard(
-                    title = "Studio & Media",
-                    assignments = uiState.assignments.assignments.filter { it.modelType in studioMediaTypes },
-                    onEditAssignment = { onShowAssignmentDialog(true, it) },
-                    isLoading = isLoading,
-                    shimmer = shimmer,
-                    skeletonCount = 4,
-                )
-            }
-            item { Spacer(modifier = Modifier.height(24.dp)) }
-        }
+        ModelAssignmentsList(
+            uiState = uiState,
+            shimmer = shimmer,
+            isLoading = isLoading,
+            onShowAssignmentDialog = onShowAssignmentDialog,
+            topPadding = chrome.top,
+        )
 
         AssignmentDialogSection(
             uiState = uiState,
             onDismiss = { onShowAssignmentDialog(false, null) },
             onSelectDefaultModel = onSetDefaultModel,
         )
+    }
+}
+
+private val generalChatTypes = listOf(ModelTypeUi.FAST, ModelTypeUi.THINKING)
+
+private val crewModeTypes =
+    listOf(ModelTypeUi.DRAFT_ONE, ModelTypeUi.DRAFT_TWO, ModelTypeUi.MAIN, ModelTypeUi.FINAL_SYNTHESIS)
+
+private val audioTypes = listOf(ModelTypeUi.TTS, ModelTypeUi.LIVE_VOICE)
+
+private val studioMediaTypes =
+    listOf(
+        ModelTypeUi.IMAGE_GENERATION,
+        ModelTypeUi.IMAGE_EDIT,
+        ModelTypeUi.VIDEO_GENERATION,
+        ModelTypeUi.IMAGE_TO_VIDEO,
+    )
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.ModelAssignmentsList(
+    uiState: SettingsUiState,
+    shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
+    isLoading: Boolean,
+    onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
+    topPadding: androidx.compose.ui.unit.Dp,
+) {
+    LazyColumn(
+        modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        contentPadding = PaddingValues(top = topPadding),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+    ) {
+        item {
+            DefaultAssignmentsCard(
+                title = "General Chat",
+                assignments = uiState.assignments.assignments.filter { it.modelType in generalChatTypes },
+                onEditAssignment = { onShowAssignmentDialog(true, it) },
+                isLoading = isLoading,
+                shimmer = shimmer,
+                skeletonCount = 2,
+            )
+        }
+        item {
+            DefaultAssignmentsCard(
+                title = "Crew Mode",
+                assignments = uiState.assignments.assignments.filter { it.modelType in crewModeTypes },
+                onEditAssignment = { onShowAssignmentDialog(true, it) },
+                isLoading = isLoading,
+                shimmer = shimmer,
+                skeletonCount = 4,
+            )
+        }
+        item {
+            DefaultAssignmentsCard(
+                title = "Voice & Audio",
+                assignments = uiState.assignments.assignments.filter { it.modelType in audioTypes },
+                onEditAssignment = { onShowAssignmentDialog(true, it) },
+                isLoading = isLoading,
+                shimmer = shimmer,
+                skeletonCount = 2,
+            )
+        }
+        item {
+            DefaultAssignmentsCard(
+                title = "Studio & Media",
+                assignments = uiState.assignments.assignments.filter { it.modelType in studioMediaTypes },
+                onEditAssignment = { onShowAssignmentDialog(true, it) },
+                isLoading = isLoading,
+                shimmer = shimmer,
+                skeletonCount = 4,
+            )
+        }
+        item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 }
 

@@ -91,35 +91,18 @@ fun GalleryScreen(
     onMoveMedia: (Set<String>, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var isAddAlbumDialogOpen by rememberSaveable { mutableStateOf(false) }
-    var isRenameAlbumDialogOpen by rememberSaveable { mutableStateOf(false) }
-    var selectedAlbumId by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedAlbumIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    var selectedMediaItemIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    var showMoveBottomSheet by rememberSaveable { mutableStateOf(false) }
-    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
-    var showDeleteAlbumsDialog by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
-
-    val selectedAlbum =
-        remember(uiState.albums, selectedAlbumId) {
-            uiState.albums.firstOrNull { album -> album.id == selectedAlbumId }
-        }
-    val videoItems =
-        remember(uiState.albums) {
-            uiState.albums
-                .flatMap { album -> album.items }
-                .filter { item -> item.mediaType == AlbumMediaTypeUi.VIDEO }
-                .distinctBy { item -> item.id }
-        }
-    val videoThumbnailCache = rememberGalleryVideoThumbnailCache(videoItems = videoItems, context = context)
-    val isPreparingGallery = uiState.isLoading || videoThumbnailCache.isLoading
-    val topBarFlags =
-        galleryTopBarFlags(
-            selectedAlbumId = selectedAlbumId,
-            selectedAlbumIds = selectedAlbumIds,
-            selectedMediaItemIds = selectedMediaItemIds,
-        )
+    val isAddAlbumDialogOpenState = rememberSaveable { mutableStateOf(false) }
+    val isRenameAlbumDialogOpenState = rememberSaveable { mutableStateOf(false) }
+    val selectedAlbumIdState = rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedAlbumIdsState = rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val selectedMediaItemIdsState = rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val showMoveBottomSheetState = rememberSaveable { mutableStateOf(false) }
+    val showDeleteDialogState = rememberSaveable { mutableStateOf(false) }
+    val showDeleteAlbumsDialogState = rememberSaveable { mutableStateOf(false) }
+    val state = GalleryScreenState(
+        isAddAlbumDialogOpenState, isRenameAlbumDialogOpenState, selectedAlbumIdState, selectedAlbumIdsState,
+        selectedMediaItemIdsState, showMoveBottomSheetState, showDeleteDialogState, showDeleteAlbumsDialogState)
+    val derived = rememberGalleryDerived(uiState, state.selectedAlbumId, state.selectedAlbumIds, state.selectedMediaItemIds)
 
     // Overlay glass seam: see EnclaveTabScaffold KDoc; grids own chrome.top clearance.
     EnclaveTabScaffold(
@@ -128,125 +111,276 @@ fun GalleryScreen(
         horizontalPadding = 0.dp,
         topBar = {
             GalleryTopBar(
-                title = selectedAlbum?.name ?: "Gallery",
-                selectedItemCount = topBarFlags.selectionCount,
-                selectedMediaItemCount = selectedMediaItemIds.size,
-                showAddAlbumIcon = selectedAlbumId == null,
-                showRenameAlbumIcon = topBarFlags.showRenameAlbumIcon,
-                showDeleteIcon = topBarFlags.showDeleteIcon,
-                onBackClick = {
-                    handleGalleryBack(
-                        selectedMediaItemIds = selectedMediaItemIds,
-                        selectedAlbumIds = selectedAlbumIds,
-                        selectedAlbumId = selectedAlbumId,
-                        onClearMediaSelection = { selectedMediaItemIds = emptySet() },
-                        onClearAlbumSelection = { selectedAlbumIds = emptySet() },
-                        onClearAlbum = { selectedAlbumId = null },
-                        onNavigateBack = onBackClick,
-                    )
-                },
-                onClearSelectionClick = {
-                    selectedMediaItemIds = emptySet()
-                    selectedAlbumIds = emptySet()
-                },
-                onAddAlbumClick = { isAddAlbumDialogOpen = true },
-                onRenameClick = { isRenameAlbumDialogOpen = true },
-                onShareClick = { onShareMedia(selectedMediaItemIds) },
-                onMoveClick = { showMoveBottomSheet = true },
-                onDeleteClick = {
-                    if (selectedAlbumIds.isNotEmpty()) {
-                        showDeleteAlbumsDialog = true
-                    } else {
-                        showDeleteDialog = true
-                    }
-                },
+                title = derived.selectedAlbum?.name ?: "Gallery",
+                selectedItemCount = derived.topBarFlags.selectionCount,
+                selectedMediaItemCount = state.selectedMediaItemIds.size,
+                showAddAlbumIcon = state.selectedAlbumId == null,
+                showRenameAlbumIcon = derived.topBarFlags.showRenameAlbumIcon,
+                showDeleteIcon = derived.topBarFlags.showDeleteIcon,
+                onBackClick = galleryBackAction(state, onBackClick),
+                onClearSelectionClick = state::clearSelection,
+                onAddAlbumClick = { state.isAddAlbumDialogOpen = true },
+                onRenameClick = { state.isRenameAlbumDialogOpen = true },
+                onShareClick = { onShareMedia(state.selectedMediaItemIds) },
+                onMoveClick = { state.showMoveBottomSheet = true },
+                onDeleteClick = galleryDeleteAction(state),
             )
         },
     ) { chrome ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize(),
-        ) {
-            AnimatedContent(
-                targetState = selectedAlbum,
-                label = "album_transition",
-                contentKey = { it?.id ?: "root" },
-                transitionSpec = { galleryAlbumTransition(targetState) },
-            ) { targetAlbum ->
-                GalleryAlbumBody(
-                    targetAlbum = targetAlbum,
-                    isPreparingGallery = isPreparingGallery,
-                    topPadding = chrome.top,
-                    albums = uiState.albums,
-                    selectedAlbumIds = selectedAlbumIds,
-                    selectedMediaItemIds = selectedMediaItemIds,
-                    videoThumbnails = videoThumbnailCache.frames,
-                    onMediaItemMeasured = onMediaItemMeasured,
-                    onMediaClick = onMediaClick,
-                    onAlbumClick = { albumId ->
-                        handleGalleryAlbumClick(
-                            selectedAlbumIds = selectedAlbumIds,
-                            albumId = albumId,
-                            openAlbum = { selectedAlbumId = it },
-                            selectionChange = { selectedAlbumIds = it },
-                        )
-                    },
-                    onAlbumSelectionToggled = { albumId ->
-                        selectedAlbumIds = selectedAlbumIds.toggledMembership(albumId)
-                    },
-                    onMediaItemSelectionToggled = { itemId ->
-                        selectedMediaItemIds = selectedMediaItemIds.toggledMembership(itemId)
-                    },
-                )
-            }
-        }
+        GalleryAnimatedBody(
+            state = state,
+            derived = derived,
+            albums = uiState.albums,
+            topPadding = chrome.top,
+            onMediaItemMeasured = onMediaItemMeasured,
+            onMediaClick = onMediaClick,
+        )
     }
 
-    GalleryAlbumDialogs(
-        isAddAlbumDialogOpen = isAddAlbumDialogOpen,
-        isRenameAlbumDialogOpen = isRenameAlbumDialogOpen,
-        selectedAlbum = selectedAlbum,
-        onDismissAddAlbum = { isAddAlbumDialogOpen = false },
-        onConfirmAddAlbum = { albumName ->
-            onAddAlbum(albumName)
-            isAddAlbumDialogOpen = false
-        },
-        onDismissRenameAlbum = { isRenameAlbumDialogOpen = false },
-        onConfirmRenameAlbum = { newName ->
-            onRenameAlbum(selectedAlbumIdForRename(selectedAlbum).orEmpty(), newName)
-            isRenameAlbumDialogOpen = false
-        },
-    )
-
-    GalleryMediaDialogs(
+    GalleryDialogsSection(
+        state = state,
+        derived = derived,
         albums = uiState.albums,
-        selectedMediaItemIds = selectedMediaItemIds,
-        selectedAlbumIds = selectedAlbumIds,
-        showMoveBottomSheet = showMoveBottomSheet,
-        showDeleteDialog = showDeleteDialog,
-        showDeleteAlbumsDialog = showDeleteAlbumsDialog,
-        onDismissMove = { showMoveBottomSheet = false },
-        onMoveToAlbum = { targetAlbumId ->
-            onMoveMedia(selectedMediaItemIds, targetAlbumId)
-            selectedMediaItemIds = emptySet()
-            showMoveBottomSheet = false
-        },
         onAddAlbum = onAddAlbum,
-        onDismissDelete = { showDeleteDialog = false },
-        onConfirmDelete = {
-            onDeleteMedia(selectedMediaItemIds)
-            selectedMediaItemIds = emptySet()
-            showDeleteDialog = false
-        },
-        onDismissDeleteAlbums = { showDeleteAlbumsDialog = false },
-        onConfirmDeleteAlbums = {
-            onDeleteAlbums(selectedAlbumIds)
-            selectedAlbumIds = emptySet()
-            showDeleteAlbumsDialog = false
-        },
+        onRenameAlbum = onRenameAlbum,
+        onMoveMedia = onMoveMedia,
+        onDeleteMedia = onDeleteMedia,
+        onDeleteAlbums = onDeleteAlbums,
     )
 }
+
+private class GalleryScreenState(
+    isAddAlbumDialogOpenState: androidx.compose.runtime.MutableState<Boolean>,
+    isRenameAlbumDialogOpenState: androidx.compose.runtime.MutableState<Boolean>,
+    selectedAlbumIdState: androidx.compose.runtime.MutableState<String?>,
+    selectedAlbumIdsState: androidx.compose.runtime.MutableState<Set<String>>,
+    selectedMediaItemIdsState: androidx.compose.runtime.MutableState<Set<String>>,
+    showMoveBottomSheetState: androidx.compose.runtime.MutableState<Boolean>,
+    showDeleteDialogState: androidx.compose.runtime.MutableState<Boolean>,
+    showDeleteAlbumsDialogState: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    var isAddAlbumDialogOpen by isAddAlbumDialogOpenState
+    var isRenameAlbumDialogOpen by isRenameAlbumDialogOpenState
+    var selectedAlbumId by selectedAlbumIdState
+    var selectedAlbumIds by selectedAlbumIdsState
+    var selectedMediaItemIds by selectedMediaItemIdsState
+    var showMoveBottomSheet by showMoveBottomSheetState
+    var showDeleteDialog by showDeleteDialogState
+    var showDeleteAlbumsDialog by showDeleteAlbumsDialogState
+
+    fun clearSelection() {
+        selectedMediaItemIds = emptySet()
+        selectedAlbumIds = emptySet()
+    }
+
+    fun toggleAlbumSelection(albumId: String) {
+        selectedAlbumIds = selectedAlbumIds.toggledMembership(albumId)
+    }
+
+    fun toggleMediaSelection(itemId: String) {
+        selectedMediaItemIds = selectedMediaItemIds.toggledMembership(itemId)
+    }
+}
+
+private class GalleryDerived(
+    val selectedAlbum: GalleryAlbumUi?,
+    val frames: Map<String, Bitmap?>,
+    val isPreparingGallery: Boolean,
+    val topBarFlags: GalleryTopBarFlags,
+)
+
+@Composable
+private fun rememberGalleryDerived(
+    uiState: GalleryUiState,
+    selectedAlbumId: String?,
+    selectedAlbumIds: Set<String>,
+    selectedMediaItemIds: Set<String>,
+): GalleryDerived {
+    val context = LocalContext.current
+    val selectedAlbum = rememberSelectedGalleryAlbum(albums = uiState.albums, selectedAlbumId = selectedAlbumId)
+    val videoItems = rememberGalleryVideoItems(albums = uiState.albums)
+    val videoThumbnailCache = rememberGalleryVideoThumbnailCache(videoItems = videoItems, context = context)
+    return GalleryDerived(
+        selectedAlbum = selectedAlbum,
+        frames = videoThumbnailCache.frames,
+        isPreparingGallery = uiState.isLoading || videoThumbnailCache.isLoading,
+        topBarFlags =
+            galleryTopBarFlags(
+                selectedAlbumId = selectedAlbumId,
+                selectedAlbumIds = selectedAlbumIds,
+                selectedMediaItemIds = selectedMediaItemIds,
+            ),
+    )
+}
+
+private fun galleryBackAction(
+    state: GalleryScreenState,
+    onNavigateBack: () -> Unit,
+): () -> Unit = {
+    handleGalleryBack(
+        selectedMediaItemIds = state.selectedMediaItemIds,
+        selectedAlbumIds = state.selectedAlbumIds,
+        selectedAlbumId = state.selectedAlbumId,
+        onClearMediaSelection = { state.selectedMediaItemIds = emptySet() },
+        onClearAlbumSelection = { state.selectedAlbumIds = emptySet() },
+        onClearAlbum = { state.selectedAlbumId = null },
+        onNavigateBack = onNavigateBack,
+    )
+}
+
+private fun galleryDeleteAction(state: GalleryScreenState): () -> Unit = {
+    if (state.selectedAlbumIds.isNotEmpty()) {
+        state.showDeleteAlbumsDialog = true
+    } else {
+        state.showDeleteDialog = true
+    }
+}
+
+private fun galleryAlbumClickAction(state: GalleryScreenState): (String) -> Unit = { albumId ->
+    handleGalleryAlbumClick(
+        selectedAlbumIds = state.selectedAlbumIds,
+        albumId = albumId,
+        openAlbum = { state.selectedAlbumId = it },
+        selectionChange = { state.selectedAlbumIds = it },
+    )
+}
+
+private fun galleryAddAlbumConfirm(
+    state: GalleryScreenState,
+    onAddAlbum: (String) -> Unit,
+): (String) -> Unit = { albumName ->
+    onAddAlbum(albumName)
+    state.isAddAlbumDialogOpen = false
+}
+
+private fun galleryRenameAlbumConfirm(
+    state: GalleryScreenState,
+    derived: GalleryDerived,
+    onRenameAlbum: (String, String) -> Unit,
+): (String) -> Unit = { newName ->
+    onRenameAlbum(selectedAlbumIdForRename(derived.selectedAlbum).orEmpty(), newName)
+    state.isRenameAlbumDialogOpen = false
+}
+
+private fun galleryMoveAction(
+    state: GalleryScreenState,
+    onMoveMedia: (Set<String>, String) -> Unit,
+): (String) -> Unit = { targetAlbumId ->
+    onMoveMedia(state.selectedMediaItemIds, targetAlbumId)
+    state.selectedMediaItemIds = emptySet()
+    state.showMoveBottomSheet = false
+}
+
+private fun galleryDeleteMediaAction(
+    state: GalleryScreenState,
+    onDeleteMedia: (Set<String>) -> Unit,
+): () -> Unit = {
+    onDeleteMedia(state.selectedMediaItemIds)
+    state.selectedMediaItemIds = emptySet()
+    state.showDeleteDialog = false
+}
+
+private fun galleryDeleteAlbumsAction(
+    state: GalleryScreenState,
+    onDeleteAlbums: (Set<String>) -> Unit,
+): () -> Unit = {
+    onDeleteAlbums(state.selectedAlbumIds)
+    state.selectedAlbumIds = emptySet()
+    state.showDeleteAlbumsDialog = false
+}
+
+@Composable
+private fun GalleryAnimatedBody(
+    state: GalleryScreenState,
+    derived: GalleryDerived,
+    albums: List<GalleryAlbumUi>,
+    topPadding: androidx.compose.ui.unit.Dp,
+    onMediaItemMeasured: (String, Float) -> Unit,
+    onMediaClick: (String, String) -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize(),
+    ) {
+        AnimatedContent(
+            targetState = derived.selectedAlbum,
+            label = "album_transition",
+            contentKey = { it?.id ?: "root" },
+            transitionSpec = { galleryAlbumTransition(targetState) },
+        ) { targetAlbum ->
+            GalleryAlbumBody(
+                targetAlbum = targetAlbum,
+                isPreparingGallery = derived.isPreparingGallery,
+                topPadding = topPadding,
+                albums = albums,
+                selectedAlbumIds = state.selectedAlbumIds,
+                selectedMediaItemIds = state.selectedMediaItemIds,
+                videoThumbnails = derived.frames,
+                onMediaItemMeasured = onMediaItemMeasured,
+                onMediaClick = onMediaClick,
+                onAlbumClick = galleryAlbumClickAction(state),
+                onAlbumSelectionToggled = state::toggleAlbumSelection,
+                onMediaItemSelectionToggled = state::toggleMediaSelection,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GalleryDialogsSection(
+    state: GalleryScreenState,
+    derived: GalleryDerived,
+    albums: List<GalleryAlbumUi>,
+    onAddAlbum: (String) -> Unit,
+    onRenameAlbum: (String, String) -> Unit,
+    onMoveMedia: (Set<String>, String) -> Unit,
+    onDeleteMedia: (Set<String>) -> Unit,
+    onDeleteAlbums: (Set<String>) -> Unit,
+) {
+    GalleryAlbumDialogs(
+        isAddAlbumDialogOpen = state.isAddAlbumDialogOpen,
+        isRenameAlbumDialogOpen = state.isRenameAlbumDialogOpen,
+        selectedAlbum = derived.selectedAlbum,
+        onDismissAddAlbum = { state.isAddAlbumDialogOpen = false },
+        onConfirmAddAlbum = galleryAddAlbumConfirm(state, onAddAlbum),
+        onDismissRenameAlbum = { state.isRenameAlbumDialogOpen = false },
+        onConfirmRenameAlbum = galleryRenameAlbumConfirm(state, derived, onRenameAlbum),
+    )
+    GalleryMediaDialogs(
+        albums = albums,
+        selectedMediaItemIds = state.selectedMediaItemIds,
+        selectedAlbumIds = state.selectedAlbumIds,
+        showMoveBottomSheet = state.showMoveBottomSheet,
+        showDeleteDialog = state.showDeleteDialog,
+        showDeleteAlbumsDialog = state.showDeleteAlbumsDialog,
+        onDismissMove = { state.showMoveBottomSheet = false },
+        onMoveToAlbum = galleryMoveAction(state, onMoveMedia),
+        onAddAlbum = onAddAlbum,
+        onDismissDelete = { state.showDeleteDialog = false },
+        onConfirmDelete = galleryDeleteMediaAction(state, onDeleteMedia),
+        onDismissDeleteAlbums = { state.showDeleteAlbumsDialog = false },
+        onConfirmDeleteAlbums = galleryDeleteAlbumsAction(state, onDeleteAlbums),
+    )
+}
+
+@Composable
+private fun rememberSelectedGalleryAlbum(
+    albums: List<GalleryAlbumUi>,
+    selectedAlbumId: String?,
+): GalleryAlbumUi? =
+    remember(albums, selectedAlbumId) {
+        albums.firstOrNull { album -> album.id == selectedAlbumId }
+    }
+
+@Composable
+private fun rememberGalleryVideoItems(albums: List<GalleryAlbumUi>): List<StudioMediaUi> =
+    remember(albums) {
+        albums
+            .flatMap { album -> album.items }
+            .filter { item -> item.mediaType == AlbumMediaTypeUi.VIDEO }
+            .distinctBy { item -> item.id }
+    }
 
 private fun selectedAlbumIdForRename(selectedAlbum: GalleryAlbumUi?): String? = selectedAlbum?.id
 

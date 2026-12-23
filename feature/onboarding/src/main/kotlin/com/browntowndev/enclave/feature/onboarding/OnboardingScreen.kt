@@ -57,12 +57,23 @@ fun OnboardingScreen(
             pageCount = { stepCount },
         )
 
+    val welcomeCallbacks =
+        OnboardingWelcomeCallbacks(
+            onAgeConfirmedChange = onAgeConfirmedChange, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
+            onTosReviewedChange = onTosReviewedChange, onTosAcceptedChange = onTosAcceptedChange,
+            onNextStep = onNextStep, onPreviousStep = onPreviousStep,
+            onCompleteOnboarding = onCompleteOnboarding,
+        )
+    val modelCallbacks =
+        OnboardingModelCallbacks(
+            onModelChoiceSelected = onModelChoiceSelected, onProviderSelected = onProviderSelected,
+            onApiKeyChanged = onApiKeyChanged, onApiModelAssetFieldChange = onApiModelAssetFieldChange,
+            onApiModelConfigFieldChange = onApiModelConfigFieldChange,
+            onTestApiProviderConnection = onTestApiProviderConnection,
+            discoveryCallbacks = discoveryCallbacks, onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
+        )
     // Sync pager to ViewModel currentStep
-    LaunchedEffect(uiState.currentStep) {
-        if (pagerState.currentPage != uiState.currentStep) {
-            pagerState.animateScrollToPage(uiState.currentStep)
-        }
-    }
+    OnboardingPagerSyncEffect(pagerState = pagerState, currentStep = uiState.currentStep)
 
     // Canonical ENC-421 scaffold family (ENC-440): spec container via
     // EnclaveScaffold. No topBar by design — onboarding stays chrome-free;
@@ -78,85 +89,188 @@ fun OnboardingScreen(
                     .padding(paddingValues),
             userScrollEnabled = false,
         ) { page ->
-            when (uiState.flowMode) {
-                OnboardingFlowModeUi.RESTORED ->
-                    WelcomeAgeGateStep(
-                        ageConfirmed = uiState.ageConfirmed,
-                        onAgeConfirmedChange = onAgeConfirmedChange,
-                        automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
-                        onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
-                        tosReviewed = uiState.tosReviewed,
-                        onTosReviewedChange = onTosReviewedChange,
-                        tosAccepted = uiState.tosAccepted,
-                        onTosAcceptedChange = onTosAcceptedChange,
-                        onNext = onNextStep,
-                        isSaving = uiState.isSaving,
-                        saveError = uiState.saveError,
-                        continueButtonText = "GET STARTED",
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                OnboardingFlowModeUi.FULL ->
-                    when (page) {
-                        0 ->
-                            WelcomeAgeGateStep(
-                                ageConfirmed = uiState.ageConfirmed,
-                                onAgeConfirmedChange = onAgeConfirmedChange,
-                                automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
-                                onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
-                                tosReviewed = uiState.tosReviewed,
-                                onTosReviewedChange = onTosReviewedChange,
-                                tosAccepted = uiState.tosAccepted,
-                                onTosAcceptedChange = onTosAcceptedChange,
-                                onNext = onNextStep,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        1 ->
-                            ModelChoiceStep(
-                                selectedModelChoice = uiState.selectedModelChoice,
-                                selectedProvider = uiState.selectedProvider,
-                                apiModelAssetDraft = uiState.apiModelAssetDraft,
-                                apiModelPresetDraft = uiState.apiModelPresetDraft,
-                                apiModelDiscovery = uiState.apiModelDiscovery,
-                                apiModelParameterSupport = uiState.apiModelParameterSupport,
-                                connectionTestStatus = uiState.connectionTestStatus,
-                                apiKey = uiState.apiKey,
-                                discoveryError = uiState.discoveryError,
-                                openRouterEndpointsState = uiState.openRouterEndpointsState,
-                                isOpenRouterProvidersSheetOpen = uiState.isOpenRouterProvidersSheetOpen,
-                                onModelChoiceSelected = onModelChoiceSelected,
-                                onProviderSelected = onProviderSelected,
-                                onApiKeyChanged = onApiKeyChanged,
-                                onApiModelAssetFieldChange = onApiModelAssetFieldChange,
-                                onApiModelConfigFieldChange = onApiModelConfigFieldChange,
-                                onTestApiProviderConnection = onTestApiProviderConnection,
-                                discoveryCallbacks = discoveryCallbacks,
-                                onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
-                                onNext = onNextStep,
-                                onPrevious = onPreviousStep,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        2 ->
-                            MediaStep(
-                                isTtsConfigured = uiState.isTtsConfigured,
-                                ttsState = ttsState,
-                                mediaState = mediaState,
-                                onSkipMedia = onSkipMedia,
-                                onNext = onNextStep,
-                                onPrevious = onPreviousStep,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        3 ->
-                            CompletionStep(
-                                isSaving = uiState.isSaving,
-                                saveError = uiState.saveError,
-                                onCompleteOnboarding = onCompleteOnboarding,
-                                onPrevious = onPreviousStep,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                    }
-            }
+            OnboardingPagerPage(
+                page = page,
+                uiState = uiState,
+                welcomeCallbacks = welcomeCallbacks,
+                modelCallbacks = modelCallbacks,
+                ttsState = ttsState,
+                mediaState = mediaState,
+                onSkipMedia = onSkipMedia,
+            )
         }
     }
+}
+
+private class OnboardingWelcomeCallbacks(
+    val onAgeConfirmedChange: (Boolean) -> Unit,
+    val onAutomaticErrorTrackingChange: (Boolean) -> Unit,
+    val onTosReviewedChange: (Boolean) -> Unit,
+    val onTosAcceptedChange: (Boolean) -> Unit,
+    val onNextStep: () -> Unit,
+    val onPreviousStep: () -> Unit,
+    val onCompleteOnboarding: () -> Unit,
+)
+
+private class OnboardingModelCallbacks(
+    val onModelChoiceSelected: (ModelChoice) -> Unit,
+    val onProviderSelected: (ApiProviderUi) -> Unit,
+    val onApiKeyChanged: (String) -> Unit,
+    val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
+    val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
+    val onTestApiProviderConnection: () -> Unit,
+    val discoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    val onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
+)
+
+@Composable
+private fun OnboardingPagerSyncEffect(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    currentStep: Int,
+) {
+    LaunchedEffect(currentStep) {
+        if (pagerState.currentPage != currentStep) {
+            pagerState.animateScrollToPage(currentStep)
+        }
+    }
+}
+
+@Composable
+private fun OnboardingPagerPage(
+    page: Int,
+    uiState: OnboardingUiState,
+    welcomeCallbacks: OnboardingWelcomeCallbacks,
+    modelCallbacks: OnboardingModelCallbacks,
+    ttsState: TtsConfigureUiState,
+    mediaState: MediaConfigureUiState,
+    onSkipMedia: () -> Unit,
+) {
+    when (uiState.flowMode) {
+        OnboardingFlowModeUi.RESTORED ->
+            OnboardingWelcomePage(uiState = uiState, callbacks = welcomeCallbacks, restored = true)
+        OnboardingFlowModeUi.FULL ->
+            when (page) {
+                0 -> OnboardingWelcomePage(uiState = uiState, callbacks = welcomeCallbacks, restored = false)
+                1 ->
+                    OnboardingModelChoicePage(
+                        uiState = uiState,
+                        callbacks = modelCallbacks,
+                        welcomeCallbacks = welcomeCallbacks,
+                    )
+                2 ->
+                    OnboardingMediaPage(
+                        uiState = uiState,
+                        welcomeCallbacks = welcomeCallbacks,
+                        ttsState = ttsState,
+                        mediaState = mediaState,
+                        onSkipMedia = onSkipMedia,
+                    )
+                3 -> OnboardingCompletionPage(uiState = uiState, callbacks = welcomeCallbacks)
+            }
+    }
+}
+
+@Composable
+private fun OnboardingWelcomePage(
+    uiState: OnboardingUiState,
+    callbacks: OnboardingWelcomeCallbacks,
+    restored: Boolean,
+) {
+    if (restored) {
+        WelcomeAgeGateStep(
+            ageConfirmed = uiState.ageConfirmed,
+            onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
+            automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
+            onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
+            tosReviewed = uiState.tosReviewed,
+            onTosReviewedChange = callbacks.onTosReviewedChange,
+            tosAccepted = uiState.tosAccepted,
+            onTosAcceptedChange = callbacks.onTosAcceptedChange,
+            onNext = callbacks.onNextStep,
+            isSaving = uiState.isSaving,
+            saveError = uiState.saveError,
+            continueButtonText = "GET STARTED",
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        WelcomeAgeGateStep(
+            ageConfirmed = uiState.ageConfirmed,
+            onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
+            automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
+            onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
+            tosReviewed = uiState.tosReviewed,
+            onTosReviewedChange = callbacks.onTosReviewedChange,
+            tosAccepted = uiState.tosAccepted,
+            onTosAcceptedChange = callbacks.onTosAcceptedChange,
+            onNext = callbacks.onNextStep,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun OnboardingModelChoicePage(
+    uiState: OnboardingUiState,
+    callbacks: OnboardingModelCallbacks,
+    welcomeCallbacks: OnboardingWelcomeCallbacks,
+) {
+    ModelChoiceStep(
+        selectedModelChoice = uiState.selectedModelChoice,
+        selectedProvider = uiState.selectedProvider,
+        apiModelAssetDraft = uiState.apiModelAssetDraft,
+        apiModelPresetDraft = uiState.apiModelPresetDraft,
+        apiModelDiscovery = uiState.apiModelDiscovery,
+        apiModelParameterSupport = uiState.apiModelParameterSupport,
+        connectionTestStatus = uiState.connectionTestStatus,
+        apiKey = uiState.apiKey,
+        discoveryError = uiState.discoveryError,
+        openRouterEndpointsState = uiState.openRouterEndpointsState,
+        isOpenRouterProvidersSheetOpen = uiState.isOpenRouterProvidersSheetOpen,
+        onModelChoiceSelected = callbacks.onModelChoiceSelected,
+        onProviderSelected = callbacks.onProviderSelected,
+        onApiKeyChanged = callbacks.onApiKeyChanged,
+        onApiModelAssetFieldChange = callbacks.onApiModelAssetFieldChange,
+        onApiModelConfigFieldChange = callbacks.onApiModelConfigFieldChange,
+        onTestApiProviderConnection = callbacks.onTestApiProviderConnection,
+        discoveryCallbacks = callbacks.discoveryCallbacks,
+        onShowOpenRouterProvidersSheet = callbacks.onShowOpenRouterProvidersSheet,
+        onNext = welcomeCallbacks.onNextStep,
+        onPrevious = welcomeCallbacks.onPreviousStep,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+private fun OnboardingMediaPage(
+    uiState: OnboardingUiState,
+    welcomeCallbacks: OnboardingWelcomeCallbacks,
+    ttsState: TtsConfigureUiState,
+    mediaState: MediaConfigureUiState,
+    onSkipMedia: () -> Unit,
+) {
+    MediaStep(
+        isTtsConfigured = uiState.isTtsConfigured,
+        ttsState = ttsState,
+        mediaState = mediaState,
+        onSkipMedia = onSkipMedia,
+        onNext = welcomeCallbacks.onNextStep,
+        onPrevious = welcomeCallbacks.onPreviousStep,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+private fun OnboardingCompletionPage(
+    uiState: OnboardingUiState,
+    callbacks: OnboardingWelcomeCallbacks,
+) {
+    CompletionStep(
+        isSaving = uiState.isSaving,
+        saveError = uiState.saveError,
+        onCompleteOnboarding = callbacks.onCompleteOnboarding,
+        onPrevious = callbacks.onPreviousStep,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Preview(name = "OnboardingScreen — Light", showBackground = true)

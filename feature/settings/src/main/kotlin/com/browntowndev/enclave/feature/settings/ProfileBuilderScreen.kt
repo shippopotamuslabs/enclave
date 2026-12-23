@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -36,27 +37,18 @@ internal fun ProfileBuilderScreen(
     onSaveProfile: () -> Unit,
     onGoToStep: (Int) -> Unit,
 ) {
-    val pagerState =
-        rememberPagerState(
-            initialPage = uiState.currentStep,
-            pageCount = { PROFILE_BUILDER_TOTAL_STEPS },
+    val pagerState = rememberProfilePagerState(uiState.currentStep)
+    ProfilePagerSyncEffect(pagerState = pagerState, currentStep = uiState.currentStep)
+    val filePicker = rememberProfileFilePicker(onFilesSelected)
+    val callbacks =
+        ProfileBuilderCallbacks(
+            onModelSelected = onModelSelected,
+            onProceedFromFiles = onProceedFromFiles,
+            onStartAnalysis = onStartAnalysis,
+            onProfileEdited = onProfileEdited,
+            onSaveProfile = onSaveProfile,
+            onGoToStep = onGoToStep,
         )
-
-    LaunchedEffect(uiState.currentStep) {
-        pagerState.animateScrollToPage(uiState.currentStep)
-    }
-
-    val filePicker =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenMultipleDocuments(),
-        ) { uris ->
-            val pairs =
-                uris.map { uri ->
-                    val name = uri.lastPathSegment ?: uri.toString()
-                    uri.toString() to name
-                }
-            onFilesSelected(pairs.map { it.first }, pairs.map { it.second })
-        }
 
     // Glass-host detail route (ENC-438, ENC-431..437 seam): with an
     // EnclaveGlassHost above and the Tonal family, the pager content is
@@ -70,17 +62,7 @@ internal fun ProfileBuilderScreen(
         horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
         overlayTopBar = true,
         topBar = {
-            Column {
-                EnclaveBackScreenHeader(title = "Psychological Profile", onBackClick = onBack)
-                EnclaveWizardStepBar(
-                    currentStep = uiState.currentStep,
-                    totalSteps = PROFILE_BUILDER_TOTAL_STEPS,
-                    modifier =
-                        Modifier.padding(
-                            horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
-                        ),
-                )
-            }
+            ProfileBuilderTopBar(currentStep = uiState.currentStep, onBack = onBack)
         },
     ) { chrome ->
         Column(
@@ -96,50 +78,124 @@ internal fun ProfileBuilderScreen(
                 userScrollEnabled = false,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                when (page) {
-                    PROFILE_BUILDER_STEP_MODEL ->
-                        ModelSelectStep(
-                            models = uiState.configuredModels,
-                            selectedConfigId = uiState.selectedConfigId,
-                            onModelSelected = onModelSelected,
-                            onNext = { onGoToStep(PROFILE_BUILDER_STEP_FILES) },
-                        )
-                    PROFILE_BUILDER_STEP_FILES ->
-                        FileImportStep(
-                            selectedFileNames = uiState.selectedFileNames,
-                            errorMessage = uiState.errorMessage,
-                            onPickFiles = { filePicker.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
-                            onBack = { onGoToStep(PROFILE_BUILDER_STEP_MODEL) },
-                            onNext = onProceedFromFiles,
-                            canProceed = uiState.canProceedFromStep1,
-                        )
-                    PROFILE_BUILDER_STEP_COST ->
-                        CostEstimateStep(
-                            isLoading = uiState.isPreparingCorpus,
-                            estimate = uiState.costEstimate,
-                            onBack = { onGoToStep(PROFILE_BUILDER_STEP_FILES) },
-                            onStartAnalysis = onStartAnalysis,
-                        )
-                    PROFILE_BUILDER_STEP_PROGRESS ->
-                        AnalysisProgressStep(
-                            currentPass = uiState.currentPass,
-                            currentPassName = uiState.currentPassName,
-                            totalPasses = uiState.totalPasses,
-                            isComplete = uiState.isAnalysisComplete,
-                            errorMessage = uiState.analysisError,
-                            onRetry = onStartAnalysis,
-                            onBack = { onGoToStep(PROFILE_BUILDER_STEP_COST) },
-                        )
-                    PROFILE_BUILDER_STEP_REVIEW ->
-                        ReviewEditStep(
-                            profileContent = uiState.profileContent,
-                            isSaving = uiState.isSaving,
-                            onContentEdited = onProfileEdited,
-                            onSave = onSaveProfile,
-                            onBack = { onGoToStep(PROFILE_BUILDER_STEP_PROGRESS) },
-                        )
-                }
+                ProfileBuilderPagerPage(
+                    page = page,
+                    uiState = uiState,
+                    callbacks = callbacks,
+                    onPickFiles = { filePicker.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun rememberProfilePagerState(currentStep: Int): androidx.compose.foundation.pager.PagerState =
+    rememberPagerState(
+        initialPage = currentStep,
+        pageCount = { PROFILE_BUILDER_TOTAL_STEPS },
+    )
+
+@Composable
+private fun ProfilePagerSyncEffect(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    currentStep: Int,
+) {
+    LaunchedEffect(currentStep) {
+        pagerState.animateScrollToPage(currentStep)
+    }
+}
+
+@Composable
+private fun rememberProfileFilePicker(
+    onFilesSelected: (uris: List<String>, names: List<String>) -> Unit,
+): ManagedActivityResultLauncher<Array<String>, List<android.net.Uri>> =
+    rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        val pairs =
+            uris.map { uri ->
+                val name = uri.lastPathSegment ?: uri.toString()
+                uri.toString() to name
+            }
+        onFilesSelected(pairs.map { it.first }, pairs.map { it.second })
+    }
+
+private class ProfileBuilderCallbacks(
+    val onModelSelected: (String) -> Unit,
+    val onProceedFromFiles: () -> Unit,
+    val onStartAnalysis: () -> Unit,
+    val onProfileEdited: (String) -> Unit,
+    val onSaveProfile: () -> Unit,
+    val onGoToStep: (Int) -> Unit,
+)
+
+@Composable
+private fun ProfileBuilderTopBar(
+    currentStep: Int,
+    onBack: () -> Unit,
+) {
+    Column {
+        EnclaveBackScreenHeader(title = "Psychological Profile", onBackClick = onBack)
+        EnclaveWizardStepBar(
+            currentStep = currentStep,
+            totalSteps = PROFILE_BUILDER_TOTAL_STEPS,
+            modifier =
+                Modifier.padding(
+                    horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun ProfileBuilderPagerPage(
+    page: Int,
+    uiState: ProfileBuilderUiState,
+    callbacks: ProfileBuilderCallbacks,
+    onPickFiles: () -> Unit,
+) {
+    when (page) {
+        PROFILE_BUILDER_STEP_MODEL ->
+            ModelSelectStep(
+                models = uiState.configuredModels,
+                selectedConfigId = uiState.selectedConfigId,
+                onModelSelected = callbacks.onModelSelected,
+                onNext = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_FILES) },
+            )
+        PROFILE_BUILDER_STEP_FILES ->
+            FileImportStep(
+                selectedFileNames = uiState.selectedFileNames,
+                errorMessage = uiState.errorMessage,
+                onPickFiles = onPickFiles,
+                onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_MODEL) },
+                onNext = callbacks.onProceedFromFiles,
+                canProceed = uiState.canProceedFromStep1,
+            )
+        PROFILE_BUILDER_STEP_COST ->
+            CostEstimateStep(
+                isLoading = uiState.isPreparingCorpus,
+                estimate = uiState.costEstimate,
+                onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_FILES) },
+                onStartAnalysis = callbacks.onStartAnalysis,
+            )
+        PROFILE_BUILDER_STEP_PROGRESS ->
+            AnalysisProgressStep(
+                currentPass = uiState.currentPass,
+                currentPassName = uiState.currentPassName,
+                totalPasses = uiState.totalPasses,
+                isComplete = uiState.isAnalysisComplete,
+                errorMessage = uiState.analysisError,
+                onRetry = callbacks.onStartAnalysis,
+                onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_COST) },
+            )
+        PROFILE_BUILDER_STEP_REVIEW ->
+            ReviewEditStep(
+                profileContent = uiState.profileContent,
+                isSaving = uiState.isSaving,
+                onContentEdited = callbacks.onProfileEdited,
+                onSave = callbacks.onSaveProfile,
+                onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_PROGRESS) },
+            )
     }
 }

@@ -33,53 +33,63 @@ fun reusableCredentialsForProvider(
                     credentialAlias = asset.credentialAlias,
                 )
             }
-    val fromMedia =
-        mediaAssets
-            .filter { asset ->
-                asset.provider == provider &&
-                    asset.id != excludeMediaProviderId &&
-                    asset.credentialAlias.isNotBlank()
-            }.map { asset ->
-                ReusableApiCredentialUi(
-                    credentialsId =
-                        "",
-                    displayName = asset.displayName,
-                    providerLabel = "${asset.provider.displayName} • ${asset.capability.toDomain().displayName}",
-                    credentialAlias = asset.credentialAlias,
-                )
-            }
-    val fromTts =
-        ttsAssets
-            .filter { asset ->
-                asset.provider == provider &&
-                    asset.id != excludeTtsProviderId &&
-                    asset.credentialAlias.isNotBlank()
-            }.map { asset ->
-                ReusableApiCredentialUi(
-                    credentialsId =
-                        "",
-                    displayName = asset.displayName,
-                    providerLabel = asset.provider.displayName,
-                    credentialAlias = asset.credentialAlias,
-                )
-            }
+    val fromMedia = reusableFromMedia(provider = provider, mediaAssets = mediaAssets, excludeId = excludeMediaProviderId)
+    val fromTts = reusableFromTts(provider = provider, ttsAssets = ttsAssets, excludeId = excludeTtsProviderId)
     val fromLiveVoice =
-        liveVoiceAssets
-            .filter { asset ->
-                asset.provider == provider &&
-                    asset.id != excludeLiveVoiceProviderId &&
-                    asset.credentialAlias.isNotBlank()
-            }.map { asset ->
-                ReusableApiCredentialUi(
-                    credentialsId =
-                        "",
-                    displayName = asset.displayName,
-                    providerLabel = asset.provider.displayName,
-                    credentialAlias = asset.credentialAlias,
-                )
-            }
+        reusableFromLiveVoice(provider = provider, liveVoiceAssets = liveVoiceAssets, excludeId = excludeLiveVoiceProviderId)
     return (fromApi + fromMedia + fromTts + fromLiveVoice).distinctBy { it.credentialAlias }
 }
+
+private fun reusableFromMedia(
+    provider: ApiProviderUi,
+    mediaAssets: List<MediaProviderAssetUi>,
+    excludeId: String?,
+): List<ReusableApiCredentialUi> =
+    mediaAssets
+        .filter { asset ->
+            asset.provider == provider && asset.id != excludeId && asset.credentialAlias.isNotBlank()
+        }.map { asset ->
+            ReusableApiCredentialUi(
+                credentialsId = "",
+                displayName = asset.displayName,
+                providerLabel = "${asset.provider.displayName} • ${asset.capability.toDomain().displayName}",
+                credentialAlias = asset.credentialAlias,
+            )
+        }
+
+private fun reusableFromTts(
+    provider: ApiProviderUi,
+    ttsAssets: List<TtsProviderAssetUi>,
+    excludeId: String?,
+): List<ReusableApiCredentialUi> =
+    ttsAssets
+        .filter { asset ->
+            asset.provider == provider && asset.id != excludeId && asset.credentialAlias.isNotBlank()
+        }.map { asset ->
+            ReusableApiCredentialUi(
+                credentialsId = "",
+                displayName = asset.displayName,
+                providerLabel = asset.provider.displayName,
+                credentialAlias = asset.credentialAlias,
+            )
+        }
+
+private fun reusableFromLiveVoice(
+    provider: ApiProviderUi,
+    liveVoiceAssets: List<LiveVoiceProviderAssetUi>,
+    excludeId: String?,
+): List<ReusableApiCredentialUi> =
+    liveVoiceAssets
+        .filter { asset ->
+            asset.provider == provider && asset.id != excludeId && asset.credentialAlias.isNotBlank()
+        }.map { asset ->
+            ReusableApiCredentialUi(
+                credentialsId = "",
+                displayName = asset.displayName,
+                providerLabel = asset.provider.displayName,
+                credentialAlias = asset.credentialAlias,
+            )
+        }
 
 fun resolveSelectedReusableCredential(
     alias: String?,

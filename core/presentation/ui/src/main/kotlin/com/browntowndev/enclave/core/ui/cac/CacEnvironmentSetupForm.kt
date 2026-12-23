@@ -88,87 +88,113 @@ fun CacEnvironmentSetupForm(
     modifier: Modifier = Modifier,
 ) {
     CacCardPanel(title = copy.title, modifier = modifier) {
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-        EnclaveOutlinedTextField(
-            value = state.name,
-            onValueChange = actions.onNameChange,
-            enabled = !state.isSaving,
-            label = { Text(text = copy.nameLabel) },
-        )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-        EnclaveOutlinedTextField(
-            value = state.setupScript,
-            onValueChange = actions.onSetupScriptChange,
-            enabled = !state.isSaving,
-            label = { Text(text = copy.setupScriptLabel) },
-            placeholder = { Text(text = copy.setupScriptPlaceholder) },
-            singleLine = false,
-            minLines = 4,
-            maxLines = 8,
-        )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-        Text(
-            text = copy.computeLabel,
-            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-            color = EnclaveThemeAccessor.colors.textMuted,
-        )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
-        EnclaveSegmentedControl(
-            options = CacComputeOptionUi.entries.map(copy.computeOptionLabel),
-            selectedIndex = CacComputeOptionUi.entries.indexOf(state.computeOption),
-            onOptionSelected = { index ->
-                if (!state.isSaving) {
-                    actions.onComputeOptionSelected(CacComputeOptionUi.entries[index])
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (state.computeOption == CacComputeOptionUi.Custom) {
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
-            ) {
-                EnclaveOutlinedTextField(
-                    value = state.customVcpu,
-                    onValueChange = actions.onCustomVcpuChange,
-                    enabled = !state.isSaving,
-                    modifier = Modifier.weight(1f),
-                    label = { Text(text = copy.customVcpuLabel) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                EnclaveOutlinedTextField(
-                    value = state.customRamGb,
-                    onValueChange = actions.onCustomRamGbChange,
-                    enabled = !state.isSaving,
-                    modifier = Modifier.weight(1f),
-                    label = { Text(text = copy.customRamLabel) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-            }
-        }
-        if (state.errors.isNotEmpty() || state.saveErrorMessage != null) {
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            state.errors.forEach { error ->
-                Text(
-                    text = copy.errorText(error),
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.error,
-                )
-            }
-            state.saveErrorMessage?.let { message ->
-                Text(
-                    text = message,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.error,
-                )
-            }
-        }
+        CacEnvNameScriptFields(state = state, copy = copy, actions = actions)
+        CacEnvComputeSection(state = state, copy = copy, actions = actions)
+        CacEnvErrorsSection(state = state, copy = copy)
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
         EnclavePrimaryButton(
             text = copy.saveAction,
             onClick = actions.onSave,
             enabled = !state.isSaving,
         )
+    }
+}
+
+@Composable
+private fun CacEnvNameScriptFields(
+    state: CacEnvironmentSetupFormUiState,
+    copy: CacEnvironmentSetupFormCopy,
+    actions: CacEnvironmentSetupFormActions,
+) {
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+    EnclaveOutlinedTextField(
+        value = state.name,
+        onValueChange = actions.onNameChange,
+        enabled = !state.isSaving,
+        label = { Text(text = copy.nameLabel) },
+    )
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+    EnclaveOutlinedTextField(
+        value = state.setupScript,
+        onValueChange = actions.onSetupScriptChange,
+        enabled = !state.isSaving,
+        label = { Text(text = copy.setupScriptLabel) },
+        placeholder = { Text(text = copy.setupScriptPlaceholder) },
+        singleLine = false,
+        minLines = 4,
+        maxLines = 8,
+    )
+}
+
+@Composable
+private fun CacEnvComputeSection(
+    state: CacEnvironmentSetupFormUiState,
+    copy: CacEnvironmentSetupFormCopy,
+    actions: CacEnvironmentSetupFormActions,
+) {
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+    Text(
+        text = copy.computeLabel,
+        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+    EnclaveSegmentedControl(
+        options = CacComputeOptionUi.entries.map(copy.computeOptionLabel),
+        selectedIndex = CacComputeOptionUi.entries.indexOf(state.computeOption),
+        onOptionSelected = { index ->
+            if (!state.isSaving) {
+                actions.onComputeOptionSelected(CacComputeOptionUi.entries[index])
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (state.computeOption == CacComputeOptionUi.Custom) {
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+        ) {
+            EnclaveOutlinedTextField(
+                value = state.customVcpu,
+                onValueChange = actions.onCustomVcpuChange,
+                enabled = !state.isSaving,
+                modifier = Modifier.weight(1f),
+                label = { Text(text = copy.customVcpuLabel) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            EnclaveOutlinedTextField(
+                value = state.customRamGb,
+                onValueChange = actions.onCustomRamGbChange,
+                enabled = !state.isSaving,
+                modifier = Modifier.weight(1f),
+                label = { Text(text = copy.customRamLabel) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CacEnvErrorsSection(
+    state: CacEnvironmentSetupFormUiState,
+    copy: CacEnvironmentSetupFormCopy,
+) {
+    if (state.errors.isNotEmpty() || state.saveErrorMessage != null) {
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+        state.errors.forEach { error ->
+            Text(
+                text = copy.errorText(error),
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+            )
+        }
+        state.saveErrorMessage?.let { message ->
+            Text(
+                text = message,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+            )
+        }
     }
 }

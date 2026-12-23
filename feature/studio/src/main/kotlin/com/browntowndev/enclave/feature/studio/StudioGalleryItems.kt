@@ -164,69 +164,82 @@ private fun GalleryItem(
         modifier = modifier,
         overlay = {
             if (asset.albumId != null) {
-                Box(
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .enclaveSurface(
-                                backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                                borderColor = enclaveBorderColor(),
-                                withShadow = false,
-                            ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = "Saved to album",
-                        tint = EnclaveThemeAccessor.colors.textPrimary,
-                        modifier =
-                            Modifier
-                                .padding(4.dp)
-                                .size(16.dp),
-                    )
-                }
+                GallerySavedBadge()
             }
         },
     ) { tileShape ->
-        if (asset.mediaType == AlbumMediaTypeUi.VIDEO) {
-            VideoPlayer(
-                localUri = asset.localUri,
-                contentDescription = asset.prompt,
-                autoPlay = true,
-                controlsEnabled = false,
-                muted = true,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(tileShape),
-            )
-        } else if (asset.mediaType == AlbumMediaTypeUi.MUSIC) {
-            MusicPlaceholder(
-                iconSize = 48.dp,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(tileShape),
-                background =
-                    Brush.verticalGradient(
-                        colors =
-                            listOf(
-                                EnclaveThemeAccessor.colors.surfaceSunken,
-                                EnclaveThemeAccessor.colors.surfaceSunken,
-                            ),
-                    ),
-                tint = EnclaveThemeAccessor.colors.accent,
-            )
-        } else {
-            AsyncImage(
-                model = asset.localUri,
-                contentDescription = null,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(tileShape),
-                contentScale = ContentScale.Crop,
-            )
-        }
+        GalleryTileContent(asset = asset, tileShape = tileShape)
+    }
+}
+
+@Composable
+private fun BoxScope.GallerySavedBadge() {
+    Box(
+        modifier =
+            Modifier
+                .align(Alignment.TopEnd)
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                    borderColor = enclaveBorderColor(),
+                    withShadow = false,
+                ),
+    ) {
+        Icon(
+            imageVector = Icons.Default.Folder,
+            contentDescription = "Saved to album",
+            tint = EnclaveThemeAccessor.colors.textPrimary,
+            modifier =
+                Modifier
+                    .padding(4.dp)
+                    .size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun GalleryTileContent(
+    asset: StudioMediaUi,
+    tileShape: Shape,
+) {
+    if (asset.mediaType == AlbumMediaTypeUi.VIDEO) {
+        VideoPlayer(
+            localUri = asset.localUri,
+            contentDescription = asset.prompt,
+            autoPlay = true,
+            controlsEnabled = false,
+            muted = true,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(tileShape),
+        )
+    } else if (asset.mediaType == AlbumMediaTypeUi.MUSIC) {
+        MusicPlaceholder(
+            iconSize = 48.dp,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(tileShape),
+            background =
+                Brush.verticalGradient(
+                    colors =
+                        listOf(
+                            EnclaveThemeAccessor.colors.surfaceSunken,
+                            EnclaveThemeAccessor.colors.surfaceSunken,
+                        ),
+                ),
+            tint = EnclaveThemeAccessor.colors.accent,
+        )
+    } else {
+        AsyncImage(
+            model = asset.localUri,
+            contentDescription = null,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(tileShape),
+            contentScale = ContentScale.Crop,
+        )
     }
 }
 

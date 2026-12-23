@@ -73,25 +73,14 @@ fun WorkbenchRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    LaunchedEffect(reviewEnvironmentName) {
-        reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(viewModel::openReview)
-    }
-
-    LaunchedEffect(uiState.signedOut) {
-        if (uiState.signedOut) onNavigateBack()
-    }
-
-    LaunchedEffect(uiState.access) {
-        if (uiState.access == CacAccessUi.Live) viewModel.loadRepositories()
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is WorkbenchEvent.NavigateToChat -> onNavigateToChat(event.repoSlug)
-            }
-        }
-    }
+    WorkbenchRouteEffects(
+        viewModel = viewModel,
+        reviewEnvironmentName = reviewEnvironmentName,
+        signedOut = uiState.signedOut,
+        access = uiState.access,
+        onNavigateBack = onNavigateBack,
+        onNavigateToChat = onNavigateToChat,
+    )
 
     CacAccessGate(
         access = uiState.access,
@@ -100,24 +89,13 @@ fun WorkbenchRoute(
     ) {
         WorkbenchScreen(
             uiState = uiState,
-            onNavigateBack = {
-                if (uiState.step is WorkbenchStepUi.Setup) {
-                    onNavigateBack()
-                } else {
-                    viewModel.onBackToSetup()
-                }
-            },
-            repoPickerActions =
-                GitHubRepoPickerActions(
-                    onRepositorySelected = viewModel::onRepositorySelected,
-                    onRetry = viewModel::loadRepositories,
-                    onConnect = {
-                        viewModel.onConnectGitHub { url ->
-                            openGitHubUrl(context, url) { }
-                        }
-                    },
-                    onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
+            onNavigateBack =
+                workbenchBackAction(
+                    viewModel = viewModel,
+                    getStep = { uiState.step },
+                    onNavigateBack = onNavigateBack,
                 ),
+            repoPickerActions = workbenchRepoPickerActions(viewModel, context),
             onSetupWithAgent = viewModel::onSetupWithAgent,
             onManualConfigure = viewModel::onManualConfigure,
             formActions =
@@ -169,87 +147,29 @@ fun WorkbenchScreen(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             when (val step = uiState.step) {
-                is WorkbenchStepUi.Setup -> {
-                    GitHubRepoPicker(
-                        state = step.repoPicker,
-                        selectedRepository = step.selectedRepository.orEmpty(),
-                        actions = repoPickerActions,
-                        copy = WorkbenchRepoPickerCopy(),
-                    )
-                    WorkbenchEnvironmentListSection(
-                        state = step.environments,
-                        onRetry = repoPickerActions.onRetry,
+                is WorkbenchStepUi.Setup ->
+                    WorkbenchSetupStep(
+                        step = step,
+                        resources = resources,
+                        repoPickerActions = repoPickerActions,
+                        onSetupWithAgent = onSetupWithAgent,
+                        onManualConfigure = onManualConfigure,
                         onEnvironmentSelected = onEnvironmentSelected,
                     )
-                    CacWorkbenchActionsCard(
-                        state = CacWorkbenchActionsUiState(selectedRepository = step.selectedRepository),
-                        copy =
-                            CacWorkbenchActionsCopy(
-                                title = stringResource(R.string.workbench_actions_title),
-                                noRepositoryBody = stringResource(R.string.workbench_actions_no_repo),
-                                repositoryBody = { repo ->
-                                    resources.getString(R.string.workbench_actions_repo, repo)
-                                },
-                                setupWithAgentAction = stringResource(R.string.workbench_setup_with_agent),
-                                manualConfigureAction = stringResource(R.string.workbench_manual_configure),
-                            ),
-                        actions =
-                            CacWorkbenchActions(
-                                onSetupWithAgent = onSetupWithAgent,
-                                onManualConfigure = onManualConfigure,
-                            ),
+                is WorkbenchStepUi.ManualForm ->
+                    WorkbenchManualFormStep(
+                        step = step,
+                        resources = resources,
+                        formActions = formActions,
                     )
-                }
-                is WorkbenchStepUi.ManualForm -> {
-                    CacEnvironmentSetupForm(
-                        state =
-                            step.form.copy(
-                                saveErrorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
-                            ),
-                        copy = WorkbenchFormCopy(),
-                        actions = formActions,
+                is WorkbenchStepUi.Review ->
+                    WorkbenchReviewStep(
+                        step = step,
+                        resources = resources,
+                        onApprove = onApprove,
+                        onPublish = onPublish,
+                        onSubmitLocalDraft = onSubmitLocalDraft,
                     )
-                }
-                is WorkbenchStepUi.Review -> {
-                    val review = step.review
-                    CacEnvironmentReviewCard(
-                        state =
-                            CacEnvironmentReviewUiState(
-                                name = review.name,
-                                repoSlug = review.repoSlug,
-                                computeLabel =
-                                    review.computeOption?.let { resources.WorkbenchComputeLabel(it) }.orEmpty(),
-                                computeDetail =
-                                    if (review.vcpu != null && review.ramGb != null) {
-                                        resources.getString(
-                                            R.string.workbench_review_compute_detail,
-                                            review.vcpu,
-                                            review.ramGb,
-                                        )
-                                    } else {
-                                        ""
-                                    },
-                                setupScript = review.setupScript,
-                                scriptHash = review.scriptHash,
-                                status = review.status,
-                                isApproving = review.isApproving,
-                                errorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
-                                scriptRevision = review.scriptRevision,
-                                version = review.version,
-                                checkpointRef = review.checkpointRef,
-                                publishError = review.publishError,
-                                isPublishing = review.isPublishing,
-                                isSubmittingDraft = review.isSubmittingDraft,
-                            ),
-                        copy = WorkbenchReviewCopy(),
-                        actions =
-                            CacEnvironmentReviewActions(
-                                onApprove = onApprove,
-                                onPublish = onPublish,
-                                onSubmitLocalDraft = onSubmitLocalDraft,
-                            ),
-                    )
-                }
                 is WorkbenchStepUi.ReviewFailed -> {
                     Text(
                         text = resources.WorkbenchMessageText(step.message),
@@ -260,6 +180,164 @@ fun WorkbenchScreen(
             }
         }
     }
+}
+
+@Composable
+private fun WorkbenchRouteEffects(
+    viewModel: WorkbenchViewModel,
+    reviewEnvironmentName: String?,
+    signedOut: Boolean,
+    access: CacAccessUi,
+    onNavigateBack: () -> Unit,
+    onNavigateToChat: (String) -> Unit,
+) {
+    LaunchedEffect(reviewEnvironmentName) {
+        reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(viewModel::openReview)
+    }
+    LaunchedEffect(signedOut) {
+        if (signedOut) onNavigateBack()
+    }
+    LaunchedEffect(access) {
+        if (access == CacAccessUi.Live) viewModel.loadRepositories()
+    }
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is WorkbenchEvent.NavigateToChat -> onNavigateToChat(event.repoSlug)
+            }
+        }
+    }
+}
+
+private fun workbenchBackAction(
+    viewModel: WorkbenchViewModel,
+    getStep: () -> WorkbenchStepUi,
+    onNavigateBack: () -> Unit,
+): () -> Unit = {
+    if (getStep() is WorkbenchStepUi.Setup) {
+        onNavigateBack()
+    } else {
+        viewModel.onBackToSetup()
+    }
+}
+
+private fun workbenchRepoPickerActions(
+    viewModel: WorkbenchViewModel,
+    context: android.content.Context,
+): GitHubRepoPickerActions =
+    GitHubRepoPickerActions(
+        onRepositorySelected = viewModel::onRepositorySelected,
+        onRetry = viewModel::loadRepositories,
+        onConnect = {
+            viewModel.onConnectGitHub { url ->
+                openGitHubUrl(context, url) { }
+            }
+        },
+        onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
+    )
+
+@Composable
+private fun WorkbenchManualFormStep(
+    step: WorkbenchStepUi.ManualForm,
+    resources: Resources,
+    formActions: CacEnvironmentSetupFormActions,
+) {
+    CacEnvironmentSetupForm(
+        state =
+            step.form.copy(
+                saveErrorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
+            ),
+        copy = WorkbenchFormCopy(),
+        actions = formActions,
+    )
+}
+
+@Composable
+private fun WorkbenchSetupStep(
+    step: WorkbenchStepUi.Setup,
+    resources: Resources,
+    repoPickerActions: GitHubRepoPickerActions,
+    onSetupWithAgent: () -> Unit,
+    onManualConfigure: () -> Unit,
+    onEnvironmentSelected: (String) -> Unit,
+) {
+    GitHubRepoPicker(
+        state = step.repoPicker,
+        selectedRepository = step.selectedRepository.orEmpty(),
+        actions = repoPickerActions,
+        copy = WorkbenchRepoPickerCopy(),
+    )
+    WorkbenchEnvironmentListSection(
+        state = step.environments,
+        onRetry = repoPickerActions.onRetry,
+        onEnvironmentSelected = onEnvironmentSelected,
+    )
+    CacWorkbenchActionsCard(
+        state = CacWorkbenchActionsUiState(selectedRepository = step.selectedRepository),
+        copy =
+            CacWorkbenchActionsCopy(
+                title = stringResource(R.string.workbench_actions_title),
+                noRepositoryBody = stringResource(R.string.workbench_actions_no_repo),
+                repositoryBody = { repo ->
+                    resources.getString(R.string.workbench_actions_repo, repo)
+                },
+                setupWithAgentAction = stringResource(R.string.workbench_setup_with_agent),
+                manualConfigureAction = stringResource(R.string.workbench_manual_configure),
+            ),
+        actions =
+            CacWorkbenchActions(
+                onSetupWithAgent = onSetupWithAgent,
+                onManualConfigure = onManualConfigure,
+            ),
+    )
+}
+
+@Composable
+private fun WorkbenchReviewStep(
+    step: WorkbenchStepUi.Review,
+    resources: Resources,
+    onApprove: () -> Unit,
+    onPublish: () -> Unit,
+    onSubmitLocalDraft: () -> Unit,
+) {
+    val review = step.review
+    CacEnvironmentReviewCard(
+        state =
+            CacEnvironmentReviewUiState(
+                name = review.name,
+                repoSlug = review.repoSlug,
+                computeLabel =
+                    review.computeOption?.let { resources.WorkbenchComputeLabel(it) }.orEmpty(),
+                computeDetail =
+                    if (review.vcpu != null && review.ramGb != null) {
+                        resources.getString(
+                            R.string.workbench_review_compute_detail,
+                            review.vcpu,
+                            review.ramGb,
+                        )
+                    } else {
+                        ""
+                    },
+                setupScript = review.setupScript,
+                scriptHash = review.scriptHash,
+                status = review.status,
+                isApproving = review.isApproving,
+                errorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
+                scriptRevision = review.scriptRevision,
+                version = review.version,
+                checkpointRef = review.checkpointRef,
+                publishError = review.publishError,
+                isPublishing = review.isPublishing,
+                isSubmittingDraft = review.isSubmittingDraft,
+            ),
+        copy = WorkbenchReviewCopy(),
+        actions =
+            CacEnvironmentReviewActions(
+                onApprove = onApprove,
+                onPublish = onPublish,
+                onSubmitLocalDraft = onSubmitLocalDraft,
+            ),
+    )
 }
 
 @Composable

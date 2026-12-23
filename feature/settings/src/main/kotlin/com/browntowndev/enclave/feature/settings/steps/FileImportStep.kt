@@ -50,52 +50,71 @@ internal fun FileImportStep(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        if (errorMessage != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = errorMessage,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.error,
-                fontWeight = FontWeight.Medium,
-            )
-        }
+        FileImportError(errorMessage = errorMessage)
 
         if (selectedFileNames.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Selected files:",
-                style = EnclaveThemeAccessor.spec.typography.labelMedium,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                fontWeight = FontWeight.Bold,
-            )
-            LazyColumn(modifier = Modifier.weight(1f)) {
-                itemsIndexed(
-                    items = selectedFileNames,
-                    key = { index, name -> "$index-$name" },
-                    contentType = { _, _ -> "imported_file_name" },
-                ) { _, name ->
-                    Text(
-                        text = "• ${name.substringAfterLast('/').substringAfterLast(':')}",
-                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                        color = EnclaveThemeAccessor.colors.textPrimary,
-                        modifier = Modifier.padding(vertical = 2.dp),
-                    )
-                }
-            }
+            FileImportSelectedFiles(selectedFileNames = selectedFileNames)
         } else {
             Spacer(Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(16.dp))
-        Row {
-            EnclaveSecondaryButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
-            Spacer(Modifier.padding(4.dp))
-            EnclavePrimaryButton(
-                text = "Continue",
-                onClick = onNext,
-                enabled = canProceed,
-                modifier = Modifier.weight(1f),
+        FileImportBottomBar(onBack = onBack, onNext = onNext, canProceed = canProceed)
+    }
+}
+
+@Composable
+private fun FileImportError(errorMessage: String?) {
+    if (errorMessage != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = errorMessage,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.error,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.FileImportSelectedFiles(selectedFileNames: List<String>) {
+    Spacer(Modifier.height(12.dp))
+    Text(
+        text = "Selected files:",
+        style = EnclaveThemeAccessor.spec.typography.labelMedium,
+        color = EnclaveThemeAccessor.colors.textPrimary,
+        fontWeight = FontWeight.Bold,
+    )
+    LazyColumn(modifier = Modifier.weight(1f)) {
+        itemsIndexed(
+            items = selectedFileNames,
+            key = { index, name -> "$index-$name" },
+            contentType = { _, _ -> "imported_file_name" },
+        ) { _, name ->
+            Text(
+                text = "• ${name.substringAfterLast('/').substringAfterLast(':')}",
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+                modifier = Modifier.padding(vertical = 2.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun FileImportBottomBar(
+    onBack: () -> Unit,
+    onNext: () -> Unit,
+    canProceed: Boolean,
+) {
+    Row {
+        EnclaveSecondaryButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
+        Spacer(Modifier.padding(4.dp))
+        EnclavePrimaryButton(
+            text = "Continue",
+            onClick = onNext,
+            enabled = canProceed,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

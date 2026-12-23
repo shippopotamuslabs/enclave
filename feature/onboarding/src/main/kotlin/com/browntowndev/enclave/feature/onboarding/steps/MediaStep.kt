@@ -90,97 +90,121 @@ fun MediaStep(
                 .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 24.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState),
-        ) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "MEDIA & OPTIONAL PLUGINS",
-                style =
-                    EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
-                    ),
-                color = EnclaveThemeAccessor.colors.accent,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text =
-                    "Customize your private assistant with optional capabilities. " +
-                        "These can also be configured or changed anytime later in Settings.",
-                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                PluginCard(
-                    title = "Text-to-Speech (TTS)",
-                    description =
-                        "Generates high-quality voices using xAI, enabling Enclave " +
-                            "to read messages and interact with you audibly.",
-                    isConfigured = isTtsConfigured,
-                    borderColor = borderColor,
-                    onClick = { showTtsConfigure = true },
-                )
-
-                PluginCard(
-                    title = "Image & Video Generation",
-                    description =
-                        "Allows you to dynamically create beautiful images and videos " +
-                            "directly inside your chats via xAI integration.",
-                    isConfigured = mediaState.isConfigured,
-                    borderColor = borderColor,
-                    onClick = {
-                        mediaState.callbacks.onCapabilitySelected(MediaCapabilityUi.IMAGE)
-                        showMediaConfigure = true
-                    },
-                )
-
-                PluginCard(
-                    title = "Music Generation",
-                    description =
-                        "Enables dynamic music track creation in response to your prompts " +
-                            "powered by Google AI model capabilities.",
-                    isConfigured = mediaState.isConfigured,
-                    borderColor = borderColor,
-                    onClick = {
-                        mediaState.callbacks.onCapabilitySelected(MediaCapabilityUi.MUSIC)
-                        showMediaConfigure = true
-                    },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            EnclaveSecondaryButton(
-                text = "BACK",
-                onClick = onPrevious,
-                modifier = Modifier.weight(1f),
-            )
-            EnclavePrimaryButton(
-                text = "CONTINUE",
-                onClick = onNext,
-                modifier = Modifier.weight(1.5f),
-            )
-        }
+        MediaStepScrollableContent(
+            scrollState = scrollState,
+            isTtsConfigured = isTtsConfigured,
+            mediaState = mediaState,
+            borderColor = borderColor,
+            onShowTtsConfigure = { showTtsConfigure = true },
+            onSelectMediaCapability = { capability ->
+                mediaState.callbacks.onCapabilitySelected(capability)
+                showMediaConfigure = true
+            },
+        )
+        MediaStepBottomBar(onPrevious = onPrevious, onNext = onNext)
     }
 
+}
+
+@Composable
+private fun MediaStepHeader() {
+    Spacer(modifier = Modifier.height(16.dp))
+    Text(
+        text = "MEDIA & OPTIONAL PLUGINS",
+        style =
+            EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Black,
+                letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
+            ),
+        color = EnclaveThemeAccessor.colors.accent,
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text =
+            "Customize your private assistant with optional capabilities. " +
+                "These can also be configured or changed anytime later in Settings.",
+        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+    Spacer(modifier = Modifier.height(24.dp))
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.MediaStepScrollableContent(
+    scrollState: androidx.compose.foundation.ScrollState,
+    isTtsConfigured: Boolean,
+    mediaState: MediaConfigureUiState,
+    borderColor: androidx.compose.ui.graphics.Color,
+    onShowTtsConfigure: () -> Unit,
+    onSelectMediaCapability: (MediaCapabilityUi) -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+    ) {
+        MediaStepHeader()
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            PluginCard(
+                title = "Text-to-Speech (TTS)",
+                description =
+                    "Generates high-quality voices using xAI, enabling Enclave " +
+                        "to read messages and interact with you audibly.",
+                isConfigured = isTtsConfigured,
+                borderColor = borderColor,
+                onClick = onShowTtsConfigure,
+            )
+            PluginCard(
+                title = "Image & Video Generation",
+                description =
+                    "Allows you to dynamically create beautiful images and videos " +
+                        "directly inside your chats via xAI integration.",
+                isConfigured = mediaState.isConfigured,
+                borderColor = borderColor,
+                onClick = { onSelectMediaCapability(MediaCapabilityUi.IMAGE) },
+            )
+            PluginCard(
+                title = "Music Generation",
+                description =
+                    "Enables dynamic music track creation in response to your prompts " +
+                        "powered by Google AI model capabilities.",
+                isConfigured = mediaState.isConfigured,
+                borderColor = borderColor,
+                onClick = { onSelectMediaCapability(MediaCapabilityUi.MUSIC) },
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MediaStepBottomBar(
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        EnclaveSecondaryButton(
+            text = "BACK",
+            onClick = onPrevious,
+            modifier = Modifier.weight(1f),
+        )
+        EnclavePrimaryButton(
+            text = "CONTINUE",
+            onClick = onNext,
+            modifier = Modifier.weight(1.5f),
+        )
+    }
 }
 
 @Composable

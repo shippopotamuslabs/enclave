@@ -323,6 +323,26 @@ internal class ByokProvidersCoordinator
                 return
             }
 
+            launchSaveApiCredentials(
+                scope = scope,
+                apiState = apiState,
+                currentApiKey = currentApiKey,
+                assetDraft = assetDraft,
+                sharedVaultAlias = sharedVaultAlias,
+                onSuccess = onSuccess,
+                onShowSnackbar = onShowSnackbar,
+            )
+        }
+
+        private fun launchSaveApiCredentials(
+            scope: CoroutineScope,
+            apiState: MutableStateFlow<ApiProvidersTransientState>,
+            currentApiKey: MutableStateFlow<String>,
+            assetDraft: ApiModelAssetUi,
+            sharedVaultAlias: String?,
+            onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
+            onShowSnackbar: (String) -> Unit,
+        ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
                     "settings.providers.api.credentials.save",

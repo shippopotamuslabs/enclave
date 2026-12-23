@@ -174,82 +174,156 @@ private fun UniversalInputBarBody(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
                 val density = LocalDensity.current
-                var attachmentHeight by remember { mutableStateOf(0.dp) }
-                var inputHeight by remember { mutableStateOf(0.dp) }
+                val attachmentHeightState = remember { mutableStateOf(0.dp) }
+                val inputHeightState = remember { mutableStateOf(0.dp) }
                 val inputScrollState = rememberScrollState()
 
-                LaunchedEffect(inputHeight) {
+                LaunchedEffect(inputHeightState.value) {
                     inputScrollState.scrollTo(Int.MAX_VALUE)
                 }
 
-                val expandFraction by animateFloatAsState(
-                    targetValue = if (isExpanded) 1f else 0f,
-                    animationSpec =
-                        spring(
-                            dampingRatio = 1.0f,
-                            stiffness = 400.0f,
-                        ),
-                    label = "expandFraction",
-                )
+                val expandFractionState = rememberInputBarExpandFraction(isExpanded)
 
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .layout { measurable, constraints ->
-                                // Height sizing lives in the Layout phase (ENC-1097):
-                                // attachmentHeight and inputHeight are written from
-                                // onSizeChanged, and expandFraction is animation
-                                // state. Reading all three here, instead of in
-                                // Composition, keeps those writes from invalidating
-                                // the Composition that sizes this node. The policy
-                                // itself is the pure helper in InputBarLayoutMetrics.
-                                // No attachment content means an effective attachment
-                                // height of 0, applied here instead of as a
-                                // Composition-phase state write.
-                                val targetConstraints =
-                                    resolveInputBarHeightConstraints(
-                                        constraints = constraints,
-                                        attachmentHeight =
-                                            if (attachmentContent != null) attachmentHeight else 0.dp,
-                                        inputHeight = inputHeight,
-                                        maxHeightCollapsed = maxHeightCollapsed,
-                                        expandFraction = expandFraction,
-                                    )
-                                val placeable = measurable.measure(targetConstraints)
-                                layout(placeable.width, placeable.height) {
-                                    placeable.placeRelative(0, 0)
-                                }
-                            }.padding(start = 16.dp, end = 16.dp),
-                ) {
-                    // TOP CONTENT (Pinned attachments + Scrollable input). The
-                    // fill-vs-wrap choice is deferred to the Layout phase
-                    // (ENC-1104) so expandFraction ticks relayout this subtree
-                    // instead of recomposing it.
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    top = InputBarLayoutMetrics.topPadding,
-                                    bottom = InputBarLayoutMetrics.bottomRowReserve,
-                                ).inputBarExpandHeight(isExpandedTarget = isExpanded) { expandFraction },
-                        verticalArrangement = Arrangement.Top,
-                    ) {
-                        InputBarAttachmentSection(
+                InputBarLayoutBox(
+                    contents =
+                        InputBarContents(
                             attachmentContent = attachmentContent,
-                            onSizeChanged = { attachmentHeight = with(density) { it.height.toDp() } },
-                        )
-                        InputBarScrollableInput(
-                            inputScrollState = inputScrollState,
-                            onSizeChanged = { inputHeight = with(density) { it.height.toDp() } },
                             inputContent = inputContent,
-                        )
-                    }
-
-                    InputBarBottomActions(actionContent = actionContent, trailingAction = trailingAction)
-                }
+                            actionContent = actionContent,
+                            trailingAction = trailingAction,
+                        ),
+                    states =
+                        InputBarLayoutStates(
+                            density = density,
+                            inputScrollState = inputScrollState,
+                            attachmentHeightState = attachmentHeightState,
+                            inputHeightState = inputHeightState,
+                            expandFractionState = expandFractionState,
+                        ),
+                    isExpanded = isExpanded,
+                    maxHeightCollapsed = maxHeightCollapsed,
+                )
             }
+}
+
+private class InputBarContents(
+    val attachmentContent: (@Composable ColumnScope.() -> Unit)?,
+    val inputContent: @Composable ColumnScope.() -> Unit,
+    val actionContent: (@Composable RowScope.() -> Unit)?,
+    val trailingAction: (@Composable (RowScope.() -> Unit)?),
+)
+
+private class InputBarLayoutStates(
+    val density: androidx.compose.ui.unit.Density,
+    val inputScrollState: androidx.compose.foundation.ScrollState,
+    val attachmentHeightState: androidx.compose.runtime.MutableState<androidx.compose.ui.unit.Dp>,
+    val inputHeightState: androidx.compose.runtime.MutableState<androidx.compose.ui.unit.Dp>,
+    val expandFractionState: androidx.compose.runtime.State<Float>,
+)
+
+@Composable
+private fun InputBarLayoutBox(
+    contents: InputBarContents,
+    states: InputBarLayoutStates,
+    isExpanded: Boolean,
+    maxHeightCollapsed: androidx.compose.ui.unit.Dp,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    // Height sizing lives in the Layout phase (ENC-1097):
+                    // attachmentHeight and inputHeight are written from
+                    // onSizeChanged, and expandFraction is animation
+                    // state. Reading all three here, instead of in
+                    // Composition, keeps those writes from invalidating
+                    // the Composition that sizes this node. The policy
+                    // itself is the pure helper in InputBarLayoutMetrics.
+                    // No attachment content means an effective attachment
+                    // height of 0, applied here instead of as a
+                    // Composition-phase state write.
+                    val targetConstraints =
+                        resolveInputBarHeightConstraints(
+                            constraints = constraints,
+                            attachmentHeight =
+                                if (contents.attachmentContent != null) states.attachmentHeightState.value else 0.dp,
+                            inputHeight = states.inputHeightState.value,
+                            maxHeightCollapsed = maxHeightCollapsed,
+                            expandFraction = states.expandFractionState.value,
+                        )
+                    val placeable = measurable.measure(targetConstraints)
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }.padding(start = 16.dp, end = 16.dp),
+    ) {
+        // TOP CONTENT (Pinned attachments + Scrollable input). The
+        // fill-vs-wrap choice is deferred to the Layout phase
+        // (ENC-1104) so expandFraction ticks relayout this subtree
+        // instead of recomposing it.
+        InputBarTopContent(
+            attachmentContent = contents.attachmentContent,
+            inputContent = contents.inputContent,
+            inputScrollState = states.inputScrollState,
+            isExpanded = isExpanded,
+            expandFractionState = states.expandFractionState,
+            sizeCallbacks =
+                InputBarSizeCallbacks(
+                    onAttachmentChanged = { states.attachmentHeightState.value = with(states.density) { it.height.toDp() } },
+                    onInputChanged = { states.inputHeightState.value = with(states.density) { it.height.toDp() } },
+                ),
+        )
+        InputBarBottomActions(actionContent = contents.actionContent, trailingAction = contents.trailingAction)
+    }
+}
+
+@Composable
+private fun rememberInputBarExpandFraction(isExpanded: Boolean): androidx.compose.runtime.State<Float> =
+    animateFloatAsState(
+        targetValue = if (isExpanded) 1f else 0f,
+        animationSpec =
+            spring(
+                dampingRatio = 1.0f,
+                stiffness = 400.0f,
+            ),
+        label = "expandFraction",
+    )
+
+private class InputBarSizeCallbacks(
+    val onAttachmentChanged: (androidx.compose.ui.unit.IntSize) -> Unit,
+    val onInputChanged: (androidx.compose.ui.unit.IntSize) -> Unit,
+)
+
+@Composable
+private fun InputBarTopContent(
+    attachmentContent: (@Composable ColumnScope.() -> Unit)?,
+    inputContent: @Composable ColumnScope.() -> Unit,
+    inputScrollState: androidx.compose.foundation.ScrollState,
+    isExpanded: Boolean,
+    expandFractionState: androidx.compose.runtime.State<Float>,
+    sizeCallbacks: InputBarSizeCallbacks,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    top = InputBarLayoutMetrics.topPadding,
+                    bottom = InputBarLayoutMetrics.bottomRowReserve,
+                ).inputBarExpandHeight(isExpandedTarget = isExpanded) { expandFractionState.value },
+        verticalArrangement = Arrangement.Top,
+    ) {
+        InputBarAttachmentSection(
+            attachmentContent = attachmentContent,
+            onSizeChanged = sizeCallbacks.onAttachmentChanged,
+        )
+        InputBarScrollableInput(
+            inputScrollState = inputScrollState,
+            onSizeChanged = sizeCallbacks.onInputChanged,
+            inputContent = inputContent,
+        )
+    }
 }
 
 @Composable

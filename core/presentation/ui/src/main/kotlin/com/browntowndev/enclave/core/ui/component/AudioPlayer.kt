@@ -66,9 +66,12 @@ fun AudioPlayer(
 ) {
     var isPlaying by remember(localUri, autoPlay) { mutableStateOf(autoPlay) }
     var isMuted by remember(localUri, muted) { mutableStateOf(muted) }
-    var currentPosition by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
-    var isDraggingSlider by remember { mutableStateOf(false) }
+    val currentPositionState = remember { mutableLongStateOf(0L) }
+    var currentPosition by currentPositionState
+    val durationState = remember { mutableLongStateOf(0L) }
+    var duration by durationState
+    val isDraggingSliderState = remember { mutableStateOf(false) }
+    var isDraggingSlider by isDraggingSliderState
 
     if (LocalInspectionMode.current) {
         MediaPreviewPlaceholder(
@@ -80,32 +83,16 @@ fun AudioPlayer(
     }
 
     val context = LocalContext.current
-    val playbackHandle =
-        remember(localUri) {
-            ExoAudioPlaybackHandle(context, localUri, autoPlay, isMuted)
-        }
+    val playbackHandle = rememberAudioPlaybackHandle(context, localUri, autoPlay, isMuted)
 
-    LaunchedEffect(playbackHandle) {
-        while (true) {
-            if (!isDraggingSlider) {
-                currentPosition = playbackHandle.player.currentPosition
-                duration = playbackHandle.player.duration.coerceAtLeast(0L)
-            }
-            delay(500)
-        }
-    }
-
-    LaunchedEffect(isPlaying, playbackHandle) {
-        playbackHandle.playWhenReady = isPlaying
-    }
-
-    LaunchedEffect(isMuted, playbackHandle) {
-        playbackHandle.volume = if (isMuted) 0f else 1f
-    }
-
-    DisposableEffect(playbackHandle) {
-        onDispose { playbackHandle.release() }
-    }
+    AudioPlayerEffects(
+        playbackHandle = playbackHandle,
+        isPlaying = isPlaying,
+        isMuted = isMuted,
+        isDraggingSliderState = isDraggingSliderState,
+        currentPositionState = currentPositionState,
+        durationState = durationState,
+    )
 
     val spec = EnclaveThemeAccessor.spec
     Box(
@@ -122,31 +109,103 @@ fun AudioPlayer(
             modifier = Modifier.fillMaxSize(),
         )
 
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            AudioHeroIcon()
-            Spacer(modifier = Modifier.height(48.dp))
-            AudioProgressSection(
-                currentPosition = currentPosition,
-                duration = duration,
-                onDragging = { isDraggingSlider = it },
-                onPositionChange = { currentPosition = it },
-                onSeekFinished = { playbackHandle.player.seekTo(currentPosition) },
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            AudioControlsRow(
-                isMuted = isMuted,
-                isPlaying = isPlaying,
-                onToggleMute = { isMuted = !isMuted },
-                onTogglePlay = { isPlaying = !isPlaying },
-            )
+        AudioPlayerContent(
+            isMuted = isMuted,
+            isPlaying = isPlaying,
+            currentPosition = currentPosition,
+            duration = duration,
+            callbacks =
+                AudioPlayerCallbacks(
+                    onDragging = { isDraggingSlider = it },
+                    onPositionChange = { currentPosition = it },
+                    onSeekFinished = { playbackHandle.player.seekTo(currentPosition) },
+                    onToggleMute = { isMuted = !isMuted },
+                    onTogglePlay = { isPlaying = !isPlaying },
+                ),
+        )
+    }
+}
+
+@Composable
+private fun rememberAudioPlaybackHandle(
+    context: Context,
+    localUri: String,
+    autoPlay: Boolean,
+    isMuted: Boolean,
+): ExoAudioPlaybackHandle =
+    remember(localUri) {
+        ExoAudioPlaybackHandle(context, localUri, autoPlay, isMuted)
+    }
+
+@Composable
+private fun AudioPlayerEffects(
+    playbackHandle: ExoAudioPlaybackHandle,
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    isDraggingSliderState: androidx.compose.runtime.State<Boolean>,
+    currentPositionState: androidx.compose.runtime.MutableLongState,
+    durationState: androidx.compose.runtime.MutableLongState,
+) {
+    LaunchedEffect(playbackHandle) {
+        while (true) {
+            if (!isDraggingSliderState.value) {
+                currentPositionState.value = playbackHandle.player.currentPosition
+                durationState.value = playbackHandle.player.duration.coerceAtLeast(0L)
+            }
+            delay(500)
         }
+    }
+    LaunchedEffect(isPlaying, playbackHandle) {
+        playbackHandle.playWhenReady = isPlaying
+    }
+    LaunchedEffect(isMuted, playbackHandle) {
+        playbackHandle.volume = if (isMuted) 0f else 1f
+    }
+    DisposableEffect(playbackHandle) {
+        onDispose { playbackHandle.release() }
+    }
+}
+
+private class AudioPlayerCallbacks(
+    val onDragging: (Boolean) -> Unit,
+    val onPositionChange: (Long) -> Unit,
+    val onSeekFinished: () -> Unit,
+    val onToggleMute: () -> Unit,
+    val onTogglePlay: () -> Unit,
+)
+
+@Composable
+private fun AudioPlayerContent(
+    isMuted: Boolean,
+    isPlaying: Boolean,
+    currentPosition: Long,
+    duration: Long,
+    callbacks: AudioPlayerCallbacks,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        AudioHeroIcon()
+        Spacer(modifier = Modifier.height(48.dp))
+        AudioProgressSection(
+            currentPosition = currentPosition,
+            duration = duration,
+            onDragging = callbacks.onDragging,
+            onPositionChange = callbacks.onPositionChange,
+            onSeekFinished = callbacks.onSeekFinished,
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        AudioControlsRow(
+            isMuted = isMuted,
+            isPlaying = isPlaying,
+            onToggleMute = callbacks.onToggleMute,
+            onTogglePlay = callbacks.onTogglePlay,
+        )
     }
 }
 

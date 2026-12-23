@@ -284,69 +284,75 @@ private fun ContextSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            EnclaveOutlinedTextField(
-                value = config.maxTokens,
-                onValueChange = { onConfigChange(config.copy(maxTokens = it)) },
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Max Tokens")
-                        Spacer(modifier = Modifier.width(4.dp))
-                        PersistentTooltip(description = "Maximum number of tokens the model can generate in a single response.")
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Next,
-                    ),
-                readOnly = config.isSystemPreset,
-                enabled = !config.isSystemPreset,
-            )
-
-            EnclaveOutlinedTextField(
-                value = config.contextWindow,
+            MaxTokensField(config = config, onConfigChange = onConfigChange)
+            ContextWindowField(
+                config = config,
                 onValueChange = { newContextWindow ->
                     onConfigChange(updatedConfigForContextWindow(config, newContextWindow))
                 },
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Context Window")
-                        Spacer(modifier = Modifier.width(4.dp))
-                        PersistentTooltip(description = "Total tokens (input + output) the model can process at once.")
-                    }
-                },
                 modifier = Modifier.weight(1f).testTag("ContextWindowField"),
-                keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Next,
-                    ),
-                readOnly = config.isSystemPreset,
-                enabled = !config.isSystemPreset,
             )
         }
     } else {
-        EnclaveOutlinedTextField(
-            value = config.contextWindow,
+        ContextWindowField(
+            config = config,
             onValueChange = { onConfigChange(config.copy(contextWindow = it)) },
-            label = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Context Window")
-                    Spacer(modifier = Modifier.width(4.dp))
-                    PersistentTooltip(description = "Total tokens (input + output) the model can process at once.")
-                }
-            },
             modifier = Modifier.fillMaxWidth(),
-            keyboardOptions =
-                KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Next,
-                ),
-            readOnly = config.isSystemPreset,
-            enabled = !config.isSystemPreset,
         )
     }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.MaxTokensField(
+    config: LocalModelConfigUi,
+    onConfigChange: (LocalModelConfigUi) -> Unit,
+) {
+    EnclaveOutlinedTextField(
+        value = config.maxTokens,
+        onValueChange = { onConfigChange(config.copy(maxTokens = it)) },
+        label = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Max Tokens")
+                Spacer(modifier = Modifier.width(4.dp))
+                PersistentTooltip(description = "Maximum number of tokens the model can generate in a single response.")
+            }
+        },
+        modifier = Modifier.weight(1f),
+        keyboardOptions =
+            KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+            ),
+        readOnly = config.isSystemPreset,
+        enabled = !config.isSystemPreset,
+    )
+}
+
+@Composable
+private fun ContextWindowField(
+    config: LocalModelConfigUi,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier,
+) {
+    EnclaveOutlinedTextField(
+        value = config.contextWindow,
+        onValueChange = onValueChange,
+        label = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Context Window")
+                Spacer(modifier = Modifier.width(4.dp))
+                PersistentTooltip(description = "Total tokens (input + output) the model can process at once.")
+            }
+        },
+        modifier = modifier,
+        keyboardOptions =
+            KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+            ),
+        readOnly = config.isSystemPreset,
+        enabled = !config.isSystemPreset,
+    )
 }
 
 @Composable

@@ -330,27 +330,7 @@ fun markdownTheme(
     val typography = TypographyResolver.resolve(spec)
     val headings = headingStyles(spec, typography, colors.textPrimary, colors.textMuted)
     return EnclaveMarkdownTheme(
-        colors =
-            MarkdownColors(
-                text = colors.textPrimary,
-                heading = colors.textPrimary,
-                link = colors.accent,
-                blockQuoteBorder = colors.borderSubtle,
-                blockQuoteText = colors.textMuted,
-                divider = colors.borderSubtle,
-                listBullet = colors.textPrimary,
-                tableBorder = colors.borderSubtle,
-                tableHeaderBackground = colors.surfaceSunken,
-                highlight = colors.accentMuted.copy(alpha = 0.35f),
-                taskChecked = colors.accent,
-                taskUnchecked = colors.borderSubtle,
-                footnote = colors.textPrimary,
-                kbdBackground = colors.surfaceSunken,
-                spoiler = colors.textMuted,
-                containerBackground = colors.surfaceSunken,
-                containerHeaderBackground = colors.surfaceRaised,
-                admonitions = admonitionColors(colors),
-            ),
+        colors = markdownColors(colors),
         typography =
             MarkdownTypography(
                 h1 = headings[0],
@@ -363,27 +343,7 @@ fun markdownTheme(
             ),
         layout = MarkdownLayout(blockSpacing = 18.dp),
         codeColors = CodeDefaults.darkColors(),
-        codeTypography =
-            CodeTypography(
-                text =
-                    TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                    ),
-                inlineCode =
-                    TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                    ),
-                title =
-                    TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-            ),
+        codeTypography = markdownCodeTypography(),
         codeLayout =
             CodeLayout(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -401,3 +361,47 @@ fun markdownTheme(
         components = MarkdownComponents(admonitionIcons = admonitionIcons()),
     )
 }
+
+private fun markdownColors(colors: EnclaveColors): MarkdownColors =
+    MarkdownColors(
+        text = colors.textPrimary,
+        heading = colors.textPrimary,
+        link = colors.accent,
+        blockQuoteBorder = colors.borderSubtle,
+        blockQuoteText = colors.textMuted,
+        divider = colors.borderSubtle,
+        listBullet = colors.textPrimary,
+        tableBorder = colors.borderSubtle,
+        tableHeaderBackground = colors.surfaceSunken,
+        highlight = colors.accentMuted.copy(alpha = 0.35f),
+        taskChecked = colors.accent,
+        taskUnchecked = colors.borderSubtle,
+        footnote = colors.textPrimary,
+        kbdBackground = colors.surfaceSunken,
+        spoiler = colors.textMuted,
+        containerBackground = colors.surfaceSunken,
+        containerHeaderBackground = colors.surfaceRaised,
+        admonitions = admonitionColors(colors),
+    )
+
+private fun markdownCodeTypography(): CodeTypography =
+    CodeTypography(
+        text =
+            TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+            ),
+        inlineCode =
+            TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+            ),
+        title =
+            TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+    )

@@ -78,27 +78,16 @@ fun MessageList(
     val callbacks =
         remember {
             MessageListCallbacks(
-                onEditMessage = { onEditMessageRef.value(it) },
-                onPlayAudio = { onPlayAudioRef.value(it) },
+                onEditMessage = { onEditMessageRef.value(it) }, onPlayAudio = { onPlayAudioRef.value(it) },
                 onPauseAudio = { onPauseAudioRef.value() },
                 onArtifactCardClick = { messageId, card -> onArtifactCardClickRef.value(messageId, card) },
                 onNavigateToStudio = { ids, uris, types, prompts ->
                     onNavigateToStudioRef.value(ids, uris, types, prompts)
                 },
-                onShareClick = { onShareClickRef.value(it) },
-                onStatsClick = { onStatsClickRef.value(it) },
+                onShareClick = { onShareClickRef.value(it) }, onStatsClick = { onStatsClickRef.value(it) },
             )
         }
-    val listState =
-        rememberLazyListState(
-            cacheWindow =
-                remember {
-                    LazyLayoutCacheWindow(
-                        ahead = MessageListLazyCacheWindow,
-                        behind = MessageListLazyCacheWindow,
-                    )
-                },
-        )
+    val listState = rememberMessageListState()
 
     val latestUserMessageIndex = messages.indexOfLast { it.role == MessageRole.User }
     val latestUserMessageId = messages.getOrNull(latestUserMessageIndex)?.id
@@ -114,18 +103,12 @@ fun MessageList(
     )
 
     if (messages.isEmpty() && !hasActiveIndicator) {
-        // Only clearance beyond the default in-flow padding shifts the empty
-        // state, so the default (non-overlay) rendering is unchanged while
-        // the glazed overlay bar gets its measured clearance.
-        val emptyStateTopClearance = (topContentPadding - MessageListTopContentPadding).coerceAtLeast(0.dp)
-        if (!isChatModelConfigured) {
-            UnconfiguredChatState(
-                onNavigateToSettings = onNavigateToSettings,
-                modifier = modifier.padding(top = emptyStateTopClearance),
-            )
-        } else {
-            MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
-        }
+        MessageListEmptyContent(
+            modifier = modifier,
+            topContentPadding = topContentPadding,
+            isChatModelConfigured = isChatModelConfigured,
+            onNavigateToSettings = onNavigateToSettings,
+        )
     } else {
         MessageListContent(
             modifier = modifier,
@@ -144,6 +127,40 @@ fun MessageList(
             callbacks = callbacks,
             isPreview = isPreview,
         )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberMessageListState(): LazyListState =
+    rememberLazyListState(
+        cacheWindow =
+            remember {
+                LazyLayoutCacheWindow(
+                    ahead = MessageListLazyCacheWindow,
+                    behind = MessageListLazyCacheWindow,
+                )
+            },
+    )
+
+@Composable
+private fun MessageListEmptyContent(
+    modifier: Modifier,
+    topContentPadding: Dp,
+    isChatModelConfigured: Boolean,
+    onNavigateToSettings: () -> Unit,
+) {
+    // Only clearance beyond the default in-flow padding shifts the empty
+    // state, so the default (non-overlay) rendering is unchanged while
+    // the glazed overlay bar gets its measured clearance.
+    val emptyStateTopClearance = (topContentPadding - MessageListTopContentPadding).coerceAtLeast(0.dp)
+    if (!isChatModelConfigured) {
+        UnconfiguredChatState(
+            onNavigateToSettings = onNavigateToSettings,
+            modifier = modifier.padding(top = emptyStateTopClearance),
+        )
+    } else {
+        MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
     }
 }
 
@@ -175,51 +192,12 @@ private fun MessageListContent(
     ) {
         val bottomContentPadding = 16.dp
         val itemSpacing = 12.dp
-        // Heights live only in the Layout phase (ENC-1096): items record their
-        // measured height into this plain (non-snapshot) tracker from a layout
-        // pass, and the bottom spacer reads the tracker from its own layout
-        // pass. No snapshot state is written during layout or read in
-        // Composition, so streaming height changes never recompose this scope.
-        // The viewport height joins the tracker the same way (ENC-1100): the
-        // outer Box records it from its layout-pass constraints before its
-        // content is measured, replacing the BoxWithConstraints
-        // subcomposition that used to supply maxHeight.
-
-        val activeTurnMessageHeightKeys =
-            if (latestUserMessageIndex != -1) {
-                messages.subList(latestUserMessageIndex, messages.size).map { message ->
-                    message.messageListHeightKey()
-                }
-            } else {
-                emptyList()
-            }
-        val fabScrollTargetIndex =
-            if (messages.isNotEmpty()) {
-                messageListScrollTargetLazyIndex(
-                    messageCount = messages.size,
-                    latestUserMessageIndex = latestUserMessageIndex,
-                )
-            } else {
-                -1
-            }
+        val activeTurnMessageHeightKeys = messageListActiveTurnHeightKeys(messages, latestUserMessageIndex)
+        val fabScrollTargetIndex = messageListFabScrollTargetIndex(messages, latestUserMessageIndex)
         val fabVisible = rememberScrollToBottomFabVisible(listState)
         val coroutineScope = rememberCoroutineScope()
-
         val focusManager = LocalFocusManager.current
-        val nestedScrollConnection =
-            remember(focusManager) {
-                object : NestedScrollConnection {
-                    override fun onPreScroll(
-                        available: Offset,
-                        source: NestedScrollSource,
-                    ): Offset {
-                        if (available.y > 0f) {
-                            focusManager.clearFocus()
-                        }
-                        return Offset.Zero
-                    }
-                }
-            }
+        val nestedScrollConnection = rememberMessageListNestedScrollConnection(focusManager)
 
         LazyColumn(
             modifier =
@@ -244,41 +222,97 @@ private fun MessageListContent(
                     message = message,
                     activeToolCallBanner =
                         resolveActiveToolCallBanner(
-                            message = message,
-                            activeIndicatorMessageId = activeIndicatorMessageId,
+                            message = message, activeIndicatorMessageId = activeIndicatorMessageId,
                             activeToolCallBanner = activeToolCallBanner,
                         ),
-                    hasTtsProviderAssigned = hasTtsProviderAssigned,
-                    isPlayingTts = isPlayingTts,
-                    isLoadingTts = isLoadingTts,
-                    isPausedTts = isPausedTts,
-                    chatMode = chatMode,
-                    callbacks = callbacks,
-                    isPreview = isPreview,
+                    hasTtsProviderAssigned = hasTtsProviderAssigned, isPlayingTts = isPlayingTts,
+                    isLoadingTts = isLoadingTts, isPausedTts = isPausedTts,
+                    chatMode = chatMode, callbacks = callbacks, isPreview = isPreview,
                     heightTracker = heightTracker,
                     showBottomSpacer = index == messages.lastIndex && latestUserMessageIndex != -1,
                     activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
-                    verticalContentPadding = topContentPadding + bottomContentPadding,
-                    itemSpacing = itemSpacing,
+                    verticalContentPadding = topContentPadding + bottomContentPadding, itemSpacing = itemSpacing,
                 )
             }
         }
 
-        ScrollToBottomFab(
-            visible = fabVisible,
-            onClick = {
-                if (fabScrollTargetIndex >= 0) {
-                    coroutineScope.launch {
-                        listState.animateScrollToItem(fabScrollTargetIndex)
-                    }
-                }
-            },
-            modifier =
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 12.dp),
-        )
+        MessageListScrollFab(fabVisible, fabScrollTargetIndex, coroutineScope, listState)
     }
+}
+
+// Heights live only in the Layout phase (ENC-1096): items record their
+// measured height into this plain (non-snapshot) tracker from a layout
+// pass, and the bottom spacer reads the tracker from its own layout
+// pass. No snapshot state is written during layout or read in
+// Composition, so streaming height changes never recompose this scope.
+// The viewport height joins the tracker the same way (ENC-1100): the
+// outer Box records it from its layout-pass constraints before its
+// content is measured, replacing the BoxWithConstraints
+// subcomposition that used to supply maxHeight.
+private fun messageListActiveTurnHeightKeys(
+    messages: List<ChatMessage>,
+    latestUserMessageIndex: Int,
+): List<String> =
+    if (latestUserMessageIndex != -1) {
+        messages.subList(latestUserMessageIndex, messages.size).map { message ->
+            message.messageListHeightKey()
+        }
+    } else {
+        emptyList()
+    }
+
+private fun messageListFabScrollTargetIndex(
+    messages: List<ChatMessage>,
+    latestUserMessageIndex: Int,
+): Int =
+    if (messages.isNotEmpty()) {
+        messageListScrollTargetLazyIndex(
+            messageCount = messages.size,
+            latestUserMessageIndex = latestUserMessageIndex,
+        )
+    } else {
+        -1
+    }
+
+@Composable
+private fun rememberMessageListNestedScrollConnection(
+    focusManager: androidx.compose.ui.focus.FocusManager,
+): NestedScrollConnection =
+    remember(focusManager) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (available.y > 0f) {
+                    focusManager.clearFocus()
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.MessageListScrollFab(
+    fabVisible: Boolean,
+    fabScrollTargetIndex: Int,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    listState: LazyListState,
+) {
+    ScrollToBottomFab(
+        visible = fabVisible,
+        onClick = {
+            if (fabScrollTargetIndex >= 0) {
+                coroutineScope.launch {
+                    listState.animateScrollToItem(fabScrollTargetIndex)
+                }
+            }
+        },
+        modifier =
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 12.dp),
+    )
 }
 
 internal fun ChatMessage.messageListHeightKey(): String = "$chatId:$id"

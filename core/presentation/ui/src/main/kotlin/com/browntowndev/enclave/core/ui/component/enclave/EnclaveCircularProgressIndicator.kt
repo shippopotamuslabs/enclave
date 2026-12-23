@@ -36,69 +36,94 @@ fun EnclaveCircularProgressIndicator(
     progress: (() -> Float)? = null,
 ) {
     if (progress == null) {
-        val transition = rememberInfiniteTransition(label = "neo_spinner")
-        val rotation by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 800, easing = LinearEasing),
-                ),
-            label = "rotation",
-        )
-        Canvas(modifier = modifier.size(32.dp)) {
-            val strokePx = strokeWidth.toPx()
-            val inset = strokePx / 2f
-            val arcTopLeft = Offset(inset, inset)
-            val arcSize = Size(size.width - strokePx, size.height - strokePx)
-            val style = Stroke(width = strokePx, cap = StrokeCap.Butt)
-
-            drawArc(
-                color = trackColor,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = style,
-            )
-            drawArc(
-                color = color,
-                startAngle = rotation - 90f,
-                sweepAngle = 270f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = style,
-            )
-        }
+        EnclaveIndeterminateSpinner(modifier = modifier, color = color, trackColor = trackColor, strokeWidth = strokeWidth)
     } else {
-        Canvas(modifier = modifier.size(32.dp)) {
-            val strokePx = strokeWidth.toPx()
-            val inset = strokePx / 2f
-            val arcTopLeft = Offset(inset, inset)
-            val arcSize = Size(size.width - strokePx, size.height - strokePx)
-            val style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+        EnclaveDeterminateSpinner(
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+            progress = progress,
+        )
+    }
+}
 
-            drawArc(
-                color = trackColor,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = style,
-            )
-            drawArc(
-                color = color,
-                startAngle = -90f,
-                sweepAngle = progress() * 360f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = style,
-            )
-        }
+@Composable
+private fun EnclaveIndeterminateSpinner(
+    modifier: Modifier,
+    color: Color,
+    trackColor: Color,
+    strokeWidth: Dp,
+) {
+    val transition = rememberInfiniteTransition(label = "neo_spinner")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = LinearEasing),
+            ),
+        label = "rotation",
+    )
+    Canvas(modifier = modifier.size(32.dp)) {
+        val strokePx = strokeWidth.toPx()
+        val inset = strokePx / 2f
+        val arcTopLeft = Offset(inset, inset)
+        val arcSize = Size(size.width - strokePx, size.height - strokePx)
+        val style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+        drawArc(
+            color = trackColor,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = style,
+        )
+        drawArc(
+            color = color,
+            startAngle = rotation - 90f,
+            sweepAngle = 270f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = style,
+        )
+    }
+}
+
+@Composable
+private fun EnclaveDeterminateSpinner(
+    modifier: Modifier,
+    color: Color,
+    trackColor: Color,
+    strokeWidth: Dp,
+    progress: () -> Float,
+) {
+    Canvas(modifier = modifier.size(32.dp)) {
+        val strokePx = strokeWidth.toPx()
+        val inset = strokePx / 2f
+        val arcTopLeft = Offset(inset, inset)
+        val arcSize = Size(size.width - strokePx, size.height - strokePx)
+        val style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+        drawArc(
+            color = trackColor,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = style,
+        )
+        drawArc(
+            color = color,
+            startAngle = -90f,
+            sweepAngle = progress() * 360f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = style,
+        )
     }
 }
 

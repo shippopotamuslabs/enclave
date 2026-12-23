@@ -269,61 +269,70 @@ fun CustomHeadersList(
         modifier = Modifier.padding(horizontal = 8.dp).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (customHeaders.isNotEmpty()) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                            borderColor = enclaveBorderColor(),
-                        ).padding(12.dp),
-            ) {
-                customHeaders.take(3).forEach { header ->
-                    Text(
-                        text = "${header.key}: ${header.value}",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-                if (customHeaders.size > 3) {
-                    Text(
-                        text = "... and ${customHeaders.size - 3} more",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-            }
-        }
+        CustomHeadersPreview(customHeaders = customHeaders)
+        CustomHeadersConfigureRow(onNavigateToCustomHeaders = onNavigateToCustomHeaders)
+    }
+}
 
-        Row(
+@Composable
+private fun CustomHeadersPreview(customHeaders: List<CustomHeaderUi>) {
+    if (customHeaders.isNotEmpty()) {
+        Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onNavigateToCustomHeaders)
-                    .padding(vertical = 12.dp, horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                    .enclaveSurface(
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                        borderColor = enclaveBorderColor(),
+                    ).padding(12.dp),
         ) {
-            Icon(
-                modifier = Modifier.size(24.dp),
-                imageVector = Icons.Default.Settings,
-                contentDescription = null,
-                tint = EnclaveThemeAccessor.colors.textMuted,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Configure",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Icon(
-                modifier = Modifier.size(24.dp),
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = EnclaveThemeAccessor.colors.textMuted,
-            )
+            customHeaders.take(3).forEach { header ->
+                Text(
+                    text = "${header.key}: ${header.value}",
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+            if (customHeaders.size > 3) {
+                Text(
+                    text = "... and ${customHeaders.size - 3} more",
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun CustomHeadersConfigureRow(onNavigateToCustomHeaders: () -> Unit) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onNavigateToCustomHeaders)
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            modifier = Modifier.size(24.dp),
+            imageVector = Icons.Default.Settings,
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.textMuted,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "Configure",
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Icon(
+            modifier = Modifier.size(24.dp),
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.textMuted,
+        )
     }
 }
 
@@ -351,87 +360,133 @@ fun TuningSlider(
     var textValue by remember(value) { mutableStateOf(value.formatFixed(2)) }
 
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = EnclaveThemeAccessor.spec.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Spacer(modifier = Modifier.width(4.dp))
-                PersistentTooltip(description = description)
-            }
-            Text(
-                text = value.formatFixed(2),
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.accent,
-                modifier = Modifier.clickable(enabled = enabled) { showDialog = true },
-            )
-        }
-        Slider(
+        TuningSliderHeader(
+            label = label,
+            description = description,
             value = value,
-            onValueChange = onValueChange,
-            valueRange = range,
-            modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
-            colors =
-                androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = EnclaveThemeAccessor.colors.accent,
-                    activeTrackColor = EnclaveThemeAccessor.colors.accent,
-                    inactiveTrackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                    disabledThumbColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f),
-                    disabledActiveTrackColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f),
-                    disabledInactiveTrackColor = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.38f),
-                ),
+            onValueClick = { showDialog = true },
         )
+        TuningSliderControl(value = value, range = range, onValueChange = onValueChange, enabled = enabled)
     }
 
     if (showDialog) {
-        EnclaveAlertDialog(
-            onDismissRequest = { showDialog = false },
-            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
-            title = { Text("Edit $label") },
-            text = {
-                Column {
-                    Text(
-                        text = "Enter a value between ${range.start.formatFixed(2)} and ${range.endInclusive.formatFixed(2)}",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    EnclaveOutlinedTextField(
-                        value = textValue,
-                        onValueChange = { textValue = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    EnclaveSecondaryButton(
-                        text = "Cancel",
-                        onClick = { showDialog = false },
-                        modifier = Modifier.weight(1f),
-                    )
-                    EnclavePrimaryButton(
-                        text = "Save",
-                        onClick = {
-                            val newValue = textValue.toFloatOrNull()
-                            if (newValue != null && newValue in range) {
-                                onValueChange(newValue)
-                                showDialog = false
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+        TuningValueDialog(
+            label = label,
+            range = range,
+            textValue = textValue,
+            onTextValueChange = { textValue = it },
+            onDismiss = { showDialog = false },
+            onSave = {
+                val newValue = textValue.toFloatOrNull()
+                if (newValue != null && newValue in range) {
+                    onValueChange(newValue)
+                    showDialog = false
                 }
             },
         )
     }
+}
+
+@Composable
+private fun TuningSliderHeader(
+    label: String,
+    description: String,
+    value: Float,
+    enabled: Boolean,
+    onValueClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = EnclaveThemeAccessor.spec.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Spacer(modifier = Modifier.width(4.dp))
+            PersistentTooltip(description = description)
+        }
+        Text(
+            text = value.formatFixed(2),
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.accent,
+            modifier = Modifier.clickable(enabled = enabled, onClick = onValueClick),
+        )
+    }
+}
+
+@Composable
+private fun TuningSliderControl(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    enabled: Boolean,
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = range,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        colors =
+            androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = EnclaveThemeAccessor.colors.accent,
+                activeTrackColor = EnclaveThemeAccessor.colors.accent,
+                inactiveTrackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                disabledThumbColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f),
+                disabledActiveTrackColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f),
+                disabledInactiveTrackColor = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.38f),
+            ),
+    )
+}
+
+@Composable
+private fun TuningValueDialog(
+    label: String,
+    range: ClosedFloatingPointRange<Float>,
+    textValue: String,
+    onTextValueChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    EnclaveAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
+        title = { Text("Edit $label") },
+        text = {
+            Column {
+                Text(
+                    text = "Enter a value between ${range.start.formatFixed(2)} and ${range.endInclusive.formatFixed(2)}",
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                EnclaveOutlinedTextField(
+                    value = textValue,
+                    onValueChange = onTextValueChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EnclaveSecondaryButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                EnclavePrimaryButton(
+                    text = "Save",
+                    onClick = onSave,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+    )
 }
 
 @Preview(showBackground = true, name = "BYOK - Custom Headers List Only")

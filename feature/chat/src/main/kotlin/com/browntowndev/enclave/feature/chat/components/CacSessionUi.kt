@@ -111,6 +111,74 @@ fun CacSessionBanner(
 }
 
 @Composable
+private fun CacBannerPhaseIcon(phase: CacSessionPhaseUi) {
+    when (phase) {
+        CacSessionPhaseUi.STARTING ->
+            EnclaveCircularProgressIndicator(modifier = Modifier.size(18.dp))
+        CacSessionPhaseUi.RUNNING ->
+            Icon(
+                imageVector = Icons.Filled.Terminal,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        CacSessionPhaseUi.UNKNOWN ->
+            Icon(
+                imageVector = Icons.Filled.Help,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        CacSessionPhaseUi.COMPLETE ->
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        CacSessionPhaseUi.FAILED ->
+            Icon(
+                imageVector = Icons.Filled.Error,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.error,
+                modifier = Modifier.size(18.dp),
+            )
+        CacSessionPhaseUi.STOPPED ->
+            Icon(
+                imageVector = Icons.Filled.Stop,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.size(18.dp),
+            )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.CacBannerTexts(banner: CacSessionBannerUi) {
+    Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = bannerPhaseLabel(banner),
+            style =
+                EnclaveThemeAccessor.spec.typography.bodyMedium
+                    .copy(fontWeight = FontWeight.Medium),
+            color = EnclaveThemeAccessor.colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val detail = listOf(banner.environment, banner.project).filter { it.isNotBlank() }.joinToString(" · ")
+        if (detail.isNotBlank()) {
+            Text(
+                text = detail,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun CacSessionBannerContent(
     banner: CacSessionBannerUi,
     onStopClick: () -> Unit,
@@ -132,69 +200,11 @@ internal fun CacSessionBannerContent(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        when (banner.phase) {
-            CacSessionPhaseUi.STARTING ->
-                EnclaveCircularProgressIndicator(modifier = Modifier.size(18.dp))
-            CacSessionPhaseUi.RUNNING ->
-                Icon(
-                    imageVector = Icons.Filled.Terminal,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            CacSessionPhaseUi.UNKNOWN ->
-                Icon(
-                    imageVector = Icons.Filled.Help,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.textMuted,
-                    modifier = Modifier.size(18.dp),
-                )
-            CacSessionPhaseUi.COMPLETE ->
-                Icon(
-                    imageVector = Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            CacSessionPhaseUi.FAILED ->
-                Icon(
-                    imageVector = Icons.Filled.Error,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.error,
-                    modifier = Modifier.size(18.dp),
-                )
-            CacSessionPhaseUi.STOPPED ->
-                Icon(
-                    imageVector = Icons.Filled.Stop,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.textMuted,
-                    modifier = Modifier.size(18.dp),
-                )
-        }
+        CacBannerPhaseIcon(phase = banner.phase)
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = bannerPhaseLabel(banner),
-                style =
-                    EnclaveThemeAccessor.spec.typography.bodyMedium
-                        .copy(fontWeight = FontWeight.Medium),
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val detail = listOf(banner.environment, banner.project).filter { it.isNotBlank() }.joinToString(" · ")
-            if (detail.isNotBlank()) {
-                Text(
-                    text = detail,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        CacBannerTexts(banner = banner)
 
         EnclaveTextButton(
             text = stringResource(R.string.cac_banner_diff),
@@ -303,10 +313,7 @@ internal fun CacSessionChooserContent(
 ) {
     val resources = androidx.compose.ui.platform.LocalResources.current
     val browseQuery = (chooser.step as? CacChooserStepUi.Browse)?.searchQuery.orEmpty()
-    val filteredEnvironments =
-        remember(chooser.environments, browseQuery) {
-            chooser.environments.filteredByChooserQuery(browseQuery)
-        }
+    val filteredEnvironments = rememberFilteredChooserEnvironments(chooser.environments, browseQuery)
     Column(
         modifier =
             Modifier
@@ -328,49 +335,85 @@ internal fun CacSessionChooserContent(
             return@Column
         }
 
-        Text(
-            text = stringResource(R.string.cac_chooser_title),
-            style = EnclaveThemeAccessor.spec.typography.titleMedium,
-            color = EnclaveThemeAccessor.colors.textPrimary,
-        )
-
-        EnclaveSearchField(
-            value = browseQuery,
-            onValueChange = onSearchQueryChange,
-            placeholder = stringResource(R.string.cac_chooser_search),
-            shape = CircleShape,
-        )
-
-        ChooserSectionHeader(text = stringResource(R.string.cac_chooser_new_environment))
-
-        ChooserNewEnvironmentSection(
-            showGitHubRow = chooser.repoPicker != GitHubRepoPickerUiState.Hidden,
-            onFromGitHubClick = onFromGitHubClick,
-            onManualEnvironmentClick = onManualEnvironmentClick,
-        )
-
-        ChooserSectionHeader(text = stringResource(R.string.cac_chooser_existing_title))
-
-        ChooserExistingLoadFailureRow(
-            envLoadFailed = chooser.envLoadFailed,
-            hasEnvironments = chooser.environments.isNotEmpty(),
-            onRetryEnvironmentsLoad = onRetryEnvironmentsLoad,
-        )
-
-        ChooserEnvironmentsGroup(
+        ChooserBrowseContent(
             chooser = chooser,
             filteredEnvironments = filteredEnvironments,
             browseQuery = browseQuery,
             resources = resources,
-            onEnvironmentSelected = onEnvironmentSelected,
-        )
-
-        ChooserStartSection(
-            chooser = chooser,
-            onManualEnvironmentClick = onManualEnvironmentClick,
-            onStartClick = onStartClick,
+            callbacks =
+                ChooserBrowseCallbacks(
+                    onSearchQueryChange = onSearchQueryChange,
+                    onFromGitHubClick = onFromGitHubClick,
+                    onManualEnvironmentClick = onManualEnvironmentClick,
+                    onRetryEnvironmentsLoad = onRetryEnvironmentsLoad,
+                    onEnvironmentSelected = onEnvironmentSelected,
+                    onStartClick = onStartClick,
+                ),
         )
     }
+}
+
+@Composable
+private fun rememberFilteredChooserEnvironments(
+    environments: List<com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi>,
+    browseQuery: String,
+): List<com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi> =
+    remember(environments, browseQuery) {
+        environments.filteredByChooserQuery(browseQuery)
+    }
+
+private class ChooserBrowseCallbacks(
+    val onSearchQueryChange: (String) -> Unit,
+    val onFromGitHubClick: () -> Unit,
+    val onManualEnvironmentClick: () -> Unit,
+    val onRetryEnvironmentsLoad: () -> Unit,
+    val onEnvironmentSelected: (String) -> Unit,
+    val onStartClick: () -> Unit,
+)
+
+@Composable
+private fun ChooserBrowseContent(
+    chooser: CacSessionChooserUiState,
+    filteredEnvironments: List<com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi>,
+    browseQuery: String,
+    resources: android.content.res.Resources,
+    callbacks: ChooserBrowseCallbacks,
+) {
+    Text(
+        text = stringResource(R.string.cac_chooser_title),
+        style = EnclaveThemeAccessor.spec.typography.titleMedium,
+        color = EnclaveThemeAccessor.colors.textPrimary,
+    )
+    EnclaveSearchField(
+        value = browseQuery,
+        onValueChange = callbacks.onSearchQueryChange,
+        placeholder = stringResource(R.string.cac_chooser_search),
+        shape = CircleShape,
+    )
+    ChooserSectionHeader(text = stringResource(R.string.cac_chooser_new_environment))
+    ChooserNewEnvironmentSection(
+        showGitHubRow = chooser.repoPicker != GitHubRepoPickerUiState.Hidden,
+        onFromGitHubClick = callbacks.onFromGitHubClick,
+        onManualEnvironmentClick = callbacks.onManualEnvironmentClick,
+    )
+    ChooserSectionHeader(text = stringResource(R.string.cac_chooser_existing_title))
+    ChooserExistingLoadFailureRow(
+        envLoadFailed = chooser.envLoadFailed,
+        hasEnvironments = chooser.environments.isNotEmpty(),
+        onRetryEnvironmentsLoad = callbacks.onRetryEnvironmentsLoad,
+    )
+    ChooserEnvironmentsGroup(
+        chooser = chooser,
+        filteredEnvironments = filteredEnvironments,
+        browseQuery = browseQuery,
+        resources = resources,
+        onEnvironmentSelected = callbacks.onEnvironmentSelected,
+    )
+    ChooserStartSection(
+        chooser = chooser,
+        onManualEnvironmentClick = callbacks.onManualEnvironmentClick,
+        onStartClick = callbacks.onStartClick,
+    )
 }
 
 @Composable
@@ -554,6 +597,37 @@ private fun ChooserRepoPickerStep(
     onRepoPickerBack: () -> Unit,
     onRepoPickerContinueClick: () -> Unit,
 ) {
+    ChooserRepoPickerHeader(onRepoPickerBack = onRepoPickerBack)
+
+    EnclaveSearchField(
+        value = pickerStep.searchQuery,
+        onValueChange = onSearchQueryChange,
+        placeholder = stringResource(R.string.cac_chooser_search_repos),
+        shape = CircleShape,
+    )
+
+    when (val picker = chooser.repoPicker) {
+        is GitHubRepoPickerUiState.Disconnected ->
+            CacChooserConnectView(message = picker.message, onConnect = repoPickerActions.onConnect)
+        GitHubRepoPickerUiState.Hidden ->
+            Text(
+                text = stringResource(R.string.cac_chooser_picker_unavailable),
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+        else ->
+            ChooserRepoPickerReady(
+                chooser = chooser,
+                pickerStep = pickerStep,
+                picker = picker,
+                repoPickerActions = repoPickerActions,
+                onRepoPickerContinueClick = onRepoPickerContinueClick,
+            )
+    }
+}
+
+@Composable
+private fun ChooserRepoPickerHeader(onRepoPickerBack: () -> Unit) {
     Row(
         modifier =
             Modifier
@@ -575,62 +649,52 @@ private fun ChooserRepoPickerStep(
             color = EnclaveThemeAccessor.colors.textPrimary,
         )
     }
+}
 
-    EnclaveSearchField(
-        value = pickerStep.searchQuery,
-        onValueChange = onSearchQueryChange,
-        placeholder = stringResource(R.string.cac_chooser_search_repos),
-        shape = CircleShape,
-    )
-
-    when (val picker = chooser.repoPicker) {
-        is GitHubRepoPickerUiState.Disconnected ->
-            CacChooserConnectView(message = picker.message, onConnect = repoPickerActions.onConnect)
-        GitHubRepoPickerUiState.Hidden ->
-            Text(
-                text = stringResource(R.string.cac_chooser_picker_unavailable),
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
+@Composable
+private fun ChooserRepoPickerReady(
+    chooser: CacSessionChooserUiState,
+    pickerStep: CacChooserStepUi.RepoPicker,
+    picker: GitHubRepoPickerUiState,
+    repoPickerActions: GitHubRepoPickerActions,
+    onRepoPickerContinueClick: () -> Unit,
+) {
+    val ready = picker as? GitHubRepoPickerUiState.Ready
+    val sections = ready?.let { chooserPickerSections(chooser, pickerStep, it.repositories) }
+    val picked = ready != null && chooser.project.isNotBlank() && chooser.project in ready.repositories
+    val isBinding = pickerStep.binding == CacChooserStepUi.RepoPicker.BindState.Binding
+    GitHubRepoPicker(
+        state = picker,
+        selectedRepository = chooser.project,
+        actions = repoPickerActions,
+        copy = chatRepoPickerCopy(),
+        sections = sections,
+        radioSelection = true,
+        grouped = true,
+        leadingIcon = {
+            Icon(
+                painter = painterResource(R.drawable.ic_github_mark),
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textPrimary,
+                modifier = Modifier.size(24.dp),
             )
-        else -> {
-            val ready = picker as? GitHubRepoPickerUiState.Ready
-            val sections = ready?.let { chooserPickerSections(chooser, pickerStep, it.repositories) }
-            val picked = ready != null && chooser.project.isNotBlank() && chooser.project in ready.repositories
-            val isBinding = pickerStep.binding == CacChooserStepUi.RepoPicker.BindState.Binding
-            GitHubRepoPicker(
-                state = picker,
-                selectedRepository = chooser.project,
-                actions = repoPickerActions,
-                copy = chatRepoPickerCopy(),
-                sections = sections,
-                radioSelection = true,
-                grouped = true,
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_github_mark),
-                        contentDescription = null,
-                        tint = EnclaveThemeAccessor.colors.textPrimary,
-                        modifier = Modifier.size(24.dp),
+        },
+        footer =
+            if (ready == null) {
+                null
+            } else {
+                {
+                    ChooserRepoPickerFooter(
+                        chooser = chooser,
+                        pickerStep = pickerStep,
+                        sections = sections.orEmpty(),
+                        picked = picked,
+                        isBinding = isBinding,
+                        onContinueClick = onRepoPickerContinueClick,
                     )
-                },
-                footer =
-                    if (ready == null) {
-                        null
-                    } else {
-                        {
-                            ChooserRepoPickerFooter(
-                                chooser = chooser,
-                                pickerStep = pickerStep,
-                                sections = sections.orEmpty(),
-                                picked = picked,
-                                isBinding = isBinding,
-                                onContinueClick = onRepoPickerContinueClick,
-                            )
-                        }
-                    },
-            )
-        }
-    }
+                }
+            },
+    )
 }
 
 @Composable

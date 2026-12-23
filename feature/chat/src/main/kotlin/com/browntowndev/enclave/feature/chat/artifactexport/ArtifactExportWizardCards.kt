@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.artifactexport
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -77,23 +78,34 @@ internal fun WizardSelectableCard(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        when {
-            selected -> {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.accent,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            showNavigationChevron -> {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.45f),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+        WizardCardTrailingIcon(
+            selected = selected,
+            showNavigationChevron = showNavigationChevron,
+        )
+    }
+}
+
+@Composable
+private fun RowScope.WizardCardTrailingIcon(
+    selected: Boolean,
+    showNavigationChevron: Boolean,
+) {
+    when {
+        selected -> {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.accent,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        showNavigationChevron -> {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.45f),
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

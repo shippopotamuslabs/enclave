@@ -40,28 +40,25 @@ fun GalleryDetailScreen(
     hasImageToVideoModel: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val album =
-        remember(albums, albumId) {
-            albums.find { it.id == albumId }
-        }
+    val album = rememberGalleryAlbum(albums = albums, albumId = albumId)
     val assets = album?.items ?: emptyList()
-    val initialIndex =
-        remember(assets, assetId) {
-            assets.indexOfFirst { it.id == assetId }.coerceAtLeast(0)
-        }
+    val initialIndex = rememberGalleryInitialIndex(assets = assets, assetId = assetId)
     var showCustomPromptInput by remember { mutableStateOf(false) }
     var pendingMoveAssetId by remember { mutableStateOf<String?>(null) }
+    val detailCallbacks =
+        GalleryDetailCallbacks(
+            onSendToStudio = onSendToStudio,
+            onSaveMedia = onSaveMedia,
+            onShareMedia = onShareMedia,
+            onDeleteMedia = onDeleteMedia,
+        )
 
     FullscreenMediaDetailScaffold(
         modifier = modifier,
         onClose = onNavigateBack,
         hasContent = assets.isNotEmpty(),
     ) { padding ->
-        val pagerState =
-            rememberPagerState(
-                initialPage = initialIndex,
-                pageCount = { assets.size },
-            )
+        val pagerState = rememberGalleryDetailPagerState(initialIndex = initialIndex, assets = assets)
 
         BackHandler(enabled = showCustomPromptInput) {
             showCustomPromptInput = false
@@ -71,63 +68,154 @@ fun GalleryDetailScreen(
             pagerState = pagerState,
             modifier = Modifier.padding(padding),
             pageContent = { page ->
-                val asset = assets[page]
-                FullscreenMediaViewer(
-                    localUri = asset.bestUri?.toString() ?: "",
-                    mediaType = asset.mediaType,
-                    contentDescription = asset.prompt,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                GalleryDetailPageContent(asset = assets[page])
             },
             pageActionsOverlay = { page, overlayModifier ->
-                val asset = assets[page]
-                FullscreenMediaActionsOverlay(
-                    prompt = asset.prompt,
-                    actions =
-                        galleryDetailActions(
-                            asset = asset,
-                            hasImageToVideoModel = hasImageToVideoModel,
-                            onEdit = { onSendToStudio(asset.id, "edit", null) },
-                            onAnimate = { showCustomPromptInput = true },
-                            onQuickAnimate = { onSendToStudio(asset.id, "quick_animate", null) },
-                            onSave = { onSaveMedia(asset) },
-                            onShare = { onShareMedia(asset.id) },
-                            onMove = { pendingMoveAssetId = asset.id },
-                            onDelete = { onDeleteMedia(asset.id) },
-                        ),
-                    modifier = overlayModifier,
+                GalleryDetailActionsOverlay(
+                    asset = assets[page],
+                    overlayModifier = overlayModifier,
+                    hasImageToVideoModel = hasImageToVideoModel,
+                    callbacks = detailCallbacks,
+                    onAnimate = { showCustomPromptInput = true },
+                    onMove = { pendingMoveAssetId = it },
                 )
             },
             floatingBottomContent = {
-                AnimatedVisibility(
+                GalleryDetailFloatingContent(
                     visible = showCustomPromptInput,
-                    enter = slideInVertically(initialOffsetY = { it }),
-                    exit = slideOutVertically(targetOffsetY = { it }),
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    val asset = assets[pagerState.currentPage]
-                    CustomAnimationPromptPane(
-                        onSend = { prompt ->
-                            onSendToStudio(asset.id, "animate", prompt)
-                            showCustomPromptInput = false
-                        },
-                    )
-                }
+                    pagerState = pagerState,
+                    assets = assets,
+                    onSendToStudio = onSendToStudio,
+                    onClose = { showCustomPromptInput = false },
+                )
             },
         )
 
-        pendingMoveAssetId?.let { moveAssetId ->
-            MoveToAlbumBottomSheet(
-                albums = albums.map { it.toAlbumSelectionItem() },
-                onDismiss = { pendingMoveAssetId = null },
-                onMoveToAlbum = { targetAlbumId ->
-                    onMoveMedia(moveAssetId, targetAlbumId)
-                    pendingMoveAssetId = null
-                },
-                onAddAlbum = onAddAlbum,
-                title = "Move to Album",
-            )
-        }
+        GalleryDetailMoveSheet(
+            moveAssetId = pendingMoveAssetId,
+            albums = albums,
+            onDismiss = { pendingMoveAssetId = null },
+            onMoveMedia = onMoveMedia,
+            onAddAlbum = onAddAlbum,
+        )
+    }
+}
+
+private class GalleryDetailCallbacks(
+    val onSendToStudio: (String, String, String?) -> Unit,
+    val onSaveMedia: (StudioMediaUi) -> Unit,
+    val onShareMedia: (String) -> Unit,
+    val onDeleteMedia: (String) -> Unit,
+)
+
+@Composable
+private fun rememberGalleryAlbum(
+    albums: List<GalleryAlbumUi>,
+    albumId: String,
+): GalleryAlbumUi? =
+    remember(albums, albumId) {
+        albums.find { it.id == albumId }
+    }
+
+@Composable
+private fun rememberGalleryInitialIndex(
+    assets: List<StudioMediaUi>,
+    assetId: String,
+): Int =
+    remember(assets, assetId) {
+        assets.indexOfFirst { it.id == assetId }.coerceAtLeast(0)
+    }
+
+@Composable
+private fun rememberGalleryDetailPagerState(
+    initialIndex: Int,
+    assets: List<StudioMediaUi>,
+): androidx.compose.foundation.pager.PagerState =
+    rememberPagerState(
+        initialPage = initialIndex,
+        pageCount = { assets.size },
+    )
+
+@Composable
+private fun GalleryDetailPageContent(asset: StudioMediaUi) {
+    FullscreenMediaViewer(
+        localUri = asset.bestUri?.toString() ?: "",
+        mediaType = asset.mediaType,
+        contentDescription = asset.prompt,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+private fun GalleryDetailActionsOverlay(
+    asset: StudioMediaUi,
+    overlayModifier: Modifier,
+    hasImageToVideoModel: Boolean,
+    callbacks: GalleryDetailCallbacks,
+    onAnimate: () -> Unit,
+    onMove: (String) -> Unit,
+) {
+    FullscreenMediaActionsOverlay(
+        prompt = asset.prompt,
+        actions =
+            galleryDetailActions(
+                asset = asset,
+                hasImageToVideoModel = hasImageToVideoModel,
+                onEdit = { callbacks.onSendToStudio(asset.id, "edit", null) },
+                onAnimate = onAnimate,
+                onQuickAnimate = { callbacks.onSendToStudio(asset.id, "quick_animate", null) },
+                onSave = { callbacks.onSaveMedia(asset) },
+                onShare = { callbacks.onShareMedia(asset.id) },
+                onMove = { onMove(asset.id) },
+                onDelete = { callbacks.onDeleteMedia(asset.id) },
+            ),
+        modifier = overlayModifier,
+    )
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.GalleryDetailFloatingContent(
+    visible: Boolean,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    assets: List<StudioMediaUi>,
+    onSendToStudio: (String, String, String?) -> Unit,
+    onClose: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(initialOffsetY = { it }),
+        exit = slideOutVertically(targetOffsetY = { it }),
+        modifier = Modifier.align(Alignment.BottomCenter),
+    ) {
+        val asset = assets[pagerState.currentPage]
+        CustomAnimationPromptPane(
+            onSend = { prompt ->
+                onSendToStudio(asset.id, "animate", prompt)
+                onClose()
+            },
+        )
+    }
+}
+
+@Composable
+private fun GalleryDetailMoveSheet(
+    moveAssetId: String?,
+    albums: List<GalleryAlbumUi>,
+    onDismiss: () -> Unit,
+    onMoveMedia: (assetId: String, targetAlbumId: String) -> Unit,
+    onAddAlbum: (String) -> Unit,
+) {
+    moveAssetId?.let { current ->
+        MoveToAlbumBottomSheet(
+            albums = albums.map { it.toAlbumSelectionItem() },
+            onDismiss = onDismiss,
+            onMoveToAlbum = { targetAlbumId ->
+                onMoveMedia(current, targetAlbumId)
+                onDismiss()
+            },
+            onAddAlbum = onAddAlbum,
+            title = "Move to Album",
+        )
     }
 }
 

@@ -92,18 +92,18 @@ private fun DetailContent(
     onDelete: (StudioMediaUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pagerState =
-        rememberPagerState(
-            initialPage = initialIndex,
-            pageCount = { assets.size },
-        )
+    val pagerState = rememberDetailPagerState(initialIndex = initialIndex, assets = assets)
     var showCustomPromptInput by remember { mutableStateOf(false) }
+    val detailCallbacks =
+        DetailCallbacks(
+            onEdit = onEdit,
+            onAnimate = onAnimate,
+            onSave = onSave,
+            onShare = onShare,
+            onDelete = onDelete,
+        )
 
-    LaunchedEffect(initialIndex) {
-        if (initialIndex >= 0 && initialIndex < assets.size) {
-            pagerState.scrollToPage(initialIndex)
-        }
-    }
+    DetailInitialPageEffect(pagerState = pagerState, initialIndex = initialIndex, assets = assets)
 
     BackHandler(enabled = showCustomPromptInput) {
         showCustomPromptInput = false
@@ -119,45 +119,109 @@ private fun DetailContent(
             )
         },
         pageActionsOverlay = { page, overlayModifier ->
-            val asset = assets[page]
-            FullscreenMediaActionsOverlay(
-                prompt = asset.prompt,
-                actions =
-                    studioDetailActions(
-                        asset = asset,
-                        hasImageToVideoModel = hasImageToVideoModel,
-                        onEdit = { onEdit(asset) },
-                        onAnimate = { autoAnimate ->
-                            if (autoAnimate) {
-                                onAnimate(asset, true, null)
-                            } else {
-                                showCustomPromptInput = true
-                            }
-                        },
-                        onSave = { onSave(asset) },
-                        onShare = { onShare(asset) },
-                        onDelete = { onDelete(asset) },
-                    ),
-                modifier = overlayModifier,
+            DetailActionsOverlay(
+                asset = assets[page],
+                overlayModifier = overlayModifier,
+                hasImageToVideoModel = hasImageToVideoModel,
+                callbacks = detailCallbacks,
+                onShowCustomPrompt = { showCustomPromptInput = true },
             )
         },
         floatingBottomContent = {
-            AnimatedVisibility(
+            DetailFloatingContent(
                 visible = showCustomPromptInput,
-                enter = slideInVertically(initialOffsetY = { it }),
-                exit = slideOutVertically(targetOffsetY = { it }),
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                val asset = assets[pagerState.currentPage]
-                CustomAnimationPromptPane(
-                    onSend = { prompt ->
-                        onAnimate(asset, true, prompt)
-                        showCustomPromptInput = false
-                    },
-                )
-            }
+                pagerState = pagerState,
+                assets = assets,
+                onAnimate = onAnimate,
+                onClose = { showCustomPromptInput = false },
+            )
         },
     )
+}
+
+private class DetailCallbacks(
+    val onEdit: (StudioMediaUi) -> Unit,
+    val onAnimate: (StudioMediaUi, Boolean, String?) -> Unit,
+    val onSave: (StudioMediaUi) -> Unit,
+    val onShare: (StudioMediaUi) -> Unit,
+    val onDelete: (StudioMediaUi) -> Unit,
+)
+
+@Composable
+private fun rememberDetailPagerState(
+    initialIndex: Int,
+    assets: List<StudioMediaUi>,
+): androidx.compose.foundation.pager.PagerState =
+    rememberPagerState(
+        initialPage = initialIndex,
+        pageCount = { assets.size },
+    )
+
+@Composable
+private fun DetailInitialPageEffect(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    initialIndex: Int,
+    assets: List<StudioMediaUi>,
+) {
+    LaunchedEffect(initialIndex) {
+        if (initialIndex >= 0 && initialIndex < assets.size) {
+            pagerState.scrollToPage(initialIndex)
+        }
+    }
+}
+
+@Composable
+private fun DetailActionsOverlay(
+    asset: StudioMediaUi,
+    overlayModifier: Modifier,
+    hasImageToVideoModel: Boolean,
+    callbacks: DetailCallbacks,
+    onShowCustomPrompt: () -> Unit,
+) {
+    FullscreenMediaActionsOverlay(
+        prompt = asset.prompt,
+        actions =
+            studioDetailActions(
+                asset = asset,
+                hasImageToVideoModel = hasImageToVideoModel,
+                onEdit = { callbacks.onEdit(asset) },
+                onAnimate = { autoAnimate ->
+                    if (autoAnimate) {
+                        callbacks.onAnimate(asset, true, null)
+                    } else {
+                        onShowCustomPrompt()
+                    }
+                },
+                onSave = { callbacks.onSave(asset) },
+                onShare = { callbacks.onShare(asset) },
+                onDelete = { callbacks.onDelete(asset) },
+            ),
+        modifier = overlayModifier,
+    )
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.DetailFloatingContent(
+    visible: Boolean,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    assets: List<StudioMediaUi>,
+    onAnimate: (StudioMediaUi, Boolean, String?) -> Unit,
+    onClose: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(initialOffsetY = { it }),
+        exit = slideOutVertically(targetOffsetY = { it }),
+        modifier = Modifier.align(Alignment.BottomCenter),
+    ) {
+        val asset = assets[pagerState.currentPage]
+        CustomAnimationPromptPane(
+            onSend = { prompt ->
+                onAnimate(asset, true, prompt)
+                onClose()
+            },
+        )
+    }
 }
 
 @Composable

@@ -208,34 +208,12 @@ private fun ModelDiscoverySection(
 ) {
     val hasModels = discovery.models.isNotEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (hasModels) Modifier.clickable { onShowModelSelectionSheet() } else Modifier),
-        ) {
-            EnclaveOutlinedTextField(
-                value = draft.modelName ?: draft.provider.liveVoiceDefaultModelId.orEmpty(),
-                onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(modelName = it)) },
-                readOnly = hasModels,
-                enabled = !hasModels,
-                label = { Text("Model ID") },
-                trailingIcon =
-                    if (hasModels) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Select model",
-                                tint = EnclaveThemeAccessor.colors.textMuted,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                modifier = Modifier.fillMaxWidth(),
-                colors = enclaveOutlinedTextFieldColors(),
-            )
-        }
+        LiveVoiceModelField(
+            draft = draft,
+            hasModels = hasModels,
+            onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
+            onShowModelSelectionSheet = onShowModelSelectionSheet,
+        )
         Text(
             text = modelHintFor(discovery, hasModels),
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
@@ -264,6 +242,43 @@ private fun ModelDiscoverySection(
             isKeySaved = isKeySaved,
             onFetchLiveVoiceModels = onFetchLiveVoiceModels,
             modifier = Modifier.align(Alignment.End),
+        )
+    }
+}
+
+@Composable
+private fun LiveVoiceModelField(
+    draft: LiveVoiceProviderAssetUi,
+    hasModels: Boolean,
+    onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
+    onShowModelSelectionSheet: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(if (hasModels) Modifier.clickable { onShowModelSelectionSheet() } else Modifier),
+    ) {
+        EnclaveOutlinedTextField(
+            value = draft.modelName ?: draft.provider.liveVoiceDefaultModelId.orEmpty(),
+            onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(modelName = it)) },
+            readOnly = hasModels,
+            enabled = !hasModels,
+            label = { Text("Model ID") },
+            trailingIcon =
+                if (hasModels) {
+                    {
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Select model",
+                            tint = EnclaveThemeAccessor.colors.textMuted,
+                        )
+                    }
+                } else {
+                    null
+                },
+            modifier = Modifier.fillMaxWidth(),
+            colors = enclaveOutlinedTextFieldColors(),
         )
     }
 }

@@ -67,15 +67,8 @@ internal fun MessageListItem(
     isPreview: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var reserveCrewGeneratingSlot by remember(message.id) { mutableStateOf(value = false) }
-    // Synchronous one-way latch: SideEffect, not LaunchedEffect (ENC-1108).
-    // The block never suspends, and re-running it on every composition is
-    // harmless because the write is idempotent and never reverses.
-    SideEffect {
-        if ((chatMode == ChatModeUi.COUNCIL) && (message.indicatorState is IndicatorState.Generating)) {
-            reserveCrewGeneratingSlot = true
-        }
-    }
+    val reserveCrewGeneratingSlotState = rememberReserveCrewGeneratingSlot(chatMode = chatMode, message = message)
+    var reserveCrewGeneratingSlot by reserveCrewGeneratingSlotState
 
     Column(
         modifier =
@@ -83,11 +76,7 @@ internal fun MessageListItem(
                 .fillMaxWidth()
                 .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
     ) {
-        val hasTranscriptSegments = message.transcriptSegments.isNotEmpty()
-        val hasStreamingThinkingSegment =
-            message.transcriptSegments.any { segment ->
-                (segment is TranscriptSegmentUi.ThinkingBlock) && segment.isStreaming
-            }
+        val (hasTranscriptSegments, hasStreamingThinkingSegment) = messageListTranscriptFlags(message)
         if (!hasTranscriptSegments) {
             MessageListItemIndicators(
                 modelDisplayName = message.modelDisplayName,
@@ -116,25 +105,15 @@ internal fun MessageListItem(
                 isPausedTts = isPausedTts,
                 toolCallBanner = activeToolCallBanner,
                 trailingStatusIndicator =
-                    if (hasTranscriptSegments) {
-                        {
-                            MessageListItemIndicators(
-                                modelDisplayName = message.modelDisplayName,
-                                indicatorState = message.indicatorState,
-                                transcriptSegments = message.transcriptSegments,
-                                activeToolCallBanner = activeToolCallBanner,
-                                chatMode = chatMode,
-                                placement =
-                                    MessageListIndicatorPlacement.TranscriptTrailing(
-                                        hasStreamingThinkingSegment = hasStreamingThinkingSegment,
-                                    ),
-                                reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
-                                isPreview = isPreview,
-                            )
-                        }
-                    } else {
-                        null
-                    },
+                    messageListTrailingIndicators(
+                        message = message,
+                        hasTranscriptSegments = hasTranscriptSegments,
+                        hasStreamingThinkingSegment = hasStreamingThinkingSegment,
+                        activeToolCallBanner = activeToolCallBanner,
+                        chatMode = chatMode,
+                        reserveCrewGeneratingSlotState = reserveCrewGeneratingSlotState,
+                        isPreview = isPreview,
+                    ),
                 onPlayAudio = callbacks.onPlayAudio,
                 onPauseAudio = callbacks.onPauseAudio,
                 onArtifactCardClick = callbacks.onArtifactCardClick,
@@ -145,6 +124,61 @@ internal fun MessageListItem(
         }
     }
 }
+
+@Composable
+private fun rememberReserveCrewGeneratingSlot(
+    chatMode: ChatModeUi,
+    message: ChatMessage,
+): androidx.compose.runtime.MutableState<Boolean> {
+    val state = remember(message.id) { mutableStateOf(value = false) }
+    // Synchronous one-way latch: SideEffect, not LaunchedEffect (ENC-1108).
+    // The block never suspends, and re-running it on every composition is
+    // harmless because the write is idempotent and never reverses.
+    SideEffect {
+        if ((chatMode == ChatModeUi.COUNCIL) && (message.indicatorState is IndicatorState.Generating)) {
+            state.value = true
+        }
+    }
+    return state
+}
+
+private fun messageListTranscriptFlags(message: ChatMessage): Pair<Boolean, Boolean> {
+    val hasTranscriptSegments = message.transcriptSegments.isNotEmpty()
+    val hasStreamingThinkingSegment =
+        message.transcriptSegments.any { segment ->
+            (segment is TranscriptSegmentUi.ThinkingBlock) && segment.isStreaming
+        }
+    return hasTranscriptSegments to hasStreamingThinkingSegment
+}
+
+private fun messageListTrailingIndicators(
+    message: ChatMessage,
+    hasTranscriptSegments: Boolean,
+    hasStreamingThinkingSegment: Boolean,
+    activeToolCallBanner: ToolCallBannerUi?,
+    chatMode: ChatModeUi,
+    reserveCrewGeneratingSlotState: androidx.compose.runtime.State<Boolean>,
+    isPreview: Boolean,
+): (@Composable () -> Unit)? =
+    if (hasTranscriptSegments) {
+        {
+            MessageListItemIndicators(
+                modelDisplayName = message.modelDisplayName,
+                indicatorState = message.indicatorState,
+                transcriptSegments = message.transcriptSegments,
+                activeToolCallBanner = activeToolCallBanner,
+                chatMode = chatMode,
+                placement =
+                    MessageListIndicatorPlacement.TranscriptTrailing(
+                        hasStreamingThinkingSegment = hasStreamingThinkingSegment,
+                    ),
+                reserveCrewGeneratingSlot = reserveCrewGeneratingSlotState.value,
+                isPreview = isPreview,
+            )
+        }
+    } else {
+        null
+    }
 
 @Composable
 private fun MessageListItemIndicators(
@@ -219,10 +253,7 @@ private fun MessageListIndicatorBody(
     onToggleThinkingSheet: () -> Unit,
 ) {
     if (activeToolCallBanner != null) {
-        if (
-            (placement is MessageListIndicatorPlacement.TranscriptTrailing) &&
-            !showsTrailingActiveToolCall(placement.hasStreamingThinkingSegment)
-        ) {
+        if (!shouldShowActiveToolCallBanner(placement)) {
             return
         }
         ActiveToolCallIndicator(
@@ -260,31 +291,63 @@ private fun MessageListIndicatorBody(
                 hasTranscriptSegments = placement.hasTranscriptSegments,
                 hasStreamingThinkingSegment = placement.hasStreamingThinkingSegment,
             )
-        is IndicatorState.Generating -> {
-            if (placement == MessageListIndicatorPlacement.TopLevel) {
-                GeneratingIndicatorSection(
-                    indicatorState = indicatorState,
-                    chatMode = chatMode,
-                    suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
-                    elapsedSeconds = elapsedSeconds,
-                    isThinkingSheetVisible = isThinkingSheetVisible,
-                    onToggleThinkingSheet = onToggleThinkingSheet,
-                )
-            }
-        }
-        is IndicatorState.Complete -> {
-            if (placement == MessageListIndicatorPlacement.TopLevel) {
-                CompleteIndicatorSection(
-                    indicatorState = indicatorState,
-                    suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
-                    reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
-                    elapsedSeconds = elapsedSeconds,
-                    isThinkingSheetVisible = isThinkingSheetVisible,
-                    onToggleThinkingSheet = onToggleThinkingSheet,
-                )
-            }
+        is IndicatorState.Generating, is IndicatorState.Complete -> {
+            IndicatorTopLevelSection(
+                indicatorState = indicatorState,
+                placement = placement,
+                chatMode = chatMode,
+                reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
+                displayState =
+                    ThinkingDisplayState(
+                        elapsedSeconds = elapsedSeconds,
+                        isThinkingSheetVisible = isThinkingSheetVisible,
+                        onToggleThinkingSheet = onToggleThinkingSheet,
+                    ),
+            )
         }
         is IndicatorState.None, null -> Unit
+    }
+}
+
+private fun shouldShowActiveToolCallBanner(placement: MessageListIndicatorPlacement): Boolean =
+    !((placement is MessageListIndicatorPlacement.TranscriptTrailing) &&
+        !showsTrailingActiveToolCall(placement.hasStreamingThinkingSegment))
+
+private data class ThinkingDisplayState(
+    val elapsedSeconds: Int,
+    val isThinkingSheetVisible: Boolean,
+    val onToggleThinkingSheet: () -> Unit,
+)
+
+@Composable
+private fun IndicatorTopLevelSection(
+    indicatorState: IndicatorState,
+    placement: MessageListIndicatorPlacement,
+    chatMode: ChatModeUi,
+    reserveCrewGeneratingSlot: Boolean,
+    displayState: ThinkingDisplayState,
+) {
+    if (placement != MessageListIndicatorPlacement.TopLevel) return
+    when (indicatorState) {
+        is IndicatorState.Generating ->
+            GeneratingIndicatorSection(
+                indicatorState = indicatorState,
+                chatMode = chatMode,
+                suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
+                elapsedSeconds = displayState.elapsedSeconds,
+                isThinkingSheetVisible = displayState.isThinkingSheetVisible,
+                onToggleThinkingSheet = displayState.onToggleThinkingSheet,
+            )
+        is IndicatorState.Complete ->
+            CompleteIndicatorSection(
+                indicatorState = indicatorState,
+                suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
+                reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
+                elapsedSeconds = displayState.elapsedSeconds,
+                isThinkingSheetVisible = displayState.isThinkingSheetVisible,
+                onToggleThinkingSheet = displayState.onToggleThinkingSheet,
+            )
+        else -> Unit
     }
 }
 

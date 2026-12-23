@@ -70,17 +70,10 @@ fun SearchSkillBottomSheet(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
-            EnclaveSheetHeader(
-                title = "Search Skills",
-                subtitle = "Configure web and X search for the assistant.",
+            SearchSkillHeaderSection(
+                selectedTab = selectedTab,
                 onDismiss = onDismiss,
-            )
-
-            EnclaveSheetTabRow(
-                selectedTabIndex = selectedTab,
-                tabs = listOf("Web", "X"),
-                onTabSelected = onTabChange,
-                modifier = Modifier.padding(bottom = 16.dp),
+                onTabChange = onTabChange,
             )
 
             SearchSkillTabContent(
@@ -112,18 +105,52 @@ fun SearchSkillBottomSheet(
         }
     }
 
+    SearchProviderSwitchHost(
+        showSwitchConfirm = showSwitchConfirm,
+        onUpdateShowSearchProviderSwitchAlert = onUpdateShowSearchProviderSwitchAlert,
+        onSearchProviderChange = onSearchProviderChange,
+        onDismissConfirm = { showSwitchConfirm = null },
+    )
+}
+
+@Composable
+private fun SearchSkillHeaderSection(
+    selectedTab: Int,
+    onDismiss: () -> Unit,
+    onTabChange: (Int) -> Unit,
+) {
+    EnclaveSheetHeader(
+        title = "Search Skills",
+        subtitle = "Configure web and X search for the assistant.",
+        onDismiss = onDismiss,
+    )
+    EnclaveSheetTabRow(
+        selectedTabIndex = selectedTab,
+        tabs = listOf("Web", "X"),
+        onTabSelected = onTabChange,
+        modifier = Modifier.padding(bottom = 16.dp),
+    )
+}
+
+@Composable
+private fun SearchProviderSwitchHost(
+    showSwitchConfirm: SearchProviderUi?,
+    onUpdateShowSearchProviderSwitchAlert: (Boolean) -> Unit,
+    onSearchProviderChange: (SearchProviderUi) -> Unit,
+    onDismissConfirm: () -> Unit,
+) {
     if (showSwitchConfirm != null) {
         val targetProvider =
             requireNotNull(showSwitchConfirm) { "Switch confirmation requires a target provider" }
         ProviderSwitchConfirmDialog(
             targetProvider = targetProvider,
-            onDismiss = { showSwitchConfirm = null },
+            onDismiss = onDismissConfirm,
             onConfirmSwitch = { dontShowAgain ->
                 if (dontShowAgain) {
                     onUpdateShowSearchProviderSwitchAlert(false)
                 }
                 onSearchProviderChange(targetProvider)
-                showSwitchConfirm = null
+                onDismissConfirm()
             },
         )
     }

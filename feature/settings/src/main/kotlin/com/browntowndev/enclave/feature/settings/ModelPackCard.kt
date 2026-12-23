@@ -40,36 +40,11 @@ internal fun ModelPackCard(
         ) {
             val (effectiveStatusLabel, statusColor) = resolvePackStatusDisplay(pack, reDownloadProgress)
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = pack.displayName,
-                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                )
-                Text(
-                    text = "Pack • ${pack.completenessLabel} files",
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-                effectiveStatusLabel?.takeIf { it.isNotBlank() }?.let { label ->
-                    Text(
-                        text = label,
-                        style = EnclaveThemeAccessor.spec.typography.labelSmall,
-                        color = statusColor,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                pack.disabledReason?.takeIf { it.isNotBlank() }?.let { reason ->
-                    Text(
-                        text = reason,
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.error,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
+            ModelPackTextColumn(
+                pack = pack,
+                effectiveStatusLabel = effectiveStatusLabel,
+                statusColor = statusColor,
+            )
             if (showDownload || reDownloadProgress != null) {
                 ReDownloadProgressIndicator(
                     reDownloadProgress = reDownloadProgress,
@@ -80,6 +55,44 @@ internal fun ModelPackCard(
                     reofferDownloadOnFailed = showDownload,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ModelPackTextColumn(
+    pack: ModelPackUi,
+    effectiveStatusLabel: String?,
+    statusColor: androidx.compose.ui.graphics.Color,
+) {
+    Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = pack.displayName,
+            style = EnclaveThemeAccessor.spec.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
+        Text(
+            text = "Pack • ${pack.completenessLabel} files",
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        effectiveStatusLabel?.takeIf { it.isNotBlank() }?.let { label ->
+            Text(
+                text = label,
+                style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                color = statusColor,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        pack.disabledReason?.takeIf { it.isNotBlank() }?.let { reason ->
+            Text(
+                text = reason,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }

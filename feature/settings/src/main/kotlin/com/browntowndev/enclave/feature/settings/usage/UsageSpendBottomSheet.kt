@@ -48,9 +48,21 @@ internal fun ColumnScope.UsageSpendSheetContent(
     state: UsageSpendSheetUiState,
     onPeriodChange: (UsagePeriodUi) -> Unit = {},
 ) {
+    UsagePeriodSection(selectedPeriod = state.selectedPeriod, onPeriodChange = onPeriodChange)
+    ProvidedUsageSection(section = state.providedUsage)
+    UsageSpendTotalsSection(state = state)
+    UsageProviderRows(rows = state.providerRows)
+    UsageMissingCostPanel(state = state)
+}
+
+@Composable
+private fun UsagePeriodSection(
+    selectedPeriod: UsagePeriodUi,
+    onPeriodChange: (UsagePeriodUi) -> Unit,
+) {
     val periodOptions = listOf("Lifetime", "Current month")
     val selectedPeriodIndex =
-        when (state.selectedPeriod) {
+        when (selectedPeriod) {
             UsagePeriodUi.LIFETIME -> 0
             UsagePeriodUi.CURRENT_MONTH -> 1
         }
@@ -72,7 +84,7 @@ internal fun ColumnScope.UsageSpendSheetContent(
     )
     Text(
         text =
-            when (state.selectedPeriod) {
+            when (selectedPeriod) {
                 UsagePeriodUi.LIFETIME -> "Lifetime"
                 UsagePeriodUi.CURRENT_MONTH -> "Current Month"
             },
@@ -80,7 +92,10 @@ internal fun ColumnScope.UsageSpendSheetContent(
         color = EnclaveThemeAccessor.colors.textMuted,
         modifier = Modifier.testTag("usage_spend_period"),
     )
-    ProvidedUsageSection(section = state.providedUsage)
+}
+
+@Composable
+private fun UsageSpendTotalsSection(state: UsageSpendSheetUiState) {
     EnclaveTelemetryMetricPanel(
         modifier =
             Modifier
@@ -104,22 +119,10 @@ internal fun ColumnScope.UsageSpendSheetContent(
                     .testTag("usage_spend_empty"),
         )
     }
-    if (state.providerRows.isNotEmpty()) {
-        EnclaveTelemetrySectionTitle(title = "By provider")
-        EnclaveTelemetryMetricPanel {
-            state.providerRows.forEach { row ->
-                EnclaveTelemetryBreakdownRow(
-                    primaryLabel = row.providerLabel,
-                    costLabel = row.costLabel,
-                    secondaryLabel = "${row.turnCount} turn${if (row.turnCount == 1) "" else "s"}",
-                    testTagSuffix = row.providerLabel,
-                )
-                if (row != state.providerRows.last()) {
-                    EnclaveGroupDivider()
-                }
-            }
-        }
-    }
+}
+
+@Composable
+private fun UsageMissingCostPanel(state: UsageSpendSheetUiState) {
     state.missingCostTurnsLabel?.let { label ->
         EnclaveTelemetryMetricPanel(modifier = Modifier.padding(top = ShippopotamusSpacing.s4)) {
             EnclaveTelemetryMetricRow(
@@ -132,72 +135,95 @@ internal fun ColumnScope.UsageSpendSheetContent(
 }
 
 @Composable
-private fun ProvidedUsageSection(section: ProvidedUsageSectionUi) {
-    when (section) {
-        ProvidedUsageSectionUi.Hidden -> Unit
-        ProvidedUsageSectionUi.Loading -> {
-            EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
-            EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
-                EnclaveTelemetryMetricRow(
-                    label = "Provided pool",
-                    value = "Loading…",
-                    testTagSuffix = "provided_loading",
+private fun UsageProviderRows(rows: List<com.browntowndev.enclave.feature.settings.UsageSpendProviderRowUi>) {
+    if (rows.isNotEmpty()) {
+        EnclaveTelemetrySectionTitle(title = "By provider")
+        EnclaveTelemetryMetricPanel {
+            rows.forEach { row ->
+                EnclaveTelemetryBreakdownRow(
+                    primaryLabel = row.providerLabel,
+                    costLabel = row.costLabel,
+                    secondaryLabel = "${row.turnCount} turn${if (row.turnCount == 1) "" else "s"}",
+                    testTagSuffix = row.providerLabel,
                 )
-            }
-        }
-
-        is ProvidedUsageSectionUi.Success -> {
-            EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
-            EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
-                EnclaveTelemetryMetricRow(
-                    label = "Plan",
-                    value = section.planLabel,
-                    testTagSuffix = "provided_plan",
-                )
-                EnclaveTelemetryMetricRow(
-                    label = "Allowance",
-                    value = section.allowanceLabel,
-                    testTagSuffix = "provided_allowance",
-                )
-                EnclaveTelemetryMetricRow(
-                    label = "Used",
-                    value = section.usedLabel,
-                    testTagSuffix = "provided_used",
-                )
-                EnclaveTelemetryMetricRow(
-                    label = "Remaining",
-                    value = section.remainingLabel,
-                    testTagSuffix = "provided_remaining",
-                )
-                EnclaveTelemetryMetricRow(
-                    label = "Tokens",
-                    value = section.tokensLabel,
-                    testTagSuffix = "provided_tokens",
-                )
-                EnclaveTelemetryMetricRow(
-                    label = "Compute",
-                    value = section.computeLabel,
-                    testTagSuffix = "provided_compute",
-                )
-                section.reservedLabel?.let { reserved ->
-                    EnclaveTelemetryMetricRow(
-                        label = "Reserved",
-                        value = reserved,
-                        testTagSuffix = "provided_reserved",
-                    )
+                if (row != rows.last()) {
+                    EnclaveGroupDivider()
                 }
             }
         }
+    }
+}
 
-        is ProvidedUsageSectionUi.Error -> {
-            EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
-            EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
-                EnclaveTelemetryMetricRow(
-                    label = "Provided pool",
-                    value = section.message,
-                    testTagSuffix = "provided_error",
-                )
-            }
+@Composable
+private fun ProvidedUsageSection(section: ProvidedUsageSectionUi) {
+    when (section) {
+        ProvidedUsageSectionUi.Hidden -> Unit
+        ProvidedUsageSectionUi.Loading ->
+            ProvidedSimplePanel(label = "Provided pool", value = "Loading…", testTagSuffix = "provided_loading")
+
+        is ProvidedUsageSectionUi.Success -> ProvidedSuccessPanel(section = section)
+
+        is ProvidedUsageSectionUi.Error ->
+            ProvidedSimplePanel(label = "Provided pool", value = section.message, testTagSuffix = "provided_error")
+    }
+}
+
+@Composable
+private fun ProvidedSimplePanel(
+    label: String,
+    value: String,
+    testTagSuffix: String,
+) {
+    EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
+    EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
+        EnclaveTelemetryMetricRow(
+            label = label,
+            value = value,
+            testTagSuffix = testTagSuffix,
+        )
+    }
+}
+
+@Composable
+private fun ProvidedSuccessPanel(section: ProvidedUsageSectionUi.Success) {
+    EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
+    EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
+        EnclaveTelemetryMetricRow(
+            label = "Plan",
+            value = section.planLabel,
+            testTagSuffix = "provided_plan",
+        )
+        EnclaveTelemetryMetricRow(
+            label = "Allowance",
+            value = section.allowanceLabel,
+            testTagSuffix = "provided_allowance",
+        )
+        EnclaveTelemetryMetricRow(
+            label = "Used",
+            value = section.usedLabel,
+            testTagSuffix = "provided_used",
+        )
+        EnclaveTelemetryMetricRow(
+            label = "Remaining",
+            value = section.remainingLabel,
+            testTagSuffix = "provided_remaining",
+        )
+        EnclaveTelemetryMetricRow(
+            label = "Tokens",
+            value = section.tokensLabel,
+            testTagSuffix = "provided_tokens",
+        )
+        EnclaveTelemetryMetricRow(
+            label = "Compute",
+            value = section.computeLabel,
+            testTagSuffix = "provided_compute",
+        )
+        section.reservedLabel?.let { reserved ->
+            EnclaveTelemetryMetricRow(
+                label = "Reserved",
+                value = reserved,
+                testTagSuffix = "provided_reserved",
+            )
         }
     }
 }

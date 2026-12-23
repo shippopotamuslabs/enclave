@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadScreenPlan
 import com.browntowndev.enclave.domain.model.download.DownloadScreenPlanner
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
+import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.OptionalDownloadPack
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
@@ -268,26 +269,34 @@ internal class OptionalPackBatchCoordinator(
             DownloadStatus.DOWNLOADING,
             DownloadStatus.WIFI_BLOCKED,
             -> {
-                val downloaded = packFiles.sumOf { it.bytesDownloaded }
-                val total = packFiles.sumOf { it.totalBytes }.takeIf { it > 0L } ?: pack.totalBytes
-                val computedProgress =
-                    if (total > 0L && packFiles.isNotEmpty()) {
-                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        state.overallProgress.coerceIn(0f, 1f)
-                    }
-                updateOptionalRuntime(pack.packId) {
-                    copy(
-                        status = OptionalPackDownloadStatus.DOWNLOADING,
-                        bytesDownloaded = downloaded,
-                        totalBytes = total,
-                        progress = computedProgress,
-                        speedMBs = state.currentSpeedMBs,
-                        errorMessage = null,
-                    )
-                }
+                applyDownloadingOptionalBatchState(pack = pack, state = state, packFiles = packFiles)
             }
             else -> Unit
+        }
+    }
+
+    private fun applyDownloadingOptionalBatchState(
+        pack: OptionalDownloadPack,
+        state: DownloadState,
+        packFiles: List<FileProgress>,
+    ) {
+        val downloaded = packFiles.sumOf { it.bytesDownloaded }
+        val total = packFiles.sumOf { it.totalBytes }.takeIf { it > 0L } ?: pack.totalBytes
+        val computedProgress =
+            if (total > 0L && packFiles.isNotEmpty()) {
+                (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+            } else {
+                state.overallProgress.coerceIn(0f, 1f)
+            }
+        updateOptionalRuntime(pack.packId) {
+            copy(
+                status = OptionalPackDownloadStatus.DOWNLOADING,
+                bytesDownloaded = downloaded,
+                totalBytes = total,
+                progress = computedProgress,
+                speedMBs = state.currentSpeedMBs,
+                errorMessage = null,
+            )
         }
     }
 

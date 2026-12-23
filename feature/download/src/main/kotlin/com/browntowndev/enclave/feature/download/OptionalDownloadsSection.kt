@@ -325,16 +325,24 @@ internal fun SkipOptionalPackSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            EnclaveSecondaryButton(
-                text = "Cancel",
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f),
-            )
-            EnclavePrimaryButton(
-                text = "Skip",
-                onClick = onConfirm,
-                modifier = Modifier.weight(1f),
-            )
+            SkipSheetButtons(onDismiss = onDismiss, onConfirm = onConfirm)
         }
     }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.SkipSheetButtons(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    EnclaveSecondaryButton(
+        text = "Cancel",
+        onClick = onDismiss,
+        modifier = Modifier.weight(1f),
+    )
+    EnclavePrimaryButton(
+        text = "Skip",
+        onClick = onConfirm,
+        modifier = Modifier.weight(1f),
+    )
 }
