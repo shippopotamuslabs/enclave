@@ -77,17 +77,17 @@ private fun AlbumSkeletonItem(
             shimmer = shimmer,
             modifier =
                 Modifier
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = ShippopotamusSpacing.s8)
                     .fillMaxWidth(SKELETON_TITLE_WIDTH_FRACTION)
                     .height(16.dp),
             shape = EnclaveThemeAccessor.shapes.panel,
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
         EnclaveSkeletonBox(
             shimmer = shimmer,
             modifier =
                 Modifier
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = ShippopotamusSpacing.s8)
                     .fillMaxWidth(SKELETON_SUBTITLE_WIDTH_FRACTION)
                     .height(12.dp),
             shape = EnclaveThemeAccessor.shapes.panel,

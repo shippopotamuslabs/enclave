@@ -250,7 +250,7 @@ private fun ModelSelectionSearchRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
     ) {
         EnclaveIconButton(
             onClick = onToggleFiltering,
@@ -309,7 +309,7 @@ private fun ModelSelectionFilterHeader(
             onToggleProviderFilter = modelSelectionFilterHeaderArgs.onToggleProviderFilter,
             onClearProviderFilters = modelSelectionFilterHeaderArgs.onClearProviderFilters,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
     } else {
         EnclaveSectionHeader(text = "Select Providers")
     }
@@ -323,7 +323,7 @@ private fun ModelSelectionSortRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val hasCreated = availableModels.any { it.created != null }
@@ -362,9 +362,9 @@ private fun ModelSelectionActiveFilters(
 ) {
     if (providerFilters.isNotEmpty()) {
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = ShippopotamusSpacing.s8),
+            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
         ) {
             providerFilters.forEach { provider ->
                 EnclaveFilterChip(
@@ -385,7 +385,7 @@ private fun ModelSelectionActiveFilters(
                         Modifier
                             .align(Alignment.CenterVertically)
                             .clickable { onClearProviderFilters() }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = ShippopotamusSpacing.s8, vertical = 6.dp),
                 )
             }
         }

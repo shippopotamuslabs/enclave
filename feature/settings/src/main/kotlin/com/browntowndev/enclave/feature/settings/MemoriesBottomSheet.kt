@@ -124,7 +124,7 @@ private fun MemoriesListView(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 32.dp),
+                        .padding(vertical = ShippopotamusSpacing.s32),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -160,7 +160,7 @@ private fun MemoriesListView(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 
         EnclavePrimaryButton(
             text = "Add Memory",
@@ -187,7 +187,7 @@ private fun MemoryItem(
                         borderColor = enclaveBorderColor(),
                         withShadow = false,
                     ).clickable(onClick = onEdit)
-                    .padding(16.dp),
+                    .padding(ShippopotamusSpacing.s16),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -200,7 +200,7 @@ private fun MemoryItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = "Edit memory",
-                modifier = Modifier.padding(start = 4.dp),
+                modifier = Modifier.padding(start = ShippopotamusSpacing.s4),
                 tint = EnclaveThemeAccessor.colors.textMuted,
             )
         }

@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
@@ -99,7 +98,7 @@ private fun OssLicenseCard(
                     borderColor = enclaveBorderColor(),
                     withShadow = false,
                 ).clickable { expanded = !expanded }
-                .padding(16.dp),
+                .padding(ShippopotamusSpacing.s16),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -114,7 +113,7 @@ private fun OssLicenseCard(
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(ShippopotamusSpacing.s8))
             Text(
                 text = entry.licenseType,
                 style = EnclaveThemeAccessor.spec.typography.labelSmall,
@@ -126,11 +125,11 @@ private fun OssLicenseCard(
                             backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
                             borderColor = enclaveBorderColor(),
                             withShadow = false,
-                        ).padding(horizontal = 8.dp, vertical = 4.dp),
+                        ).padding(horizontal = ShippopotamusSpacing.s8, vertical = ShippopotamusSpacing.s4),
             )
         }
         if (expanded) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
             Text(
                 text = entry.licenseText,
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,

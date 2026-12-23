@@ -96,7 +96,7 @@ internal fun LocalModelAssetListView(
                     Text(
                         text = "No local models or packs yet.",
                         style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                        modifier = Modifier.padding(bottom = 16.dp),
+                        modifier = Modifier.padding(bottom = ShippopotamusSpacing.s16),
                     )
                 }
             }
@@ -244,7 +244,7 @@ private fun LocalModelAssetCardContent(
                     borderColor = enclaveBorderColor(),
                     withShadow = false,
                 ).clickable { onSelectAsset(asset) }
-                .padding(16.dp),
+                .padding(ShippopotamusSpacing.s16),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -267,7 +267,7 @@ private fun LocalModelAssetCardContent(
                     text = "${asset.configurations.size} Preset(s)",
                     style = EnclaveThemeAccessor.spec.typography.labelSmall,
                     color = EnclaveThemeAccessor.colors.accent,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = ShippopotamusSpacing.s4),
                 )
             }
         }
@@ -291,7 +291,7 @@ private fun LocalModelAssetTitleRow(asset: LocalModelAssetUi) {
             color = EnclaveThemeAccessor.colors.textPrimary,
         )
         if (asset.isMultimodal) {
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(ShippopotamusSpacing.s4))
             Icon(
                 imageVector = Icons.Default.Visibility,
                 contentDescription = "Vision capable",
@@ -319,7 +319,7 @@ private fun DownloadOnlyStatusText(asset: LocalModelAssetUi) {
             } else {
                 EnclaveThemeAccessor.colors.textMuted
             },
-        modifier = Modifier.padding(top = 4.dp),
+        modifier = Modifier.padding(top = ShippopotamusSpacing.s4),
     )
 }
 
@@ -347,7 +347,7 @@ private fun AssetTrailingAction(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = "View details",
-            modifier = Modifier.padding(start = 4.dp),
+            modifier = Modifier.padding(start = ShippopotamusSpacing.s4),
         )
     }
 }

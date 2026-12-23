@@ -157,9 +157,9 @@ private fun ProviderSortHeaderRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 8.dp),
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = ShippopotamusSpacing.s8),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
     ) {
         Text(
             text = "Sort by:",
@@ -324,7 +324,7 @@ private fun ColumnScope.OpenRouterEndpointList(
                     text = "No providers returned for this model.",
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
-                    modifier = Modifier.padding(vertical = 16.dp),
+                    modifier = Modifier.padding(vertical = ShippopotamusSpacing.s16),
                 )
             }
         }
@@ -385,9 +385,9 @@ fun MiniChip(
                 .background(
                     color = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
                     shape = EnclaveThemeAccessor.spec.shapes.thumbnailCorner,
-                ).padding(horizontal = 8.dp, vertical = 4.dp),
+                ).padding(horizontal = ShippopotamusSpacing.s8, vertical = ShippopotamusSpacing.s4),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
     ) {
         Icon(
             painter = painterResource(id = iconRes),
@@ -424,7 +424,7 @@ fun MetricRow(
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
         ) {
             MetricSignalStrengthIndicator(
                 activeBars = activeBars,

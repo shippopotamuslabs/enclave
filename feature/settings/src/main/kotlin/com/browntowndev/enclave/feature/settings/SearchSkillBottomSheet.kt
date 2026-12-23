@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
@@ -126,7 +125,7 @@ private fun SearchSkillHeaderSection(
         selectedTabIndex = selectedTab,
         tabs = listOf("Web", "X"),
         onTabSelected = onTabChange,
-        modifier = Modifier.padding(bottom = 16.dp),
+        modifier = Modifier.padding(bottom = ShippopotamusSpacing.s16),
     )
 }
 
@@ -172,7 +171,7 @@ private fun ProviderSwitchConfirmDialog(
         text = {
             Column {
                 Text("Enabling ${targetProvider.displayName} will disable ${currentProvider.displayName} for web searches.")
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
@@ -184,7 +183,7 @@ private fun ProviderSwitchConfirmDialog(
                     Text(
                         text = "Don't show again",
                         style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 8.dp),
+                        modifier = Modifier.padding(start = ShippopotamusSpacing.s8),
                     )
                 }
             }
@@ -301,7 +300,7 @@ private fun WebSearchTabContent(webSearchTabContentArgs: WebSearchTabContentArgs
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 
         EnclavePrimaryButton(
             text = "Save Web Settings",
@@ -332,7 +331,7 @@ private fun SearchProviderSection(searchProviderSectionArgs: SearchProviderSecti
         onSearchProviderChange = searchProviderSectionArgs.onSearchProviderChange,
     )
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
 
     SearchProviderApiKeyField(
         searchState = searchProviderSectionArgs.searchState,
@@ -350,7 +349,7 @@ private fun SearchProviderChipsRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
     ) {
         EnclaveThemeChip(
             text = "Tavily",

@@ -214,7 +214,7 @@ private fun DataControlsAccountSection(
 @Composable
 private fun DataControlsError(error: String?) {
     error?.let { err ->
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
         Text(
             text = err,
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
@@ -244,13 +244,13 @@ private fun DataControlsConfirmDialog(
                 Column {
                     Text(activeRow.alertBody)
                     if (dc.isDeleting) {
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             EnclaveCircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 color = EnclaveThemeAccessor.colors.error,
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(ShippopotamusSpacing.s12))
                             Text(
                                 text = "Deleting...",
                                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,

@@ -399,7 +399,7 @@ private fun BoxScope.AlbumMediaTypeBadge(mediaType: AlbumMediaTypeUi) {
                 tint = EnclaveThemeAccessor.colors.textPrimary,
                 modifier =
                     Modifier
-                        .padding(4.dp)
+                        .padding(ShippopotamusSpacing.s4)
                         .size(16.dp),
             )
         }
