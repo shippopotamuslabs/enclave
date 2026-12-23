@@ -3,9 +3,9 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
-import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
@@ -54,8 +54,8 @@ internal data class RustLoopWiring(
 
 /**
  * Generic Rust-loop wrapping (ENC-795), shared by every path that drives a
- * [RustCompatibleInferenceService] through sendPrompt: API services built by
- * [ApiInferenceServiceBuilder] and the on-device Llama service alike. Owns
+ * [RustCompatibleInferenceService] through sendPrompt: the vaulted-proxy
+ * API service and the on-device Llama service alike. Owns
  * the wrap so neither path's builder has to.
  */
 internal class RustLoopWrapperFactory(

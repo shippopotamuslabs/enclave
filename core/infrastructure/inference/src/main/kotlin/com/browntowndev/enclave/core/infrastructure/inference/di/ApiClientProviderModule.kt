@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference.di
 
-import com.browntowndev.enclave.core.infrastructure.inference.AnthropicClientProviderPort
-import com.browntowndev.enclave.core.infrastructure.inference.AnthropicInferenceClientProvider
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleGenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleGenAiInferenceClientProvider
 import com.browntowndev.enclave.core.infrastructure.inference.OpenAiClientProviderPort
@@ -18,10 +16,6 @@ abstract class ApiClientProviderModule {
     @Binds
     @Singleton
     abstract fun bindOpenAiClientProvider(impl: OpenAiInferenceClientProvider): OpenAiClientProviderPort
-
-    @Binds
-    @Singleton
-    abstract fun bindAnthropicClientProvider(impl: AnthropicInferenceClientProvider): AnthropicClientProviderPort
 
     @Binds
     @Singleton

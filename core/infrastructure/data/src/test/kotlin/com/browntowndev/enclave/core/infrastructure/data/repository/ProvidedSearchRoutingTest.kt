@@ -1,48 +1,26 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
-import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-1162 routing precedence: vaulted -> proxy BYOK branch; device key
- * -> direct (unchanged); neither + Provided assignment + signed-in ->
- * proxy Provided branch (unchanged); signed-out -> direct (unchanged).
+ * ENC-1162/1165 routing: vaulted marker + key-present flag → BYOK proxy
+ * branch; everything else → Provided proxy branch. There is no Direct
+ * route anymore — signed-out handling lives in the executors'
+ * availability gate, not here.
  */
 class ProvidedSearchRoutingTest {
-    private fun providedPort(): FakeDefaultModelPort =
-        FakeDefaultModelPort().apply {
-            seed(
-                DefaultModelAssignment.fromTarget(
-                    ModelType.FAST,
-                    DefaultModelTarget.Provided("catalog/model-1"),
-                ),
-            )
-        }
-
-    private suspend fun resolve(
+    private fun resolve(
         byokKeyPresent: Boolean = false,
         vaultCredentialId: String? = null,
-        available: Boolean = true,
         withRepository: Boolean = true,
-        withProvidedAssignment: Boolean = true,
     ): ProvidedSearchRoute =
         resolveProvidedSearchRoute(
-            defaultModelPort = if (withProvidedAssignment) providedPort() else FakeDefaultModelPort(),
-            modelType = ModelType.FAST,
             byokKeyPresent = byokKeyPresent,
             vaultCredentialId = vaultCredentialId,
-            providedSearchRepository =
-                if (withRepository) {
-                    FakeProvidedSearchRepository().apply { this.available = available }
-                } else {
-                    null
-                },
+            providedSearchRepository = if (withRepository) FakeProvidedSearchRepository() else null,
         )
 
     @Test
@@ -50,7 +28,7 @@ class ProvidedSearchRoutingTest {
         runTest {
             assertEquals(
                 ProvidedSearchRoute.ProxyByok,
-                resolve(vaultCredentialId = "cred-1"),
+                resolve(byokKeyPresent = true, vaultCredentialId = "cred-1"),
             )
             assertEquals(
                 "cred-1",
@@ -59,65 +37,46 @@ class ProvidedSearchRoutingTest {
         }
 
     @Test
-    fun `vaulted wins over a Provided assignment and a device key flag`() =
+    fun `vaulted marker without key-present flag falls back to Provided branch`() =
         runTest {
-            // Marker XOR device key in the alias slot: the marker id is
-            // present, so the vault branch wins regardless of the
-            // present-flag legacy rows may carry.
+            // Cleared marker: the alias slot no longer holds a value, so a
+            // stale vault id must not ride the BYOK branch.
             assertEquals(
-                ProvidedSearchRoute.ProxyByok,
-                resolve(byokKeyPresent = true, vaultCredentialId = "cred-1"),
+                ProvidedSearchRoute.ProxyProvided,
+                resolve(byokKeyPresent = false, vaultCredentialId = "cred-1"),
             )
         }
 
     @Test
-    fun `device key without vault marker stays direct`() =
-        runTest {
-            assertEquals(
-                ProvidedSearchRoute.Direct,
-                resolve(byokKeyPresent = true),
-            )
-            assertNull(ProvidedSearchRoute.Direct.byokCredentialId("cred-1"))
-        }
-
-    @Test
-    fun `no key and Provided assignment routes to the Provided branch`() =
+    fun `blank vault credential falls back to Provided branch`() =
         runTest {
             assertEquals(
                 ProvidedSearchRoute.ProxyProvided,
-                resolve(),
+                resolve(byokKeyPresent = true, vaultCredentialId = " "),
             )
+            assertNull(ProvidedSearchRoute.ProxyByok.byokCredentialId(" "))
             assertNull(ProvidedSearchRoute.ProxyProvided.byokCredentialId("cred-1"))
         }
 
     @Test
-    fun `no key and BYOK chat assignment stays direct`() =
+    fun `no vault marker routes to the Provided branch`() =
         runTest {
             assertEquals(
-                ProvidedSearchRoute.Direct,
-                resolve(withProvidedAssignment = false),
+                ProvidedSearchRoute.ProxyProvided,
+                resolve(byokKeyPresent = true),
+            )
+            assertEquals(
+                ProvidedSearchRoute.ProxyProvided,
+                resolve(),
             )
         }
 
     @Test
-    fun `signed-out never reaches the proxy`() =
+    fun `missing proxy repository still resolves Provided (executor gates availability)`() =
         runTest {
             assertEquals(
-                ProvidedSearchRoute.Direct,
-                resolve(vaultCredentialId = "cred-1", available = false),
-            )
-            assertEquals(
-                ProvidedSearchRoute.Direct,
-                resolve(available = false),
-            )
-        }
-
-    @Test
-    fun `missing proxy repository stays direct even when vaulted`() =
-        runTest {
-            assertEquals(
-                ProvidedSearchRoute.Direct,
-                resolve(vaultCredentialId = "cred-1", withRepository = false),
+                ProvidedSearchRoute.ProxyProvided,
+                resolve(byokKeyPresent = true, vaultCredentialId = "cred-1", withRepository = false),
             )
         }
 }

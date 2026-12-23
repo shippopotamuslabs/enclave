@@ -15,6 +15,8 @@ class FakeByokVaultPort(
         ),
 ) : ByokVaultPort {
     val enrollCalls = mutableListOf<Triple<ApiProvider, String, String>>()
+    val enrollByServerIdCalls = mutableListOf<Triple<String, String, String>>()
+    var enrolledByServerId: String = "cred-server-1"
     val deleteCalls = mutableListOf<String>()
     var enrollFailure: Throwable? = null
     var deleteFailure: Throwable? = null
@@ -27,6 +29,16 @@ class FakeByokVaultPort(
         enrollCalls += Triple(provider, label, apiKey)
         enrollFailure?.let { throw it }
         return enrolled
+    }
+
+    override suspend fun enrollWithServerProviderId(
+        serverProviderId: String,
+        label: String,
+        apiKey: String,
+    ): String {
+        enrollByServerIdCalls += Triple(serverProviderId, label, apiKey)
+        enrollFailure?.let { throw it }
+        return enrolledByServerId
     }
 
     override suspend fun delete(vaultCredentialId: String) {

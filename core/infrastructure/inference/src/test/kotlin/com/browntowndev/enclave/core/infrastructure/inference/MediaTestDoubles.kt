@@ -1,93 +1,45 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-
 import android.content.Context
+import com.browntowndev.enclave.application.port.media.ImageGenerationPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.core.infrastructure.inference.media.FalImageGenerationAdapter
+import com.browntowndev.enclave.core.infrastructure.inference.media.FalVideoGenerationAdapter
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalImageGenerationEngine
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalImageGenerationNativeRequest
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalImageGenerationNativeResult
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionGenerationResult
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.MnnCpuStableDiffusionBackend
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.QnnStableDiffusionBackend
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
-import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.application.port.media.ImageGenerationPort
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
-import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.core.infrastructure.inference.fal.FalRequest
-import com.browntowndev.enclave.core.infrastructure.inference.media.FalImageGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.FalMusicGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.FalVideoGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.GoogleImageGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.GoogleMusicGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.GoogleVideoGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.OpenAiImageGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.OpenAiVideoGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.XaiImageGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.XaiVideoGenerationAdapter
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalImageGenerationEngine
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalImageGenerationNativeRequest
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalImageGenerationNativeResult
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionGenerationResult
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.MnnCpuStableDiffusionBackend
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.QnnStableDiffusionBackend
 import com.browntowndev.enclave.localimagegen.NativeImageGenGenerateParams
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
-import com.browntowndev.enclave.core.testing.FakeStudioPort
 import kotlinx.coroutines.Dispatchers
-import kotlinx.serialization.json.JsonObject
-import okhttp3.OkHttpClient
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Resetter
 
-/**
- * Sequenced [FakeFalService]: adds request-body capture, per-call FalRequest and
- * status sequencing, a result-only failure knob, an on-status hook, and
- * resolveMediaBytes recording on top of the shared fake.
- */
+/** [FakeFalService] that also records resolveMediaBytes URLs. */
 class SequencedFalService : FakeFalService() {
-    val submittedBodies = mutableListOf<JsonObject>()
-    val requestQueue = ArrayDeque<FalRequest>()
-    val statusSequence = ArrayDeque<JsonObject>()
-    var onStatusPolled: (() -> Unit)? = null
-    var resultFailure: Throwable? = null
     val resolvedMediaUrls = mutableListOf<String>()
 
-    override suspend fun submitQueue(
-        apiKey: String,
-        modelId: String,
-        body: JsonObject,
-        baseUrl: String?,
-    ): FalRequest {
-        submittedBodies += body
-        submitQueueCalls += modelId
-        failure?.let { throw it }
-        return if (requestQueue.isNotEmpty()) requestQueue.removeFirst() else submitQueueResult
-    }
-
-    override suspend fun status(apiKey: String, statusUrl: String): JsonObject {
-        statusCalls += statusUrl
-        failure?.let { throw it }
-        onStatusPolled?.invoke()
-        return when {
-            statusSequence.size > 1 -> statusSequence.removeFirst()
-            statusSequence.size == 1 -> statusSequence.first()
-            else -> statusResult ?: error("SequencedFalService.statusResult not set")
-        }
-    }
-
-    override suspend fun result(apiKey: String, responseUrl: String): JsonObject {
-        resultCalls += responseUrl
-        resultFailure?.let { throw it }
-        failure?.let { throw it }
-        return resultResult ?: error("SequencedFalService.resultResult not set")
-    }
-
-    override suspend fun resolveMediaBytes(url: String, apiKey: String?): ByteArray {
+    override suspend fun resolveMediaBytes(
+        url: String,
+        apiKey: String?,
+    ): ByteArray {
         resolvedMediaUrls += url
         return resolveMediaBytesResult
     }
@@ -174,91 +126,11 @@ class KnobbedGpuCapabilityPort(
 
 // region Media adapter subclass fakes (owned adapters as collaborators)
 
-class FakeOpenAiImageGenerationAdapter : OpenAiImageGenerationAdapter(FakeOpenAiClientProviderPort()) {
+class FakeFalImageGenerationAdapter : FalImageGenerationAdapter(FakeFalService(), FakeProvidedMediaClient()) {
     data class Call(
         val prompt: String,
-        val apiKey: String,
+        val vaultCredentialId: String?,
         val modelId: String,
-        val baseUrl: String?,
-        val settings: GenerationSettings,
-        val referenceImage: ByteArray?,
-    )
-
-    val calls = mutableListOf<Call>()
-    var result: Result<List<ByteArray>> = Result.success(emptyList())
-
-    override suspend fun generateImage(
-        prompt: String,
-        apiKey: String,
-        modelId: String,
-        baseUrl: String?,
-        settings: GenerationSettings,
-        referenceImage: ByteArray?,
-    ): Result<List<ByteArray>> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings, referenceImage)
-        return result
-    }
-}
-
-class FakeGoogleImageGenerationAdapter : GoogleImageGenerationAdapter(FakeGoogleGenAiClientProviderPort()) {
-    data class Call(
-        val prompt: String,
-        val apiKey: String,
-        val modelId: String,
-        val baseUrl: String?,
-        val settings: GenerationSettings,
-        val referenceImage: ByteArray?,
-    )
-
-    val calls = mutableListOf<Call>()
-    var result: Result<List<ByteArray>> = Result.success(emptyList())
-
-    override suspend fun generateImage(
-        prompt: String,
-        apiKey: String,
-        modelId: String,
-        baseUrl: String?,
-        settings: GenerationSettings,
-        referenceImage: ByteArray?,
-    ): Result<List<ByteArray>> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings, referenceImage)
-        return result
-    }
-}
-
-class FakeXaiImageGenerationAdapter : XaiImageGenerationAdapter(FakeOpenAiClientProviderPort(), OkHttpClient()) {
-    data class Call(
-        val prompt: String,
-        val apiKey: String,
-        val modelId: String,
-        val baseUrl: String?,
-        val settings: GenerationSettings,
-        val referenceImage: ByteArray?,
-    )
-
-    val calls = mutableListOf<Call>()
-    var result: Result<List<ByteArray>> = Result.success(emptyList())
-
-    override suspend fun generateImage(
-        prompt: String,
-        apiKey: String,
-        modelId: String,
-        baseUrl: String?,
-        settings: GenerationSettings,
-        referenceImage: ByteArray?,
-    ): Result<List<ByteArray>> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings, referenceImage)
-        return result
-    }
-}
-
-class FakeFalImageGenerationAdapter :
-    FalImageGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L, FakeLoggingPort()) {
-    data class Call(
-        val prompt: String,
-        val apiKey: String,
-        val modelId: String,
-        val baseUrl: String?,
         val settings: GenerationSettings,
         val referenceImage: ByteArray?,
         val supportsEdit: Boolean,
@@ -269,102 +141,22 @@ class FakeFalImageGenerationAdapter :
 
     override suspend fun generateImage(
         prompt: String,
-        apiKey: String,
+        vaultCredentialId: String?,
         modelId: String,
-        baseUrl: String?,
         settings: GenerationSettings,
         referenceImage: ByteArray?,
         supportsEdit: Boolean,
     ): Result<List<ByteArray>> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings, referenceImage, supportsEdit)
+        calls += Call(prompt, vaultCredentialId, modelId, settings, referenceImage, supportsEdit)
         return result
     }
 }
 
-class FakeOpenAiVideoGenerationAdapter : OpenAiVideoGenerationAdapter(OkHttpClient(), 0L) {
+class FakeFalVideoGenerationAdapter : FalVideoGenerationAdapter(FakeFalService(), FakeProvidedMediaClient()) {
     data class Call(
         val prompt: String,
-        val apiKey: String,
+        val vaultCredentialId: String?,
         val modelId: String,
-        val baseUrl: String?,
-        val settings: GenerationSettings,
-        val referenceImage: ByteArray?,
-    )
-
-    val calls = mutableListOf<Call>()
-    var result: Result<ByteArray> = Result.success(ByteArray(0))
-
-    override suspend fun generateVideo(
-        prompt: String,
-        apiKey: String,
-        modelId: String,
-        baseUrl: String?,
-        settings: GenerationSettings,
-        referenceImage: ByteArray?,
-    ): Result<ByteArray> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings, referenceImage)
-        return result
-    }
-}
-
-class FakeGoogleVideoGenerationAdapter :
-    GoogleVideoGenerationAdapter(OkHttpClient(), FakeGoogleGenAiClientProviderPort(), 0L) {
-    data class Call(
-        val prompt: String,
-        val apiKey: String,
-        val modelId: String,
-        val baseUrl: String?,
-        val settings: GenerationSettings,
-    )
-
-    val calls = mutableListOf<Call>()
-    var result: Result<ByteArray> = Result.success(ByteArray(0))
-
-    override suspend fun generateVideo(
-        prompt: String,
-        apiKey: String,
-        modelId: String,
-        baseUrl: String?,
-        settings: GenerationSettings,
-    ): Result<ByteArray> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings)
-        return result
-    }
-}
-
-class FakeXaiVideoGenerationAdapter : XaiVideoGenerationAdapter(OkHttpClient(), 0L) {
-    data class Call(
-        val prompt: String,
-        val apiKey: String,
-        val modelId: String,
-        val baseUrl: String?,
-        val settings: GenerationSettings,
-        val referenceImage: ByteArray?,
-    )
-
-    val calls = mutableListOf<Call>()
-    var result: Result<ByteArray> = Result.success(ByteArray(0))
-
-    override suspend fun generateVideo(
-        prompt: String,
-        apiKey: String,
-        modelId: String,
-        baseUrl: String?,
-        settings: GenerationSettings,
-        referenceImage: ByteArray?,
-    ): Result<ByteArray> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings, referenceImage)
-        return result
-    }
-}
-
-class FakeFalVideoGenerationAdapter :
-    FalVideoGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L, FakeLoggingPort()) {
-    data class Call(
-        val prompt: String,
-        val apiKey: String,
-        val modelId: String,
-        val baseUrl: String?,
         val settings: GenerationSettings,
         val referenceImage: ByteArray?,
         val supportsImageToVideo: Boolean,
@@ -375,63 +167,13 @@ class FakeFalVideoGenerationAdapter :
 
     override suspend fun generateVideo(
         prompt: String,
-        apiKey: String,
+        vaultCredentialId: String?,
         modelId: String,
-        baseUrl: String?,
         settings: GenerationSettings,
         referenceImage: ByteArray?,
         supportsImageToVideo: Boolean,
     ): Result<ByteArray> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings, referenceImage, supportsImageToVideo)
-        return result
-    }
-}
-
-class FakeGoogleMusicGenerationAdapter : GoogleMusicGenerationAdapter(FakeGoogleGenAiClientProviderPort()) {
-    data class Call(
-        val prompt: String,
-        val apiKey: String,
-        val modelId: String,
-        val baseUrl: String?,
-        val settings: GenerationSettings,
-    )
-
-    val calls = mutableListOf<Call>()
-    var result: Result<ByteArray> = Result.success(ByteArray(0))
-
-    override suspend fun generateMusic(
-        prompt: String,
-        apiKey: String,
-        modelId: String,
-        baseUrl: String?,
-        settings: GenerationSettings,
-    ): Result<ByteArray> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings)
-        return result
-    }
-}
-
-class FakeFalMusicGenerationAdapter :
-    FalMusicGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L, FakeLoggingPort()) {
-    data class Call(
-        val prompt: String,
-        val apiKey: String,
-        val modelId: String,
-        val baseUrl: String?,
-        val settings: GenerationSettings,
-    )
-
-    val calls = mutableListOf<Call>()
-    var result: Result<ByteArray> = Result.success(ByteArray(0))
-
-    override suspend fun generateMusic(
-        prompt: String,
-        apiKey: String,
-        modelId: String,
-        baseUrl: String?,
-        settings: GenerationSettings,
-    ): Result<ByteArray> {
-        calls += Call(prompt, apiKey, modelId, baseUrl, settings)
+        calls += Call(prompt, vaultCredentialId, modelId, settings, referenceImage, supportsImageToVideo)
         return result
     }
 }
@@ -452,9 +194,7 @@ class FakeQnnStableDiffusionBackend(
         cancelCount++
     }
 
-    override suspend fun generate(
-        request: LocalImageGenerationNativeRequest,
-    ): Result<LocalImageGenerationNativeResult> {
+    override suspend fun generate(request: LocalImageGenerationNativeRequest): Result<LocalImageGenerationNativeResult> {
         generateCalls += request
         return result
     }
@@ -472,9 +212,7 @@ class FakeMnnCpuStableDiffusionBackend(
         cancelCount++
     }
 
-    override suspend fun generate(
-        request: LocalImageGenerationNativeRequest,
-    ): Result<LocalImageGenerationNativeResult> {
+    override suspend fun generate(request: LocalImageGenerationNativeRequest): Result<LocalImageGenerationNativeResult> {
         generateCalls += request
         return result
     }
@@ -497,9 +235,7 @@ class FakeLocalImageGenerationEngine(
         cancelCount++
     }
 
-    override suspend fun generate(
-        request: LocalImageGenerationNativeRequest,
-    ): Result<LocalImageGenerationNativeResult> {
+    override suspend fun generate(request: LocalImageGenerationNativeRequest): Result<LocalImageGenerationNativeResult> {
         generateCalls += request
         return if (resultQueue.isNotEmpty()) resultQueue.removeFirst() else result
     }

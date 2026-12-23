@@ -121,11 +121,6 @@ internal class SettingsApiProvidersDelegate
             isSignedIn: Boolean = false,
         ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, onSuccess, onShowSnackbar, isSignedIn)
 
-        fun onStoreInVaultChange(
-            apiState: MutableStateFlow<ApiProvidersTransientState>,
-            enabled: Boolean,
-        ) = byokCoordinator.onStoreInVaultChange(apiState, enabled)
-
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,

@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.core.infrastructure.inference.google.GoogleGenAiClientProvider
-import com.browntowndev.enclave.core.infrastructure.inference.openai.OpenAiClientProvider
+import com.browntowndev.enclave.core.infrastructure.inference.OpenAiClientProviderPort
 import com.google.genai.types.Model
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,7 +20,7 @@ import javax.inject.Singleton
 class ApiModelCatalogRepositoryImpl
     @Inject
     constructor(
-        private val openAiClientProvider: OpenAiClientProvider,
+        private val openAiClientProvider: OpenAiClientProviderPort,
         private val googleGenAiClientProvider: GoogleGenAiClientProvider,
         private val httpClient: Call.Factory,
         private val loggingPort: LoggingPort,

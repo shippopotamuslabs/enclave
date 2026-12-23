@@ -18,8 +18,8 @@ import kotlinx.serialization.json.putJsonObject
 /**
  * Chat-Completions request-body building for Provided inference (ENC-1148),
  * extracted from [ProvidedInferenceServiceImpl] following the per-provider
- * request-mapper pattern (e.g. `OpenAiRequestMapper`): the wire shape lives
- * here, the service only orchestrates transport.
+ * request-mapper pattern: the wire shape lives here, the service only
+ * orchestrates transport.
  */
 internal object ProvidedRequestMapper {
     fun buildRequestBody(

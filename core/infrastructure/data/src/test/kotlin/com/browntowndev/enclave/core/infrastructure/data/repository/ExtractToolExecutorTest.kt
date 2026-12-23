@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.FakeChatDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeMessageDaos
 import com.browntowndev.enclave.core.infrastructure.data.FakeWebSearchSourceDao
@@ -9,15 +8,11 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
-import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
-import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -26,7 +21,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -40,7 +34,6 @@ class ExtractToolExecutorTest {
     private lateinit var chatDao: FakeChatDao
     private lateinit var messageDao: MessageDao
     private lateinit var webSearchSourceDao: FakeWebSearchSourceDao
-    private lateinit var apiKeyManager: FakeApiKeyManager
     private lateinit var allowedExtractUrlStore: FakeAllowedExtractUrlStore
 
     @BeforeEach
@@ -49,22 +42,19 @@ class ExtractToolExecutorTest {
         chatDao = FakeChatDao()
         messageDao = FakeMessageDaos().dao
         webSearchSourceDao = FakeWebSearchSourceDao()
-        apiKeyManager = FakeApiKeyManager()
     }
 
     private fun executor(
         settingsRepository: FakeSettingsPort,
-        tavilySearchRepository: TavilySearchRepository,
-        exaSearchRepository: ExaSearchRepository,
+        providedSearchRepository: FakeProvidedSearchRepository = FakeProvidedSearchRepository(),
     ) = ExtractToolExecutorImpl(
         loggingPort = FakeLoggingPort(),
         settingsRepository = settingsRepository,
-        tavilySearchRepository = tavilySearchRepository,
-        exaSearchRepository = exaSearchRepository,
         webSearchSourceDao = webSearchSourceDao,
         eventBus = ToolExecutionEventBus(),
         extractedUrlTracker = FakeExtractedUrlTracker(),
         allowedExtractUrlStore = allowedExtractUrlStore,
+        providedSearchRepository = providedSearchRepository,
     )
 
     private suspend fun seedSource(url: String) {
@@ -97,16 +87,15 @@ class ExtractToolExecutorTest {
     }
 
     @Test
-    fun `execute delegates to TavilySearchRepository extract when search is enabled and Tavily is selected`() =
+    fun `execute delegates to Provided proxy Tavily extract when search is enabled and Tavily is selected`() =
         runTest {
             val settingsRepository =
                 FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
-            val tavilySearchRepository = FakeTavilySearchRepository(apiKeyManager)
-            tavilySearchRepository.extractResult = """{"results":[]}"""
-            val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.tavilyExtractResult = """{"results":[]}"""
             seedSource("https://example.com")
 
-            val executor = executor(settingsRepository, tavilySearchRepository, exaSearchRepository)
+            val executor = executor(settingsRepository, providedSearchRepository)
 
             val result =
                 executor.execute(
@@ -123,16 +112,15 @@ class ExtractToolExecutorTest {
         }
 
     @Test
-    fun `execute delegates to ExaSearchRepository extract when search is enabled and Exa is selected`() =
+    fun `execute delegates to Provided proxy Exa extract when search is enabled and Exa is selected`() =
         runTest {
             val settingsRepository =
                 FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.EXA))
-            val tavilySearchRepository = FakeTavilySearchRepository(apiKeyManager)
-            val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
-            exaSearchRepository.extractResult = """{"results":[]}"""
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.exaExtractResult = """{"results":[]}"""
             seedSource("https://example.com")
 
-            val executor = executor(settingsRepository, tavilySearchRepository, exaSearchRepository)
+            val executor = executor(settingsRepository, providedSearchRepository)
 
             val result =
                 executor.execute(
@@ -153,12 +141,7 @@ class ExtractToolExecutorTest {
         runTest {
             val settingsRepository = FakeSettingsPort(SettingsData(searchEnabled = false))
 
-            val executor =
-                executor(
-                    settingsRepository,
-                    FakeTavilySearchRepository(apiKeyManager),
-                    FakeExaSearchRepository(apiKeyManager),
-                )
+            val executor = executor(settingsRepository)
 
             assertFailsWith<IllegalStateException> {
                 executor.execute(
@@ -173,16 +156,15 @@ class ExtractToolExecutorTest {
         }
 
     @Test
-    fun `execute returns error JSON when Tavily repository throws UpstreamProviderException`() =
+    fun `execute returns error JSON when the proxy throws UpstreamProviderException`() =
         runTest {
             val settingsRepository =
                 FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
-            val tavilySearchRepository = FakeTavilySearchRepository(apiKeyManager)
-            tavilySearchRepository.extractFailure = UpstreamProviderException("DNS resolution failed")
-            val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.failure = UpstreamProviderException("DNS resolution failed")
             allowedExtractUrlStore.registerUrls(null, listOf("https://example.com"))
 
-            val executor = executor(settingsRepository, tavilySearchRepository, exaSearchRepository)
+            val executor = executor(settingsRepository, providedSearchRepository)
 
             val result =
                 executor.execute(
@@ -194,7 +176,7 @@ class ExtractToolExecutorTest {
                     ),
                 )
 
-            assertEquals("""{"success":false,"error":"Network error: DNS resolution failed"}""", result.resultJson)
+            assertEquals("""{"success":false,"error":"network_error","message":"DNS resolution failed"}""", result.resultJson)
         }
 
     @Test
@@ -202,22 +184,10 @@ class ExtractToolExecutorTest {
         runTest {
             val settingsRepository =
                 FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
-            var tavilyCalled = false
-            val tavilySearchRepository =
-                object : TavilySearchRepository(OkHttpClient(), apiKeyManager) {
-                    override fun extract(
-                        urls: List<String>,
-                        extractDepth: String,
-                        format: String,
-                    ): String {
-                        tavilyCalled = true
-                        return """{"results":[]}"""
-                    }
-                }
-            val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
+            val providedSearchRepository = FakeProvidedSearchRepository()
             val chatId = ChatId("chat-1")
             allowedExtractUrlStore.registerUrls(chatId, listOf("https://example.com/article"))
-            val executor = executor(settingsRepository, tavilySearchRepository, exaSearchRepository)
+            val executor = executor(settingsRepository, providedSearchRepository)
 
             val fabricatedResult =
                 executor.execute(
@@ -242,48 +212,25 @@ class ExtractToolExecutorTest {
 
             assertTrue(fabricatedResult.resultJson.contains("url_not_allowed"))
             assertTrue(queryTamperedResult.resultJson.contains("url_not_allowed"))
-            assertEquals(false, tavilyCalled)
+            assertTrue(providedSearchRepository.tavilyExtractCalls.isEmpty() && providedSearchRepository.exaExtractCalls.isEmpty())
         }
 
     @Test
-    fun `execute routes extract to Provided proxy when assignment is Provided and no BYOK key`() =
+    fun `execute routes extract to Provided proxy with vault credential id when marker stored`() =
         runTest {
             val settingsRepository =
                 FakeSettingsPort(
                     SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
-                        tavilyKeyPresent = false,
+                        tavilyKeyPresent = true,
+                        tavilyVaultCredentialId = "cred-9",
                     ),
                 )
-            val tavilySearchRepository = FakeTavilySearchRepository(apiKeyManager)
-            tavilySearchRepository.extractResult = """{"results":[],"via":"direct"}"""
-            val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
             seedSource("https://example.com")
             val providedSearchRepository = FakeProvidedSearchRepository()
             providedSearchRepository.tavilyExtractResult = """{"results":[],"via":"proxy"}"""
-            val defaultModelPort =
-                FakeDefaultModelPort().apply {
-                    seed(
-                        DefaultModelAssignment.fromTarget(
-                            ModelType.FAST,
-                            DefaultModelTarget.Provided("catalog/model-1"),
-                        ),
-                    )
-                }
-            val executor =
-                ExtractToolExecutorImpl(
-                    loggingPort = FakeLoggingPort(),
-                    settingsRepository = settingsRepository,
-                    tavilySearchRepository = tavilySearchRepository,
-                    exaSearchRepository = exaSearchRepository,
-                    webSearchSourceDao = webSearchSourceDao,
-                    eventBus = ToolExecutionEventBus(),
-                    extractedUrlTracker = FakeExtractedUrlTracker(),
-                    allowedExtractUrlStore = allowedExtractUrlStore,
-                    defaultModelPort = defaultModelPort,
-                    providedSearchRepository = providedSearchRepository,
-                )
+            val executor = executor(settingsRepository, providedSearchRepository)
 
             val result =
                 executor.execute(
@@ -300,35 +247,6 @@ class ExtractToolExecutorTest {
                 listOf(listOf("https://example.com")),
                 providedSearchRepository.tavilyExtractCalls,
             )
+            assertEquals(listOf("cred-9"), providedSearchRepository.credentialIds)
         }
-
-    /** Scripted [TavilySearchRepository] over the behavior-preserving `open` seam (ENC-28). */
-    private class FakeTavilySearchRepository(
-        apiKeyManager: ApiKeyManager,
-    ) : TavilySearchRepository(OkHttpClient(), apiKeyManager) {
-        var extractResult: String = ""
-        var extractFailure: Throwable? = null
-
-        override fun extract(
-            urls: List<String>,
-            extractDepth: String,
-            format: String,
-        ): String {
-            extractFailure?.let { throw it }
-            return extractResult
-        }
-    }
-
-    /** Scripted [ExaSearchRepository] over the behavior-preserving `open` seam (ENC-28). */
-    private class FakeExaSearchRepository(
-        apiKeyManager: ApiKeyManager,
-    ) : ExaSearchRepository(OkHttpClient(), apiKeyManager) {
-        var extractResult: String = ""
-        var extractFailure: Throwable? = null
-
-        override fun extract(urls: List<String>): String {
-            extractFailure?.let { throw it }
-            return extractResult
-        }
-    }
 }

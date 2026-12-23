@@ -84,8 +84,6 @@ class FalMediaResponseDiagnosticsTest {
             FalMediaResponseDiagnostics.buildVideoUrlMissingMessage(
                 modelId = "bytedance/seedance-2.0/image-to-video",
                 payload = payload,
-                resultFetchFailed = false,
-                resultFetchUrl = null,
             )
         assertTrue(message.contains("model overloaded"))
         assertTrue(message.contains("FalMediaGen"))

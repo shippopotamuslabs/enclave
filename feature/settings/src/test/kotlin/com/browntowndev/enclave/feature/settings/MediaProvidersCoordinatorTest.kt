@@ -49,6 +49,19 @@ class MediaProvidersCoordinatorTest {
                 mediaUseCases = mediaUseCases,
                 fetchApiProviderModelDetailUseCase = fetchApiProviderModelDetailUseCase,
                 errorHandler = errorHandler,
+                enrollVaultCredentialByServerIdUseCase =
+                    com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCaseImpl(
+                        com.browntowndev.enclave.core.testing
+                            .FakeByokVaultPort(),
+                    ),
+                deleteByokVaultCredentialUseCase =
+                    com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl(
+                        com.browntowndev.enclave.core.testing
+                            .FakeByokVaultPort(),
+                    ),
+                loggingPort =
+                    com.browntowndev.enclave.core.testing
+                        .FakeLoggingPort(),
             )
     }
 
@@ -345,36 +358,48 @@ class MediaProvidersCoordinatorTest {
         assertTrue(result.none { it.id == "fal-ai/elevenlabs/tts/turbo-v2.5" })
     }
 
-
     private fun mediaAsset(
-        id: String = "", provider: ApiProvider = ApiProvider.OPENAI, capability: MediaCapability = MediaCapability.IMAGE,
-        tasks: Set<MediaTask> = emptySet(), modelName: String = "", credentialAlias: String = "",
-        useAsDefault: Boolean = false, displayName: String = "",
+        id: String = "",
+        provider: ApiProvider = ApiProvider.OPENAI,
+        capability: MediaCapability = MediaCapability.IMAGE,
+        tasks: Set<MediaTask> = emptySet(),
+        modelName: String = "",
+        credentialAlias: String = "",
+        useAsDefault: Boolean = false,
+        displayName: String = "",
     ) = MediaProviderAssetUi(
-        id = id, displayName = displayName, provider = provider.toAssignmentUi(), capability = capability.toAssignmentUi(),
-        tasks = tasks.map { it.toAssignmentUi() }.toSet(), modelName = modelName, credentialAlias = credentialAlias,
+        id = id,
+        displayName = displayName,
+        provider = provider.toAssignmentUi(),
+        capability = capability.toAssignmentUi(),
+        tasks = tasks.map { it.toAssignmentUi() }.toSet(),
+        modelName = modelName,
+        credentialAlias = credentialAlias,
         useAsDefault = useAsDefault,
     )
 
-    private fun oldApiState() = ApiProvidersTransientState(
-        discoveredApiModels = listOf(DiscoveredApiModel(id = "old")),
-        discoveredApiModelScope = ApiModelDiscoveryScope(ApiProvider.OPENAI, "", null),
-    )
+    private fun oldApiState() =
+        ApiProvidersTransientState(
+            discoveredApiModels = listOf(DiscoveredApiModel(id = "old")),
+            discoveredApiModelScope = ApiModelDiscoveryScope(ApiProvider.OPENAI, "", null),
+        )
 
     @Test
     @Tag("characterization")
     fun `fetch passes selected model and reusable credential ahead of draft alias`() =
         runTest {
-            val state = MutableStateFlow(
-                MediaProvidersTransientState(
-                    assetDraft = mediaAsset(modelName = "dall-e-3", credentialAlias = "draft-alias"),
-                    selectedReusableApiCredentialAlias = "reuse",
-                ),
-            )
-            apiProviderUseCases.discoverApiModels.result = ApiModelDiscoveryResult(
-                listOf(DiscoveredApiModel(id = "dall-e-3", isImageGenerationCapable = true)),
-                ApiModelDiscoveryScope(ApiProvider.OPENAI, "", "reuse"),
-            )
+            val state =
+                MutableStateFlow(
+                    MediaProvidersTransientState(
+                        assetDraft = mediaAsset(modelName = "dall-e-3", credentialAlias = "draft-alias"),
+                        selectedReusableApiCredentialAlias = "reuse",
+                    ),
+                )
+            apiProviderUseCases.discoverApiModels.result =
+                ApiModelDiscoveryResult(
+                    listOf(DiscoveredApiModel(id = "dall-e-3", isImageGenerationCapable = true)),
+                    ApiModelDiscoveryScope(ApiProvider.OPENAI, "", "reuse"),
+                )
             coordinator.onFetchMediaModels(this, state, MutableStateFlow("api-key"))
             advanceUntilIdle()
             assertEquals(
@@ -388,12 +413,13 @@ class MediaProvidersCoordinatorTest {
     @Tag("characterization")
     fun `select clears reusable credential and api-state discovery then fetches with asset alias`() =
         runTest {
-            val state = MutableStateFlow(
-                MediaProvidersTransientState(
-                    selectedReusableApiCredentialAlias = "reuse",
-                    selectedReusableApiCredentialName = "Reuse",
-                ),
-            )
+            val state =
+                MutableStateFlow(
+                    MediaProvidersTransientState(
+                        selectedReusableApiCredentialAlias = "reuse",
+                        selectedReusableApiCredentialName = "Reuse",
+                    ),
+                )
             val apiState = MutableStateFlow(oldApiState())
             val asset = mediaAsset(id = "media-9", credentialAlias = "alias9")
             coordinator.onSelectMediaProviderAsset(this, state, apiState, MutableStateFlow("secret"), asset)
@@ -403,7 +429,12 @@ class MediaProvidersCoordinatorTest {
             assertNull(state.value.selectedReusableApiCredentialName)
             assertTrue(apiState.value.discoveredApiModels.isEmpty())
             assertNull(apiState.value.discoveredApiModelScope)
-            assertEquals("alias9", apiProviderUseCases.discoverApiModels.calls.single().credentialAlias)
+            assertEquals(
+                "alias9",
+                apiProviderUseCases.discoverApiModels.calls
+                    .single()
+                    .credentialAlias,
+            )
         }
 
     @Test
@@ -414,15 +445,27 @@ class MediaProvidersCoordinatorTest {
             val draft = mediaAsset(id = "media-9", tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE))
             val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
             coordinator.onMediaAssetFieldChange(
-                this, state, MutableStateFlow(ApiProvidersTransientState()), MutableStateFlow("k"), assignments,
+                this,
+                state,
+                MutableStateFlow(ApiProvidersTransientState()),
+                MutableStateFlow("k"),
+                assignments,
                 draft.copy(useAsDefault = true),
             )
             advanceUntilIdle()
             assertEquals(
                 setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
-                assignments.setDefaultModel.calls.map { it.modelType }.toSet(),
+                assignments.setDefaultModel.calls
+                    .map { it.modelType }
+                    .toSet(),
             )
-            assertTrue(assignments.setDefaultModel.calls.all { it.target == com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("media-9")) })
+            assertTrue(
+                assignments.setDefaultModel.calls.all {
+                    it.target ==
+                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                            .Media(MediaProviderId("media-9"))
+                },
+            )
             assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
         }
 
@@ -434,7 +477,11 @@ class MediaProvidersCoordinatorTest {
             val draft = mediaAsset(id = "media-9", tasks = setOf(MediaTask.TEXT_TO_IMAGE), useAsDefault = true)
             val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
             coordinator.onMediaAssetFieldChange(
-                this, state, MutableStateFlow(ApiProvidersTransientState()), MutableStateFlow("k"), assignments,
+                this,
+                state,
+                MutableStateFlow(ApiProvidersTransientState()),
+                MutableStateFlow("k"),
+                assignments,
                 draft.copy(useAsDefault = false),
             )
             advanceUntilIdle()
@@ -448,11 +495,16 @@ class MediaProvidersCoordinatorTest {
         runTest {
             val apiState = MutableStateFlow(oldApiState())
             val draft = mediaAsset()
-            val state = MutableStateFlow(
-                MediaProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"),
-            )
+            val state =
+                MutableStateFlow(
+                    MediaProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"),
+                )
             coordinator.onMediaAssetFieldChange(
-                this, state, apiState, MutableStateFlow("k"), FakeSettingsAssignmentUseCases(),
+                this,
+                state,
+                apiState,
+                MutableStateFlow("k"),
+                FakeSettingsAssignmentUseCases(),
                 draft.copy(capability = MediaCapability.VIDEO.toAssignmentUi()),
             )
             advanceUntilIdle()
@@ -468,13 +520,19 @@ class MediaProvidersCoordinatorTest {
         runTest {
             val draft = mediaAsset(provider = ApiProvider.FAL, credentialAlias = "alias")
             val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
-            fetchApiProviderModelDetailUseCase.detail = DiscoveredApiModel(
-                id = "fal-ai/flux-pro/kontext", isImageGenerationCapable = true,
-                tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
-            )
+            fetchApiProviderModelDetailUseCase.detail =
+                DiscoveredApiModel(
+                    id = "fal-ai/flux-pro/kontext",
+                    isImageGenerationCapable = true,
+                    tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
+                )
             coordinator.onMediaAssetFieldChange(
-                this, state, MutableStateFlow(ApiProvidersTransientState()), MutableStateFlow("k"),
-                FakeSettingsAssignmentUseCases(), draft.copy(modelName = "fal-ai/flux-pro/kontext"),
+                this,
+                state,
+                MutableStateFlow(ApiProvidersTransientState()),
+                MutableStateFlow("k"),
+                FakeSettingsAssignmentUseCases(),
+                draft.copy(modelName = "fal-ai/flux-pro/kontext"),
             )
             advanceUntilIdle()
             assertEquals(1, fetchApiProviderModelDetailUseCase.calls.size)
@@ -487,26 +545,34 @@ class MediaProvidersCoordinatorTest {
 
     @Test
     @Tag("characterization")
-    fun `save with typed key stores reusable credential alias and sets default slots from returned id`() =
+    fun `save with typed fal key enrolls into the vault and sets default slots from returned id`() =
         runTest {
             val assignments = FakeSettingsAssignmentUseCases()
-            val draft = mediaAsset(
-                id = "media-9", displayName = "FAL Images", provider = ApiProvider.FAL,
-                tasks = setOf(MediaTask.TEXT_TO_IMAGE), modelName = "fal-ai/flux-pro/kontext",
-                credentialAlias = "draft-alias", useAsDefault = true,
-            )
+            val draft =
+                mediaAsset(
+                    id = "media-9",
+                    displayName = "FAL Images",
+                    provider = ApiProvider.FAL,
+                    tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                    modelName = "fal-ai/flux-pro/kontext",
+                    credentialAlias = "draft-alias",
+                    useAsDefault = true,
+                )
             val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"))
             var succeeded = false
             coordinator.onSaveMediaProvider(this, state, MutableStateFlow("typed"), assignments) { succeeded = true }
             advanceUntilIdle()
             val (saved, savedApiKey) = mediaUseCases.saveMediaProvider.calls.single()
-            assertEquals("reuse", saved.credentialAlias)
-            assertEquals("typed", savedApiKey)
+            assertEquals("vaulted:cred-server-1", saved.credentialAlias)
+            assertNull(savedApiKey)
             assertEquals(setOf(MediaTask.TEXT_TO_IMAGE), saved.tasks)
             assertEquals(listOf(ModelType.IMAGE_GENERATION), assignments.setDefaultModel.calls.map { it.modelType })
             assertEquals(
-                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("media-9")),
-                assignments.setDefaultModel.calls.single().target,
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                    .Media(MediaProviderId("media-9")),
+                assignments.setDefaultModel.calls
+                    .single()
+                    .target,
             )
             assertEquals(MediaProvidersTransientState(), state.value)
             assertTrue(succeeded)

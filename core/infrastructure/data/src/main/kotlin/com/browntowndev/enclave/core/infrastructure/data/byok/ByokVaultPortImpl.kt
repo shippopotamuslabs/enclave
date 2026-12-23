@@ -69,16 +69,37 @@ class ByokVaultPortImpl
                     ?: throw InferenceModelNotConfiguredException(
                         "${provider.displayName} credentials cannot be stored in the BYOK vault.",
                     )
+            val text = executeEnroll(providerId, label, apiKey)
+            val root = parseObject(text)
+            return parseMetadata(root)
+                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+        }
+
+        override suspend fun enrollWithServerProviderId(
+            serverProviderId: String,
+            label: String,
+            apiKey: String,
+        ): String {
+            val text = executeEnroll(serverProviderId, label, apiKey)
+            val id =
+                (parseObject(text)["id"] as? JsonPrimitive)
+                    ?.contentOrNull
+                    ?.takeIf { it.isNotBlank() }
+            return id ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+        }
+
+        private suspend fun executeEnroll(
+            providerId: String,
+            label: String,
+            apiKey: String,
+        ): String {
             val body =
                 buildJsonObject {
                     put("provider", providerId)
                     put("label", label)
                     put("apiKey", apiKey)
                 }
-            val text = executeAuthorized(BYOK_CREDENTIAL_ENROLL_FUNCTION, body.toString())
-            val root = parseObject(text)
-            return parseMetadata(root)
-                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+            return executeAuthorized(BYOK_CREDENTIAL_ENROLL_FUNCTION, body.toString())
         }
 
         override suspend fun delete(vaultCredentialId: String) {
