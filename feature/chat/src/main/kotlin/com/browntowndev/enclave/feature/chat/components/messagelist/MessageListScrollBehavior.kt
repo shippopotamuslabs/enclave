@@ -13,46 +13,42 @@ import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
+
 @Composable
 internal fun MessageListScrollToLatestEffect(
-    chatId: String?,
-    messagesNotEmpty: Boolean,
-    latestUserMessageId: String?,
-    latestUserMessageIndex: Int,
-    messageCount: Int,
-    listState: LazyListState,
+    messageListScrollToLatestEffectArgs: MessageListScrollToLatestEffectArgs,
 ) {
-    var initialScrollDone by remember(chatId) { mutableStateOf(value = false) }
-    var lastScrolledUserMessageId by remember(chatId) { mutableStateOf<String?>(null) }
+    var initialScrollDone by remember(messageListScrollToLatestEffectArgs.chatId) { mutableStateOf(value = false) }
+    var lastScrolledUserMessageId by remember(messageListScrollToLatestEffectArgs.chatId) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(
-        chatId,
-        messagesNotEmpty,
-        latestUserMessageId,
-        latestUserMessageIndex,
-        messageCount,
+        messageListScrollToLatestEffectArgs.chatId,
+        messageListScrollToLatestEffectArgs.messagesNotEmpty,
+        messageListScrollToLatestEffectArgs.latestUserMessageId,
+        messageListScrollToLatestEffectArgs.latestUserMessageIndex,
+        messageListScrollToLatestEffectArgs.messageCount,
     ) {
         when (
             val action =
                 resolveMessageListProgrammaticScrollAction(
                     initialScrollDone = initialScrollDone,
-                    messagesNotEmpty = messagesNotEmpty,
-                    latestUserMessageId = latestUserMessageId,
+                    messagesNotEmpty = messageListScrollToLatestEffectArgs.messagesNotEmpty,
+                    latestUserMessageId = messageListScrollToLatestEffectArgs.latestUserMessageId,
                     lastScrolledUserMessageId = lastScrolledUserMessageId,
-                    latestUserMessageIndex = latestUserMessageIndex,
-                    messageCount = messageCount,
+                    latestUserMessageIndex = messageListScrollToLatestEffectArgs.latestUserMessageIndex,
+                    messageCount = messageListScrollToLatestEffectArgs.messageCount,
                 )
         ) {
             MessageListProgrammaticScrollAction.None -> Unit
             is MessageListProgrammaticScrollAction.ScrollToUserTurn -> {
                 if (action.animated) {
                     withFrameNanos { }
-                    listState.animateScrollToItem(action.lazyIndex)
+                    messageListScrollToLatestEffectArgs.listState.animateScrollToItem(action.lazyIndex)
                 } else {
-                    listState.scrollToItem(action.lazyIndex)
+                    messageListScrollToLatestEffectArgs.listState.scrollToItem(action.lazyIndex)
                 }
                 initialScrollDone = true
-                lastScrolledUserMessageId = latestUserMessageId
+                lastScrolledUserMessageId = messageListScrollToLatestEffectArgs.latestUserMessageId
             }
         }
     }

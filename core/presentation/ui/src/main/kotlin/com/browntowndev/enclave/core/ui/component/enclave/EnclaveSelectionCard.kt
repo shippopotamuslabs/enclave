@@ -37,10 +37,12 @@ fun EnclaveSelectionCard(
             modifier
                 .fillMaxWidth()
                 .enclaveSurfaceClipClickable(
-                    onClick = onClick,
-                    backgroundColor = backgroundColor,
-                    borderColor = borderColor,
-                    withShadow = false,
+                    enclaveSurfaceClipClickableArgs = EnclaveSurfaceClipClickableArgs(
+                        onClick = onClick,
+                        backgroundColor = backgroundColor,
+                        borderColor = borderColor,
+                        withShadow = false,
+                    ),
                 ).padding(16.dp),
     ) {
         Text(

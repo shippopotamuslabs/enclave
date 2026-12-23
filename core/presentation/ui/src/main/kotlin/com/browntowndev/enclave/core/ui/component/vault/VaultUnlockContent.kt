@@ -153,17 +153,19 @@ fun VaultUnlockContent(
                 )
             } else {
                 VaultPasswordFormBody(
-                    password = password,
-                    onPasswordChange = { password = it },
-                    passwordVisible = passwordVisible,
-                    onPasswordVisibleChange = { passwordVisible = it },
-                    enableBiometric = enableBiometric,
-                    onEnableBiometricChange = { enableBiometric = it },
-                    showBiometricToggle = showBiometricToggle,
-                    initialBiometricEnabled = initialBiometricEnabled,
-                    onBiometricUnlockClick = onBiometricUnlockClick,
-                    errorMessage = errorMessage,
-                    onSubmitVaultPassword = onSubmitVaultPassword,
+                    vaultPasswordFormBodyArgs = VaultPasswordFormBodyArgs(
+                        password = password,
+                        onPasswordChange = { password = it },
+                        passwordVisible = passwordVisible,
+                        onPasswordVisibleChange = { passwordVisible = it },
+                        enableBiometric = enableBiometric,
+                        onEnableBiometricChange = { enableBiometric = it },
+                        showBiometricToggle = showBiometricToggle,
+                        initialBiometricEnabled = initialBiometricEnabled,
+                        onBiometricUnlockClick = onBiometricUnlockClick,
+                        errorMessage = errorMessage,
+                        onSubmitVaultPassword = onSubmitVaultPassword,
+                    ),
                 )
             }
         }
@@ -323,19 +325,23 @@ private fun VaultUnlockingBody(
     }
 }
 
+private data class VaultPasswordFormBodyArgs(
+    val password: String,
+    val onPasswordChange: (String) -> Unit,
+    val passwordVisible: Boolean,
+    val onPasswordVisibleChange: (Boolean) -> Unit,
+    val enableBiometric: Boolean,
+    val onEnableBiometricChange: (Boolean) -> Unit,
+    val showBiometricToggle: Boolean,
+    val initialBiometricEnabled: Boolean,
+    val onBiometricUnlockClick: (() -> Unit)?,
+    val errorMessage: String?,
+    val onSubmitVaultPassword: (password: String, enableBiometric: Boolean) -> Unit,
+)
+
 @Composable
 private fun VaultPasswordFormBody(
-    password: String,
-    onPasswordChange: (String) -> Unit,
-    passwordVisible: Boolean,
-    onPasswordVisibleChange: (Boolean) -> Unit,
-    enableBiometric: Boolean,
-    onEnableBiometricChange: (Boolean) -> Unit,
-    showBiometricToggle: Boolean,
-    initialBiometricEnabled: Boolean,
-    onBiometricUnlockClick: (() -> Unit)?,
-    errorMessage: String?,
-    onSubmitVaultPassword: (password: String, enableBiometric: Boolean) -> Unit,
+    vaultPasswordFormBodyArgs: VaultPasswordFormBodyArgs,
 ) {
     val spec = EnclaveThemeAccessor.spec
     val colors = spec.colors
@@ -388,55 +394,67 @@ private fun VaultPasswordFormBody(
         Spacer(modifier = Modifier.height(24.dp))
 
         VaultPasswordField(
-            password = password,
-            onPasswordChange = onPasswordChange,
-            passwordVisible = passwordVisible,
-            onPasswordVisibleChange = onPasswordVisibleChange,
-            enableBiometric = enableBiometric,
-            errorMessage = errorMessage,
-            onSubmitVaultPassword = onSubmitVaultPassword,
+            vaultPasswordFieldArgs = VaultPasswordFieldArgs(
+                password = vaultPasswordFormBodyArgs.password,
+                onPasswordChange = vaultPasswordFormBodyArgs.onPasswordChange,
+                passwordVisible = vaultPasswordFormBodyArgs.passwordVisible,
+                onPasswordVisibleChange = vaultPasswordFormBodyArgs.onPasswordVisibleChange,
+                enableBiometric = vaultPasswordFormBodyArgs.enableBiometric,
+                errorMessage = vaultPasswordFormBodyArgs.errorMessage,
+                onSubmitVaultPassword = vaultPasswordFormBodyArgs.onSubmitVaultPassword,
+            ),
         )
 
         VaultBiometricSection(
-            showBiometricToggle = showBiometricToggle,
-            initialBiometricEnabled = initialBiometricEnabled,
-            onBiometricUnlockClick = onBiometricUnlockClick,
-            enableBiometric = enableBiometric,
-            onEnableBiometricChange = onEnableBiometricChange,
+            showBiometricToggle = vaultPasswordFormBodyArgs.showBiometricToggle,
+            initialBiometricEnabled = vaultPasswordFormBodyArgs.initialBiometricEnabled,
+            onBiometricUnlockClick = vaultPasswordFormBodyArgs.onBiometricUnlockClick,
+            enableBiometric = vaultPasswordFormBodyArgs.enableBiometric,
+            onEnableBiometricChange = vaultPasswordFormBodyArgs.onEnableBiometricChange,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
         EnclavePrimaryButton(
             text = "Unlock",
-            onClick = { onSubmitVaultPassword(password, enableBiometric) },
-            enabled = password.isNotBlank(),
+            onClick =
+                { vaultPasswordFormBodyArgs
+                    .onSubmitVaultPassword(vaultPasswordFormBodyArgs
+                    
+                    
+                    .password, vaultPasswordFormBodyArgs
+                    .enableBiometric) },
+            enabled = vaultPasswordFormBodyArgs.password.isNotBlank(),
             withShadow = true,
         )
     }
 }
 
 
+private data class VaultPasswordFieldArgs(
+    val password: String,
+    val onPasswordChange: (String) -> Unit,
+    val passwordVisible: Boolean,
+    val onPasswordVisibleChange: (Boolean) -> Unit,
+    val enableBiometric: Boolean,
+    val errorMessage: String?,
+    val onSubmitVaultPassword: (password: String, enableBiometric: Boolean) -> Unit,
+)
+
 @Composable
 private fun VaultPasswordField(
-    password: String,
-    onPasswordChange: (String) -> Unit,
-    passwordVisible: Boolean,
-    onPasswordVisibleChange: (Boolean) -> Unit,
-    enableBiometric: Boolean,
-    errorMessage: String?,
-    onSubmitVaultPassword: (password: String, enableBiometric: Boolean) -> Unit,
+    vaultPasswordFieldArgs: VaultPasswordFieldArgs,
 ) {
     EnclaveOutlinedTextField(
-        value = password,
-        onValueChange = onPasswordChange,
+        value = vaultPasswordFieldArgs.password,
+        onValueChange = vaultPasswordFieldArgs.onPasswordChange,
         label = { Text("Enclave Password") },
-        visualTransformation = vaultPasswordTransformation(passwordVisible),
+        visualTransformation = vaultPasswordTransformation(vaultPasswordFieldArgs.passwordVisible),
         trailingIcon = {
             EnclavePasswordVisibilityToggle(
-                visible = passwordVisible,
-                onToggle = { onPasswordVisibleChange(!passwordVisible) },
-                contentDescription = vaultPasswordVisibilityDescription(passwordVisible),
+                visible = vaultPasswordFieldArgs.passwordVisible,
+                onToggle = { vaultPasswordFieldArgs.onPasswordVisibleChange(!vaultPasswordFieldArgs.passwordVisible) },
+                contentDescription = vaultPasswordVisibilityDescription(vaultPasswordFieldArgs.passwordVisible),
             )
         },
         keyboardOptions =
@@ -447,15 +465,16 @@ private fun VaultPasswordField(
         keyboardActions =
             KeyboardActions(
                 onDone = {
-                    if (password.isNotBlank()) {
-                        onSubmitVaultPassword(password, enableBiometric)
+                    if (vaultPasswordFieldArgs.password.isNotBlank()) {
+                        vaultPasswordFieldArgs.onSubmitVaultPassword(vaultPasswordFieldArgs.password, vaultPasswordFieldArgs
+                            .enableBiometric)
                     }
                 },
             ),
-        isError = errorMessage != null,
+        isError = vaultPasswordFieldArgs.errorMessage != null,
         supportingText =
-            if (errorMessage != null) {
-                { Text(errorMessage) }
+            if (vaultPasswordFieldArgs.errorMessage != null) {
+                { Text(vaultPasswordFieldArgs.errorMessage) }
             } else {
                 null
             },

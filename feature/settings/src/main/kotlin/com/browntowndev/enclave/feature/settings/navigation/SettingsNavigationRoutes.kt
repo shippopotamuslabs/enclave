@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings.navigation
 
+import com.browntowndev.enclave.feature.settings.SettingsRouteArgs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -40,31 +41,33 @@ internal fun NavGraphBuilder.settingsMainRoute(
         // family ignores it (glass disabled in spec).
         EnclaveGlassHost {
             SettingsRoute(
-                onCloseClick = { onPopBackStack() },
-                onNavigateToProfileBuilder = onNavigateToProfileBuilder,
-                onNavigateToByokConfigure = {
+                settingsRouteArgs = SettingsRouteArgs(
+                    onCloseClick = { onPopBackStack() },
+                    onNavigateToProfileBuilder = onNavigateToProfileBuilder,
+                    onNavigateToByokConfigure = {
                     onNavigate(SettingsDestination.BYOK_CONFIGURE)
                 },
-                onNavigateToTtsConfigure = {
+                    onNavigateToTtsConfigure = {
                     onNavigate(SettingsDestination.TTS_CONFIGURE)
                 },
-                onNavigateToLiveVoiceConfigure = {
+                    onNavigateToLiveVoiceConfigure = {
                     onNavigate(SettingsDestination.LIVE_VOICE_CONFIGURE)
                 },
-                onNavigateToLocalModelConfigure = {
+                    onNavigateToLocalModelConfigure = {
                     onNavigate(SettingsDestination.LOCAL_MODEL_CONFIGURE)
                 },
-                onNavigateToModelConfigure = { modelType ->
+                    onNavigateToModelConfigure = { modelType ->
                     onNavigate(
                         SettingsDestination.MODEL_CONFIGURE.replace("{modelType}", modelType.name),
                     )
                 },
-                onNavigateToMediaConfigure = {
+                    onNavigateToMediaConfigure = {
                     onNavigate(SettingsDestination.MEDIA_CONFIGURE)
                 },
-                onNavigateToConnectors = {
+                    onNavigateToConnectors = {
                     onNavigate(SettingsDestination.CONNECTORS)
                 },
+                ),
                 viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }

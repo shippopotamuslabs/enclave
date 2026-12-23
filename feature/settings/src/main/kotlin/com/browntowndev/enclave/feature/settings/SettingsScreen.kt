@@ -631,45 +631,63 @@ private fun SettingsProviderSheetsHost(
         onSetDefaultModel = vision.onSetDefaultModel,
     )
     ByokSheetSection(
-        uiState = uiState, onShowByokSheet = byok.onShowByokSheet,
-        onNavigateToByokConfigure = byok.onNavigateToByokConfigure,
-        onStartCreateApiModelAsset = byok.onStartCreateApiModelAsset,
-        onSelectApiModelAsset = byok.onSelectApiModelAsset, onSelectApiModelConfig = byok.onSelectApiModelConfig,
-        onDeleteApiModelAsset = byok.onDeleteApiModelAsset, onDeleteApiModelConfig = byok.onDeleteApiModelConfig,
-        onDeleteVaultCredential = byok.onDeleteVaultCredential,
-        onConfirmDeletionWithReassignment = byok.onConfirmDeletionWithReassignment,
-        onDismissDeletionSafety = byok.onDismissDeletionSafety,
+        byokSheetSectionArgs = ByokSheetSectionArgs(
+            uiState = uiState,
+            onShowByokSheet = byok.onShowByokSheet,
+            onNavigateToByokConfigure = byok.onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = byok.onStartCreateApiModelAsset,
+            onSelectApiModelAsset = byok.onSelectApiModelAsset,
+            onSelectApiModelConfig = byok.onSelectApiModelConfig,
+            onDeleteApiModelAsset = byok.onDeleteApiModelAsset,
+            onDeleteApiModelConfig = byok.onDeleteApiModelConfig,
+            onDeleteVaultCredential = byok.onDeleteVaultCredential,
+            onConfirmDeletionWithReassignment = byok.onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = byok.onDismissDeletionSafety,
+        ),
     )
     TtsSheetSection(
-        uiState = uiState, onShowTtsProvidersSheet = providers.onShowTtsProvidersSheet,
-        onNavigateToTtsConfigure = providers.onNavigateToTtsConfigure,
-        onStartCreateTtsProviderAsset = providers.onStartCreateTtsProviderAsset,
-        onSelectTtsProviderAsset = providers.onSelectTtsProviderAsset,
-        onDeleteTtsProviderAsset = providers.onDeleteTtsProviderAsset,
+        ttsSheetSectionArgs = TtsSheetSectionArgs(
+            uiState = uiState,
+            onShowTtsProvidersSheet = providers.onShowTtsProvidersSheet,
+            onNavigateToTtsConfigure = providers.onNavigateToTtsConfigure,
+            onStartCreateTtsProviderAsset = providers.onStartCreateTtsProviderAsset,
+            onSelectTtsProviderAsset = providers.onSelectTtsProviderAsset,
+            onDeleteTtsProviderAsset = providers.onDeleteTtsProviderAsset,
+        ),
     )
     LiveVoiceSheetSection(
-        uiState = uiState, onShowLiveVoiceProvidersSheet = providers.onShowLiveVoiceProvidersSheet,
-        onNavigateToLiveVoiceConfigure = providers.onNavigateToLiveVoiceConfigure,
-        onStartCreateLiveVoiceProviderAsset = providers.onStartCreateLiveVoiceProviderAsset,
-        onSelectLiveVoiceProviderAsset = providers.onSelectLiveVoiceProviderAsset,
-        onDeleteLiveVoiceProviderAsset = providers.onDeleteLiveVoiceProviderAsset,
+        liveVoiceSheetSectionArgs = LiveVoiceSheetSectionArgs(
+            uiState = uiState,
+            onShowLiveVoiceProvidersSheet = providers.onShowLiveVoiceProvidersSheet,
+            onNavigateToLiveVoiceConfigure = providers.onNavigateToLiveVoiceConfigure,
+            onStartCreateLiveVoiceProviderAsset = providers.onStartCreateLiveVoiceProviderAsset,
+            onSelectLiveVoiceProviderAsset = providers.onSelectLiveVoiceProviderAsset,
+            onDeleteLiveVoiceProviderAsset = providers.onDeleteLiveVoiceProviderAsset,
+        ),
     )
     LocalModelsSheetSection(
-        uiState = uiState, onShowLocalModelsSheet = localModels.onShowLocalModelsSheet,
-        onNavigateToLocalModelConfigure = localModels.onNavigateToLocalModelConfigure,
-        onSelectLocalModelAsset = localModels.onSelectLocalModelAsset,
-        onSelectLocalModelConfig = localModels.onSelectLocalModelConfig,
-        onDeleteLocalModelAsset = localModels.onDeleteLocalModelAsset,
-        onDeleteLocalModelConfig = localModels.onDeleteLocalModelConfig,
-        onConfirmDeletionWithReassignment = localModels.onConfirmDeletionWithReassignment,
-        onDismissDeletionSafety = localModels.onDismissDeletionSafety, onDeleteModelPack = localModels.onDeleteModelPack,
+        localModelsSheetSectionArgs = LocalModelsSheetSectionArgs(
+            uiState = uiState,
+            onShowLocalModelsSheet = localModels.onShowLocalModelsSheet,
+            onNavigateToLocalModelConfigure = localModels.onNavigateToLocalModelConfigure,
+            onSelectLocalModelAsset = localModels.onSelectLocalModelAsset,
+            onSelectLocalModelConfig = localModels.onSelectLocalModelConfig,
+            onDeleteLocalModelAsset = localModels.onDeleteLocalModelAsset,
+            onDeleteLocalModelConfig = localModels.onDeleteLocalModelConfig,
+            onConfirmDeletionWithReassignment = localModels.onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = localModels.onDismissDeletionSafety,
+            onDeleteModelPack = localModels.onDeleteModelPack,
+        ),
     )
     MediaProvidersSheetSection(
-        uiState = uiState, onShowMediaProvidersSheet = providers.onShowMediaProvidersSheet,
-        onNavigateToMediaConfigure = providers.onNavigateToMediaConfigure,
-        onStartCreateMediaProviderAsset = providers.onStartCreateMediaProviderAsset,
-        onSelectMediaProviderAsset = providers.onSelectMediaProviderAsset,
-        onDeleteMediaProviderAsset = providers.onDeleteMediaProviderAsset,
+        mediaProvidersSheetSectionArgs = MediaProvidersSheetSectionArgs(
+            uiState = uiState,
+            onShowMediaProvidersSheet = providers.onShowMediaProvidersSheet,
+            onNavigateToMediaConfigure = providers.onNavigateToMediaConfigure,
+            onStartCreateMediaProviderAsset = providers.onStartCreateMediaProviderAsset,
+            onSelectMediaProviderAsset = providers.onSelectMediaProviderAsset,
+            onDeleteMediaProviderAsset = providers.onDeleteMediaProviderAsset,
+        ),
     )
 }
 
@@ -686,10 +704,16 @@ private fun SettingsInfoSheetsHost(
     val info = holders.info
     DataControlsSheetSection(uiState = uiState, actions = dataControls)
     MemoriesSheetSection(
-        uiState = uiState, onShowMemoriesSheet = memories.onShowMemoriesSheet, onAddMemory = memories.onAddMemory,
-        onEditMemory = memories.onEditMemory, onUpdateMemoryDraft = memories.onUpdateMemoryDraft,
-        onSaveMemory = memories.onSaveMemory, onCancelMemoryEdit = memories.onCancelMemoryEdit,
-        onDeleteMemory = memories.onDeleteMemory,
+        memoriesSheetSectionArgs = MemoriesSheetSectionArgs(
+            uiState = uiState,
+            onShowMemoriesSheet = memories.onShowMemoriesSheet,
+            onAddMemory = memories.onAddMemory,
+            onEditMemory = memories.onEditMemory,
+            onUpdateMemoryDraft = memories.onUpdateMemoryDraft,
+            onSaveMemory = memories.onSaveMemory,
+            onCancelMemoryEdit = memories.onCancelMemoryEdit,
+            onDeleteMemory = memories.onDeleteMemory,
+        ),
     )
     SearchSkillSheetSection(uiState = uiState, onShowSearchSkillSheet = showSearchSkillSheet, actions = searchSkill)
     InfoSheetsSection(

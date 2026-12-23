@@ -47,12 +47,14 @@ internal fun ModelPackCard(
             )
             if (showDownload || reDownloadProgress != null) {
                 ReDownloadProgressIndicator(
-                    reDownloadProgress = reDownloadProgress,
-                    onDownloadClick = onDownload,
-                    downloadContentDescription = "Download ${pack.displayName}",
-                    completeContentDescription = "Download complete",
-                    failedContentDescription = "Download failed",
-                    reofferDownloadOnFailed = showDownload,
+                    reDownloadProgressIndicatorArgs = ReDownloadProgressIndicatorArgs(
+                        reDownloadProgress = reDownloadProgress,
+                        onDownloadClick = onDownload,
+                        downloadContentDescription = "Download ${pack.displayName}",
+                        completeContentDescription = "Download complete",
+                        failedContentDescription = "Download failed",
+                        reofferDownloadOnFailed = showDownload,
+                    ),
                 )
             }
         }

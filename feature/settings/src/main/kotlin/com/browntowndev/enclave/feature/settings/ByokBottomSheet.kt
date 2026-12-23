@@ -88,18 +88,20 @@ fun ByokBottomSheet(
             val viewState = remember(uiState) { byokSheetViewFor(uiState) }
 
             ByokSheetAnimatedContent(
-                viewState = viewState,
-                uiState = uiState,
-                onDismiss = onDismiss,
-                onNavigateToByokConfigure = onNavigateToByokConfigure,
-                onStartCreateApiModelAsset = onStartCreateApiModelAsset,
-                onSelectApiModelAsset = onSelectApiModelAsset,
-                onSelectApiModelConfig = onSelectApiModelConfig,
-                onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-                onDismissDeletionSafety = onDismissDeletionSafety,
-                hideAndNavigate = hideAndNavigate,
-                hideSheet = hideSheet,
-                onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
+                byokSheetAnimatedContentArgs = ByokSheetAnimatedContentArgs(
+                    viewState = viewState,
+                    uiState = uiState,
+                    onDismiss = onDismiss,
+                    onNavigateToByokConfigure = onNavigateToByokConfigure,
+                    onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+                    onSelectApiModelAsset = onSelectApiModelAsset,
+                    onSelectApiModelConfig = onSelectApiModelConfig,
+                    onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+                    onDismissDeletionSafety = onDismissDeletionSafety,
+                    hideAndNavigate = hideAndNavigate,
+                    hideSheet = hideSheet,
+                    onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
+                ),
             )
         }
 
@@ -109,12 +111,14 @@ fun ByokBottomSheet(
 
         pendingDeleteTarget?.let { deleteTarget ->
             ByokDeleteConfirmationDialog(
-                target = deleteTarget,
-                onDeleteApiModelAsset = onDeleteApiModelAsset,
-                onDeleteApiModelConfig = onDeleteApiModelConfig,
-                onDeleteVaultCredential = onDeleteVaultCredential,
-                hideSheet = hideSheet,
-                onDismiss = { pendingDeleteTarget = null },
+                byokDeleteConfirmationDialogArgs = ByokDeleteConfirmationDialogArgs(
+                    target = deleteTarget,
+                    onDeleteApiModelAsset = onDeleteApiModelAsset,
+                    onDeleteApiModelConfig = onDeleteApiModelConfig,
+                    onDeleteVaultCredential = onDeleteVaultCredential,
+                    hideSheet = hideSheet,
+                    onDismiss = { pendingDeleteTarget = null },
+                ),
             )
         }
     }
@@ -133,38 +137,42 @@ private fun byokSheetViewFor(uiState: SettingsUiState): ByokSheetView =
             ByokSheetView.AssetList
     }
 
+private data class ByokSheetAnimatedContentArgs(
+    val viewState: ByokSheetView,
+    val uiState: SettingsUiState,
+    val onDismiss: () -> Unit,
+    val onNavigateToByokConfigure: () -> Unit,
+    val onStartCreateApiModelAsset: () -> Unit,
+    val onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
+    val onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
+    val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
+    val onDismissDeletionSafety: () -> Unit,
+    val hideAndNavigate: (() -> Unit) -> Unit,
+    val hideSheet: () -> Unit,
+    val onRequestDeleteTarget: (ByokDeleteTarget) -> Unit,
+)
+
 @Composable
 private fun ByokSheetAnimatedContent(
-    viewState: ByokSheetView,
-    uiState: SettingsUiState,
-    onDismiss: () -> Unit,
-    onNavigateToByokConfigure: () -> Unit,
-    onStartCreateApiModelAsset: () -> Unit,
-    onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
-    onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
-    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
-    onDismissDeletionSafety: () -> Unit,
-    hideAndNavigate: (() -> Unit) -> Unit,
-    hideSheet: () -> Unit,
-    onRequestDeleteTarget: (ByokDeleteTarget) -> Unit,
+    byokSheetAnimatedContentArgs: ByokSheetAnimatedContentArgs,
 ) {
     val callbacks =
         ByokSheetCallbacks(
-            onDismiss = onDismiss,
-            onNavigateToByokConfigure = onNavigateToByokConfigure,
-            onStartCreateApiModelAsset = onStartCreateApiModelAsset,
-            onSelectApiModelAsset = onSelectApiModelAsset,
-            onSelectApiModelConfig = onSelectApiModelConfig,
-            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-            onDismissDeletionSafety = onDismissDeletionSafety,
-            hideAndNavigate = hideAndNavigate,
-            hideSheet = hideSheet,
-            onRequestDeleteTarget = onRequestDeleteTarget,
+            onDismiss = byokSheetAnimatedContentArgs.onDismiss,
+            onNavigateToByokConfigure = byokSheetAnimatedContentArgs.onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = byokSheetAnimatedContentArgs.onStartCreateApiModelAsset,
+            onSelectApiModelAsset = byokSheetAnimatedContentArgs.onSelectApiModelAsset,
+            onSelectApiModelConfig = byokSheetAnimatedContentArgs.onSelectApiModelConfig,
+            onConfirmDeletionWithReassignment = byokSheetAnimatedContentArgs.onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = byokSheetAnimatedContentArgs.onDismissDeletionSafety,
+            hideAndNavigate = byokSheetAnimatedContentArgs.hideAndNavigate,
+            hideSheet = byokSheetAnimatedContentArgs.hideSheet,
+            onRequestDeleteTarget = byokSheetAnimatedContentArgs.onRequestDeleteTarget,
         )
-    AnimatedContent(targetState = viewState, label = "ByokSheetTransition") { state ->
+    AnimatedContent(targetState = byokSheetAnimatedContentArgs.viewState, label = "ByokSheetTransition") { state ->
         when (state) {
             is ByokSheetView.ConfigList -> ByokConfigBranch(state = state, callbacks = callbacks)
-            is ByokSheetView.AssetList -> ByokAssetBranch(uiState = uiState, callbacks = callbacks)
+            is ByokSheetView.AssetList -> ByokAssetBranch(uiState = byokSheetAnimatedContentArgs.uiState, callbacks = callbacks)
             is ByokSheetView.Reassignment -> ByokReassignmentBranch(state = state, callbacks = callbacks)
         }
     }
@@ -321,30 +329,34 @@ private fun confirmAssetDelete(
     }
 }
 
+private data class ByokDeleteConfirmationDialogArgs(
+    val target: ByokDeleteTarget,
+    val onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    val onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
+    val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    val hideSheet: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
 @Composable
 private fun ByokDeleteConfirmationDialog(
-    target: ByokDeleteTarget,
-    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
-    onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
-    hideSheet: () -> Unit,
-    onDismiss: () -> Unit,
+    byokDeleteConfirmationDialogArgs: ByokDeleteConfirmationDialogArgs,
 ) {
     DeleteConfirmationDialog(
-        title = byokDeleteTitle(target),
-        message = byokDeleteMessage(target),
+        title = byokDeleteTitle(byokDeleteConfirmationDialogArgs.target),
+        message = byokDeleteMessage(byokDeleteConfirmationDialogArgs.target),
         confirmLabel = "Delete",
         onConfirm = {
-            onDismiss()
+            byokDeleteConfirmationDialogArgs.onDismiss()
             confirmByokDelete(
-                target = target,
-                hideSheet = hideSheet,
-                onDeleteApiModelAsset = onDeleteApiModelAsset,
-                onDeleteApiModelConfig = onDeleteApiModelConfig,
-                onDeleteVaultCredential = onDeleteVaultCredential,
+                target = byokDeleteConfirmationDialogArgs.target,
+                hideSheet = byokDeleteConfirmationDialogArgs.hideSheet,
+                onDeleteApiModelAsset = byokDeleteConfirmationDialogArgs.onDeleteApiModelAsset,
+                onDeleteApiModelConfig = byokDeleteConfirmationDialogArgs.onDeleteApiModelConfig,
+                onDeleteVaultCredential = byokDeleteConfirmationDialogArgs.onDeleteVaultCredential,
             )
         },
-        onDismiss = onDismiss,
+        onDismiss = byokDeleteConfirmationDialogArgs.onDismiss,
     )
 }
 

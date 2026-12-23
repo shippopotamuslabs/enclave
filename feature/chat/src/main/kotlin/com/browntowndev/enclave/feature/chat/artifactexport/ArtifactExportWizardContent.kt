@@ -112,28 +112,34 @@ private fun ArtifactExportFormatStep(
     EnclaveSectionHeader(text = stringResource(R.string.artifact_export_step_format))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WizardSelectableCard(
-            selected = state.selectedFormat == WizardExportFormat.PDF,
-            onClick = { onSelectFormat(WizardExportFormat.PDF) },
-            enabled = !state.isExporting,
-            icon = Icons.Default.PictureAsPdf,
-            title = stringResource(R.string.artifact_export_format_pdf),
-            subtitle = stringResource(R.string.artifact_export_format_pdf_subtitle),
+            wizardSelectableCardArgs = WizardSelectableCardArgs(
+                selected = state.selectedFormat == WizardExportFormat.PDF,
+                onClick = { onSelectFormat(WizardExportFormat.PDF) },
+                enabled = !state.isExporting,
+                icon = Icons.Default.PictureAsPdf,
+                title = stringResource(R.string.artifact_export_format_pdf),
+                subtitle = stringResource(R.string.artifact_export_format_pdf_subtitle),
+            ),
         )
         WizardSelectableCard(
-            selected = state.selectedFormat == WizardExportFormat.WORD,
-            onClick = { onSelectFormat(WizardExportFormat.WORD) },
-            enabled = !state.isExporting,
-            icon = Icons.AutoMirrored.Filled.Article,
-            title = stringResource(R.string.artifact_export_format_word),
-            subtitle = stringResource(R.string.artifact_export_format_word_subtitle),
+            wizardSelectableCardArgs = WizardSelectableCardArgs(
+                selected = state.selectedFormat == WizardExportFormat.WORD,
+                onClick = { onSelectFormat(WizardExportFormat.WORD) },
+                enabled = !state.isExporting,
+                icon = Icons.AutoMirrored.Filled.Article,
+                title = stringResource(R.string.artifact_export_format_word),
+                subtitle = stringResource(R.string.artifact_export_format_word_subtitle),
+            ),
         )
         WizardSelectableCard(
-            selected = state.selectedFormat == WizardExportFormat.BOTH,
-            onClick = { onSelectFormat(WizardExportFormat.BOTH) },
-            enabled = !state.isExporting,
-            icon = Icons.Default.Layers,
-            title = stringResource(R.string.artifact_export_format_both),
-            subtitle = stringResource(R.string.artifact_export_format_both_subtitle),
+            wizardSelectableCardArgs = WizardSelectableCardArgs(
+                selected = state.selectedFormat == WizardExportFormat.BOTH,
+                onClick = { onSelectFormat(WizardExportFormat.BOTH) },
+                enabled = !state.isExporting,
+                icon = Icons.Default.Layers,
+                title = stringResource(R.string.artifact_export_format_both),
+                subtitle = stringResource(R.string.artifact_export_format_both_subtitle),
+            ),
         )
     }
 }
@@ -146,22 +152,26 @@ private fun ArtifactExportDestinationStep(
     EnclaveSectionHeader(text = stringResource(R.string.artifact_export_step_destination))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WizardSelectableCard(
-            selected = state.selectedDestination == WizardExportDestination.SHARE,
-            onClick = { onSelectDestination(WizardExportDestination.SHARE) },
-            enabled = !state.isExporting,
-            icon = Icons.Default.Share,
-            title = stringResource(R.string.artifact_export_dest_share),
-            subtitle = stringResource(R.string.artifact_export_dest_share_subtitle),
-            showNavigationChevron = false,
+            wizardSelectableCardArgs = WizardSelectableCardArgs(
+                selected = state.selectedDestination == WizardExportDestination.SHARE,
+                onClick = { onSelectDestination(WizardExportDestination.SHARE) },
+                enabled = !state.isExporting,
+                icon = Icons.Default.Share,
+                title = stringResource(R.string.artifact_export_dest_share),
+                subtitle = stringResource(R.string.artifact_export_dest_share_subtitle),
+                showNavigationChevron = false,
+            ),
         )
         WizardSelectableCard(
-            selected = state.selectedDestination == WizardExportDestination.DOWNLOAD,
-            onClick = { onSelectDestination(WizardExportDestination.DOWNLOAD) },
-            enabled = !state.isExporting,
-            icon = Icons.Default.FileDownload,
-            title = stringResource(R.string.artifact_export_dest_download),
-            subtitle = stringResource(R.string.artifact_export_dest_download_subtitle),
-            showNavigationChevron = false,
+            wizardSelectableCardArgs = WizardSelectableCardArgs(
+                selected = state.selectedDestination == WizardExportDestination.DOWNLOAD,
+                onClick = { onSelectDestination(WizardExportDestination.DOWNLOAD) },
+                enabled = !state.isExporting,
+                icon = Icons.Default.FileDownload,
+                title = stringResource(R.string.artifact_export_dest_download),
+                subtitle = stringResource(R.string.artifact_export_dest_download_subtitle),
+                showNavigationChevron = false,
+            ),
         )
     }
 }

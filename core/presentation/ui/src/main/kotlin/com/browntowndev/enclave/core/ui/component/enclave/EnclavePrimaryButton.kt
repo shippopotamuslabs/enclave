@@ -45,14 +45,16 @@ fun EnclavePrimaryButton(
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .enclaveButtonPress(
-                    press = press,
-                    backgroundColor = actualBg,
-                    borderColor = borderColor,
-                    withShadow = shadow,
-                    shadowColor = enclaveShadowColor(),
-                    shadowOffset = enclaveButtonShadowOffset(),
-                    enabled = enabled,
-                    onClick = onClick,
+                    enclaveButtonPressArgs = EnclaveButtonPressArgs(
+                        press = press,
+                        backgroundColor = actualBg,
+                        borderColor = borderColor,
+                        withShadow = shadow,
+                        shadowColor = enclaveShadowColor(),
+                        shadowOffset = enclaveButtonShadowOffset(),
+                        enabled = enabled,
+                        onClick = onClick,
+                    ),
                 ).padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

@@ -72,12 +72,14 @@ fun GalleryDetailScreen(
             },
             pageActionsOverlay = { page, overlayModifier ->
                 GalleryDetailActionsOverlay(
-                    asset = assets[page],
-                    overlayModifier = overlayModifier,
-                    hasImageToVideoModel = hasImageToVideoModel,
-                    callbacks = detailCallbacks,
-                    onAnimate = { showCustomPromptInput = true },
-                    onMove = { pendingMoveAssetId = it },
+                    galleryDetailActionsOverlayArgs = GalleryDetailActionsOverlayArgs(
+                        asset = assets[page],
+                        overlayModifier = overlayModifier,
+                        hasImageToVideoModel = hasImageToVideoModel,
+                        callbacks = detailCallbacks,
+                        onAnimate = { showCustomPromptInput = true },
+                        onMove = { pendingMoveAssetId = it },
+                    ),
                 )
             },
             floatingBottomContent = {
@@ -146,30 +148,44 @@ private fun GalleryDetailPageContent(asset: StudioMediaUi) {
     )
 }
 
+private data class GalleryDetailActionsOverlayArgs(
+    val asset: StudioMediaUi,
+    val overlayModifier: Modifier,
+    val hasImageToVideoModel: Boolean,
+    val callbacks: GalleryDetailCallbacks,
+    val onAnimate: () -> Unit,
+    val onMove: (String) -> Unit,
+)
+
 @Composable
 private fun GalleryDetailActionsOverlay(
-    asset: StudioMediaUi,
-    overlayModifier: Modifier,
-    hasImageToVideoModel: Boolean,
-    callbacks: GalleryDetailCallbacks,
-    onAnimate: () -> Unit,
-    onMove: (String) -> Unit,
+    galleryDetailActionsOverlayArgs: GalleryDetailActionsOverlayArgs,
 ) {
     FullscreenMediaActionsOverlay(
-        prompt = asset.prompt,
+        prompt = galleryDetailActionsOverlayArgs.asset.prompt,
         actions =
             galleryDetailActions(
-                asset = asset,
-                hasImageToVideoModel = hasImageToVideoModel,
-                onEdit = { callbacks.onSendToStudio(asset.id, "edit", null) },
-                onAnimate = onAnimate,
-                onQuickAnimate = { callbacks.onSendToStudio(asset.id, "quick_animate", null) },
-                onSave = { callbacks.onSaveMedia(asset) },
-                onShare = { callbacks.onShareMedia(asset.id) },
-                onMove = { onMove(asset.id) },
-                onDelete = { callbacks.onDeleteMedia(asset.id) },
+                asset = galleryDetailActionsOverlayArgs.asset,
+                hasImageToVideoModel = galleryDetailActionsOverlayArgs.hasImageToVideoModel,
+                onEdit =
+                    { galleryDetailActionsOverlayArgs.callbacks.onSendToStudio(galleryDetailActionsOverlayArgs.asset.id, "edit", null) },
+                onAnimate = galleryDetailActionsOverlayArgs.onAnimate,
+                onQuickAnimate =
+                    { galleryDetailActionsOverlayArgs
+                        .callbacks
+                        
+                        
+                        
+                        .onSendToStudio(galleryDetailActionsOverlayArgs
+                        
+                        .asset
+                        .id, "quick_animate", null) },
+                onSave = { galleryDetailActionsOverlayArgs.callbacks.onSaveMedia(galleryDetailActionsOverlayArgs.asset) },
+                onShare = { galleryDetailActionsOverlayArgs.callbacks.onShareMedia(galleryDetailActionsOverlayArgs.asset.id) },
+                onMove = { galleryDetailActionsOverlayArgs.onMove(galleryDetailActionsOverlayArgs.asset.id) },
+                onDelete = { galleryDetailActionsOverlayArgs.callbacks.onDeleteMedia(galleryDetailActionsOverlayArgs.asset.id) },
             ),
-        modifier = overlayModifier,
+        modifier = galleryDetailActionsOverlayArgs.overlayModifier,
     )
 }
 

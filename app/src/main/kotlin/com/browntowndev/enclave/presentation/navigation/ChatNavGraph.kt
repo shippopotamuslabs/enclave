@@ -52,9 +52,11 @@ private fun NavGraphBuilder.chatDestination(actions: ChatNavActions) {
                 ?.getString(ChatNavArgs.CHAT_ID)
                 ?.let { chatIdValue -> ChatId(chatIdValue) }
         HostedChatRoute(
-            actions = actions,
-            onNewChat = actions.onNewChatFromChat,
-            navigationChatId = navigationChatId?.value,
+            hostedChatRouteArgs = HostedChatRouteArgs(
+                actions = actions,
+                onNewChat = actions.onNewChatFromChat,
+                navigationChatId = navigationChatId?.value,
+            ),
         )
     }
 }
@@ -129,40 +131,46 @@ private fun SharedChatRoute(
     }
 
     HostedChatRoute(
-        actions = actions,
-        onNewChat = actions.onNewChatFromShared,
-        onNavigateToImportedChat = { chatIdValue -> actions.onNavigateToImportedChat(ChatId(chatIdValue)) },
-        onSharedChatImportCancelled = actions.onNewChatFromShared,
+        hostedChatRouteArgs = HostedChatRouteArgs(
+            actions = actions,
+            onNewChat = actions.onNewChatFromShared,
+            onNavigateToImportedChat = { chatIdValue -> actions.onNavigateToImportedChat(ChatId(chatIdValue)) },
+            onSharedChatImportCancelled = actions.onNewChatFromShared,
+        ),
         viewModel = chatViewModel,
     )
 }
+
+private data class HostedChatRouteArgs(
+    val actions: ChatNavActions,
+    val onNewChat: () -> Unit,
+    val navigationChatId: String? = null,
+    val onNavigateToImportedChat: (String) -> Unit = {},
+    val onSharedChatImportCancelled: () -> Unit = {},
+)
 
 // Glass host for the chat route (ENC-423, ENC-421 Studio precedent):
 // one shared HazeState for the glazed top bar and glass input dock;
 // the Neo family ignores it (glass disabled in spec).
 @Composable
 private fun HostedChatRoute(
-    actions: ChatNavActions,
-    onNewChat: () -> Unit,
-    navigationChatId: String? = null,
-    onNavigateToImportedChat: (String) -> Unit = {},
-    onSharedChatImportCancelled: () -> Unit = {},
+    hostedChatRouteArgs: HostedChatRouteArgs,
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     EnclaveGlassHost {
         ChatRoute(
-            onNavigateToHistory = actions.onNavigateToHistory,
-            onNewChat = onNewChat,
-            onNavigateToStudio = actions.onNavigateToStudio,
-            onNavigateToSettings = actions.onNavigateToSettings,
-            onNavigateToWorkbench = actions.onNavigateToWorkbench,
-            onNavigateToWorkbenchReview = actions.onNavigateToWorkbenchReview,
-            onNavigateToWorkingDiff = actions.onNavigateToWorkingDiff,
-            onNavigateToPullRequest = actions.onNavigateToPullRequest,
-            onShowSnackbar = actions.onShowSnackbar,
-            navigationChatId = navigationChatId,
-            onNavigateToImportedChat = onNavigateToImportedChat,
-            onSharedChatImportCancelled = onSharedChatImportCancelled,
+            onNavigateToHistory = hostedChatRouteArgs.actions.onNavigateToHistory,
+            onNewChat = hostedChatRouteArgs.onNewChat,
+            onNavigateToStudio = hostedChatRouteArgs.actions.onNavigateToStudio,
+            onNavigateToSettings = hostedChatRouteArgs.actions.onNavigateToSettings,
+            onNavigateToWorkbench = hostedChatRouteArgs.actions.onNavigateToWorkbench,
+            onNavigateToWorkbenchReview = hostedChatRouteArgs.actions.onNavigateToWorkbenchReview,
+            onNavigateToWorkingDiff = hostedChatRouteArgs.actions.onNavigateToWorkingDiff,
+            onNavigateToPullRequest = hostedChatRouteArgs.actions.onNavigateToPullRequest,
+            onShowSnackbar = hostedChatRouteArgs.actions.onShowSnackbar,
+            navigationChatId = hostedChatRouteArgs.navigationChatId,
+            onNavigateToImportedChat = hostedChatRouteArgs.onNavigateToImportedChat,
+            onSharedChatImportCancelled = hostedChatRouteArgs.onSharedChatImportCancelled,
             viewModel = viewModel,
         )
     }

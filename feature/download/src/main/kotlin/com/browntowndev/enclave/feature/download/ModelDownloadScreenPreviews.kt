@@ -169,9 +169,11 @@ private fun PreviewDownloadHeaderDownloading() {
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
-                    files = fakeFilesAllDownloading,
-                    downloadStatus = DownloadStatusUi.DOWNLOADING,
-                    postProcessProgress = null,
+                    fileProgressListArgs = FileProgressListArgs(
+                        files = fakeFilesAllDownloading,
+                        downloadStatus = DownloadStatusUi.DOWNLOADING,
+                        postProcessProgress = null,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -202,9 +204,11 @@ private fun PreviewDownloadMixedStates() {
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
-                    files = fakeFilesMixedStates,
-                    downloadStatus = DownloadStatusUi.DOWNLOADING,
-                    postProcessProgress = null,
+                    fileProgressListArgs = FileProgressListArgs(
+                        files = fakeFilesMixedStates,
+                        downloadStatus = DownloadStatusUi.DOWNLOADING,
+                        postProcessProgress = null,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
                 ErrorBanner(
@@ -265,9 +269,11 @@ private fun PreviewDownloadPaused() {
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
-                    files = fakeFilesMixedStates,
-                    downloadStatus = DownloadStatusUi.DOWNLOADING,
-                    postProcessProgress = null,
+                    fileProgressListArgs = FileProgressListArgs(
+                        files = fakeFilesMixedStates,
+                        downloadStatus = DownloadStatusUi.DOWNLOADING,
+                        postProcessProgress = null,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -298,9 +304,11 @@ private fun PreviewDownloadError() {
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
-                    files = fakeFilesMixedStates,
-                    downloadStatus = DownloadStatusUi.DOWNLOADING,
-                    postProcessProgress = null,
+                    fileProgressListArgs = FileProgressListArgs(
+                        files = fakeFilesMixedStates,
+                        downloadStatus = DownloadStatusUi.DOWNLOADING,
+                        postProcessProgress = null,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
                 ErrorBanner(
@@ -335,9 +343,11 @@ private fun PreviewDownloadComplete() {
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
-                    files = fakeFilesAllComplete,
-                    downloadStatus = DownloadStatusUi.READY,
-                    postProcessProgress = 1f,
+                    fileProgressListArgs = FileProgressListArgs(
+                        files = fakeFilesAllComplete,
+                        downloadStatus = DownloadStatusUi.READY,
+                        postProcessProgress = 1f,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -345,23 +355,28 @@ private fun PreviewDownloadComplete() {
     }
 }
 
+private data class PreviewFileProgressModelArgs(
+    val sha256: String,
+    val displayName: String,
+    val bytesDownloaded: Long,
+    val totalBytes: Long,
+    val status: FileStatusUi,
+    val speedMBs: Double?,
+)
+
 private fun previewFileProgressModel(
-    sha256: String,
-    displayName: String,
-    bytesDownloaded: Long,
-    totalBytes: Long,
-    status: FileStatusUi,
-    speedMBs: Double?,
-): FileProgressUiModel =
-    FileProgressUiModel(
+    previewFileProgressModelArgs: PreviewFileProgressModelArgs,
+): FileProgressUiModel {
+    return FileProgressUiModel(
         filename = "model.gguf",
-        sha256 = sha256,
-        displayName = displayName,
-        bytesDownloaded = bytesDownloaded,
-        totalBytes = totalBytes,
-        status = status,
-        speedMBs = speedMBs,
+        sha256 = previewFileProgressModelArgs.sha256,
+        displayName = previewFileProgressModelArgs.displayName,
+        bytesDownloaded = previewFileProgressModelArgs.bytesDownloaded,
+        totalBytes = previewFileProgressModelArgs.totalBytes,
+        status = previewFileProgressModelArgs.status,
+        speedMBs = previewFileProgressModelArgs.speedMBs,
     )
+}
 
 @Composable
 private fun PreviewFileProgressEntry(
@@ -387,8 +402,14 @@ private fun PreviewFileProgressItems() {
             PreviewFileProgressEntry(
                 file =
                     previewFileProgressModel(
-                        "sha256-1", "Qwen 3 8B", PREVIEW_QWEN_DOWNLOADED_BYTES, PREVIEW_QWEN_TOTAL_BYTES,
-                        FileStatusUi.DOWNLOADING, PREVIEW_QWEN_SPEED_MBS,
+                        previewFileProgressModelArgs = PreviewFileProgressModelArgs(
+                            sha256 = "sha256-1",
+                            displayName = "Qwen 3 8B",
+                            bytesDownloaded = PREVIEW_QWEN_DOWNLOADED_BYTES,
+                            totalBytes = PREVIEW_QWEN_TOTAL_BYTES,
+                            status = FileStatusUi.DOWNLOADING,
+                            speedMBs = PREVIEW_QWEN_SPEED_MBS,
+                        ),
                     ),
                 progress = PREVIEW_DOWNLOADING_PROGRESS,
                 downloadStatus = DownloadStatusUi.DOWNLOADING,
@@ -397,8 +418,14 @@ private fun PreviewFileProgressItems() {
             PreviewFileProgressEntry(
                 file =
                     previewFileProgressModel(
-                        "sha256-2", "Embeddings", PREVIEW_EMBEDDINGS_BYTES, PREVIEW_EMBEDDINGS_BYTES,
-                        FileStatusUi.COMPLETE, null,
+                        previewFileProgressModelArgs = PreviewFileProgressModelArgs(
+                            sha256 = "sha256-2",
+                            displayName = "Embeddings",
+                            bytesDownloaded = PREVIEW_EMBEDDINGS_BYTES,
+                            totalBytes = PREVIEW_EMBEDDINGS_BYTES,
+                            status = FileStatusUi.COMPLETE,
+                            speedMBs = null,
+                        ),
                     ),
                 progress = 1f,
                 downloadStatus = DownloadStatusUi.READY,
@@ -406,7 +433,14 @@ private fun PreviewFileProgressItems() {
             PreviewFileProgressEntry(
                 file =
                     previewFileProgressModel(
-                        "sha256-3", "Tokenizer", PREVIEW_PARTIAL_BYTES, PREVIEW_TOKENIZER_TOTAL_BYTES, FileStatusUi.FAILED, null,
+                        previewFileProgressModelArgs = PreviewFileProgressModelArgs(
+                            sha256 = "sha256-3",
+                            displayName = "Tokenizer",
+                            bytesDownloaded = PREVIEW_PARTIAL_BYTES,
+                            totalBytes = PREVIEW_TOKENIZER_TOTAL_BYTES,
+                            status = FileStatusUi.FAILED,
+                            speedMBs = null,
+                        ),
                     ),
                 progress = PREVIEW_FAILED_PROGRESS,
                 downloadStatus = DownloadStatusUi.DOWNLOADING,
@@ -414,14 +448,29 @@ private fun PreviewFileProgressItems() {
             PreviewFileProgressEntry(
                 file =
                     previewFileProgressModel(
-                        "sha256-4", "Vision Encoder", PREVIEW_VISION_DOWNLOADED_BYTES, PREVIEW_VISION_TOTAL_BYTES,
-                        FileStatusUi.PAUSED, null,
+                        previewFileProgressModelArgs = PreviewFileProgressModelArgs(
+                            sha256 = "sha256-4",
+                            displayName = "Vision Encoder",
+                            bytesDownloaded = PREVIEW_VISION_DOWNLOADED_BYTES,
+                            totalBytes = PREVIEW_VISION_TOTAL_BYTES,
+                            status = FileStatusUi.PAUSED,
+                            speedMBs = null,
+                        ),
                     ),
                 progress = PREVIEW_PAUSED_PROGRESS,
                 downloadStatus = DownloadStatusUi.DOWNLOADING,
             )
             PreviewFileProgressEntry(
-                file = previewFileProgressModel("sha256-5", "Large Model", 0L, PREVIEW_LARGE_MODEL_TOTAL_BYTES, FileStatusUi.QUEUED, null),
+                file = previewFileProgressModel(
+                    previewFileProgressModelArgs = PreviewFileProgressModelArgs(
+                        sha256 = "sha256-5",
+                        displayName = "Large Model",
+                        bytesDownloaded = 0L,
+                        totalBytes = PREVIEW_LARGE_MODEL_TOTAL_BYTES,
+                        status = FileStatusUi.QUEUED,
+                        speedMBs = null,
+                    ),
+                ),
                 progress = 0f,
                 downloadStatus = DownloadStatusUi.DOWNLOADING,
             )

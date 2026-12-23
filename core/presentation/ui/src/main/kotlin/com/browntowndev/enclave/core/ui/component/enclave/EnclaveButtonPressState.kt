@@ -90,6 +90,17 @@ internal fun rememberEnclaveButtonPressState(): EnclaveButtonPressState {
     )
 }
 
+internal data class EnclaveButtonPressArgs(
+    val press: EnclaveButtonPressState,
+    val backgroundColor: Color,
+    val borderColor: Color,
+    val withShadow: Boolean,
+    val shadowColor: Color,
+    val shadowOffset: Dp,
+    val enabled: Boolean,
+    val onClick: () -> Unit,
+)
+
 /**
  * The one shared button-press modifier chain (ENC-137) used by both shipped
  * buttons, in order: `graphicsLayer` scale (scale [State] read inside the
@@ -101,27 +112,23 @@ internal fun rememberEnclaveButtonPressState(): EnclaveButtonPressState {
  */
 @Composable
 internal fun Modifier.enclaveButtonPress(
-    press: EnclaveButtonPressState,
-    backgroundColor: Color,
-    borderColor: Color,
-    withShadow: Boolean,
-    shadowColor: Color,
-    shadowOffset: Dp,
-    enabled: Boolean,
-    onClick: () -> Unit,
-): Modifier =
-    graphicsLayer {
-        scaleX = press.scale.value
-        scaleY = press.scale.value
+    enclaveButtonPressArgs: EnclaveButtonPressArgs,
+): Modifier {
+    return graphicsLayer {
+        scaleX = enclaveButtonPressArgs.press.scale.value
+        scaleY = enclaveButtonPressArgs.press.scale.value
     }.enclaveSurfaceClipClickable(
-        shape = RoundedCornerShape(press.corner.value),
-        indication = null,
-        interactionSource = press.interactionSource,
-        enabled = enabled,
-        onClick = onClick,
-        backgroundColor = backgroundColor,
-        borderColor = borderColor,
-        withShadow = withShadow,
-        shadowColor = shadowColor,
-        shadowOffset = shadowOffset,
+        enclaveSurfaceClipClickableArgs = EnclaveSurfaceClipClickableArgs(
+            indication = null,
+            interactionSource = enclaveButtonPressArgs.press.interactionSource,
+            enabled = enclaveButtonPressArgs.enabled,
+            onClick = enclaveButtonPressArgs.onClick,
+            backgroundColor = enclaveButtonPressArgs.backgroundColor,
+            borderColor = enclaveButtonPressArgs.borderColor,
+            withShadow = enclaveButtonPressArgs.withShadow,
+            shadowColor = enclaveButtonPressArgs.shadowColor,
+            shadowOffset = enclaveButtonPressArgs.shadowOffset,
+        ),
+        shape = RoundedCornerShape(enclaveButtonPressArgs.press.corner.value),
     )
+}

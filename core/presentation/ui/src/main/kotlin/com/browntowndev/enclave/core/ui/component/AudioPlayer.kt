@@ -86,12 +86,14 @@ fun AudioPlayer(
     val playbackHandle = rememberAudioPlaybackHandle(context, localUri, autoPlay, isMuted)
 
     AudioPlayerEffects(
-        playbackHandle = playbackHandle,
-        isPlaying = isPlaying,
-        isMuted = isMuted,
-        isDraggingSliderState = isDraggingSliderState,
-        currentPositionState = currentPositionState,
-        durationState = durationState,
+        audioPlayerEffectsArgs = AudioPlayerEffectsArgs(
+            playbackHandle = playbackHandle,
+            isPlaying = isPlaying,
+            isMuted = isMuted,
+            isDraggingSliderState = isDraggingSliderState,
+            currentPositionState = currentPositionState,
+            durationState = durationState,
+        ),
     )
 
     val spec = EnclaveThemeAccessor.spec
@@ -137,32 +139,36 @@ private fun rememberAudioPlaybackHandle(
         ExoAudioPlaybackHandle(context, localUri, autoPlay, isMuted)
     }
 
+private data class AudioPlayerEffectsArgs(
+    val playbackHandle: ExoAudioPlaybackHandle,
+    val isPlaying: Boolean,
+    val isMuted: Boolean,
+    val isDraggingSliderState: androidx.compose.runtime.State<Boolean>,
+    val currentPositionState: androidx.compose.runtime.MutableLongState,
+    val durationState: androidx.compose.runtime.MutableLongState,
+)
+
 @Composable
 private fun AudioPlayerEffects(
-    playbackHandle: ExoAudioPlaybackHandle,
-    isPlaying: Boolean,
-    isMuted: Boolean,
-    isDraggingSliderState: androidx.compose.runtime.State<Boolean>,
-    currentPositionState: androidx.compose.runtime.MutableLongState,
-    durationState: androidx.compose.runtime.MutableLongState,
+    audioPlayerEffectsArgs: AudioPlayerEffectsArgs,
 ) {
-    LaunchedEffect(playbackHandle) {
+    LaunchedEffect(audioPlayerEffectsArgs.playbackHandle) {
         while (true) {
-            if (!isDraggingSliderState.value) {
-                currentPositionState.value = playbackHandle.player.currentPosition
-                durationState.value = playbackHandle.player.duration.coerceAtLeast(0L)
+            if (!audioPlayerEffectsArgs.isDraggingSliderState.value) {
+                audioPlayerEffectsArgs.currentPositionState.value = audioPlayerEffectsArgs.playbackHandle.player.currentPosition
+                audioPlayerEffectsArgs.durationState.value = audioPlayerEffectsArgs.playbackHandle.player.duration.coerceAtLeast(0L)
             }
             delay(500)
         }
     }
-    LaunchedEffect(isPlaying, playbackHandle) {
-        playbackHandle.playWhenReady = isPlaying
+    LaunchedEffect(audioPlayerEffectsArgs.isPlaying, audioPlayerEffectsArgs.playbackHandle) {
+        audioPlayerEffectsArgs.playbackHandle.playWhenReady = audioPlayerEffectsArgs.isPlaying
     }
-    LaunchedEffect(isMuted, playbackHandle) {
-        playbackHandle.volume = if (isMuted) 0f else 1f
+    LaunchedEffect(audioPlayerEffectsArgs.isMuted, audioPlayerEffectsArgs.playbackHandle) {
+        audioPlayerEffectsArgs.playbackHandle.volume = if (audioPlayerEffectsArgs.isMuted) 0f else 1f
     }
-    DisposableEffect(playbackHandle) {
-        onDispose { playbackHandle.release() }
+    DisposableEffect(audioPlayerEffectsArgs.playbackHandle) {
+        onDispose { audioPlayerEffectsArgs.playbackHandle.release() }
     }
 }
 

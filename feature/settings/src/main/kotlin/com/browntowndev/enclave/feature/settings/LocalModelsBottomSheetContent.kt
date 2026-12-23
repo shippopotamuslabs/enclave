@@ -65,20 +65,22 @@ fun LocalModelsBottomSheetContent(
             val viewState = remember(uiState) { sheetViewFor(uiState) }
 
             LocalModelsSheetAnimatedContent(
-                viewState = viewState,
-                uiState = uiState,
-                reDownloadStates = reDownloadStates,
-                packReDownloadStates = packReDownloadStates,
-                onDismiss = onDismiss,
-                onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
-                onSelectLocalModelAsset = onSelectLocalModelAsset,
-                onSelectLocalModelConfig = onSelectLocalModelConfig,
-                onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-                onDismissDeletionSafety = onDismissDeletionSafety,
-                onReDownloadModel = onReDownloadModel,
-                onDownloadModelPack = onDownloadModelPack,
-                hideAndNavigate = hideAndNavigate,
-                onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
+                localModelsSheetAnimatedContentArgs = LocalModelsSheetAnimatedContentArgs(
+                    viewState = viewState,
+                    uiState = uiState,
+                    reDownloadStates = reDownloadStates,
+                    packReDownloadStates = packReDownloadStates,
+                    onDismiss = onDismiss,
+                    onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
+                    onSelectLocalModelAsset = onSelectLocalModelAsset,
+                    onSelectLocalModelConfig = onSelectLocalModelConfig,
+                    onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+                    onDismissDeletionSafety = onDismissDeletionSafety,
+                    onReDownloadModel = onReDownloadModel,
+                    onDownloadModelPack = onDownloadModelPack,
+                    hideAndNavigate = hideAndNavigate,
+                    onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
+                ),
             )
         }
 
@@ -117,62 +119,71 @@ private fun sheetViewFor(uiState: SettingsUiState): LocalModelsSheetView =
             LocalModelsSheetView.AssetList
     }
 
+private data class LocalModelsSheetAnimatedContentArgs(
+    val viewState: LocalModelsSheetView,
+    val uiState: SettingsUiState,
+    val reDownloadStates: Map<String, ReDownloadProgressUi>,
+    val packReDownloadStates: Map<String, ReDownloadProgressUi>,
+    val onDismiss: () -> Unit,
+    val onNavigateToLocalModelConfigure: () -> Unit,
+    val onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
+    val onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
+    val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
+    val onDismissDeletionSafety: () -> Unit,
+    val onReDownloadModel: (String) -> Unit,
+    val onDownloadModelPack: (String) -> Unit,
+    val hideAndNavigate: ((() -> Unit) -> Unit),
+    val onRequestDeleteTarget: (LocalDeleteTarget) -> Unit,
+)
+
 @Composable
 private fun LocalModelsSheetAnimatedContent(
-    viewState: LocalModelsSheetView,
-    uiState: SettingsUiState,
-    reDownloadStates: Map<String, ReDownloadProgressUi>,
-    packReDownloadStates: Map<String, ReDownloadProgressUi>,
-    onDismiss: () -> Unit,
-    onNavigateToLocalModelConfigure: () -> Unit,
-    onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
-    onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
-    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
-    onDismissDeletionSafety: () -> Unit,
-    onReDownloadModel: (String) -> Unit,
-    onDownloadModelPack: (String) -> Unit,
-    hideAndNavigate: ((() -> Unit) -> Unit),
-    onRequestDeleteTarget: (LocalDeleteTarget) -> Unit,
+    localModelsSheetAnimatedContentArgs: LocalModelsSheetAnimatedContentArgs,
 ) {
-    AnimatedContent(targetState = viewState, label = "LocalModelsSheetTransition") { state ->
+    AnimatedContent(targetState = localModelsSheetAnimatedContentArgs.viewState, label = "LocalModelsSheetTransition") { state ->
         when (state) {
             is LocalModelsSheetView.ConfigList -> {
                 LocalModelConfigListView(
                     asset = state.asset,
-                    onDismiss = onDismiss,
-                    onBack = { onSelectLocalModelAsset(null) },
+                    onDismiss = localModelsSheetAnimatedContentArgs.onDismiss,
+                    onBack = { localModelsSheetAnimatedContentArgs.onSelectLocalModelAsset(null) },
                     onEditConfig = { config ->
-                        onSelectLocalModelConfig(config)
-                        hideAndNavigate(onNavigateToLocalModelConfigure)
+                        localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(config)
+                        localModelsSheetAnimatedContentArgs.hideAndNavigate(localModelsSheetAnimatedContentArgs
+                            .onNavigateToLocalModelConfigure)
                     },
                     onRequestDeleteAsset = { asset ->
-                        onRequestDeleteTarget(LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName))
+                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Asset(asset.metadataId, asset
+                            .friendlyName))
                     },
                     onRequestDeleteConfig = { config ->
-                        onRequestDeleteTarget(LocalDeleteTarget.Config(config.id, config.displayName))
+                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Config(config.id, config.displayName))
                     },
                     onAddConfig = {
-                        onSelectLocalModelConfig(LocalModelConfigUi(localModelId = state.asset.metadataId))
-                        hideAndNavigate(onNavigateToLocalModelConfigure)
+                        localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(LocalModelConfigUi(localModelId =
+                            state.asset.metadataId))
+                        localModelsSheetAnimatedContentArgs.hideAndNavigate(localModelsSheetAnimatedContentArgs
+                            .onNavigateToLocalModelConfigure)
                     },
                 )
             }
             is LocalModelsSheetView.AssetList -> {
                 LocalModelAssetListView(
-                    modelPacks = uiState.localModelsSheet.modelPacks,
-                    localModels = uiState.localModelsSheet.models,
-                    availableToDownloadModels = uiState.localModelsSheet.availableDownloads,
-                    reDownloadStates = reDownloadStates,
-                    packReDownloadStates = packReDownloadStates,
-                    onDismiss = onDismiss,
-                    onSelectAsset = { asset -> onSelectLocalModelAsset(asset) },
+                    modelPacks = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.modelPacks,
+                    localModels = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.models,
+                    availableToDownloadModels = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.availableDownloads,
+                    reDownloadStates = localModelsSheetAnimatedContentArgs.reDownloadStates,
+                    packReDownloadStates = localModelsSheetAnimatedContentArgs.packReDownloadStates,
+                    onDismiss = localModelsSheetAnimatedContentArgs.onDismiss,
+                    onSelectAsset = { asset -> localModelsSheetAnimatedContentArgs.onSelectLocalModelAsset(asset) },
                     onRequestDeleteAsset = { asset ->
-                        onRequestDeleteTarget(LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName))
+                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Asset(asset.metadataId, asset
+                            .friendlyName))
                     },
-                    onReDownloadModel = onReDownloadModel,
-                    onDownloadModelPack = onDownloadModelPack,
+                    onReDownloadModel = localModelsSheetAnimatedContentArgs.onReDownloadModel,
+                    onDownloadModelPack = localModelsSheetAnimatedContentArgs.onDownloadModelPack,
                     onRequestDeleteModelPack = { pack ->
-                        onRequestDeleteTarget(LocalDeleteTarget.Pack(pack.packId, pack.displayName))
+                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Pack(pack.packId, pack.displayName))
                     },
                 )
             }
@@ -180,8 +191,8 @@ private fun LocalModelsSheetAnimatedContent(
                 ReassignmentView(
                     modelTypes = state.modelTypes,
                     reassignmentOptions = state.options,
-                    onConfirm = onConfirmDeletionWithReassignment,
-                    onDismiss = onDismissDeletionSafety,
+                    onConfirm = localModelsSheetAnimatedContentArgs.onConfirmDeletionWithReassignment,
+                    onDismiss = localModelsSheetAnimatedContentArgs.onDismissDeletionSafety,
                 )
             }
         }

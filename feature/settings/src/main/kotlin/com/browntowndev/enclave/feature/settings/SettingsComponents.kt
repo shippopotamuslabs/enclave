@@ -88,12 +88,14 @@ internal fun SettingsAssignmentRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AssignmentRowLabelColumn(
-            displayLabel = displayLabel,
-            presetName = presetName,
-            providerName = providerName,
-            modelName = modelName,
-            isMultimodal = isMultimodal,
-            modelTypeDescription = modelTypeDescription,
+            assignmentRowLabelColumnArgs = AssignmentRowLabelColumnArgs(
+                displayLabel = displayLabel,
+                presetName = presetName,
+                providerName = providerName,
+                modelName = modelName,
+                isMultimodal = isMultimodal,
+                modelTypeDescription = modelTypeDescription,
+            ),
         )
         EnclaveIconButton(
             onClick = onEditClick,
@@ -103,24 +105,28 @@ internal fun SettingsAssignmentRow(
     }
 }
 
+private data class AssignmentRowLabelColumnArgs(
+    val displayLabel: String,
+    val presetName: String,
+    val providerName: String?,
+    val modelName: String?,
+    val isMultimodal: Boolean,
+    val modelTypeDescription: String,
+)
+
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.AssignmentRowLabelColumn(
-    displayLabel: String,
-    presetName: String,
-    providerName: String?,
-    modelName: String?,
-    isMultimodal: Boolean,
-    modelTypeDescription: String,
+    assignmentRowLabelColumnArgs: AssignmentRowLabelColumnArgs,
 ) {
     Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = displayLabel,
+                text = assignmentRowLabelColumnArgs.displayLabel,
                 style = EnclaveThemeAccessor.spec.typography.labelLarge,
                 color = EnclaveThemeAccessor.colors.accent,
                 fontWeight = FontWeight.Bold,
             )
-            if (isMultimodal) {
+            if (assignmentRowLabelColumnArgs.isMultimodal) {
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.Default.Visibility,
@@ -130,22 +136,22 @@ private fun androidx.compose.foundation.layout.RowScope.AssignmentRowLabelColumn
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
-            PersistentTooltip(description = modelTypeDescription)
+            PersistentTooltip(description = assignmentRowLabelColumnArgs.modelTypeDescription)
         }
         Spacer(modifier = Modifier.size(4.dp))
         Text(
-            text = presetName,
+            text = assignmentRowLabelColumnArgs.presetName,
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        providerName?.let {
+        assignmentRowLabelColumnArgs.providerName?.let {
             Text(
                 text = "Provider: $it",
                 style = EnclaveThemeAccessor.spec.typography.labelSmall,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
-        modelName?.let {
+        assignmentRowLabelColumnArgs.modelName?.let {
             Text(
                 text = "Model: $it",
                 style = EnclaveThemeAccessor.spec.typography.labelSmall,

@@ -54,6 +54,26 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
+private data class StartGenerationArgs(
+    val input: String,
+    val responseMode: ChatResponseMode,
+    val backgroundInferenceEnabled: Boolean,
+    val userResult: UserPromptResult,
+    val assistantMessageId: MessageId,
+    val turnKey: ActiveChatTurnKey,
+)
+
+
+private data class SendMessageNowArgs(
+    val input: String,
+    val responseMode: ChatResponseMode,
+    val selectedImageUris: List<String>,
+    val fileAttachments: List<FileAttachment>,
+    val initialChatId: ChatId?,
+    val onInputCleared: () -> Unit,
+)
+
+
 /** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; snapshot/chat/pipeline access now runs behind use cases (ENC-651). */
 @ViewModelScoped
 open class InferenceOrchestrator
@@ -117,25 +137,30 @@ open class InferenceOrchestrator
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                sendMessageNow(input, responseMode, selectedImageUris, fileAttachments, initialChatId, onInputCleared)
+                sendMessageNow(
+                    sendMessageNowArgs = SendMessageNowArgs(
+                        input = input,
+                        responseMode = responseMode,
+                        selectedImageUris = selectedImageUris,
+                        fileAttachments = fileAttachments,
+                        initialChatId = initialChatId,
+                        onInputCleared = onInputCleared,
+                    ),
+                )
             }
         }
 
         private suspend fun sendMessageNow(
-            input: String,
-            responseMode: ChatResponseMode,
-            selectedImageUris: List<String>,
-            fileAttachments: List<FileAttachment>,
-            initialChatId: ChatId?,
-            onInputCleared: () -> Unit,
+            sendMessageNowArgs: SendMessageNowArgs,
         ) {
             val settings = settingsUseCases.getSettings().first()
-            if (!hasSendInput(input, selectedImageUris, fileAttachments)) return
+            if (!hasSendInput(sendMessageNowArgs.input, sendMessageNowArgs.selectedImageUris, sendMessageNowArgs.fileAttachments)) return
             val domainMessage =
-                buildUserMessage(input, selectedImageUris, fileAttachments, _currentChatId.value ?: initialChatId)
+                buildUserMessage(sendMessageNowArgs.input, sendMessageNowArgs.selectedImageUris, sendMessageNowArgs
+                    .fileAttachments, _currentChatId.value ?: sendMessageNowArgs.initialChatId)
             val assistantMessageId = MessageId(UUID.randomUUID().toString())
             _optimisticUserMessage.value = domainMessage
-            onInputCleared()
+            sendMessageNowArgs.onInputCleared()
             val userResult = submitPromptOrNull(domainMessage, assistantMessageId) ?: return
             adoptSubmittedChat(domainMessage, userResult)
             delay(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS.milliseconds)
@@ -148,7 +173,16 @@ open class InferenceOrchestrator
                 keys - turnKey
             }
             _requestedTurnKey.value = turnKey
-            startGeneration(input, responseMode, settings.backgroundInferenceEnabled, userResult, assistantMessageId, turnKey)
+            startGeneration(
+                startGenerationArgs = StartGenerationArgs(
+                    input = sendMessageNowArgs.input,
+                    responseMode = sendMessageNowArgs.responseMode,
+                    backgroundInferenceEnabled = settings.backgroundInferenceEnabled,
+                    userResult = userResult,
+                    assistantMessageId = assistantMessageId,
+                    turnKey = turnKey,
+                ),
+            )
         }
 
         private fun hasSendInput(
@@ -221,12 +255,7 @@ open class InferenceOrchestrator
         }
 
         private fun startGeneration(
-            input: String,
-            responseMode: ChatResponseMode,
-            backgroundInferenceEnabled: Boolean,
-            userResult: UserPromptResult,
-            assistantMessageId: MessageId,
-            turnKey: ActiveChatTurnKey,
+            startGenerationArgs: StartGenerationArgs,
         ) {
             inferenceJob =
                 applicationScope.launch(
@@ -238,8 +267,10 @@ open class InferenceOrchestrator
                     ),
                 ) {
                     val hasCompletedResponse =
-                        collectGeneration(input, responseMode, backgroundInferenceEnabled, userResult, assistantMessageId)
-                    awaitBackgroundTerminal(hasCompletedResponse, backgroundInferenceEnabled, userResult, turnKey)
+                        collectGeneration(startGenerationArgs.input, startGenerationArgs.responseMode, startGenerationArgs
+                            .backgroundInferenceEnabled, startGenerationArgs.userResult, startGenerationArgs.assistantMessageId)
+                    awaitBackgroundTerminal(hasCompletedResponse, startGenerationArgs.backgroundInferenceEnabled, startGenerationArgs
+                        .userResult, startGenerationArgs.turnKey)
                 }
         }
 

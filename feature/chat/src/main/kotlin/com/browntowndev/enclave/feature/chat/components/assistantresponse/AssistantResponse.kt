@@ -47,12 +47,14 @@ fun AssistantResponse(
     val detailSheetController = rememberDetailBottomSheetController(usePreviewStub = isPreview)
 
     AssistantResponseStepDetailsEffect(
-        controller = detailSheetController,
-        showStepDetails = showStepDetails,
-        selectedStepName = selectedStepName,
-        contentText = contentText,
-        isStreaming = isStreaming,
-        onDismissStep = { showStepDetails = false },
+        assistantResponseStepDetailsEffectArgs = AssistantResponseStepDetailsEffectArgs(
+            controller = detailSheetController,
+            showStepDetails = showStepDetails,
+            selectedStepName = selectedStepName,
+            contentText = contentText,
+            isStreaming = isStreaming,
+            onDismissStep = { showStepDetails = false },
+        ),
     )
     AssistantResponseSourcesEffect(
         controller = detailSheetController,
@@ -106,24 +108,28 @@ private fun assistantResponseIsStreaming(
         message.indicatorState !is IndicatorState.None &&
         !isPreview
 
+private data class AssistantResponseStepDetailsEffectArgs(
+    val controller: DetailBottomSheetController,
+    val showStepDetails: Boolean,
+    val selectedStepName: String,
+    val contentText: String,
+    val isStreaming: Boolean,
+    val onDismissStep: () -> Unit,
+)
+
 @Composable
 private fun AssistantResponseStepDetailsEffect(
-    controller: DetailBottomSheetController,
-    showStepDetails: Boolean,
-    selectedStepName: String,
-    contentText: String,
-    isStreaming: Boolean,
-    onDismissStep: () -> Unit,
+    assistantResponseStepDetailsEffectArgs: AssistantResponseStepDetailsEffectArgs,
 ) {
     SideEffect {
-        if (!showStepDetails) return@SideEffect
-        controller.update(
+        if (!assistantResponseStepDetailsEffectArgs.showStepDetails) return@SideEffect
+        assistantResponseStepDetailsEffectArgs.controller.update(
             DetailBottomSheetConfig.StepCompletion(
                 isVisible = true,
-                content = contentText,
-                stepName = selectedStepName,
-                isStreaming = isStreaming,
-                onDismiss = onDismissStep,
+                content = assistantResponseStepDetailsEffectArgs.contentText,
+                stepName = assistantResponseStepDetailsEffectArgs.selectedStepName,
+                isStreaming = assistantResponseStepDetailsEffectArgs.isStreaming,
+                onDismiss = assistantResponseStepDetailsEffectArgs.onDismissStep,
             ),
         )
     }

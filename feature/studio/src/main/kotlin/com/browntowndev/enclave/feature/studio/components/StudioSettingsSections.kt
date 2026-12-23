@@ -144,12 +144,14 @@ private fun VisualSettingsSection(
         }
         StudioMediaTypeUi.IMAGE -> {
             ImageSettingsSection(
-                settings = state.settings as? StudioImageSettingsUi ?: StudioImageSettingsUi(),
-                capabilities = state.capabilities,
-                isCapabilitiesLoading = state.isCapabilitiesLoading,
-                continualMode = state.continualMode,
-                onUpdateSettings = onUpdateSettings,
-                onContinualModeChange = onContinualModeChange,
+                imageSettingsSectionArgs = ImageSettingsSectionArgs(
+                    settings = state.settings as? StudioImageSettingsUi ?: StudioImageSettingsUi(),
+                    capabilities = state.capabilities,
+                    isCapabilitiesLoading = state.isCapabilitiesLoading,
+                    continualMode = state.continualMode,
+                    onUpdateSettings = onUpdateSettings,
+                    onContinualModeChange = onContinualModeChange,
+                ),
             )
         }
         StudioMediaTypeUi.MUSIC -> Unit
@@ -307,40 +309,47 @@ private fun VideoSettingsSection(
     }
 }
 
+private data class ImageSettingsSectionArgs(
+    val settings: StudioImageSettingsUi,
+    val capabilities: StudioCapabilitiesUi?,
+    val isCapabilitiesLoading: Boolean,
+    val continualMode: Boolean,
+    val onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+    val onContinualModeChange: (Boolean) -> Unit,
+)
+
 @Composable
 private fun ImageSettingsSection(
-    settings: StudioImageSettingsUi,
-    capabilities: StudioCapabilitiesUi?,
-    isCapabilitiesLoading: Boolean,
-    continualMode: Boolean,
-    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
-    onContinualModeChange: (Boolean) -> Unit,
+    imageSettingsSectionArgs: ImageSettingsSectionArgs,
 ) {
     EnclaveSectionHeader(text = "Image")
     Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
 
-    if (isCapabilitiesLoading) {
+    if (imageSettingsSectionArgs.isCapabilitiesLoading) {
         CapabilitiesLoadingShimmer(rowCount = 1)
         return
     }
 
-    capabilities?.let { caps ->
+    imageSettingsSectionArgs.capabilities?.let { caps ->
         GroupedSettingsCard {
-            ImageQualitySetting(caps = caps, settings = settings, onUpdateSettings = onUpdateSettings)
-            ImageResolutionSetting(caps = caps, settings = settings, onUpdateSettings = onUpdateSettings)
-            ImageStepsSetting(caps = caps, settings = settings, onUpdateSettings = onUpdateSettings)
-            if (settings.referenceImageUri != null) {
+            ImageQualitySetting(caps =
+                caps, settings = imageSettingsSectionArgs.settings, onUpdateSettings = imageSettingsSectionArgs.onUpdateSettings)
+            ImageResolutionSetting(caps =
+                caps, settings = imageSettingsSectionArgs.settings, onUpdateSettings = imageSettingsSectionArgs.onUpdateSettings)
+            ImageStepsSetting(caps =
+                caps, settings = imageSettingsSectionArgs.settings, onUpdateSettings = imageSettingsSectionArgs.onUpdateSettings)
+            if (imageSettingsSectionArgs.settings.referenceImageUri != null) {
                 Img2ImgDenoiseSetting(
-                    settings = settings,
-                    onUpdateSettings = onUpdateSettings,
+                    settings = imageSettingsSectionArgs.settings,
+                    onUpdateSettings = imageSettingsSectionArgs.onUpdateSettings,
                 )
                 SettingsGroupDivider()
             }
             ImageGenerationFooter(
-                settings = settings,
-                continualMode = continualMode,
-                onUpdateSettings = onUpdateSettings,
-                onContinualModeChange = onContinualModeChange,
+                settings = imageSettingsSectionArgs.settings,
+                continualMode = imageSettingsSectionArgs.continualMode,
+                onUpdateSettings = imageSettingsSectionArgs.onUpdateSettings,
+                onContinualModeChange = imageSettingsSectionArgs.onContinualModeChange,
             )
         }
     }

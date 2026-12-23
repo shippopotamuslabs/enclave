@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+
 /** Presentation controller (ENC-525 classification): derives the active-tool-call banner from tool-execution/snapshot event streams; no repository access. */
 class ToolExecutionBannerCoordinator
     @Inject
@@ -183,12 +184,14 @@ class ToolExecutionBannerCoordinator
                         }
                     }
                     attachArtifactIfNeeded(
-                        toolNameAtFinish = toolNameAtFinish,
-                        capturedKey = capturedKey,
-                        capturedStart = capturedStart,
-                        artifactId = artifactId,
-                        eventId = event.eventId,
-                        scope = scope,
+                        attachArtifactIfNeededArgs = AttachArtifactIfNeededArgs(
+                            toolNameAtFinish = toolNameAtFinish,
+                            capturedKey = capturedKey,
+                            capturedStart = capturedStart,
+                            artifactId = artifactId,
+                            eventId = event.eventId,
+                            scope = scope,
+                        ),
                     )
                     delay(remaining)
                     finishTool(event.eventId)
@@ -206,34 +209,39 @@ class ToolExecutionBannerCoordinator
                 capturedStart != null &&
                 artifactId != null
 
+        private data class AttachArtifactIfNeededArgs(
+            val toolNameAtFinish: String,
+            val capturedKey: ActiveChatTurnKey?,
+            val capturedStart: PendingStartArtifact?,
+            val artifactId: String?,
+            val eventId: String,
+            val scope: CoroutineScope,
+        )
+
         private fun attachArtifactIfNeeded(
-            toolNameAtFinish: String,
-            capturedKey: ActiveChatTurnKey?,
-            capturedStart: PendingStartArtifact?,
-            artifactId: String?,
-            eventId: String,
-            scope: CoroutineScope,
+            attachArtifactIfNeededArgs: AttachArtifactIfNeededArgs,
         ) {
-            if (!shouldAttachStartedArtifact(toolNameAtFinish, capturedKey, capturedStart, artifactId)) {
+            if (!shouldAttachStartedArtifact(attachArtifactIfNeededArgs.toolNameAtFinish, attachArtifactIfNeededArgs
+                .capturedKey, attachArtifactIfNeededArgs.capturedStart, attachArtifactIfNeededArgs.artifactId)) {
                 return
             }
-            val resolvedKey = requireNotNull(capturedKey)
-            val resolvedStart = requireNotNull(capturedStart)
-            val resolvedArtifactId = requireNotNull(artifactId)
+            val resolvedKey = requireNotNull(attachArtifactIfNeededArgs.capturedKey)
+            val resolvedStart = requireNotNull(attachArtifactIfNeededArgs.capturedStart)
+            val resolvedArtifactId = requireNotNull(attachArtifactIfNeededArgs.artifactId)
             val artifact =
                 ArtifactGenerationRequest(
                     artifactId = resolvedArtifactId,
                     title = resolvedStart.title,
                     content = "",
                 )
-            scope.launch {
+            attachArtifactIfNeededArgs.scope.launch {
                 activeChatTurnSnapshotUseCase.attachArtifact(
                     key = resolvedKey,
                     assistantMessageId = resolvedKey.assistantMessageId,
                     artifact = artifact,
                 )
             }
-            pendingStartArtifacts.remove(eventId)
+            pendingStartArtifacts.remove(attachArtifactIfNeededArgs.eventId)
         }
 
         private fun finishTool(eventId: String) {

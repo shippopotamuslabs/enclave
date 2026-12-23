@@ -28,6 +28,29 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+private data class LaunchDiscoveryFetchArgs(
+    val scope: CoroutineScope,
+    val apiState: MutableStateFlow<ApiProvidersTransientState>,
+    val requestProvider: () -> ApiModelDiscoveryRequest,
+    val operation: String,
+    val devMessage: String,
+    val userMessage: String,
+    val toggleDiscovering: Boolean,
+    val filterModels: (List<DiscoveredApiModel>) -> List<DiscoveredApiModel>,
+)
+
+
+private data class LaunchSaveApiCredentialsArgs(
+    val scope: CoroutineScope,
+    val apiState: MutableStateFlow<ApiProvidersTransientState>,
+    val currentApiKey: MutableStateFlow<String>,
+    val assetDraft: ApiModelAssetUi,
+    val sharedVaultAlias: String?,
+    val onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
+    val onShowSnackbar: (String) -> Unit,
+)
+
+
 private const val OPERATION_PROVIDERS_API_MODELS_FETCH = "settings.providers.api.models.fetch"
 
 internal class ByokProvidersCoordinator
@@ -231,9 +254,10 @@ internal class ByokProvidersCoordinator
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
             launchDiscoveryFetch(
-                scope = scope,
-                apiState = apiState,
-                requestProvider = {
+                launchDiscoveryFetchArgs = LaunchDiscoveryFetchArgs(
+                    scope = scope,
+                    apiState = apiState,
+                    requestProvider = {
                     ApiModelDiscoveryRequest(
                         provider = assetDraft.provider.toDomain(),
                         currentApiKey = currentApiKey.value,
@@ -242,11 +266,12 @@ internal class ByokProvidersCoordinator
                         selectedModelId = presetDraft.modelId.takeIf(String::isNotBlank),
                     )
                 },
-                operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
-                devMessage = "Failed to fetch provider models",
-                userMessage = "Failed to fetch models",
-                toggleDiscovering = true,
-                filterModels = { it.filterChatModels() },
+                    operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
+                    devMessage = "Failed to fetch provider models",
+                    userMessage = "Failed to fetch models",
+                    toggleDiscovering = true,
+                    filterModels = { it.filterChatModels() },
+                ),
             )
         }
 
@@ -324,26 +349,22 @@ internal class ByokProvidersCoordinator
             }
 
             launchSaveApiCredentials(
-                scope = scope,
-                apiState = apiState,
-                currentApiKey = currentApiKey,
-                assetDraft = assetDraft,
-                sharedVaultAlias = sharedVaultAlias,
-                onSuccess = onSuccess,
-                onShowSnackbar = onShowSnackbar,
+                launchSaveApiCredentialsArgs = LaunchSaveApiCredentialsArgs(
+                    scope = scope,
+                    apiState = apiState,
+                    currentApiKey = currentApiKey,
+                    assetDraft = assetDraft,
+                    sharedVaultAlias = sharedVaultAlias,
+                    onSuccess = onSuccess,
+                    onShowSnackbar = onShowSnackbar,
+                ),
             )
         }
 
         private fun launchSaveApiCredentials(
-            scope: CoroutineScope,
-            apiState: MutableStateFlow<ApiProvidersTransientState>,
-            currentApiKey: MutableStateFlow<String>,
-            assetDraft: ApiModelAssetUi,
-            sharedVaultAlias: String?,
-            onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
-            onShowSnackbar: (String) -> Unit,
+            launchSaveApiCredentialsArgs: LaunchSaveApiCredentialsArgs,
         ) {
-            scope.launch(
+            launchSaveApiCredentialsArgs.scope.launch(
                 errorHandler.coroutineExceptionHandler(
                     "settings.providers.api.credentials.save",
                     "Failed to save API credentials",
@@ -355,11 +376,15 @@ internal class ByokProvidersCoordinator
                     apiProviderUseCases
                         .saveApiProviderDraft(
                             ApiProviderDraft(
-                                id = ApiCredentialsId(assetDraft.credentialsId),
-                                displayName = assetDraft.displayName,
-                                provider = assetDraft.provider.toDomain(),
-                                baseUrl = assetDraft.baseUrl,
-                                credentialAlias = sharedVaultAlias ?: assetDraft.credentialAlias,
+                                id = ApiCredentialsId(launchSaveApiCredentialsArgs.assetDraft.credentialsId),
+                                displayName = launchSaveApiCredentialsArgs.assetDraft.displayName,
+                                provider = launchSaveApiCredentialsArgs.assetDraft.provider.toDomain(),
+                                baseUrl = launchSaveApiCredentialsArgs.assetDraft.baseUrl,
+                                credentialAlias =
+                                    launchSaveApiCredentialsArgs
+                                        .sharedVaultAlias ?: launchSaveApiCredentialsArgs
+                                        .assetDraft
+                                        .credentialAlias,
                                 apiKey = "",
                                 sourceCredentialAlias = null,
                             ),
@@ -368,8 +393,8 @@ internal class ByokProvidersCoordinator
                 val updatedAsset = apiModelAssetUiMapper.map(result.persistedAsset)
                 val createdPreset = result.createdPreset?.let(apiModelAssetUiMapper::mapConfig)
 
-                currentApiKey.value = ""
-                apiState.update { state ->
+                launchSaveApiCredentialsArgs.currentApiKey.value = ""
+                launchSaveApiCredentialsArgs.apiState.update { state ->
                     state.copy(
                         selectedAsset = updatedAsset,
                         assetDraft = updatedAsset,
@@ -384,9 +409,9 @@ internal class ByokProvidersCoordinator
                     )
                 }
                 result.linkedExistingAssetDisplayName?.let { displayName ->
-                    onShowSnackbar("Automatically linked to \"$displayName\" API Model")
+                    launchSaveApiCredentialsArgs.onShowSnackbar("Automatically linked to \"$displayName\" API Model")
                 }
-                onSuccess(updatedAsset, createdPreset)
+                launchSaveApiCredentialsArgs.onSuccess(updatedAsset, createdPreset)
             }
         }
 
@@ -568,9 +593,10 @@ internal class ByokProvidersCoordinator
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
             launchDiscoveryFetch(
-                scope = scope,
-                apiState = apiState,
-                requestProvider = {
+                launchDiscoveryFetchArgs = LaunchDiscoveryFetchArgs(
+                    scope = scope,
+                    apiState = apiState,
+                    requestProvider = {
                     ApiModelDiscoveryRequest(
                         provider = asset.provider.toDomain(),
                         currentApiKey = currentApiKey.value,
@@ -579,11 +605,12 @@ internal class ByokProvidersCoordinator
                         selectedModelId = preset.modelId,
                     )
                 },
-                operation = "settings.providers.api.modelDetails.fetch",
-                devMessage = "Failed to fetch xAI model details",
-                userMessage = "Failed to fetch model details",
-                toggleDiscovering = false,
-                filterModels = { it },
+                    operation = "settings.providers.api.modelDetails.fetch",
+                    devMessage = "Failed to fetch xAI model details",
+                    userMessage = "Failed to fetch model details",
+                    toggleDiscovering = false,
+                    filterModels = { it },
+                ),
             )
         }
 
@@ -603,9 +630,10 @@ internal class ByokProvidersCoordinator
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
             launchDiscoveryFetch(
-                scope = scope,
-                apiState = apiState,
-                requestProvider = {
+                launchDiscoveryFetchArgs = LaunchDiscoveryFetchArgs(
+                    scope = scope,
+                    apiState = apiState,
+                    requestProvider = {
                     ApiModelDiscoveryRequest(
                         provider = asset.provider.toDomain(),
                         currentApiKey = currentApiKey.value,
@@ -614,11 +642,12 @@ internal class ByokProvidersCoordinator
                         selectedModelId = preset.modelId.takeIf(String::isNotBlank),
                     )
                 },
-                operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
-                devMessage = "Failed to fetch provider models on re-entry",
-                userMessage = "Failed to fetch models",
-                toggleDiscovering = true,
-                filterModels = { it },
+                    operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
+                    devMessage = "Failed to fetch provider models on re-entry",
+                    userMessage = "Failed to fetch models",
+                    toggleDiscovering = true,
+                    filterModels = { it },
+                ),
             )
         }
 
@@ -630,23 +659,16 @@ internal class ByokProvidersCoordinator
          * inside the launch so it reads the API key at fetch time, as before.
          */
         private fun launchDiscoveryFetch(
-            scope: CoroutineScope,
-            apiState: MutableStateFlow<ApiProvidersTransientState>,
-            requestProvider: () -> ApiModelDiscoveryRequest,
-            operation: String,
-            devMessage: String,
-            userMessage: String,
-            toggleDiscovering: Boolean,
-            filterModels: (List<DiscoveredApiModel>) -> List<DiscoveredApiModel>,
+            launchDiscoveryFetchArgs: LaunchDiscoveryFetchArgs,
         ) {
-            if (toggleDiscovering) {
-                apiState.update { it.copy(isDiscoveringApiModels = true) }
+            if (launchDiscoveryFetchArgs.toggleDiscovering) {
+                launchDiscoveryFetchArgs.apiState.update { it.copy(isDiscoveringApiModels = true) }
             }
-            scope.launch(
+            launchDiscoveryFetchArgs.scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    operation,
-                    devMessage,
-                    userMessage,
+                    launchDiscoveryFetchArgs.operation,
+                    launchDiscoveryFetchArgs.devMessage,
+                    launchDiscoveryFetchArgs.userMessage,
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
@@ -654,19 +676,19 @@ internal class ByokProvidersCoordinator
                     val result =
                         fetchDiscoveredApiModels(
                             apiProviderUseCases = apiProviderUseCases,
-                            request = requestProvider(),
+                            request = launchDiscoveryFetchArgs.requestProvider(),
                         )
-                    apiState.update { state ->
+                    launchDiscoveryFetchArgs.apiState.update { state ->
                         state.copy(
-                            discoveredApiModels = filterModels(result.models),
+                            discoveredApiModels = launchDiscoveryFetchArgs.filterModels(result.models),
                             discoveredApiModelScope = result.scope,
                             isDiscoveryTruncated = result.isTruncated,
                             presetDraft = state.normalizeVisionCapability(state.presetDraft, result.models),
                         )
                     }
                 } finally {
-                    if (toggleDiscovering) {
-                        apiState.update { it.copy(isDiscoveringApiModels = false) }
+                    if (launchDiscoveryFetchArgs.toggleDiscovering) {
+                        launchDiscoveryFetchArgs.apiState.update { it.copy(isDiscoveringApiModels = false) }
                     }
                 }
             }

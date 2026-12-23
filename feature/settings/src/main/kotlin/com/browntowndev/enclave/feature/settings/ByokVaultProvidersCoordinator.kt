@@ -22,6 +22,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private data class SaveVaultedCredentialsNowArgs(
+    val apiState: MutableStateFlow<ApiProvidersTransientState>,
+    val currentApiKey: MutableStateFlow<String>,
+    val assetDraft: ApiModelAssetUi,
+    val provider: ApiProvider,
+    val existingCredentialsId: String?,
+    val onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
+    val onShowSnackbar: (String) -> Unit,
+)
+
+
 /**
  * Outcome of the vault-save gate (ENC-1165 review F10): the enroll
  * predicate and its blocked-save reasons are computed once, where the
@@ -155,13 +166,15 @@ internal class ByokVaultProvidersCoordinator(
         scope.launch {
             try {
                 saveVaultedCredentialsNow(
-                    apiState = apiState,
-                    currentApiKey = currentApiKey,
-                    assetDraft = assetDraft,
-                    provider = provider,
-                    existingCredentialsId = existingCredentialsId,
-                    onSuccess = onSuccess,
-                    onShowSnackbar = onShowSnackbar,
+                    saveVaultedCredentialsNowArgs = SaveVaultedCredentialsNowArgs(
+                        apiState = apiState,
+                        currentApiKey = currentApiKey,
+                        assetDraft = assetDraft,
+                        provider = provider,
+                        existingCredentialsId = existingCredentialsId,
+                        onSuccess = onSuccess,
+                        onShowSnackbar = onShowSnackbar,
+                    ),
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -173,13 +186,7 @@ internal class ByokVaultProvidersCoordinator(
     }
 
     private suspend fun saveVaultedCredentialsNow(
-        apiState: MutableStateFlow<ApiProvidersTransientState>,
-        currentApiKey: MutableStateFlow<String>,
-        assetDraft: ApiModelAssetUi,
-        provider: ApiProvider,
-        existingCredentialsId: String?,
-        onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
-        onShowSnackbar: (String) -> Unit,
+        saveVaultedCredentialsNowArgs: SaveVaultedCredentialsNowArgs,
     ) {
         // The vault proxy drives the provider's canonical
         // endpoint only, so a custom base URL is never
@@ -187,20 +194,21 @@ internal class ByokVaultProvidersCoordinator(
         // custom headers are not forwarded by the proxy either.
         val metadata =
             enrollByokVaultCredentialUseCase(
-                provider = provider,
-                label = assetDraft.displayName,
-                apiKey = currentApiKey.value,
-                existingCredentialsId = existingCredentialsId?.let(::ApiCredentialsId),
+                provider = saveVaultedCredentialsNowArgs.provider,
+                label = saveVaultedCredentialsNowArgs.assetDraft.displayName,
+                apiKey = saveVaultedCredentialsNowArgs.currentApiKey.value,
+                existingCredentialsId = saveVaultedCredentialsNowArgs.existingCredentialsId?.let(::ApiCredentialsId),
                 baseUrl = null,
             )
         val oldVaultRemovalFailed =
-            removePreviousVaultCredential(assetDraft.byokVaultCredentialId, metadata.id)
+            removePreviousVaultCredential(saveVaultedCredentialsNowArgs.assetDraft.byokVaultCredentialId, metadata.id)
         val assets = apiProviderUseCases.getApiModelAssets().first()
-        val persistedAsset = findPersistedVaultAsset(assets, metadata.id, existingCredentialsId)
-        val ensured = ensureDefaultPreset(provider, persistedAsset, existingCredentialsId)
+        val persistedAsset = findPersistedVaultAsset(assets, metadata.id, saveVaultedCredentialsNowArgs.existingCredentialsId)
+        val ensured =
+            ensureDefaultPreset(saveVaultedCredentialsNowArgs.provider, persistedAsset, saveVaultedCredentialsNowArgs.existingCredentialsId)
         val updatedAsset = apiModelAssetUiMapper.map(ensured.asset)
-        currentApiKey.value = ""
-        apiState.update { state ->
+        saveVaultedCredentialsNowArgs.currentApiKey.value = ""
+        saveVaultedCredentialsNowArgs.apiState.update { state ->
             state.copy(
                 selectedAsset = updatedAsset,
                 assetDraft = updatedAsset,
@@ -214,9 +222,9 @@ internal class ByokVaultProvidersCoordinator(
             )
         }
         if (oldVaultRemovalFailed) {
-            onShowSnackbar("Stored in your vault, but the old vault key couldn't be removed.")
+            saveVaultedCredentialsNowArgs.onShowSnackbar("Stored in your vault, but the old vault key couldn't be removed.")
         }
-        onSuccess(updatedAsset, ensured.createdPreset)
+        saveVaultedCredentialsNowArgs.onSuccess(updatedAsset, ensured.createdPreset)
     }
 
     private suspend fun removePreviousVaultCredential(

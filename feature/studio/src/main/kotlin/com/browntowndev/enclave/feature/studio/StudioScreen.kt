@@ -61,22 +61,26 @@ fun StudioScreen(
     var scrollOnGenerationStart by remember { mutableStateOf(false) }
     val dockHandlers =
         rememberStudioDockHandlers(
-            uiState = uiState,
-            onUpdateReferenceImage = actions.onUpdateReferenceImage,
-            onMicClick = actions.onMicClick,
-            onGenerate = actions.onGenerate,
-            onShowSnackbar = onShowSnackbar,
-            onGenerationStart = { scrollOnGenerationStart = true },
+            rememberStudioDockHandlersArgs = RememberStudioDockHandlersArgs(
+                uiState = uiState,
+                onUpdateReferenceImage = actions.onUpdateReferenceImage,
+                onMicClick = actions.onMicClick,
+                onGenerate = actions.onGenerate,
+                onShowSnackbar = onShowSnackbar,
+                onGenerationStart = { scrollOnGenerationStart = true },
+            ),
         )
 
     StudioEffectsHost(
-        uiState = uiState,
-        actions = actions,
-        listState = listState,
-        galleryDerived = galleryDerived,
-        scrollOnGenerationStart = scrollOnGenerationStart,
-        onScrollRequestHandled = { scrollOnGenerationStart = false },
-        onShowSnackbar = onShowSnackbar,
+        studioEffectsHostArgs = StudioEffectsHostArgs(
+            uiState = uiState,
+            actions = actions,
+            listState = listState,
+            galleryDerived = galleryDerived,
+            scrollOnGenerationStart = scrollOnGenerationStart,
+            onScrollRequestHandled = { scrollOnGenerationStart = false },
+            onShowSnackbar = onShowSnackbar,
+        ),
     )
 
     EnclaveTabScaffold(
@@ -100,13 +104,15 @@ fun StudioScreen(
         },
     ) { chrome ->
         StudioGalleryPaneHost(
-            uiState = uiState,
-            actions = actions,
-            galleryDerived = galleryDerived,
-            listState = listState,
-            topPadding = chrome.top,
-            onNavigateToSettings = onNavigateToSettings,
-            onMediaClick = onMediaClick,
+            studioGalleryPaneHostArgs = StudioGalleryPaneHostArgs(
+                uiState = uiState,
+                actions = actions,
+                galleryDerived = galleryDerived,
+                listState = listState,
+                topPadding = chrome.top,
+                onNavigateToSettings = onNavigateToSettings,
+                onMediaClick = onMediaClick,
+            ),
         )
     }
 
@@ -136,37 +142,45 @@ private fun rememberStudioGalleryDerived(uiState: StudioUiState): StudioGalleryD
     )
 }
 
+private data class StudioEffectsHostArgs(
+    val uiState: StudioUiState,
+    val actions: StudioActions,
+    val listState: androidx.compose.foundation.lazy.LazyListState,
+    val galleryDerived: StudioGalleryDerived,
+    val scrollOnGenerationStart: Boolean,
+    val onScrollRequestHandled: () -> Unit,
+    val onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
+)
+
 @Composable
 private fun StudioEffectsHost(
-    uiState: StudioUiState,
-    actions: StudioActions,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    galleryDerived: StudioGalleryDerived,
-    scrollOnGenerationStart: Boolean,
-    onScrollRequestHandled: () -> Unit,
-    onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
+    studioEffectsHostArgs: StudioEffectsHostArgs,
 ) {
     StudioErrorEffect(
-        error = uiState.error,
-        onShowSnackbar = onShowSnackbar,
-        onClearError = actions.onClearError,
+        error = studioEffectsHostArgs.uiState.error,
+        onShowSnackbar = studioEffectsHostArgs.onShowSnackbar,
+        onClearError = studioEffectsHostArgs.actions.onClearError,
     )
     StudioGenerationScrollEffect(
-        listState = listState,
-        groupedGallery = galleryDerived.groupedGallery,
-        isGenerating = uiState.isGenerating,
-        activeGenerationPrompt = uiState.activeGenerationPrompt,
-        generationPlaceholderCount = uiState.activeGenerationRemainingPlaceholderCount,
-        scrollOnGenerationStart = scrollOnGenerationStart,
-        onScrollRequestHandled = onScrollRequestHandled,
+        studioGenerationScrollEffectArgs = StudioGenerationScrollEffectArgs(
+            listState = studioEffectsHostArgs.listState,
+            groupedGallery = studioEffectsHostArgs.galleryDerived.groupedGallery,
+            isGenerating = studioEffectsHostArgs.uiState.isGenerating,
+            activeGenerationPrompt = studioEffectsHostArgs.uiState.activeGenerationPrompt,
+            generationPlaceholderCount = studioEffectsHostArgs.uiState.activeGenerationRemainingPlaceholderCount,
+            scrollOnGenerationStart = studioEffectsHostArgs.scrollOnGenerationStart,
+            onScrollRequestHandled = studioEffectsHostArgs.onScrollRequestHandled,
+        ),
     )
     StudioThresholdScrollEffect(
-        listState = listState,
-        mediaType = uiState.mediaType,
-        continualMode = uiState.continualMode,
-        gallery = galleryDerived.visibleGallery,
-        galleryRowKeys = galleryDerived.galleryRowKeys,
-        onGenerativeScrollThresholdVisible = actions.onGenerativeScrollThresholdVisible,
+        studioThresholdScrollEffectArgs = StudioThresholdScrollEffectArgs(
+            listState = studioEffectsHostArgs.listState,
+            mediaType = studioEffectsHostArgs.uiState.mediaType,
+            continualMode = studioEffectsHostArgs.uiState.continualMode,
+            gallery = studioEffectsHostArgs.galleryDerived.visibleGallery,
+            galleryRowKeys = studioEffectsHostArgs.galleryDerived.galleryRowKeys,
+            onGenerativeScrollThresholdVisible = studioEffectsHostArgs.actions.onGenerativeScrollThresholdVisible,
+        ),
     )
 }
 
@@ -218,42 +232,46 @@ private fun StudioDockHost(
     )
 }
 
+private data class StudioGalleryPaneHostArgs(
+    val uiState: StudioUiState,
+    val actions: StudioActions,
+    val galleryDerived: StudioGalleryDerived,
+    val listState: androidx.compose.foundation.lazy.LazyListState,
+    val topPadding: androidx.compose.ui.unit.Dp,
+    val onNavigateToSettings: () -> Unit,
+    val onMediaClick: (String) -> Unit,
+)
+
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.StudioGalleryPaneHost(
-    uiState: StudioUiState,
-    actions: StudioActions,
-    galleryDerived: StudioGalleryDerived,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    topPadding: androidx.compose.ui.unit.Dp,
-    onNavigateToSettings: () -> Unit,
-    onMediaClick: (String) -> Unit,
+    studioGalleryPaneHostArgs: StudioGalleryPaneHostArgs,
 ) {
     StudioGalleryPane(
-        groupedGallery = galleryDerived.groupedGallery,
-        selectedIds = uiState.selectedMediaItemIds,
-        isGenerating = uiState.isGenerating,
-        activeGenerationPrompt = uiState.activeGenerationPrompt,
-        generationPlaceholderCount = uiState.activeGenerationRemainingPlaceholderCount,
-        listState = listState,
-        topPadding = topPadding,
-        isImageGenerationConfigured = uiState.isImageGenerationConfigured,
-        onNavigateToSettings = onNavigateToSettings,
-        optionalPackPrompt = uiState.optionalPackPrompt,
-        optionalPackActions = actions.optionalPackActions,
+        groupedGallery = studioGalleryPaneHostArgs.galleryDerived.groupedGallery,
+        selectedIds = studioGalleryPaneHostArgs.uiState.selectedMediaItemIds,
+        isGenerating = studioGalleryPaneHostArgs.uiState.isGenerating,
+        activeGenerationPrompt = studioGalleryPaneHostArgs.uiState.activeGenerationPrompt,
+        generationPlaceholderCount = studioGalleryPaneHostArgs.uiState.activeGenerationRemainingPlaceholderCount,
+        listState = studioGalleryPaneHostArgs.listState,
+        topPadding = studioGalleryPaneHostArgs.topPadding,
+        isImageGenerationConfigured = studioGalleryPaneHostArgs.uiState.isImageGenerationConfigured,
+        onNavigateToSettings = studioGalleryPaneHostArgs.onNavigateToSettings,
+        optionalPackPrompt = studioGalleryPaneHostArgs.uiState.optionalPackPrompt,
+        optionalPackActions = studioGalleryPaneHostArgs.actions.optionalPackActions,
         onMediaClick = { id ->
             handleStudioMediaClick(
-                selectedIds = uiState.selectedMediaItemIds,
-                groupedGallery = galleryDerived.groupedGallery,
+                selectedIds = studioGalleryPaneHostArgs.uiState.selectedMediaItemIds,
+                groupedGallery = studioGalleryPaneHostArgs.galleryDerived.groupedGallery,
                 id = id,
-                onToggleMediaSelection = actions.onToggleMediaSelection,
-                onMediaClick = onMediaClick,
+                onToggleMediaSelection = studioGalleryPaneHostArgs.actions.onToggleMediaSelection,
+                onMediaClick = studioGalleryPaneHostArgs.onMediaClick,
             )
         },
         onMediaLongClick = { id ->
             handleStudioMediaLongClick(
-                groupedGallery = galleryDerived.groupedGallery,
+                groupedGallery = studioGalleryPaneHostArgs.galleryDerived.groupedGallery,
                 id = id,
-                onToggleMediaSelection = actions.onToggleMediaSelection,
+                onToggleMediaSelection = studioGalleryPaneHostArgs.actions.onToggleMediaSelection,
             )
         },
         modifier = Modifier.weight(1f),
@@ -418,38 +436,42 @@ private fun handleStudioGenerateClick(
     onGenerate()
 }
 
+private data class RememberStudioDockHandlersArgs(
+    val uiState: StudioUiState,
+    val onUpdateReferenceImage: (String?) -> Unit,
+    val onMicClick: () -> Unit,
+    val onGenerate: () -> Unit,
+    val onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
+    val onGenerationStart: () -> Unit,
+)
+
 @Composable
 private fun rememberStudioDockHandlers(
-    uiState: StudioUiState,
-    onUpdateReferenceImage: (String?) -> Unit,
-    onMicClick: () -> Unit,
-    onGenerate: () -> Unit,
-    onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
-    onGenerationStart: () -> Unit,
+    rememberStudioDockHandlersArgs: RememberStudioDockHandlersArgs,
 ): StudioDockHandlers {
     val context = LocalContext.current
-    val imagePickerLauncher = rememberStudioImagePickerLauncher(onUpdateReferenceImage)
-    val permissionLauncher = rememberStudioMicPermissionLauncher(context, onMicClick)
+    val imagePickerLauncher = rememberStudioImagePickerLauncher(rememberStudioDockHandlersArgs.onUpdateReferenceImage)
+    val permissionLauncher = rememberStudioMicPermissionLauncher(context, rememberStudioDockHandlersArgs.onMicClick)
 
     return StudioDockHandlers(
         onReferenceImageClick = {
             handleStudioReferenceImageClick(
-                mediaType = uiState.mediaType,
-                hasImageEditModel = uiState.hasImageEditModel,
-                hasImageToVideoModel = uiState.hasImageToVideoModel,
+                mediaType = rememberStudioDockHandlersArgs.uiState.mediaType,
+                hasImageEditModel = rememberStudioDockHandlersArgs.uiState.hasImageEditModel,
+                hasImageToVideoModel = rememberStudioDockHandlersArgs.uiState.hasImageToVideoModel,
                 imagePickerLauncher = imagePickerLauncher,
-                onShowSnackbar = onShowSnackbar,
+                onShowSnackbar = rememberStudioDockHandlersArgs.onShowSnackbar,
             )
         },
         onMicClick = {
-            handleStudioMicClick(context, permissionLauncher, onMicClick)
+            handleStudioMicClick(context, permissionLauncher, rememberStudioDockHandlersArgs.onMicClick)
         },
         onGenerateClick = {
             handleStudioGenerateClick(
-                isGenerating = uiState.isGenerating,
-                isContinualGenerationActive = uiState.isContinualGenerationActive,
-                onGenerationStart = onGenerationStart,
-                onGenerate = onGenerate,
+                isGenerating = rememberStudioDockHandlersArgs.uiState.isGenerating,
+                isContinualGenerationActive = rememberStudioDockHandlersArgs.uiState.isContinualGenerationActive,
+                onGenerationStart = rememberStudioDockHandlersArgs.onGenerationStart,
+                onGenerate = rememberStudioDockHandlersArgs.onGenerate,
             )
         },
     )
@@ -469,47 +491,57 @@ private fun StudioErrorEffect(
     }
 }
 
+private data class StudioGenerationScrollEffectArgs(
+    val listState: androidx.compose.foundation.lazy.LazyListState,
+    val groupedGallery: List<StudioGalleryGroup>,
+    val isGenerating: Boolean,
+    val activeGenerationPrompt: String?,
+    val generationPlaceholderCount: Int,
+    val scrollOnGenerationStart: Boolean,
+    val onScrollRequestHandled: () -> Unit,
+)
+
 @Composable
 private fun StudioGenerationScrollEffect(
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    groupedGallery: List<StudioGalleryGroup>,
-    isGenerating: Boolean,
-    activeGenerationPrompt: String?,
-    generationPlaceholderCount: Int,
-    scrollOnGenerationStart: Boolean,
-    onScrollRequestHandled: () -> Unit,
+    studioGenerationScrollEffectArgs: StudioGenerationScrollEffectArgs,
 ) {
-    LaunchedEffect(isGenerating, activeGenerationPrompt, generationPlaceholderCount) {
-        if (scrollOnGenerationStart && isGenerating) {
-            onScrollRequestHandled()
+    LaunchedEffect(studioGenerationScrollEffectArgs.isGenerating, studioGenerationScrollEffectArgs
+        .activeGenerationPrompt, studioGenerationScrollEffectArgs.generationPlaceholderCount) {
+        if (studioGenerationScrollEffectArgs.scrollOnGenerationStart && studioGenerationScrollEffectArgs.isGenerating) {
+            studioGenerationScrollEffectArgs.onScrollRequestHandled()
             val scrollTargetIndex =
                 computeStudioGenerationPlaceholderScrollIndex(
-                    groupedGallery = groupedGallery,
-                    isGenerating = isGenerating,
-                    activeGenerationPrompt = activeGenerationPrompt,
-                    generationPlaceholderCount = generationPlaceholderCount,
+                    groupedGallery = studioGenerationScrollEffectArgs.groupedGallery,
+                    isGenerating = studioGenerationScrollEffectArgs.isGenerating,
+                    activeGenerationPrompt = studioGenerationScrollEffectArgs.activeGenerationPrompt,
+                    generationPlaceholderCount = studioGenerationScrollEffectArgs.generationPlaceholderCount,
                 ) ?: return@LaunchedEffect
 
-            snapshotFlow { listState.layoutInfo.totalItemsCount }
+            snapshotFlow { studioGenerationScrollEffectArgs.listState.layoutInfo.totalItemsCount }
                 .first { totalCount -> totalCount > scrollTargetIndex }
-            listState.animateScrollToItem(scrollTargetIndex)
+            studioGenerationScrollEffectArgs.listState.animateScrollToItem(scrollTargetIndex)
         }
     }
 }
 
+private data class StudioThresholdScrollEffectArgs(
+    val listState: androidx.compose.foundation.lazy.LazyListState,
+    val mediaType: StudioMediaTypeUi,
+    val continualMode: Boolean,
+    val gallery: List<StudioMediaUi>,
+    val galleryRowKeys: List<Any>,
+    val onGenerativeScrollThresholdVisible: (String) -> Unit,
+)
+
 @Composable
 private fun StudioThresholdScrollEffect(
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    mediaType: StudioMediaTypeUi,
-    continualMode: Boolean,
-    gallery: List<StudioMediaUi>,
-    galleryRowKeys: List<Any>,
-    onGenerativeScrollThresholdVisible: (String) -> Unit,
+    studioThresholdScrollEffectArgs: StudioThresholdScrollEffectArgs,
 ) {
-    val latestGallery by rememberUpdatedState(gallery)
-    val latestGalleryRowKeys by rememberUpdatedState(galleryRowKeys)
-    LaunchedEffect(listState, mediaType, continualMode) {
-        snapshotFlow { listState.layoutInfo }
+    val latestGallery by rememberUpdatedState(studioThresholdScrollEffectArgs.gallery)
+    val latestGalleryRowKeys by rememberUpdatedState(studioThresholdScrollEffectArgs.galleryRowKeys)
+    LaunchedEffect(studioThresholdScrollEffectArgs.listState, studioThresholdScrollEffectArgs.mediaType, studioThresholdScrollEffectArgs
+        .continualMode) {
+        snapshotFlow { studioThresholdScrollEffectArgs.listState.layoutInfo }
             .map { layoutInfo ->
                 val visibleKeys = layoutInfo.visibleItemsInfo.map { it.key }
                 val isNearBottom =
@@ -526,7 +558,7 @@ private fun StudioThresholdScrollEffect(
             }.distinctUntilChanged()
             .collect { scrollTrigger ->
                 if (scrollTrigger != null) {
-                    onGenerativeScrollThresholdVisible(scrollTrigger.first)
+                    studioThresholdScrollEffectArgs.onGenerativeScrollThresholdVisible(scrollTrigger.first)
                 }
             }
     }

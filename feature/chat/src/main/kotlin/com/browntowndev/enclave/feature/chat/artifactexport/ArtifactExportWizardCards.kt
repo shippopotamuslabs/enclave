@@ -25,24 +25,19 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
+
 @Composable
 internal fun WizardSelectableCard(
-    selected: Boolean,
-    onClick: () -> Unit,
-    enabled: Boolean,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    showNavigationChevron: Boolean = true,
+    wizardSelectableCardArgs: WizardSelectableCardArgs,
 ) {
     val borderColor =
-        if (selected) {
+        if (wizardSelectableCardArgs.selected) {
             EnclaveThemeAccessor.colors.accent
         } else {
             enclaveBorderColor()
         }
     val containerColor =
-        if (selected) {
+        if (wizardSelectableCardArgs.selected) {
             EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.35f)
         } else {
             EnclaveThemeAccessor.colors.surfaceRaised
@@ -55,32 +50,32 @@ internal fun WizardSelectableCard(
                     backgroundColor = containerColor,
                     borderColor = borderColor,
                     withShadow = false,
-                ).clickable(enabled = enabled, onClick = onClick)
+                ).clickable(enabled = wizardSelectableCardArgs.enabled, onClick = wizardSelectableCardArgs.onClick)
                 .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EnclaveIconTile(
-            icon = icon,
+            icon = wizardSelectableCardArgs.icon,
             contentDescription = null,
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = title,
+                text = wizardSelectableCardArgs.title,
                 style = EnclaveThemeAccessor.spec.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = EnclaveThemeAccessor.colors.textPrimary,
             )
             Text(
-                text = subtitle,
+                text = wizardSelectableCardArgs.subtitle,
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = EnclaveThemeAccessor.colors.textMuted,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
         WizardCardTrailingIcon(
-            selected = selected,
-            showNavigationChevron = showNavigationChevron,
+            selected = wizardSelectableCardArgs.selected,
+            showNavigationChevron = wizardSelectableCardArgs.showNavigationChevron,
         )
     }
 }

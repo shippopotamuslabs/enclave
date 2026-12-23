@@ -372,18 +372,20 @@ fun TuningSlider(
 
     if (showDialog) {
         TuningValueDialog(
-            label = label,
-            range = range,
-            textValue = textValue,
-            onTextValueChange = { textValue = it },
-            onDismiss = { showDialog = false },
-            onSave = {
+            tuningValueDialogArgs = TuningValueDialogArgs(
+                label = label,
+                range = range,
+                textValue = textValue,
+                onTextValueChange = { textValue = it },
+                onDismiss = { showDialog = false },
+                onSave = {
                 val newValue = textValue.toFloatOrNull()
                 if (newValue != null && newValue in range) {
                     onValueChange(newValue)
                     showDialog = false
                 }
             },
+            ),
         )
     }
 }
@@ -440,29 +442,42 @@ private fun TuningSliderControl(
     )
 }
 
+private data class TuningValueDialogArgs(
+    val label: String,
+    val range: ClosedFloatingPointRange<Float>,
+    val textValue: String,
+    val onTextValueChange: (String) -> Unit,
+    val onDismiss: () -> Unit,
+    val onSave: () -> Unit,
+)
+
 @Composable
 private fun TuningValueDialog(
-    label: String,
-    range: ClosedFloatingPointRange<Float>,
-    textValue: String,
-    onTextValueChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSave: () -> Unit,
+    tuningValueDialogArgs: TuningValueDialogArgs,
 ) {
     EnclaveAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = tuningValueDialogArgs.onDismiss,
         modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
-        title = { Text("Edit $label") },
+        title = { Text("Edit ${tuningValueDialogArgs.label}") },
         text = {
             Column {
                 Text(
-                    text = "Enter a value between ${range.start.formatFixed(2)} and ${range.endInclusive.formatFixed(2)}",
+                    text =
+                        "Enter a value between ${tuningValueDialogArgs.range
+                            
+                            
+                            .start
+                            
+                            
+                            .formatFixed(2)} and ${tuningValueDialogArgs
+                            .range
+                            .endInclusive.formatFixed(2)}",
                     style = EnclaveThemeAccessor.spec.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
                 EnclaveOutlinedTextField(
-                    value = textValue,
-                    onValueChange = onTextValueChange,
+                    value = tuningValueDialogArgs.textValue,
+                    onValueChange = tuningValueDialogArgs.onTextValueChange,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     singleLine = true,
@@ -476,12 +491,12 @@ private fun TuningValueDialog(
             ) {
                 EnclaveSecondaryButton(
                     text = "Cancel",
-                    onClick = onDismiss,
+                    onClick = tuningValueDialogArgs.onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 EnclavePrimaryButton(
                     text = "Save",
-                    onClick = onSave,
+                    onClick = tuningValueDialogArgs.onSave,
                     modifier = Modifier.weight(1f),
                 )
             }

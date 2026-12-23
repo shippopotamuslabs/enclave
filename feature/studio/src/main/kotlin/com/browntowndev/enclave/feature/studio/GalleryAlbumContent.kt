@@ -55,14 +55,18 @@ import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 internal const val ALBUM_GRID_COLUMNS = 2
 private const val ALBUM_COVER_GRID_COLUMNS = 2
 
+internal data class AlbumGridArgs(
+    val albums: List<GalleryAlbumUi>,
+    val selectedAlbumIds: Set<String>,
+    val videoThumbnails: Map<String, Bitmap?>,
+    val onAlbumClick: (String) -> Unit,
+    val onAlbumSelectionToggled: (String) -> Unit,
+    val topPadding: Dp,
+)
+
 @Composable
 internal fun AlbumGrid(
-    albums: List<GalleryAlbumUi>,
-    selectedAlbumIds: Set<String>,
-    videoThumbnails: Map<String, Bitmap?>,
-    onAlbumClick: (String) -> Unit,
-    onAlbumSelectionToggled: (String) -> Unit,
-    topPadding: Dp,
+    albumGridArgs: AlbumGridArgs,
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
@@ -71,7 +75,7 @@ internal fun AlbumGrid(
         contentPadding =
             PaddingValues(
                 start = EnclaveThemeAccessor.screenHorizontalPadding,
-                top = ShippopotamusSpacing.s4 + topPadding,
+                top = ShippopotamusSpacing.s4 + albumGridArgs.topPadding,
                 end = EnclaveThemeAccessor.screenHorizontalPadding,
                 bottom = EnclaveThemeAccessor.screenHorizontalPadding,
             ),
@@ -79,35 +83,41 @@ internal fun AlbumGrid(
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
         items(
-            items = albums,
+            items = albumGridArgs.albums,
             key = { album -> album.id },
             contentType = { "album_card" },
         ) { album ->
             AlbumCard(
-                album = album,
-                isSelected = album.id in selectedAlbumIds,
-                selectionModeActive = selectedAlbumIds.isNotEmpty(),
-                videoThumbnails = videoThumbnails,
-                onClick = { onAlbumClick(album.id) },
-                onSelectionToggled = { onAlbumSelectionToggled(album.id) },
+                albumCardArgs = AlbumCardArgs(
+                    album = album,
+                    isSelected = album.id in albumGridArgs.selectedAlbumIds,
+                    selectionModeActive = albumGridArgs.selectedAlbumIds.isNotEmpty(),
+                    videoThumbnails = albumGridArgs.videoThumbnails,
+                    onClick = { albumGridArgs.onAlbumClick(album.id) },
+                    onSelectionToggled = { albumGridArgs.onAlbumSelectionToggled(album.id) },
+                ),
             )
         }
     }
 }
 
+private data class AlbumCardArgs(
+    val album: GalleryAlbumUi,
+    val isSelected: Boolean,
+    val selectionModeActive: Boolean,
+    val videoThumbnails: Map<String, Bitmap?>,
+    val onClick: () -> Unit,
+    val onSelectionToggled: () -> Unit,
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumCard(
-    album: GalleryAlbumUi,
-    isSelected: Boolean,
-    selectionModeActive: Boolean,
-    videoThumbnails: Map<String, Bitmap?>,
-    onClick: () -> Unit,
-    onSelectionToggled: () -> Unit,
+    albumCardArgs: AlbumCardArgs,
     modifier: Modifier = Modifier,
 ) {
     val padding by animateDpAsState(
-        targetValue = if (isSelected) ShippopotamusSpacing.s12 else 0.dp,
+        targetValue = if (albumCardArgs.isSelected) ShippopotamusSpacing.s12 else 0.dp,
         label = "selection_padding",
     )
     val cornerRadius by animateDpAsState(
@@ -122,8 +132,8 @@ private fun AlbumCard(
                 .fillMaxWidth()
                 .padding(padding)
                 .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onSelectionToggled,
+                    onClick = albumCardArgs.onClick,
+                    onLongClick = albumCardArgs.onSelectionToggled,
                 ),
     ) {
         Box(
@@ -133,13 +143,13 @@ private fun AlbumCard(
                     .clip(coverShape),
         ) {
             AlbumCover(
-                items = album.coverItems,
-                videoThumbnails = videoThumbnails,
+                items = albumCardArgs.album.coverItems,
+                videoThumbnails = albumCardArgs.videoThumbnails,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (selectionModeActive) {
+            if (albumCardArgs.selectionModeActive) {
                 EnclaveSelectionMark(
-                    selected = isSelected,
+                    selected = albumCardArgs.isSelected,
                     modifier =
                         Modifier
                             .align(Alignment.TopStart)
@@ -150,13 +160,13 @@ private fun AlbumCard(
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
         Column(modifier = Modifier.padding(horizontal = ShippopotamusSpacing.s8)) {
             Text(
-                text = album.name,
+                text = albumCardArgs.album.name,
                 style = EnclaveThemeAccessor.spec.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${album.itemCount} ${if (album.itemCount == 1) "item" else "items"}",
+                text = "${albumCardArgs.album.itemCount} ${if (albumCardArgs.album.itemCount == 1) "item" else "items"}",
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = EnclaveThemeAccessor.colors.textMuted,
                 maxLines = 1,
@@ -278,18 +288,22 @@ private fun AlbumCoverItem(
     }
 }
 
+internal data class AlbumItemGridArgs(
+    val album: GalleryAlbumUi,
+    val selectedMediaItemIds: Set<String>,
+    val videoThumbnails: Map<String, Bitmap?>,
+    val onMediaItemMeasured: (String, Float) -> Unit,
+    val onMediaItemClick: (String) -> Unit,
+    val onMediaItemSelectionToggled: (String) -> Unit,
+    val topPadding: Dp,
+)
+
 @Composable
 internal fun AlbumItemGrid(
-    album: GalleryAlbumUi,
-    selectedMediaItemIds: Set<String>,
-    videoThumbnails: Map<String, Bitmap?>,
-    onMediaItemMeasured: (String, Float) -> Unit,
-    onMediaItemClick: (String) -> Unit,
-    onMediaItemSelectionToggled: (String) -> Unit,
-    topPadding: Dp,
+    albumItemGridArgs: AlbumItemGridArgs,
     modifier: Modifier = Modifier,
 ) {
-    if (album.items.isEmpty()) {
+    if (albumItemGridArgs.album.items.isEmpty()) {
         EmptyAlbumContent(modifier = modifier.fillMaxSize())
         return
     }
@@ -297,58 +311,66 @@ internal fun AlbumItemGrid(
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(ALBUM_GRID_COLUMNS),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = topPadding),
+        contentPadding = PaddingValues(top = albumItemGridArgs.topPadding),
     ) {
         items(
-            items = album.items,
+            items = albumItemGridArgs.album.items,
             key = { item -> item.id },
             contentType = { "media_item" },
         ) { item ->
             AlbumMediaItem(
-                item = item,
-                isSelected = item.id in selectedMediaItemIds,
-                selectionModeActive = selectedMediaItemIds.isNotEmpty(),
-                videoThumbnail = videoThumbnails[item.id],
-                onMediaItemMeasured = onMediaItemMeasured,
-                onClick = { onMediaItemClick(item.id) },
-                onSelectionToggled = { onMediaItemSelectionToggled(item.id) },
+                albumMediaItemArgs = AlbumMediaItemArgs(
+                    item = item,
+                    isSelected = item.id in albumItemGridArgs.selectedMediaItemIds,
+                    selectionModeActive = albumItemGridArgs.selectedMediaItemIds.isNotEmpty(),
+                    videoThumbnail = albumItemGridArgs.videoThumbnails[item.id],
+                    onMediaItemMeasured = albumItemGridArgs.onMediaItemMeasured,
+                    onClick = { albumItemGridArgs.onMediaItemClick(item.id) },
+                    onSelectionToggled = { albumItemGridArgs.onMediaItemSelectionToggled(item.id) },
+                ),
             )
         }
     }
 }
 
+private data class AlbumMediaItemArgs(
+    val item: StudioMediaUi,
+    val isSelected: Boolean,
+    val selectionModeActive: Boolean,
+    val videoThumbnail: Bitmap?,
+    val onMediaItemMeasured: (String, Float) -> Unit,
+    val onClick: () -> Unit,
+    val onSelectionToggled: () -> Unit,
+)
+
 @Composable
 private fun AlbumMediaItem(
-    item: StudioMediaUi,
-    isSelected: Boolean,
-    selectionModeActive: Boolean,
-    videoThumbnail: Bitmap?,
-    onMediaItemMeasured: (String, Float) -> Unit,
-    onClick: () -> Unit,
-    onSelectionToggled: () -> Unit,
+    albumMediaItemArgs: AlbumMediaItemArgs,
     modifier: Modifier = Modifier,
 ) {
     SelectableMediaTile(
-        isSelected = isSelected,
-        aspectRatio = item.aspectRatio ?: 1.0f,
-        onClick = {
-            if (selectionModeActive) {
-                onSelectionToggled()
+        selectableMediaTileArgs = SelectableMediaTileArgs(
+            isSelected = albumMediaItemArgs.isSelected,
+            aspectRatio = albumMediaItemArgs.item.aspectRatio ?: 1.0f,
+            onClick = {
+            if (albumMediaItemArgs.selectionModeActive) {
+                albumMediaItemArgs.onSelectionToggled()
             } else {
-                onClick()
+                albumMediaItemArgs.onClick()
             }
         },
-        onLongClick = { onSelectionToggled() },
-        selectionMarkVisible = selectionModeActive,
-        modifier = modifier,
-        overlay = {
-            AlbumMediaTypeBadge(mediaType = item.mediaType)
+            onLongClick = { albumMediaItemArgs.onSelectionToggled() },
+            selectionMarkVisible = albumMediaItemArgs.selectionModeActive,
+            overlay = {
+            AlbumMediaTypeBadge(mediaType = albumMediaItemArgs.item.mediaType)
         },
+        ),
+        modifier = modifier,
     ) { tileShape ->
         AlbumMediaTileContent(
-            item = item,
-            videoThumbnail = videoThumbnail,
-            onMediaItemMeasured = onMediaItemMeasured,
+            item = albumMediaItemArgs.item,
+            videoThumbnail = albumMediaItemArgs.videoThumbnail,
+            onMediaItemMeasured = albumMediaItemArgs.onMediaItemMeasured,
             tileShape = tileShape,
         )
     }

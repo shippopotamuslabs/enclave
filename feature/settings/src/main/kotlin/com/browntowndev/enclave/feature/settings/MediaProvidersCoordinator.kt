@@ -101,22 +101,24 @@ internal class MediaProvidersCoordinator
                                     ByokVaultCredentialMarker.vaultCredentialIdFromAlias(sourceAlias.orEmpty())
                                 var savedId: MediaProviderId? = null
                                 enrollByServerIdAndStoreMarker(
-                                    enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
-                                    deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                                    loggingPort = loggingPort,
-                                    tag = TAG,
-                                    serverProviderId = ApiProvider.FAL.byokVaultProviderId.orEmpty(),
-                                    label = "fal media",
-                                    pendingKey = typedKey,
-                                    previousVaultCredentialId = previousVaultCredentialId,
-                                    isStillReferenced = ::mediaVaultCredentialStillReferenced,
-                                    storeMarker = { marker ->
+                                    enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
+                                        enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                                        deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                                        loggingPort = loggingPort,
+                                        tag = TAG,
+                                        serverProviderId = ApiProvider.FAL.byokVaultProviderId.orEmpty(),
+                                        label = "fal media",
+                                        pendingKey = typedKey,
+                                        previousVaultCredentialId = previousVaultCredentialId,
+                                        isStillReferenced = ::mediaVaultCredentialStillReferenced,
+                                        storeMarker = { marker ->
                                         savedId =
                                             mediaUseCases.saveMediaProvider(
                                                 baseAsset.copy(credentialAlias = marker),
                                                 apiKey = null,
                                             )
                                     },
+                                    ),
                                 )
                                 savedId ?: error("Media vault save did not persist")
                             }

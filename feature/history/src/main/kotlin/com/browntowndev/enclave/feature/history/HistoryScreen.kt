@@ -129,60 +129,67 @@ fun HistoryScreen(
         horizontalPadding = 0.dp,
     ) { chrome ->
         HistoryListSection(
-            uiState = uiState,
-            shimmer = shimmer,
-            topPadding = chrome.top,
-            navCallbacks =
-                HistoryNavCallbacks(
+            historyListSectionArgs = HistoryListSectionArgs(
+                uiState = uiState,
+                shimmer = shimmer,
+                topPadding = chrome.top,
+                navCallbacks = HistoryNavCallbacks(
                     onNewChatClick = onNewChatClick,
                     onStudioClick = onStudioClick,
                     onGalleryClick = onGalleryClick,
                 ),
-            onChatClick = onChatClick,
-            onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
+                onChatClick = onChatClick,
+                onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
+            ),
         )
     }
 
     HistoryOptionsHost(
-        optionsState = optionsState,
-        sheetState = sheetState,
-        onDismissSheet = {
+        historyOptionsHostArgs = HistoryOptionsHostArgs(
+            optionsState = optionsState,
+            sheetState = sheetState,
+            onDismissSheet = {
             if (optionsState is HistoryOptionsState.Sheet) {
                 optionsState = HistoryOptionsState.Hidden
             }
         },
-        onOptionsStateChange = { optionsState = it },
-        onRenameChat = onRenameChat,
-        onUnpinChat = onUnpinChat,
-        onPinChat = onPinChat,
-        onDeleteChat = onDeleteChat,
+            onOptionsStateChange = { optionsState = it },
+            onRenameChat = onRenameChat,
+            onUnpinChat = onUnpinChat,
+            onPinChat = onPinChat,
+            onDeleteChat = onDeleteChat,
+        ),
     )
 }
 
+private data class HistoryListSectionArgs(
+    val uiState: HistoryUiState,
+    val shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
+    val topPadding: androidx.compose.ui.unit.Dp,
+    val navCallbacks: HistoryNavCallbacks,
+    val onChatClick: (String) -> Unit,
+    val onShowOptions: (HistoryChat) -> Unit,
+)
+
 @Composable
 private fun HistoryListSection(
-    uiState: HistoryUiState,
-    shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
-    topPadding: androidx.compose.ui.unit.Dp,
-    navCallbacks: HistoryNavCallbacks,
-    onChatClick: (String) -> Unit,
-    onShowOptions: (HistoryChat) -> Unit,
+    historyListSectionArgs: HistoryListSectionArgs,
 ) {
     val navigationBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
-                top = topPadding,
+                top = historyListSectionArgs.topPadding,
                 bottom = navigationBarsBottom,
             ),
     ) {
         historyListContent(
-            uiState = uiState,
-            shimmer = shimmer,
-            navCallbacks = navCallbacks,
-            onChatClick = onChatClick,
-            onShowOptions = onShowOptions,
+            uiState = historyListSectionArgs.uiState,
+            shimmer = historyListSectionArgs.shimmer,
+            navCallbacks = historyListSectionArgs.navCallbacks,
+            onChatClick = historyListSectionArgs.onChatClick,
+            onShowOptions = historyListSectionArgs.onShowOptions,
         )
     }
 }
@@ -308,41 +315,46 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historyChatSection(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+private data class HistoryOptionsHostArgs(
+    val optionsState: HistoryOptionsState,
+    val sheetState: androidx.compose.material3.SheetState,
+    val onDismissSheet: () -> Unit,
+    val onOptionsStateChange: (HistoryOptionsState) -> Unit,
+    val onRenameChat: (String, String) -> Unit,
+    val onUnpinChat: (String) -> Unit,
+    val onPinChat: (String) -> Unit,
+    val onDeleteChat: (String) -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HistoryOptionsHost(
-    optionsState: HistoryOptionsState,
-    sheetState: androidx.compose.material3.SheetState,
-    onDismissSheet: () -> Unit,
-    onOptionsStateChange: (HistoryOptionsState) -> Unit,
-    onRenameChat: (String, String) -> Unit,
-    onUnpinChat: (String) -> Unit,
-    onPinChat: (String) -> Unit,
-    onDeleteChat: (String) -> Unit,
+    historyOptionsHostArgs: HistoryOptionsHostArgs,
 ) {
-    when (val state = optionsState) {
+    when (val state = historyOptionsHostArgs.optionsState) {
         is HistoryOptionsState.Hidden -> {}
         is HistoryOptionsState.Sheet -> {
             EnclaveModalBottomSheet(
-                onDismissRequest = onDismissSheet,
-                sheetState = sheetState,
+                onDismissRequest = historyOptionsHostArgs.onDismissSheet,
+                sheetState = historyOptionsHostArgs.sheetState,
                 modifier = Modifier.testTag("ChatOptionsBottomSheet"),
             ) {
                 ChatOptionsContent(
                     isPinned = state.chat.isPinned,
                     onDelete = {
-                        onOptionsStateChange(HistoryOptionsState.Dialog(state.chat))
+                        historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Dialog(state.chat))
                     },
                     onRename = {
-                        onRenameChat(state.chat.id, "Renamed Chat")
-                        onOptionsStateChange(HistoryOptionsState.Hidden)
+                        historyOptionsHostArgs.onRenameChat(state.chat.id, "Renamed Chat")
+                        historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
                     },
                     onUnpin = {
-                        onUnpinChat(state.chat.id)
-                        onOptionsStateChange(HistoryOptionsState.Hidden)
+                        historyOptionsHostArgs.onUnpinChat(state.chat.id)
+                        historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
                     },
                     onPin = {
-                        onPinChat(state.chat.id)
-                        onOptionsStateChange(HistoryOptionsState.Hidden)
+                        historyOptionsHostArgs.onPinChat(state.chat.id)
+                        historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
                     },
                 )
             }
@@ -350,11 +362,11 @@ private fun HistoryOptionsHost(
         is HistoryOptionsState.Dialog -> {
             DeleteConfirmationDialog(
                 onConfirm = {
-                    onDeleteChat(state.chat.id)
-                    onOptionsStateChange(HistoryOptionsState.Hidden)
+                    historyOptionsHostArgs.onDeleteChat(state.chat.id)
+                    historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
                 },
                 onDismiss = {
-                    onOptionsStateChange(HistoryOptionsState.Hidden)
+                    historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
                 },
                 modifier = Modifier.testTag("DeleteConfirmationDialog"),
             )

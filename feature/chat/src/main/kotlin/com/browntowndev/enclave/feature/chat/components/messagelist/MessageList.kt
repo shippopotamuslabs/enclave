@@ -94,12 +94,14 @@ fun MessageList(
     val chatId = messages.firstOrNull()?.chatId
 
     MessageListScrollToLatestEffect(
-        chatId = chatId,
-        messagesNotEmpty = messages.isNotEmpty(),
-        latestUserMessageId = latestUserMessageId,
-        latestUserMessageIndex = latestUserMessageIndex,
-        messageCount = messages.size,
-        listState = listState,
+        messageListScrollToLatestEffectArgs = MessageListScrollToLatestEffectArgs(
+            chatId = chatId,
+            messagesNotEmpty = messages.isNotEmpty(),
+            latestUserMessageId = latestUserMessageId,
+            latestUserMessageIndex = latestUserMessageIndex,
+            messageCount = messages.size,
+            listState = listState,
+        ),
     )
 
     if (messages.isEmpty() && !hasActiveIndicator) {

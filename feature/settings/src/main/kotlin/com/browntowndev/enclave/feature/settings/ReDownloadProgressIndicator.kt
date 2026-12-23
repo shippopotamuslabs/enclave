@@ -15,24 +15,20 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgres
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
+
 @Composable
 internal fun ReDownloadProgressIndicator(
-    reDownloadProgress: ReDownloadProgressUi?,
-    onDownloadClick: () -> Unit,
-    downloadContentDescription: String,
-    completeContentDescription: String,
-    failedContentDescription: String,
-    reofferDownloadOnFailed: Boolean,
+    reDownloadProgressIndicatorArgs: ReDownloadProgressIndicatorArgs,
 ) {
     Box(
         modifier = Modifier.size(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        when (reDownloadProgress) {
+        when (reDownloadProgressIndicatorArgs.reDownloadProgress) {
             null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> {
                 ReDownloadDownloadButton(
-                    onDownloadClick = onDownloadClick,
-                    contentDescription = downloadContentDescription,
+                    onDownloadClick = reDownloadProgressIndicatorArgs.onDownloadClick,
+                    contentDescription = reDownloadProgressIndicatorArgs.downloadContentDescription,
                 )
             }
             ReDownloadProgressUi.Preparing -> {
@@ -40,14 +36,14 @@ internal fun ReDownloadProgressIndicator(
             }
             is ReDownloadProgressUi.Downloading -> {
                 EnclaveCircularProgressIndicator(
-                    progress = { reDownloadProgress.progress },
+                    progress = { reDownloadProgressIndicatorArgs.reDownloadProgress.progress },
                     modifier = Modifier.size(20.dp),
                 )
             }
             is ReDownloadProgressUi.Finalizing -> {
-                if (reDownloadProgress.progress != null) {
+                if (reDownloadProgressIndicatorArgs.reDownloadProgress.progress != null) {
                     EnclaveCircularProgressIndicator(
-                        progress = { reDownloadProgress.progress },
+                        progress = { reDownloadProgressIndicatorArgs.reDownloadProgress.progress },
                         modifier = Modifier.size(20.dp),
                     )
                 } else {
@@ -57,21 +53,21 @@ internal fun ReDownloadProgressIndicator(
             ReDownloadProgressUi.Complete -> {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
-                    contentDescription = completeContentDescription,
+                    contentDescription = reDownloadProgressIndicatorArgs.completeContentDescription,
                     tint = EnclaveThemeAccessor.colors.success,
                     modifier = Modifier.size(20.dp),
                 )
             }
             is ReDownloadProgressUi.Failed -> {
-                if (reofferDownloadOnFailed) {
+                if (reDownloadProgressIndicatorArgs.reofferDownloadOnFailed) {
                     ReDownloadDownloadButton(
-                        onDownloadClick = onDownloadClick,
-                        contentDescription = downloadContentDescription,
+                        onDownloadClick = reDownloadProgressIndicatorArgs.onDownloadClick,
+                        contentDescription = reDownloadProgressIndicatorArgs.downloadContentDescription,
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Default.Error,
-                        contentDescription = failedContentDescription,
+                        contentDescription = reDownloadProgressIndicatorArgs.failedContentDescription,
                         tint = EnclaveThemeAccessor.colors.error,
                         modifier = Modifier.size(20.dp),
                     )

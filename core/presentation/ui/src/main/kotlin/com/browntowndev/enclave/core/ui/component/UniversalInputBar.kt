@@ -147,25 +147,31 @@ fun UniversalInputBar(
                     ),
         ) {
             UniversalInputBarBody(
-                attachmentContent = attachmentContent,
-                inputContent = inputContent,
-                actionContent = actionContent,
-                trailingAction = trailingAction,
-                isExpanded = isExpanded,
-                maxHeightCollapsed = maxHeightCollapsed,
+                universalInputBarBodyArgs = UniversalInputBarBodyArgs(
+                    attachmentContent = attachmentContent,
+                    inputContent = inputContent,
+                    actionContent = actionContent,
+                    trailingAction = trailingAction,
+                    isExpanded = isExpanded,
+                    maxHeightCollapsed = maxHeightCollapsed,
+                ),
             )
         }
     }
 }
 
+private data class UniversalInputBarBodyArgs(
+    val attachmentContent: (@Composable ColumnScope.() -> Unit)?,
+    val inputContent: @Composable ColumnScope.() -> Unit,
+    val actionContent: (@Composable RowScope.() -> Unit)?,
+    val trailingAction: (@Composable (RowScope.() -> Unit)?),
+    val isExpanded: Boolean,
+    val maxHeightCollapsed: androidx.compose.ui.unit.Dp,
+)
+
 @Composable
 private fun UniversalInputBarBody(
-    attachmentContent: (@Composable ColumnScope.() -> Unit)?,
-    inputContent: @Composable ColumnScope.() -> Unit,
-    actionContent: (@Composable RowScope.() -> Unit)?,
-    trailingAction: (@Composable (RowScope.() -> Unit)?),
-    isExpanded: Boolean,
-    maxHeightCollapsed: androidx.compose.ui.unit.Dp,
+    universalInputBarBodyArgs: UniversalInputBarBodyArgs,
 ) {
     Box(
         modifier =
@@ -182,15 +188,15 @@ private fun UniversalInputBarBody(
                     inputScrollState.scrollTo(Int.MAX_VALUE)
                 }
 
-                val expandFractionState = rememberInputBarExpandFraction(isExpanded)
+                val expandFractionState = rememberInputBarExpandFraction(universalInputBarBodyArgs.isExpanded)
 
                 InputBarLayoutBox(
                     contents =
                         InputBarContents(
-                            attachmentContent = attachmentContent,
-                            inputContent = inputContent,
-                            actionContent = actionContent,
-                            trailingAction = trailingAction,
+                            attachmentContent = universalInputBarBodyArgs.attachmentContent,
+                            inputContent = universalInputBarBodyArgs.inputContent,
+                            actionContent = universalInputBarBodyArgs.actionContent,
+                            trailingAction = universalInputBarBodyArgs.trailingAction,
                         ),
                     states =
                         InputBarLayoutStates(
@@ -200,8 +206,8 @@ private fun UniversalInputBarBody(
                             inputHeightState = inputHeightState,
                             expandFractionState = expandFractionState,
                         ),
-                    isExpanded = isExpanded,
-                    maxHeightCollapsed = maxHeightCollapsed,
+                    isExpanded = universalInputBarBodyArgs.isExpanded,
+                    maxHeightCollapsed = universalInputBarBodyArgs.maxHeightCollapsed,
                 )
             }
 }
@@ -263,16 +269,17 @@ private fun InputBarLayoutBox(
         // (ENC-1104) so expandFraction ticks relayout this subtree
         // instead of recomposing it.
         InputBarTopContent(
-            attachmentContent = contents.attachmentContent,
-            inputContent = contents.inputContent,
-            inputScrollState = states.inputScrollState,
-            isExpanded = isExpanded,
-            expandFractionState = states.expandFractionState,
-            sizeCallbacks =
-                InputBarSizeCallbacks(
+            inputBarTopContentArgs = InputBarTopContentArgs(
+                attachmentContent = contents.attachmentContent,
+                inputContent = contents.inputContent,
+                inputScrollState = states.inputScrollState,
+                isExpanded = isExpanded,
+                expandFractionState = states.expandFractionState,
+                sizeCallbacks = InputBarSizeCallbacks(
                     onAttachmentChanged = { states.attachmentHeightState.value = with(states.density) { it.height.toDp() } },
                     onInputChanged = { states.inputHeightState.value = with(states.density) { it.height.toDp() } },
                 ),
+            ),
         )
         InputBarBottomActions(actionContent = contents.actionContent, trailingAction = contents.trailingAction)
     }
@@ -295,14 +302,18 @@ private class InputBarSizeCallbacks(
     val onInputChanged: (androidx.compose.ui.unit.IntSize) -> Unit,
 )
 
+private data class InputBarTopContentArgs(
+    val attachmentContent: (@Composable ColumnScope.() -> Unit)?,
+    val inputContent: @Composable ColumnScope.() -> Unit,
+    val inputScrollState: androidx.compose.foundation.ScrollState,
+    val isExpanded: Boolean,
+    val expandFractionState: androidx.compose.runtime.State<Float>,
+    val sizeCallbacks: InputBarSizeCallbacks,
+)
+
 @Composable
 private fun InputBarTopContent(
-    attachmentContent: (@Composable ColumnScope.() -> Unit)?,
-    inputContent: @Composable ColumnScope.() -> Unit,
-    inputScrollState: androidx.compose.foundation.ScrollState,
-    isExpanded: Boolean,
-    expandFractionState: androidx.compose.runtime.State<Float>,
-    sizeCallbacks: InputBarSizeCallbacks,
+    inputBarTopContentArgs: InputBarTopContentArgs,
 ) {
     Column(
         modifier =
@@ -311,17 +322,18 @@ private fun InputBarTopContent(
                 .padding(
                     top = InputBarLayoutMetrics.topPadding,
                     bottom = InputBarLayoutMetrics.bottomRowReserve,
-                ).inputBarExpandHeight(isExpandedTarget = isExpanded) { expandFractionState.value },
+                ).inputBarExpandHeight(isExpandedTarget =
+                    inputBarTopContentArgs.isExpanded) { inputBarTopContentArgs.expandFractionState.value },
         verticalArrangement = Arrangement.Top,
     ) {
         InputBarAttachmentSection(
-            attachmentContent = attachmentContent,
-            onSizeChanged = sizeCallbacks.onAttachmentChanged,
+            attachmentContent = inputBarTopContentArgs.attachmentContent,
+            onSizeChanged = inputBarTopContentArgs.sizeCallbacks.onAttachmentChanged,
         )
         InputBarScrollableInput(
-            inputScrollState = inputScrollState,
-            onSizeChanged = sizeCallbacks.onInputChanged,
-            inputContent = inputContent,
+            inputScrollState = inputBarTopContentArgs.inputScrollState,
+            onSizeChanged = inputBarTopContentArgs.sizeCallbacks.onInputChanged,
+            inputContent = inputBarTopContentArgs.inputContent,
         )
     }
 }
@@ -654,19 +666,21 @@ fun UniversalVoiceTrailingAction(
                 label = "SendMicTransition",
             ) { sending ->
                 VoiceSendMicAction(
-                    sending = sending,
-                    isGenerating = isGenerating,
-                    isRecording = isRecording,
-                    canStop = canStop,
-                    isGlobalInferenceBlocked = isGlobalInferenceBlocked,
-                    onStop = onStop,
-                    onMicClick = onMicClick,
-                    onSendAction = {
+                    voiceSendMicActionArgs = VoiceSendMicActionArgs(
+                        sending = sending,
+                        isGenerating = isGenerating,
+                        isRecording = isRecording,
+                        canStop = canStop,
+                        isGlobalInferenceBlocked = isGlobalInferenceBlocked,
+                        onStop = onStop,
+                        onMicClick = onMicClick,
+                        onSendAction = {
                         keyboardController?.hide()
                         focusManager.clearFocus()
                         onCollapse?.invoke()
                         onSend(inputText)
                     },
+                    ),
                 )
             }
 
@@ -778,16 +792,20 @@ private fun VoiceExpandToggleAction(
     }
 }
 
+private data class VoiceSendMicActionArgs(
+    val sending: Boolean,
+    val isGenerating: Boolean,
+    val isRecording: Boolean,
+    val canStop: Boolean,
+    val isGlobalInferenceBlocked: Boolean,
+    val onStop: () -> Unit,
+    val onMicClick: () -> Unit,
+    val onSendAction: () -> Unit,
+)
+
 @Composable
 private fun VoiceSendMicAction(
-    sending: Boolean,
-    isGenerating: Boolean,
-    isRecording: Boolean,
-    canStop: Boolean,
-    isGlobalInferenceBlocked: Boolean,
-    onStop: () -> Unit,
-    onMicClick: () -> Unit,
-    onSendAction: () -> Unit,
+    voiceSendMicActionArgs: VoiceSendMicActionArgs,
 ) {
     // Naked treatment (ENC-976): no container carries the state,
     // so the icon tint does — the role picks error for the stop
@@ -796,16 +814,26 @@ private fun VoiceSendMicAction(
     StandardTrailingAction(
         onClick = {
             when {
-                isGenerating -> if (canStop) onStop()
-                isRecording -> onMicClick()
-                sending -> onSendAction()
-                else -> onMicClick()
+                voiceSendMicActionArgs.isGenerating -> if (voiceSendMicActionArgs.canStop) voiceSendMicActionArgs.onStop()
+                voiceSendMicActionArgs.isRecording -> voiceSendMicActionArgs.onMicClick()
+                voiceSendMicActionArgs.sending -> voiceSendMicActionArgs.onSendAction()
+                else -> voiceSendMicActionArgs.onMicClick()
             }
         },
-        icon = voiceActionIcon(isGenerating, isRecording, sending),
-        enabled = voiceActionEnabled(isGenerating, isRecording, canStop, sending, isGlobalInferenceBlocked),
-        tint = voiceActionTintRole(isRecording, isGenerating, sending),
-        description = voiceActionDescription(isGenerating, isRecording, sending),
+        icon = voiceActionIcon(voiceSendMicActionArgs.isGenerating, voiceSendMicActionArgs.isRecording, voiceSendMicActionArgs.sending),
+        enabled =
+            voiceActionEnabled(voiceSendMicActionArgs
+                
+                
+                
+                .isGenerating, voiceSendMicActionArgs
+                
+                
+                .isRecording, voiceSendMicActionArgs
+                .canStop, voiceSendMicActionArgs.sending, voiceSendMicActionArgs.isGlobalInferenceBlocked),
+        tint = voiceActionTintRole(voiceSendMicActionArgs.isRecording, voiceSendMicActionArgs.isGenerating, voiceSendMicActionArgs.sending),
+        description =
+            voiceActionDescription(voiceSendMicActionArgs.isGenerating, voiceSendMicActionArgs.isRecording, voiceSendMicActionArgs.sending),
     )
 }
 

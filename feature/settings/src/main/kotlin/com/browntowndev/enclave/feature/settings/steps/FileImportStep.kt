@@ -19,14 +19,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
+
 @Composable
 internal fun FileImportStep(
-    selectedFileNames: List<String>,
-    errorMessage: String?,
-    onPickFiles: () -> Unit,
-    onBack: () -> Unit,
-    onNext: () -> Unit,
-    canProceed: Boolean,
+    fileImportStepArgs: FileImportStepArgs,
 ) {
     Column(
         modifier =
@@ -45,21 +41,22 @@ internal fun FileImportStep(
         Spacer(Modifier.height(12.dp))
 
         EnclaveSecondaryButton(
-            text = if (selectedFileNames.isEmpty()) "Pick zip file(s)" else "Change files",
-            onClick = onPickFiles,
+            text = if (fileImportStepArgs.selectedFileNames.isEmpty()) "Pick zip file(s)" else "Change files",
+            onClick = fileImportStepArgs.onPickFiles,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        FileImportError(errorMessage = errorMessage)
+        FileImportError(errorMessage = fileImportStepArgs.errorMessage)
 
-        if (selectedFileNames.isNotEmpty()) {
-            FileImportSelectedFiles(selectedFileNames = selectedFileNames)
+        if (fileImportStepArgs.selectedFileNames.isNotEmpty()) {
+            FileImportSelectedFiles(selectedFileNames = fileImportStepArgs.selectedFileNames)
         } else {
             Spacer(Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(16.dp))
-        FileImportBottomBar(onBack = onBack, onNext = onNext, canProceed = canProceed)
+        FileImportBottomBar(onBack =
+            fileImportStepArgs.onBack, onNext = fileImportStepArgs.onNext, canProceed = fileImportStepArgs.canProceed)
     }
 }
 

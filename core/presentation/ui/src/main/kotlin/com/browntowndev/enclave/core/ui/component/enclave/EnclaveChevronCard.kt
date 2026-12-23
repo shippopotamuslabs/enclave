@@ -41,10 +41,12 @@ fun EnclaveChevronCard(
             modifier
                 .fillMaxWidth()
                 .enclaveSurfaceClipClickable(
-                    onClick = onClick,
-                    backgroundColor = MaterialTheme.colorScheme.surface,
-                    borderColor = borderColor,
-                    withShadow = false,
+                    enclaveSurfaceClipClickableArgs = EnclaveSurfaceClipClickableArgs(
+                        onClick = onClick,
+                        backgroundColor = MaterialTheme.colorScheme.surface,
+                        borderColor = borderColor,
+                        withShadow = false,
+                    ),
                 ).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

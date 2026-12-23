@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.feature.settings.steps.AnalysisProgressStepArgs
+import com.browntowndev.enclave.feature.settings.steps.FileImportStepArgs
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -165,12 +167,14 @@ private fun ProfileBuilderPagerPage(
             )
         PROFILE_BUILDER_STEP_FILES ->
             FileImportStep(
-                selectedFileNames = uiState.selectedFileNames,
-                errorMessage = uiState.errorMessage,
-                onPickFiles = onPickFiles,
-                onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_MODEL) },
-                onNext = callbacks.onProceedFromFiles,
-                canProceed = uiState.canProceedFromStep1,
+                fileImportStepArgs = FileImportStepArgs(
+                    selectedFileNames = uiState.selectedFileNames,
+                    errorMessage = uiState.errorMessage,
+                    onPickFiles = onPickFiles,
+                    onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_MODEL) },
+                    onNext = callbacks.onProceedFromFiles,
+                    canProceed = uiState.canProceedFromStep1,
+                ),
             )
         PROFILE_BUILDER_STEP_COST ->
             CostEstimateStep(
@@ -181,13 +185,15 @@ private fun ProfileBuilderPagerPage(
             )
         PROFILE_BUILDER_STEP_PROGRESS ->
             AnalysisProgressStep(
-                currentPass = uiState.currentPass,
-                currentPassName = uiState.currentPassName,
-                totalPasses = uiState.totalPasses,
-                isComplete = uiState.isAnalysisComplete,
-                errorMessage = uiState.analysisError,
-                onRetry = callbacks.onStartAnalysis,
-                onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_COST) },
+                analysisProgressStepArgs = AnalysisProgressStepArgs(
+                    currentPass = uiState.currentPass,
+                    currentPassName = uiState.currentPassName,
+                    totalPasses = uiState.totalPasses,
+                    isComplete = uiState.isAnalysisComplete,
+                    errorMessage = uiState.analysisError,
+                    onRetry = callbacks.onStartAnalysis,
+                    onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_COST) },
+                ),
             )
         PROFILE_BUILDER_STEP_REVIEW ->
             ReviewEditStep(

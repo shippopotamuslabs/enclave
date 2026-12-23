@@ -50,11 +50,13 @@ fun EnclaveFilterChip(
         modifier =
             modifier
                 .enclaveSurfaceClipClickable(
+                    enclaveSurfaceClipClickableArgs = EnclaveSurfaceClipClickableArgs(
+                        onClick = onClick,
+                        backgroundColor = backgroundColor,
+                        borderColor = borderColor,
+                        withShadow = selected,
+                    ),
                     shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
-                    onClick = onClick,
-                    backgroundColor = backgroundColor,
-                    borderColor = borderColor,
-                    withShadow = selected,
                 ).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

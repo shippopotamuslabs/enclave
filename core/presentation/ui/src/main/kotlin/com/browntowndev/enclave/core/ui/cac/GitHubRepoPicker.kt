@@ -129,15 +129,17 @@ fun GitHubRepoPicker(
             GitHubRepoPickerUiState.Empty -> RepoPickerEmptyContent(copy = copy, actions = actions)
             is GitHubRepoPickerUiState.Ready ->
                 RepoPickerReadyContent(
-                    state = state,
-                    selectedRepository = selectedRepository,
-                    actions = actions,
-                    copy = copy,
-                    sections = sections,
-                    radioSelection = radioSelection,
-                    leadingIcon = leadingIcon,
-                    footer = footer,
-                    grouped = grouped,
+                    repoPickerReadyContentArgs = RepoPickerReadyContentArgs(
+                        state = state,
+                        selectedRepository = selectedRepository,
+                        actions = actions,
+                        copy = copy,
+                        sections = sections,
+                        radioSelection = radioSelection,
+                        leadingIcon = leadingIcon,
+                        footer = footer,
+                        grouped = grouped,
+                    ),
                 )
         }
     }
@@ -191,64 +193,71 @@ private fun RepoPickerEmptyContent(
     }
 }
 
+private data class RepoPickerReadyContentArgs(
+    val state: GitHubRepoPickerUiState.Ready,
+    val selectedRepository: String,
+    val actions: GitHubRepoPickerActions,
+    val copy: GitHubRepoPickerCopy,
+    val sections: List<GitHubRepoPickerSection>?,
+    val radioSelection: Boolean,
+    val leadingIcon: (@Composable () -> Unit)?,
+    val footer: (@Composable () -> Unit)?,
+    val grouped: Boolean,
+)
+
 @Composable
 private fun RepoPickerReadyContent(
-    state: GitHubRepoPickerUiState.Ready,
-    selectedRepository: String,
-    actions: GitHubRepoPickerActions,
-    copy: GitHubRepoPickerCopy,
-    sections: List<GitHubRepoPickerSection>?,
-    radioSelection: Boolean,
-    leadingIcon: (@Composable () -> Unit)?,
-    footer: (@Composable () -> Unit)?,
-    grouped: Boolean,
+    repoPickerReadyContentArgs: RepoPickerReadyContentArgs,
 ) {
-    val readySections = sections ?: listOf(GitHubRepoPickerSection(repositories = state.repositories))
+    val readySections =
+        repoPickerReadyContentArgs.sections ?: listOf(GitHubRepoPickerSection(repositories = repoPickerReadyContentArgs.state.repositories))
     when {
-        sections != null && grouped ->
+        repoPickerReadyContentArgs.sections != null && repoPickerReadyContentArgs.grouped ->
             RepoPickerGroupedSectionedList(
                 readySections = readySections,
-                selectedRepository = selectedRepository,
-                radioSelection = radioSelection,
-                leadingIcon = leadingIcon,
-                onRepositorySelected = actions.onRepositorySelected,
+                selectedRepository = repoPickerReadyContentArgs.selectedRepository,
+                radioSelection = repoPickerReadyContentArgs.radioSelection,
+                leadingIcon = repoPickerReadyContentArgs.leadingIcon,
+                onRepositorySelected = repoPickerReadyContentArgs.actions.onRepositorySelected,
             )
-        sections != null ->
+        repoPickerReadyContentArgs.sections != null ->
             RepoPickerSectionedList(
                 readySections = readySections,
-                selectedRepository = selectedRepository,
-                radioSelection = radioSelection,
-                leadingIcon = leadingIcon,
-                onRepositorySelected = actions.onRepositorySelected,
+                selectedRepository = repoPickerReadyContentArgs.selectedRepository,
+                radioSelection = repoPickerReadyContentArgs.radioSelection,
+                leadingIcon = repoPickerReadyContentArgs.leadingIcon,
+                onRepositorySelected = repoPickerReadyContentArgs.actions.onRepositorySelected,
             )
-        grouped -> {
+        repoPickerReadyContentArgs.grouped -> {
             GroupedRepositoryRows(
                 repositories = readySections.single().repositories,
-                selectedRepository = selectedRepository,
-                radioSelection = radioSelection,
-                leadingIcon = leadingIcon,
-                onRepositorySelected = actions.onRepositorySelected,
+                selectedRepository = repoPickerReadyContentArgs.selectedRepository,
+                radioSelection = repoPickerReadyContentArgs.radioSelection,
+                leadingIcon = repoPickerReadyContentArgs.leadingIcon,
+                onRepositorySelected = repoPickerReadyContentArgs.actions.onRepositorySelected,
             )
-            if (selectedRepository !in state.repositories) {
-                RepoPickerChoosePrompt(copy.choosePrompt)
+            if (repoPickerReadyContentArgs.selectedRepository !in repoPickerReadyContentArgs.state.repositories) {
+                RepoPickerChoosePrompt(repoPickerReadyContentArgs.copy.choosePrompt)
             }
         }
         else -> {
             readySections.single().repositories.forEach { repository ->
                 RepoPickerReadyRow(
-                    repository = repository,
-                    selected = repository == selectedRepository,
-                    radioSelection = radioSelection,
-                    leadingIcon = leadingIcon,
-                    onClick = { actions.onRepositorySelected(repository) },
+                    repoPickerReadyRowArgs = RepoPickerReadyRowArgs(
+                        repository = repository,
+                        selected = repository == repoPickerReadyContentArgs.selectedRepository,
+                        radioSelection = repoPickerReadyContentArgs.radioSelection,
+                        leadingIcon = repoPickerReadyContentArgs.leadingIcon,
+                        onClick = { repoPickerReadyContentArgs.actions.onRepositorySelected(repository) },
+                    ),
                 )
             }
-            if (selectedRepository !in state.repositories) {
-                RepoPickerChoosePrompt(copy.choosePrompt)
+            if (repoPickerReadyContentArgs.selectedRepository !in repoPickerReadyContentArgs.state.repositories) {
+                RepoPickerChoosePrompt(repoPickerReadyContentArgs.copy.choosePrompt)
             }
         }
     }
-    footer?.invoke()
+    repoPickerReadyContentArgs.footer?.invoke()
 }
 
 @Composable
@@ -270,14 +279,16 @@ private fun RepoPickerGroupedSectionedList(
                 contentType = { _, _ -> "github_repo_grouped_row" },
             ) { index, repository ->
                 RepoPickerGroupedLazyRow(
-                    repository = repository,
-                    selected = repository == selectedRepository,
-                    radioSelection = radioSelection,
-                    leadingIcon = leadingIcon,
-                    isFirst = index == 0,
-                    isLast = index == section.repositories.lastIndex,
-                    showDivider = index > 0,
-                    onClick = { onRepositorySelected(repository) },
+                    repoPickerGroupedLazyRowArgs = RepoPickerGroupedLazyRowArgs(
+                        repository = repository,
+                        selected = repository == selectedRepository,
+                        radioSelection = radioSelection,
+                        leadingIcon = leadingIcon,
+                        isFirst = index == 0,
+                        isLast = index == section.repositories.lastIndex,
+                        showDivider = index > 0,
+                        onClick = { onRepositorySelected(repository) },
+                    ),
                 )
             }
         }
@@ -299,11 +310,13 @@ private fun RepoPickerSectionedList(
             }
             items(section.repositories, key = { "repo-$it" }, contentType = { "github_repo_row" }) { repository ->
                 RepoPickerReadyRow(
-                    repository = repository,
-                    selected = repository == selectedRepository,
-                    radioSelection = radioSelection,
-                    leadingIcon = leadingIcon,
-                    onClick = { onRepositorySelected(repository) },
+                    repoPickerReadyRowArgs = RepoPickerReadyRowArgs(
+                        repository = repository,
+                        selected = repository == selectedRepository,
+                        radioSelection = radioSelection,
+                        leadingIcon = leadingIcon,
+                        onClick = { onRepositorySelected(repository) },
+                    ),
                 )
             }
         }
@@ -341,16 +354,29 @@ private fun GroupedRepositoryRows(
     EnclaveChooserGroup {
         EnclaveChooserDividedItems(repositories) { repository ->
             RepoPickerReadyRow(
-                repository = repository,
-                selected = repository == selectedRepository,
-                radioSelection = radioSelection,
-                leadingIcon = leadingIcon,
-                grouped = true,
-                onClick = { onRepositorySelected(repository) },
+                repoPickerReadyRowArgs = RepoPickerReadyRowArgs(
+                    repository = repository,
+                    selected = repository == selectedRepository,
+                    radioSelection = radioSelection,
+                    leadingIcon = leadingIcon,
+                    grouped = true,
+                    onClick = { onRepositorySelected(repository) },
+                ),
             )
         }
     }
 }
+
+private data class RepoPickerGroupedLazyRowArgs(
+    val repository: String,
+    val selected: Boolean,
+    val radioSelection: Boolean,
+    val leadingIcon: (@Composable () -> Unit)?,
+    val isFirst: Boolean,
+    val isLast: Boolean,
+    val showDivider: Boolean,
+    val onClick: () -> Unit,
+)
 
 /**
  * One lazy grouped row: surfaceVariant background with rounded corners only
@@ -359,36 +385,31 @@ private fun GroupedRepositoryRows(
  */
 @Composable
 private fun RepoPickerGroupedLazyRow(
-    repository: String,
-    selected: Boolean,
-    radioSelection: Boolean,
-    leadingIcon: (@Composable () -> Unit)?,
-    isFirst: Boolean,
-    isLast: Boolean,
-    showDivider: Boolean,
-    onClick: () -> Unit,
+    repoPickerGroupedLazyRowArgs: RepoPickerGroupedLazyRowArgs,
 ) {
     val zero = CornerSize(0.dp)
     val radius = (MaterialTheme.shapes.medium as? CornerBasedShape)?.topStart ?: zero
     val shape =
         RoundedCornerShape(
-            topStart = if (isFirst) radius else zero,
-            topEnd = if (isFirst) radius else zero,
-            bottomStart = if (isLast) radius else zero,
-            bottomEnd = if (isLast) radius else zero,
+            topStart = if (repoPickerGroupedLazyRowArgs.isFirst) radius else zero,
+            topEnd = if (repoPickerGroupedLazyRowArgs.isFirst) radius else zero,
+            bottomStart = if (repoPickerGroupedLazyRowArgs.isLast) radius else zero,
+            bottomEnd = if (repoPickerGroupedLazyRowArgs.isLast) radius else zero,
         )
     Column(
         modifier =
             Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        if (showDivider) EnclaveChooserDivider()
+        if (repoPickerGroupedLazyRowArgs.showDivider) EnclaveChooserDivider()
         RepoPickerReadyRow(
-            repository = repository,
-            selected = selected,
-            radioSelection = radioSelection,
-            leadingIcon = leadingIcon,
-            grouped = true,
-            onClick = onClick,
+            repoPickerReadyRowArgs = RepoPickerReadyRowArgs(
+                repository = repoPickerGroupedLazyRowArgs.repository,
+                selected = repoPickerGroupedLazyRowArgs.selected,
+                radioSelection = repoPickerGroupedLazyRowArgs.radioSelection,
+                leadingIcon = repoPickerGroupedLazyRowArgs.leadingIcon,
+                grouped = true,
+                onClick = repoPickerGroupedLazyRowArgs.onClick,
+            ),
         )
     }
 }
@@ -416,35 +437,43 @@ private fun repoPickerVerticalPadding(
         10.dp
     }
 
+private data class RepoPickerReadyRowArgs(
+    val repository: String,
+    val selected: Boolean,
+    val radioSelection: Boolean,
+    val leadingIcon: (@Composable () -> Unit)?,
+    val onClick: () -> Unit,
+    val grouped: Boolean = false,
+)
+
 @Composable
 private fun RepoPickerReadyRow(
-    repository: String,
-    selected: Boolean,
-    radioSelection: Boolean,
-    leadingIcon: (@Composable () -> Unit)?,
-    onClick: () -> Unit,
-    grouped: Boolean = false,
+    repoPickerReadyRowArgs: RepoPickerReadyRowArgs,
 ) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .then(repoPickerSelectionModifier(radioSelection = radioSelection, selected = selected, onClick = onClick))
+                .then(repoPickerSelectionModifier(radioSelection =
+                    repoPickerReadyRowArgs.radioSelection, selected =
+                        repoPickerReadyRowArgs.selected, onClick = repoPickerReadyRowArgs.onClick))
                 .padding(
-                    horizontal = if (grouped) 16.dp else 0.dp,
-                    vertical = repoPickerVerticalPadding(grouped = grouped, radioSelection = radioSelection),
+                    horizontal = if (repoPickerReadyRowArgs.grouped) 16.dp else 0.dp,
+                    vertical =
+                        repoPickerVerticalPadding(grouped =
+                            repoPickerReadyRowArgs.grouped, radioSelection = repoPickerReadyRowArgs.radioSelection),
                 ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RepoPickerLeadingContent(leadingIcon = leadingIcon, grouped = grouped)
+        RepoPickerLeadingContent(leadingIcon = repoPickerReadyRowArgs.leadingIcon, grouped = repoPickerReadyRowArgs.grouped)
         Text(
-            text = repository,
+            text = repoPickerReadyRowArgs.repository,
             modifier = Modifier.weight(1f),
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             color = EnclaveThemeAccessor.colors.textPrimary,
         )
-        RepoPickerTrailingIndicator(selected = selected, radioSelection = radioSelection)
+        RepoPickerTrailingIndicator(selected = repoPickerReadyRowArgs.selected, radioSelection = repoPickerReadyRowArgs.radioSelection)
     }
 }
 

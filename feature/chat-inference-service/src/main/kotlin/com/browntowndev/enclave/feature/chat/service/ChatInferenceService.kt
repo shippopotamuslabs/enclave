@@ -38,6 +38,29 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.R as CoreUiR
 
+private data class InferenceStatesArgs(
+    val prompt: String,
+    val userMessageId: MessageId,
+    val assistantMessageId: MessageId,
+    val chatId: ChatId,
+    val userHasImage: Boolean,
+    val modelType: ModelType,
+    val modelOverride: ChatModelOverride?,
+)
+
+
+private data class StartInferenceArgs(
+    val prompt: String,
+    val userMessageId: MessageId,
+    val assistantMessageId: MessageId,
+    val chatId: ChatId,
+    val userHasImage: Boolean,
+    val modelType: ModelType,
+    val modelOverride: ChatModelOverride? = null,
+    val serviceStartId: Int,
+)
+
+
 @AndroidEntryPoint
 class ChatInferenceService : Service() {
     companion object {
@@ -129,14 +152,16 @@ class ChatInferenceService : Service() {
                 )
 
                 startInference(
-                    prompt = prompt,
-                    userMessageId = userMessageId,
-                    assistantMessageId = assistantMessageId,
-                    chatId = chatId,
-                    userHasImage = userHasImage,
-                    modelType = modelType,
-                    modelOverride = modelOverride,
-                    serviceStartId = startId,
+                    startInferenceArgs = StartInferenceArgs(
+                        prompt = prompt,
+                        userMessageId = userMessageId,
+                        assistantMessageId = assistantMessageId,
+                        chatId = chatId,
+                        userHasImage = userHasImage,
+                        modelType = modelType,
+                        modelOverride = modelOverride,
+                        serviceStartId = startId,
+                    ),
                 )
             }
             ACTION_STOP -> {
@@ -159,69 +184,65 @@ class ChatInferenceService : Service() {
     }
 
     private fun startInference(
-        prompt: String,
-        userMessageId: MessageId,
-        assistantMessageId: MessageId,
-        chatId: ChatId,
-        userHasImage: Boolean,
-        modelType: ModelType,
-        modelOverride: ChatModelOverride? = null,
-        serviceStartId: Int,
+        startInferenceArgs: StartInferenceArgs,
     ) {
         currentJob?.cancel()
-        currentChatId = chatId
-        currentAssistantMessageId = assistantMessageId
+        currentChatId = startInferenceArgs.chatId
+        currentAssistantMessageId = startInferenceArgs.assistantMessageId
         isStopping = false
-        val effectiveModelType = if (modelOverride != null) ModelType.FAST else modelType
+        val effectiveModelType = if (startInferenceArgs.modelOverride != null) ModelType.FAST else startInferenceArgs.modelType
         loggingPort.info(
             TAG,
-            "startInference chat=${chatId.value} " +
-                "assistantMessageId=${assistantMessageId.value} " +
-                "modelType=${effectiveModelType.name} override=${modelOverride?.displayName} " +
-                "userHasImage=$userHasImage",
+            "startInference chat=${startInferenceArgs.chatId.value} " +
+                "assistantMessageId=${startInferenceArgs.assistantMessageId.value} " +
+                "modelType=${effectiveModelType.name} override=${startInferenceArgs.modelOverride?.displayName} " +
+                "userHasImage=${startInferenceArgs.userHasImage}",
         )
-        startForeground(ONGOING_NOTIFICATION_ID, createOngoingNotification(chatId))
-        loggingPort.debug(TAG, "foreground service started chat=${chatId.value}")
+        startForeground(ONGOING_NOTIFICATION_ID, createOngoingNotification(startInferenceArgs.chatId))
+        loggingPort.debug(TAG, "foreground service started chat=${startInferenceArgs.chatId.value}")
 
         val inferenceJob =
             serviceScope.launch {
                 val persistenceSession =
                     chatGenerationProgressPersister.startSession(
-                        mode = inferenceMode(modelOverride, modelType),
-                        chatId = chatId,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
+                        mode = inferenceMode(startInferenceArgs.modelOverride, startInferenceArgs.modelType),
+                        chatId = startInferenceArgs.chatId,
+                        userMessageId = startInferenceArgs.userMessageId,
+                        assistantMessageId = startInferenceArgs.assistantMessageId,
                     )
                 currentSession = persistenceSession
                 try {
                     loggingPort.debug(
                         TAG,
-                        "service job started chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
+                        "service job started chat=${startInferenceArgs.chatId.value} assistantMessageId=${startInferenceArgs
+                            .assistantMessageId.value}",
                     )
                     collectInferenceStates(
                         states =
                             inferenceStates(
-                                prompt = prompt,
-                                userMessageId = userMessageId,
-                                assistantMessageId = assistantMessageId,
-                                chatId = chatId,
-                                userHasImage = userHasImage,
-                                modelType = effectiveModelType,
-                                modelOverride = modelOverride,
+                                inferenceStatesArgs = InferenceStatesArgs(
+                                    prompt = startInferenceArgs.prompt,
+                                    userMessageId = startInferenceArgs.userMessageId,
+                                    assistantMessageId = startInferenceArgs.assistantMessageId,
+                                    chatId = startInferenceArgs.chatId,
+                                    userHasImage = startInferenceArgs.userHasImage,
+                                    modelType = effectiveModelType,
+                                    modelOverride = startInferenceArgs.modelOverride,
+                                ),
                             ),
-                        chatId = chatId,
-                        assistantMessageId = assistantMessageId,
+                        chatId = startInferenceArgs.chatId,
+                        assistantMessageId = startInferenceArgs.assistantMessageId,
                         effectiveModelType = effectiveModelType,
                         persistenceSession = persistenceSession,
                     )
                 } catch (e: CancellationException) {
-                    handleInferenceCancellation(chatId, assistantMessageId, persistenceSession)
+                    handleInferenceCancellation(startInferenceArgs.chatId, startInferenceArgs.assistantMessageId, persistenceSession)
                     throw e
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Inference failed in service", e)
                     publishFailureState(
-                        chatId = chatId,
-                        assistantMessageId = assistantMessageId,
+                        chatId = startInferenceArgs.chatId,
+                        assistantMessageId = startInferenceArgs.assistantMessageId,
                         state = MessageGenerationState.Failed(e, effectiveModelType),
                         persistenceSession = persistenceSession,
                         logMessage = "Failure publish failed with system error",
@@ -229,8 +250,8 @@ class ChatInferenceService : Service() {
                 } catch (e: Throwable) {
                     loggingPort.error(TAG, "Inference failed in service due to system error", e)
                     publishFailureState(
-                        chatId = chatId,
-                        assistantMessageId = assistantMessageId,
+                        chatId = startInferenceArgs.chatId,
+                        assistantMessageId = startInferenceArgs.assistantMessageId,
                         state = MessageGenerationState.Failed(RuntimeException(e), effectiveModelType),
                         persistenceSession = persistenceSession,
                         logMessage = "System-error publish failed with system error",
@@ -240,7 +261,7 @@ class ChatInferenceService : Service() {
                         currentJob = null
                         currentSession = null
                         stopForeground(ChatInferenceNotificationPolicy.FOREGROUND_STOP_MODE)
-                        stopSelf(serviceStartId)
+                        stopSelf(startInferenceArgs.serviceStartId)
                     }
                 }
             }
@@ -258,34 +279,29 @@ class ChatInferenceService : Service() {
         }
 
     private fun inferenceStates(
-        prompt: String,
-        userMessageId: MessageId,
-        assistantMessageId: MessageId,
-        chatId: ChatId,
-        userHasImage: Boolean,
-        modelType: ModelType,
-        modelOverride: ChatModelOverride?,
-    ): kotlinx.coroutines.flow.Flow<MessageGenerationState> =
-        if (modelOverride != null) {
+        inferenceStatesArgs: InferenceStatesArgs,
+    ): kotlinx.coroutines.flow.Flow<MessageGenerationState> {
+        return if (inferenceStatesArgs.modelOverride != null) {
             directChatInferenceExecutor.executeWithResolvedModelOverride(
-                prompt = prompt,
-                userMessageId = userMessageId,
-                assistantMessageId = assistantMessageId,
-                chatId = chatId,
-                userHasImage = userHasImage,
-                modelOverride = modelOverride,
+                prompt = inferenceStatesArgs.prompt,
+                userMessageId = inferenceStatesArgs.userMessageId,
+                assistantMessageId = inferenceStatesArgs.assistantMessageId,
+                chatId = inferenceStatesArgs.chatId,
+                userHasImage = inferenceStatesArgs.userHasImage,
+                modelOverride = inferenceStatesArgs.modelOverride,
             )
         } else {
             directChatInferenceExecutor.execute(
-                prompt = prompt,
-                userMessageId = userMessageId,
-                assistantMessageId = assistantMessageId,
-                chatId = chatId,
-                userHasImage = userHasImage,
-                modelType = modelType,
+                prompt = inferenceStatesArgs.prompt,
+                userMessageId = inferenceStatesArgs.userMessageId,
+                assistantMessageId = inferenceStatesArgs.assistantMessageId,
+                chatId = inferenceStatesArgs.chatId,
+                userHasImage = inferenceStatesArgs.userHasImage,
+                modelType = inferenceStatesArgs.modelType,
                 backgroundInferenceEnabled = false,
             )
         }
+    }
 
     private suspend fun collectInferenceStates(
         states: kotlinx.coroutines.flow.Flow<MessageGenerationState>,

@@ -41,11 +41,13 @@ fun EnclaveThemeChip(
             modifier
                 .defaultMinSize(minHeight = 52.dp)
                 .enclaveSurfaceClipClickable(
+                    enclaveSurfaceClipClickableArgs = EnclaveSurfaceClipClickableArgs(
+                        onClick = onClick,
+                        backgroundColor = backgroundColor,
+                        borderColor = if (selected) MaterialTheme.colorScheme.primary else borderColor,
+                        withShadow = !selected,
+                    ),
                     shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
-                    onClick = onClick,
-                    backgroundColor = backgroundColor,
-                    borderColor = if (selected) MaterialTheme.colorScheme.primary else borderColor,
-                    withShadow = !selected,
                 ).padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {

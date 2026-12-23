@@ -28,14 +28,16 @@ fun EnclaveSecondaryButton(
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .enclaveButtonPress(
-                    press = press,
-                    backgroundColor = MaterialTheme.colorScheme.surface,
-                    borderColor = borderColor,
-                    withShadow = enabled,
-                    shadowColor = enclaveShadowColor(),
-                    shadowOffset = enclaveButtonShadowOffset(),
-                    enabled = enabled,
-                    onClick = onClick,
+                    enclaveButtonPressArgs = EnclaveButtonPressArgs(
+                        press = press,
+                        backgroundColor = MaterialTheme.colorScheme.surface,
+                        borderColor = borderColor,
+                        withShadow = enabled,
+                        shadowColor = enclaveShadowColor(),
+                        shadowOffset = enclaveButtonShadowOffset(),
+                        enabled = enabled,
+                        onClick = onClick,
+                    ),
                 ).padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

@@ -100,6 +100,19 @@ internal suspend fun deleteVaultCredentialBestEffort(
     }
 }
 
+internal data class EnrollByServerIdAndStoreMarkerArgs(
+    val enrollVaultCredentialByServerIdUseCase: EnrollVaultCredentialByServerIdUseCase,
+    val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
+    val loggingPort: LoggingPort,
+    val tag: String,
+    val serverProviderId: String,
+    val label: String,
+    val pendingKey: String,
+    val previousVaultCredentialId: String?,
+    val isStillReferenced: suspend (String) -> Boolean,
+    val storeMarker: suspend (String) -> Unit,
+)
+
 /**
  * Enroll-and-store sequence shared by the search and media delegates
  * (ENC-1165 review F9): the plaintext key goes only to the enroll
@@ -108,31 +121,23 @@ internal suspend fun deleteVaultCredentialBestEffort(
  * [deleteVaultCredentialBestEffort]). Returns the vault credential id.
  */
 internal suspend fun enrollByServerIdAndStoreMarker(
-    enrollVaultCredentialByServerIdUseCase: EnrollVaultCredentialByServerIdUseCase,
-    deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
-    loggingPort: LoggingPort,
-    tag: String,
-    serverProviderId: String,
-    label: String,
-    pendingKey: String,
-    previousVaultCredentialId: String?,
-    isStillReferenced: suspend (String) -> Boolean,
-    storeMarker: suspend (String) -> Unit,
+    enrollByServerIdAndStoreMarkerArgs: EnrollByServerIdAndStoreMarkerArgs,
 ): String {
     val vaultCredentialId =
-        enrollVaultCredentialByServerIdUseCase(
-            serverProviderId = serverProviderId,
-            label = label,
-            apiKey = pendingKey,
+        enrollByServerIdAndStoreMarkerArgs.enrollVaultCredentialByServerIdUseCase(
+            serverProviderId = enrollByServerIdAndStoreMarkerArgs.serverProviderId,
+            label = enrollByServerIdAndStoreMarkerArgs.label,
+            apiKey = enrollByServerIdAndStoreMarkerArgs.pendingKey,
         )
-    storeMarker(ByokVaultCredentialMarker.aliasFor(vaultCredentialId))
-    if (previousVaultCredentialId != null && previousVaultCredentialId != vaultCredentialId) {
+    enrollByServerIdAndStoreMarkerArgs.storeMarker(ByokVaultCredentialMarker.aliasFor(vaultCredentialId))
+    if (enrollByServerIdAndStoreMarkerArgs.previousVaultCredentialId != null && enrollByServerIdAndStoreMarkerArgs
+        .previousVaultCredentialId != vaultCredentialId) {
         deleteVaultCredentialBestEffort(
-            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-            loggingPort = loggingPort,
-            tag = tag,
-            vaultCredentialId = previousVaultCredentialId,
-            isStillReferenced = isStillReferenced,
+            deleteByokVaultCredentialUseCase = enrollByServerIdAndStoreMarkerArgs.deleteByokVaultCredentialUseCase,
+            loggingPort = enrollByServerIdAndStoreMarkerArgs.loggingPort,
+            tag = enrollByServerIdAndStoreMarkerArgs.tag,
+            vaultCredentialId = enrollByServerIdAndStoreMarkerArgs.previousVaultCredentialId,
+            isStillReferenced = enrollByServerIdAndStoreMarkerArgs.isStillReferenced,
         )
     }
     return vaultCredentialId

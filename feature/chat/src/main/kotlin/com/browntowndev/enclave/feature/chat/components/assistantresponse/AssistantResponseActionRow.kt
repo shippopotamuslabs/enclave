@@ -71,19 +71,21 @@ internal fun AssistantResponseActionRow(
     ) {
         if (isComplete) {
             AssistantResponseActions(
-                messageId = message.id,
-                contentText = contentText,
-                showSources = message.webSearchSources.isNotEmpty(),
-                hasTtsProviderAssigned = hasTtsProviderAssigned,
-                isPlayingTts = isPlayingTts,
-                isLoadingTts = isLoadingTts,
-                isPausedTts = isPausedTts,
-                onCopy = { copyToClipboard(contentText) },
-                onPlayAudio = onPlayAudio,
-                onPauseAudio = onPauseAudio,
-                onShareClick = onShareClick,
-                onShowSources = onShowSources,
-                onStatsClick = onStatsClick,
+                assistantResponseActionsArgs = AssistantResponseActionsArgs(
+                    messageId = message.id,
+                    contentText = contentText,
+                    showSources = message.webSearchSources.isNotEmpty(),
+                    hasTtsProviderAssigned = hasTtsProviderAssigned,
+                    isPlayingTts = isPlayingTts,
+                    isLoadingTts = isLoadingTts,
+                    isPausedTts = isPausedTts,
+                    onCopy = { copyToClipboard(contentText) },
+                    onPlayAudio = onPlayAudio,
+                    onPauseAudio = onPauseAudio,
+                    onShareClick = onShareClick,
+                    onShowSources = onShowSources,
+                    onStatsClick = onStatsClick,
+                ),
             )
         } else {
             Spacer(modifier = Modifier.size(ActionIconButtonSize))
@@ -99,28 +101,32 @@ internal fun AssistantResponseActionRow(
     }
 }
 
+private data class AssistantResponseActionsArgs(
+    val messageId: String,
+    val contentText: String,
+    val showSources: Boolean,
+    val hasTtsProviderAssigned: Boolean,
+    val isPlayingTts: Boolean,
+    val isLoadingTts: Boolean,
+    val isPausedTts: Boolean,
+    val onCopy: () -> Unit,
+    val onPlayAudio: (String) -> Unit,
+    val onPauseAudio: () -> Unit,
+    val onShareClick: (String) -> Unit,
+    val onShowSources: () -> Unit,
+    val onStatsClick: (String) -> Unit,
+)
+
 @Composable
 private fun AssistantResponseActions(
-    messageId: String,
-    contentText: String,
-    showSources: Boolean,
-    hasTtsProviderAssigned: Boolean,
-    isPlayingTts: Boolean,
-    isLoadingTts: Boolean,
-    isPausedTts: Boolean,
-    onCopy: () -> Unit,
-    onPlayAudio: (String) -> Unit,
-    onPauseAudio: () -> Unit,
-    onShareClick: (String) -> Unit,
-    onShowSources: () -> Unit,
-    onStatsClick: (String) -> Unit,
+    assistantResponseActionsArgs: AssistantResponseActionsArgs,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         EnclaveSecondaryIconButton(
-            onClick = { onShareClick(messageId) },
+            onClick = { assistantResponseActionsArgs.onShareClick(assistantResponseActionsArgs.messageId) },
             icon = Icons.Default.Share,
             contentDescription = "Share",
             size = ActionIconButtonSize,
@@ -128,46 +134,52 @@ private fun AssistantResponseActions(
         )
 
         EnclaveSecondaryIconButton(
-            onClick = onCopy,
+            onClick = assistantResponseActionsArgs.onCopy,
             icon = Icons.Filled.ContentCopy,
             contentDescription = "Copy response",
             size = ActionIconButtonSize,
             iconTint = EnclaveThemeAccessor.colors.textMuted,
         )
 
-        if (hasTtsProviderAssigned) {
+        if (assistantResponseActionsArgs.hasTtsProviderAssigned) {
             TtsPlaybackActionButton(
-                contentText = contentText,
-                isPlayingTts = isPlayingTts,
-                isLoadingTts = isLoadingTts,
-                isPausedTts = isPausedTts,
-                onPlayAudio = onPlayAudio,
-                onPauseAudio = onPauseAudio,
+                ttsPlaybackActionButtonArgs = TtsPlaybackActionButtonArgs(
+                    contentText = assistantResponseActionsArgs.contentText,
+                    isPlayingTts = assistantResponseActionsArgs.isPlayingTts,
+                    isLoadingTts = assistantResponseActionsArgs.isLoadingTts,
+                    isPausedTts = assistantResponseActionsArgs.isPausedTts,
+                    onPlayAudio = assistantResponseActionsArgs.onPlayAudio,
+                    onPauseAudio = assistantResponseActionsArgs.onPauseAudio,
+                ),
             )
         }
 
-        if (showSources) {
-            SourcesChip(onShowSources = onShowSources)
+        if (assistantResponseActionsArgs.showSources) {
+            SourcesChip(onShowSources = assistantResponseActionsArgs.onShowSources)
         }
 
         OverflowActionsMenu(
-            messageId = messageId,
-            onStatsClick = onStatsClick,
+            messageId = assistantResponseActionsArgs.messageId,
+            onStatsClick = assistantResponseActionsArgs.onStatsClick,
         )
     }
 }
 
+private data class TtsPlaybackActionButtonArgs(
+    val contentText: String,
+    val isPlayingTts: Boolean,
+    val isLoadingTts: Boolean,
+    val isPausedTts: Boolean,
+    val onPlayAudio: (String) -> Unit,
+    val onPauseAudio: () -> Unit,
+)
+
 @Composable
 private fun TtsPlaybackActionButton(
-    contentText: String,
-    isPlayingTts: Boolean,
-    isLoadingTts: Boolean,
-    isPausedTts: Boolean,
-    onPlayAudio: (String) -> Unit,
-    onPauseAudio: () -> Unit,
+    ttsPlaybackActionButtonArgs: TtsPlaybackActionButtonArgs,
 ) {
     when {
-        isLoadingTts -> {
+        ttsPlaybackActionButtonArgs.isLoadingTts -> {
             Box(
                 modifier = Modifier.size(ActionIconButtonSize),
                 contentAlignment = Alignment.Center,
@@ -178,18 +190,18 @@ private fun TtsPlaybackActionButton(
                 )
             }
         }
-        isPlayingTts -> {
+        ttsPlaybackActionButtonArgs.isPlayingTts -> {
             EnclaveSecondaryIconButton(
-                onClick = onPauseAudio,
+                onClick = ttsPlaybackActionButtonArgs.onPauseAudio,
                 icon = Icons.Filled.Pause,
                 contentDescription = "Pause audio",
                 size = ActionIconButtonSize,
                 iconTint = EnclaveThemeAccessor.colors.textMuted,
             )
         }
-        isPausedTts -> {
+        ttsPlaybackActionButtonArgs.isPausedTts -> {
             EnclaveSecondaryIconButton(
-                onClick = { onPlayAudio(contentText) },
+                onClick = { ttsPlaybackActionButtonArgs.onPlayAudio(ttsPlaybackActionButtonArgs.contentText) },
                 icon = Icons.Filled.PlayArrow,
                 contentDescription = "Resume audio",
                 size = ActionIconButtonSize,
@@ -198,7 +210,7 @@ private fun TtsPlaybackActionButton(
         }
         else -> {
             EnclaveSecondaryIconButton(
-                onClick = { onPlayAudio(contentText) },
+                onClick = { ttsPlaybackActionButtonArgs.onPlayAudio(ttsPlaybackActionButtonArgs.contentText) },
                 icon = Icons.AutoMirrored.Filled.VolumeUp,
                 contentDescription = "Read aloud",
                 size = ActionIconButtonSize,

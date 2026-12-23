@@ -43,78 +43,90 @@ internal fun VisionSheetSection(
     }
 }
 
+internal data class ByokSheetSectionArgs(
+    val uiState: SettingsUiState,
+    val onShowByokSheet: (Boolean) -> Unit,
+    val onNavigateToByokConfigure: () -> Unit,
+    val onStartCreateApiModelAsset: () -> Unit,
+    val onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
+    val onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
+    val onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    val onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
+    val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
+    val onDismissDeletionSafety: () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ByokSheetSection(
-    uiState: SettingsUiState,
-    onShowByokSheet: (Boolean) -> Unit,
-    onNavigateToByokConfigure: () -> Unit,
-    onStartCreateApiModelAsset: () -> Unit,
-    onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
-    onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
-    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
-    onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
-    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
-    onDismissDeletionSafety: () -> Unit,
+    byokSheetSectionArgs: ByokSheetSectionArgs,
 ) {
-    if (uiState.home.isApiProvidersSheetOpen) {
+    if (byokSheetSectionArgs.uiState.home.isApiProvidersSheetOpen) {
         ByokBottomSheet(
-            uiState = uiState,
-            onDismiss = { onShowByokSheet(false) },
-            onNavigateToByokConfigure = onNavigateToByokConfigure,
-            onStartCreateApiModelAsset = onStartCreateApiModelAsset,
-            onSelectApiModelAsset = onSelectApiModelAsset,
-            onSelectApiModelConfig = onSelectApiModelConfig,
-            onDeleteApiModelAsset = onDeleteApiModelAsset,
-            onDeleteApiModelConfig = onDeleteApiModelConfig,
-            onDeleteVaultCredential = onDeleteVaultCredential,
-            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-            onDismissDeletionSafety = onDismissDeletionSafety,
+            uiState = byokSheetSectionArgs.uiState,
+            onDismiss = { byokSheetSectionArgs.onShowByokSheet(false) },
+            onNavigateToByokConfigure = byokSheetSectionArgs.onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = byokSheetSectionArgs.onStartCreateApiModelAsset,
+            onSelectApiModelAsset = byokSheetSectionArgs.onSelectApiModelAsset,
+            onSelectApiModelConfig = byokSheetSectionArgs.onSelectApiModelConfig,
+            onDeleteApiModelAsset = byokSheetSectionArgs.onDeleteApiModelAsset,
+            onDeleteApiModelConfig = byokSheetSectionArgs.onDeleteApiModelConfig,
+            onDeleteVaultCredential = byokSheetSectionArgs.onDeleteVaultCredential,
+            onConfirmDeletionWithReassignment = byokSheetSectionArgs.onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = byokSheetSectionArgs.onDismissDeletionSafety,
         )
     }
 }
+
+internal data class TtsSheetSectionArgs(
+    val uiState: SettingsUiState,
+    val onShowTtsProvidersSheet: (Boolean) -> Unit,
+    val onNavigateToTtsConfigure: () -> Unit,
+    val onStartCreateTtsProviderAsset: () -> Unit,
+    val onSelectTtsProviderAsset: (TtsProviderAssetUi?) -> Unit,
+    val onDeleteTtsProviderAsset: (String) -> Unit,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TtsSheetSection(
-    uiState: SettingsUiState,
-    onShowTtsProvidersSheet: (Boolean) -> Unit,
-    onNavigateToTtsConfigure: () -> Unit,
-    onStartCreateTtsProviderAsset: () -> Unit,
-    onSelectTtsProviderAsset: (TtsProviderAssetUi?) -> Unit,
-    onDeleteTtsProviderAsset: (String) -> Unit,
+    ttsSheetSectionArgs: TtsSheetSectionArgs,
 ) {
-    if (uiState.home.isTtsProvidersSheetOpen) {
+    if (ttsSheetSectionArgs.uiState.home.isTtsProvidersSheetOpen) {
         TtsProvidersBottomSheet(
-            uiState = uiState,
-            onDismiss = { onShowTtsProvidersSheet(false) },
-            onNavigateToTtsConfigure = onNavigateToTtsConfigure,
-            onStartCreateTtsProviderAsset = onStartCreateTtsProviderAsset,
-            onSelectTtsProviderAsset = onSelectTtsProviderAsset,
-            onDeleteTtsProviderAsset = onDeleteTtsProviderAsset,
+            uiState = ttsSheetSectionArgs.uiState,
+            onDismiss = { ttsSheetSectionArgs.onShowTtsProvidersSheet(false) },
+            onNavigateToTtsConfigure = ttsSheetSectionArgs.onNavigateToTtsConfigure,
+            onStartCreateTtsProviderAsset = ttsSheetSectionArgs.onStartCreateTtsProviderAsset,
+            onSelectTtsProviderAsset = ttsSheetSectionArgs.onSelectTtsProviderAsset,
+            onDeleteTtsProviderAsset = ttsSheetSectionArgs.onDeleteTtsProviderAsset,
         )
     }
 }
 
+internal data class LiveVoiceSheetSectionArgs(
+    val uiState: SettingsUiState,
+    val onShowLiveVoiceProvidersSheet: (Boolean) -> Unit,
+    val onNavigateToLiveVoiceConfigure: () -> Unit,
+    val onStartCreateLiveVoiceProviderAsset: () -> Unit,
+    val onSelectLiveVoiceProviderAsset: (LiveVoiceProviderAssetUi?) -> Unit,
+    val onDeleteLiveVoiceProviderAsset: (String) -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LiveVoiceSheetSection(
-    uiState: SettingsUiState,
-    onShowLiveVoiceProvidersSheet: (Boolean) -> Unit,
-    onNavigateToLiveVoiceConfigure: () -> Unit,
-    onStartCreateLiveVoiceProviderAsset: () -> Unit,
-    onSelectLiveVoiceProviderAsset: (LiveVoiceProviderAssetUi?) -> Unit,
-    onDeleteLiveVoiceProviderAsset: (String) -> Unit,
+    liveVoiceSheetSectionArgs: LiveVoiceSheetSectionArgs,
 ) {
-    if (uiState.home.isLiveVoiceProvidersSheetOpen) {
+    if (liveVoiceSheetSectionArgs.uiState.home.isLiveVoiceProvidersSheetOpen) {
         LiveVoiceProvidersBottomSheet(
-            uiState = uiState,
-            onDismiss = { onShowLiveVoiceProvidersSheet(false) },
-            onNavigateToLiveVoiceConfigure = onNavigateToLiveVoiceConfigure,
-            onStartCreateLiveVoiceProviderAsset = onStartCreateLiveVoiceProviderAsset,
-            onSelectLiveVoiceProviderAsset = onSelectLiveVoiceProviderAsset,
-            onDeleteLiveVoiceProviderAsset = onDeleteLiveVoiceProviderAsset,
+            uiState = liveVoiceSheetSectionArgs.uiState,
+            onDismiss = { liveVoiceSheetSectionArgs.onShowLiveVoiceProvidersSheet(false) },
+            onNavigateToLiveVoiceConfigure = liveVoiceSheetSectionArgs.onNavigateToLiveVoiceConfigure,
+            onStartCreateLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onStartCreateLiveVoiceProviderAsset,
+            onSelectLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onSelectLiveVoiceProviderAsset,
+            onDeleteLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onDeleteLiveVoiceProviderAsset,
         )
     }
 }
@@ -135,80 +147,92 @@ internal fun DataControlsSheetSection(
     }
 }
 
+internal data class MemoriesSheetSectionArgs(
+    val uiState: SettingsUiState,
+    val onShowMemoriesSheet: (Boolean) -> Unit,
+    val onAddMemory: () -> Unit,
+    val onEditMemory: (StoredMemory) -> Unit,
+    val onUpdateMemoryDraft: (String, MemoryCategoryUi) -> Unit,
+    val onSaveMemory: () -> Unit,
+    val onCancelMemoryEdit: () -> Unit,
+    val onDeleteMemory: (String) -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MemoriesSheetSection(
-    uiState: SettingsUiState,
-    onShowMemoriesSheet: (Boolean) -> Unit,
-    onAddMemory: () -> Unit,
-    onEditMemory: (StoredMemory) -> Unit,
-    onUpdateMemoryDraft: (String, MemoryCategoryUi) -> Unit,
-    onSaveMemory: () -> Unit,
-    onCancelMemoryEdit: () -> Unit,
-    onDeleteMemory: (String) -> Unit,
+    memoriesSheetSectionArgs: MemoriesSheetSectionArgs,
 ) {
-    if (uiState.home.isMemoriesSheetOpen) {
+    if (memoriesSheetSectionArgs.uiState.home.isMemoriesSheetOpen) {
         MemoriesBottomSheet(
-            uiState = uiState,
-            onDismiss = { onShowMemoriesSheet(false) },
-            onAddMemory = onAddMemory,
-            onEditMemory = onEditMemory,
-            onUpdateMemoryDraft = onUpdateMemoryDraft,
-            onSaveMemory = onSaveMemory,
-            onCancelMemoryEdit = onCancelMemoryEdit,
-            onDeleteMemory = onDeleteMemory,
+            uiState = memoriesSheetSectionArgs.uiState,
+            onDismiss = { memoriesSheetSectionArgs.onShowMemoriesSheet(false) },
+            onAddMemory = memoriesSheetSectionArgs.onAddMemory,
+            onEditMemory = memoriesSheetSectionArgs.onEditMemory,
+            onUpdateMemoryDraft = memoriesSheetSectionArgs.onUpdateMemoryDraft,
+            onSaveMemory = memoriesSheetSectionArgs.onSaveMemory,
+            onCancelMemoryEdit = memoriesSheetSectionArgs.onCancelMemoryEdit,
+            onDeleteMemory = memoriesSheetSectionArgs.onDeleteMemory,
         )
     }
 }
+
+internal data class LocalModelsSheetSectionArgs(
+    val uiState: SettingsUiState,
+    val onShowLocalModelsSheet: (Boolean) -> Unit,
+    val onNavigateToLocalModelConfigure: () -> Unit,
+    val onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
+    val onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
+    val onDeleteLocalModelAsset: (String) -> Unit,
+    val onDeleteLocalModelConfig: (String) -> Unit,
+    val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
+    val onDismissDeletionSafety: () -> Unit,
+    val onDeleteModelPack: (String) -> Unit,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LocalModelsSheetSection(
-    uiState: SettingsUiState,
-    onShowLocalModelsSheet: (Boolean) -> Unit,
-    onNavigateToLocalModelConfigure: () -> Unit,
-    onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
-    onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
-    onDeleteLocalModelAsset: (String) -> Unit,
-    onDeleteLocalModelConfig: (String) -> Unit,
-    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
-    onDismissDeletionSafety: () -> Unit,
-    onDeleteModelPack: (String) -> Unit,
+    localModelsSheetSectionArgs: LocalModelsSheetSectionArgs,
 ) {
-    if (uiState.home.isLocalModelsSheetOpen) {
+    if (localModelsSheetSectionArgs.uiState.home.isLocalModelsSheetOpen) {
         LocalModelsSheetRoute(
-            uiState = uiState,
-            onDismiss = { onShowLocalModelsSheet(false) },
-            onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
-            onSelectLocalModelAsset = onSelectLocalModelAsset,
-            onSelectLocalModelConfig = onSelectLocalModelConfig,
-            onDeleteLocalModelAsset = onDeleteLocalModelAsset,
-            onDeleteLocalModelConfig = onDeleteLocalModelConfig,
-            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-            onDismissDeletionSafety = onDismissDeletionSafety,
-            onDeleteModelPack = onDeleteModelPack,
+            uiState = localModelsSheetSectionArgs.uiState,
+            onDismiss = { localModelsSheetSectionArgs.onShowLocalModelsSheet(false) },
+            onNavigateToLocalModelConfigure = localModelsSheetSectionArgs.onNavigateToLocalModelConfigure,
+            onSelectLocalModelAsset = localModelsSheetSectionArgs.onSelectLocalModelAsset,
+            onSelectLocalModelConfig = localModelsSheetSectionArgs.onSelectLocalModelConfig,
+            onDeleteLocalModelAsset = localModelsSheetSectionArgs.onDeleteLocalModelAsset,
+            onDeleteLocalModelConfig = localModelsSheetSectionArgs.onDeleteLocalModelConfig,
+            onConfirmDeletionWithReassignment = localModelsSheetSectionArgs.onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = localModelsSheetSectionArgs.onDismissDeletionSafety,
+            onDeleteModelPack = localModelsSheetSectionArgs.onDeleteModelPack,
         )
     }
 }
 
+internal data class MediaProvidersSheetSectionArgs(
+    val uiState: SettingsUiState,
+    val onShowMediaProvidersSheet: (Boolean) -> Unit,
+    val onNavigateToMediaConfigure: () -> Unit,
+    val onStartCreateMediaProviderAsset: () -> Unit,
+    val onSelectMediaProviderAsset: (MediaProviderAssetUi?) -> Unit,
+    val onDeleteMediaProviderAsset: (String) -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MediaProvidersSheetSection(
-    uiState: SettingsUiState,
-    onShowMediaProvidersSheet: (Boolean) -> Unit,
-    onNavigateToMediaConfigure: () -> Unit,
-    onStartCreateMediaProviderAsset: () -> Unit,
-    onSelectMediaProviderAsset: (MediaProviderAssetUi?) -> Unit,
-    onDeleteMediaProviderAsset: (String) -> Unit,
+    mediaProvidersSheetSectionArgs: MediaProvidersSheetSectionArgs,
 ) {
-    if (uiState.home.isMediaProvidersSheetOpen) {
+    if (mediaProvidersSheetSectionArgs.uiState.home.isMediaProvidersSheetOpen) {
         MediaProvidersBottomSheet(
-            uiState = uiState,
-            onDismiss = { onShowMediaProvidersSheet(false) },
-            onNavigateToMediaConfigure = onNavigateToMediaConfigure,
-            onStartCreateMediaProviderAsset = onStartCreateMediaProviderAsset,
-            onSelectMediaProviderAsset = onSelectMediaProviderAsset,
-            onDeleteMediaProviderAsset = onDeleteMediaProviderAsset,
+            uiState = mediaProvidersSheetSectionArgs.uiState,
+            onDismiss = { mediaProvidersSheetSectionArgs.onShowMediaProvidersSheet(false) },
+            onNavigateToMediaConfigure = mediaProvidersSheetSectionArgs.onNavigateToMediaConfigure,
+            onStartCreateMediaProviderAsset = mediaProvidersSheetSectionArgs.onStartCreateMediaProviderAsset,
+            onSelectMediaProviderAsset = mediaProvidersSheetSectionArgs.onSelectMediaProviderAsset,
+            onDeleteMediaProviderAsset = mediaProvidersSheetSectionArgs.onDeleteMediaProviderAsset,
         )
     }
 }

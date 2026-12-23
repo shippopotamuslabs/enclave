@@ -54,20 +54,25 @@ private sealed interface MessageListIndicatorPlacement {
     }
 }
 
+internal data class MessageListItemArgs(
+    val message: ChatMessage,
+    val activeToolCallBanner: ToolCallBannerUi?,
+    val hasTtsProviderAssigned: Boolean,
+    val isPlayingTts: Boolean,
+    val isLoadingTts: Boolean,
+    val isPausedTts: Boolean,
+    val chatMode: ChatModeUi,
+    val callbacks: MessageListCallbacks,
+    val isPreview: Boolean,
+)
+
 @Composable
 internal fun MessageListItem(
-    message: ChatMessage,
-    activeToolCallBanner: ToolCallBannerUi?,
-    hasTtsProviderAssigned: Boolean,
-    isPlayingTts: Boolean,
-    isLoadingTts: Boolean,
-    isPausedTts: Boolean,
-    chatMode: ChatModeUi,
-    callbacks: MessageListCallbacks,
-    isPreview: Boolean,
+    messageListItemArgs: MessageListItemArgs,
     modifier: Modifier = Modifier,
 ) {
-    val reserveCrewGeneratingSlotState = rememberReserveCrewGeneratingSlot(chatMode = chatMode, message = message)
+    val reserveCrewGeneratingSlotState =
+        rememberReserveCrewGeneratingSlot(chatMode = messageListItemArgs.chatMode, message = messageListItemArgs.message)
     var reserveCrewGeneratingSlot by reserveCrewGeneratingSlotState
 
     Column(
@@ -76,50 +81,54 @@ internal fun MessageListItem(
                 .fillMaxWidth()
                 .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
     ) {
-        val (hasTranscriptSegments, hasStreamingThinkingSegment) = messageListTranscriptFlags(message)
+        val (hasTranscriptSegments, hasStreamingThinkingSegment) = messageListTranscriptFlags(messageListItemArgs.message)
         if (!hasTranscriptSegments) {
             MessageListItemIndicators(
-                modelDisplayName = message.modelDisplayName,
-                indicatorState = message.indicatorState,
-                transcriptSegments = message.transcriptSegments,
-                activeToolCallBanner = activeToolCallBanner,
-                chatMode = chatMode,
-                placement = MessageListIndicatorPlacement.TopLevel,
-                reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
-                isPreview = isPreview,
+                messageListItemIndicatorsArgs = MessageListItemIndicatorsArgs(
+                    modelDisplayName = messageListItemArgs.message.modelDisplayName,
+                    indicatorState = messageListItemArgs.message.indicatorState,
+                    transcriptSegments = messageListItemArgs.message.transcriptSegments,
+                    activeToolCallBanner = messageListItemArgs.activeToolCallBanner,
+                    chatMode = messageListItemArgs.chatMode,
+                    placement = MessageListIndicatorPlacement.TopLevel,
+                    reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
+                    isPreview = messageListItemArgs.isPreview,
+                ),
             )
         }
 
-        if (message.role == MessageRole.User) {
+        if (messageListItemArgs.message.role == MessageRole.User) {
             MessageBubble(
-                message = message,
-                onEditClick = callbacks.onEditMessage,
+                message = messageListItemArgs.message,
+                onEditClick = messageListItemArgs.callbacks.onEditMessage,
             )
         } else {
             AssistantResponse(
-                message = message,
-                isPreview = isPreview,
-                hasTtsProviderAssigned = hasTtsProviderAssigned,
-                isPlayingTts = isPlayingTts,
-                isLoadingTts = isLoadingTts,
-                isPausedTts = isPausedTts,
-                toolCallBanner = activeToolCallBanner,
+                message = messageListItemArgs.message,
+                isPreview = messageListItemArgs.isPreview,
+                hasTtsProviderAssigned = messageListItemArgs.hasTtsProviderAssigned,
+                isPlayingTts = messageListItemArgs.isPlayingTts,
+                isLoadingTts = messageListItemArgs.isLoadingTts,
+                isPausedTts = messageListItemArgs.isPausedTts,
+                toolCallBanner = messageListItemArgs.activeToolCallBanner,
                 trailingStatusIndicator =
                     messageListTrailingIndicators(
-                        message = message,
-                        hasTranscriptSegments = hasTranscriptSegments,
-                        hasStreamingThinkingSegment = hasStreamingThinkingSegment,
-                        activeToolCallBanner = activeToolCallBanner,
-                        chatMode = chatMode,
-                        reserveCrewGeneratingSlotState = reserveCrewGeneratingSlotState,
-                        isPreview = isPreview,
+                        messageListTrailingIndicatorsArgs = MessageListTrailingIndicatorsArgs(
+                            message = messageListItemArgs.message,
+                            hasTranscriptSegments = hasTranscriptSegments,
+                            hasStreamingThinkingSegment = hasStreamingThinkingSegment,
+                            activeToolCallBanner = messageListItemArgs.activeToolCallBanner,
+                            chatMode = messageListItemArgs.chatMode,
+                            reserveCrewGeneratingSlotState = reserveCrewGeneratingSlotState,
+                            isPreview = messageListItemArgs.isPreview,
+                        ),
                     ),
-                onPlayAudio = callbacks.onPlayAudio,
-                onPauseAudio = callbacks.onPauseAudio,
-                onArtifactCardClick = callbacks.onArtifactCardClick,
-                onNavigateToStudio = callbacks.onNavigateToStudio,
-                onShareClick = callbacks.onShareClick,
-                onStatsClick = callbacks.onStatsClick,
+                onPlayAudio = messageListItemArgs.callbacks.onPlayAudio,
+                onPauseAudio = messageListItemArgs.callbacks.onPauseAudio,
+                onArtifactCardClick = messageListItemArgs.callbacks.onArtifactCardClick,
+                onNavigateToStudio = messageListItemArgs.callbacks.onNavigateToStudio,
+                onShareClick = messageListItemArgs.callbacks.onShareClick,
+                onStatsClick = messageListItemArgs.callbacks.onStatsClick,
             )
         }
     }
@@ -151,53 +160,63 @@ private fun messageListTranscriptFlags(message: ChatMessage): Pair<Boolean, Bool
     return hasTranscriptSegments to hasStreamingThinkingSegment
 }
 
+private data class MessageListTrailingIndicatorsArgs(
+    val message: ChatMessage,
+    val hasTranscriptSegments: Boolean,
+    val hasStreamingThinkingSegment: Boolean,
+    val activeToolCallBanner: ToolCallBannerUi?,
+    val chatMode: ChatModeUi,
+    val reserveCrewGeneratingSlotState: androidx.compose.runtime.State<Boolean>,
+    val isPreview: Boolean,
+)
+
 private fun messageListTrailingIndicators(
-    message: ChatMessage,
-    hasTranscriptSegments: Boolean,
-    hasStreamingThinkingSegment: Boolean,
-    activeToolCallBanner: ToolCallBannerUi?,
-    chatMode: ChatModeUi,
-    reserveCrewGeneratingSlotState: androidx.compose.runtime.State<Boolean>,
-    isPreview: Boolean,
-): (@Composable () -> Unit)? =
-    if (hasTranscriptSegments) {
+    messageListTrailingIndicatorsArgs: MessageListTrailingIndicatorsArgs,
+): (@Composable () -> Unit)? {
+    return if (messageListTrailingIndicatorsArgs.hasTranscriptSegments) {
         {
             MessageListItemIndicators(
-                modelDisplayName = message.modelDisplayName,
-                indicatorState = message.indicatorState,
-                transcriptSegments = message.transcriptSegments,
-                activeToolCallBanner = activeToolCallBanner,
-                chatMode = chatMode,
-                placement =
-                    MessageListIndicatorPlacement.TranscriptTrailing(
-                        hasStreamingThinkingSegment = hasStreamingThinkingSegment,
+                messageListItemIndicatorsArgs = MessageListItemIndicatorsArgs(
+                    modelDisplayName = messageListTrailingIndicatorsArgs.message.modelDisplayName,
+                    indicatorState = messageListTrailingIndicatorsArgs.message.indicatorState,
+                    transcriptSegments = messageListTrailingIndicatorsArgs.message.transcriptSegments,
+                    activeToolCallBanner = messageListTrailingIndicatorsArgs.activeToolCallBanner,
+                    chatMode = messageListTrailingIndicatorsArgs.chatMode,
+                    placement = MessageListIndicatorPlacement.TranscriptTrailing(
+                        hasStreamingThinkingSegment = messageListTrailingIndicatorsArgs.hasStreamingThinkingSegment,
                     ),
-                reserveCrewGeneratingSlot = reserveCrewGeneratingSlotState.value,
-                isPreview = isPreview,
+                    reserveCrewGeneratingSlot = messageListTrailingIndicatorsArgs.reserveCrewGeneratingSlotState.value,
+                    isPreview = messageListTrailingIndicatorsArgs.isPreview,
+                ),
             )
         }
     } else {
         null
     }
+}
+
+private data class MessageListItemIndicatorsArgs(
+    val modelDisplayName: String,
+    val indicatorState: IndicatorState?,
+    val transcriptSegments: List<TranscriptSegmentUi>,
+    val activeToolCallBanner: ToolCallBannerUi?,
+    val chatMode: ChatModeUi,
+    val placement: MessageListIndicatorPlacement,
+    val reserveCrewGeneratingSlot: Boolean,
+    val isPreview: Boolean,
+)
 
 @Composable
 private fun MessageListItemIndicators(
-    modelDisplayName: String,
-    indicatorState: IndicatorState?,
-    transcriptSegments: List<TranscriptSegmentUi>,
-    activeToolCallBanner: ToolCallBannerUi?,
-    chatMode: ChatModeUi,
-    placement: MessageListIndicatorPlacement,
-    reserveCrewGeneratingSlot: Boolean,
-    isPreview: Boolean,
+    messageListItemIndicatorsArgs: MessageListItemIndicatorsArgs,
 ) {
-    if ((indicatorState == null) && (activeToolCallBanner == null)) return
+    if ((messageListItemIndicatorsArgs.indicatorState == null) && (messageListItemIndicatorsArgs.activeToolCallBanner == null)) return
 
     var isThinkingSheetVisible by remember { mutableStateOf(value = false) }
     var elapsedSeconds by remember { mutableIntStateOf(0) }
 
-    val startTime = indicatorState?.let(::indicatorThinkingStartTime) ?: 0L
-    val isThinkingActive = indicatorState?.let(::isIndicatorThinkingActive) ?: false
+    val startTime = messageListItemIndicatorsArgs.indicatorState?.let(::indicatorThinkingStartTime) ?: 0L
+    val isThinkingActive = messageListItemIndicatorsArgs.indicatorState?.let(::isIndicatorThinkingActive) ?: false
 
     if ((startTime > 0) && isThinkingActive) {
         LaunchedEffect(startTime) {
@@ -208,99 +227,108 @@ private fun MessageListItemIndicators(
         }
     }
 
-    LaunchedEffect(indicatorState) {
-        if ((indicatorState != null) && !isThinkingActive) {
-            elapsedSeconds = settledIndicatorElapsedSeconds(indicatorState)
+    LaunchedEffect(messageListItemIndicatorsArgs.indicatorState) {
+        if ((messageListItemIndicatorsArgs.indicatorState != null) && !isThinkingActive) {
+            elapsedSeconds = settledIndicatorElapsedSeconds(messageListItemIndicatorsArgs.indicatorState)
         }
     }
 
     MessageListIndicatorBody(
-        modelDisplayName = modelDisplayName,
-        indicatorState = indicatorState,
-        activeToolCallBanner = activeToolCallBanner,
-        chatMode = chatMode,
-        placement = placement,
-        reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
-        elapsedSeconds = elapsedSeconds,
-        isThinkingSheetVisible = isThinkingSheetVisible,
+        messageListIndicatorBodyArgs = MessageListIndicatorBodyArgs(
+            modelDisplayName = messageListItemIndicatorsArgs.modelDisplayName,
+            indicatorState = messageListItemIndicatorsArgs.indicatorState,
+            activeToolCallBanner = messageListItemIndicatorsArgs.activeToolCallBanner,
+            chatMode = messageListItemIndicatorsArgs.chatMode,
+            placement = messageListItemIndicatorsArgs.placement,
+            reserveCrewGeneratingSlot = messageListItemIndicatorsArgs.reserveCrewGeneratingSlot,
+            elapsedSeconds = elapsedSeconds,
+            isThinkingSheetVisible = isThinkingSheetVisible,
+        ),
     ) {
         isThinkingSheetVisible = !isThinkingSheetVisible
     }
 
-    if (isThinkingSheetVisible && (indicatorState != null)) {
+    if (isThinkingSheetVisible && (messageListItemIndicatorsArgs.indicatorState != null)) {
         ThinkingDetailsBottomSheet(
             isVisible = true,
-            thinkingRaw = liveThinkingTextForSheet(transcriptSegments, indicatorState),
-            thinkingDurationSeconds = indicatorThinkingDurationForSheet(indicatorState),
+            thinkingRaw =
+                liveThinkingTextForSheet(messageListItemIndicatorsArgs.transcriptSegments, messageListItemIndicatorsArgs.indicatorState),
+            thinkingDurationSeconds = indicatorThinkingDurationForSheet(messageListItemIndicatorsArgs.indicatorState),
             elapsedSeconds = elapsedSeconds,
-            isStreaming = isIndicatorStreaming(indicatorState),
+            isStreaming = isIndicatorStreaming(messageListItemIndicatorsArgs.indicatorState),
             onDismiss = { isThinkingSheetVisible = false },
-            isPreview = isPreview,
+            isPreview = messageListItemIndicatorsArgs.isPreview,
         )
     }
 }
 
+private data class MessageListIndicatorBodyArgs(
+    val modelDisplayName: String,
+    val indicatorState: IndicatorState?,
+    val activeToolCallBanner: ToolCallBannerUi?,
+    val chatMode: ChatModeUi,
+    val placement: MessageListIndicatorPlacement,
+    val reserveCrewGeneratingSlot: Boolean,
+    val elapsedSeconds: Int,
+    val isThinkingSheetVisible: Boolean,
+)
+
 @Composable
 private fun MessageListIndicatorBody(
-    modelDisplayName: String,
-    indicatorState: IndicatorState?,
-    activeToolCallBanner: ToolCallBannerUi?,
-    chatMode: ChatModeUi,
-    placement: MessageListIndicatorPlacement,
-    reserveCrewGeneratingSlot: Boolean,
-    elapsedSeconds: Int,
-    isThinkingSheetVisible: Boolean,
+    messageListIndicatorBodyArgs: MessageListIndicatorBodyArgs,
     onToggleThinkingSheet: () -> Unit,
 ) {
-    if (activeToolCallBanner != null) {
-        if (!shouldShowActiveToolCallBanner(placement)) {
+    if (messageListIndicatorBodyArgs.activeToolCallBanner != null) {
+        if (!shouldShowActiveToolCallBanner(messageListIndicatorBodyArgs.placement)) {
             return
         }
         ActiveToolCallIndicator(
-            indicatorState = indicatorState,
-            activeToolCallBanner = activeToolCallBanner,
-            elapsedSeconds = elapsedSeconds,
-            isThinkingSheetVisible = isThinkingSheetVisible,
+            indicatorState = messageListIndicatorBodyArgs.indicatorState,
+            activeToolCallBanner = messageListIndicatorBodyArgs.activeToolCallBanner,
+            elapsedSeconds = messageListIndicatorBodyArgs.elapsedSeconds,
+            isThinkingSheetVisible = messageListIndicatorBodyArgs.isThinkingSheetVisible,
             onToggleThinkingSheet = onToggleThinkingSheet,
         )
         return
     }
 
-    when (indicatorState) {
+    when (messageListIndicatorBodyArgs.indicatorState) {
         is IndicatorState.EngineLoading ->
             EngineLoadingIndicatorSection(
-                indicatorState = indicatorState,
-                placement = placement,
-                hasTranscriptSegments = placement.hasTranscriptSegments,
-                modelDisplayName = modelDisplayName,
+                indicatorState = messageListIndicatorBodyArgs.indicatorState,
+                placement = messageListIndicatorBodyArgs.placement,
+                hasTranscriptSegments = messageListIndicatorBodyArgs.placement.hasTranscriptSegments,
+                modelDisplayName = messageListIndicatorBodyArgs.modelDisplayName,
             )
         is IndicatorState.Thinking ->
             ThinkingIndicatorSection(
-                indicatorState = indicatorState,
-                placement = placement,
-                suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
-                hasStreamingThinkingSegment = placement.hasStreamingThinkingSegment,
-                elapsedSeconds = elapsedSeconds,
-                isThinkingSheetVisible = isThinkingSheetVisible,
-                onToggleThinkingSheet = onToggleThinkingSheet,
+                thinkingIndicatorSectionArgs = ThinkingIndicatorSectionArgs(
+                    indicatorState = messageListIndicatorBodyArgs.indicatorState,
+                    placement = messageListIndicatorBodyArgs.placement,
+                    suppressDuplicateThoughtForHeader = messageListIndicatorBodyArgs.placement.suppressDuplicateThoughtForHeader,
+                    hasStreamingThinkingSegment = messageListIndicatorBodyArgs.placement.hasStreamingThinkingSegment,
+                    elapsedSeconds = messageListIndicatorBodyArgs.elapsedSeconds,
+                    isThinkingSheetVisible = messageListIndicatorBodyArgs.isThinkingSheetVisible,
+                    onToggleThinkingSheet = onToggleThinkingSheet,
+                ),
             )
         is IndicatorState.Processing ->
             ProcessingIndicatorSection(
-                indicatorState = indicatorState,
-                placement = placement,
-                hasTranscriptSegments = placement.hasTranscriptSegments,
-                hasStreamingThinkingSegment = placement.hasStreamingThinkingSegment,
+                indicatorState = messageListIndicatorBodyArgs.indicatorState,
+                placement = messageListIndicatorBodyArgs.placement,
+                hasTranscriptSegments = messageListIndicatorBodyArgs.placement.hasTranscriptSegments,
+                hasStreamingThinkingSegment = messageListIndicatorBodyArgs.placement.hasStreamingThinkingSegment,
             )
         is IndicatorState.Generating, is IndicatorState.Complete -> {
             IndicatorTopLevelSection(
-                indicatorState = indicatorState,
-                placement = placement,
-                chatMode = chatMode,
-                reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
+                indicatorState = messageListIndicatorBodyArgs.indicatorState,
+                placement = messageListIndicatorBodyArgs.placement,
+                chatMode = messageListIndicatorBodyArgs.chatMode,
+                reserveCrewGeneratingSlot = messageListIndicatorBodyArgs.reserveCrewGeneratingSlot,
                 displayState =
                     ThinkingDisplayState(
-                        elapsedSeconds = elapsedSeconds,
-                        isThinkingSheetVisible = isThinkingSheetVisible,
+                        elapsedSeconds = messageListIndicatorBodyArgs.elapsedSeconds,
+                        isThinkingSheetVisible = messageListIndicatorBodyArgs.isThinkingSheetVisible,
                         onToggleThinkingSheet = onToggleThinkingSheet,
                     ),
             )
@@ -331,21 +359,25 @@ private fun IndicatorTopLevelSection(
     when (indicatorState) {
         is IndicatorState.Generating ->
             GeneratingIndicatorSection(
-                indicatorState = indicatorState,
-                chatMode = chatMode,
-                suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
-                elapsedSeconds = displayState.elapsedSeconds,
-                isThinkingSheetVisible = displayState.isThinkingSheetVisible,
-                onToggleThinkingSheet = displayState.onToggleThinkingSheet,
+                generatingIndicatorSectionArgs = GeneratingIndicatorSectionArgs(
+                    indicatorState = indicatorState,
+                    chatMode = chatMode,
+                    suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
+                    elapsedSeconds = displayState.elapsedSeconds,
+                    isThinkingSheetVisible = displayState.isThinkingSheetVisible,
+                    onToggleThinkingSheet = displayState.onToggleThinkingSheet,
+                ),
             )
         is IndicatorState.Complete ->
             CompleteIndicatorSection(
-                indicatorState = indicatorState,
-                suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
-                reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
-                elapsedSeconds = displayState.elapsedSeconds,
-                isThinkingSheetVisible = displayState.isThinkingSheetVisible,
-                onToggleThinkingSheet = displayState.onToggleThinkingSheet,
+                completeIndicatorSectionArgs = CompleteIndicatorSectionArgs(
+                    indicatorState = indicatorState,
+                    suppressDuplicateThoughtForHeader = placement.suppressDuplicateThoughtForHeader,
+                    reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
+                    elapsedSeconds = displayState.elapsedSeconds,
+                    isThinkingSheetVisible = displayState.isThinkingSheetVisible,
+                    onToggleThinkingSheet = displayState.onToggleThinkingSheet,
+                ),
             )
         else -> Unit
     }
@@ -366,28 +398,34 @@ private fun EngineLoadingIndicatorSection(
     }
 }
 
+private data class ThinkingIndicatorSectionArgs(
+    val indicatorState: IndicatorState.Thinking,
+    val placement: MessageListIndicatorPlacement,
+    val suppressDuplicateThoughtForHeader: Boolean,
+    val hasStreamingThinkingSegment: Boolean,
+    val elapsedSeconds: Int,
+    val isThinkingSheetVisible: Boolean,
+    val onToggleThinkingSheet: () -> Unit,
+)
+
 @Composable
 private fun ThinkingIndicatorSection(
-    indicatorState: IndicatorState.Thinking,
-    placement: MessageListIndicatorPlacement,
-    suppressDuplicateThoughtForHeader: Boolean,
-    hasStreamingThinkingSegment: Boolean,
-    elapsedSeconds: Int,
-    isThinkingSheetVisible: Boolean,
-    onToggleThinkingSheet: () -> Unit,
+    thinkingIndicatorSectionArgs: ThinkingIndicatorSectionArgs,
 ) {
     val showThinkingIndicator =
-        when (placement) {
+        when (thinkingIndicatorSectionArgs.placement) {
             is MessageListIndicatorPlacement.TopLevel ->
-                transcriptLayoutShowsTopThinkingIndicator(indicatorState, suppressDuplicateThoughtForHeader)
+                transcriptLayoutShowsTopThinkingIndicator(thinkingIndicatorSectionArgs.indicatorState, thinkingIndicatorSectionArgs
+                    .suppressDuplicateThoughtForHeader)
             is MessageListIndicatorPlacement.TranscriptTrailing ->
-                transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasStreamingThinkingSegment)
+                transcriptLayoutShowsTrailingStatusIndicator(thinkingIndicatorSectionArgs.indicatorState, thinkingIndicatorSectionArgs
+                    .hasStreamingThinkingSegment)
         }
     if (showThinkingIndicator) {
         ThinkingIndicator(
-            elapsedSeconds = elapsedSeconds,
-            isExpanded = isThinkingSheetVisible,
-            onToggleDetails = onToggleThinkingSheet,
+            elapsedSeconds = thinkingIndicatorSectionArgs.elapsedSeconds,
+            isExpanded = thinkingIndicatorSectionArgs.isThinkingSheetVisible,
+            onToggleDetails = thinkingIndicatorSectionArgs.onToggleThinkingSheet,
         )
     }
 }
@@ -431,49 +469,59 @@ private fun ActiveToolCallIndicator(
     }
 }
 
+private data class GeneratingIndicatorSectionArgs(
+    val indicatorState: IndicatorState.Generating,
+    val chatMode: ChatModeUi,
+    val suppressDuplicateThoughtForHeader: Boolean,
+    val elapsedSeconds: Int,
+    val isThinkingSheetVisible: Boolean,
+    val onToggleThinkingSheet: () -> Unit,
+)
+
 @Composable
 private fun GeneratingIndicatorSection(
-    indicatorState: IndicatorState.Generating,
-    chatMode: ChatModeUi,
-    suppressDuplicateThoughtForHeader: Boolean,
-    elapsedSeconds: Int,
-    isThinkingSheetVisible: Boolean,
-    onToggleThinkingSheet: () -> Unit,
+    generatingIndicatorSectionArgs: GeneratingIndicatorSectionArgs,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (transcriptLayoutShowsAggregateThoughtForHeader(indicatorState, suppressDuplicateThoughtForHeader)) {
+        if (transcriptLayoutShowsAggregateThoughtForHeader(generatingIndicatorSectionArgs.indicatorState, generatingIndicatorSectionArgs
+            .suppressDuplicateThoughtForHeader)) {
             ThoughtForHeader(
                 modifier = Modifier.padding(top = 8.dp),
-                durationText = formatThinkingDuration(elapsedSeconds),
-                isExpanded = isThinkingSheetVisible,
-                onViewFullThinking = onToggleThinkingSheet,
+                durationText = formatThinkingDuration(generatingIndicatorSectionArgs.elapsedSeconds),
+                isExpanded = generatingIndicatorSectionArgs.isThinkingSheetVisible,
+                onViewFullThinking = generatingIndicatorSectionArgs.onToggleThinkingSheet,
             )
         }
 
-        if (chatMode == ChatModeUi.COUNCIL) {
+        if (generatingIndicatorSectionArgs.chatMode == ChatModeUi.COUNCIL) {
             GeneratingIndicator()
         }
     }
 }
 
+private data class CompleteIndicatorSectionArgs(
+    val indicatorState: IndicatorState.Complete,
+    val suppressDuplicateThoughtForHeader: Boolean,
+    val reserveCrewGeneratingSlot: Boolean,
+    val elapsedSeconds: Int,
+    val isThinkingSheetVisible: Boolean,
+    val onToggleThinkingSheet: () -> Unit,
+)
+
 @Composable
 private fun CompleteIndicatorSection(
-    indicatorState: IndicatorState.Complete,
-    suppressDuplicateThoughtForHeader: Boolean,
-    reserveCrewGeneratingSlot: Boolean,
-    elapsedSeconds: Int,
-    isThinkingSheetVisible: Boolean,
-    onToggleThinkingSheet: () -> Unit,
+    completeIndicatorSectionArgs: CompleteIndicatorSectionArgs,
 ) {
-    if (transcriptLayoutShowsAggregateThoughtForHeader(indicatorState, suppressDuplicateThoughtForHeader)) {
+    if (transcriptLayoutShowsAggregateThoughtForHeader(completeIndicatorSectionArgs.indicatorState, completeIndicatorSectionArgs
+        .suppressDuplicateThoughtForHeader)) {
         ThoughtForHeader(
             modifier = Modifier.padding(top = 8.dp),
-            durationText = formatThinkingDuration(elapsedSeconds),
-            isExpanded = isThinkingSheetVisible,
-            onViewFullThinking = onToggleThinkingSheet,
+            durationText = formatThinkingDuration(completeIndicatorSectionArgs.elapsedSeconds),
+            isExpanded = completeIndicatorSectionArgs.isThinkingSheetVisible,
+            onViewFullThinking = completeIndicatorSectionArgs.onToggleThinkingSheet,
         )
     }
-    if (reserveCrewGeneratingSlot) {
+    if (completeIndicatorSectionArgs.reserveCrewGeneratingSlot) {
         Spacer(modifier = Modifier.height(CrewGeneratingIndicatorReservedHeight))
     }
 }

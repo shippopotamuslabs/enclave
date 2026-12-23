@@ -128,31 +128,34 @@ fun ModelSelectionContent(
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 
         ModelSelectionFilterHeader(
-            isProviderFiltering = isProviderFiltering,
-            availableModels = availableModels,
-            sortOption = sortOption,
-            providerFilters = providerFilters,
-            onUpdateSortOption = onUpdateSortOption,
-            onToggleProviderFilter = onToggleProviderFilter,
-            onClearProviderFilters = onClearProviderFilters,
+            modelSelectionFilterHeaderArgs = ModelSelectionFilterHeaderArgs(
+                isProviderFiltering = isProviderFiltering,
+                availableModels = availableModels,
+                sortOption = sortOption,
+                providerFilters = providerFilters,
+                onUpdateSortOption = onUpdateSortOption,
+                onToggleProviderFilter = onToggleProviderFilter,
+                onClearProviderFilters = onClearProviderFilters,
+            ),
         )
 
         val showCustomModel = !isProviderFiltering && searchQuery.isNotBlank() && filteredModels.none { it.modelId == searchQuery }
 
         ModelSelectionList(
-            modifier = Modifier.weight(1f, fill = false),
-            filterState =
-                ModelFilterState(
+            modelSelectionListArgs = ModelSelectionListArgs(
+                filterState = ModelFilterState(
                     isProviderFiltering = isProviderFiltering,
                     filteredProviders = filteredProviders,
                     providerFilters = providerFilters,
                     showCustomModel = showCustomModel,
                     searchQuery = searchQuery,
                 ),
-            filteredModels = filteredModels,
-            onToggleProviderFilter = onToggleProviderFilter,
-            onModelSelected = onModelSelected,
-            onDismissRequest = onDismissRequest,
+                filteredModels = filteredModels,
+                onToggleProviderFilter = onToggleProviderFilter,
+                onModelSelected = onModelSelected,
+                onDismissRequest = onDismissRequest,
+            ),
+            modifier = Modifier.weight(1f, fill = false),
         )
     }
 }
@@ -185,25 +188,29 @@ private class ModelFilterState(
     val searchQuery: String,
 )
 
+private data class ModelSelectionListArgs(
+    val filterState: ModelFilterState,
+    val filteredModels: List<DiscoveredApiModelUi>,
+    val onToggleProviderFilter: (String) -> Unit,
+    val onModelSelected: (String) -> Unit,
+    val onDismissRequest: () -> Unit,
+)
+
 @Composable
 private fun ModelSelectionList(
+    modelSelectionListArgs: ModelSelectionListArgs,
     modifier: Modifier,
-    filterState: ModelFilterState,
-    filteredModels: List<DiscoveredApiModelUi>,
-    onToggleProviderFilter: (String) -> Unit,
-    onModelSelected: (String) -> Unit,
-    onDismissRequest: () -> Unit,
 ) {
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
     ) {
         modelSelectionListContent(
-            filterState = filterState,
-            filteredModels = filteredModels,
-            onToggleProviderFilter = onToggleProviderFilter,
-            onModelSelected = onModelSelected,
-            onDismissRequest = onDismissRequest,
+            filterState = modelSelectionListArgs.filterState,
+            filteredModels = modelSelectionListArgs.filteredModels,
+            onToggleProviderFilter = modelSelectionListArgs.onToggleProviderFilter,
+            onModelSelected = modelSelectionListArgs.onModelSelected,
+            onDismissRequest = modelSelectionListArgs.onDismissRequest,
         )
     }
 }
@@ -277,26 +284,30 @@ private fun ModelSelectionSearchRow(
     }
 }
 
+private data class ModelSelectionFilterHeaderArgs(
+    val isProviderFiltering: Boolean,
+    val availableModels: List<DiscoveredApiModelUi>,
+    val sortOption: ModelSortOption,
+    val providerFilters: Set<String>,
+    val onUpdateSortOption: (ModelSortOption) -> Unit,
+    val onToggleProviderFilter: (String) -> Unit,
+    val onClearProviderFilters: () -> Unit,
+)
+
 @Composable
 private fun ModelSelectionFilterHeader(
-    isProviderFiltering: Boolean,
-    availableModels: List<DiscoveredApiModelUi>,
-    sortOption: ModelSortOption,
-    providerFilters: Set<String>,
-    onUpdateSortOption: (ModelSortOption) -> Unit,
-    onToggleProviderFilter: (String) -> Unit,
-    onClearProviderFilters: () -> Unit,
+    modelSelectionFilterHeaderArgs: ModelSelectionFilterHeaderArgs,
 ) {
-    if (!isProviderFiltering) {
+    if (!modelSelectionFilterHeaderArgs.isProviderFiltering) {
         ModelSelectionSortRow(
-            availableModels = availableModels,
-            sortOption = sortOption,
-            onUpdateSortOption = onUpdateSortOption,
+            availableModels = modelSelectionFilterHeaderArgs.availableModels,
+            sortOption = modelSelectionFilterHeaderArgs.sortOption,
+            onUpdateSortOption = modelSelectionFilterHeaderArgs.onUpdateSortOption,
         )
         ModelSelectionActiveFilters(
-            providerFilters = providerFilters,
-            onToggleProviderFilter = onToggleProviderFilter,
-            onClearProviderFilters = onClearProviderFilters,
+            providerFilters = modelSelectionFilterHeaderArgs.providerFilters,
+            onToggleProviderFilter = modelSelectionFilterHeaderArgs.onToggleProviderFilter,
+            onClearProviderFilters = modelSelectionFilterHeaderArgs.onClearProviderFilters,
         )
         Spacer(modifier = Modifier.height(8.dp))
     } else {

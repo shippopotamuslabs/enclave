@@ -55,55 +55,61 @@ fun StudioDetailScreen(
         hasContent = assets.isNotEmpty(),
     ) { padding ->
         DetailContent(
-            assets = assets,
-            initialIndex = initialIndex,
-            videoGenerationState = videoGenerationState,
-            hasImageToVideoModel = hasImageToVideoModel,
-            onEdit = { asset ->
+            detailContentArgs = DetailContentArgs(
+                assets = assets,
+                initialIndex = initialIndex,
+                videoGenerationState = videoGenerationState,
+                hasImageToVideoModel = hasImageToVideoModel,
+                onEdit = { asset ->
                 onEditMedia(asset.id)
                 onNavigateBack()
             },
-            onAnimate = { asset, autoAnimate, customPrompt ->
+                onAnimate = { asset, autoAnimate, customPrompt ->
                 onAnimateMedia(asset.id, autoAnimate, customPrompt)
             },
-            onSave = onSaveMedia,
-            onShare = { asset ->
+                onSave = onSaveMedia,
+                onShare = { asset ->
                 onShareMedia(asset.id)
             },
-            onDelete = { asset ->
+                onDelete = { asset ->
                 onDeleteMedia(asset.id)
                 onNavigateBack()
             },
+            ),
             modifier = Modifier.padding(padding),
         )
     }
 }
 
+private data class DetailContentArgs(
+    val assets: List<StudioMediaUi>,
+    val initialIndex: Int,
+    val videoGenerationState: VideoGenerationState,
+    val hasImageToVideoModel: Boolean,
+    val onEdit: (StudioMediaUi) -> Unit,
+    val onAnimate: (StudioMediaUi, Boolean, String?) -> Unit,
+    val onSave: (StudioMediaUi) -> Unit,
+    val onShare: (StudioMediaUi) -> Unit,
+    val onDelete: (StudioMediaUi) -> Unit,
+)
+
 @Composable
 private fun DetailContent(
-    assets: List<StudioMediaUi>,
-    initialIndex: Int,
-    videoGenerationState: VideoGenerationState,
-    hasImageToVideoModel: Boolean,
-    onEdit: (StudioMediaUi) -> Unit,
-    onAnimate: (StudioMediaUi, Boolean, String?) -> Unit,
-    onSave: (StudioMediaUi) -> Unit,
-    onShare: (StudioMediaUi) -> Unit,
-    onDelete: (StudioMediaUi) -> Unit,
+    detailContentArgs: DetailContentArgs,
     modifier: Modifier = Modifier,
 ) {
-    val pagerState = rememberDetailPagerState(initialIndex = initialIndex, assets = assets)
+    val pagerState = rememberDetailPagerState(initialIndex = detailContentArgs.initialIndex, assets = detailContentArgs.assets)
     var showCustomPromptInput by remember { mutableStateOf(false) }
     val detailCallbacks =
         DetailCallbacks(
-            onEdit = onEdit,
-            onAnimate = onAnimate,
-            onSave = onSave,
-            onShare = onShare,
-            onDelete = onDelete,
+            onEdit = detailContentArgs.onEdit,
+            onAnimate = detailContentArgs.onAnimate,
+            onSave = detailContentArgs.onSave,
+            onShare = detailContentArgs.onShare,
+            onDelete = detailContentArgs.onDelete,
         )
 
-    DetailInitialPageEffect(pagerState = pagerState, initialIndex = initialIndex, assets = assets)
+    DetailInitialPageEffect(pagerState = pagerState, initialIndex = detailContentArgs.initialIndex, assets = detailContentArgs.assets)
 
     BackHandler(enabled = showCustomPromptInput) {
         showCustomPromptInput = false
@@ -114,15 +120,15 @@ private fun DetailContent(
         modifier = modifier.fillMaxSize(),
         pageContent = { page ->
             DetailMedia(
-                asset = assets[page],
-                videoGenerationState = videoGenerationState,
+                asset = detailContentArgs.assets[page],
+                videoGenerationState = detailContentArgs.videoGenerationState,
             )
         },
         pageActionsOverlay = { page, overlayModifier ->
             DetailActionsOverlay(
-                asset = assets[page],
+                asset = detailContentArgs.assets[page],
                 overlayModifier = overlayModifier,
-                hasImageToVideoModel = hasImageToVideoModel,
+                hasImageToVideoModel = detailContentArgs.hasImageToVideoModel,
                 callbacks = detailCallbacks,
                 onShowCustomPrompt = { showCustomPromptInput = true },
             )
@@ -131,8 +137,8 @@ private fun DetailContent(
             DetailFloatingContent(
                 visible = showCustomPromptInput,
                 pagerState = pagerState,
-                assets = assets,
-                onAnimate = onAnimate,
+                assets = detailContentArgs.assets,
+                onAnimate = detailContentArgs.onAnimate,
                 onClose = { showCustomPromptInput = false },
             )
         },
@@ -298,15 +304,17 @@ internal fun studioDetailActions(
 @Composable
 private fun StudioDetailImagePreview() {
     DetailContent(
-        assets = listOf(previewAsset()),
-        initialIndex = 0,
-        videoGenerationState = VideoGenerationState.Idle,
-        hasImageToVideoModel = true,
-        onEdit = {},
-        onAnimate = { _, _, _ -> },
-        onSave = {},
-        onShare = {},
-        onDelete = {},
+        detailContentArgs = DetailContentArgs(
+            assets = listOf(previewAsset()),
+            initialIndex = 0,
+            videoGenerationState = VideoGenerationState.Idle,
+            hasImageToVideoModel = true,
+            onEdit = {},
+            onAnimate = { _, _, _ -> },
+            onSave = {},
+            onShare = {},
+            onDelete = {},
+        ),
     )
 }
 
@@ -314,15 +322,17 @@ private fun StudioDetailImagePreview() {
 @Composable
 private fun StudioDetailLoadingPreview() {
     DetailContent(
-        assets = listOf(previewAsset()),
-        initialIndex = 0,
-        videoGenerationState = VideoGenerationState.Loading("asset-1"),
-        hasImageToVideoModel = true,
-        onEdit = {},
-        onAnimate = { _, _, _ -> },
-        onSave = {},
-        onShare = {},
-        onDelete = {},
+        detailContentArgs = DetailContentArgs(
+            assets = listOf(previewAsset()),
+            initialIndex = 0,
+            videoGenerationState = VideoGenerationState.Loading("asset-1"),
+            hasImageToVideoModel = true,
+            onEdit = {},
+            onAnimate = { _, _, _ -> },
+            onSave = {},
+            onShare = {},
+            onDelete = {},
+        ),
     )
 }
 
@@ -330,15 +340,17 @@ private fun StudioDetailLoadingPreview() {
 @Composable
 private fun StudioDetailVideoPreview() {
     DetailContent(
-        assets = listOf(previewAsset()),
-        initialIndex = 0,
-        videoGenerationState = VideoGenerationState.Success("asset-1", "file:///preview.mp4"),
-        hasImageToVideoModel = true,
-        onEdit = {},
-        onAnimate = { _, _, _ -> },
-        onSave = {},
-        onShare = {},
-        onDelete = {},
+        detailContentArgs = DetailContentArgs(
+            assets = listOf(previewAsset()),
+            initialIndex = 0,
+            videoGenerationState = VideoGenerationState.Success("asset-1", "file:///preview.mp4"),
+            hasImageToVideoModel = true,
+            onEdit = {},
+            onAnimate = { _, _, _ -> },
+            onSave = {},
+            onShare = {},
+            onDelete = {},
+        ),
     )
 }
 

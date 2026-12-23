@@ -228,24 +228,28 @@ private fun SearchSkillTabContent(
     ) {
         if (selectedTab == 0) {
             WebSearchTabContent(
-                searchState = searchState,
-                onSearchEnabledChange = actions.onSearchEnabledChange,
-                onSearchProviderChange = actions.onSearchProviderChange,
-                onTavilyApiKeyChange = actions.onTavilyApiKeyChange,
-                onClearTavilyApiKey = actions.onClearTavilyApiKey,
-                onExaApiKeyChange = actions.onExaApiKeyChange,
-                onClearExaApiKey = actions.onClearExaApiKey,
-                onSave = actions.onSaveWebSearch,
-                onDismiss = onDismiss,
+                webSearchTabContentArgs = WebSearchTabContentArgs(
+                    searchState = searchState,
+                    onSearchEnabledChange = actions.onSearchEnabledChange,
+                    onSearchProviderChange = actions.onSearchProviderChange,
+                    onTavilyApiKeyChange = actions.onTavilyApiKeyChange,
+                    onClearTavilyApiKey = actions.onClearTavilyApiKey,
+                    onExaApiKeyChange = actions.onExaApiKeyChange,
+                    onClearExaApiKey = actions.onClearExaApiKey,
+                    onSave = actions.onSaveWebSearch,
+                    onDismiss = onDismiss,
+                ),
             )
         } else {
             XSearchTabContent(
-                xSearchState = xSearchState,
-                onEnabledChange = actions.onXSearchEnabledChange,
-                onApiKeyChange = actions.onXApiKeyChange,
-                onClearApiKey = actions.onClearXApiKey,
-                onSave = actions.onSaveXSearch,
-                onDismiss = onDismiss,
+                xSearchTabContentArgs = XSearchTabContentArgs(
+                    xSearchState = xSearchState,
+                    onEnabledChange = actions.onXSearchEnabledChange,
+                    onApiKeyChange = actions.onXApiKeyChange,
+                    onClearApiKey = actions.onClearXApiKey,
+                    onSave = actions.onSaveXSearch,
+                    onDismiss = onDismiss,
+                ),
             )
         }
     }
@@ -260,35 +264,41 @@ internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boo
     return currentHasKey
 }
 
+private data class WebSearchTabContentArgs(
+    val searchState: SearchSkillEditorUiState,
+    val onSearchEnabledChange: (Boolean) -> Unit,
+    val onSearchProviderChange: (SearchProviderUi) -> Unit,
+    val onTavilyApiKeyChange: (String) -> Unit,
+    val onClearTavilyApiKey: () -> Unit,
+    val onExaApiKeyChange: (String) -> Unit,
+    val onClearExaApiKey: () -> Unit,
+    val onSave: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
 @Composable
 private fun WebSearchTabContent(
-    searchState: SearchSkillEditorUiState,
-    onSearchEnabledChange: (Boolean) -> Unit,
-    onSearchProviderChange: (SearchProviderUi) -> Unit,
-    onTavilyApiKeyChange: (String) -> Unit,
-    onClearTavilyApiKey: () -> Unit,
-    onExaApiKeyChange: (String) -> Unit,
-    onClearExaApiKey: () -> Unit,
-    onSave: () -> Unit,
-    onDismiss: () -> Unit,
+    webSearchTabContentArgs: WebSearchTabContentArgs,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         EnclaveToggleRow(
             title = "Enable Web Search",
             icon = Icons.Default.Public,
-            checked = searchState.enabled,
-            onCheckedChange = onSearchEnabledChange,
+            checked = webSearchTabContentArgs.searchState.enabled,
+            onCheckedChange = webSearchTabContentArgs.onSearchEnabledChange,
             subtitle = "Allow AI to search the web for real-time information",
         )
 
-        if (searchState.enabled) {
+        if (webSearchTabContentArgs.searchState.enabled) {
             SearchProviderSection(
-                searchState = searchState,
-                onSearchProviderChange = onSearchProviderChange,
-                onTavilyApiKeyChange = onTavilyApiKeyChange,
-                onClearTavilyApiKey = onClearTavilyApiKey,
-                onExaApiKeyChange = onExaApiKeyChange,
-                onClearExaApiKey = onClearExaApiKey,
+                searchProviderSectionArgs = SearchProviderSectionArgs(
+                    searchState = webSearchTabContentArgs.searchState,
+                    onSearchProviderChange = webSearchTabContentArgs.onSearchProviderChange,
+                    onTavilyApiKeyChange = webSearchTabContentArgs.onTavilyApiKeyChange,
+                    onClearTavilyApiKey = webSearchTabContentArgs.onClearTavilyApiKey,
+                    onExaApiKeyChange = webSearchTabContentArgs.onExaApiKeyChange,
+                    onClearExaApiKey = webSearchTabContentArgs.onClearExaApiKey,
+                ),
             )
         }
 
@@ -298,37 +308,41 @@ private fun WebSearchTabContent(
             text = "Save Web Settings",
             icon = Icons.Default.Check,
             onClick = {
-                onSave()
-                onDismiss()
+                webSearchTabContentArgs.onSave()
+                webSearchTabContentArgs.onDismiss()
             },
         )
     }
 }
 
+private data class SearchProviderSectionArgs(
+    val searchState: SearchSkillEditorUiState,
+    val onSearchProviderChange: (SearchProviderUi) -> Unit,
+    val onTavilyApiKeyChange: (String) -> Unit,
+    val onClearTavilyApiKey: () -> Unit,
+    val onExaApiKeyChange: (String) -> Unit,
+    val onClearExaApiKey: () -> Unit,
+)
+
 @Composable
 private fun SearchProviderSection(
-    searchState: SearchSkillEditorUiState,
-    onSearchProviderChange: (SearchProviderUi) -> Unit,
-    onTavilyApiKeyChange: (String) -> Unit,
-    onClearTavilyApiKey: () -> Unit,
-    onExaApiKeyChange: (String) -> Unit,
-    onClearExaApiKey: () -> Unit,
+    searchProviderSectionArgs: SearchProviderSectionArgs,
 ) {
     EnclaveSectionHeader(text = "Search Provider")
 
     SearchProviderChipsRow(
-        selectedProvider = searchState.selectedProvider,
-        onSearchProviderChange = onSearchProviderChange,
+        selectedProvider = searchProviderSectionArgs.searchState.selectedProvider,
+        onSearchProviderChange = searchProviderSectionArgs.onSearchProviderChange,
     )
 
     Spacer(modifier = Modifier.height(8.dp))
 
     SearchProviderApiKeyField(
-        searchState = searchState,
-        onTavilyApiKeyChange = onTavilyApiKeyChange,
-        onClearTavilyApiKey = onClearTavilyApiKey,
-        onExaApiKeyChange = onExaApiKeyChange,
-        onClearExaApiKey = onClearExaApiKey,
+        searchState = searchProviderSectionArgs.searchState,
+        onTavilyApiKeyChange = searchProviderSectionArgs.onTavilyApiKeyChange,
+        onClearTavilyApiKey = searchProviderSectionArgs.onClearTavilyApiKey,
+        onExaApiKeyChange = searchProviderSectionArgs.onExaApiKeyChange,
+        onClearExaApiKey = searchProviderSectionArgs.onClearExaApiKey,
     )
 }
 
@@ -396,31 +410,35 @@ private fun SearchProviderApiKeyField(
     }
 }
 
+private data class XSearchTabContentArgs(
+    val xSearchState: XSearchEditorUiState,
+    val onEnabledChange: (Boolean) -> Unit,
+    val onApiKeyChange: (String) -> Unit,
+    val onClearApiKey: () -> Unit,
+    val onSave: (onSuccess: () -> Unit) -> Unit,
+    val onDismiss: () -> Unit,
+)
+
 @Composable
 private fun XSearchTabContent(
-    xSearchState: XSearchEditorUiState,
-    onEnabledChange: (Boolean) -> Unit,
-    onApiKeyChange: (String) -> Unit,
-    onClearApiKey: () -> Unit,
-    onSave: (onSuccess: () -> Unit) -> Unit,
-    onDismiss: () -> Unit,
+    xSearchTabContentArgs: XSearchTabContentArgs,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         EnclaveToggleRow(
             title = "Enable X Search",
             icon = XIcon,
-            checked = xSearchState.enabled,
-            onCheckedChange = onEnabledChange,
+            checked = xSearchTabContentArgs.xSearchState.enabled,
+            onCheckedChange = xSearchTabContentArgs.onEnabledChange,
             subtitle = "Allow AI to search for recent posts on X (Twitter)",
         )
 
-        if (xSearchState.enabled) {
+        if (xSearchTabContentArgs.xSearchState.enabled) {
             EnclaveApiKeyField(
                 label = "X API Key",
-                value = xSearchState.currentApiKey,
-                onValueChange = onApiKeyChange,
-                keyPresent = xSearchState.apiKeyPresent,
-                onClearKey = onClearApiKey,
+                value = xSearchTabContentArgs.xSearchState.currentApiKey,
+                onValueChange = xSearchTabContentArgs.onApiKeyChange,
+                keyPresent = xSearchTabContentArgs.xSearchState.apiKeyPresent,
+                onClearKey = xSearchTabContentArgs.onClearApiKey,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -431,8 +449,8 @@ private fun XSearchTabContent(
             text = "Save X Settings",
             icon = Icons.Default.Check,
             onClick = {
-                onSave {
-                    onDismiss()
+                xSearchTabContentArgs.onSave {
+                    xSearchTabContentArgs.onDismiss()
                 }
             },
         )

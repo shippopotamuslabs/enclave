@@ -146,10 +146,12 @@ private fun WelcomeAgeGateSection(
     EnclaveGroupDivider(modifier = Modifier.padding(horizontal = 0.dp))
     Spacer(modifier = Modifier.height(24.dp))
     AgeGateCheckboxRow(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        label = "I confirm I am 18 or older",
-        contentDescription = OnboardingViewModel.AGE_GATE_CONTENT_DESCRIPTION,
+        ageGateCheckboxRowArgs = AgeGateCheckboxRowArgs(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            label = "I confirm I am 18 or older",
+            contentDescription = OnboardingViewModel.AGE_GATE_CONTENT_DESCRIPTION,
+        ),
     )
 }
 
@@ -160,10 +162,12 @@ private fun WelcomeTrackingSection(
 ) {
     Spacer(modifier = Modifier.height(16.dp))
     AgeGateCheckboxRow(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        label = "Allow automatic tracking of errors",
-        contentDescription = OnboardingViewModel.AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION,
+        ageGateCheckboxRowArgs = AgeGateCheckboxRowArgs(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            label = "Allow automatic tracking of errors",
+            contentDescription = OnboardingViewModel.AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION,
+        ),
     )
     Spacer(modifier = Modifier.height(8.dp))
     Text(
@@ -192,11 +196,13 @@ private fun WelcomeTosSection(
     )
     Spacer(modifier = Modifier.height(16.dp))
     AgeGateCheckboxRow(
-        checked = tosAccepted,
-        onCheckedChange = onTosAcceptedChange,
-        label = "I agree to the Terms of Service",
-        contentDescription = "TOS Gate Checkbox",
-        enabled = tosReviewed,
+        ageGateCheckboxRowArgs = AgeGateCheckboxRowArgs(
+            checked = tosAccepted,
+            onCheckedChange = onTosAcceptedChange,
+            label = "I agree to the Terms of Service",
+            contentDescription = "TOS Gate Checkbox",
+            enabled = tosReviewed,
+        ),
     )
     if (!tosReviewed) {
         Spacer(modifier = Modifier.height(4.dp))
@@ -246,14 +252,18 @@ private fun WelcomeBottomAction(
     }
 }
 
+private data class AgeGateCheckboxRowArgs(
+    val checked: Boolean,
+    val onCheckedChange: (Boolean) -> Unit,
+    val label: String,
+    val contentDescription: String,
+    val enabled: Boolean = true,
+)
+
 @Composable
 private fun AgeGateCheckboxRow(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    label: String,
-    contentDescription: String,
+    ageGateCheckboxRowArgs: AgeGateCheckboxRowArgs,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -261,30 +271,30 @@ private fun AgeGateCheckboxRow(
             modifier
                 .fillMaxWidth()
                 .toggleable(
-                    value = checked,
-                    enabled = enabled,
+                    value = ageGateCheckboxRowArgs.checked,
+                    enabled = ageGateCheckboxRowArgs.enabled,
                     role = Role.Checkbox,
-                    onValueChange = onCheckedChange,
+                    onValueChange = ageGateCheckboxRowArgs.onCheckedChange,
                 ).semantics {
-                    this.contentDescription = contentDescription
+                    this.contentDescription = ageGateCheckboxRowArgs.contentDescription
                 },
     ) {
         EnclaveCheckbox(
-            checked = checked,
+            checked = ageGateCheckboxRowArgs.checked,
             onCheckedChange = null,
-            enabled = enabled,
+            enabled = ageGateCheckboxRowArgs.enabled,
             uncheckedColor = EnclaveThemeAccessor.colors.borderSubtle,
             checkmarkColor = null,
             modifier = Modifier.clearAndSetSemantics {},
         )
         Text(
-            text = label,
+            text = ageGateCheckboxRowArgs.label,
             style =
                 EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
             color =
-                if (enabled) {
+                if (ageGateCheckboxRowArgs.enabled) {
                     EnclaveThemeAccessor.colors.textPrimary
                 } else {
                     EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f)

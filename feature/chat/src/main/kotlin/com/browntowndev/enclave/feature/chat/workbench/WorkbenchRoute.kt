@@ -74,12 +74,14 @@ fun WorkbenchRoute(
     val context = LocalContext.current
 
     WorkbenchRouteEffects(
-        viewModel = viewModel,
-        reviewEnvironmentName = reviewEnvironmentName,
-        signedOut = uiState.signedOut,
-        access = uiState.access,
-        onNavigateBack = onNavigateBack,
-        onNavigateToChat = onNavigateToChat,
+        workbenchRouteEffectsArgs = WorkbenchRouteEffectsArgs(
+            viewModel = viewModel,
+            reviewEnvironmentName = reviewEnvironmentName,
+            signedOut = uiState.signedOut,
+            access = uiState.access,
+            onNavigateBack = onNavigateBack,
+            onNavigateToChat = onNavigateToChat,
+        ),
     )
 
     CacAccessGate(
@@ -149,12 +151,14 @@ fun WorkbenchScreen(
             when (val step = uiState.step) {
                 is WorkbenchStepUi.Setup ->
                     WorkbenchSetupStep(
-                        step = step,
-                        resources = resources,
-                        repoPickerActions = repoPickerActions,
-                        onSetupWithAgent = onSetupWithAgent,
-                        onManualConfigure = onManualConfigure,
-                        onEnvironmentSelected = onEnvironmentSelected,
+                        workbenchSetupStepArgs = WorkbenchSetupStepArgs(
+                            step = step,
+                            resources = resources,
+                            repoPickerActions = repoPickerActions,
+                            onSetupWithAgent = onSetupWithAgent,
+                            onManualConfigure = onManualConfigure,
+                            onEnvironmentSelected = onEnvironmentSelected,
+                        ),
                     )
                 is WorkbenchStepUi.ManualForm ->
                     WorkbenchManualFormStep(
@@ -182,28 +186,32 @@ fun WorkbenchScreen(
     }
 }
 
+private data class WorkbenchRouteEffectsArgs(
+    val viewModel: WorkbenchViewModel,
+    val reviewEnvironmentName: String?,
+    val signedOut: Boolean,
+    val access: CacAccessUi,
+    val onNavigateBack: () -> Unit,
+    val onNavigateToChat: (String) -> Unit,
+)
+
 @Composable
 private fun WorkbenchRouteEffects(
-    viewModel: WorkbenchViewModel,
-    reviewEnvironmentName: String?,
-    signedOut: Boolean,
-    access: CacAccessUi,
-    onNavigateBack: () -> Unit,
-    onNavigateToChat: (String) -> Unit,
+    workbenchRouteEffectsArgs: WorkbenchRouteEffectsArgs,
 ) {
-    LaunchedEffect(reviewEnvironmentName) {
-        reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(viewModel::openReview)
+    LaunchedEffect(workbenchRouteEffectsArgs.reviewEnvironmentName) {
+        workbenchRouteEffectsArgs.reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(workbenchRouteEffectsArgs.viewModel::openReview)
     }
-    LaunchedEffect(signedOut) {
-        if (signedOut) onNavigateBack()
+    LaunchedEffect(workbenchRouteEffectsArgs.signedOut) {
+        if (workbenchRouteEffectsArgs.signedOut) workbenchRouteEffectsArgs.onNavigateBack()
     }
-    LaunchedEffect(access) {
-        if (access == CacAccessUi.Live) viewModel.loadRepositories()
+    LaunchedEffect(workbenchRouteEffectsArgs.access) {
+        if (workbenchRouteEffectsArgs.access == CacAccessUi.Live) workbenchRouteEffectsArgs.viewModel.loadRepositories()
     }
     LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
+        workbenchRouteEffectsArgs.viewModel.events.collect { event ->
             when (event) {
-                is WorkbenchEvent.NavigateToChat -> onNavigateToChat(event.repoSlug)
+                is WorkbenchEvent.NavigateToChat -> workbenchRouteEffectsArgs.onNavigateToChat(event.repoSlug)
             }
         }
     }
@@ -252,42 +260,46 @@ private fun WorkbenchManualFormStep(
     )
 }
 
+private data class WorkbenchSetupStepArgs(
+    val step: WorkbenchStepUi.Setup,
+    val resources: Resources,
+    val repoPickerActions: GitHubRepoPickerActions,
+    val onSetupWithAgent: () -> Unit,
+    val onManualConfigure: () -> Unit,
+    val onEnvironmentSelected: (String) -> Unit,
+)
+
 @Composable
 private fun WorkbenchSetupStep(
-    step: WorkbenchStepUi.Setup,
-    resources: Resources,
-    repoPickerActions: GitHubRepoPickerActions,
-    onSetupWithAgent: () -> Unit,
-    onManualConfigure: () -> Unit,
-    onEnvironmentSelected: (String) -> Unit,
+    workbenchSetupStepArgs: WorkbenchSetupStepArgs,
 ) {
     GitHubRepoPicker(
-        state = step.repoPicker,
-        selectedRepository = step.selectedRepository.orEmpty(),
-        actions = repoPickerActions,
+        state = workbenchSetupStepArgs.step.repoPicker,
+        selectedRepository = workbenchSetupStepArgs.step.selectedRepository.orEmpty(),
+        actions = workbenchSetupStepArgs.repoPickerActions,
         copy = WorkbenchRepoPickerCopy(),
     )
     WorkbenchEnvironmentListSection(
-        state = step.environments,
-        onRetry = repoPickerActions.onRetry,
-        onEnvironmentSelected = onEnvironmentSelected,
+        state = workbenchSetupStepArgs.step.environments,
+        onRetry = workbenchSetupStepArgs.repoPickerActions.onRetry,
+        onEnvironmentSelected = workbenchSetupStepArgs.onEnvironmentSelected,
     )
     CacWorkbenchActionsCard(
-        state = CacWorkbenchActionsUiState(selectedRepository = step.selectedRepository),
+        state = CacWorkbenchActionsUiState(selectedRepository = workbenchSetupStepArgs.step.selectedRepository),
         copy =
             CacWorkbenchActionsCopy(
                 title = stringResource(R.string.workbench_actions_title),
                 noRepositoryBody = stringResource(R.string.workbench_actions_no_repo),
                 repositoryBody = { repo ->
-                    resources.getString(R.string.workbench_actions_repo, repo)
+                    workbenchSetupStepArgs.resources.getString(R.string.workbench_actions_repo, repo)
                 },
                 setupWithAgentAction = stringResource(R.string.workbench_setup_with_agent),
                 manualConfigureAction = stringResource(R.string.workbench_manual_configure),
             ),
         actions =
             CacWorkbenchActions(
-                onSetupWithAgent = onSetupWithAgent,
-                onManualConfigure = onManualConfigure,
+                onSetupWithAgent = workbenchSetupStepArgs.onSetupWithAgent,
+                onManualConfigure = workbenchSetupStepArgs.onManualConfigure,
             ),
     )
 }
