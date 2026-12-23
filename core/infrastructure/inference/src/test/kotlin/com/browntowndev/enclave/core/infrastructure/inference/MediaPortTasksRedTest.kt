@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.infrastructure.inference.media.ImageGenerationPortImpl
 import com.browntowndev.enclave.core.infrastructure.inference.media.VideoGenerationPortImpl
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -48,6 +50,9 @@ class MediaPortTasksRedTest {
                 gpuCapabilityPort = gpuCapabilityPort,
                 localStableDiffusionImageGenerator = FakeLocalStableDiffusionImageGenerator(context, runtime),
                 falAdapter = falImageAdapter,
+                apiModelCatalog = RecordingApiModelCatalogPort(),
+                apiKeyProvider = FakeApiKeyProvider(),
+                loggingPort = FakeLoggingPort(),
             )
         videoPort =
             VideoGenerationPortImpl(

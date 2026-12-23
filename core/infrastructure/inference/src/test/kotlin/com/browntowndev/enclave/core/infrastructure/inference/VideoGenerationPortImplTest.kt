@@ -95,21 +95,52 @@ class VideoGenerationPortImplTest {
         }
 
     @Test
-    fun generateVideo_falProviderNullModelName_usesDefaultVideoModel() =
+    fun generateVideo_falProviderNullModelName_returnsConfigFailureWithoutCallingAdapter() =
         runTest {
-            falAdapter.result = Result.success("fal".toByteArray())
-
+            // ENC-950: an unselected fal model is a visible configuration
+            // failure; no default model is substituted and no request runs.
             val result = port.generateVideo("prompt", provider(ApiProvider.FAL, modelName = null), VideoGenerationSettings())
 
-            assertTrue(result.isSuccess)
-            assertArrayEquals("fal".toByteArray(), result.getOrThrow())
-            val call = falAdapter.calls.single()
-            assertEquals("prompt", call.prompt)
-            assertEquals(null, call.vaultCredentialId)
-            assertEquals("fal-ai/minimax/video-01", call.modelId)
-            assertEquals(VideoGenerationSettings(), call.settings)
-            assertEquals(null, call.referenceImage)
-            assertEquals(false, call.supportsImageToVideo)
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("No fal model selected") == true,
+            )
+            assertTrue(falAdapter.calls.isEmpty())
+        }
+
+    @Test
+    fun generateVideo_falProviderBlankModelName_returnsConfigFailureWithoutCallingAdapter() =
+        runTest {
+            val result = port.generateVideo("prompt", provider(ApiProvider.FAL, modelName = "  "), VideoGenerationSettings())
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("No fal model selected") == true,
+            )
+            assertTrue(falAdapter.calls.isEmpty())
+        }
+
+    @Test
+    fun generateVideo_falBlankModelWithReference_returnsConfigFailureBeforeTaskCheck() =
+        runTest {
+            // PR-Agent B: the config check runs before the reference/task
+            // check, so a blank model with a reference image surfaces the
+            // configuration error, not a misleading task-support message.
+            val result =
+                port.generateVideo(
+                    "prompt",
+                    provider(ApiProvider.FAL, modelName = null),
+                    VideoGenerationSettings(referenceImageUri = "cache://reference.png"),
+                )
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("No fal model selected") == true,
+            )
+            assertTrue(falAdapter.calls.isEmpty())
         }
 
     @Test

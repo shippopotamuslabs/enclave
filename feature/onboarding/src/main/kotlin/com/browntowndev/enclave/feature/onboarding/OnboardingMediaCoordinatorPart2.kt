@@ -52,7 +52,6 @@ internal fun launchFetchMediaModels(
                     .filterMediaModels(
                         models = result.models,
                         capability = draft.capability.toDomain(),
-                        provider = draft.provider.toDomain(),
                     ).map { it.toUi() }
             uiState.update { current ->
                 applyMediaDiscoverySuccess(current, scopeAtLaunch, models, result.isTruncated)

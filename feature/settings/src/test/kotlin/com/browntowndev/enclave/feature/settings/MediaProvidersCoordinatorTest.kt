@@ -148,7 +148,7 @@ class MediaProvidersCoordinatorTest {
         }
 
     @Test
-    fun `onFetchMediaModels for FAL music filters out TTS models and keeps music models`() =
+    fun `onFetchMediaModels for FAL music keeps models with audio-generation metadata`() =
         runTest {
             val mediaState =
                 MutableStateFlow(
@@ -163,6 +163,9 @@ class MediaProvidersCoordinatorTest {
                 )
             val currentApiKey = MutableStateFlow("api-key")
 
+            // ENC-950: music candidacy follows discovered audio-generation
+            // metadata, never model-id substrings. Fixture ids are sample
+            // data; the flag carries the candidacy decision.
             val discoveredModels =
                 listOf(
                     com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
@@ -171,11 +174,11 @@ class MediaProvidersCoordinatorTest {
                     ),
                     com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
                         id = "fal-ai/elevenlabs/tts/turbo-v2.5",
-                        isAudioGenerationCapable = true,
+                        isAudioGenerationCapable = false,
                     ),
                     com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
                         id = "fal-ai/minimax/speech-02-hd",
-                        isAudioGenerationCapable = true,
+                        isAudioGenerationCapable = false,
                     ),
                     com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
                         id = "fal-ai/ace-step",
@@ -204,7 +207,7 @@ class MediaProvidersCoordinatorTest {
 
             advanceUntilIdle()
 
-            // Verify only MUSIC candidate models remain (stable-audio, ace-step)
+            // Verify only audio-generation-capable models remain (stable-audio, ace-step)
             val resultModels = mediaState.value.discoveredApiModels
             assertEquals(2, resultModels.size)
             assertTrue(resultModels.any { it.id == "fal-ai/stable-audio" })
@@ -271,29 +274,8 @@ class MediaProvidersCoordinatorTest {
             assertEquals(2, mediaState.value.discoveredApiModels.size)
         }
 
-    @Test
-    fun `isFalTtsModelCandidate includes speech and tts models but excludes elevenlabs and music`() {
-        assertTrue("fal-ai/minimax/speech-02-hd".isFalTtsModelCandidate())
-        assertTrue("fal-ai/foo/tts-v1".isFalTtsModelCandidate())
-
-        // ElevenLabs excluded — incompatible voice IDs and request schema
-        assertTrue(!"fal-ai/elevenlabs/tts/turbo-v2.5".isFalTtsModelCandidate())
-        assertTrue(!"fal-ai/stable-audio".isFalTtsModelCandidate())
-        assertTrue(!"fal-ai/ace-step".isFalTtsModelCandidate())
-        assertTrue(!"fal-ai/custom-image".isFalTtsModelCandidate())
-    }
-
-    @Test
-    fun `isFalMusicModelCandidate filters out TTS models and includes stable audio`() {
-        assertTrue("fal-ai/stable-audio".isFalMusicModelCandidate())
-        assertTrue("fal-ai/ace-step".isFalMusicModelCandidate())
-        assertTrue("fal-ai/stable-audio-music".isFalMusicModelCandidate())
-
-        // Excludes
-        assertTrue(!"fal-ai/elevenlabs/tts/turbo-v2.5".isFalMusicModelCandidate())
-        assertTrue(!"fal-ai/minimax/speech-02-hd".isFalMusicModelCandidate())
-        assertTrue(!"fal-ai/custom-image".isFalMusicModelCandidate())
-    }
+    // ENC-950: the id-based isFalTts/isFalMusic candidate extensions are
+    // deleted; candidacy is metadata-based (see filterMediaModels tests).
 
     @Test
     fun `filterMediaModels narrows image discovery by draft tasks when known`() {
@@ -319,7 +301,6 @@ class MediaProvidersCoordinatorTest {
             ApiProviderModelPolicy.filterMediaModels(
                 models = models,
                 capability = com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE,
-                provider = com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL,
                 requiredTasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE),
             )
 
@@ -328,7 +309,8 @@ class MediaProvidersCoordinatorTest {
     }
 
     @Test
-    fun `filterMediaModels FAL MUSIC excludes TTS speech models and includes music models`() {
+    fun `filterMediaModels FAL MUSIC follows audio-generation metadata`() {
+        // ENC-950: fixture flags carry candidacy; ids are sample data only.
         val models =
             listOf(
                 com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
@@ -341,15 +323,15 @@ class MediaProvidersCoordinatorTest {
                 ),
                 com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
                     id = "fal-ai/minimax/speech-02-hd",
-                    isAudioGenerationCapable = true,
+                    isAudioGenerationCapable = false,
                 ),
                 com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
                     id = "fal-ai/elevenlabs/tts/turbo-v2.5",
-                    isAudioGenerationCapable = true,
+                    isAudioGenerationCapable = false,
                 ),
             )
 
-        val result = ApiProviderModelPolicy.filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.FAL)
+        val result = ApiProviderModelPolicy.filterMediaModels(models, MediaCapability.MUSIC)
 
         assertEquals(2, result.size)
         assertTrue(result.any { it.id == "fal-ai/stable-audio" })

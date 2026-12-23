@@ -127,6 +127,7 @@ class FakeFalImageGenerationAdapter : FalImageGenerationAdapter(FakeFalService()
         val settings: GenerationSettings,
         val referenceImage: ByteArray?,
         val supportsEdit: Boolean,
+        val referenceImageField: com.browntowndev.enclave.domain.model.media.ReferenceImageField?,
     )
 
     val calls = mutableListOf<Call>()
@@ -139,8 +140,9 @@ class FakeFalImageGenerationAdapter : FalImageGenerationAdapter(FakeFalService()
         settings: GenerationSettings,
         referenceImage: ByteArray?,
         supportsEdit: Boolean,
+        referenceImageField: com.browntowndev.enclave.domain.model.media.ReferenceImageField?,
     ): Result<List<ByteArray>> {
-        calls += Call(prompt, vaultCredentialId, modelId, settings, referenceImage, supportsEdit)
+        calls += Call(prompt, vaultCredentialId, modelId, settings, referenceImage, supportsEdit, referenceImageField)
         return result
     }
 }

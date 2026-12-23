@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.core.infrastructure.inference.media.ImageGenerationPortImpl
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionGenerationResult
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -13,11 +15,14 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
+import com.browntowndev.enclave.domain.model.media.ModelGenerationInputSchema
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
+import com.browntowndev.enclave.domain.model.media.ReferenceImageField
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -39,6 +44,9 @@ class ImageGenerationPortImplTest {
     private val gpuCapabilityPort = KnobbedGpuCapabilityPort(supported = true)
     private lateinit var localStableDiffusionImageGenerator: FakeLocalStableDiffusionImageGenerator
     private val falAdapter = FakeFalImageGenerationAdapter()
+    private val apiModelCatalog = RecordingApiModelCatalogPort()
+    private val apiKeyProvider = FakeApiKeyProvider()
+    private val loggingPort = FakeLoggingPort()
     private lateinit var port: ImageGenerationPortImpl
 
     @BeforeEach
@@ -57,6 +65,9 @@ class ImageGenerationPortImplTest {
             gpuCapabilityPort = gpuCapabilityPort,
             localStableDiffusionImageGenerator = localStableDiffusionImageGenerator,
             falAdapter = falAdapter,
+            apiModelCatalog = apiModelCatalog,
+            apiKeyProvider = apiKeyProvider,
+            loggingPort = loggingPort,
         )
 
     @Test
@@ -86,10 +97,76 @@ class ImageGenerationPortImplTest {
         }
 
     @Test
-    fun generateImage_falProvider_loadsReferenceAndUsesDefaultModel() =
+    fun generateImage_falProviderWithoutSelectedModel_returnsConfigFailureWithoutCallingAdapter() =
         runTest {
+            // ENC-950: an unselected fal model is a visible configuration
+            // failure; no default model is substituted and no request runs.
             val falProvider = provider(ApiProvider.FAL, modelName = null).copy(tasks = setOf(MediaTask.EDIT_IMAGE))
             mediaProviderRepository.emitProviders(listOf(falProvider))
+
+            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+
+            val result = port.generateImage("draw", remoteTarget(), settings)
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("No fal model selected") == true,
+            )
+            assertTrue(falAdapter.calls.isEmpty())
+        }
+
+    @Test
+    fun generateImage_falBlankModelWithReference_returnsConfigFailureBeforeTaskCheck() =
+        runTest {
+            // PR-Agent B: the config check runs before the reference/task
+            // check, so a blank model with a reference image surfaces the
+            // configuration error, not a misleading task-support message.
+            val falProvider =
+                provider(ApiProvider.FAL, modelName = null).copy(tasks = setOf(MediaTask.TEXT_TO_IMAGE))
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+
+            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+
+            val result = port.generateImage("draw", remoteTarget(), settings)
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("No fal model selected") == true,
+            )
+            assertTrue(falAdapter.calls.isEmpty())
+        }
+
+    @Test
+    fun generateImage_falProviderBlankModelName_returnsConfigFailureWithoutCallingAdapter() =
+        runTest {
+            val falProvider = provider(ApiProvider.FAL, modelName = "  ")
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+
+            val result = port.generateImage("draw", remoteTarget(), ImageGenerationSettings())
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("No fal model selected") == true,
+            )
+            assertTrue(falAdapter.calls.isEmpty())
+        }
+
+    @Test
+    fun generateImage_falProviderWithReference_forwardsSchemaReferenceImageField() =
+        runTest {
+            val falProvider =
+                provider(ApiProvider.FAL, modelName = "vendor/custom")
+                    .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+            val descriptor = ReferenceImageField(name = "image", nestedUrlObject = true)
+            apiModelCatalog.models["vendor/custom" to null] =
+                DiscoveredApiModel(
+                    id = "vendor/custom",
+                    inputSchema = ModelGenerationInputSchema(referenceImageField = descriptor),
+                )
             falAdapter.result = Result.success(listOf("fal".toByteArray()))
 
             val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
@@ -97,14 +174,69 @@ class ImageGenerationPortImplTest {
             val result = port.generateImage("draw", remoteTarget(), settings)
 
             assertTrue(result.isSuccess)
-            assertArrayEquals("fal".toByteArray(), result.getOrThrow().single())
             val call = falAdapter.calls.single()
-            assertEquals("draw", call.prompt)
-            assertEquals(null, call.vaultCredentialId)
-            assertEquals("fal-ai/flux-pro/kontext", call.modelId)
-            assertEquals(settings, call.settings)
+            assertEquals("vendor/custom", call.modelId)
+            assertEquals(descriptor, call.referenceImageField)
             assertTrue(call.referenceImage?.contentEquals("png".toByteArray()) == true)
             assertEquals(true, call.supportsEdit)
+            assertTrue(loggingPort.warningCalls.isEmpty())
+        }
+
+    @Test
+    fun generateImage_falUnavailableDescriptor_logsVisibleDegradationWarning() =
+        runTest {
+            // ENC-950 fix round 2 (item 1): normal descriptor absence is
+            // visible degradation, not silent — one warning naming the
+            // model and the flat default, then generation proceeds.
+            val falProvider =
+                provider(ApiProvider.FAL, modelName = "vendor/custom")
+                    .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+            apiKeyProvider.saveApiKey("alias", "secret-key-value")
+            falAdapter.result = Result.success(listOf("fal".toByteArray()))
+
+            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+
+            val result = port.generateImage("draw", remoteTarget(), settings)
+
+            assertTrue(result.isSuccess)
+            val call = falAdapter.calls.single()
+            assertEquals("vendor/custom", call.modelId)
+            assertEquals(null, call.referenceImageField)
+            val warning = loggingPort.warningCalls.single()
+            assertTrue(warning.second.contains("descriptor unavailable"))
+            assertTrue(warning.second.contains("vendor/custom"))
+            assertTrue(warning.second.contains("flat image_url default"))
+            assertTrue(!warning.second.contains("secret-key-value"))
+        }
+
+    @Test
+    fun generateImage_falSchemaLookupFailure_logsWarningAndForwardsNullDescriptor() =
+        runTest {
+            // ENC-950 fix round: a failed schema lookup must not be
+            // swallowed silently — it logs model/provider/error-message
+            // (never the api key) and generation proceeds with the
+            // adapter's flat default (null descriptor).
+            val falProvider =
+                provider(ApiProvider.FAL, modelName = "vendor/custom")
+                    .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+            apiKeyProvider.saveApiKey("alias", "secret-key-value")
+            apiModelCatalog.failure = IllegalStateException("boom")
+            falAdapter.result = Result.success(listOf("fal".toByteArray()))
+
+            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+
+            val result = port.generateImage("draw", remoteTarget(), settings)
+
+            assertTrue(result.isSuccess)
+            val call = falAdapter.calls.single()
+            assertEquals("vendor/custom", call.modelId)
+            assertEquals(null, call.referenceImageField)
+            val warning = loggingPort.warningCalls.single()
+            assertTrue(warning.second.contains("vendor/custom"))
+            assertTrue(warning.second.contains("boom"))
+            assertTrue(!warning.second.contains("secret-key-value"))
         }
 
     @Test
