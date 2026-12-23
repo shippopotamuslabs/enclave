@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.byok
 
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -11,10 +12,16 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * Validating at construction would also break deriving targets from
  * stored assignments whose catalog entry has since been removed.
  */
-internal fun providedAssignmentRejection(
+/**
+ * Synchronous pure rejection check for a `PROVIDED` assignment: slot
+ * eligibility and catalog membership only. Runs before the allowlist lock so
+ * statically invalid assignments never touch allowlist storage. The allowlist
+ * check ([providedAllowlistRejection]) stays inside the lock.
+ */
+internal fun providedStaticRejection(
     modelType: ModelType,
     providedModelId: String,
-): SetDefaultModelOutcome.InvalidAssignment? {
+): SetDefaultModelOutcome {
     if (!modelType.isProvidedEligible) {
         return SetDefaultModelOutcome.InvalidAssignment(
             "Provided models can only be assigned to chat slots.",
@@ -25,8 +32,21 @@ internal fun providedAssignmentRejection(
             "Provided model '$providedModelId' is not in the available catalog.",
         )
     }
-    return null
+    return SetDefaultModelOutcome.Success
 }
+
+/** Allowlist rejection for a `PROVIDED` assignment against already-read [enabledModelsState]. */
+internal fun providedAllowlistRejection(
+    enabledModelsState: EnabledModelsState,
+    providedModelId: String,
+): SetDefaultModelOutcome =
+    if (!enabledModelsState.admitsAssignment(providedModelId)) {
+        SetDefaultModelOutcome.InvalidAssignment(
+            "Model '$providedModelId' is not enabled.",
+        )
+    } else {
+        SetDefaultModelOutcome.Success
+    }
 
 internal fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
     when (modelType) {

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.usecase.auth.clearLocalAccountState
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
@@ -17,7 +18,7 @@ import javax.inject.Inject
  * Once cloud deletion succeeds, local teardown runs even if local [AuthManagerPort.signOut] returns failure.
  */
 open class DeleteAccountUseCase
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -28,6 +29,7 @@ open class DeleteAccountUseCase
         private val biometricPort: BiometricPort,
         private val vaultMetadataPort: VaultMetadataPort,
         private val autoAssignLocalModelsUseCase: AutoAssignLocalModelsUseCase,
+        private val enabledModelsGuard: EnabledModelsGuard,
     ) {
         open suspend operator fun invoke(): Result<Unit> =
             cloudSyncPort.deleteUserAccount().fold(
@@ -40,6 +42,7 @@ open class DeleteAccountUseCase
                         cryptoManager = cryptoManager,
                         biometricPort = biometricPort,
                         vaultMetadataPort = vaultMetadataPort,
+                        enabledModelsGuard = enabledModelsGuard,
                     )
                     signOutResult
                 },
