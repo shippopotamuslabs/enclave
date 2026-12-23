@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
@@ -12,6 +13,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -33,12 +35,12 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
     fun `SD15 assignment resolves model directory and QNN backend`() =
         runTest {
             val modelFile = "/abs/models/stable-diffusion-v1-5-Q4_0.gguf"
-            val filePort = FakeUtilityModelFile().apply { localModelPath = modelFile }
+            val filePort = FakeUtilityModelFile().apply { localModelPath = DownloadedModelPath(modelFile) }
             val useCase = useCaseWith(filePort)
 
             val target = useCase().getOrThrow() as ImageGenerationTarget.LocalStableDiffusion
 
-            assertEquals("/abs/models/sd15-qnn", target.modelDir)
+            assertEquals("/abs/models/sd15-qnn", target.modelDir.raw)
             assertEquals(LocalImageGenerationModelId.SD15_QNN, target.modelId)
             assertEquals(LocalImageGenerationBackendKind.QNN_NPU, target.selectedBackend)
         }
@@ -47,7 +49,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
     fun `SDXL assignment resolves sdxl-qnn model directory and QNN backend`() =
         runTest {
             val modelFile = "/abs/models/${ModelPackTestFixtures.SDXL_DIFFUSION_FILE}"
-            val filePort = FakeUtilityModelFile().apply { localModelPath = modelFile }
+            val filePort = FakeUtilityModelFile().apply { localModelPath = DownloadedModelPath(modelFile) }
             val sdxlConfigId = LocalModelConfigurationId(ModelPackTestFixtures.SDXL_CONFIG_ID)
             val useCase =
                 useCaseWith(
@@ -59,7 +61,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
 
             val target = useCase().getOrThrow() as ImageGenerationTarget.LocalStableDiffusion
 
-            assertEquals("/abs/models/sdxl-qnn", target.modelDir)
+            assertEquals("/abs/models/sdxl-qnn", target.modelDir.raw)
             assertEquals(LocalImageGenerationModelId.SDXL_QNN, target.modelId)
             assertEquals(LocalImageGenerationBackendKind.QNN_NPU, target.selectedBackend)
             assertEquals(sdxlConfigId, target.localConfigId)
@@ -69,7 +71,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
     fun `Juggernaut IMAGE_EDIT assignment resolves juggernaut-qnn model directory`() =
         runTest {
             val modelFile = "/abs/models/${ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_FILE}"
-            val filePort = FakeUtilityModelFile().apply { localModelPath = modelFile }
+            val filePort = FakeUtilityModelFile().apply { localModelPath = DownloadedModelPath(modelFile) }
             val juggernautConfigId = LocalModelConfigurationId(ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID)
             val useCase =
                 useCaseWith(
@@ -82,7 +84,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
 
             val target = useCase(ModelType.IMAGE_EDIT).getOrThrow() as ImageGenerationTarget.LocalStableDiffusion
 
-            assertEquals("/abs/models/juggernaut-qnn", target.modelDir)
+            assertEquals("/abs/models/juggernaut-qnn", target.modelDir.raw)
             assertEquals(LocalImageGenerationModelId.JUGGERNAUT_XL_QNN, target.modelId)
             assertEquals(LocalImageGenerationBackendKind.QNN_NPU, target.selectedBackend)
             assertEquals(juggernautConfigId, target.localConfigId)
@@ -114,6 +116,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
                             gpuCapabilityPort = FakeGpuCapability(),
                             capabilityPort = FakeLocalImageGenerationCapability(),
                             selectBackend = SelectLocalImageGenerationBackendUseCase(),
+                            qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                         ),
                 )
 
@@ -145,7 +148,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
     fun `SD15 assignment falls back to CPU MNN when NPU unavailable`() =
         runTest {
             val modelFile = "/abs/models/stable-diffusion-v1-5-Q4_0.gguf"
-            val filePort = FakeUtilityModelFile().apply { localModelPath = modelFile }
+            val filePort = FakeUtilityModelFile().apply { localModelPath = DownloadedModelPath(modelFile) }
             val useCase =
                 useCaseWith(
                     filePort = filePort,
@@ -163,7 +166,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
 
             val target = useCase().getOrThrow() as ImageGenerationTarget.LocalStableDiffusion
 
-            assertEquals("/abs/models/sd15-cpu", target.modelDir)
+            assertEquals("/abs/models/sd15-cpu", target.modelDir.raw)
             assertEquals(LocalImageGenerationModelId.SD15_CPU, target.modelId)
             assertEquals(LocalImageGenerationBackendKind.CPU_MNN, target.selectedBackend)
         }
@@ -220,6 +223,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
                         this.capabilities = effectiveCapabilities
                     },
                 selectBackend = SelectLocalImageGenerationBackendUseCase(),
+                qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
             )
         return ResolveAssignedImageGenerationTargetUseCase(
             defaultModelRepository =

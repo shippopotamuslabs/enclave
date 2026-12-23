@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -39,13 +40,13 @@ internal class ModelDownloadWorkerOutcomeDelegate(
     suspend fun executeDownload(
         sessionId: String,
         uniqueSpecs: List<DownloadFileSpec>,
-        targetDirPath: String,
+        targetDir: ModelDownloadDir,
         preservedFailures: Map<String, String>,
         progressChannel: Channel<Unit>,
     ): DownloadModelFilesUseCase.Outcome =
         downloadModelFilesUseCase(
             specs = uniqueSpecs,
-            targetDirPath = targetDirPath,
+            targetDir = targetDir,
             preservedFailures = preservedFailures,
             onProgressUpdate = { spec, status, bytesDownloaded, totalBytes ->
                 progressTracker.updateFileState(sessionId, spec.sha256) {

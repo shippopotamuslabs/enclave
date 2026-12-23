@@ -1,4 +1,6 @@
-package com.browntowndev.enclave.domain.model.media
+package com.browntowndev.enclave.core.infrastructure.data.download
+
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelFamily
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

@@ -44,8 +44,8 @@ class MiniLMEmbeddingEngine
                     utilityModelFilePort.resolveUtilityModelPath(UtilityType.ONNX_VOCAB)
                         ?: throw EmbeddingModelNotReadyException("ONNX vocab path not resolved")
 
-                val modelFile = File(modelPath)
-                val vocabFile = File(vocabPath)
+                val modelFile = File(modelPath.raw)
+                val vocabFile = File(vocabPath.raw)
 
                 if (!modelFile.exists() || !vocabFile.exists()) {
                     throw EmbeddingModelNotReadyException(
@@ -54,7 +54,7 @@ class MiniLMEmbeddingEngine
                 }
 
                 env = OrtEnvironment.getEnvironment()
-                session = env?.createSession(modelPath, OrtSession.SessionOptions())
+                session = env?.createSession(modelPath.raw, OrtSession.SessionOptions())
                 tokenizer = KotlinWordPieceTokenizer(vocabFile)
             }
 

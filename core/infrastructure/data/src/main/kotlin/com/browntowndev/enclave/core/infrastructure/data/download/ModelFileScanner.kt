@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.ModelScanClassifier
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.download.QnnPackResolution
@@ -90,14 +91,14 @@ class ModelFileScanner
             }
         }
 
-        override suspend fun deleteModelFileByLocalFileName(localFileName: String) {
+        override suspend fun deleteModelFileByLocalFileName(localFileName: ModelFileName) {
             withContext(Dispatchers.IO) {
                 val modelsDir = delegate.modelsDirectory()
                 // By-name path stays quiet on temp deletion, as before; the
                 // by-id path (quietTempDeletion defaults false) keeps warning.
                 delegate.deleteArtifactFileSet(
                     modelsDir = modelsDir,
-                    localFileName = localFileName,
+                    localFileName = localFileName.raw,
                     quietTempDeletion = true,
                 )
             }

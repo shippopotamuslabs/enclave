@@ -47,7 +47,7 @@ internal class Sd15QnnPackInstallerDelegate(
         progressListener: QnnPackInstallProgressListener?,
         artifactsPresent: (File) -> Boolean,
     ): Boolean {
-        val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
+        val modelsDir = File(externalFilesDirectory.externalFilesDir()?.raw, ModelConfig.MODELS_DIR)
         val packDir = File(modelsDir, packSubdir)
         if (artifactsPresent(packDir) && manifestStore.verifyPack(packSubdir, metadata.sha256, packDir)) {
             logger.debug(SD15_QNN_PACK_TAG, "$label QNN pack already present and verified at ${packDir.absolutePath}")

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.domain.util.sha256Hex
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
@@ -21,7 +22,7 @@ class ModelFileIntegrityVerifierImplTest {
 
         assertDoesNotThrow {
             verifier.verifyFile(
-                filePath = file.absolutePath,
+                filePath = DownloadedModelPath(file.absolutePath),
                 expectedSha256 = sha256,
                 expectedSizeInBytes = bytes.size.toLong(),
             )
@@ -37,16 +38,16 @@ class ModelFileIntegrityVerifierImplTest {
         val mismatchedSize = File(tempDir, "short.gguf").apply { writeBytes(bytes) }
 
         assertThrows(SecurityException::class.java) {
-            verifier.verifyFile(tampered.absolutePath, "", null)
+            verifier.verifyFile(DownloadedModelPath(tampered.absolutePath), "", null)
         }
         assertThrows(SecurityException::class.java) {
-            verifier.verifyFile(missing.absolutePath, sha256, null)
+            verifier.verifyFile(DownloadedModelPath(missing.absolutePath), sha256, null)
         }
         assertThrows(SecurityException::class.java) {
-            verifier.verifyFile(tampered.absolutePath, sha256, bytes.size.toLong())
+            verifier.verifyFile(DownloadedModelPath(tampered.absolutePath), sha256, bytes.size.toLong())
         }
         assertThrows(SecurityException::class.java) {
-            verifier.verifyFile(mismatchedSize.absolutePath, sha256, bytes.size.toLong() + 1)
+            verifier.verifyFile(DownloadedModelPath(mismatchedSize.absolutePath), sha256, bytes.size.toLong() + 1)
         }
     }
 }

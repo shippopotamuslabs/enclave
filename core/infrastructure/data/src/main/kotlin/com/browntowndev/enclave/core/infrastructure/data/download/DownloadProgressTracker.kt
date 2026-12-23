@@ -4,6 +4,7 @@ import androidx.work.Data
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
@@ -172,10 +173,16 @@ class DownloadProgressTracker(
     private fun buildFilesProgress(): List<FileProgress> =
         fileStates.values.map { state ->
             val filename = state.spec.remoteFileName
-            val (fileSpeed, fileEta) =
+            val modelFileName =
                 if (state.status == FileStatus.DOWNLOADING) {
+                    runCatching { ModelFileName(filename) }.getOrNull()
+                } else {
+                    null
+                }
+            val (fileSpeed, fileEta) =
+                if (modelFileName != null) {
                     speedTracker.calculateSpeedAndEta(
-                        filename,
+                        modelFileName,
                         state.bytesDownloaded,
                         state.totalBytes,
                     )

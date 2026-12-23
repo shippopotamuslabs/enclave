@@ -26,6 +26,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -648,6 +649,7 @@ class FakeGenerateMediaUseCase :
                     FakeGpuCapability(),
                     FakeLocalImageGenerationCapability(),
                     SelectLocalImageGenerationBackendUseCase(),
+                    FakeQnnModelDirectoryPort(),
                 ),
             ),
             FakeImageGenerationPort(),
@@ -675,6 +677,7 @@ class FakeGenerateMediaUseCase :
                 FakeGpuCapability(),
                 FakeLocalImageGenerationCapability(),
                 SelectLocalImageGenerationBackendUseCase(),
+                FakeQnnModelDirectoryPort(),
             ),
         ),
         FakeStudioPort(),

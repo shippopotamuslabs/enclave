@@ -103,7 +103,7 @@ class DownloadFinalizeWorker
                         requestKind = inputs.requestKind,
                         downloadedShas = inputs.downloadedShas,
                         targetModelId = inputs.targetModelId,
-                        modelsDirPath = inputs.modelsDirPath,
+                        modelsDir = inputs.modelsDir,
                         runAttemptCount = runAttemptCount,
                         catalogSource = inputs.catalogSource,
                         onInstallProgress = { displayName, bytesExtracted, totalBytes ->

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -321,7 +322,7 @@ class ImageGenerationPortImplTest {
             localConfigId = LocalModelConfigurationId("sd15-local-config"),
             displayName = "Stable Diffusion 1.5",
             modelId = com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId.SD15_QNN,
-            modelDir = "/models",
+            modelDir = DownloadedModelPath("/models"),
             catalogSha256 = "sha",
             selectedBackend = com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind.QNN_NPU,
             capabilities =

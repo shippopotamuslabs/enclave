@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPo
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
+import com.browntowndev.enclave.application.port.download.QnnModelDirectoryPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressParserAdapter
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkObserverAdapter
@@ -13,6 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadO
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelFileIntegrityVerifierImpl
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelFileScanner
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelPackVerifierImpl
+import com.browntowndev.enclave.core.infrastructure.data.download.QnnModelDirectoryImpl
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -55,4 +57,8 @@ abstract class DataDownloadRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindModelPackVerifier(impl: ModelPackVerifierImpl): ModelPackVerifierPort
+
+    @Binds
+    @Singleton
+    abstract fun bindQnnModelDirectory(impl: QnnModelDirectoryImpl): QnnModelDirectoryPort
 }

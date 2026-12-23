@@ -102,7 +102,7 @@ class ModelPackVerifierImpl
             isSd15CpuFallback: Boolean,
         ): PackVerificationContext =
             PackVerificationContext(
-                modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR),
+                modelsDir = File(externalFilesDirectory.externalFilesDir()?.raw, ModelConfig.MODELS_DIR),
                 depth = depth,
                 isSd15CpuFallback = isSd15CpuFallback,
                 utilityLookup = utilityLookup,
@@ -133,7 +133,7 @@ class ModelPackVerifierImpl
             }
 
             val artifactsVerified =
-                QnnPackResolution.areArtifactsPresent(
+                LocalImageGenerationPaths.areArtifactsPresent(
                     modelsDir = context.modelsDir,
                     qnnType = qnnType,
                     isSd15CpuVariant = context.isSd15CpuFallback,

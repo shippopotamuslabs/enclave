@@ -1,11 +1,15 @@
 package com.browntowndev.enclave.application.port.download
 
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
+import com.browntowndev.enclave.domain.model.download.ModelFileName
+
 interface FileDownloaderPort {
     /**
      * Configuration for file download with integrity verification.
      */
     data class FileDownloadConfig(
-        val filename: String,
+        val filename: ModelFileName,
         val expectedSha256: String,
         val expectedSizeBytes: Long,
     )
@@ -30,7 +34,7 @@ interface FileDownloaderPort {
      * Result of a download operation containing metadata about the download.
      */
     data class DownloadResult(
-        val filePath: String,
+        val filePath: DownloadedModelPath,
         val bytesDownloaded: Long,
         val totalBytes: Long,
         val isResumed: Boolean,
@@ -42,7 +46,7 @@ interface FileDownloaderPort {
      *
      * @param config The download configuration with filename and integrity info
      * @param downloadUrl The computed download URL
-     * @param targetDirPath The target directory path for the download
+     * @param targetDir The target directory for the download
      * @param existingBytes Bytes already downloaded (for resume support)
      * @param progressCallback Optional callback for progress updates during download
      * @return DownloadResult with download metadata
@@ -50,7 +54,7 @@ interface FileDownloaderPort {
     suspend fun downloadFile(
         config: FileDownloadConfig,
         downloadUrl: String,
-        targetDirPath: String,
+        targetDir: ModelDownloadDir,
         existingBytes: Long = 0,
         progressCallback: ProgressCallback? = null,
     ): DownloadResult
@@ -60,15 +64,15 @@ interface FileDownloaderPort {
      * with exactly [expectedSizeBytes] bytes (ENC-521).
      */
     fun isDownloadCompleteOnDisk(
-        targetDirPath: String,
-        filename: String,
+        targetDir: ModelDownloadDir,
+        filename: ModelFileName,
         expectedSizeBytes: Long,
     ): Boolean
 
     /** True when a completed target file for [filename] exists on disk (ENC-521). */
     fun downloadedFileExists(
-        targetDirPath: String,
-        filename: String,
+        targetDir: ModelDownloadDir,
+        filename: ModelFileName,
     ): Boolean
 
     /**
@@ -77,8 +81,8 @@ interface FileDownloaderPort {
      * (ENC-521). Resume bookkeeping stays inside the adapter.
      */
     fun prepareResumeOffset(
-        targetDirPath: String,
-        filename: String,
+        targetDir: ModelDownloadDir,
+        filename: ModelFileName,
     ): Long
 
     /**

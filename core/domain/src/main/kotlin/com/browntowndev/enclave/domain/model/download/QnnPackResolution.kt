@@ -2,8 +2,6 @@ package com.browntowndev.enclave.domain.model.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import java.io.File
 
 data class QnnPackUtilityLookup(
     val bySha: Map<String, UtilityType>,
@@ -63,31 +61,4 @@ object QnnPackResolution {
                 asset.metadata.sha256,
                 asset.metadata.localFileName,
             )?.isCpuMnn == true
-
-    fun areArtifactsPresent(
-        modelsDir: File,
-        qnnType: UtilityType,
-        isSd15CpuVariant: Boolean,
-    ): Boolean =
-        when (qnnType) {
-            UtilityType.SD15_QNN_PACK ->
-                if (isSd15CpuVariant) {
-                    LocalImageGenerationPaths.hasMnnArtifacts(
-                        File(modelsDir, LocalImageGenerationPaths.SD15_CPU_SUBDIR),
-                    )
-                } else {
-                    LocalImageGenerationPaths.hasSd15QnnArtifacts(
-                        File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR),
-                    )
-                }
-            UtilityType.SDXL_QNN_PACK ->
-                LocalImageGenerationPaths.hasSdxlQnnArtifacts(
-                    File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR),
-                )
-            UtilityType.JUGGERNAUT_XL_QNN_PACK ->
-                LocalImageGenerationPaths.hasJuggernautImageEditArtifacts(
-                    File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR),
-                )
-            else -> false
-        }
 }

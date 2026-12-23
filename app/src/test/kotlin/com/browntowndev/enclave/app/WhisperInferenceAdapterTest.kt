@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.app
 
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.shippopotamus.whisper.WhisperEngine
 import com.shippopotamus.whisper.WhisperParams
 import kotlinx.coroutines.test.runTest
@@ -15,7 +16,7 @@ class WhisperInferenceAdapterTest {
             val engine = FakeWhisperEngine()
             val adapter = WhisperInferenceAdapter(engine)
 
-            adapter.initialize("/models/ggml-base.en.bin")
+            adapter.initialize(DownloadedModelPath("/models/ggml-base.en.bin"))
 
             assertEquals("/models/ggml-base.en.bin", engine.loadedModelPath)
             assertEquals(WhisperParams(), engine.loadedParams)
@@ -41,7 +42,7 @@ class WhisperInferenceAdapterTest {
             val engine = FakeWhisperEngine()
             val adapter = WhisperInferenceAdapter(engine)
 
-            adapter.initialize("/models/ggml-base.en.bin")
+            adapter.initialize(DownloadedModelPath("/models/ggml-base.en.bin"))
             adapter.close()
 
             assertTrue(engine.closed)

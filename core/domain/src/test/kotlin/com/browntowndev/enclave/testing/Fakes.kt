@@ -16,6 +16,7 @@
 
 package com.browntowndev.enclave.testing
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -471,7 +472,7 @@ class FakeLoggingPort : LoggingPort {
 
 class FakeSpeedTracker : DownloadSpeedTrackerPort {
     override fun calculateSpeedAndEta(
-        filename: String,
+        filename: ModelFileName,
         bytesDownloaded: Long,
         totalSize: Long,
     ): Pair<Double, Long> = 0.0 to -1L
@@ -481,7 +482,7 @@ class FakeSpeedTracker : DownloadSpeedTrackerPort {
         totalSize: Long,
     ): Pair<Double, Long> = 0.0 to -1L
 
-    override fun clear(filename: String) {}
+    override fun clear(filename: ModelFileName) {}
 
     override fun clearAll() {}
 }

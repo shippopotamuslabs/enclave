@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -11,6 +12,7 @@ import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -117,6 +119,7 @@ class GenerateMediaUseCaseTest {
                         gpuCapabilityPort = gpuCapability,
                         capabilityPort = capabilityPort,
                         selectBackend = SelectLocalImageGenerationBackendUseCase(),
+                        qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     ),
             )
         useCase =
@@ -448,7 +451,7 @@ class GenerateMediaUseCaseTest {
             ),
         )
         localModelRepository.seedAssetForConfig(configId, sd15Asset())
-        utilityModelFile.localModelPath = "/abs/models/stable-diffusion-v1-5-Q4_0.gguf"
+        utilityModelFile.localModelPath = DownloadedModelPath("/abs/models/stable-diffusion-v1-5-Q4_0.gguf")
         gpuCapability.localImageGenerationSupported = true
         capabilityPort.capabilities =
             LocalImageGenerationCapabilities(

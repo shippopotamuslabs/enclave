@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.port.download
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
@@ -28,5 +29,5 @@ interface ModelFileScannerPort {
      */
     suspend fun deleteModelFile(localModelId: LocalModelId)
 
-    suspend fun deleteModelFileByLocalFileName(localFileName: String)
+    suspend fun deleteModelFileByLocalFileName(localFileName: ModelFileName)
 }

@@ -4,6 +4,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
@@ -83,7 +85,7 @@ class FakeTransactionProvider : TransactionProviderPort {
 class FakeModelFileScanner : ModelFileScannerPort {
     /** Recorded delete calls for assertions (ENC-28). */
     val deletedModelIds = mutableListOf<LocalModelId>()
-    val deletedFileNames = mutableListOf<String>()
+    val deletedFileNames = mutableListOf<ModelFileName>()
 
     /** Optional file-name allowlist; when non-null, only unlisted expected files are reported missing. */
     var presentFileNames: Set<String>? = null
@@ -114,7 +116,7 @@ class FakeModelFileScanner : ModelFileScannerPort {
         deletedModelIds += localModelId
     }
 
-    override suspend fun deleteModelFileByLocalFileName(localFileName: String) {
+    override suspend fun deleteModelFileByLocalFileName(localFileName: ModelFileName) {
         deletedFileNames += localFileName
     }
 }
@@ -243,7 +245,7 @@ class FakeAudioCapture : AudioCapturePort {
 }
 
 class FakeWhisperInference : WhisperInferencePort {
-    override suspend fun initialize(modelPath: String) = Unit
+    override suspend fun initialize(modelPath: DownloadedModelPath) = Unit
 
     override suspend fun transcribe(samples: FloatArray): String = ""
 
@@ -252,14 +254,14 @@ class FakeWhisperInference : WhisperInferencePort {
 
 class FakeUtilityModelFile : UtilityModelFilePort {
     /** Path returned by [resolveLocalModelPath]; null (not downloaded) by default (ENC-28). */
-    var localModelPath: String? = null
+    var localModelPath: DownloadedModelPath? = null
 
     /** Metadata passed to [resolveLocalModelPath], in call order (ENC-28). */
     val resolveLocalModelPathCalls = mutableListOf<LocalModelMetadata>()
 
-    override suspend fun resolveUtilityModelPath(utilityType: UtilityType): String? = null
+    override suspend fun resolveUtilityModelPath(utilityType: UtilityType): DownloadedModelPath? = null
 
-    override suspend fun resolveLocalModelPath(metadata: LocalModelMetadata): String? {
+    override suspend fun resolveLocalModelPath(metadata: LocalModelMetadata): DownloadedModelPath? {
         resolveLocalModelPathCalls += metadata
         return localModelPath
     }

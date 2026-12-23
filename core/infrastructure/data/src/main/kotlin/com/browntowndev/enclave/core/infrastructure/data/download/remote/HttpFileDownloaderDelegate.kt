@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download.remote
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
@@ -14,7 +15,7 @@ internal class HttpFileDownloaderDelegate(
     suspend fun downloadFileInternal(
         config: FileDownloaderPort.FileDownloadConfig,
         downloadUrl: String,
-        targetDirPath: String,
+        targetDir: ModelDownloadDir,
         existingBytes: Long,
         progressCallback: FileDownloaderPort.ProgressCallback?,
     ): FileDownloaderPort.DownloadResult =
@@ -25,7 +26,7 @@ internal class HttpFileDownloaderDelegate(
                     target =
                         DownloadRequestTarget(
                             downloadUrl = downloadUrl,
-                            targetDirPath = targetDirPath,
+                            targetDir = targetDir,
                             existingBytes = existingBytes,
                             progressCallback = progressCallback,
                         ),

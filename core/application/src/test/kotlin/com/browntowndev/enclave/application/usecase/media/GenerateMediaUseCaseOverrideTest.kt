@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -49,6 +50,7 @@ class GenerateMediaUseCaseOverrideTest {
                         gpuCapabilityPort = FakeGpuCapability(),
                         capabilityPort = FakeLocalImageGenerationCapability(),
                         selectBackend = SelectLocalImageGenerationBackendUseCase(),
+                        qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     ),
             )
         useCase =

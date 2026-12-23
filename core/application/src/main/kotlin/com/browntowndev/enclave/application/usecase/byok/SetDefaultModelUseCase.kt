@@ -11,8 +11,7 @@ import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapab
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import java.io.File
+import com.browntowndev.enclave.application.port.download.QnnModelDirectoryPort
 import javax.inject.Inject
 
 
@@ -93,7 +92,7 @@ interface SetDefaultModelUseCase {
 }
 
 class SetDefaultModelUseCaseImpl
-    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -106,6 +105,7 @@ class SetDefaultModelUseCaseImpl
         private val capabilityPort: LocalImageGenerationCapabilityPort,
         private val localStableDiffusionTargetResolver: LocalStableDiffusionTargetResolver,
         private val optionalPackDecisionPort: OptionalPackDecisionPort,
+        private val qnnModelDirectoryPort: QnnModelDirectoryPort,
     ) : SetDefaultModelUseCase {
         companion object {
             const val PACK_NOT_COMPLETE_MESSAGE =
@@ -123,9 +123,7 @@ class SetDefaultModelUseCaseImpl
                 localStableDiffusionTargetResolver = localStableDiffusionTargetResolver,
                 resolveModelCatalog = resolveModelCatalog,
                 verifyModelPackCompleteness = verifyModelPackCompleteness,
-                hasImg2ImgCapability = { launchDir ->
-                    LocalImageGenerationPaths.hasImg2ImgCapability(File(launchDir))
-                },
+                hasImg2ImgCapability = qnnModelDirectoryPort::hasImg2ImgCapability,
             )
         private val packDecisionRecorder =
             SetDefaultPackDecisionRecorder(

@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.download.remote
 
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadMetaFile
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
@@ -58,7 +60,7 @@ class HttpFileDownloaderTest {
 
     private fun createTestConfig(content: String): FileDownloaderPort.FileDownloadConfig =
         FileDownloaderPort.FileDownloadConfig(
-            filename = "test-model.gguf",
+            filename = ModelFileName("test-model.gguf"),
             expectedSha256 = computeSha256(content),
             expectedSizeBytes = content.toByteArray(StandardCharsets.UTF_8).size.toLong(),
         )
@@ -195,13 +197,13 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
 
-            assertTrue(File(result.filePath).exists())
-            assertEquals(testContent, File(result.filePath).readText())
+            assertTrue(File(result.filePath.raw).exists())
+            assertEquals(testContent, File(result.filePath.raw).readText())
         }
 
     @Test
@@ -219,13 +221,13 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
 
             // Then: File is created with correct size
-            assertTrue(File(result.filePath).exists())
+            assertTrue(File(result.filePath.raw).exists())
             assertEquals(contentBytes.size.toLong(), result.bytesDownloaded)
             assertFalse(result.isResumed)
         }
@@ -247,7 +249,7 @@ class HttpFileDownloaderTest {
             // expectedSizeBytes should be the total after resume completes
             val testConfig =
                 FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
+                    filename = ModelFileName("test-model.gguf"),
                     expectedSha256 = computeSha256(totalContent),
                     expectedSizeBytes = totalContent.length.toLong(),
                 )
@@ -270,14 +272,14 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = existingContent.length.toLong(),
                     progressCallback = null,
                 )
 
             // Then: Result indicates resume and content is correct
             assertTrue(result.isResumed)
-            assertEquals(totalContent, File(result.filePath).readText())
+            assertEquals(totalContent, File(result.filePath.raw).readText())
         }
 
     private suspend fun downloadResumeRestartScenario(
@@ -303,13 +305,13 @@ class HttpFileDownloaderTest {
             httpFileDownloader.downloadFile(
                 config = createTestConfig(totalContent),
                 downloadUrl = "https://example.com/model.gguf",
-                targetDirPath = tempDir.absolutePath,
+                targetDir = ModelDownloadDir(tempDir.absolutePath),
                 existingBytes = existingContent.length.toLong(),
                 progressCallback = null,
             )
 
         assertFalse(result.isResumed)
-        assertEquals(totalContent, File(result.filePath).readText())
+        assertEquals(totalContent, File(result.filePath.raw).readText())
     }
 
     @Test
@@ -375,7 +377,7 @@ class HttpFileDownloaderTest {
 
             val testConfig =
                 FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
+                    filename = ModelFileName("test-model.gguf"),
                     expectedSha256 = computeSha256(fullContent),
                     expectedSizeBytes = fullContent.length.toLong(),
                 )
@@ -386,13 +388,13 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = existingContent.length.toLong(),
                     progressCallback = null,
                 )
 
             assertFalse(result.isResumed)
-            assertEquals(fullContent, File(result.filePath).readText())
+            assertEquals(fullContent, File(result.filePath.raw).readText())
         }
 
     // ============ downloadFile Error Tests ============
@@ -405,7 +407,7 @@ class HttpFileDownloaderTest {
             val contentBytes = testContent.toByteArray(StandardCharsets.UTF_8)
             val testConfig =
                 FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
+                    filename = ModelFileName("test-model.gguf"),
                     expectedSha256 = "invalid_hash_value_that_doesnt_match",
                     expectedSizeBytes = contentBytes.size.toLong(),
                 )
@@ -417,7 +419,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -446,7 +448,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -464,7 +466,7 @@ class HttpFileDownloaderTest {
             val testContent = "x"
             val testConfig =
                 FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
+                    filename = ModelFileName("test-model.gguf"),
                     expectedSha256 = computeSha256(testContent),
                     expectedSizeBytes = 100L,
                 )
@@ -485,7 +487,7 @@ class HttpFileDownloaderTest {
                         httpFileDownloader.downloadFile(
                             config = testConfig,
                             downloadUrl = "https://example.com/model.gguf",
-                            targetDirPath = tempDir.absolutePath,
+                            targetDir = ModelDownloadDir(tempDir.absolutePath),
                             existingBytes = 0L,
                             progressCallback = null,
                         )
@@ -519,13 +521,13 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 100L, // Try to resume with existing bytes
                     progressCallback = null,
                 )
 
             // Then: File is created after retry
-            assertTrue(File(result.filePath).exists())
+            assertTrue(File(result.filePath.raw).exists())
         }
 
     @Test
@@ -536,7 +538,7 @@ class HttpFileDownloaderTest {
             val contentBytes = testContent.toByteArray(StandardCharsets.UTF_8)
             val testConfig =
                 FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
+                    filename = ModelFileName("test-model.gguf"),
                     expectedSha256 = "invalid_hash_value_that_doesnt_match",
                     expectedSizeBytes = contentBytes.size.toLong(),
                 )
@@ -555,7 +557,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 100L, // Try to resume with existing bytes
                     progressCallback = null,
                 )
@@ -591,7 +593,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback =
                         object : FileDownloaderPort.ProgressCallback {
@@ -627,14 +629,14 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
 
             // Then: Temp file is deleted, target file exists
             assertFalse(File(tempDir, "test-model.gguf.tmp").exists())
-            assertTrue(File(result.filePath).exists())
+            assertTrue(File(result.filePath.raw).exists())
         }
 
     @Test
@@ -655,13 +657,13 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
 
             // Then: Target file has new content
-            assertEquals(testContent, File(result.filePath).readText())
+            assertEquals(testContent, File(result.filePath.raw).readText())
         }
 
     // ============ Logging Tests ============
@@ -681,13 +683,13 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
 
             // Then: File is downloaded successfully (proves logger works without throwing)
-            assertTrue(File(result.filePath).exists())
+            assertTrue(File(result.filePath.raw).exists())
         }
 
     // ============ Edge Case Tests ============
@@ -708,7 +710,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = nonExistentDir.absolutePath,
+                    targetDir = ModelDownloadDir(nonExistentDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -720,24 +722,11 @@ class HttpFileDownloaderTest {
         }
 
     @Test
-    fun downloadFile_rejectsPathTraversalFilename_beforeNetworkRequest() {
-        val testConfig =
-            FileDownloaderPort.FileDownloadConfig(
-                filename = "../outside.gguf",
-                expectedSha256 = computeSha256("dummy"),
-                expectedSizeBytes = 5L,
-            )
-
-        assertThrows(SecurityException::class.java) {
-            kotlinx.coroutines.test.runTest {
-                httpFileDownloader.downloadFile(
-                    config = testConfig,
-                    downloadUrl = "https://config.enclave-app.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
-                    existingBytes = 0L,
-                    progressCallback = null,
-                )
-            }
+    fun pathTraversalFilename_rejectedAtModelFileNameConstruction() {
+        // ModelFileName now rejects directory components, so a traversal name
+        // can no longer reach the downloader at all.
+        assertThrows(IllegalArgumentException::class.java) {
+            ModelFileName("../outside.gguf")
         }
     }
 
@@ -750,7 +739,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "http://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -776,7 +765,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback =
                         object : FileDownloaderPort.ProgressCallback {
@@ -790,7 +779,7 @@ class HttpFileDownloaderTest {
                 )
 
             // Then: File is created and progress reports the configured expected size
-            assertTrue(File(result.filePath).exists())
+            assertTrue(File(result.filePath.raw).exists())
             assertEquals(contentBytes.size.toLong(), result.bytesDownloaded)
             assertEquals(testConfig.expectedSizeBytes, result.totalBytes)
             assertTrue(progressUpdates.all { it.second == testConfig.expectedSizeBytes })
@@ -807,7 +796,7 @@ class HttpFileDownloaderTest {
             // Provide config with matching SHA-256 but different expected size
             val testConfig =
                 FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
+                    filename = ModelFileName("test-model.gguf"),
                     expectedSha256 = computeSha256(testContent),
                     expectedSizeBytes = 10000L, // Config says 10KB but actual is 4 bytes
                 )
@@ -820,7 +809,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -867,7 +856,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -901,13 +890,13 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
 
             // Either rename succeeded or temp file still exists as fallback
-            assertTrue(File(result.filePath).exists() || File(tempDir, "test-model.gguf.tmp").exists())
+            assertTrue(File(result.filePath.raw).exists() || File(tempDir, "test-model.gguf.tmp").exists())
         }
 
     @Test
@@ -964,7 +953,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = requestedUrl,
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -989,7 +978,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback =
                         object : FileDownloaderPort.ProgressCallback {
@@ -1030,7 +1019,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -1090,7 +1079,7 @@ class HttpFileDownloaderTest {
                         httpFileDownloader.downloadFile(
                             config = testConfig,
                             downloadUrl = "https://example.com/model.gguf",
-                            targetDirPath = tempDir.absolutePath,
+                            targetDir = ModelDownloadDir(tempDir.absolutePath),
                             existingBytes = 0L,
                             progressCallback = null,
                         )
@@ -1140,7 +1129,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = requestedUrl,
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )
@@ -1178,7 +1167,7 @@ class HttpFileDownloaderTest {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
                     downloadUrl = requestedUrl,
-                    targetDirPath = tempDir.absolutePath,
+                    targetDir = ModelDownloadDir(tempDir.absolutePath),
                     existingBytes = 0L,
                     progressCallback = null,
                 )

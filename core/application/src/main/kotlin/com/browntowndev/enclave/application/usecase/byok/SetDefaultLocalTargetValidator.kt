@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
@@ -27,7 +28,7 @@ internal class SetDefaultLocalTargetValidator(
     private val localStableDiffusionTargetResolver: LocalStableDiffusionTargetResolver,
     private val resolveModelCatalog: ResolveModelCatalogUseCase,
     private val verifyModelPackCompleteness: VerifyModelPackCompletenessUseCase,
-    private val hasImg2ImgCapability: (String) -> Boolean,
+    private val hasImg2ImgCapability: (DownloadedModelPath) -> Boolean,
 ) {
     internal suspend fun localTargetOutcome(
         modelType: ModelType,

@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAss
 import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
@@ -58,8 +59,10 @@ private class FakeAutoAssignLocalModelsUseCase :
                     FakeGpuCapability(),
                     FakeLocalImageGenerationCapability(),
                     SelectLocalImageGenerationBackendUseCase(),
+                    FakeQnnModelDirectoryPort(),
                 ),
                 FakeOptionalPackDecisionPort(),
+                FakeQnnModelDirectoryPort(),
             ),
         getApiModelAssetsUseCase = GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
         getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderPort()),

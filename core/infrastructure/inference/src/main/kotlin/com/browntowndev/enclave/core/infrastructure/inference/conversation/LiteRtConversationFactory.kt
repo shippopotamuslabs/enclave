@@ -152,7 +152,7 @@ internal class LiteRtConversationFactory(
 
     private fun cacheDirFor(modelPath: String): String? =
         if (modelPath.startsWith("/data/local/tmp")) {
-            externalFilesDirectory.externalFilesDir()
+            externalFilesDirectory.externalFilesDir()?.raw
         } else {
             null
         }

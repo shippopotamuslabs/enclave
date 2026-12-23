@@ -64,6 +64,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadSch
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadWorker
 import com.browntowndev.enclave.core.infrastructure.data.testWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
@@ -1202,6 +1203,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                             gpuCapabilityPort = FakeGpuCapability(),
                             capabilityPort = FakeLocalImageGenerationCapability(),
                             selectBackend = SelectLocalImageGenerationBackendUseCase(),
+                            qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                         ),
                 )
             generateMediaUseCase =

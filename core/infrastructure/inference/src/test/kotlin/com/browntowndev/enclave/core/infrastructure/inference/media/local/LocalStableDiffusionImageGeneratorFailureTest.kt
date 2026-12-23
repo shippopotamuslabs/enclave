@@ -1,12 +1,14 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 
 import android.app.ActivityManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
@@ -121,6 +123,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
                     inferenceLockManager = lockManager,
                     studioRepository = studioRepository,
                     loggingPort = loggingPort,
+                    qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     dispatcher = Dispatchers.Unconfined,
                 )
 
@@ -157,6 +160,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             inferenceLockManager = lockManager,
             studioRepository = studioRepository,
             loggingPort = FakeLoggingPort(),
+            qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
             dispatcher = Dispatchers.Unconfined,
         )
 
@@ -165,7 +169,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             localConfigId = LocalModelConfigurationId("sd15-local-config"),
             displayName = "Stable Diffusion 1.5",
             modelId = LocalImageGenerationModelId.SD15_QNN,
-            modelDir = "/models",
+            modelDir = DownloadedModelPath("/models"),
             catalogSha256 = "c2f6e92f9d08d69cc673a1003528ac8199274b3c0eaec88d5fbefe5af67bd42b",
             selectedBackend = LocalImageGenerationBackendKind.QNN_NPU,
             capabilities =
@@ -373,13 +377,14 @@ class LocalStableDiffusionImageGeneratorFailureTest {
                     inferenceLockManager = lockManager,
                     studioRepository = studioRepository,
                     loggingPort = FakeLoggingPort(),
+                    qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     dispatcher = Dispatchers.Unconfined,
                 )
 
             val result =
                 generator.generate(
                     prompt = "sunset",
-                    target = localTarget().copy(modelDir = modelDir.absolutePath),
+                    target = localTarget().copy(modelDir = DownloadedModelPath(modelDir.absolutePath)),
                     settings =
                         ImageGenerationSettings(
                             imageResolution = "512x512",
@@ -405,7 +410,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             val result =
                 generator.generate(
                     prompt = "sunset",
-                    target = localTarget().copy(modelDir = modelDir.absolutePath),
+                    target = localTarget().copy(modelDir = DownloadedModelPath(modelDir.absolutePath)),
                     settings =
                         ImageGenerationSettings(
                             imageResolution = "512x512",

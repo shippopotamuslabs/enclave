@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalog
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
@@ -56,7 +57,7 @@ open class DeleteModelPackUseCase
                     }
 
                 pack.members.forEach { member ->
-                    modelFileScanner.deleteModelFileByLocalFileName(member.asset.metadata.localFileName)
+                    modelFileScanner.deleteModelFileByLocalFileName(ModelFileName(member.asset.metadata.localFileName))
                 }
                 optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.NOT_CHOSEN)
             }

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.usecase.download.InitializeFileProgr
 import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
@@ -69,7 +70,7 @@ class ModelDownloadOrchestratorImplTest {
             private set
 
         override fun calculateSpeedAndEta(
-            filename: String,
+            filename: ModelFileName,
             bytesDownloaded: Long,
             totalSize: Long,
         ): Pair<Double, Long> = Pair(0.0, 0L)
@@ -79,7 +80,7 @@ class ModelDownloadOrchestratorImplTest {
             totalSize: Long,
         ): Pair<Double, Long> = Pair(0.0, 0L)
 
-        override fun clear(filename: String) = Unit
+        override fun clear(filename: ModelFileName) = Unit
 
         override fun clearAll() {
             clearAllCalls++

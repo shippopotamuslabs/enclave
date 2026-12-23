@@ -2,12 +2,14 @@ package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.application.usecase.media.test.FakeDefaultModelRepositoryWithCalls
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -130,6 +132,7 @@ class GenerateImageUseCaseOverrideTest {
             gpuCapabilityPort = FakeGpuCapability(),
             capabilityPort = FakeLocalImageGenerationCapability(),
             selectBackend = SelectLocalImageGenerationBackendUseCase(),
+            qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
         ) {
         val resolveCalls = mutableListOf<LocalModelConfigurationId>()
 
@@ -139,7 +142,7 @@ class GenerateImageUseCaseOverrideTest {
                 localConfigId = localConfigId,
                 displayName = "Fake SD",
                 modelId = LocalImageGenerationModelId.SD15_QNN,
-                modelDir = "/fake/sd15-qnn",
+                modelDir = DownloadedModelPath("/fake/sd15-qnn"),
                 catalogSha256 = "fake-sha",
                 selectedBackend = LocalImageGenerationBackendKind.QNN_NPU,
                 capabilities =

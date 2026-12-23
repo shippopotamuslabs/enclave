@@ -287,16 +287,13 @@ class CoreArchitectureKonsistTest {
 
         private val EXEMPT_DOMAIN_FILE_PATHS: Set<String> =
             setOf(
-                // Parked Sean design call (ENC-784 census): QNN pack File-probing stays in domain; do not touch, do not extend.
-                "core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/download/QnnPackResolution.kt",
-                // Parked Sean design call (ENC-784 census): on-disk QNN/MNN pack probing in domain; do not touch, do not extend.
-                "core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/media/LocalImageGenerationPaths.kt",
+                // ENC-1024: the parked QNN pack File-probing exemptions are removed;
+                // domain probing moved behind QnnModelDirectoryPort in infrastructure.
             )
 
         private val EXEMPT_APPLICATION_FILE_PATHS: Set<String> =
             setOf(
-                // Single File(launchDir) adaptation to the parked LocalImageGenerationPaths.hasImg2ImgCapability(File) signature.
-                "core/application/src/main/kotlin/com/browntowndev/enclave/application/usecase/byok/SetDefaultModelUseCase.kt",
+                // ENC-1024: the parked SetDefaultModelUseCase File adaptation exemption is removed.
             )
 
         // ENC-1025: zero exemptions. The biometric cipher crosses the

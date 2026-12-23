@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
@@ -169,7 +170,7 @@ class LlamaInferenceServiceImpl
             isInitialized = false
             val modelPath = files.modelPath(asset.metadata.localFileName)
             modelIntegrityVerifier.verifyFile(
-                filePath = modelPath,
+                filePath = DownloadedModelPath(modelPath),
                 expectedSha256 = asset.metadata.sha256,
                 expectedSizeInBytes = asset.metadata.sizeInBytes,
             )
@@ -181,7 +182,7 @@ class LlamaInferenceServiceImpl
             )
             if (mmprojPath != null) {
                 modelIntegrityVerifier.verifyFile(
-                    filePath = mmprojPath,
+                    filePath = DownloadedModelPath(mmprojPath),
                     expectedSha256 = asset.metadata.mmprojSha256.orEmpty(),
                     expectedSizeInBytes = asset.metadata.mmprojSizeInBytes,
                 )

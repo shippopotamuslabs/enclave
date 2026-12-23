@@ -16,6 +16,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
@@ -73,7 +74,7 @@ class DeleteModelPackUseCaseTest {
                 deleteLocalModel.calls,
             )
             assertTrue(utilityModelRepository.softDeletedIds.isEmpty())
-            assertTrue(modelFileScanner.deletedFileNames.contains(ModelPackTestFixtures.DIFFUSION_FILE))
+            assertTrue(modelFileScanner.deletedFileNames.contains(ModelFileName(ModelPackTestFixtures.DIFFUSION_FILE)))
             assertEquals(
                 OptionalPackDecision.NOT_CHOSEN,
                 optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID),

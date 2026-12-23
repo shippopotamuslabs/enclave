@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.InProc
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxLoadCoordinator
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -37,8 +38,8 @@ class OnnxCompactionSummarizerTest {
     fun isModelInstalled_falseWhenEncoderMissing() =
         runTest {
             utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = null
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "decoder"
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "tokenizer"
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("/decoder")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("/tokenizer")
 
             assertNull(summarizer.summarize("hello"))
         }
@@ -56,9 +57,9 @@ class OnnxCompactionSummarizerTest {
     @Test
     fun summarize_returnsNullForBlankPrompt() =
         runTest {
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = "path"
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "path"
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "path"
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = DownloadedModelPath("/path")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("/path")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("/path")
 
             assertNull(summarizer.summarize("   "))
         }

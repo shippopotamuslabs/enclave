@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.media
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -11,6 +12,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
@@ -22,10 +24,11 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 /**
- * Characterization tests (ENC-789 slice 2) pinning the current CPU-MNN parent-directory
- * derivation in [LocalStableDiffusionTargetResolver] before its `java.io.File` use is
- * replaced with string path math. The existing suite covers the common absolute-path
- * case; these pin the edge cases it is silent on.
+ * Characterization tests (ENC-789 slice 2, ENC-1024) pinning the CPU-MNN parent-directory
+ * derivation the resolver obtains from `QnnModelDirectoryPort`: the fake port mirrors the
+ * production parent join, and these cases pin the edge derivations end to end through
+ * [LocalStableDiffusionTargetResolver.resolve]. The production derivation itself is pinned
+ * in infrastructure (`LocalImageGenerationPathsTest` / `QnnModelDirectoryImplTest`).
  */
 @Tag("characterization")
 class LocalStableDiffusionTargetResolverCharacterizationTest {
@@ -36,23 +39,13 @@ class LocalStableDiffusionTargetResolverCharacterizationTest {
         runTest {
             val target = resolverWith(modelFilePath = "/stable-diffusion-v1-5-Q4_0.gguf").resolve(configId)
 
-            assertEquals("/sd15-cpu", target.modelDir)
+            assertEquals("/sd15-cpu", target.modelDir.raw)
             assertEquals(LocalImageGenerationBackendKind.CPU_MNN, target.selectedBackend)
         }
 
-    @Test
-    fun `cpu mnn model file with no directory component falls back to the file path as parent`() =
-        runTest {
-            val target = resolverWith(modelFilePath = "stable-diffusion-v1-5-Q4_0.gguf").resolve(configId)
-
-            // Current implicit behavior: a bare file name has no parent, so the file path
-            // itself becomes the parent and the domain resolver absolutizes it against
-            // the process working directory when building the launch dir.
-            assertEquals(
-                java.io.File("stable-diffusion-v1-5-Q4_0.gguf/sd15-cpu").absolutePath,
-                target.modelDir,
-            )
-        }
+    // The former bare-file-name case is unreachable end to end: DownloadedModelPath
+    // now rejects relative paths, and the string-layer fallback it pinned stays
+    // covered in infrastructure (QnnModelDirectoryImplTest).
 
     @Test
     fun `cpu mnn nested absolute model path resolves launch dir beside the model file`() =
@@ -61,7 +54,7 @@ class LocalStableDiffusionTargetResolverCharacterizationTest {
                 resolverWith(modelFilePath = "/data/files/models/stable-diffusion-v1-5-Q4_0.gguf")
                     .resolve(configId)
 
-            assertEquals("/data/files/models/sd15-cpu", target.modelDir)
+            assertEquals("/data/files/models/sd15-cpu", target.modelDir.raw)
         }
 
     private fun resolverWith(modelFilePath: String): LocalStableDiffusionTargetResolver {
@@ -69,7 +62,7 @@ class LocalStableDiffusionTargetResolverCharacterizationTest {
             FakeLocalModelPort().apply { seedAssetForConfig(configId, sd15Asset()) }
         return LocalStableDiffusionTargetResolver(
             localModelRepository = localModelRepository,
-            utilityModelFilePort = FakeUtilityModelFile().apply { localModelPath = modelFilePath },
+            utilityModelFilePort = FakeUtilityModelFile().apply { localModelPath = DownloadedModelPath(modelFilePath) },
             gpuCapabilityPort = FakeGpuCapability().apply { localImageGenerationSupported = true },
             capabilityPort =
                 FakeLocalImageGenerationCapability().apply {
@@ -85,6 +78,7 @@ class LocalStableDiffusionTargetResolverCharacterizationTest {
                         )
                 },
             selectBackend = SelectLocalImageGenerationBackendUseCase(),
+            qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
         )
     }
 

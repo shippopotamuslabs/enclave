@@ -4,13 +4,13 @@ import com.browntowndev.enclave.application.port.download.ExternalFilesDirectory
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -25,10 +25,10 @@ class UtilityModelFileResolver
         private val utilityModelRepository: UtilityModelPort,
         private val manifestStore: QnnPackManifestStore,
     ) : UtilityModelFilePort {
-        override suspend fun resolveUtilityModelPath(utilityType: UtilityType): String? =
+        override suspend fun resolveUtilityModelPath(utilityType: UtilityType): DownloadedModelPath? =
             withContext(Dispatchers.IO) {
                 val metadata = utilityModelRepository.getByUtilityType(utilityType) ?: return@withContext null
-                val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
+                val modelsDir = File(externalFilesDirectory.externalFilesDir()?.raw, ModelConfig.MODELS_DIR)
                 when (utilityType) {
                     UtilityType.SD15_QNN_PACK -> resolveSd15Pack(metadata, modelsDir)
                     UtilityType.SDXL_QNN_PACK -> resolveSdxlPack(metadata.sha256, modelsDir)
@@ -46,7 +46,7 @@ class UtilityModelFileResolver
         private fun resolveSd15Pack(
             metadata: UtilityModelMetadata,
             modelsDir: File,
-        ): String? {
+        ): DownloadedModelPath? {
             val packSubdir =
                 if (Sd15QnnPackCatalog.variantForAsset(metadata.sha256, metadata.localFileName)?.isCpuMnn == true) {
                     LocalImageGenerationPaths.SD15_CPU_SUBDIR
@@ -66,7 +66,7 @@ class UtilityModelFileResolver
         private fun resolveSdxlPack(
             expectedPackSha256: String,
             modelsDir: File,
-        ): String? {
+        ): DownloadedModelPath? {
             val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
             return verifiedPackPath(
                 LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
@@ -79,7 +79,7 @@ class UtilityModelFileResolver
         private fun resolveJuggernautPack(
             expectedPackSha256: String,
             modelsDir: File,
-        ): String? {
+        ): DownloadedModelPath? {
             val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
             return verifiedPackPath(
                 LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR,
@@ -94,19 +94,19 @@ class UtilityModelFileResolver
             fileName: String,
             expectedSizeInBytes: Long,
             expectedSha256: String,
-        ): String? {
+        ): DownloadedModelPath? {
             val file = safeFile(modelsDir, fileName)
             return if (file.matches(expectedSizeInBytes, expectedSha256)) {
-                file.absolutePath
+                DownloadedModelPath(file.absolutePath)
             } else {
                 null
             }
         }
 
-        override suspend fun resolveLocalModelPath(metadata: LocalModelMetadata): String? =
+        override suspend fun resolveLocalModelPath(metadata: LocalModelMetadata): DownloadedModelPath? =
             withContext(Dispatchers.IO) {
                 if (metadata.localFileName.isBlank()) return@withContext null
-                val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
+                val modelsDir = File(externalFilesDirectory.externalFilesDir()?.raw, ModelConfig.MODELS_DIR)
                 SdxlQnnPackCatalog.findBySha256(metadata.sha256)?.let {
                     val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
                     verifiedPackPath(
@@ -138,9 +138,9 @@ class UtilityModelFileResolver
             expectedPackSha256: String,
             packDir: File,
             artifactsPresent: (File) -> Boolean,
-        ): String? =
+        ): DownloadedModelPath? =
             if (artifactsPresent(packDir) && manifestStore.verifyPack(packSubdir, expectedPackSha256, packDir)) {
-                packDir.absolutePath
+                DownloadedModelPath(packDir.absolutePath)
             } else {
                 null
             }

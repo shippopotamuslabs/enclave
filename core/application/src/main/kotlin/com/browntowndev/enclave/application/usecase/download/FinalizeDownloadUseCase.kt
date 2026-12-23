@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import kotlinx.coroutines.CancellationException
@@ -95,7 +96,7 @@ class FinalizeDownloadUseCase
             requestKind: RequestKind,
             downloadedShas: List<String>,
             targetModelId: LocalModelId?,
-            modelsDirPath: String,
+            modelsDir: ModelDownloadDir,
             runAttemptCount: Int,
             catalogSource: CatalogSource = CatalogSource.REMOTE_WITH_RETRY,
             onInstallProgress: suspend (
@@ -109,7 +110,7 @@ class FinalizeDownloadUseCase
                     RequestKind.INITIALIZE ->
                         handleInitializeModels(
                             downloadedShas = downloadedShas,
-                            modelsDirPath = modelsDirPath,
+                            modelsDir = modelsDir,
                             runAttemptCount = runAttemptCount,
                             catalogSource = catalogSource,
                             onInstallProgress = onInstallProgress,
@@ -132,7 +133,7 @@ class FinalizeDownloadUseCase
 
         private suspend fun handleInitializeModels(
             downloadedShas: List<String>,
-            modelsDirPath: String,
+            modelsDir: ModelDownloadDir,
             runAttemptCount: Int,
             catalogSource: CatalogSource,
             onInstallProgress: suspend (String, Long, Long) -> Unit,
@@ -159,7 +160,7 @@ class FinalizeDownloadUseCase
 
             val remoteConfig = remoteConfigResult.getOrNull() ?: emptyList()
             val matchingAssets = resolveMatchingAssets(remoteConfig, downloadedShas)
-            assetSyncer.syncMatchingAssets(matchingAssets, downloadedShas, modelsDirPath, onInstallProgress)
+            assetSyncer.syncMatchingAssets(matchingAssets, downloadedShas, modelsDir, onInstallProgress)
 
             val hasEmbeddingModel =
                 matchingAssets.any {

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.Utilit
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.computeUtilityOnnxTimeoutMs
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -52,8 +53,8 @@ class OnnxChatTitleGeneratorTest {
     fun returnsNullAndDegradesSilentlyWhenGraphPathIsUnresolved() =
         runTest {
             utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = null
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "path/to/data"
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "path/to/tokenizer"
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("/path/to/data")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("/path/to/tokenizer")
 
             val result = titleGenerator.generateTitle("Generate title please")
             assertNull(result)
@@ -62,9 +63,9 @@ class OnnxChatTitleGeneratorTest {
     @Test
     fun returnsNullAndDegradesSilentlyWhenDataPathIsUnresolved() =
         runTest {
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = "path/to/model.onnx"
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = DownloadedModelPath("/path/to/model.onnx")
             utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = null
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "path/to/tokenizer"
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("/path/to/tokenizer")
 
             val result = titleGenerator.generateTitle("Generate title please")
             assertNull(result)
@@ -73,8 +74,8 @@ class OnnxChatTitleGeneratorTest {
     @Test
     fun returnsNullAndDegradesSilentlyWhenTokenizerPathIsUnresolved() =
         runTest {
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = "path/to/model.onnx"
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "path/to/data"
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = DownloadedModelPath("/path/to/model.onnx")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("/path/to/data")
             utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = null
 
             val result = titleGenerator.generateTitle("Generate title please")
@@ -122,9 +123,9 @@ class OnnxChatTitleGeneratorTest {
     @Test
     fun returnsNullAndDegradesSilentlyOnFileReadingExceptions() =
         runTest {
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = "non_existent_file.onnx"
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "non_existent_data"
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "non_existent_tokenizer.json"
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = DownloadedModelPath("/non_existent_file.onnx")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("/non_existent_data")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("/non_existent_tokenizer.json")
 
             val result = titleGenerator.generateTitle("Generate title please")
             assertNull(result)
@@ -181,9 +182,9 @@ class OnnxChatTitleGeneratorTest {
             assets = assets,
             utilityModelFilePort =
                 FakeUtilityModelFilePort().apply {
-                    utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = "path/to/model.onnx"
-                    utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "path/to/data"
-                    utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "path/to/tokenizer"
+                    utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = DownloadedModelPath("/path/to/model.onnx")
+                    utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("/path/to/data")
+                    utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("/path/to/tokenizer")
                 },
             loadCoordinator = UtilityOnnxLoadCoordinator(),
             backend = backend,

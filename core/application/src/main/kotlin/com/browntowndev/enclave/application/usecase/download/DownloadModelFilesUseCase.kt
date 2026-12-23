@@ -6,6 +6,8 @@ import com.browntowndev.enclave.domain.model.download.DownloadArtifact
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
@@ -54,7 +56,7 @@ class DownloadModelFilesUseCase
 
         suspend operator fun invoke(
             specs: List<DownloadFileSpec>,
-            targetDirPath: String,
+            targetDir: ModelDownloadDir,
             preservedFailures: Map<String, String>,
             onProgressUpdate: (
                 spec: DownloadFileSpec,
@@ -76,7 +78,7 @@ class DownloadModelFilesUseCase
                             async {
                                 downloadOne(
                                     spec = spec,
-                                    targetDirPath = targetDirPath,
+                                    targetDir = targetDir,
                                     preservedFailures = preservedFailures,
                                     semaphore = semaphore,
                                     artifactLocks = artifactLocks,
@@ -100,7 +102,7 @@ class DownloadModelFilesUseCase
         @Suppress("LongParameterList")
         private suspend fun downloadOne(
             spec: DownloadFileSpec,
-            targetDirPath: String,
+            targetDir: ModelDownloadDir,
             preservedFailures: Map<String, String>,
             semaphore: Semaphore,
             artifactLocks: ConcurrentHashMap<String, Mutex>,
@@ -115,7 +117,7 @@ class DownloadModelFilesUseCase
                 semaphore.withPermit {
                     downloadSpec(
                         spec = spec,
-                        targetDirPath = targetDirPath,
+                        targetDir = targetDir,
                         artifactLocks = artifactLocks,
                         onProgressUpdate = onProgressUpdate,
                         onForceProgressUpdate = onForceProgressUpdate,
@@ -151,7 +153,7 @@ class DownloadModelFilesUseCase
 
         private suspend fun downloadSpec(
             spec: DownloadFileSpec,
-            targetDirPath: String,
+            targetDir: ModelDownloadDir,
             artifactLocks: ConcurrentHashMap<String, Mutex>,
             onProgressUpdate: (DownloadFileSpec, FileStatus, Long, Long) -> Unit,
             onForceProgressUpdate: suspend () -> Unit,
@@ -161,7 +163,7 @@ class DownloadModelFilesUseCase
 
             val allArtifactsPresent =
                 artifacts.all { artifact ->
-                    fileDownloader.isDownloadCompleteOnDisk(targetDirPath, artifact.localFileName, artifact.sizeInBytes)
+                    fileDownloader.isDownloadCompleteOnDisk(targetDir, ModelFileName(artifact.localFileName), artifact.sizeInBytes)
                 }
             if (allArtifactsPresent) {
                 onProgressUpdate(spec, FileStatus.COMPLETE, totalExpectedBytes, totalExpectedBytes)
@@ -176,21 +178,21 @@ class DownloadModelFilesUseCase
                 val artifactLock = artifactLocks.getOrPut(artifact.localFileName) { Mutex() }
                 artifactLock.withLock {
                     val downloadUrl = modelUrlProvider.getModelDownloadUrl(specWithArtifactName(spec, artifact))
-                    if (fileDownloader.isDownloadCompleteOnDisk(targetDirPath, artifact.localFileName, artifact.sizeInBytes)) {
+                    if (fileDownloader.isDownloadCompleteOnDisk(targetDir, ModelFileName(artifact.localFileName), artifact.sizeInBytes)) {
                         completedBytes += artifact.sizeInBytes
                         return@withLock
                     }
-                    val existingBytes = fileDownloader.prepareResumeOffset(targetDirPath, artifact.localFileName)
+                    val existingBytes = fileDownloader.prepareResumeOffset(targetDir, ModelFileName(artifact.localFileName))
                     val downloadResult =
                         fileDownloader.downloadFile(
                             config =
                                 FileDownloaderPort.FileDownloadConfig(
-                                    filename = artifact.localFileName,
+                                    filename = ModelFileName(artifact.localFileName),
                                     expectedSha256 = artifact.sha256,
                                     expectedSizeBytes = artifact.sizeInBytes,
                                 ),
                             downloadUrl = downloadUrl,
-                            targetDirPath = targetDirPath,
+                            targetDir = targetDir,
                             existingBytes = existingBytes,
                             progressCallback =
                                 object : FileDownloaderPort.ProgressCallback {

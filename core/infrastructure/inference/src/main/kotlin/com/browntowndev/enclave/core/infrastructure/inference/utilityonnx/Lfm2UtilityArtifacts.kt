@@ -25,8 +25,8 @@ internal suspend fun resolveLfm2UtilityArtifacts(
         return null
     }
     return Lfm2UtilityArtifacts(
-        graphPath = graphPath,
-        dataPath = dataPath,
-        tokenizerPath = tokenizerPath,
+        graphPath = graphPath.raw,
+        dataPath = dataPath.raw,
+        tokenizerPath = tokenizerPath.raw,
     )
 }

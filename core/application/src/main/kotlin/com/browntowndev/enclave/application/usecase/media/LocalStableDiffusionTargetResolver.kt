@@ -6,7 +6,9 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.application.port.download.QnnModelDirectoryPort
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
@@ -26,6 +28,7 @@ open class LocalStableDiffusionTargetResolver
         private val gpuCapabilityPort: GpuCapabilityPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
         private val selectBackend: SelectLocalImageGenerationBackendUseCase,
+        private val qnnModelDirectoryPort: QnnModelDirectoryPort,
     ) {
         open suspend fun resolve(localConfigId: LocalModelConfigurationId): ImageGenerationTarget.LocalStableDiffusion {
             check(gpuCapabilityPort.isLocalImageGenerationSupported()) {
@@ -55,13 +58,13 @@ open class LocalStableDiffusionTargetResolver
             val effectiveModelDir =
                 when (selection.backend) {
                     LocalImageGenerationBackendKind.QNN_NPU ->
-                        LocalImageGenerationPaths.resolveQnnLaunchDir(
-                            resolvedStoragePath = modelFilePath,
+                        qnnModelDirectoryPort.resolveQnnLaunchDir(
+                            storagePath = modelFilePath,
                             family = descriptor.family,
-                            relativePackSubdir = descriptor.relativeModelDir,
+                            relativePackSubdir = ModelFileName(descriptor.relativeModelDir),
                         )
                     LocalImageGenerationBackendKind.CPU_MNN ->
-                        LocalImageGenerationPaths.resolveMnnModelDirForFile(modelFilePath)
+                        qnnModelDirectoryPort.resolveMnnLaunchDirForFile(modelFilePath)
                     else -> modelFilePath
                 }
 
@@ -81,7 +84,7 @@ open class LocalStableDiffusionTargetResolver
             )
         }
 
-        open suspend fun resolveLaunchDir(localConfigId: LocalModelConfigurationId): String = resolve(localConfigId).modelDir
+        open suspend fun resolveLaunchDir(localConfigId: LocalModelConfigurationId): DownloadedModelPath = resolve(localConfigId).modelDir
 
         private fun LocalModelAsset.displayLabel(): String =
             metadata.displayName.takeIf { it.isNotBlank() }
