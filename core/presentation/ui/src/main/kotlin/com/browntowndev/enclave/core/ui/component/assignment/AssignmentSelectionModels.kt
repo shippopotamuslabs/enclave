@@ -153,6 +153,8 @@ data class ApiModelAssetUi(
     val baseUrl: String?,
     val credentialAlias: String,
     val configurations: List<ApiModelConfigUi>,
+    /** Server vault credential id when this asset's key lives in the vault (ENC-1159). */
+    val byokVaultCredentialId: String? = null,
 ) {
     init {
         // Enforcement of the invariant above (ENC-788): construction or copy

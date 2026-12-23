@@ -7,6 +7,9 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
+import com.browntowndev.enclave.domain.model.config.isByokVaultProxyEligible
+import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -20,6 +23,17 @@ internal sealed interface ApiAssignmentResolution {
         val apiConfig: ApiModelConfiguration,
         val apiCreds: ApiCredentials,
         val apiKey: String,
+    ) : ApiAssignmentResolution
+
+    /**
+     * Vault-backed credential (ENC-1159): no device key exists; chat goes
+     * through the BYOK proxy with [vaultCredentialId] instead. Only for
+     * OpenAI-compatible providers today (see `supportsByokVaultProxyChat`).
+     */
+    data class Vaulted(
+        val apiConfig: ApiModelConfiguration,
+        val apiCreds: ApiCredentials,
+        val vaultCredentialId: String,
     ) : ApiAssignmentResolution
 
     data class Mismatch(
@@ -46,6 +60,40 @@ internal class ApiAssignmentResolver(
     ): ApiAssignmentResolution {
         val apiConfig = apiModelRepository.getConfigurationById(apiConfigId)
         val apiCreds = apiConfig?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
+
+        // ENC-1159 routing decision, checked BEFORE the device-key path:
+        // a vaulted row (metadata-only, no device key) never resolves a
+        // keystore key — that lookup is a guaranteed miss — and routes
+        // through the BYOK proxy when the provider supports proxy chat.
+        // Alias-plus-local-key rows are not vaulted (see the domain
+        // predicate) and keep the direct device-key path below.
+        if (apiConfig != null && apiCreds != null && apiCreds.isByokVaulted) {
+            val vaultCredentialId =
+                requireNotNull(apiCreds.byokVaultCredentialId) {
+                    "Vaulted credential must carry a vault credential id"
+                }
+            if (apiCreds.isByokVaultProxyEligible) {
+                return ApiAssignmentResolution.Vaulted(
+                    apiConfig = apiConfig,
+                    apiCreds = apiCreds,
+                    vaultCredentialId = vaultCredentialId,
+                )
+            }
+            // Vaulted but the provider cannot be driven through the
+            // proxy yet (Anthropic/Google native formats, fal media):
+            // a dedicated mismatch, not the generic missing-key one.
+            val detail =
+                "modelType=$modelType apiConfigId=${apiConfigId.value} " +
+                    "provider=${apiCreds.provider.name}"
+            return ApiAssignmentResolution.Mismatch(
+                errorType = OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
+                logMessage = "Assignment mismatch: BYOK vault provider unsupported ($detail)",
+                userMessage =
+                    "${apiCreds.provider.displayName} credentials in the BYOK vault cannot be used for chat yet. " +
+                        "Use a device API key for this provider in Settings.",
+            )
+        }
+
         val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
 
         if (apiConfig != null && apiCreds != null && apiKey != null) {

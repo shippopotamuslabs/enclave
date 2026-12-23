@@ -22,6 +22,7 @@ internal class LocalInferenceServiceResolver(
     private val apiAssignmentResolver: ApiAssignmentResolver,
     private val cache: ActiveServiceCache,
     private val apiServiceRegistry: ApiServiceRegistry,
+    private val resolveOrCreateVaultedService: suspend (ModelType, ApiAssignmentResolution.Vaulted) -> LlmInferencePort,
     private val createLocalService: (String, ModelType) -> LlmInferencePort,
 ) {
     /**
@@ -82,6 +83,9 @@ internal class LocalInferenceServiceResolver(
                 is ApiAssignmentResolution.Resolved -> {
                     return apiServiceRegistry.resolveOrCreate(modelType, resolution)
                 }
+                is ApiAssignmentResolution.Vaulted -> {
+                    return resolveOrCreateVaultedService(modelType, resolution)
+                }
             }
         }
 
@@ -98,6 +102,9 @@ internal class LocalInferenceServiceResolver(
                 }
                 is ApiAssignmentResolution.Resolved -> {
                     return apiServiceRegistry.resolveOrCreate(modelType, resolution)
+                }
+                is ApiAssignmentResolution.Vaulted -> {
+                    return resolveOrCreateVaultedService(modelType, resolution)
                 }
             }
         }

@@ -616,6 +616,111 @@ class InferenceFactoryImplTest {
         }
 
     @Test
+    fun `vault rotation on the same credentials row yields a new proxy service carrying the new vault id`() =
+        runTest {
+            val configId = ApiModelConfigurationId("vault-config")
+            val credsId = ApiCredentialsId("vault-creds")
+            defaultModelRepository.seed(
+                DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = configId),
+            )
+            apiModelRepository.seedConfigurations(listOf(
+                apiModelConfiguration(
+                    id = configId,
+                    apiCredentialsId = credsId,
+                    modelId = "gpt-5",
+                    displayName = "Vault preset",
+                )))
+            fun vaultedCreds(vaultId: String) =
+                apiCredentials(id = credsId, provider = ApiProvider.OPENAI).copy(
+                    credentialAlias = com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor(vaultId),
+                    encryptedApiKey = null,
+                )
+            apiModelRepository.seedCredentials(listOf(vaultedCreds("cred-1")))
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+            assertEquals("cred-1", vaultCredentialIdOf(first))
+
+            apiModelRepository.seedCredentials(listOf(vaultedCreds("cred-2")))
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertNotSame(first, second)
+            assertEquals("cred-2", vaultCredentialIdOf(second))
+
+            val third = factory.withInferenceService(ModelType.THINKING) { it }
+            assertSame(second, third)
+        }
+
+    @Test
+    fun `withRawApiServiceForConfig builds the BYOK proxy service for a vaulted credential`() =
+        runTest {
+            val configId = ApiModelConfigurationId("vault-raw-config")
+            val credsId = ApiCredentialsId("vault-raw-creds")
+            apiModelRepository.seedConfigurations(listOf(
+                apiModelConfiguration(
+                    id = configId,
+                    apiCredentialsId = credsId,
+                    modelId = "gpt-5",
+                    displayName = "Vault preset",
+                )))
+            apiModelRepository.seedCredentials(listOf(
+                apiCredentials(id = credsId, provider = ApiProvider.OPENAI).copy(
+                    credentialAlias = com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor("cred-9"),
+                    encryptedApiKey = null,
+                )))
+
+            val service = factory.withRawApiServiceForConfig(configId) { it }
+
+            assertTrue(service is ByokProxyInferenceServiceImpl, "$service")
+            assertEquals("cred-9", vaultCredentialIdOf(service))
+        }
+
+    @Test
+    fun `withRawApiServiceForConfig rejects a vaulted Anthropic credential with the dedicated mismatch`() =
+        runTest {
+            val configId = ApiModelConfigurationId("vault-raw-anthropic-config")
+            val credsId = ApiCredentialsId("vault-raw-anthropic-creds")
+            apiModelRepository.seedConfigurations(listOf(
+                apiModelConfiguration(
+                    id = configId,
+                    apiCredentialsId = credsId,
+                    modelId = "claude-sonnet-4-5",
+                    displayName = "Vault Anthropic preset",
+                )))
+            apiModelRepository.seedCredentials(listOf(
+                apiCredentials(id = credsId, provider = ApiProvider.ANTHROPIC).copy(
+                    credentialAlias = com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor("cred-7"),
+                    encryptedApiKey = null,
+                )))
+
+            val thrown =
+                runCatching {
+                    factory.withRawApiServiceForConfig(configId) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
+            assertTrue(
+                thrown?.message.orEmpty().contains("cannot be used for chat yet"),
+                thrown?.message,
+            )
+            assertFalse(thrown?.message.orEmpty().contains("No API key for alias"), thrown?.message)
+        }
+
+    private fun vaultCredentialIdOf(service: com.browntowndev.enclave.application.port.inference.LlmInferencePort): String {
+        val raw: Any =
+            if (service is RustLoopInferenceService) {
+                val innerField = RustLoopInferenceService::class.java.getDeclaredField("inner")
+                innerField.isAccessible = true
+                innerField.get(service)
+            } else {
+                service
+            }
+        assertTrue(raw is ByokProxyInferenceServiceImpl, "$raw")
+        val idField = ByokProxyInferenceServiceImpl::class.java.getDeclaredField("vaultCredentialId")
+        idField.isAccessible = true
+        return idField.get(raw) as String
+    }
+
+    @Test
     fun `withInferenceService resolves default baseUrl for openrouter when configured baseUrl is null`() =
         runTest {
             val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("9"))

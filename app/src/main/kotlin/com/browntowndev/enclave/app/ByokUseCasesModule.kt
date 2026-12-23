@@ -2,6 +2,10 @@ package com.browntowndev.enclave.app
 
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
@@ -50,6 +54,14 @@ abstract class ByokUseCasesModule {
     @Binds
     @Singleton
     abstract fun bindDeleteApiCredentialsUseCase(impl: DeleteApiCredentialsUseCaseImpl): DeleteApiCredentialsUseCase
+
+    @Binds
+    @Singleton
+    abstract fun bindEnrollByokVaultCredentialUseCase(impl: EnrollByokVaultCredentialUseCaseImpl): EnrollByokVaultCredentialUseCase
+
+    @Binds
+    @Singleton
+    abstract fun bindDeleteByokVaultCredentialUseCase(impl: DeleteByokVaultCredentialUseCaseImpl): DeleteByokVaultCredentialUseCase
 
     @Binds
     @Singleton

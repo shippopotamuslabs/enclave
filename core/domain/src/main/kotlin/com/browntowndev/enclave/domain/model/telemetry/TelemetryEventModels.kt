@@ -74,6 +74,7 @@ enum class OperationErrorType(
     VALIDATION_FAILED("validation_failed"),
     RESOURCE_NOT_FOUND("resource_not_found"),
     CANCELED_BY_POLICY("canceled_by_policy"),
+    BYOK_VAULT_PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported"),
     UNKNOWN("unknown"),
     ;
 
