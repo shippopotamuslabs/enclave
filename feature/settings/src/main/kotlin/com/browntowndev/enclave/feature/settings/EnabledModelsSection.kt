@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
@@ -45,7 +46,7 @@ internal fun EnabledModelsList(
     onLabChange: (String?) -> Unit,
     onSortChange: (EnabledModelsSortUi) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
-    topPadding: androidx.compose.ui.unit.Dp,
+    topPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(

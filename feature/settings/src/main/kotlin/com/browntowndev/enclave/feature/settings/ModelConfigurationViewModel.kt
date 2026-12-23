@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 
 private const val ASSIGNMENT_STATE_SHARING_TIMEOUT_MS = 5_000L
@@ -98,23 +99,27 @@ internal class ModelConfigurationViewModel
         // --- Enabled Models (ENC-644) ---
 
         fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) {
-            assignmentHolder.enabledModelsTransient.value =
-                assignmentHolder.enabledModelsTransient.value.copy(tab = tab, blockedMessage = null)
+            assignmentHolder.enabledModelsTransient.update {
+                it.copy(tab = tab, blockedMessage = null)
+            }
         }
 
         fun onEnabledModelsSearchQueryChange(query: String) {
-            assignmentHolder.enabledModelsTransient.value =
-                assignmentHolder.enabledModelsTransient.value.copy(searchQuery = query, blockedMessage = null)
+            assignmentHolder.enabledModelsTransient.update {
+                it.copy(searchQuery = query, blockedMessage = null)
+            }
         }
 
         fun onEnabledModelsLabChange(lab: String?) {
-            assignmentHolder.enabledModelsTransient.value =
-                assignmentHolder.enabledModelsTransient.value.copy(selectedLab = lab, blockedMessage = null)
+            assignmentHolder.enabledModelsTransient.update {
+                it.copy(selectedLab = lab, blockedMessage = null)
+            }
         }
 
         fun onEnabledModelsSortChange(sort: EnabledModelsSortUi) {
-            assignmentHolder.enabledModelsTransient.value =
-                assignmentHolder.enabledModelsTransient.value.copy(sort = sort, blockedMessage = null)
+            assignmentHolder.enabledModelsTransient.update {
+                it.copy(sort = sort, blockedMessage = null)
+            }
         }
 
         fun onToggleEnabledModel(

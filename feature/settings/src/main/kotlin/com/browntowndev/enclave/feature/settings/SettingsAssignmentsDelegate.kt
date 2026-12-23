@@ -4,6 +4,8 @@ import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
@@ -75,29 +77,27 @@ internal class SettingsAssignmentsDelegate
                         modelId = modelId,
                         enabled = enabled,
                         baselineModelIds =
-                            com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog.models
+                            ProvidedModelCatalog.models
                                 .map { it.modelId }
                                 .toSet(),
                     )
-                enabledModelsTransient.value =
+                enabledModelsTransient.update { current ->
                     when (outcome) {
-                        is com.browntowndev.enclave.domain.model.config
-                        .SetEnabledModelOutcome.BlockedByActiveAssignments ->
-                            enabledModelsTransient.value.copy(
+                        is SetEnabledModelOutcome.BlockedByActiveAssignments ->
+                            current.copy(
                                 blockedMessage =
                                     "Reassign this model from " +
                                         "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
                                         "first, then disable it.",
                             )
-                        com.browntowndev.enclave.domain.model.config
-                        .SetEnabledModelOutcome.InvalidModelId ->
-                            enabledModelsTransient.value.copy(
+                        SetEnabledModelOutcome.InvalidModelId ->
+                            current.copy(
                                 blockedMessage = "Could not update this model.",
                             )
-                        com.browntowndev.enclave.domain.model.config
-                        .SetEnabledModelOutcome.Updated ->
-                            enabledModelsTransient.value.copy(blockedMessage = null)
+                        SetEnabledModelOutcome.Updated ->
+                            current.copy(blockedMessage = null)
                     }
+                }
             }
         }
     }
