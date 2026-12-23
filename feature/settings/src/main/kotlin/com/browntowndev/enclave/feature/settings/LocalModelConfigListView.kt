@@ -59,27 +59,12 @@ internal fun LocalModelConfigListView(
             onDismiss = onDismiss,
             onBackClick = onBack,
             trailingContent = {
-                Box {
-                    EnclaveIconButton(
-                        onClick = { menuExpanded = true },
-                        icon = Icons.Default.MoreVert,
-                        contentDescription = "Options",
-                    )
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        modifier = Modifier.enclaveMenuSurface(),
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Delete") },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onRequestDeleteAsset(asset)
-                            },
-                        )
-                    }
-                }
+                LocalModelConfigTrailingMenu(
+                    asset = asset,
+                    menuExpanded = menuExpanded,
+                    onMenuExpandedChange = { menuExpanded = it },
+                    onRequestDeleteAsset = onRequestDeleteAsset,
+                )
             },
         )
 
@@ -109,6 +94,36 @@ internal fun LocalModelConfigListView(
                     onClick = onAddConfig,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LocalModelConfigTrailingMenu(
+    asset: LocalModelAssetUi,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
+    onRequestDeleteAsset: (LocalModelAssetUi) -> Unit,
+) {
+    Box {
+        EnclaveIconButton(
+            onClick = { onMenuExpandedChange(true) },
+            icon = Icons.Default.MoreVert,
+            contentDescription = "Options",
+        )
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { onMenuExpandedChange(false) },
+            modifier = Modifier.enclaveMenuSurface(),
+        ) {
+            DropdownMenuItem(
+                text = { Text("Delete") },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onRequestDeleteAsset(asset)
+                },
+            )
         }
     }
 }

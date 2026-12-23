@@ -148,78 +148,122 @@ private fun ByokSheetAnimatedContent(
     hideSheet: () -> Unit,
     onRequestDeleteTarget: (ByokDeleteTarget) -> Unit,
 ) {
+    val callbacks =
+        ByokSheetCallbacks(
+            onDismiss = onDismiss,
+            onNavigateToByokConfigure = onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+            onSelectApiModelAsset = onSelectApiModelAsset,
+            onSelectApiModelConfig = onSelectApiModelConfig,
+            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = onDismissDeletionSafety,
+            hideAndNavigate = hideAndNavigate,
+            hideSheet = hideSheet,
+            onRequestDeleteTarget = onRequestDeleteTarget,
+        )
     AnimatedContent(targetState = viewState, label = "ByokSheetTransition") { state ->
         when (state) {
-            is ByokSheetView.ConfigList -> {
-                ByokConfigListView(
-                    asset = state.asset,
-                    onDismiss = onDismiss,
-                    onBack = { onSelectApiModelAsset(null) },
-                    onEditAsset = {
-                        hideAndNavigate {
-                            onSelectApiModelConfig(null)
-                            onNavigateToByokConfigure()
-                        }
-                    },
-                    onRequestDeleteAsset = { asset ->
-                        onRequestDeleteTarget(
-                            ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId),
-                        )
-                    },
-                    onEditConfig = { config ->
-                        hideAndNavigate {
-                            onSelectApiModelConfig(config)
-                            onNavigateToByokConfigure()
-                        }
-                    },
-                    onRequestDeleteConfig = { config ->
-                        onRequestDeleteTarget(ByokDeleteTarget.Config(config.id, config.displayName))
-                    },
-                    onAddConfig = {
-                        hideAndNavigate {
-                            onSelectApiModelConfig(
-                                freshApiPresetDraft(
-                                    state.asset.provider
-                                        .toDomain()
-                                        .toAssignmentUi(),
-                                ),
-                            )
-                            onNavigateToByokConfigure()
-                        }
-                    },
-                )
-            }
-            is ByokSheetView.AssetList -> {
-                ByokAssetListView(
-                    apiModels = uiState.apiProvidersSheet.assets,
-                    onDismiss = onDismiss,
-                    onSelectAsset = { asset -> onSelectApiModelAsset(asset) },
-                    onRequestDeleteAsset = { asset ->
-                        onRequestDeleteTarget(
-                            ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId),
-                        )
-                    },
-                    onAddAsset = {
-                        hideAndNavigate {
-                            onStartCreateApiModelAsset()
-                            onNavigateToByokConfigure()
-                        }
-                    },
-                )
-            }
-            is ByokSheetView.Reassignment -> {
-                ReassignmentView(
-                    modelTypes = state.modelTypes,
-                    reassignmentOptions = state.options,
-                    onConfirm = { ids ->
-                        onConfirmDeletionWithReassignment(ids)
-                        hideSheet()
-                    },
-                    onDismiss = onDismissDeletionSafety,
-                )
-            }
+            is ByokSheetView.ConfigList -> ByokConfigBranch(state = state, callbacks = callbacks)
+            is ByokSheetView.AssetList -> ByokAssetBranch(uiState = uiState, callbacks = callbacks)
+            is ByokSheetView.Reassignment -> ByokReassignmentBranch(state = state, callbacks = callbacks)
         }
     }
+}
+
+private class ByokSheetCallbacks(
+    val onDismiss: () -> Unit,
+    val onNavigateToByokConfigure: () -> Unit,
+    val onStartCreateApiModelAsset: () -> Unit,
+    val onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
+    val onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
+    val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
+    val onDismissDeletionSafety: () -> Unit,
+    val hideAndNavigate: (() -> Unit) -> Unit,
+    val hideSheet: () -> Unit,
+    val onRequestDeleteTarget: (ByokDeleteTarget) -> Unit,
+)
+
+@Composable
+private fun ByokConfigBranch(
+    state: ByokSheetView.ConfigList,
+    callbacks: ByokSheetCallbacks,
+) {
+    ByokConfigListView(
+        asset = state.asset,
+        onDismiss = callbacks.onDismiss,
+        onBack = { callbacks.onSelectApiModelAsset(null) },
+        onEditAsset = {
+            callbacks.hideAndNavigate {
+                callbacks.onSelectApiModelConfig(null)
+                callbacks.onNavigateToByokConfigure()
+            }
+        },
+        onRequestDeleteAsset = { asset ->
+            callbacks.onRequestDeleteTarget(
+                ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId),
+            )
+        },
+        onEditConfig = { config ->
+            callbacks.hideAndNavigate {
+                callbacks.onSelectApiModelConfig(config)
+                callbacks.onNavigateToByokConfigure()
+            }
+        },
+        onRequestDeleteConfig = { config ->
+            callbacks.onRequestDeleteTarget(ByokDeleteTarget.Config(config.id, config.displayName))
+        },
+        onAddConfig = {
+            callbacks.hideAndNavigate {
+                callbacks.onSelectApiModelConfig(
+                    freshApiPresetDraft(
+                        state.asset.provider
+                            .toDomain()
+                            .toAssignmentUi(),
+                    ),
+                )
+                callbacks.onNavigateToByokConfigure()
+            }
+        },
+    )
+}
+
+@Composable
+private fun ByokAssetBranch(
+    uiState: SettingsUiState,
+    callbacks: ByokSheetCallbacks,
+) {
+    ByokAssetListView(
+        apiModels = uiState.apiProvidersSheet.assets,
+        onDismiss = callbacks.onDismiss,
+        onSelectAsset = { asset -> callbacks.onSelectApiModelAsset(asset) },
+        onRequestDeleteAsset = { asset ->
+            callbacks.onRequestDeleteTarget(
+                ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId),
+            )
+        },
+        onAddAsset = {
+            callbacks.hideAndNavigate {
+                callbacks.onStartCreateApiModelAsset()
+                callbacks.onNavigateToByokConfigure()
+            }
+        },
+    )
+}
+
+@Composable
+private fun ByokReassignmentBranch(
+    state: ByokSheetView.Reassignment,
+    callbacks: ByokSheetCallbacks,
+) {
+    ReassignmentView(
+        modelTypes = state.modelTypes,
+        reassignmentOptions = state.options,
+        onConfirm = { ids ->
+            callbacks.onConfirmDeletionWithReassignment(ids)
+            callbacks.hideSheet()
+        },
+        onDismiss = callbacks.onDismissDeletionSafety,
+    )
 }
 
 @Composable
@@ -367,13 +411,7 @@ internal fun ByokConfigListView(
     onRequestDeleteConfig: (ApiModelConfigUi) -> Unit,
     onAddConfig: () -> Unit,
 ) {
-    val presetSubtitle =
-        buildString {
-            append(if (asset.configurations.any { it.isMultimodal }) "Presets • Vision" else "Presets")
-            if (asset.byokVaultCredentialId != null) {
-                append(" • Vault")
-            }
-        }
+    val presetSubtitle = byokPresetSubtitle(asset)
 
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -384,35 +422,13 @@ internal fun ByokConfigListView(
             onDismiss = onDismiss,
             onBackClick = onBack,
             trailingContent = {
-                Box {
-                    EnclaveIconButton(
-                        onClick = { menuExpanded = true },
-                        icon = Icons.Default.MoreVert,
-                        contentDescription = "Options",
-                    )
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        modifier = Modifier.enclaveMenuSurface(),
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onEditAsset()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete") },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onRequestDeleteAsset(asset)
-                            },
-                        )
-                    }
-                }
+                ByokConfigTrailingMenu(
+                    asset = asset,
+                    menuExpanded = menuExpanded,
+                    onMenuExpandedChange = { menuExpanded = it },
+                    onEditAsset = onEditAsset,
+                    onRequestDeleteAsset = onRequestDeleteAsset,
+                )
             },
         )
 
@@ -420,33 +436,92 @@ internal fun ByokConfigListView(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(asset.configurations, key = { it.id }, contentType = { "byok_preset_config" }) { config ->
-                val isSwipeEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size)
-                EnclaveSwipeToDeleteRow(onDelete = { onRequestDeleteConfig(config) }, gesturesEnabled = isSwipeEnabled) {
-                    val configSubtitle =
-                        if (config.modelId.isNotBlank()) {
-                            config.modelId
-                        } else {
-                            config.displayName
-                        }
-                    SettingsProviderCard(
-                        title = config.displayName,
-                        subtitle = configSubtitle,
-                        onClick = { onEditConfig(config) },
-                    )
-                }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-
-                EnclavePrimaryButton(
-                    text = "Add Preset",
-                    icon = Icons.Default.Add,
-                    onClick = onAddConfig,
-                )
-            }
+            byokConfigListItems(
+                asset = asset,
+                onEditConfig = onEditConfig,
+                onRequestDeleteConfig = onRequestDeleteConfig,
+                onAddConfig = onAddConfig,
+            )
         }
+    }
+}
+
+private fun byokPresetSubtitle(asset: ApiModelAssetUi): String =
+    buildString {
+        append(if (asset.configurations.any { it.isMultimodal }) "Presets • Vision" else "Presets")
+        if (asset.byokVaultCredentialId != null) {
+            append(" • Vault")
+        }
+    }
+
+@Composable
+private fun ByokConfigTrailingMenu(
+    asset: ApiModelAssetUi,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
+    onEditAsset: () -> Unit,
+    onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
+) {
+    Box {
+        EnclaveIconButton(
+            onClick = { onMenuExpandedChange(true) },
+            icon = Icons.Default.MoreVert,
+            contentDescription = "Options",
+        )
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { onMenuExpandedChange(false) },
+            modifier = Modifier.enclaveMenuSurface(),
+        ) {
+            DropdownMenuItem(
+                text = { Text("Edit") },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onEditAsset()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Delete") },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onRequestDeleteAsset(asset)
+                },
+            )
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.byokConfigListItems(
+    asset: ApiModelAssetUi,
+    onEditConfig: (ApiModelConfigUi) -> Unit,
+    onRequestDeleteConfig: (ApiModelConfigUi) -> Unit,
+    onAddConfig: () -> Unit,
+) {
+    items(asset.configurations, key = { it.id }, contentType = { "byok_preset_config" }) { config ->
+        val isSwipeEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size)
+        EnclaveSwipeToDeleteRow(onDelete = { onRequestDeleteConfig(config) }, gesturesEnabled = isSwipeEnabled) {
+            val configSubtitle =
+                if (config.modelId.isNotBlank()) {
+                    config.modelId
+                } else {
+                    config.displayName
+                }
+            SettingsProviderCard(
+                title = config.displayName,
+                subtitle = configSubtitle,
+                onClick = { onEditConfig(config) },
+            )
+        }
+    }
+    item {
+        Spacer(modifier = Modifier.height(16.dp))
+        EnclavePrimaryButton(
+            text = "Add Preset",
+            icon = Icons.Default.Add,
+            onClick = onAddConfig,
+        )
     }
 }
 

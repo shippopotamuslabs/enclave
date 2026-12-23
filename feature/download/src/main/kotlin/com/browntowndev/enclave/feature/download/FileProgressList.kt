@@ -51,17 +51,7 @@ internal fun FileProgressList(
     modifier: Modifier = Modifier,
 ) {
     if (files.isEmpty() && optionalPacks.isEmpty()) {
-        Box(
-            modifier = modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "Waiting for model configuration...",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                textAlign = TextAlign.Center,
-            )
-        }
+        FileProgressEmpty(modifier = modifier.fillMaxWidth())
     } else {
         LazyColumn(
             modifier = modifier,
@@ -110,6 +100,21 @@ internal fun FileProgressList(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FileProgressEmpty(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "Waiting for model configuration...",
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

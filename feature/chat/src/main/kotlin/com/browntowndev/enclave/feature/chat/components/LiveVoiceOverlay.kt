@@ -151,65 +151,12 @@ fun LiveVoiceOverlay(
                     .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CONTENT_SECTION_SPACING_DP.dp),
-            ) {
-                LiveVoiceOrb(
-                    isConnecting = display.isConnecting,
-                    isSpeaking = display.isAssistantSpeaking,
-                    pulseLevel = audioMotion.displayLevel,
-                )
-
-                LiveVoiceWaveform(
-                    history = audioMotion.waveHistory,
-                    wavePhase = audioMotion.wavePhase,
-                    isActive = display.isAudioMotionActive,
-                    isAssistantSpeaking = display.isAssistantSpeaking,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(72.dp)
-                            .padding(horizontal = 16.dp),
-                )
-
-                Text(
-                    text = statusTextFor(display),
-                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                )
-
-                display.activeToolCallBanner?.let { banner ->
-                    ToolCallBanner(
-                        banner = banner,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .enclaveSurface(
-                                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                                    borderColor = enclaveBorderColor(),
-                                    withShadow = true,
-                                    shape = EnclaveThemeAccessor.shapes.panel,
-                                ).padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
-
-                LiveVoiceCaptionSection(
-                    userCaption = display.userCaption,
-                    assistantCaption = display.assistantCaption,
-                    isUserCaptionExpanded = isUserCaptionExpanded,
-                    onToggleUserCaptionExpanded = { isUserCaptionExpanded = !isUserCaptionExpanded },
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                )
-            }
+            LiveVoiceMainColumn(
+                display = display,
+                audioMotion = audioMotion,
+                isUserCaptionExpanded = isUserCaptionExpanded,
+                onToggleUserCaptionExpanded = { isUserCaptionExpanded = !isUserCaptionExpanded },
+            )
 
             LiveVoiceControlsRow(
                 isMuted = display.isMuted,
@@ -218,6 +165,75 @@ fun LiveVoiceOverlay(
             )
         }
     }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.LiveVoiceMainColumn(
+    display: LiveVoiceDisplayState,
+    audioMotion: LiveVoiceAudioMotion,
+    isUserCaptionExpanded: Boolean,
+    onToggleUserCaptionExpanded: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(CONTENT_SECTION_SPACING_DP.dp),
+    ) {
+        LiveVoiceOrb(
+            isConnecting = display.isConnecting,
+            isSpeaking = display.isAssistantSpeaking,
+            pulseLevel = audioMotion.displayLevel,
+        )
+        LiveVoiceWaveform(
+            history = audioMotion.waveHistory,
+            wavePhase = audioMotion.wavePhase,
+            isActive = display.isAudioMotionActive,
+            isAssistantSpeaking = display.isAssistantSpeaking,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .padding(horizontal = 16.dp),
+        )
+        Text(
+            text = statusTextFor(display),
+            style = EnclaveThemeAccessor.spec.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
+        display.activeToolCallBanner?.let { banner ->
+            LiveVoiceBanner(banner = banner)
+        }
+        LiveVoiceCaptionSection(
+            userCaption = display.userCaption,
+            assistantCaption = display.assistantCaption,
+            isUserCaptionExpanded = isUserCaptionExpanded,
+            onToggleUserCaptionExpanded = onToggleUserCaptionExpanded,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun LiveVoiceBanner(banner: ToolCallBannerUi) {
+    ToolCallBanner(
+        banner = banner,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                    borderColor = enclaveBorderColor(),
+                    withShadow = true,
+                    shape = EnclaveThemeAccessor.shapes.panel,
+                ).padding(horizontal = 16.dp, vertical = 12.dp),
+    )
 }
 
 @Composable

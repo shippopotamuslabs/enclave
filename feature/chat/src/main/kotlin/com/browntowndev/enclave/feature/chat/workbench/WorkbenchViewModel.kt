@@ -353,44 +353,18 @@ class WorkbenchViewModel
                         ),
                 )
             }
-            viewModelScope.launch {
-                try {
-                    val draft =
-                        CacEnvironmentDraft(
-                            name = form.name,
-                            repoSlug = step.selectedRepository,
-                            computeSpec = computeSpec,
-                            setupScript = form.setupScript,
-                        )
-                    when (val result = saveEnvironmentDraft(draft)) {
-                        is CacEnvironmentResult.Success -> applyReview(result.value)
-                        is CacEnvironmentResult.Invalid ->
-                            updateForm {
-                                it.copy(
-                                    isSaving = false,
-                                    errors = result.errors.map { error -> error.toUi() },
-                                )
-                            }
-                        else -> {
-                            (result as? CacEnvironmentResult.RemoteFailure)?.let { failure ->
-                                reportRemoteFailure(WORKBENCH_SAVE_OPERATION, "Workbench save failed", failure.error)
-                            }
-                            _uiState.update { state ->
-                                val current = state.step as? WorkbenchStepUi.ManualForm ?: return@update state
-                                state.copy(
-                                    step =
-                                        current.copy(
-                                            form = current.form.copy(isSaving = false),
-                                            message = WorkbenchMessageUi.SaveFailed,
-                                        ),
-                                )
-                            }
-                        }
-                    }
-                } finally {
-                    endOperation(WorkbenchOperation.Saving)
-                }
-            }
+            launchSaveWorkbench(
+                scope = viewModelScope,
+                step = step,
+                form = form,
+                computeSpec = computeSpec,
+                saveDraft = saveEnvironmentDraft,
+                applyReview = { summary -> applyReview(summary) },
+                updateForm = ::updateForm,
+                reportFailure = { operation, label, error -> reportRemoteFailure(operation, label, error) },
+                uiState = _uiState,
+                endOperation = ::endOperation,
+            )
         }
 
         /** Deep-link entry: load the review surface for [environmentName]. */
@@ -703,6 +677,58 @@ class WorkbenchViewModel
             }
         }
     }
+
+private fun launchSaveWorkbench(
+    scope: kotlinx.coroutines.CoroutineScope,
+    step: WorkbenchStepUi.ManualForm,
+    form: CacEnvironmentSetupFormUiState,
+    computeSpec: CacComputeSpec,
+    saveDraft: SaveCacEnvironmentDraftUseCase,
+    applyReview: (CacEnvironmentApprovalSummary) -> Unit,
+    updateForm: ((CacEnvironmentSetupFormUiState) -> CacEnvironmentSetupFormUiState) -> Unit,
+    reportFailure: (String, String, CacRemoteException) -> Unit,
+    uiState: MutableStateFlow<WorkbenchUiState>,
+    endOperation: (WorkbenchOperation) -> Unit,
+) {
+    scope.launch {
+        try {
+            val draft =
+                CacEnvironmentDraft(
+                    name = form.name,
+                    repoSlug = step.selectedRepository,
+                    computeSpec = computeSpec,
+                    setupScript = form.setupScript,
+                )
+            when (val result = saveDraft(draft)) {
+                is CacEnvironmentResult.Success -> applyReview(result.value)
+                is CacEnvironmentResult.Invalid ->
+                    updateForm {
+                        it.copy(
+                            isSaving = false,
+                            errors = result.errors.map { error -> error.toUi() },
+                        )
+                    }
+                else -> {
+                    (result as? CacEnvironmentResult.RemoteFailure)?.let { failure ->
+                        reportFailure(WORKBENCH_SAVE_OPERATION, "Workbench save failed", failure.error)
+                    }
+                    uiState.update { state ->
+                        val current = state.step as? WorkbenchStepUi.ManualForm ?: return@update state
+                        state.copy(
+                            step =
+                                current.copy(
+                                    form = current.form.copy(isSaving = false),
+                                    message = WorkbenchMessageUi.SaveFailed,
+                                ),
+                        )
+                    }
+                }
+            }
+        } finally {
+            endOperation(WorkbenchOperation.Saving)
+        }
+    }
+}
 
 internal fun CacEnvironmentSetupFormUiState.toComputeSpecOrNull(): CacComputeSpec? =
     when (computeOption) {

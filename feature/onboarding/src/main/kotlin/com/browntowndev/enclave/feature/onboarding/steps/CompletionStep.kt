@@ -41,79 +41,100 @@ fun CompletionStep(
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "YOU'RE ALL SET!",
-                style =
-                    EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
-                    ),
-                color = EnclaveThemeAccessor.colors.accent,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            EnclavePanel(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                ) {
-                    Text(
-                        text = "Enclave is Ready",
-                        style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = EnclaveThemeAccessor.colors.textPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Tap below to complete configuration and start chatting privately.",
-                        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-            }
-
-            saveError?.let {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = it,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.error,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+            CompletionHeaderPanel()
+            CompletionSaveError(saveError = saveError)
         }
 
         // Bottom Navigation Bar
-        if (isSaving) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                EnclaveCircularProgressIndicator()
-            }
-        } else {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                EnclaveSecondaryButton(
-                    text = "BACK",
-                    onClick = onPrevious,
-                    modifier = Modifier.weight(1f),
-                )
-                EnclavePrimaryButton(
-                    text = "START CHATTING",
-                    onClick = onCompleteOnboarding,
-                    modifier = Modifier.weight(1.5f),
-                )
-            }
+        CompletionBottomBar(
+            isSaving = isSaving,
+            onCompleteOnboarding = onCompleteOnboarding,
+            onPrevious = onPrevious,
+        )
+    }
+}
+
+@Composable
+private fun CompletionHeaderPanel() {
+    Spacer(modifier = Modifier.height(16.dp))
+    Text(
+        text = "YOU'RE ALL SET!",
+        style =
+            EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Black,
+                letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
+            ),
+        color = EnclaveThemeAccessor.colors.accent,
+    )
+    Spacer(modifier = Modifier.height(16.dp))
+    EnclavePanel(
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+        ) {
+            Text(
+                text = "Enclave is Ready",
+                style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Tap below to complete configuration and start chatting privately.",
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompletionSaveError(saveError: String?) {
+    saveError?.let {
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = it,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.error,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun CompletionBottomBar(
+    isSaving: Boolean,
+    onCompleteOnboarding: () -> Unit,
+    onPrevious: () -> Unit,
+) {
+    if (isSaving) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            EnclaveCircularProgressIndicator()
+        }
+    } else {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            EnclaveSecondaryButton(
+                text = "BACK",
+                onClick = onPrevious,
+                modifier = Modifier.weight(1f),
+            )
+            EnclavePrimaryButton(
+                text = "START CHATTING",
+                onClick = onCompleteOnboarding,
+                modifier = Modifier.weight(1.5f),
+            )
         }
     }
 }

@@ -47,71 +47,11 @@ fun WebSearchSourceRow(
                 .padding(vertical = 12.dp, horizontal = 4.dp),
     ) {
         // Small square for the domain/favicon placeholder or X icon
-        Box(
-            modifier =
-                Modifier
-                    .size(24.dp)
-                    .enclaveSurface(
-                        backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                        borderColor = enclaveBorderColor(),
-                        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-                if (isXSource) {
-                    Icon(
-                        imageVector = XIcon,
-                        contentDescription = "X",
-                        tint = EnclaveThemeAccessor.colors.textMuted,
-                        modifier = Modifier.size(14.dp),
-                    )
-                } else {
-                    Text(
-                        text = domain.take(1).uppercase(),
-                        style =
-                            EnclaveThemeAccessor.spec.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = EnclaveThemeAccessor.colors.textMuted,
-                            ),
-                    )
-                }
-        }
+        WebSearchDomainBadge(domain = domain, isXSource = isXSource)
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = source.title,
-                style =
-                    EnclaveThemeAccessor.spec.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-            )
-            if (source.content.isNotBlank()) {
-                Text(
-                    text = source.content,
-                    style =
-                        EnclaveThemeAccessor.spec.typography.bodySmall.copy(
-                            color = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.8f),
-                        ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 2.dp),
-                )
-            }
-            Text(
-                text = domain,
-                style =
-                    EnclaveThemeAccessor.spec.typography.labelSmall.copy(
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        WebSearchSourceTexts(source = source, domain = domain)
 
         if (source.extracted) {
             Icon(
@@ -121,5 +61,81 @@ fun WebSearchSourceRow(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun WebSearchDomainBadge(
+    domain: String,
+    isXSource: Boolean,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(24.dp)
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                    borderColor = enclaveBorderColor(),
+                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isXSource) {
+            Icon(
+                imageVector = XIcon,
+                contentDescription = "X",
+                tint = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.size(14.dp),
+            )
+        } else {
+            Text(
+                text = domain.take(1).uppercase(),
+                style =
+                    EnclaveThemeAccessor.spec.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = EnclaveThemeAccessor.colors.textMuted,
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.WebSearchSourceTexts(
+    source: WebSearchSourceUi,
+    domain: String,
+) {
+    Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = source.title,
+            style =
+                EnclaveThemeAccessor.spec.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
+        if (source.content.isNotBlank()) {
+            Text(
+                text = source.content,
+                style =
+                    EnclaveThemeAccessor.spec.typography.bodySmall.copy(
+                        color = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.8f),
+                    ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
+        }
+        Text(
+            text = domain,
+            style =
+                EnclaveThemeAccessor.spec.typography.labelSmall.copy(
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

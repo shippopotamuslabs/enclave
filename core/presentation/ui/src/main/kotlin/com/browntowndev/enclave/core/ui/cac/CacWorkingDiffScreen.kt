@@ -61,29 +61,37 @@ fun CacWorkingDiffScreen(
                         )
                         GitHubPrSurfaceStatus(copy.clean)
                     }
-                is CacWorkingDiffLoadUi.Ready -> {
-                    Text(
-                        text = copy.baseLine(state.baseSha),
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                    if (state.truncated) {
-                        GitHubPrSurfaceStatus(copy.truncated, error = true)
-                    }
-                    GitHubPrFileList(
-                        state = GitHubPrLoadUi.Ready(state.files),
-                        copy = copy.files,
-                        actions = GitHubPrFileListActions(onFileSelected = actions.onFileSelected),
-                    )
-                    GitHubPrDiffViewer(
-                        state = GitHubPrLoadUi.Ready(state.diffs),
-                        copy = copy.diffs,
-                        actions = GitHubPrDiffActions(onToggleExpanded = actions.onToggleExpanded),
-                    )
-                }
+                is CacWorkingDiffLoadUi.Ready ->
+                    WorkingDiffReadyContent(state = state, copy = copy, actions = actions)
             }
         }
     }
+}
+
+@Composable
+private fun WorkingDiffReadyContent(
+    state: CacWorkingDiffLoadUi.Ready,
+    copy: CacWorkingDiffCopy,
+    actions: CacWorkingDiffActions,
+) {
+    Text(
+        text = copy.baseLine(state.baseSha),
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+    if (state.truncated) {
+        GitHubPrSurfaceStatus(copy.truncated, error = true)
+    }
+    GitHubPrFileList(
+        state = GitHubPrLoadUi.Ready(state.files),
+        copy = copy.files,
+        actions = GitHubPrFileListActions(onFileSelected = actions.onFileSelected),
+    )
+    GitHubPrDiffViewer(
+        state = GitHubPrLoadUi.Ready(state.diffs),
+        copy = copy.diffs,
+        actions = GitHubPrDiffActions(onToggleExpanded = actions.onToggleExpanded),
+    )
 }
 
 @Composable

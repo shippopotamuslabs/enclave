@@ -15,6 +15,7 @@ import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.PipelineStepUi
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.DetailBottomSheetConfig
+import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.DetailBottomSheetController
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.rememberDetailBottomSheetController
 
 @Suppress("LongParameterList")
@@ -38,39 +39,27 @@ fun AssistantResponse(
 ) {
     val contentText = message.content.text
     val pipelineStep = message.content.pipelineStep
-    val isStreaming =
-        message.indicatorState !is IndicatorState.Complete &&
-            message.indicatorState !is IndicatorState.None &&
-            !isPreview
+    val isStreaming = assistantResponseIsStreaming(message = message, isPreview = isPreview)
 
     var showStepDetails by remember { mutableStateOf(false) }
     var selectedStepName by remember { mutableStateOf("") }
     var showSources by remember { mutableStateOf(false) }
     val detailSheetController = rememberDetailBottomSheetController(usePreviewStub = isPreview)
 
-    SideEffect {
-        if (!showStepDetails) return@SideEffect
-        detailSheetController.update(
-            DetailBottomSheetConfig.StepCompletion(
-                isVisible = true,
-                content = contentText,
-                stepName = selectedStepName,
-                isStreaming = isStreaming,
-                onDismiss = { showStepDetails = false },
-            ),
-        )
-    }
-
-    SideEffect {
-        if (!showSources) return@SideEffect
-        detailSheetController.update(
-            DetailBottomSheetConfig.Sources(
-                isVisible = true,
-                sources = message.webSearchSources,
-                onDismiss = { showSources = false },
-            ),
-        )
-    }
+    AssistantResponseStepDetailsEffect(
+        controller = detailSheetController,
+        showStepDetails = showStepDetails,
+        selectedStepName = selectedStepName,
+        contentText = contentText,
+        isStreaming = isStreaming,
+        onDismissStep = { showStepDetails = false },
+    )
+    AssistantResponseSourcesEffect(
+        controller = detailSheetController,
+        showSources = showSources,
+        sources = message.webSearchSources,
+        onDismissSources = { showSources = false },
+    )
 
     Column(modifier = modifier.fillMaxWidth()) {
         val isCompletedStep = pipelineStep != null && pipelineStep != PipelineStepUi.FINAL
@@ -106,5 +95,55 @@ fun AssistantResponse(
                 onShowSources = { showSources = true },
             )
         }
+    }
+}
+
+private fun assistantResponseIsStreaming(
+    message: ChatMessage,
+    isPreview: Boolean,
+): Boolean =
+    message.indicatorState !is IndicatorState.Complete &&
+        message.indicatorState !is IndicatorState.None &&
+        !isPreview
+
+@Composable
+private fun AssistantResponseStepDetailsEffect(
+    controller: DetailBottomSheetController,
+    showStepDetails: Boolean,
+    selectedStepName: String,
+    contentText: String,
+    isStreaming: Boolean,
+    onDismissStep: () -> Unit,
+) {
+    SideEffect {
+        if (!showStepDetails) return@SideEffect
+        controller.update(
+            DetailBottomSheetConfig.StepCompletion(
+                isVisible = true,
+                content = contentText,
+                stepName = selectedStepName,
+                isStreaming = isStreaming,
+                onDismiss = onDismissStep,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun AssistantResponseSourcesEffect(
+    controller: DetailBottomSheetController,
+    showSources: Boolean,
+    sources: List<com.browntowndev.enclave.feature.chat.WebSearchSourceUi>,
+    onDismissSources: () -> Unit,
+) {
+    SideEffect {
+        if (!showSources) return@SideEffect
+        controller.update(
+            DetailBottomSheetConfig.Sources(
+                isVisible = true,
+                sources = sources,
+                onDismiss = onDismissSources,
+            ),
+        )
     }
 }

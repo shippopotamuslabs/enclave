@@ -78,47 +78,52 @@ class TtsController
                     ),
                 ) {
                     controlTtsPlaybackUseCase.play(text)
-                        .collect { status ->
-                            when (status) {
-                                is TtsPlaybackStatus.Initializing -> {
-                                    setPlaybackState(TtsPlaybackUiState.Loading)
-                                    loggingPort.debug(TAG, "TTS initializing")
-                                }
-                                is TtsPlaybackStatus.Playing -> {
-                                    setPlaybackState(TtsPlaybackUiState.Playing(text))
-                                    loggingPort.debug(TAG, "TTS playing")
-                                }
-                                is TtsPlaybackStatus.Paused -> {
-                                    setPlaybackState(TtsPlaybackUiState.Paused(text))
-                                    loggingPort.debug(TAG, "TTS paused")
-                                }
-                                is TtsPlaybackStatus.Completed -> {
-                                    setPlaybackState(TtsPlaybackUiState.Idle)
-                                    streamingTtsJob = null
-                                    loggingPort.debug(TAG, "TTS completed")
-                                }
-                                is TtsPlaybackStatus.Error -> {
-                                    setPlaybackState(TtsPlaybackUiState.Idle)
-                                    streamingTtsJob = null
-                                    loggingPort.error(TAG, "TTS failed: ${status.message}", status.cause)
-                                    errorHandler.handleError(
-                                        ViewModelErrorRequest(
-                                            operationName = "chat.tts.playback",
-                                            classification = FailureClassification.EXPECTED,
-                                            userMessage = "Audio playback failed: ${status.message}",
-                                            cause = status.cause ?: RuntimeException(status.message),
-                                            devMessage = "TTS playback failed",
-                                        ),
-                                    )
-                                }
-                                is TtsPlaybackStatus.Stopped -> {
-                                    setPlaybackState(TtsPlaybackUiState.Idle)
-                                    streamingTtsJob = null
-                                    loggingPort.debug(TAG, "TTS stopped")
-                                }
-                            }
-                        }
+                        .collect { status -> handleTtsStatus(status, text) }
                 }
+        }
+
+        private fun handleTtsStatus(
+            status: TtsPlaybackStatus,
+            text: String,
+        ) {
+            when (status) {
+                is TtsPlaybackStatus.Initializing -> {
+                    setPlaybackState(TtsPlaybackUiState.Loading)
+                    loggingPort.debug(TAG, "TTS initializing")
+                }
+                is TtsPlaybackStatus.Playing -> {
+                    setPlaybackState(TtsPlaybackUiState.Playing(text))
+                    loggingPort.debug(TAG, "TTS playing")
+                }
+                is TtsPlaybackStatus.Paused -> {
+                    setPlaybackState(TtsPlaybackUiState.Paused(text))
+                    loggingPort.debug(TAG, "TTS paused")
+                }
+                is TtsPlaybackStatus.Completed -> {
+                    setPlaybackState(TtsPlaybackUiState.Idle)
+                    streamingTtsJob = null
+                    loggingPort.debug(TAG, "TTS completed")
+                }
+                is TtsPlaybackStatus.Error -> {
+                    setPlaybackState(TtsPlaybackUiState.Idle)
+                    streamingTtsJob = null
+                    loggingPort.error(TAG, "TTS failed: ${status.message}", status.cause)
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "chat.tts.playback",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = "Audio playback failed: ${status.message}",
+                            cause = status.cause ?: RuntimeException(status.message),
+                            devMessage = "TTS playback failed",
+                        ),
+                    )
+                }
+                is TtsPlaybackStatus.Stopped -> {
+                    setPlaybackState(TtsPlaybackUiState.Idle)
+                    streamingTtsJob = null
+                    loggingPort.debug(TAG, "TTS stopped")
+                }
+            }
         }
 
         fun onPauseTts() {

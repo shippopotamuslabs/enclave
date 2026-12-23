@@ -56,29 +56,71 @@ fun StudioScreen(
     onNavigateToSettings: () -> Unit,
     actions: StudioActions,
 ) {
-    val optionalPackActions = actions.optionalPackActions
-    val onPromptChange = actions.onPromptChange
-    val onUpdateReferenceImage = actions.onUpdateReferenceImage
-    val onMicClick = actions.onMicClick
-    val onGenerate = actions.onGenerate
-    val onClearError = actions.onClearError
-    val onGenerativeScrollThresholdVisible = actions.onGenerativeScrollThresholdVisible
-    val onSettingsToggle = actions.onSettingsToggle
-    val onClearMediaSelection = actions.onClearMediaSelection
-    val onToggleSaveBottomSheet = actions.onToggleSaveBottomSheet
-    val onShareMedia = actions.onShareMedia
-    val onUpdateSettings = actions.onUpdateSettings
-    val onContinualModeChange = actions.onContinualModeChange
-    val onMediaTypeChange = actions.onMediaTypeChange
-    val onTemplateSelected = actions.onTemplateSelected
-    val onOpenModelPicker = actions.onOpenModelPicker
-    val onStageModelSelection = actions.onStageModelSelection
-    val onConfirmModelSelection = actions.onConfirmModelSelection
-    val onCancelModelPicker = actions.onCancelModelPicker
-    val onToggleMediaSelection = actions.onToggleMediaSelection
-    val onSaveSelectedMediaToAlbum = actions.onSaveSelectedMediaToAlbum
-    val onAddAlbum = actions.onAddAlbum
     val listState = rememberLazyListState()
+    val galleryDerived = rememberStudioGalleryDerived(uiState)
+    var scrollOnGenerationStart by remember { mutableStateOf(false) }
+    val dockHandlers =
+        rememberStudioDockHandlers(
+            uiState = uiState,
+            onUpdateReferenceImage = actions.onUpdateReferenceImage,
+            onMicClick = actions.onMicClick,
+            onGenerate = actions.onGenerate,
+            onShowSnackbar = onShowSnackbar,
+            onGenerationStart = { scrollOnGenerationStart = true },
+        )
+
+    StudioEffectsHost(
+        uiState = uiState,
+        actions = actions,
+        listState = listState,
+        galleryDerived = galleryDerived,
+        scrollOnGenerationStart = scrollOnGenerationStart,
+        onScrollRequestHandled = { scrollOnGenerationStart = false },
+        onShowSnackbar = onShowSnackbar,
+    )
+
+    EnclaveTabScaffold(
+        topBar = {
+            StudioTopBarHost(
+                uiState = uiState,
+                actions = actions,
+                onNavigateToHistory = onNavigateToHistory,
+                onNavigateToGallery = onNavigateToGallery,
+            )
+        },
+        overlayTopBar = true,
+        horizontalPadding = 0.dp,
+        bottomBar = {
+            StudioDockHost(
+                uiState = uiState,
+                actions = actions,
+                dockHandlers = dockHandlers,
+                onNavigateToSettings = onNavigateToSettings,
+            )
+        },
+    ) { chrome ->
+        StudioGalleryPaneHost(
+            uiState = uiState,
+            actions = actions,
+            galleryDerived = galleryDerived,
+            listState = listState,
+            topPadding = chrome.top,
+            onNavigateToSettings = onNavigateToSettings,
+            onMediaClick = onMediaClick,
+        )
+    }
+
+    StudioSheetsHost(uiState = uiState, actions = actions)
+}
+
+private data class StudioGalleryDerived(
+    val groupedGallery: List<StudioGalleryGroup>,
+    val visibleGallery: List<StudioMediaUi>,
+    val galleryRowKeys: List<Any>,
+)
+
+@Composable
+private fun rememberStudioGalleryDerived(uiState: StudioUiState): StudioGalleryDerived {
     val visibleGallery = remember(uiState.gallery) { uiState.gallery }
     val groupedGallery = uiState.groupedGallery
     val galleryRowKeys =
@@ -87,134 +129,162 @@ fun StudioScreen(
                 group.mediaItems.chunked(GRID_COLUMNS).map(::studioGalleryRowKey)
             }
         }
-    val generationPlaceholderCount = uiState.activeGenerationRemainingPlaceholderCount
-    var scrollOnGenerationStart by remember { mutableStateOf(false) }
-    val dockHandlers =
-        rememberStudioDockHandlers(
-            uiState = uiState,
-            onUpdateReferenceImage = onUpdateReferenceImage,
-            onMicClick = onMicClick,
-            onGenerate = onGenerate,
-            onShowSnackbar = onShowSnackbar,
-            onGenerationStart = { scrollOnGenerationStart = true },
-        )
+    return StudioGalleryDerived(
+        groupedGallery = groupedGallery,
+        visibleGallery = visibleGallery,
+        galleryRowKeys = galleryRowKeys,
+    )
+}
 
+@Composable
+private fun StudioEffectsHost(
+    uiState: StudioUiState,
+    actions: StudioActions,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    galleryDerived: StudioGalleryDerived,
+    scrollOnGenerationStart: Boolean,
+    onScrollRequestHandled: () -> Unit,
+    onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
+) {
     StudioErrorEffect(
         error = uiState.error,
         onShowSnackbar = onShowSnackbar,
-        onClearError = onClearError,
+        onClearError = actions.onClearError,
     )
-
     StudioGenerationScrollEffect(
         listState = listState,
-        groupedGallery = groupedGallery,
+        groupedGallery = galleryDerived.groupedGallery,
         isGenerating = uiState.isGenerating,
         activeGenerationPrompt = uiState.activeGenerationPrompt,
-        generationPlaceholderCount = generationPlaceholderCount,
+        generationPlaceholderCount = uiState.activeGenerationRemainingPlaceholderCount,
         scrollOnGenerationStart = scrollOnGenerationStart,
-        onScrollRequestHandled = { scrollOnGenerationStart = false },
+        onScrollRequestHandled = onScrollRequestHandled,
     )
-
     StudioThresholdScrollEffect(
         listState = listState,
         mediaType = uiState.mediaType,
         continualMode = uiState.continualMode,
-        gallery = visibleGallery,
-        galleryRowKeys = galleryRowKeys,
-        onGenerativeScrollThresholdVisible = onGenerativeScrollThresholdVisible,
+        gallery = galleryDerived.visibleGallery,
+        galleryRowKeys = galleryDerived.galleryRowKeys,
+        onGenerativeScrollThresholdVisible = actions.onGenerativeScrollThresholdVisible,
     )
+}
 
-    EnclaveTabScaffold(
-        topBar = {
-            StudioTopBar(
-                selectedCount = uiState.selectedMediaItemIds.size,
-                mediaType = uiState.mediaType,
-                activeModelDisplayName = uiState.activeModelDisplayName,
-                isSettingsOpen = uiState.isSettingsOpen,
-                onMediaTypeClick = onSettingsToggle,
-                onClearSelection = onClearMediaSelection,
-                onSaveClick = onToggleSaveBottomSheet,
-                onShareClick = { onShareMedia(uiState.selectedMediaItemIds) },
-                onNavigateToHistory = onNavigateToHistory,
-                onNavigateToGallery = onNavigateToGallery,
+@Composable
+private fun StudioTopBarHost(
+    uiState: StudioUiState,
+    actions: StudioActions,
+    onNavigateToHistory: () -> Unit,
+    onNavigateToGallery: () -> Unit,
+) {
+    StudioTopBar(
+        selectedCount = uiState.selectedMediaItemIds.size,
+        mediaType = uiState.mediaType,
+        activeModelDisplayName = uiState.activeModelDisplayName,
+        isSettingsOpen = uiState.isSettingsOpen,
+        onMediaTypeClick = actions.onSettingsToggle,
+        onClearSelection = actions.onClearMediaSelection,
+        onSaveClick = actions.onToggleSaveBottomSheet,
+        onShareClick = { actions.onShareMedia(uiState.selectedMediaItemIds) },
+        onNavigateToHistory = onNavigateToHistory,
+        onNavigateToGallery = onNavigateToGallery,
+    )
+}
+
+@Composable
+private fun StudioDockHost(
+    uiState: StudioUiState,
+    actions: StudioActions,
+    dockHandlers: StudioDockHandlers,
+    onNavigateToSettings: () -> Unit,
+) {
+    StudioInputDock(
+        prompt = uiState.prompt,
+        speechState = uiState.speechState,
+        mediaType = uiState.mediaType,
+        referenceImageUri = uiState.settings.referenceImageUriOrNull,
+        referenceMediaType = uiState.referenceMediaType,
+        isGenerating = uiState.isGenerating,
+        isContinualGenerationActive = uiState.isContinualGenerationActive,
+        hasImageEditModel = uiState.hasImageEditModel,
+        hasImageToVideoModel = uiState.hasImageToVideoModel,
+        isImageGenerationConfigured = uiState.isImageGenerationConfigured,
+        onPromptChange = actions.onPromptChange,
+        onReferenceImageClick = dockHandlers.onReferenceImageClick,
+        onClearReferenceImage = { actions.onUpdateReferenceImage(null) },
+        onMicClick = dockHandlers.onMicClick,
+        onGenerateClick = dockHandlers.onGenerateClick,
+        onNavigateToSettings = onNavigateToSettings,
+    )
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.StudioGalleryPaneHost(
+    uiState: StudioUiState,
+    actions: StudioActions,
+    galleryDerived: StudioGalleryDerived,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    topPadding: androidx.compose.ui.unit.Dp,
+    onNavigateToSettings: () -> Unit,
+    onMediaClick: (String) -> Unit,
+) {
+    StudioGalleryPane(
+        groupedGallery = galleryDerived.groupedGallery,
+        selectedIds = uiState.selectedMediaItemIds,
+        isGenerating = uiState.isGenerating,
+        activeGenerationPrompt = uiState.activeGenerationPrompt,
+        generationPlaceholderCount = uiState.activeGenerationRemainingPlaceholderCount,
+        listState = listState,
+        topPadding = topPadding,
+        isImageGenerationConfigured = uiState.isImageGenerationConfigured,
+        onNavigateToSettings = onNavigateToSettings,
+        optionalPackPrompt = uiState.optionalPackPrompt,
+        optionalPackActions = actions.optionalPackActions,
+        onMediaClick = { id ->
+            handleStudioMediaClick(
+                selectedIds = uiState.selectedMediaItemIds,
+                groupedGallery = galleryDerived.groupedGallery,
+                id = id,
+                onToggleMediaSelection = actions.onToggleMediaSelection,
+                onMediaClick = onMediaClick,
             )
         },
-        overlayTopBar = true,
-        horizontalPadding = 0.dp,
-        bottomBar = {
-            StudioInputDock(
-                prompt = uiState.prompt,
-                speechState = uiState.speechState,
-                mediaType = uiState.mediaType,
-                referenceImageUri = uiState.settings.referenceImageUriOrNull,
-                referenceMediaType = uiState.referenceMediaType,
-                isGenerating = uiState.isGenerating,
-                isContinualGenerationActive = uiState.isContinualGenerationActive,
-                hasImageEditModel = uiState.hasImageEditModel,
-                hasImageToVideoModel = uiState.hasImageToVideoModel,
-                isImageGenerationConfigured = uiState.isImageGenerationConfigured,
-                onPromptChange = onPromptChange,
-                onReferenceImageClick = dockHandlers.onReferenceImageClick,
-                onClearReferenceImage = { onUpdateReferenceImage(null) },
-                onMicClick = dockHandlers.onMicClick,
-                onGenerateClick = dockHandlers.onGenerateClick,
-                onNavigateToSettings = onNavigateToSettings,
+        onMediaLongClick = { id ->
+            handleStudioMediaLongClick(
+                groupedGallery = galleryDerived.groupedGallery,
+                id = id,
+                onToggleMediaSelection = actions.onToggleMediaSelection,
             )
         },
-    ) { chrome ->
-        StudioGalleryPane(
-            groupedGallery = groupedGallery,
-            selectedIds = uiState.selectedMediaItemIds,
-            isGenerating = uiState.isGenerating,
-            activeGenerationPrompt = uiState.activeGenerationPrompt,
-            generationPlaceholderCount = generationPlaceholderCount,
-            listState = listState,
-            topPadding = chrome.top,
-            isImageGenerationConfigured = uiState.isImageGenerationConfigured,
-            onNavigateToSettings = onNavigateToSettings,
-            optionalPackPrompt = uiState.optionalPackPrompt,
-            optionalPackActions = optionalPackActions,
-            onMediaClick = { id ->
-                handleStudioMediaClick(
-                    selectedIds = uiState.selectedMediaItemIds,
-                    groupedGallery = groupedGallery,
-                    id = id,
-                    onToggleMediaSelection = onToggleMediaSelection,
-                    onMediaClick = onMediaClick,
-                )
-            },
-            onMediaLongClick = { id ->
-                handleStudioMediaLongClick(
-                    groupedGallery = groupedGallery,
-                    id = id,
-                    onToggleMediaSelection = onToggleMediaSelection,
-                )
-            },
-            modifier = Modifier.weight(1f),
-        )
-    }
+        modifier = Modifier.weight(1f),
+    )
+}
 
+@Composable
+private fun StudioSheetsHost(
+    uiState: StudioUiState,
+    actions: StudioActions,
+) {
     if (uiState.isSettingsOpen) {
         StudioOptionsBottomSheet(
             state = uiState,
-            onDismiss = onSettingsToggle,
-            onUpdateSettings = onUpdateSettings,
-            onContinualModeChange = onContinualModeChange,
-            onMediaTypeChange = onMediaTypeChange,
-            onTemplateSelected = onTemplateSelected,
-            onOpenModelPicker = onOpenModelPicker,
-            onStageModelSelection = onStageModelSelection,
-            onConfirmModelSelection = onConfirmModelSelection,
-            onCancelModelPicker = onCancelModelPicker,
+            onDismiss = actions.onSettingsToggle,
+            onUpdateSettings = actions.onUpdateSettings,
+            onContinualModeChange = actions.onContinualModeChange,
+            onMediaTypeChange = actions.onMediaTypeChange,
+            onTemplateSelected = actions.onTemplateSelected,
+            onOpenModelPicker = actions.onOpenModelPicker,
+            onStageModelSelection = actions.onStageModelSelection,
+            onConfirmModelSelection = actions.onConfirmModelSelection,
+            onCancelModelPicker = actions.onCancelModelPicker,
         )
     }
-
     if (uiState.isSaveBottomSheetOpen) {
         MoveToAlbumBottomSheet(
             albums = uiState.albums.map { it.toAlbumSelectionItem() },
-            onDismiss = onToggleSaveBottomSheet,
-            onMoveToAlbum = onSaveSelectedMediaToAlbum,
-            onAddAlbum = onAddAlbum,
+            onDismiss = actions.onToggleSaveBottomSheet,
+            onMoveToAlbum = actions.onSaveSelectedMediaToAlbum,
+            onAddAlbum = actions.onAddAlbum,
         )
     }
 }

@@ -107,18 +107,13 @@ fun ModelSelectionContent(
             onDismiss = onDismissRequest,
         )
 
-        val providers =
-            remember(availableModels) {
-                availableModels.mapNotNull { it.providerName }.distinct().sorted()
-            }
+        val providers = rememberModelProviders(availableModels)
         val filteredProviders =
-            remember(providers, searchQuery, isProviderFiltering) {
-                if (isProviderFiltering) {
-                    providers.filter { it.contains(searchQuery, ignoreCase = true) }
-                } else {
-                    emptyList()
-                }
-            }
+            rememberFilteredModelProviders(
+                providers = providers,
+                searchQuery = searchQuery,
+                isProviderFiltering = isProviderFiltering,
+            )
 
         ModelSelectionSearchRow(
             isProviderFiltering = isProviderFiltering,
@@ -144,28 +139,97 @@ fun ModelSelectionContent(
 
         val showCustomModel = !isProviderFiltering && searchQuery.isNotBlank() && filteredModels.none { it.modelId == searchQuery }
 
-        LazyColumn(
+        ModelSelectionList(
             modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
-        ) {
-            if (isProviderFiltering) {
-                modelProviderFilterItems(filteredProviders, providerFilters, onToggleProviderFilter)
-            } else {
-                if (showCustomModel) {
-                    item(key = "custom:$searchQuery") {
-                        EnclaveSelectionCard(
-                            title = "Use custom model: $searchQuery",
-                            onClick = {
-                                onModelSelected(searchQuery)
-                                onDismissRequest()
-                            },
-                        )
-                    }
-                }
+            filterState =
+                ModelFilterState(
+                    isProviderFiltering = isProviderFiltering,
+                    filteredProviders = filteredProviders,
+                    providerFilters = providerFilters,
+                    showCustomModel = showCustomModel,
+                    searchQuery = searchQuery,
+                ),
+            filteredModels = filteredModels,
+            onToggleProviderFilter = onToggleProviderFilter,
+            onModelSelected = onModelSelected,
+            onDismissRequest = onDismissRequest,
+        )
+    }
+}
 
-                modelListItems(filteredModels, onModelSelected, onDismissRequest)
+@Composable
+private fun rememberModelProviders(availableModels: List<DiscoveredApiModelUi>): List<String> =
+    remember(availableModels) {
+        availableModels.mapNotNull { it.providerName }.distinct().sorted()
+    }
+
+@Composable
+private fun rememberFilteredModelProviders(
+    providers: List<String>,
+    searchQuery: String,
+    isProviderFiltering: Boolean,
+): List<String> =
+    remember(providers, searchQuery, isProviderFiltering) {
+        if (isProviderFiltering) {
+            providers.filter { it.contains(searchQuery, ignoreCase = true) }
+        } else {
+            emptyList()
+        }
+    }
+
+private class ModelFilterState(
+    val isProviderFiltering: Boolean,
+    val filteredProviders: List<String>,
+    val providerFilters: Set<String>,
+    val showCustomModel: Boolean,
+    val searchQuery: String,
+)
+
+@Composable
+private fun ModelSelectionList(
+    modifier: Modifier,
+    filterState: ModelFilterState,
+    filteredModels: List<DiscoveredApiModelUi>,
+    onToggleProviderFilter: (String) -> Unit,
+    onModelSelected: (String) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    LazyColumn(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+    ) {
+        modelSelectionListContent(
+            filterState = filterState,
+            filteredModels = filteredModels,
+            onToggleProviderFilter = onToggleProviderFilter,
+            onModelSelected = onModelSelected,
+            onDismissRequest = onDismissRequest,
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.modelSelectionListContent(
+    filterState: ModelFilterState,
+    filteredModels: List<DiscoveredApiModelUi>,
+    onToggleProviderFilter: (String) -> Unit,
+    onModelSelected: (String) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    if (filterState.isProviderFiltering) {
+        modelProviderFilterItems(filterState.filteredProviders, filterState.providerFilters, onToggleProviderFilter)
+    } else {
+        if (filterState.showCustomModel) {
+            item(key = "custom:${filterState.searchQuery}") {
+                EnclaveSelectionCard(
+                    title = "Use custom model: ${filterState.searchQuery}",
+                    onClick = {
+                        onModelSelected(filterState.searchQuery)
+                        onDismissRequest()
+                    },
+                )
             }
         }
+        modelListItems(filteredModels, onModelSelected, onDismissRequest)
     }
 }
 

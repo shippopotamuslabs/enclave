@@ -43,102 +43,126 @@ internal fun CostEstimateStep(
         EnclaveSectionHeader(text = "Cost estimate")
 
         when {
-            isLoading -> {
-                Spacer(Modifier.height(32.dp))
-                Column(
-                    Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    EnclaveCircularProgressIndicator()
-                    Text(
-                        text = "Preparing corpus…",
-                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-            }
-
-            estimate != null -> {
-                Spacer(Modifier.height(8.dp))
-                EnclavePanel {
-                    StatRow(
-                        label = "Conversations",
-                        value = "${estimate.selectedConversationCount} / ${estimate.totalConversationCount}",
-                    )
-                    EnclaveGroupDivider()
-                    StatRow(
-                        label = "Input tokens",
-                        value = "~${"%,d".format(estimate.estimatedInputTokens)}",
-                    )
-                    EnclaveGroupDivider()
-                    StatRow(
-                        label = "Output tokens",
-                        value = "~${"%,d".format(estimate.estimatedOutputTokens)}",
-                    )
-                    EnclaveGroupDivider()
-                    StatRow(
-                        label = "Estimated cost",
-                        value =
-                            if (estimate.estimatedCostUsd != null) {
-                                "~\$${estimate.estimatedCostUsd}"
-                            } else {
-                                "N/A"
-                            },
-                        valueNote =
-                            if (estimate.estimatedCostUsd == null) {
-                                "No pricing data for this model"
-                            } else {
-                                null
-                            },
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                EnclavePanel {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                        Text(
-                            text =
-                                "Analysis runs 4 passes using your API key. " +
-                                    "The full corpus stays on your device — only relevant text " +
-                                    "excerpts are sent to your configured API provider.",
-                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.weight(1f))
-            }
-
+            isLoading -> CostEstimateLoading()
+            estimate != null -> CostEstimateContent(estimate = estimate)
             else -> {
                 Spacer(Modifier.weight(1f))
             }
         }
 
         Spacer(Modifier.height(16.dp))
-        Row {
-            EnclaveSecondaryButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
-            Spacer(Modifier.padding(4.dp))
-            EnclavePrimaryButton(
-                text = "Run Analysis",
-                onClick = onStartAnalysis,
-                enabled = !isLoading && estimate != null,
-                modifier = Modifier.weight(1f),
+        CostEstimateBottomBar(
+            enabled = !isLoading && estimate != null,
+            onBack = onBack,
+            onStartAnalysis = onStartAnalysis,
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.CostEstimateLoading() {
+    Spacer(Modifier.height(32.dp))
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        EnclaveCircularProgressIndicator()
+        Text(
+            text = "Preparing corpus…",
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+    }
+    Spacer(Modifier.weight(1f))
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.CostEstimateContent(estimate: ProfileCostEstimateUi) {
+    Spacer(Modifier.height(8.dp))
+    CostEstimateStatsPanel(estimate = estimate)
+    Spacer(Modifier.height(12.dp))
+    CostEstimateLockPanel()
+    Spacer(Modifier.weight(1f))
+}
+
+@Composable
+private fun CostEstimateStatsPanel(estimate: ProfileCostEstimateUi) {
+    EnclavePanel {
+        StatRow(
+            label = "Conversations",
+            value = "${estimate.selectedConversationCount} / ${estimate.totalConversationCount}",
+        )
+        EnclaveGroupDivider()
+        StatRow(
+            label = "Input tokens",
+            value = "~${"%,d".format(estimate.estimatedInputTokens)}",
+        )
+        EnclaveGroupDivider()
+        StatRow(
+            label = "Output tokens",
+            value = "~${"%,d".format(estimate.estimatedOutputTokens)}",
+        )
+        EnclaveGroupDivider()
+        StatRow(
+            label = "Estimated cost",
+            value =
+                if (estimate.estimatedCostUsd != null) {
+                    "~\$${estimate.estimatedCostUsd}"
+                } else {
+                    "N/A"
+                },
+            valueNote =
+                if (estimate.estimatedCostUsd == null) {
+                    "No pricing data for this model"
+                } else {
+                    null
+                },
+        )
+    }
+}
+
+@Composable
+private fun CostEstimateLockPanel() {
+    EnclavePanel {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = EnclaveThemeAccessor.colors.textMuted,
+            )
+            Text(
+                text =
+                    "Analysis runs 4 passes using your API key. " +
+                        "The full corpus stays on your device — only relevant text " +
+                        "excerpts are sent to your configured API provider.",
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
+    }
+}
+
+@Composable
+private fun CostEstimateBottomBar(
+    enabled: Boolean,
+    onBack: () -> Unit,
+    onStartAnalysis: () -> Unit,
+) {
+    Row {
+        EnclaveSecondaryButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
+        Spacer(Modifier.padding(4.dp))
+        EnclavePrimaryButton(
+            text = "Run Analysis",
+            onClick = onStartAnalysis,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

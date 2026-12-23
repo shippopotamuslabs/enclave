@@ -100,41 +100,84 @@ fun VideoPlayer(
         modifier =
             modifier
                 .background(EnclaveThemeAccessor.colors.mediaStage)
-                .then(
-                    if (controlsEnabled) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            isPlaying = !isPlaying
-                        }
-                    } else {
-                        Modifier
-                    },
-                ).semantics { this.contentDescription = contentDescription },
+                .then(videoPlayerToggleModifier(controlsEnabled = controlsEnabled, onTogglePlay = { isPlaying = !isPlaying }))
+                .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .aspectRatio(videoAspectRatio)
-                    .fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            playerContent(
-                playbackHandle.player,
-                Modifier.fillMaxSize(),
-            )
+        VideoPlayerInnerBox(
+            player = playbackHandle.player,
+            state =
+                VideoPlayerUiState(
+                    controlsEnabled = controlsEnabled,
+                    controlsVisible = controlsVisible,
+                    isPlaying = isPlaying,
+                    isMuted = isMuted,
+                    aspectRatio = videoAspectRatio,
+                ),
+            callbacks =
+                VideoPlayerControlCallbacks(
+                    onTogglePlay = { isPlaying = !isPlaying },
+                    onToggleMute = { isMuted = !isMuted },
+                ),
+            playerContent = playerContent,
+        )
+    }
+}
 
-            VideoPlayerControls(
-                controlsEnabled = controlsEnabled,
-                controlsVisible = controlsVisible,
-                isPlaying = isPlaying,
-                isMuted = isMuted,
-                onTogglePlay = { isPlaying = !isPlaying },
-                onToggleMute = { isMuted = !isMuted },
-            )
-        }
+@Composable
+private fun videoPlayerToggleModifier(
+    controlsEnabled: Boolean,
+    onTogglePlay: () -> Unit,
+): Modifier =
+    if (controlsEnabled) {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onTogglePlay,
+        )
+    } else {
+        Modifier
+    }
+
+private data class VideoPlayerUiState(
+    val controlsEnabled: Boolean,
+    val controlsVisible: Boolean,
+    val isPlaying: Boolean,
+    val isMuted: Boolean,
+    val aspectRatio: Float,
+)
+
+private class VideoPlayerControlCallbacks(
+    val onTogglePlay: () -> Unit,
+    val onToggleMute: () -> Unit,
+)
+
+@Composable
+private fun VideoPlayerInnerBox(
+    player: Player,
+    state: VideoPlayerUiState,
+    callbacks: VideoPlayerControlCallbacks,
+    playerContent: @Composable (Player, Modifier) -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .aspectRatio(state.aspectRatio)
+                .fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        playerContent(
+            player,
+            Modifier.fillMaxSize(),
+        )
+        VideoPlayerControls(
+            controlsEnabled = state.controlsEnabled,
+            controlsVisible = state.controlsVisible,
+            isPlaying = state.isPlaying,
+            isMuted = state.isMuted,
+            onTogglePlay = callbacks.onTogglePlay,
+            onToggleMute = callbacks.onToggleMute,
+        )
     }
 }
 

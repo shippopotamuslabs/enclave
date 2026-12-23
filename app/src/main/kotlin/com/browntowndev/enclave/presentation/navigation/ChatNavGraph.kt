@@ -20,6 +20,12 @@ fun NavGraphBuilder.chatNavGraph(
     historyActions: HistoryNavActions,
     isSharedChatImportAllowed: Boolean = false,
 ) {
+    chatDestination(actions)
+    historyDestination(historyActions)
+    sharedChatDestination(actions = actions, isSharedChatImportAllowed = isSharedChatImportAllowed)
+}
+
+private fun NavGraphBuilder.chatDestination(actions: ChatNavActions) {
     composable(
         route = Routes.CHAT_WITH_ID,
         arguments =
@@ -51,7 +57,9 @@ fun NavGraphBuilder.chatNavGraph(
             navigationChatId = navigationChatId?.value,
         )
     }
+}
 
+private fun NavGraphBuilder.historyDestination(historyActions: HistoryNavActions) {
     composable(
         route = Routes.HISTORY,
         enterTransition = { hierarchicalEnterTransition() },
@@ -72,7 +80,12 @@ fun NavGraphBuilder.chatNavGraph(
             )
         }
     }
+}
 
+private fun NavGraphBuilder.sharedChatDestination(
+    actions: ChatNavActions,
+    isSharedChatImportAllowed: Boolean,
+) {
     composable(
         route = Routes.SHARED_CHAT,
         arguments =

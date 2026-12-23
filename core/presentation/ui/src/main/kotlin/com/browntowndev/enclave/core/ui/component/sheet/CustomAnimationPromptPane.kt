@@ -81,46 +81,74 @@ fun CustomAnimationPromptPane(
                 ),
         isExpanded = isExpanded,
         inputContent = {
-            UniversalPromptTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                speechState = SpeechState.Idle,
-                idlePlaceholder = "What should the animation do?",
+            CustomAnimationPromptField(
+                prompt = prompt,
+                onPromptChange = { prompt = it },
                 isExpanded = isExpanded,
                 focusRequester = focusRequester,
-                maxLinesCollapsed = 3,
-                modifier = Modifier.testTag(CUSTOM_ANIMATION_PROMPT_FIELD_TAG),
             )
         },
         trailingAction = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val expandCollapseIcon = painterResource(
-                    id = if (isExpanded) R.drawable.collapse_content else R.drawable.expand_content
-                )
-                StandardTrailingAction(
-                    painter = expandCollapseIcon,
-                    onClick = {
-                        isExpanded = !isExpanded
-                    },
-                    // Resting role (the default): whitish onSurface, naked
-                    // like every composer trailing action (ENC-976).
-                    description = if (isExpanded) "Collapse" else "Expand",
-                )
-                StandardTrailingAction(
-                    icon = Icons.AutoMirrored.Filled.Send,
-                    onClick = sendPrompt,
-                    enabled = canSend,
-                    // Send is the primary action: the Primary tint role,
-                    // naked like every composer trailing action (ENC-976).
-                    tint = StandardTrailingActionTint.Primary,
-                    description = "Send animation prompt",
-                )
-            }
+            CustomAnimationTrailingActions(
+                isExpanded = isExpanded,
+                canSend = canSend,
+                onExpandToggle = { isExpanded = !isExpanded },
+                onSend = sendPrompt,
+            )
         },
     )
+}
+
+@Composable
+private fun CustomAnimationPromptField(
+    prompt: String,
+    onPromptChange: (String) -> Unit,
+    isExpanded: Boolean,
+    focusRequester: FocusRequester,
+) {
+    UniversalPromptTextField(
+        value = prompt,
+        onValueChange = onPromptChange,
+        speechState = SpeechState.Idle,
+        idlePlaceholder = "What should the animation do?",
+        isExpanded = isExpanded,
+        focusRequester = focusRequester,
+        maxLinesCollapsed = 3,
+        modifier = Modifier.testTag(CUSTOM_ANIMATION_PROMPT_FIELD_TAG),
+    )
+}
+
+@Composable
+private fun CustomAnimationTrailingActions(
+    isExpanded: Boolean,
+    canSend: Boolean,
+    onExpandToggle: () -> Unit,
+    onSend: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val expandCollapseIcon = painterResource(
+            id = if (isExpanded) R.drawable.collapse_content else R.drawable.expand_content
+        )
+        StandardTrailingAction(
+            painter = expandCollapseIcon,
+            onClick = onExpandToggle,
+            // Resting role (the default): whitish onSurface, naked
+            // like every composer trailing action (ENC-976).
+            description = if (isExpanded) "Collapse" else "Expand",
+        )
+        StandardTrailingAction(
+            icon = Icons.AutoMirrored.Filled.Send,
+            onClick = onSend,
+            enabled = canSend,
+            // Send is the primary action: the Primary tint role,
+            // naked like every composer trailing action (ENC-976).
+            tint = StandardTrailingActionTint.Primary,
+            description = "Send animation prompt",
+        )
+    }
 }
 
 @Preview(name = "Custom animation prompt dark", showBackground = true, backgroundColor = 0xFF000000)

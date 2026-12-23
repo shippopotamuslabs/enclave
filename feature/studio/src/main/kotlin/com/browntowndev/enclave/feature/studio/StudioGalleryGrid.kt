@@ -101,79 +101,15 @@ internal fun StudioGalleryList(
     onMediaLongClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val promptHeaders =
-        remember(
-            groupedGallery,
-            isGenerating,
-            activeGenerationPrompt,
-            generationPlaceholderCount,
-        ) {
-            buildStudioPromptHeaderInfo(
-                groupedGallery = groupedGallery,
-                isGenerating = isGenerating,
-                activeGenerationPrompt = activeGenerationPrompt,
-                generationPlaceholderCount = generationPlaceholderCount,
-            )
-        }
-    // Single derivation per group, partitioned once into visible rows and
-    // remaining placeholder rows; the LazyColumn body consumes these pairs
-    // instead of rebuilding the same rows inside the DSL.
-    val galleryRowsByGroup =
-        remember(
-            groupedGallery,
-            isGenerating,
-            activeGenerationPrompt,
-            generationPlaceholderCount,
-        ) {
-            groupedGallery.map { group ->
-                val isActiveGenerationGroup =
-                    isStudioActiveGenerationGroup(
-                        groupPrompt = group.prompt,
-                        isGenerating = isGenerating,
-                        activeGenerationPrompt = activeGenerationPrompt,
-                    )
-                buildStudioGalleryRows(
-                    group = group,
-                    placeholderCount = if (isActiveGenerationGroup) generationPlaceholderCount else 0,
-                ).partition { it.mediaItems.isNotEmpty() }
-            }
-        }
-    val generationPlaceholderRows =
-        remember(generationPlaceholderCount) {
-            (0 until generationPlaceholderCount).chunked(GRID_COLUMNS)
-        }
-    var stickyHeaderHeightPx by remember { mutableIntStateOf(0) }
-    var expandedPromptHeaderKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(promptHeaders) {
-        val activeHeaderKeys = promptHeaders.map { header -> header.key }
-        expandedPromptHeaderKeys = expandedPromptHeaderKeys.filter { key -> key in activeHeaderKeys }
-    }
-    val stickyTopPx = with(LocalDensity.current) { topPadding.roundToPx() }
-    val stickyHeaderLayout = remember(promptHeaders, listState, stickyTopPx) {
-        derivedStateOf {
-            calculateStudioStickyHeaderLayout(
-                headers = promptHeaders,
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                visibleItems =
-                    listState.layoutInfo.visibleItemsInfo.map { visibleItem ->
-                        StudioVisibleListItemInfo(
-                            key = visibleItem.key,
-                            offset = visibleItem.offset,
-                        )
-                    },
-                stickyTopPx = stickyTopPx,
-                headerHeightPx = stickyHeaderHeightPx,
-            )
-        }
-    }
-    val onExpandedChange: (String, Boolean) -> Unit = { headerKey, isExpanded ->
-        expandedPromptHeaderKeys =
-            updateStudioExpandedHeaderKeys(
-                expandedHeaderKeys = expandedPromptHeaderKeys,
-                headerKey = headerKey,
-                isExpanded = isExpanded,
-            )
-    }
+    val derived =
+        rememberStudioGalleryListDerived(
+            groupedGallery = groupedGallery,
+            isGenerating = isGenerating,
+            activeGenerationPrompt = activeGenerationPrompt,
+            generationPlaceholderCount = generationPlaceholderCount,
+            listState = listState,
+            topPadding = topPadding,
+        )
 
     LazyColumn(
         state = listState,
@@ -186,49 +122,232 @@ internal fun StudioGalleryList(
                 bottom = ShippopotamusSpacing.s4,
             ),
     ) {
-        groupedGallery.zip(galleryRowsByGroup).forEachIndexed { index, (group, rowsPartition) ->
-            val (visibleRows, remainingPlaceholderRows) = rowsPartition
-            studioGroupSection(
-                index = index,
-                groupPrompt = group.prompt,
-                visibleRows = visibleRows,
-                remainingPlaceholderRows = remainingPlaceholderRows,
-                expandedPromptHeaderKeys = expandedPromptHeaderKeys,
-                stickyHeaderLayout = stickyHeaderLayout,
-                selectedIds = selectedIds,
-                onMediaClick = onMediaClick,
-                onMediaLongClick = onMediaLongClick,
-                onExpandedChange = onExpandedChange,
-            )
-        }
-
-        if (
-            isGenerating &&
-                activeGenerationPrompt != null &&
-                shouldShowStudioTrailingGenerationSection(groupedGallery, isGenerating, activeGenerationPrompt)
-        ) {
-            studioTrailingGenerationSection(
-                groupedGallery = groupedGallery,
-                activeGenerationPrompt = activeGenerationPrompt,
-                generationPlaceholderRows = generationPlaceholderRows,
-                expandedPromptHeaderKeys = expandedPromptHeaderKeys,
-                stickyHeaderLayout = stickyHeaderLayout,
-                onExpandedChange = onExpandedChange,
-                onMediaClick = onMediaClick,
-                onMediaLongClick = onMediaLongClick,
-            )
-        }
+        studioGalleryGroupsSection(
+            derived = derived,
+            groupedGallery = groupedGallery,
+            selectedIds = selectedIds,
+            onMediaClick = onMediaClick,
+            onMediaLongClick = onMediaLongClick,
+        )
+        studioTrailingGenerationSectionIfNeeded(
+            derived = derived,
+            groupedGallery = groupedGallery,
+            isGenerating = isGenerating,
+            activeGenerationPrompt = activeGenerationPrompt,
+            onMediaClick = onMediaClick,
+            onMediaLongClick = onMediaLongClick,
+        )
     }
 
-    stickyHeaderLayout.value?.let { headerLayout ->
+    derived.stickyHeaderLayout.value?.let { headerLayout ->
         StudioStickyHeaderOverlay(
             headerLayout = headerLayout,
-            expandedPromptHeaderKeys = expandedPromptHeaderKeys,
-            onExpandedChange = onExpandedChange,
-            onHeaderHeightChanged = { stickyHeaderHeightPx = it },
+            expandedPromptHeaderKeys = derived.expandedPromptHeaderKeys,
+            onExpandedChange = derived.onExpandedChange,
+            onHeaderHeightChanged = derived.onHeaderHeightChanged,
         )
     }
 }
+
+private class StudioGalleryListDerived(
+    val galleryRowsByGroup: List<Pair<List<StudioGalleryRow>, List<StudioGalleryRow>>>,
+    val generationPlaceholderRows: List<List<Int>>,
+    val stickyHeaderLayout: State<StudioStickyHeaderLayout?>,
+    val expandedPromptHeaderKeys: List<String>,
+    val onExpandedChange: (String, Boolean) -> Unit,
+    val onHeaderHeightChanged: (Int) -> Unit,
+)
+
+@Composable
+private fun rememberStudioGalleryListDerived(
+    groupedGallery: List<StudioGalleryGroup>,
+    isGenerating: Boolean,
+    activeGenerationPrompt: String?,
+    generationPlaceholderCount: Int,
+    listState: LazyListState,
+    topPadding: Dp,
+): StudioGalleryListDerived {
+    val promptHeaders =
+        rememberStudioPromptHeaders(
+            groupedGallery = groupedGallery,
+            isGenerating = isGenerating,
+            activeGenerationPrompt = activeGenerationPrompt,
+            generationPlaceholderCount = generationPlaceholderCount,
+        )
+    // Single derivation per group, partitioned once into visible rows and
+    // remaining placeholder rows; the LazyColumn body consumes these pairs
+    // instead of rebuilding the same rows inside the DSL.
+    val galleryRowsByGroup =
+        rememberStudioGalleryRowsByGroup(
+            groupedGallery = groupedGallery,
+            isGenerating = isGenerating,
+            activeGenerationPrompt = activeGenerationPrompt,
+            generationPlaceholderCount = generationPlaceholderCount,
+        )
+    val generationPlaceholderRows = rememberStudioGenerationPlaceholderRows(generationPlaceholderCount)
+    val stickyHeaderHeightState = remember { mutableIntStateOf(0) }
+    var stickyHeaderHeightPx by stickyHeaderHeightState
+    var expandedPromptHeaderKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(promptHeaders) {
+        val activeHeaderKeys = promptHeaders.map { header -> header.key }
+        expandedPromptHeaderKeys = expandedPromptHeaderKeys.filter { key -> key in activeHeaderKeys }
+    }
+    val stickyTopPx = with(LocalDensity.current) { topPadding.roundToPx() }
+    val stickyHeaderLayout =
+        rememberStudioStickyHeaderLayout(
+            promptHeaders = promptHeaders,
+            listState = listState,
+            stickyTopPx = stickyTopPx,
+            headerHeightPxState = stickyHeaderHeightState,
+        )
+    val onExpandedChange: (String, Boolean) -> Unit = { headerKey, isExpanded ->
+        expandedPromptHeaderKeys =
+            updateStudioExpandedHeaderKeys(
+                expandedHeaderKeys = expandedPromptHeaderKeys,
+                headerKey = headerKey,
+                isExpanded = isExpanded,
+            )
+    }
+    return StudioGalleryListDerived(
+        galleryRowsByGroup = galleryRowsByGroup,
+        generationPlaceholderRows = generationPlaceholderRows,
+        stickyHeaderLayout = stickyHeaderLayout,
+        expandedPromptHeaderKeys = expandedPromptHeaderKeys,
+        onExpandedChange = onExpandedChange,
+        onHeaderHeightChanged = { stickyHeaderHeightPx = it },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun androidx.compose.foundation.lazy.LazyListScope.studioGalleryGroupsSection(
+    derived: StudioGalleryListDerived,
+    groupedGallery: List<StudioGalleryGroup>,
+    selectedIds: Set<String>,
+    onMediaClick: (String) -> Unit,
+    onMediaLongClick: (String) -> Unit,
+) {
+    groupedGallery.zip(derived.galleryRowsByGroup).forEachIndexed { index, (group, rowsPartition) ->
+        val (visibleRows, remainingPlaceholderRows) = rowsPartition
+        studioGroupSection(
+            index = index,
+            groupPrompt = group.prompt,
+            visibleRows = visibleRows,
+            remainingPlaceholderRows = remainingPlaceholderRows,
+            expandedPromptHeaderKeys = derived.expandedPromptHeaderKeys,
+            stickyHeaderLayout = derived.stickyHeaderLayout,
+            selectedIds = selectedIds,
+            onMediaClick = onMediaClick,
+            onMediaLongClick = onMediaLongClick,
+            onExpandedChange = derived.onExpandedChange,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun androidx.compose.foundation.lazy.LazyListScope.studioTrailingGenerationSectionIfNeeded(
+    derived: StudioGalleryListDerived,
+    groupedGallery: List<StudioGalleryGroup>,
+    isGenerating: Boolean,
+    activeGenerationPrompt: String?,
+    onMediaClick: (String) -> Unit,
+    onMediaLongClick: (String) -> Unit,
+) {
+    if (
+        isGenerating &&
+            activeGenerationPrompt != null &&
+            shouldShowStudioTrailingGenerationSection(groupedGallery, isGenerating, activeGenerationPrompt)
+    ) {
+        studioTrailingGenerationSection(
+            groupedGallery = groupedGallery,
+            activeGenerationPrompt = activeGenerationPrompt,
+            generationPlaceholderRows = derived.generationPlaceholderRows,
+            expandedPromptHeaderKeys = derived.expandedPromptHeaderKeys,
+            stickyHeaderLayout = derived.stickyHeaderLayout,
+            onExpandedChange = derived.onExpandedChange,
+            onMediaClick = onMediaClick,
+            onMediaLongClick = onMediaLongClick,
+        )
+    }
+}
+
+@Composable
+private fun rememberStudioPromptHeaders(
+    groupedGallery: List<StudioGalleryGroup>,
+    isGenerating: Boolean,
+    activeGenerationPrompt: String?,
+    generationPlaceholderCount: Int,
+): List<StudioPromptHeaderInfo> =
+    remember(
+        groupedGallery,
+        isGenerating,
+        activeGenerationPrompt,
+        generationPlaceholderCount,
+    ) {
+        buildStudioPromptHeaderInfo(
+            groupedGallery = groupedGallery,
+            isGenerating = isGenerating,
+            activeGenerationPrompt = activeGenerationPrompt,
+            generationPlaceholderCount = generationPlaceholderCount,
+        )
+    }
+
+@Composable
+private fun rememberStudioGalleryRowsByGroup(
+    groupedGallery: List<StudioGalleryGroup>,
+    isGenerating: Boolean,
+    activeGenerationPrompt: String?,
+    generationPlaceholderCount: Int,
+): List<Pair<List<StudioGalleryRow>, List<StudioGalleryRow>>> =
+    remember(
+        groupedGallery,
+        isGenerating,
+        activeGenerationPrompt,
+        generationPlaceholderCount,
+    ) {
+        groupedGallery.map { group ->
+            val isActiveGenerationGroup =
+                isStudioActiveGenerationGroup(
+                    groupPrompt = group.prompt,
+                    isGenerating = isGenerating,
+                    activeGenerationPrompt = activeGenerationPrompt,
+                )
+            buildStudioGalleryRows(
+                group = group,
+                placeholderCount = if (isActiveGenerationGroup) generationPlaceholderCount else 0,
+            ).partition { it.mediaItems.isNotEmpty() }
+        }
+    }
+
+@Composable
+private fun rememberStudioGenerationPlaceholderRows(generationPlaceholderCount: Int): List<List<Int>> =
+    remember(generationPlaceholderCount) {
+        (0 until generationPlaceholderCount).chunked(GRID_COLUMNS)
+    }
+
+@Composable
+private fun rememberStudioStickyHeaderLayout(
+    promptHeaders: List<StudioPromptHeaderInfo>,
+    listState: LazyListState,
+    stickyTopPx: Int,
+    headerHeightPxState: State<Int>,
+): State<StudioStickyHeaderLayout?> =
+    remember(promptHeaders, listState, stickyTopPx) {
+        derivedStateOf {
+            calculateStudioStickyHeaderLayout(
+                headers = promptHeaders,
+                firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                visibleItems =
+                    listState.layoutInfo.visibleItemsInfo.map { visibleItem ->
+                        StudioVisibleListItemInfo(
+                            key = visibleItem.key,
+                            offset = visibleItem.offset,
+                        )
+                    },
+                stickyTopPx = stickyTopPx,
+                headerHeightPx = headerHeightPxState.value,
+            )
+        }
+    }
 
 @Composable
 private fun StudioPromptHeaderItem(

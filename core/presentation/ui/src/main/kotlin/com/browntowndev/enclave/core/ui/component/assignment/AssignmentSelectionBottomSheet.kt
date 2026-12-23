@@ -100,31 +100,18 @@ fun AssignmentSelectionContent(
     // Single sealed selection (F5). Preselection is gated on visible
     // membership (F2): a stale/signed-out Provided id never enables Confirm
     // with an invisible selection.
-    var selection by remember(providedAssets, selectedProvidedModelId) {
-        mutableStateOf<AssignmentSelection?>(
-            selectedProvidedModelId
-                ?.takeIf { id -> providedAssets.any { it.modelId == id } }
-                ?.let { AssignmentSelection.Provided(it) },
-        )
-    }
+    val selectionState = rememberAssignmentSelectionState(providedAssets, selectedProvidedModelId)
+    var selection by selectionState
     val hasLocalTab = localAssets.isNotEmpty()
     val hasApiTab = apiAssets.isNotEmpty()
     val hasTtsTab = ttsAssets.isNotEmpty()
     val hasLiveVoiceTab = liveVoiceAssets.isNotEmpty()
     val hasMediaTab = mediaAssets.isNotEmpty()
     val hasProvidedTab = providedAssets.isNotEmpty()
-    var selectedTabIndex by remember(hasLocalTab, hasApiTab, hasTtsTab, hasLiveVoiceTab, hasMediaTab, hasProvidedTab) {
-        mutableIntStateOf(0)
-    }
-    val tabs =
-        assignmentTabTitles(
-            hasLocalTab = hasLocalTab,
-            hasApiTab = hasApiTab,
-            hasProvidedTab = hasProvidedTab,
-            hasTtsTab = hasTtsTab,
-            hasLiveVoiceTab = hasLiveVoiceTab,
-            hasMediaTab = hasMediaTab,
-        )
+    val selectedTabIndexState =
+        remember(hasLocalTab, hasApiTab, hasTtsTab, hasLiveVoiceTab, hasMediaTab, hasProvidedTab) {
+            mutableIntStateOf(0)
+        }
     var viewState by remember { mutableStateOf<AssignmentSelectionView>(AssignmentSelectionView.AssetList) }
 
     Column(
@@ -140,47 +127,19 @@ fun AssignmentSelectionContent(
             onViewStateChange = { viewState = it },
         )
 
-        AnimatedContent(
-            targetState = viewState,
-            label = "AssignmentSelectionTransition",
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false),
-        ) { state ->
-            when (state) {
-                is AssignmentSelectionView.AssetList -> {
-                    AssignmentAssetListContent(
-                        lists = assignmentAssetLists(localAssets, apiAssets, providedAssets, ttsAssets, liveVoiceAssets, mediaAssets),
-                        tabs = tabs,
-                        selectedTabIndex = selectedTabIndex,
-                        hasLocalTab = hasLocalTab,
-                        hasOtherTabs = hasApiTab || hasProvidedTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab,
-                        selection = selection,
-                        onTabSelected = { selectedTabIndex = it },
-                        onSelectionChange = { selection = it },
-                        onOpenLocalConfig = { viewState = AssignmentSelectionView.LocalConfigList(it) },
-                        onOpenApiConfig = { viewState = AssignmentSelectionView.ApiConfigList(it) },
-                    )
-                }
-
-                is AssignmentSelectionView.LocalConfigList -> {
-                    AssignmentLocalConfigList(
-                        asset = state.asset,
-                        selection = selection,
-                        onSelectionChange = { selection = it },
-                    )
-                }
-
-                is AssignmentSelectionView.ApiConfigList -> {
-                    AssignmentApiConfigList(
-                        asset = state.asset,
-                        selection = selection,
-                        onSelectionChange = { selection = it },
-                    )
-                }
-            }
-        }
+        AssignmentSelectionAnimatedContent(
+            viewState = viewState,
+            lists = assignmentAssetLists(localAssets, apiAssets, providedAssets, ttsAssets, liveVoiceAssets, mediaAssets),
+            selectedTabIndexState = selectedTabIndexState,
+            selectionState = selectionState,
+            callbacks =
+                AssignmentSelectionCallbacks(
+                    onTabSelected = { selectedTabIndexState.intValue = it },
+                    onSelectionChange = { selection = it },
+                    onOpenLocalConfig = { viewState = AssignmentSelectionView.LocalConfigList(it) },
+                    onOpenApiConfig = { viewState = AssignmentSelectionView.ApiConfigList(it) },
+                ),
+        )
 
         AssignmentSelectionFooterRow(
             selection = selection,
@@ -244,6 +203,87 @@ private fun assignmentTabTargetIndex(
         hasOtherTabs -> selectedTabIndex
         else -> 0
     }
+
+@Composable
+private fun rememberAssignmentSelectionState(
+    providedAssets: List<ProvidedModelAssetUi>,
+    selectedProvidedModelId: String?,
+): androidx.compose.runtime.MutableState<AssignmentSelection?> =
+    remember(providedAssets, selectedProvidedModelId) {
+        mutableStateOf<AssignmentSelection?>(
+            selectedProvidedModelId
+                ?.takeIf { id -> providedAssets.any { it.modelId == id } }
+                ?.let { AssignmentSelection.Provided(it) },
+        )
+    }
+
+private class AssignmentSelectionCallbacks(
+    val onTabSelected: (Int) -> Unit,
+    val onSelectionChange: (AssignmentSelection?) -> Unit,
+    val onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
+    val onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAnimatedContent(
+    viewState: AssignmentSelectionView,
+    lists: AssignmentAssetLists,
+    selectedTabIndexState: androidx.compose.runtime.MutableIntState,
+    selectionState: androidx.compose.runtime.MutableState<AssignmentSelection?>,
+    callbacks: AssignmentSelectionCallbacks,
+) {
+    AnimatedContent(
+        targetState = viewState,
+        label = "AssignmentSelectionTransition",
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+    ) { state ->
+        when (state) {
+            is AssignmentSelectionView.AssetList -> {
+                AssignmentAssetListContent(
+                    lists = lists,
+                    tabs =
+                        assignmentTabTitles(
+                            hasLocalTab = lists.localAssets.isNotEmpty(),
+                            hasApiTab = lists.apiAssets.isNotEmpty(),
+                            hasProvidedTab = lists.providedAssets.isNotEmpty(),
+                            hasTtsTab = lists.ttsAssets.isNotEmpty(),
+                            hasLiveVoiceTab = lists.liveVoiceAssets.isNotEmpty(),
+                            hasMediaTab = lists.mediaAssets.isNotEmpty(),
+                        ),
+                    selectedTabIndex = selectedTabIndexState.intValue,
+                    hasLocalTab = lists.localAssets.isNotEmpty(),
+                    hasOtherTabs =
+                        lists.apiAssets.isNotEmpty() || lists.providedAssets.isNotEmpty() ||
+                            lists.ttsAssets.isNotEmpty() || lists.liveVoiceAssets.isNotEmpty() ||
+                            lists.mediaAssets.isNotEmpty(),
+                    selection = selectionState.value,
+                    onTabSelected = callbacks.onTabSelected,
+                    onSelectionChange = callbacks.onSelectionChange,
+                    onOpenLocalConfig = callbacks.onOpenLocalConfig,
+                    onOpenApiConfig = callbacks.onOpenApiConfig,
+                )
+            }
+            is AssignmentSelectionView.LocalConfigList -> {
+                AssignmentLocalConfigList(
+                    asset = state.asset,
+                    selection = selectionState.value,
+                    onSelectionChange = callbacks.onSelectionChange,
+                )
+            }
+            is AssignmentSelectionView.ApiConfigList -> {
+                AssignmentApiConfigList(
+                    asset = state.asset,
+                    selection = selectionState.value,
+                    onSelectionChange = callbacks.onSelectionChange,
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

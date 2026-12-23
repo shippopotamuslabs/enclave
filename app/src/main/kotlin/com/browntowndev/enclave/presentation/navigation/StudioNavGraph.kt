@@ -28,6 +28,13 @@ fun NavGraphBuilder.studioNavGraph(
     navController: NavHostController,
     actions: StudioNavActions,
 ) {
+    studioDestination(actions)
+    galleryDestination(actions)
+    galleryDetailDestination(navController = navController, actions = actions)
+    studioDetailDestination(navController = navController, actions = actions)
+}
+
+private fun NavGraphBuilder.studioDestination(actions: StudioNavActions) {
     composable(
         route = Routes.STUDIO_WITH_ARGS,
         arguments = studioWithArgsNavArguments(),
@@ -71,7 +78,9 @@ fun NavGraphBuilder.studioNavGraph(
             )
         }
     }
+}
 
+private fun NavGraphBuilder.galleryDestination(actions: StudioNavActions) {
     composable(
         route = Routes.GALLERY,
         enterTransition = { hierarchicalEnterTransition() },
@@ -86,7 +95,12 @@ fun NavGraphBuilder.studioNavGraph(
             )
         }
     }
+}
 
+private fun NavGraphBuilder.galleryDetailDestination(
+    navController: NavHostController,
+    actions: StudioNavActions,
+) {
     composable(
         route = Routes.GALLERY_DETAIL,
         arguments =
@@ -107,7 +121,12 @@ fun NavGraphBuilder.studioNavGraph(
             )
         }
     }
+}
 
+private fun NavGraphBuilder.studioDetailDestination(
+    navController: NavHostController,
+    actions: StudioNavActions,
+) {
     composable(
         route = Routes.STUDIO_DETAIL,
         arguments = studioDetailNavArguments(),

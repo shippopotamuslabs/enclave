@@ -50,15 +50,15 @@ fun DynamicThinkingAnimation(modifier: Modifier = Modifier) {
 
     val activeCell = MATRIX_SNAKE_SEQUENCE[sequenceIndex]
 
-    val c0 by cellAlpha(activeCell, 0)
-    val c1 by cellAlpha(activeCell, 1)
-    val c2 by cellAlpha(activeCell, 2)
-    val c3 by cellAlpha(activeCell, 3)
-    val c4 by cellAlpha(activeCell, 4)
-    val c5 by cellAlpha(activeCell, 5)
-    val c6 by cellAlpha(activeCell, 6)
-    val c7 by cellAlpha(activeCell, 7)
-    val c8 by cellAlpha(activeCell, 8)
+    val c0 = cellAlpha(activeCell, 0)
+    val c1 = cellAlpha(activeCell, 1)
+    val c2 = cellAlpha(activeCell, 2)
+    val c3 = cellAlpha(activeCell, 3)
+    val c4 = cellAlpha(activeCell, 4)
+    val c5 = cellAlpha(activeCell, 5)
+    val c6 = cellAlpha(activeCell, 6)
+    val c7 = cellAlpha(activeCell, 7)
+    val c8 = cellAlpha(activeCell, 8)
 
     val activeFill = EnclaveThemeAccessor.colors.accent
     val idleFill = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.22f)
@@ -67,12 +67,33 @@ fun DynamicThinkingAnimation(modifier: Modifier = Modifier) {
     val cellCorner = EnclaveThemeAccessor.shapes.extraSmallCorner
     val frameStroke = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth
 
+    ThinkingMatrixCanvas(
+        modifier = modifier,
+        cellStates = listOf(c0, c1, c2, c3, c4, c5, c6, c7, c8),
+        activeFill = activeFill,
+        idleFill = idleFill,
+        borderColor = borderColor,
+        cellCorner = cellCorner,
+        frameStroke = frameStroke,
+    )
+}
+
+@Composable
+private fun ThinkingMatrixCanvas(
+    modifier: Modifier,
+    cellStates: List<androidx.compose.runtime.State<Float>>,
+    activeFill: androidx.compose.ui.graphics.Color,
+    idleFill: androidx.compose.ui.graphics.Color,
+    borderColor: androidx.compose.ui.graphics.Color,
+    cellCorner: androidx.compose.ui.unit.Dp,
+    frameStroke: androidx.compose.ui.unit.Dp,
+) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier,
     ) {
         Canvas(modifier = Modifier.size(MATRIX_GRID_SIZE_DP.dp)) {
-            val cellAlphas = floatArrayOf(c0, c1, c2, c3, c4, c5, c6, c7, c8)
+            val cellAlphas = FloatArray(cellStates.size) { cellStates[it].value }
             val gap = size.minDimension * MATRIX_CELL_GAP_FRACTION
             val cellSize = (size.minDimension - gap * 2f) / 3f
             val cornerPx = cellCorner.toPx().coerceAtMost(cellSize / 4f)

@@ -79,52 +79,8 @@ internal fun DataControlsContent(
     actions: DataControlsActions,
 ) {
     val dc = uiState.dataControls
-    val dataRows =
-        listOf(
-            DataControlRow(
-                title = "Delete all chats",
-                subtitle = "Permanently removes all conversations and their messages.",
-                alertBody = "All your chats and messages will be permanently deleted. This cannot be undone.",
-                pending = DataControlsPendingAction.DeleteChats,
-                onRequest = actions.onRequestDeleteAllChats,
-                onConfirm = actions.onConfirmDeleteAllChats,
-            ),
-            DataControlRow(
-                title = "Delete all media",
-                subtitle = "Permanently removes all generated images, videos, and music.",
-                alertBody = "All studio media assets will be permanently deleted. This cannot be undone.",
-                pending = DataControlsPendingAction.DeleteMedia,
-                onRequest = actions.onRequestDeleteAllMedia,
-                onConfirm = actions.onConfirmDeleteAllMedia,
-            ),
-            DataControlRow(
-                title = "Delete all memories",
-                subtitle = "Permanently removes all stored memories.",
-                alertBody = "All your memories will be permanently deleted. This cannot be undone.",
-                pending = DataControlsPendingAction.DeleteMemories,
-                onRequest = actions.onRequestDeleteAllMemories,
-                onConfirm = actions.onConfirmDeleteAllMemories,
-            ),
-            DataControlRow(
-                title = "Delete all artifacts",
-                subtitle = "Permanently removes all generated documents and code files.",
-                alertBody = "All generated artifacts and attachments will be permanently deleted. This cannot be undone.",
-                pending = DataControlsPendingAction.DeleteArtifacts,
-                onRequest = actions.onRequestDeleteAllArtifacts,
-                onConfirm = actions.onConfirmDeleteAllArtifacts,
-            ),
-        )
-    val accountRow =
-        DataControlRow(
-            title = "Delete account",
-            subtitle = "Permanently purges all cloud data and signs you out.",
-            alertBody =
-                "Your account and all associated cloud data will be permanently deleted. " +
-                    "You will be signed out. This cannot be undone.",
-            pending = DataControlsPendingAction.DeleteAccount,
-            onRequest = actions.onRequestDeleteAccount,
-            onConfirm = actions.onConfirmDeleteAccount,
-        )
+    val dataRows = dataControlRows(actions)
+    val accountRow = accountControlRow(actions)
     val allRows = dataRows + accountRow
     val rowAlphaModifier =
         Modifier.alpha(if (dc.isDeleting) DELETING_ROW_ALPHA else 1f)
@@ -140,50 +96,138 @@ internal fun DataControlsContent(
             subtitle = "Manage or permanently remove your data.",
             onDismiss = actions.onDismiss,
         )
-
-        EnclaveSectionHeader(text = "Privacy")
-        EnclaveToggleRow(
-            title = "Allow automatic tracking of errors",
-            subtitle = "Send error diagnostics to improve the app.",
-            icon = Icons.Default.BugReport,
-            checked = dc.automaticErrorTrackingEnabled,
-            onCheckedChange = actions.onAutomaticErrorTrackingChange,
+        DataControlsPrivacySection(dc = dc, actions = actions)
+        DataControlsDataSection(dataRows = dataRows, isDeleting = dc.isDeleting, rowAlphaModifier = rowAlphaModifier)
+        DataControlsAccountSection(
+            accountRow = accountRow,
+            isDeleting = dc.isDeleting,
+            rowAlphaModifier = rowAlphaModifier,
         )
-
-        EnclaveSectionHeader(text = "Data")
-        Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
-            dataRows.forEach { row ->
-                EnclaveDestructiveRow(
-                    title = row.title,
-                    subtitle = row.subtitle,
-                    onClick = row.onRequest,
-                    enabled = !dc.isDeleting,
-                    modifier = rowAlphaModifier,
-                )
-            }
-        }
-
-        EnclaveSectionHeader(text = "Account")
-        EnclaveDestructiveRow(
-            title = accountRow.title,
-            subtitle = accountRow.subtitle,
-            onClick = accountRow.onRequest,
-            enabled = !dc.isDeleting,
-            isAccountDanger = true,
-            modifier = rowAlphaModifier,
-        )
-
-        dc.deleteError?.let { err ->
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = err,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.error,
-            )
-        }
+        DataControlsError(error = dc.deleteError)
         Spacer(modifier = Modifier.height(28.dp))
     }
 
+    DataControlsConfirmDialog(dc = dc, allRows = allRows, actions = actions)
+}
+
+private fun dataControlRows(actions: DataControlsActions): List<DataControlRow> =
+    listOf(
+        DataControlRow(
+            title = "Delete all chats",
+            subtitle = "Permanently removes all conversations and their messages.",
+            alertBody = "All your chats and messages will be permanently deleted. This cannot be undone.",
+            pending = DataControlsPendingAction.DeleteChats,
+            onRequest = actions.onRequestDeleteAllChats,
+            onConfirm = actions.onConfirmDeleteAllChats,
+        ),
+        DataControlRow(
+            title = "Delete all media",
+            subtitle = "Permanently removes all generated images, videos, and music.",
+            alertBody = "All studio media assets will be permanently deleted. This cannot be undone.",
+            pending = DataControlsPendingAction.DeleteMedia,
+            onRequest = actions.onRequestDeleteAllMedia,
+            onConfirm = actions.onConfirmDeleteAllMedia,
+        ),
+        DataControlRow(
+            title = "Delete all memories",
+            subtitle = "Permanently removes all stored memories.",
+            alertBody = "All your memories will be permanently deleted. This cannot be undone.",
+            pending = DataControlsPendingAction.DeleteMemories,
+            onRequest = actions.onRequestDeleteAllMemories,
+            onConfirm = actions.onConfirmDeleteAllMemories,
+        ),
+        DataControlRow(
+            title = "Delete all artifacts",
+            subtitle = "Permanently removes all generated documents and code files.",
+            alertBody = "All generated artifacts and attachments will be permanently deleted. This cannot be undone.",
+            pending = DataControlsPendingAction.DeleteArtifacts,
+            onRequest = actions.onRequestDeleteAllArtifacts,
+            onConfirm = actions.onConfirmDeleteAllArtifacts,
+        ),
+    )
+
+private fun accountControlRow(actions: DataControlsActions): DataControlRow =
+    DataControlRow(
+        title = "Delete account",
+        subtitle = "Permanently purges all cloud data and signs you out.",
+        alertBody =
+            "Your account and all associated cloud data will be permanently deleted. " +
+                "You will be signed out. This cannot be undone.",
+        pending = DataControlsPendingAction.DeleteAccount,
+        onRequest = actions.onRequestDeleteAccount,
+        onConfirm = actions.onConfirmDeleteAccount,
+    )
+
+@Composable
+private fun DataControlsPrivacySection(
+    dc: DataControlsUiState,
+    actions: DataControlsActions,
+) {
+    EnclaveSectionHeader(text = "Privacy")
+    EnclaveToggleRow(
+        title = "Allow automatic tracking of errors",
+        subtitle = "Send error diagnostics to improve the app.",
+        icon = Icons.Default.BugReport,
+        checked = dc.automaticErrorTrackingEnabled,
+        onCheckedChange = actions.onAutomaticErrorTrackingChange,
+    )
+}
+
+@Composable
+private fun DataControlsDataSection(
+    dataRows: List<DataControlRow>,
+    isDeleting: Boolean,
+    rowAlphaModifier: Modifier,
+) {
+    EnclaveSectionHeader(text = "Data")
+    Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+        dataRows.forEach { row ->
+            EnclaveDestructiveRow(
+                title = row.title,
+                subtitle = row.subtitle,
+                onClick = row.onRequest,
+                enabled = !isDeleting,
+                modifier = rowAlphaModifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DataControlsAccountSection(
+    accountRow: DataControlRow,
+    isDeleting: Boolean,
+    rowAlphaModifier: Modifier,
+) {
+    EnclaveSectionHeader(text = "Account")
+    EnclaveDestructiveRow(
+        title = accountRow.title,
+        subtitle = accountRow.subtitle,
+        onClick = accountRow.onRequest,
+        enabled = !isDeleting,
+        isAccountDanger = true,
+        modifier = rowAlphaModifier,
+    )
+}
+
+@Composable
+private fun DataControlsError(error: String?) {
+    error?.let { err ->
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = err,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.error,
+        )
+    }
+}
+
+@Composable
+private fun DataControlsConfirmDialog(
+    dc: DataControlsUiState,
+    allRows: List<DataControlRow>,
+    actions: DataControlsActions,
+) {
     val pending = dc.pendingAction
     if (pending != null) {
         val activeRow = allRows.first { it.pending == pending }

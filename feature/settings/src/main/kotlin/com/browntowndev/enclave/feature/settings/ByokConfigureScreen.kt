@@ -104,10 +104,7 @@ internal fun ByokConfigureRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
 
-    val handleBack: () -> Unit = {
-        viewModel.onBackToByokList()
-        onNavigateBack()
-    }
+    val handleBack = byokHandleBack(viewModel, onNavigateBack)
 
     ByokConfigureScreen(
         uiState = uiState,
@@ -128,49 +125,86 @@ internal fun ByokConfigureRoute(
         onToggleModelProviderFilter = viewModel::onToggleModelProviderFilter,
         onClearModelProviderFilters = viewModel::onClearModelProviderFilters,
         onUpdateModelSortOption = viewModel::onUpdateModelSortOption,
-        onShowOpenRouterProvidersSheet = { modelId, credentialAlias, baseUrl ->
-            viewModel.onShowOpenRouterProvidersSheet(
-                show = true,
-                modelId = modelId,
-                currentApiKey = uiState.currentApiKey,
-                credentialAlias = credentialAlias,
-                baseUrl = baseUrl,
-            )
-        },
+        onShowOpenRouterProvidersSheet = byokShowOpenRouterSheet(viewModel) { uiState.currentApiKey },
         onDismissOpenRouterProvidersSheet = {
             viewModel.onShowOpenRouterProvidersSheet(show = false)
         },
-        onSaveApiCredentials = {
-            viewModel.onSaveApiCredentials(onSuccess = { _, createdPreset ->
-                if (createdPreset == null) {
-                    viewModel.onBackToByokList()
-                    onNavigateBack()
-                }
-            })
-        },
-        onSaveApiModelConfig = {
-            viewModel.onSaveApiModelConfig(onSuccess = {
-                viewModel.onBackToByokList()
-                onNavigateBack()
-            })
-        },
-        onSaveSearchSettings = {
-            viewModel.onSaveSearchSkillSettings(onSuccess = {
-                viewModel.onBackToByokList()
-                onNavigateBack()
-            })
-        },
-        onDeleteVaultCredential = { vaultCredentialId ->
-            viewModel.onDeleteVaultedApiModelAsset(
-                ApiCredentialsId(uiState.apiProviderEditor.assetDraft?.credentialsId.orEmpty()),
-                vaultCredentialId,
-            ) {
-                viewModel.onBackToByokList()
-                onNavigateBack()
-            }
-        },
+        onSaveApiCredentials = byokSaveCredentialsAction(viewModel, onNavigateBack),
+        onSaveApiModelConfig = byokSaveConfigAction(viewModel, onNavigateBack),
+        onSaveSearchSettings = byokSaveSearchAction(viewModel, onNavigateBack),
+        onDeleteVaultCredential =
+            byokDeleteVaultCredentialAction(viewModel, onNavigateBack) {
+                uiState.apiProviderEditor.assetDraft?.credentialsId.orEmpty()
+            },
         snackbarHostState = snackbarHostState,
     )
+}
+
+private fun byokHandleBack(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+): () -> Unit = {
+    viewModel.onBackToByokList()
+    onNavigateBack()
+}
+
+private fun byokShowOpenRouterSheet(
+    viewModel: SettingsViewModel,
+    getCurrentApiKey: () -> String,
+): (modelId: String, credentialAlias: String?, baseUrl: String?) -> Unit = { modelId, credentialAlias, baseUrl ->
+    viewModel.onShowOpenRouterProvidersSheet(
+        show = true,
+        modelId = modelId,
+        currentApiKey = getCurrentApiKey(),
+        credentialAlias = credentialAlias,
+        baseUrl = baseUrl,
+    )
+}
+
+private fun byokSaveCredentialsAction(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+): () -> Unit = {
+    viewModel.onSaveApiCredentials(onSuccess = { _, createdPreset ->
+        if (createdPreset == null) {
+            viewModel.onBackToByokList()
+            onNavigateBack()
+        }
+    })
+}
+
+private fun byokSaveConfigAction(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+): () -> Unit = {
+    viewModel.onSaveApiModelConfig(onSuccess = {
+        viewModel.onBackToByokList()
+        onNavigateBack()
+    })
+}
+
+private fun byokSaveSearchAction(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+): () -> Unit = {
+    viewModel.onSaveSearchSkillSettings(onSuccess = {
+        viewModel.onBackToByokList()
+        onNavigateBack()
+    })
+}
+
+private fun byokDeleteVaultCredentialAction(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+    getCredentialsId: () -> String,
+): (String) -> Unit = { vaultCredentialId ->
+    viewModel.onDeleteVaultedApiModelAsset(
+        ApiCredentialsId(getCredentialsId()),
+        vaultCredentialId,
+    ) {
+        viewModel.onBackToByokList()
+        onNavigateBack()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -203,81 +237,182 @@ fun ByokConfigureScreen(
     onDeleteVaultCredential: (String) -> Unit = {},
     snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) {
-    val isSearchMode = uiState.searchSkillEditor.isEditing
-    val isPresetMode = uiState.apiProviderEditor.presetDraft != null
-    val selectedConfig = uiState.apiProviderEditor.presetDraft
-    val title = byokTitleFor(isSearchMode, isPresetMode)
-    val draftAsset = draftAssetFor(uiState)
-
+    val derived = byokConfigureDerived(uiState)
     val isSaveEnabled =
         isByokSaveEnabled(
             uiState = uiState,
             searchApiKey = searchApiKey,
             apiKey = apiKey,
-            draftAsset = draftAsset,
-            selectedConfig = selectedConfig,
-            isSearchMode = isSearchMode,
+            draftAsset = derived.draftAsset,
+            selectedConfig = derived.selectedConfig,
+            isSearchMode = derived.isSearchMode,
+        )
+    val callbacks =
+        ByokConfigureCallbacks(
+            onApiModelAssetFieldChange = onApiModelAssetFieldChange,
+            onApiModelConfigFieldChange = onApiModelConfigFieldChange,
+            onApiKeyChange = onApiKeyChange,
+            onSearchEnabledChange = onSearchEnabledChange,
+            onSearchApiKeyChange = onSearchApiKeyChange,
+            onClearSearchApiKey = onClearSearchApiKey,
+            onSelectReusableApiCredential = onSelectReusableApiCredential,
+            onTestApiProviderConnection = onTestApiProviderConnection,
+            onDeleteVaultCredential = onDeleteVaultCredential,
+            onNavigateToCustomHeaders = onNavigateToCustomHeaders,
+            onFetchApiModels = onFetchApiModels,
+            onUpdateModelSearchQuery = onUpdateModelSearchQuery,
+            onToggleModelProviderFilter = onToggleModelProviderFilter,
+            onClearModelProviderFilters = onClearModelProviderFilters,
+            onUpdateModelSortOption = onUpdateModelSortOption,
+            onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
+            onSaveSearchSettings = onSaveSearchSettings,
+            onSaveApiModelConfig = onSaveApiModelConfig,
+            onSaveApiCredentials = onSaveApiCredentials,
         )
 
+    ByokConfigureScaffold(
+        derived = derived,
+        isSaveEnabled = isSaveEnabled,
+        uiState = uiState,
+        apiKey = apiKey,
+        searchApiKey = searchApiKey,
+        callbacks = callbacks,
+        onNavigateBack = onNavigateBack,
+        snackbarHostState = snackbarHostState,
+    )
+
+    OpenRouterSheetSection(
+        uiState = uiState,
+        selectedConfig = derived.selectedConfig,
+        onApiModelConfigFieldChange = onApiModelConfigFieldChange,
+        onDismissOpenRouterProvidersSheet = onDismissOpenRouterProvidersSheet,
+    )
+}
+
+private data class ByokConfigureDerived(
+    val isSearchMode: Boolean,
+    val isPresetMode: Boolean,
+    val selectedConfig: ApiModelConfigUi?,
+    val title: String,
+    val draftAsset: ApiModelAssetUi,
+)
+
+private fun byokConfigureDerived(uiState: SettingsUiState): ByokConfigureDerived {
+    val isSearchMode = uiState.searchSkillEditor.isEditing
+    val isPresetMode = uiState.apiProviderEditor.presetDraft != null
+    return ByokConfigureDerived(
+        isSearchMode = isSearchMode,
+        isPresetMode = isPresetMode,
+        selectedConfig = uiState.apiProviderEditor.presetDraft,
+        title = byokTitleFor(isSearchMode, isPresetMode),
+        draftAsset = draftAssetFor(uiState),
+    )
+}
+
+private class ByokConfigureCallbacks(
+    val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
+    val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
+    val onApiKeyChange: (String) -> Unit,
+    val onSearchEnabledChange: (Boolean) -> Unit,
+    val onSearchApiKeyChange: (String) -> Unit,
+    val onClearSearchApiKey: () -> Unit,
+    val onSelectReusableApiCredential: (String?) -> Unit,
+    val onTestApiProviderConnection: () -> Unit,
+    val onDeleteVaultCredential: (String) -> Unit,
+    val onNavigateToCustomHeaders: () -> Unit,
+    val onFetchApiModels: () -> Unit,
+    val onUpdateModelSearchQuery: (String) -> Unit,
+    val onToggleModelProviderFilter: (String) -> Unit,
+    val onClearModelProviderFilters: () -> Unit,
+    val onUpdateModelSortOption: (ModelSortOption) -> Unit,
+    val onShowOpenRouterProvidersSheet: (modelId: String, credentialAlias: String?, baseUrl: String?) -> Unit,
+    val onSaveSearchSettings: () -> Unit,
+    val onSaveApiModelConfig: () -> Unit,
+    val onSaveApiCredentials: () -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ByokConfigureScaffold(
+    derived: ByokConfigureDerived,
+    isSaveEnabled: Boolean,
+    uiState: SettingsUiState,
+    apiKey: String,
+    searchApiKey: String,
+    callbacks: ByokConfigureCallbacks,
+    onNavigateBack: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+) {
     EnclaveProviderConfigureScaffold(
-        title = title,
-        saveText = byokSaveTextFor(isSearchMode, isPresetMode),
+        title = derived.title,
+        saveText = byokSaveTextFor(derived.isSearchMode, derived.isPresetMode),
         saveEnabled = isSaveEnabled,
         onNavigateBack = onNavigateBack,
         onSave =
             selectSaveAction(
-                isSearchMode = isSearchMode,
-                isPresetMode = isPresetMode,
-                onSaveSearchSettings = onSaveSearchSettings,
-                onSaveApiModelConfig = onSaveApiModelConfig,
-                onSaveApiCredentials = onSaveApiCredentials,
+                isSearchMode = derived.isSearchMode,
+                isPresetMode = derived.isPresetMode,
+                onSaveSearchSettings = callbacks.onSaveSearchSettings,
+                onSaveApiModelConfig = callbacks.onSaveApiModelConfig,
+                onSaveApiCredentials = callbacks.onSaveApiCredentials,
             ),
         snackbarHostState = snackbarHostState,
     ) {
-        when {
-            isSearchMode ->
-                SearchSkillConfigurationForm(
-                    state = uiState.searchSkillEditor,
-                    apiKey = searchApiKey,
-                    onEnabledChange = onSearchEnabledChange,
-                    onApiKeyChange = onSearchApiKeyChange,
-                    onClearSavedKey = onClearSearchApiKey,
-                    isSignedIn = uiState.home.auth is AuthStateUi.Authenticated,
-                )
-            selectedConfig != null ->
-                ByokPresetSection(
-                    uiState = uiState,
-                    draftAsset = draftAsset,
-                    selectedConfig = selectedConfig,
-                    apiKey = apiKey,
-                    onApiModelConfigFieldChange = onApiModelConfigFieldChange,
-                    onNavigateToCustomHeaders = onNavigateToCustomHeaders,
-                    onFetchApiModels = onFetchApiModels,
-                    onUpdateModelSearchQuery = onUpdateModelSearchQuery,
-                    onToggleModelProviderFilter = onToggleModelProviderFilter,
-                    onClearModelProviderFilters = onClearModelProviderFilters,
-                    onUpdateModelSortOption = onUpdateModelSortOption,
-                    onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
-                )
-            else ->
-                ByokCredentialsSection(
-                    uiState = uiState,
-                    draftAsset = draftAsset,
-                    onApiModelAssetFieldChange = onApiModelAssetFieldChange,
-                    onApiKeyChange = onApiKeyChange,
-                    onSelectReusableApiCredential = onSelectReusableApiCredential,
-                    onTestApiProviderConnection = onTestApiProviderConnection,
-                    onDeleteVaultCredential = onDeleteVaultCredential,
-                )
-        }
+        ByokConfigureBody(
+            derived = derived,
+            uiState = uiState,
+            apiKey = apiKey,
+            searchApiKey = searchApiKey,
+            callbacks = callbacks,
+        )
     }
+}
 
-    OpenRouterSheetSection(
-        uiState = uiState,
-        selectedConfig = selectedConfig,
-        onApiModelConfigFieldChange = onApiModelConfigFieldChange,
-        onDismissOpenRouterProvidersSheet = onDismissOpenRouterProvidersSheet,
-    )
+@Composable
+private fun ByokConfigureBody(
+    derived: ByokConfigureDerived,
+    uiState: SettingsUiState,
+    apiKey: String,
+    searchApiKey: String,
+    callbacks: ByokConfigureCallbacks,
+) {
+    val selectedConfig = derived.selectedConfig
+    when {
+        derived.isSearchMode ->
+            SearchSkillConfigurationForm(
+                state = uiState.searchSkillEditor,
+                apiKey = searchApiKey,
+                onEnabledChange = callbacks.onSearchEnabledChange,
+                onApiKeyChange = callbacks.onSearchApiKeyChange,
+                onClearSavedKey = callbacks.onClearSearchApiKey,
+                isSignedIn = uiState.home.auth is AuthStateUi.Authenticated,
+            )
+        selectedConfig != null ->
+            ByokPresetSection(
+                uiState = uiState,
+                draftAsset = derived.draftAsset,
+                selectedConfig = selectedConfig,
+                apiKey = apiKey,
+                onApiModelConfigFieldChange = callbacks.onApiModelConfigFieldChange,
+                onNavigateToCustomHeaders = callbacks.onNavigateToCustomHeaders,
+                onFetchApiModels = callbacks.onFetchApiModels,
+                onUpdateModelSearchQuery = callbacks.onUpdateModelSearchQuery,
+                onToggleModelProviderFilter = callbacks.onToggleModelProviderFilter,
+                onClearModelProviderFilters = callbacks.onClearModelProviderFilters,
+                onUpdateModelSortOption = callbacks.onUpdateModelSortOption,
+                onShowOpenRouterProvidersSheet = callbacks.onShowOpenRouterProvidersSheet,
+            )
+        else ->
+            ByokCredentialsSection(
+                uiState = uiState,
+                draftAsset = derived.draftAsset,
+                onApiModelAssetFieldChange = callbacks.onApiModelAssetFieldChange,
+                onApiKeyChange = callbacks.onApiKeyChange,
+                onSelectReusableApiCredential = callbacks.onSelectReusableApiCredential,
+                onTestApiProviderConnection = callbacks.onTestApiProviderConnection,
+                onDeleteVaultCredential = callbacks.onDeleteVaultCredential,
+            )
+    }
 }
 
 private fun byokTitleFor(

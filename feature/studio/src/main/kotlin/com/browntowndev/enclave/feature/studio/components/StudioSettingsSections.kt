@@ -325,68 +325,10 @@ private fun ImageSettingsSection(
     }
 
     capabilities?.let { caps ->
-        val qualityOptions = caps.supportedImageQualities.map { it.displayName }
-        val resolutionOptions = caps.supportedImageResolutions
         GroupedSettingsCard {
-            if (qualityOptions.isNotEmpty()) {
-                SettingRow(
-                    label = "Quality",
-                    subLabel = "Speed for faster generations; Quality for higher fidelity.",
-                    controlFullWidth = true,
-                ) {
-                    PillSelector(
-                        selected = settings.quality.displayName,
-                        options = qualityOptions,
-                        onSelected = { qualityDisplayName ->
-                            val quality =
-                                caps.supportedImageQualities.first {
-                                    it.displayName == qualityDisplayName
-                                }
-                            onUpdateSettings(settings.copy(quality = quality))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                SettingsGroupDivider()
-            }
-            if (resolutionOptions.isNotEmpty()) {
-                SettingRow(
-                    label = "Resolution",
-                    controlFullWidth = true,
-                ) {
-                    PillSelector(
-                        selected =
-                            settings.imageResolution?.takeIf { it in resolutionOptions }
-                                ?: resolutionOptions.first(),
-                        options = resolutionOptions,
-                        onSelected = { resolution ->
-                            onUpdateSettings(settings.copy(imageResolution = resolution))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                SettingsGroupDivider()
-            }
-            if (caps.supportedImageSteps.isNotEmpty()) {
-                val stepOptions = caps.supportedImageSteps.map(Int::toString)
-                val selectedStep =
-                    (settings.diffusionSteps ?: caps.defaultImageStep ?: caps.supportedImageSteps.first())
-                        .toString()
-                SettingRow(
-                    label = "Diffusion Steps",
-                    controlFullWidth = true,
-                ) {
-                    PillSelector(
-                        selected = selectedStep,
-                        options = stepOptions,
-                        onSelected = { step ->
-                            onUpdateSettings(settings.copy(diffusionSteps = step.toInt()))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                SettingsGroupDivider()
-            }
+            ImageQualitySetting(caps = caps, settings = settings, onUpdateSettings = onUpdateSettings)
+            ImageResolutionSetting(caps = caps, settings = settings, onUpdateSettings = onUpdateSettings)
+            ImageStepsSetting(caps = caps, settings = settings, onUpdateSettings = onUpdateSettings)
             if (settings.referenceImageUri != null) {
                 Img2ImgDenoiseSetting(
                     settings = settings,
@@ -394,25 +336,125 @@ private fun ImageSettingsSection(
                 )
                 SettingsGroupDivider()
             }
-            SettingRow(label = "Generation Count") {
-                GenerationCountPicker(
-                    count = settings.generationCount,
-                    onCountChange = { newValue ->
-                        onUpdateSettings(settings.copy(generationCount = newValue))
-                    },
-                )
-            }
-            SettingsGroupDivider()
-            SettingRow(
-                label = "Generative Scrolling",
-                subLabel = "Generate new images as you scroll.",
-            ) {
-                EnclaveSwitch(
-                    checked = continualMode,
-                    onCheckedChange = onContinualModeChange,
-                )
-            }
+            ImageGenerationFooter(
+                settings = settings,
+                continualMode = continualMode,
+                onUpdateSettings = onUpdateSettings,
+                onContinualModeChange = onContinualModeChange,
+            )
         }
+    }
+}
+
+@Composable
+private fun ImageQualitySetting(
+    caps: StudioCapabilitiesUi,
+    settings: StudioImageSettingsUi,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+) {
+    val qualityOptions = caps.supportedImageQualities.map { it.displayName }
+    if (qualityOptions.isNotEmpty()) {
+        SettingRow(
+            label = "Quality",
+            subLabel = "Speed for faster generations; Quality for higher fidelity.",
+            controlFullWidth = true,
+        ) {
+            PillSelector(
+                selected = settings.quality.displayName,
+                options = qualityOptions,
+                onSelected = { qualityDisplayName ->
+                    val quality =
+                        caps.supportedImageQualities.first {
+                            it.displayName == qualityDisplayName
+                        }
+                    onUpdateSettings(settings.copy(quality = quality))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        SettingsGroupDivider()
+    }
+}
+
+@Composable
+private fun ImageResolutionSetting(
+    caps: StudioCapabilitiesUi,
+    settings: StudioImageSettingsUi,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+) {
+    val resolutionOptions = caps.supportedImageResolutions
+    if (resolutionOptions.isNotEmpty()) {
+        SettingRow(
+            label = "Resolution",
+            controlFullWidth = true,
+        ) {
+            PillSelector(
+                selected =
+                    settings.imageResolution?.takeIf { it in resolutionOptions }
+                        ?: resolutionOptions.first(),
+                options = resolutionOptions,
+                onSelected = { resolution ->
+                    onUpdateSettings(settings.copy(imageResolution = resolution))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        SettingsGroupDivider()
+    }
+}
+
+@Composable
+private fun ImageStepsSetting(
+    caps: StudioCapabilitiesUi,
+    settings: StudioImageSettingsUi,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+) {
+    if (caps.supportedImageSteps.isNotEmpty()) {
+        val stepOptions = caps.supportedImageSteps.map(Int::toString)
+        val selectedStep =
+            (settings.diffusionSteps ?: caps.defaultImageStep ?: caps.supportedImageSteps.first())
+                .toString()
+        SettingRow(
+            label = "Diffusion Steps",
+            controlFullWidth = true,
+        ) {
+            PillSelector(
+                selected = selectedStep,
+                options = stepOptions,
+                onSelected = { step ->
+                    onUpdateSettings(settings.copy(diffusionSteps = step.toInt()))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        SettingsGroupDivider()
+    }
+}
+
+@Composable
+private fun ImageGenerationFooter(
+    settings: StudioImageSettingsUi,
+    continualMode: Boolean,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+    onContinualModeChange: (Boolean) -> Unit,
+) {
+    SettingRow(label = "Generation Count") {
+        GenerationCountPicker(
+            count = settings.generationCount,
+            onCountChange = { newValue ->
+                onUpdateSettings(settings.copy(generationCount = newValue))
+            },
+        )
+    }
+    SettingsGroupDivider()
+    SettingRow(
+        label = "Generative Scrolling",
+        subLabel = "Generate new images as you scroll.",
+    ) {
+        EnclaveSwitch(
+            checked = continualMode,
+            onCheckedChange = onContinualModeChange,
+        )
     }
 }
 
@@ -553,60 +595,60 @@ private fun VideoDurationControl(
     modifier: Modifier = Modifier,
 ) {
     if (durationOptions.size > MAX_DURATION_PILL_OPTIONS) {
-        val selectedLabel =
-            settings.apiDuration
-                ?: durationOptions.firstOrNull { token ->
-                    token.removeSuffix("s").toIntOrNull() == settings.videoDuration
-                }
-                ?: "${settings.videoDuration}s"
-        val selectedIndex = durationOptions.indexOf(selectedLabel).coerceAtLeast(0)
-        val sliderSteps = (durationOptions.size - 2).coerceAtLeast(0)
-        Column(modifier = modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = selectedLabel,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = "${selectedIndex + 1} / ${durationOptions.size}",
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
+        VideoDurationSlider(
+            settings = settings,
+            durationOptions = durationOptions,
+            onUpdateSettings = onUpdateSettings,
+            modifier = modifier,
+        )
+    } else {
+        VideoDurationPills(
+            settings = settings,
+            durationOptions = durationOptions,
+            onUpdateSettings = onUpdateSettings,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun VideoDurationSlider(
+    settings: StudioVideoSettingsUi,
+    durationOptions: List<String>,
+    onUpdateSettings: (StudioVideoSettingsUi) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selectedLabel =
+        settings.apiDuration
+            ?: durationOptions.firstOrNull { token ->
+                token.removeSuffix("s").toIntOrNull() == settings.videoDuration
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Slider(
-                value = selectedIndex.toFloat(),
-                onValueChange = { raw ->
-                    val index = raw.roundToInt().coerceIn(0, durationOptions.lastIndex)
-                    val durationStr = durationOptions[index]
-                    val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
-                    onUpdateSettings(
-                        settings.copy(
-                            videoDuration = seconds,
-                            apiDuration = durationStr,
-                        ),
-                    )
-                },
-                valueRange = 0f..durationOptions.lastIndex.toFloat(),
-                steps = sliderSteps,
-                modifier = Modifier.fillMaxWidth(),
+            ?: "${settings.videoDuration}s"
+    val selectedIndex = durationOptions.indexOf(selectedLabel).coerceAtLeast(0)
+    val sliderSteps = (durationOptions.size - 2).coerceAtLeast(0)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = selectedLabel,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = "${selectedIndex + 1} / ${durationOptions.size}",
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
-    } else {
-        PillSelector(
-            selected =
-                settings.apiDuration
-                    ?: durationOptions.firstOrNull { token ->
-                        token.removeSuffix("s").toIntOrNull() == settings.videoDuration
-                    }
-                    ?: "${settings.videoDuration}s",
-            options = durationOptions,
-            onSelected = { durationStr ->
+        Spacer(modifier = Modifier.height(8.dp))
+        Slider(
+            value = selectedIndex.toFloat(),
+            onValueChange = { raw ->
+                val index = raw.roundToInt().coerceIn(0, durationOptions.lastIndex)
+                val durationStr = durationOptions[index]
                 val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
                 onUpdateSettings(
                     settings.copy(
@@ -615,9 +657,39 @@ private fun VideoDurationControl(
                     ),
                 )
             },
-            modifier = modifier,
+            valueRange = 0f..durationOptions.lastIndex.toFloat(),
+            steps = sliderSteps,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+@Composable
+private fun VideoDurationPills(
+    settings: StudioVideoSettingsUi,
+    durationOptions: List<String>,
+    onUpdateSettings: (StudioVideoSettingsUi) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PillSelector(
+        selected =
+            settings.apiDuration
+                ?: durationOptions.firstOrNull { token ->
+                    token.removeSuffix("s").toIntOrNull() == settings.videoDuration
+                }
+                ?: "${settings.videoDuration}s",
+        options = durationOptions,
+        onSelected = { durationStr ->
+            val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
+            onUpdateSettings(
+                settings.copy(
+                    videoDuration = seconds,
+                    apiDuration = durationStr,
+                ),
+            )
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable

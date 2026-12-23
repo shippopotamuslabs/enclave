@@ -31,12 +31,7 @@ fun PresetConfigurationForm(
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onShowOpenRouterProvidersSheet: () -> Unit = {},
 ) {
-    LaunchedEffect(provider, config.id, config.isFreshPreset) {
-        val normalized = config.applyProviderPresetDefaultsIfFresh(provider)
-        if (normalized != config) {
-            onConfigChange(normalized)
-        }
-    }
+    PresetDefaultsEffect(provider = provider, config = config, onConfigChange = onConfigChange)
 
     val hasReadonlyContextWindow = selectedModelMetadata?.contextWindowTokens != null
 
@@ -70,54 +65,101 @@ fun PresetConfigurationForm(
             },
         )
 
-        if (provider == ApiProviderUi.OPENROUTER) {
-            OpenRouterRoutingCard(
-                routing = config.openRouterRouting,
-                onRoutingChange = { onConfigChange(config.copy(openRouterRouting = it)) },
-                canSelectTargetProvider = config.modelId.isNotBlank(),
-                onShowProvidersSheet = onShowOpenRouterProvidersSheet,
-            )
-        }
-
-        ConfigurationHeader("Telemetry pricing")
-
-        ApiModelPricingConfiguration(
+        PresetOpenRouterAndPricingSection(
             provider = provider,
             config = config,
             selectedModelMetadata = selectedModelMetadata,
             onConfigChange = onConfigChange,
+            onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
         )
 
-        ConfigurationHeader("Context")
-
-        ContextConfiguration(
+        PresetContextTuningSection(
+            parameterSupport = parameterSupport,
             config = config,
             hasReadonlyContextWindow = hasReadonlyContextWindow,
-            supportsMaxTokens = parameterSupport.supportsMaxTokens,
             onConfigChange = onConfigChange,
         )
 
-        ConfigurationHeader("Tuning")
+        PresetHeadersSection(config = config, onNavigateToCustomHeaders = onNavigateToCustomHeaders)
+    }
+}
 
-        TuningConfiguration(
-            parameterSupport = parameterSupport,
-            config = config,
-            onConfigChange = onConfigChange,
-        )
+@Composable
+private fun PresetDefaultsEffect(
+    provider: ApiProviderUi,
+    config: ApiModelConfigUi,
+    onConfigChange: (ApiModelConfigUi) -> Unit,
+) {
+    LaunchedEffect(provider, config.id, config.isFreshPreset) {
+        val normalized = config.applyProviderPresetDefaultsIfFresh(provider)
+        if (normalized != config) {
+            onConfigChange(normalized)
+        }
+    }
+}
 
-        ParameterExclusionSection(
-            parameterSupport = parameterSupport,
-            config = config,
-            onConfigChange = onConfigChange,
-        )
-
-        ConfigurationHeader("Headers")
-
-        CustomHeadersList(
-            customHeaders = config.customHeaders,
-            onNavigateToCustomHeaders = onNavigateToCustomHeaders,
+@Composable
+private fun PresetOpenRouterAndPricingSection(
+    provider: ApiProviderUi,
+    config: ApiModelConfigUi,
+    selectedModelMetadata: DiscoveredApiModelUi?,
+    onConfigChange: (ApiModelConfigUi) -> Unit,
+    onShowOpenRouterProvidersSheet: () -> Unit,
+) {
+    if (provider == ApiProviderUi.OPENROUTER) {
+        OpenRouterRoutingCard(
+            routing = config.openRouterRouting,
+            onRoutingChange = { onConfigChange(config.copy(openRouterRouting = it)) },
+            canSelectTargetProvider = config.modelId.isNotBlank(),
+            onShowProvidersSheet = onShowOpenRouterProvidersSheet,
         )
     }
+    ConfigurationHeader("Telemetry pricing")
+    ApiModelPricingConfiguration(
+        provider = provider,
+        config = config,
+        selectedModelMetadata = selectedModelMetadata,
+        onConfigChange = onConfigChange,
+    )
+}
+
+@Composable
+private fun PresetContextTuningSection(
+    parameterSupport: ApiModelParameterSupportUi,
+    config: ApiModelConfigUi,
+    hasReadonlyContextWindow: Boolean,
+    onConfigChange: (ApiModelConfigUi) -> Unit,
+) {
+    ConfigurationHeader("Context")
+    ContextConfiguration(
+        config = config,
+        hasReadonlyContextWindow = hasReadonlyContextWindow,
+        supportsMaxTokens = parameterSupport.supportsMaxTokens,
+        onConfigChange = onConfigChange,
+    )
+    ConfigurationHeader("Tuning")
+    TuningConfiguration(
+        parameterSupport = parameterSupport,
+        config = config,
+        onConfigChange = onConfigChange,
+    )
+    ParameterExclusionSection(
+        parameterSupport = parameterSupport,
+        config = config,
+        onConfigChange = onConfigChange,
+    )
+}
+
+@Composable
+private fun PresetHeadersSection(
+    config: ApiModelConfigUi,
+    onNavigateToCustomHeaders: () -> Unit,
+) {
+    ConfigurationHeader("Headers")
+    CustomHeadersList(
+        customHeaders = config.customHeaders,
+        onNavigateToCustomHeaders = onNavigateToCustomHeaders,
+    )
 }
 
 @Composable

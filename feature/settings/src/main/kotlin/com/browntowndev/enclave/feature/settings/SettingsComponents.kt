@@ -87,52 +87,71 @@ internal fun SettingsAssignmentRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = displayLabel,
-                    style = EnclaveThemeAccessor.spec.typography.labelLarge,
-                    color = EnclaveThemeAccessor.colors.accent,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (isMultimodal) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Default.Visibility,
-                        contentDescription = "Vision capable",
-                        modifier = Modifier.size(16.dp),
-                        tint = EnclaveThemeAccessor.colors.accent,
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                PersistentTooltip(description = modelTypeDescription)
-            }
-            Spacer(modifier = Modifier.size(4.dp))
-            Text(
-                text = presetName,
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            providerName?.let {
-                Text(
-                    text = "Provider: $it",
-                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
-            modelName?.let {
-                Text(
-                    text = "Model: $it",
-                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
-        }
+        AssignmentRowLabelColumn(
+            displayLabel = displayLabel,
+            presetName = presetName,
+            providerName = providerName,
+            modelName = modelName,
+            isMultimodal = isMultimodal,
+            modelTypeDescription = modelTypeDescription,
+        )
         EnclaveIconButton(
             onClick = onEditClick,
             icon = Icons.Default.Edit,
             contentDescription = "Change assignment",
         )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.AssignmentRowLabelColumn(
+    displayLabel: String,
+    presetName: String,
+    providerName: String?,
+    modelName: String?,
+    isMultimodal: Boolean,
+    modelTypeDescription: String,
+) {
+    Column(modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = displayLabel,
+                style = EnclaveThemeAccessor.spec.typography.labelLarge,
+                color = EnclaveThemeAccessor.colors.accent,
+                fontWeight = FontWeight.Bold,
+            )
+            if (isMultimodal) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Default.Visibility,
+                    contentDescription = "Vision capable",
+                    modifier = Modifier.size(16.dp),
+                    tint = EnclaveThemeAccessor.colors.accent,
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            PersistentTooltip(description = modelTypeDescription)
+        }
+        Spacer(modifier = Modifier.size(4.dp))
+        Text(
+            text = presetName,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        providerName?.let {
+            Text(
+                text = "Provider: $it",
+                style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+        modelName?.let {
+            Text(
+                text = "Model: $it",
+                style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
     }
 }
 

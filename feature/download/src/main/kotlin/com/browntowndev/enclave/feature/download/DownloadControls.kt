@@ -59,74 +59,112 @@ internal fun DownloadControls(
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // WiFi-only toggle (Always visible) - Full row is clickable with 48dp min touch target
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = wifiOnly,
-                        onValueChange = onWifiOnlyChange,
-                        role = Role.Switch,
-                    ).padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "Download on Wi-Fi only",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            EnclaveSwitch(
-                checked = wifiOnly,
-                onCheckedChange = null, // Handled by parent toggleable
-            )
-        }
-
-        // Action buttons
+        DownloadWifiOnlyToggle(wifiOnly = wifiOnly, onWifiOnlyChange = onWifiOnlyChange)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            when {
-                canContinue -> {
-                    EnclavePrimaryButton(
-                        text = "Continue",
-                        onClick = onContinue,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                downloadShowsPrimaryAction(status) -> {
-                    if (allowCancel) {
-                        DownloadCancelButton(
-                            onCancel = onCancel,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    DownloadPrimaryActionButton(
-                        status = status,
+            DownloadActionsRow(
+                status = status,
+                canContinue = canContinue,
+                allowCancel = allowCancel,
+                callbacks =
+                    DownloadControlCallbacks(
                         onPause = onPause,
                         onResume = onResume,
+                        onCancel = onCancel,
+                        onRetry = onRetry,
                         onDownloadOnMobileData = onDownloadOnMobileData,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                status == DownloadStatusUi.ERROR -> {
-                    EnclavePrimaryButton(
-                        text = "Retry All",
-                        onClick = onRetry,
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = Icons.Default.Refresh,
-                    )
-                }
-                else -> {
-                    if (status != DownloadStatusUi.READY && allowCancel) {
-                        DownloadCancelButton(
-                            onCancel = onCancel,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+                        onContinue = onContinue,
+                    ),
+            )
+        }
+    }
+}
+
+private class DownloadControlCallbacks(
+    val onPause: () -> Unit,
+    val onResume: () -> Unit,
+    val onCancel: () -> Unit,
+    val onRetry: () -> Unit,
+    val onDownloadOnMobileData: () -> Unit,
+    val onContinue: () -> Unit,
+)
+
+@Composable
+private fun DownloadWifiOnlyToggle(
+    wifiOnly: Boolean,
+    onWifiOnlyChange: (Boolean) -> Unit,
+) {
+    // WiFi-only toggle (Always visible) - Full row is clickable with 48dp min touch target
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = wifiOnly,
+                    onValueChange = onWifiOnlyChange,
+                    role = Role.Switch,
+                ).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "Download on Wi-Fi only",
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        EnclaveSwitch(
+            checked = wifiOnly,
+            onCheckedChange = null, // Handled by parent toggleable
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.DownloadActionsRow(
+    status: DownloadStatusUi,
+    canContinue: Boolean,
+    allowCancel: Boolean,
+    callbacks: DownloadControlCallbacks,
+) {
+    when {
+        canContinue -> {
+            EnclavePrimaryButton(
+                text = "Continue",
+                onClick = callbacks.onContinue,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        downloadShowsPrimaryAction(status) -> {
+            if (allowCancel) {
+                DownloadCancelButton(
+                    onCancel = callbacks.onCancel,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            DownloadPrimaryActionButton(
+                status = status,
+                onPause = callbacks.onPause,
+                onResume = callbacks.onResume,
+                onDownloadOnMobileData = callbacks.onDownloadOnMobileData,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        status == DownloadStatusUi.ERROR -> {
+            EnclavePrimaryButton(
+                text = "Retry All",
+                onClick = callbacks.onRetry,
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Refresh,
+            )
+        }
+        else -> {
+            if (status != DownloadStatusUi.READY && allowCancel) {
+                DownloadCancelButton(
+                    onCancel = callbacks.onCancel,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

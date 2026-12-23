@@ -30,13 +30,9 @@ internal fun ReDownloadProgressIndicator(
     ) {
         when (reDownloadProgress) {
             null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> {
-                EnclaveIconButton(
-                    onClick = onDownloadClick,
-                    icon = Icons.Default.Download,
+                ReDownloadDownloadButton(
+                    onDownloadClick = onDownloadClick,
                     contentDescription = downloadContentDescription,
-                    modifier = Modifier.size(24.dp),
-                    size = 24.dp,
-                    withShadow = false,
                 )
             }
             ReDownloadProgressUi.Preparing -> {
@@ -68,13 +64,9 @@ internal fun ReDownloadProgressIndicator(
             }
             is ReDownloadProgressUi.Failed -> {
                 if (reofferDownloadOnFailed) {
-                    EnclaveIconButton(
-                        onClick = onDownloadClick,
-                        icon = Icons.Default.Download,
+                    ReDownloadDownloadButton(
+                        onDownloadClick = onDownloadClick,
                         contentDescription = downloadContentDescription,
-                        modifier = Modifier.size(24.dp),
-                        size = 24.dp,
-                        withShadow = false,
                     )
                 } else {
                     Icon(
@@ -87,4 +79,19 @@ internal fun ReDownloadProgressIndicator(
             }
         }
     }
+}
+
+@Composable
+private fun ReDownloadDownloadButton(
+    onDownloadClick: () -> Unit,
+    contentDescription: String,
+) {
+    EnclaveIconButton(
+        onClick = onDownloadClick,
+        icon = Icons.Default.Download,
+        contentDescription = contentDescription,
+        modifier = Modifier.size(24.dp),
+        size = 24.dp,
+        withShadow = false,
+    )
 }

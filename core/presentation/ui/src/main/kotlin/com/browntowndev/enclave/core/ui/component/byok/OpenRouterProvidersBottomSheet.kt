@@ -675,75 +675,46 @@ private fun EndpointThroughputRow(endpoint: OpenRouterModelEndpointUi) {
 fun PreviewOpenRouterProvidersBottomSheet() {
     EnclaveTheme {
         OpenRouterProvidersSheetContent(
-            openRouterEndpointsState =
-                OpenRouterEndpointsUiState(
-                    endpoints =
-                        listOf(
-                            OpenRouterModelEndpointUi(
-                                providerName = "Together",
-                                providerSlug = "together",
-                                contextLength = 131_072,
-                                promptPriceUsdPerMillion = 0.7,
-                                completionPriceUsdPerMillion = 0.9,
-                                quantization = "fp8",
-                                isOperational = true,
-                                uptime1d = 99.95,
-                                latency30m = 0.25,
-                                throughput30m = 45.0,
-                            ),
-                            OpenRouterModelEndpointUi(
-                                providerName = "DeepInfra",
-                                providerSlug = "deepinfra",
-                                contextLength = 131_072,
-                                promptPriceUsdPerMillion = 1.25,
-                                completionPriceUsdPerMillion = 1.25,
-                                quantization = "fp16",
-                                isOperational = true,
-                                uptime1d = 99.99,
-                                latency30m = 0.12,
-                                throughput30m = 120.0,
-                            ),
-                            OpenRouterModelEndpointUi(
-                                providerName = "Lepton",
-                                providerSlug = "lepton",
-                                contextLength = 65_536,
-                                promptPriceUsdPerMillion = 0.5,
-                                completionPriceUsdPerMillion = 0.5,
-                                quantization = "",
-                                isOperational = true,
-                                uptime1d = 99.2,
-                                latency30m = null,
-                                throughput30m = null,
-                            ),
-                            OpenRouterModelEndpointUi(
-                                providerName = "OpenPipe",
-                                providerSlug = "openpipe",
-                                contextLength = 8_192,
-                                promptPriceUsdPerMillion = 3.0,
-                                completionPriceUsdPerMillion = 6.0,
-                                quantization = "bf16",
-                                isOperational = false,
-                                uptime1d = 0.0,
-                                latency30m = 3.5,
-                                throughput30m = 5.0,
-                            ),
-                            OpenRouterModelEndpointUi(
-                                providerName = "Fireworks",
-                                providerSlug = "fireworks",
-                                contextLength = 16_384,
-                                promptPriceUsdPerMillion = 0.0,
-                                completionPriceUsdPerMillion = 0.0,
-                                quantization = "",
-                                isOperational = true,
-                                uptime1d = null,
-                                latency30m = null,
-                                throughput30m = null,
-                            ),
-                        ),
-                ),
+            openRouterEndpointsState = OpenRouterEndpointsUiState(endpoints = previewOpenRouterEndpoints()),
             selectedPreferredProvider = "together",
             onSelectPreferredProvider = {},
             onDismissRequest = {},
         )
     }
 }
+
+private data class PreviewEndpointSpec(
+    val providerName: String,
+    val providerSlug: String,
+    val contextLength: Int,
+    val promptPriceUsdPerMillion: Double,
+    val completionPriceUsdPerMillion: Double,
+    val quantization: String,
+    val isOperational: Boolean,
+    val uptime1d: Double?,
+    val latency30m: Double?,
+    val throughput30m: Double?,
+)
+
+private fun PreviewEndpointSpec.toEndpointUi(): OpenRouterModelEndpointUi =
+    OpenRouterModelEndpointUi(
+        providerName = providerName,
+        providerSlug = providerSlug,
+        contextLength = contextLength,
+        promptPriceUsdPerMillion = promptPriceUsdPerMillion,
+        completionPriceUsdPerMillion = completionPriceUsdPerMillion,
+        quantization = quantization,
+        isOperational = isOperational,
+        uptime1d = uptime1d,
+        latency30m = latency30m,
+        throughput30m = throughput30m,
+    )
+
+private fun previewOpenRouterEndpoints(): List<OpenRouterModelEndpointUi> =
+    listOf(
+        PreviewEndpointSpec("Together", "together", 131_072, 0.7, 0.9, "fp8", true, 99.95, 0.25, 45.0),
+        PreviewEndpointSpec("DeepInfra", "deepinfra", 131_072, 1.25, 1.25, "fp16", true, 99.99, 0.12, 120.0),
+        PreviewEndpointSpec("Lepton", "lepton", 65_536, 0.5, 0.5, "", true, 99.2, null, null),
+        PreviewEndpointSpec("OpenPipe", "openpipe", 8_192, 3.0, 6.0, "bf16", false, 0.0, 3.5, 5.0),
+        PreviewEndpointSpec("Fireworks", "fireworks", 16_384, 0.0, 0.0, "", true, null, null, null),
+    ).map { it.toEndpointUi() }

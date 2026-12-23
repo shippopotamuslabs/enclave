@@ -80,41 +80,12 @@ internal fun UserBubble(
                 onImageClick = { fullscreenImageUri = it },
             )
 
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth(fraction = USER_BUBBLE_WIDTH_FRACTION)
-                        .padding(
-                            end = 2.dp,
-                            bottom = EnclaveThemeAccessor.elevations.userBubbleShadowOffset,
-                        ).zIndex(1f)
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                            borderColor = enclaveBorderColor(),
-                            withShadow = true,
-                            shadowColor = enclaveShadowColor(),
-                            shadowOffset = EnclaveThemeAccessor.elevations.userBubbleShadowOffset,
-                            shape = EnclaveThemeAccessor.shapes.userBubbleShape,
-                        ).clickable(
-                            onClickLabel = if (showActions) "Hide message actions" else "Show message actions",
-                        ) { showActions = !showActions },
-            ) {
-                Column(modifier = Modifier.padding(EnclaveThemeAccessor.screenHorizontalPadding)) {
-                    val bubbleContentColor = EnclaveThemeAccessor.colors.textPrimary
-                    UserBubbleFileAttachments(attachments = message.content.fileAttachments)
-
-                    SelectionContainer(modifier = Modifier.fillMaxWidth()) {
-                        CompositionLocalProvider(LocalContentColor provides bubbleContentColor) {
-                            UserBubbleMessageBody(
-                                contentText = message.content.text,
-                                contentColor = bubbleContentColor,
-                                hasImages = message.content.imageUris.isNotEmpty(),
-                                onCopyCode = copyToClipboard,
-                            )
-                        }
-                    }
-                }
-            }
+            UserBubbleBox(
+                message = message,
+                showActions = showActions,
+                onToggleActions = { showActions = !showActions },
+                onCopyCode = copyToClipboard,
+            )
 
             Text(
                 text = message.formattedTimestamp,
@@ -138,6 +109,50 @@ internal fun UserBubble(
                     showActions = false
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun UserBubbleBox(
+    message: ChatMessage,
+    showActions: Boolean,
+    onToggleActions: () -> Unit,
+    onCopyCode: (String) -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth(fraction = USER_BUBBLE_WIDTH_FRACTION)
+                .padding(
+                    end = 2.dp,
+                    bottom = EnclaveThemeAccessor.elevations.userBubbleShadowOffset,
+                ).zIndex(1f)
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                    borderColor = enclaveBorderColor(),
+                    withShadow = true,
+                    shadowColor = enclaveShadowColor(),
+                    shadowOffset = EnclaveThemeAccessor.elevations.userBubbleShadowOffset,
+                    shape = EnclaveThemeAccessor.shapes.userBubbleShape,
+                ).clickable(
+                    onClickLabel = if (showActions) "Hide message actions" else "Show message actions",
+                    onClick = onToggleActions,
+                ),
+    ) {
+        Column(modifier = Modifier.padding(EnclaveThemeAccessor.screenHorizontalPadding)) {
+            val bubbleContentColor = EnclaveThemeAccessor.colors.textPrimary
+            UserBubbleFileAttachments(attachments = message.content.fileAttachments)
+            SelectionContainer(modifier = Modifier.fillMaxWidth()) {
+                CompositionLocalProvider(LocalContentColor provides bubbleContentColor) {
+                    UserBubbleMessageBody(
+                        contentText = message.content.text,
+                        contentColor = bubbleContentColor,
+                        hasImages = message.content.imageUris.isNotEmpty(),
+                        onCopyCode = onCopyCode,
+                    )
+                }
+            }
         }
     }
 }

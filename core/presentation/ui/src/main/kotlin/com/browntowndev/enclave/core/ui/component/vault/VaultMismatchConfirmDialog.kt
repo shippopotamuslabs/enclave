@@ -60,23 +60,7 @@ fun VaultMismatchConfirmDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "This device's encryption key does not match the one stored in your account.",
-                    style = spec.typography.bodyMedium,
-                )
-                Text(
-                    text =
-                        "Continuing will erase all local chats, memories, and studio media on this " +
-                            "device, then re-download everything from your account. This cannot be undone.",
-                    style = spec.typography.bodyMedium,
-                )
-                Text(
-                    text = "Cancel keeps your local data intact and skips cloud sync for this session.",
-                    style = spec.typography.bodySmall,
-                    color = spec.colors.textMuted,
-                )
-            }
+            VaultMismatchDialogText(spec = spec)
         },
         confirmButton = {
             EnclaveTextButton(
@@ -84,23 +68,7 @@ fun VaultMismatchConfirmDialog(
                 enabled = !isReconciling,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                if (isReconciling) {
-                    EnclaveCircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = spec.colors.error,
-                    )
-                    Text(
-                        text = "  Replacing...",
-                        color = spec.colors.error,
-                    )
-                } else {
-                    Text(
-                        text = "Replace local",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = spec.colors.error,
-                    )
-                }
+                VaultMismatchConfirmLabel(isReconciling = isReconciling, spec = spec)
             }
         },
         dismissButton = {
@@ -112,4 +80,49 @@ fun VaultMismatchConfirmDialog(
             )
         },
     )
+}
+
+@Composable
+private fun VaultMismatchDialogText(spec: com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "This device's encryption key does not match the one stored in your account.",
+            style = spec.typography.bodyMedium,
+        )
+        Text(
+            text =
+                "Continuing will erase all local chats, memories, and studio media on this " +
+                    "device, then re-download everything from your account. This cannot be undone.",
+            style = spec.typography.bodyMedium,
+        )
+        Text(
+            text = "Cancel keeps your local data intact and skips cloud sync for this session.",
+            style = spec.typography.bodySmall,
+            color = spec.colors.textMuted,
+        )
+    }
+}
+
+@Composable
+private fun VaultMismatchConfirmLabel(
+    isReconciling: Boolean,
+    spec: com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec,
+) {
+    if (isReconciling) {
+        EnclaveCircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            color = spec.colors.error,
+        )
+        Text(
+            text = "  Replacing...",
+            color = spec.colors.error,
+        )
+    } else {
+        Text(
+            text = "Replace local",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = spec.colors.error,
+        )
+    }
 }

@@ -45,14 +45,7 @@ fun ModelDownloadScreen(
     val context = LocalContext.current
 
     // Permission state for POST_NOTIFICATIONS (Android 13+)
-    var hasNotificationPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED,
-        )
-    }
+    var hasNotificationPermission by remember { mutableStateOf(downloadHasNotificationPermission(context)) }
 
     // Track if we should show rationale (user denied once, but can be shown again)
     var showRationale by remember { mutableStateOf(false) }
@@ -80,35 +73,26 @@ fun ModelDownloadScreen(
     )
 
     // Navigate automatically only when no optional packs remain to be offered.
-    LaunchedEffect(uiState.autoNavigateOnReady) {
-        if (uiState.autoNavigateOnReady) {
-            onReady()
-        }
-    }
+    DownloadAutoNavigateEffect(autoNavigateOnReady = uiState.autoNavigateOnReady, onReady = onReady)
 
-    uiState.skipSheet?.let { sheet ->
-        SkipOptionalPackBottomSheet(
-            sheet = sheet,
-            onRememberChange = onSetRememberSkipDecision,
-            onConfirm = onConfirmSkipOptionalPack,
-            onDismiss = onDismissSkipOptionalPackSheet,
-        )
-    }
-
-    // Permission rationale dialog
-    if (showRationale) {
-        NotificationPermissionRationaleDialog(
-            onRequestPermission = {
-                showRationale = false
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            },
-            onDismiss = {
-                showRationale = false
-                // User dismissed - still try to download but notifications won't show
-                onSchedulePendingDownloadCheck()
-            },
-        )
-    }
+    DownloadSkipSheetHost(
+        sheet = uiState.skipSheet,
+        onRememberChange = onSetRememberSkipDecision,
+        onConfirm = onConfirmSkipOptionalPack,
+        onDismiss = onDismissSkipOptionalPackSheet,
+    )
+    DownloadPermissionRationaleHost(
+        showRationale = showRationale,
+        onRequestPermission = {
+            showRationale = false
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        },
+        onDismiss = {
+            showRationale = false
+            // User dismissed - still try to download but notifications won't show
+            onSchedulePendingDownloadCheck()
+        },
+    )
 
     DownloadScreenContent(
         uiState = uiState,
@@ -173,43 +157,106 @@ internal fun DownloadScreenContent(
                     .statusBarsPadding()
                     .padding(top = 16.dp, bottom = chrome.bottom + 16.dp),
         ) {
-            // Header
-            DownloadHeader(
-                status = uiState.status,
-                progress = uiState.overallProgress,
-                postProcessProgress = uiState.postProcessProgress,
-                modelsComplete = uiState.modelsComplete,
-                modelsTotal = uiState.modelsTotal,
-                speedMBs = uiState.currentSpeedMBs,
-                eta = uiState.estimatedTimeRemaining,
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Essentials & optional packs list
-            FileProgressList(
-                files = uiState.files,
-                optionalPacks = uiState.optionalPacks,
-                downloadStatus = uiState.status,
-                postProcessProgress = uiState.postProcessProgress,
+            DownloadScreenColumnContent(
+                uiState = uiState,
+                hasPermission = hasPermission,
                 onDownloadOptionalPack = onDownloadOptionalPack,
                 onRetryOptionalPack = onRetryOptionalPack,
                 onSkipOptionalPack = onSkipOptionalPack,
-                modifier = Modifier.weight(1f),
+                onRetry = onRetry,
             )
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(16.dp))
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.DownloadScreenColumnContent(
+    uiState: DownloadUiState,
+    hasPermission: Boolean,
+    onDownloadOptionalPack: (String) -> Unit,
+    onRetryOptionalPack: (String) -> Unit,
+    onSkipOptionalPack: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
+    // Header
+    DownloadHeader(
+        status = uiState.status,
+        progress = uiState.overallProgress,
+        postProcessProgress = uiState.postProcessProgress,
+        modelsComplete = uiState.modelsComplete,
+        modelsTotal = uiState.modelsTotal,
+        speedMBs = uiState.currentSpeedMBs,
+        eta = uiState.estimatedTimeRemaining,
+    )
+    Spacer(modifier = Modifier.height(24.dp))
+    // Essentials & optional packs list
+    FileProgressList(
+        files = uiState.files,
+        optionalPacks = uiState.optionalPacks,
+        downloadStatus = uiState.status,
+        postProcessProgress = uiState.postProcessProgress,
+        onDownloadOptionalPack = onDownloadOptionalPack,
+        onRetryOptionalPack = onRetryOptionalPack,
+        onSkipOptionalPack = onSkipOptionalPack,
+        modifier = Modifier.weight(1f),
+    )
+    Spacer(modifier = Modifier.height(16.dp))
+    // Error message
+    uiState.errorMessage?.let { error ->
+        ErrorBanner(
+            message = error,
+            onRetry = onRetry,
+        )
+    }
+    // Background download notice
+    BackgroundNotice(hasPermission = hasPermission)
+}
 
-            // Error message
-            uiState.errorMessage?.let { error ->
-                ErrorBanner(
-                    message = error,
-                    onRetry = onRetry,
-                )
-            }
+@Composable
+private fun DownloadSkipSheetHost(
+    sheet: SkipOptionalPackSheetUi?,
+    onRememberChange: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    sheet?.let { current ->
+        SkipOptionalPackBottomSheet(
+            sheet = current,
+            onRememberChange = onRememberChange,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+        )
+    }
+}
 
-            // Background download notice
-            BackgroundNotice(hasPermission = hasPermission)
+@Composable
+private fun DownloadPermissionRationaleHost(
+    showRationale: Boolean,
+    onRequestPermission: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (showRationale) {
+        NotificationPermissionRationaleDialog(
+            onRequestPermission = onRequestPermission,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+private fun downloadHasNotificationPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS,
+    ) == PackageManager.PERMISSION_GRANTED
+
+@Composable
+private fun DownloadAutoNavigateEffect(
+    autoNavigateOnReady: Boolean,
+    onReady: () -> Unit,
+) {
+    LaunchedEffect(autoNavigateOnReady) {
+        if (autoNavigateOnReady) {
+            onReady()
         }
     }
 }

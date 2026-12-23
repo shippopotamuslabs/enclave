@@ -131,25 +131,8 @@ class LocalModelAssetUiMapper
             val providerName = if (parts.size >= 2) parts[0] else "Unknown"
             val modelNamePart = if (parts.size >= 2) parts.drop(1).joinToString("/") else rawName
 
-            val format =
-                when (asset.metadata.modelFileFormat) {
-                    ModelFileFormat.GGUF -> ModelFileFormat.GGUF.apiValue
-                    ModelFileFormat.LITERTLM, ModelFileFormat.LITERT_ALIAS -> "LiteRT"
-                    ModelFileFormat.BIN -> "BIN"
-                    ModelFileFormat.ONNX -> "ONNX"
-                    ModelFileFormat.SAFETENSORS -> "SAFETENSORS"
-                    ModelFileFormat.TXT -> "TXT"
-                }
-
-            val cleanName =
-                modelNamePart
-                    .replace(LocalModelAssetConstants.dashGgufRegex, "")
-                    .replace(LocalModelAssetConstants.dotGgufRegex, "")
-                    .replace(LocalModelAssetConstants.dotLitertlmRegex, "")
-                    .replace(LocalModelAssetConstants.dotBinRegex, "")
-                    .replace(LocalModelAssetConstants.dotOnnxRegex, "")
-                    .replace(LocalModelAssetConstants.dotTxtRegex, "")
-                    .replace("-", " ")
+            val format = localModelFormat(asset.metadata.modelFileFormat)
+            val cleanName = localModelCleanName(modelNamePart)
 
             val friendlyName =
                 asset.metadata.displayName.ifBlank {
@@ -163,21 +146,12 @@ class LocalModelAssetUiMapper
             // Single diffusion-identity signal for pickers: the registry descriptor's pack id
             // when the persisted SHA matches a pin, else the pack id for a catalog config id
             // the asset still carries. Non-null marks the asset as a diffusion model.
-            val imageGenerationPackId =
-                LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId
-                    ?: asset.configurations.firstNotNullOfOrNull { config ->
-                        LocalImageGenerationModelRegistry.packIdForConfigId(config.id.value)
-                    }
+            val imageGenerationPackId = localImageGenerationPackId(asset)
 
             // The persisted local registry drops each config's defaultAssignments, so derive the
             // image-gen slot membership from the descriptor; otherwise SD/SDXL/Juggernaut never
             // surface as assignable options for the Image Generation / Image Edit roles.
-            val imageGenSlots =
-                if (isImageGenerationCapable) {
-                    LocalImageGenerationModelRegistry.assignableSlotsFor(asset)
-                } else {
-                    emptyList()
-                }
+            val imageGenSlots = localImageGenSlots(asset = asset, isImageGenerationCapable = isImageGenerationCapable)
             val configurations =
                 asset.configurations.map { config ->
                     val mapped = mapConfig(config)
@@ -203,6 +177,42 @@ class LocalModelAssetUiMapper
                 isSoftDeleted = asset.isSoftDeleted,
             )
         }
+
+        private fun localModelFormat(format: ModelFileFormat): String =
+            when (format) {
+                ModelFileFormat.GGUF -> ModelFileFormat.GGUF.apiValue
+                ModelFileFormat.LITERTLM, ModelFileFormat.LITERT_ALIAS -> "LiteRT"
+                ModelFileFormat.BIN -> "BIN"
+                ModelFileFormat.ONNX -> "ONNX"
+                ModelFileFormat.SAFETENSORS -> "SAFETENSORS"
+                ModelFileFormat.TXT -> "TXT"
+            }
+
+        private fun localModelCleanName(modelNamePart: String): String =
+            modelNamePart
+                .replace(LocalModelAssetConstants.dashGgufRegex, "")
+                .replace(LocalModelAssetConstants.dotGgufRegex, "")
+                .replace(LocalModelAssetConstants.dotLitertlmRegex, "")
+                .replace(LocalModelAssetConstants.dotBinRegex, "")
+                .replace(LocalModelAssetConstants.dotOnnxRegex, "")
+                .replace(LocalModelAssetConstants.dotTxtRegex, "")
+                .replace("-", " ")
+
+        private fun localImageGenerationPackId(asset: LocalModelAsset): String? =
+            LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId
+                ?: asset.configurations.firstNotNullOfOrNull { config ->
+                    LocalImageGenerationModelRegistry.packIdForConfigId(config.id.value)
+                }
+
+        private fun localImageGenSlots(
+            asset: LocalModelAsset,
+            isImageGenerationCapable: Boolean,
+        ) =
+            if (isImageGenerationCapable) {
+                LocalImageGenerationModelRegistry.assignableSlotsFor(asset)
+            } else {
+                emptyList()
+            }
 
         fun mapConfig(config: LocalModelConfiguration): LocalModelConfigUi =
             LocalModelConfigUi(

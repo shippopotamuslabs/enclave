@@ -72,6 +72,30 @@ internal fun apiProviderConfigureConfirmEnabled(
  * long discovered-model lists. Confirming returns to model choice without
  * advancing the pager. Custom headers open as an inline sub-view.
  */
+private class ConfigureStepState(
+    val asset: ApiModelAssetUi,
+    val preset: ApiModelConfigUi,
+    val parameterSupport: ApiModelParameterSupportUi,
+    val discovery: ApiModelDiscoveryUiState,
+    val connectionTestStatus: ApiConnectionTestStatus,
+    val apiKey: String,
+    val discoveryError: String?,
+    val openRouterEndpointsState: OpenRouterEndpointsUiState,
+    val isOpenRouterProvidersSheetOpen: Boolean,
+)
+
+private class ConfigureStepCallbacks(
+    val onAssetChange: (ApiModelAssetUi) -> Unit,
+    val onApiKeyChange: (String) -> Unit,
+    val onConfigChange: (ApiModelConfigUi) -> Unit,
+    val onTestConnection: () -> Unit,
+    val onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
+    val onConfirm: () -> Unit,
+    val onBack: () -> Unit,
+    val discoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    val onNavigateToCustomHeaders: () -> Unit,
+)
+
 @Suppress("LongParameterList")
 @Composable
 fun ApiProviderConfigureStep(
@@ -95,123 +119,188 @@ fun ApiProviderConfigureStep(
     modifier: Modifier = Modifier,
 ) {
     var showCustomHeaders by rememberSaveable { mutableStateOf(false) }
+    val stepState =
+        ConfigureStepState(
+            asset = asset,
+            preset = preset,
+            parameterSupport = parameterSupport,
+            discovery = discovery,
+            connectionTestStatus = connectionTestStatus,
+            apiKey = apiKey,
+            discoveryError = discoveryError,
+            openRouterEndpointsState = openRouterEndpointsState,
+            isOpenRouterProvidersSheetOpen = isOpenRouterProvidersSheetOpen,
+        )
+    val stepCallbacks =
+        ConfigureStepCallbacks(
+            onAssetChange = onAssetChange,
+            onApiKeyChange = onApiKeyChange,
+            onConfigChange = onConfigChange,
+            onTestConnection = onTestConnection,
+            onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
+            onConfirm = onConfirm,
+            onBack = onBack,
+            discoveryCallbacks = discoveryCallbacks,
+            onNavigateToCustomHeaders = { showCustomHeaders = true },
+        )
 
     BackHandler(enabled = showCustomHeaders) { showCustomHeaders = false }
 
     if (showCustomHeaders) {
-        Column(modifier = modifier.fillMaxSize()) {
-            ConfigureStepHeader(title = "Custom Headers", onBack = { showCustomHeaders = false })
-            ByokCustomHeadersEditor(
-                headers = preset.customHeaders,
-                topPadding = 0.dp,
-                onDone = { showCustomHeaders = false },
-                onAddHeader = {
-                    onConfigChange(preset.copy(customHeaders = preset.customHeaders + CustomHeaderUi()))
-                },
-                onDeleteHeader = { index ->
-                    onConfigChange(
-                        preset.copy(
-                            customHeaders = preset.customHeaders.filterIndexed { i, _ -> i != index },
-                        ),
-                    )
-                },
-                onHeaderChange = { index, header ->
-                    onConfigChange(
-                        preset.copy(
-                            customHeaders =
-                                preset.customHeaders.mapIndexed { i, old -> if (i == index) header else old },
-                        ),
-                    )
-                },
-            )
-        }
+        ConfigureCustomHeadersSection(
+            modifier = modifier,
+            preset = preset,
+            onConfigChange = onConfigChange,
+            onClose = { showCustomHeaders = false },
+        )
         return
     }
 
     BackHandler(enabled = !showCustomHeaders) { onBack() }
 
+    ConfigureStepMain(modifier = modifier, state = stepState, callbacks = stepCallbacks)
+}
+
+@Composable
+private fun ConfigureCustomHeadersSection(
+    modifier: Modifier,
+    preset: ApiModelConfigUi,
+    onConfigChange: (ApiModelConfigUi) -> Unit,
+    onClose: () -> Unit,
+) {
     Column(modifier = modifier.fillMaxSize()) {
-        ConfigureStepHeader(
-            title = "Configure ${asset.provider.displayName}",
-            onBack = onBack,
-        )
-
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            Spacer(modifier = Modifier.height(4.dp))
-
-            CredentialsConfigurationForm(
-                asset = asset,
-                reusableCredentials = emptyList(),
-                selectedReusableCredential = null,
-                apiKey = apiKey,
-                connectionTestStatus = connectionTestStatus,
-                onAssetChange = onAssetChange,
-                onApiKeyChange = onApiKeyChange,
-                onSelectReusableCredential = {},
-                onTestConnection = onTestConnection,
-            )
-
-            PresetConfigurationForm(
-                provider = asset.provider,
-                parameterSupport = parameterSupport,
-                config = preset,
-                selectedModelMetadata = discovery.models.find { it.modelId == preset.modelId },
-                discovery = discovery,
-                canFetchModels = !discovery.isLoading && apiKey.isNotBlank(),
-                onConfigChange = onConfigChange,
-                onNavigateToCustomHeaders = { showCustomHeaders = true },
-                discoveryCallbacks = discoveryCallbacks,
-                onShowOpenRouterProvidersSheet = { onShowOpenRouterProvidersSheet(true) },
-            )
-
-            discoveryError?.let { error ->
-                Text(
-                    text = error,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.error,
+        ConfigureStepHeader(title = "Custom Headers", onBack = onClose)
+        ByokCustomHeadersEditor(
+            headers = preset.customHeaders,
+            topPadding = 0.dp,
+            onDone = onClose,
+            onAddHeader = {
+                onConfigChange(preset.copy(customHeaders = preset.customHeaders + CustomHeaderUi()))
+            },
+            onDeleteHeader = { index ->
+                onConfigChange(
+                    preset.copy(
+                        customHeaders = preset.customHeaders.filterIndexed { i, _ -> i != index },
+                    ),
                 )
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-        }
-
-        EnclavePrimaryButton(
-            text = "CONFIRM",
-            onClick = onConfirm,
-            enabled = apiProviderConfigureConfirmEnabled(asset, preset, parameterSupport, apiKey),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
-                    .padding(bottom = 20.dp),
+            },
+            onHeaderChange = { index, header ->
+                onConfigChange(
+                    preset.copy(
+                        customHeaders =
+                            preset.customHeaders.mapIndexed { i, old -> if (i == index) header else old },
+                    ),
+                )
+            },
         )
     }
+}
 
-    if (isOpenRouterProvidersSheetOpen) {
+@Composable
+private fun ConfigureStepMain(
+    modifier: Modifier,
+    state: ConfigureStepState,
+    callbacks: ConfigureStepCallbacks,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        ConfigureStepHeader(
+            title = "Configure ${state.asset.provider.displayName}",
+            onBack = callbacks.onBack,
+        )
+        ConfigureStepScrollableColumn(state = state, callbacks = callbacks)
+        ConfigureStepConfirmButton(state = state, callbacks = callbacks)
+    }
+    ConfigureStepOpenRouterSheet(state = state, callbacks = callbacks)
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.ConfigureStepScrollableColumn(
+    state: ConfigureStepState,
+    callbacks: ConfigureStepCallbacks,
+) {
+    Column(
+        modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Spacer(modifier = Modifier.height(4.dp))
+        CredentialsConfigurationForm(
+            asset = state.asset,
+            reusableCredentials = emptyList(),
+            selectedReusableCredential = null,
+            apiKey = state.apiKey,
+            connectionTestStatus = state.connectionTestStatus,
+            onAssetChange = callbacks.onAssetChange,
+            onApiKeyChange = callbacks.onApiKeyChange,
+            onSelectReusableCredential = {},
+            onTestConnection = callbacks.onTestConnection,
+        )
+        PresetConfigurationForm(
+            provider = state.asset.provider,
+            parameterSupport = state.parameterSupport,
+            config = state.preset,
+            selectedModelMetadata = state.discovery.models.find { it.modelId == state.preset.modelId },
+            discovery = state.discovery,
+            canFetchModels = !state.discovery.isLoading && state.apiKey.isNotBlank(),
+            onConfigChange = callbacks.onConfigChange,
+            onNavigateToCustomHeaders = callbacks.onNavigateToCustomHeaders,
+            discoveryCallbacks = callbacks.discoveryCallbacks,
+            onShowOpenRouterProvidersSheet = { callbacks.onShowOpenRouterProvidersSheet(true) },
+        )
+        state.discoveryError?.let { error ->
+            Text(
+                text = error,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.error,
+            )
+        }
+        Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun ConfigureStepConfirmButton(
+    state: ConfigureStepState,
+    callbacks: ConfigureStepCallbacks,
+) {
+    EnclavePrimaryButton(
+        text = "CONFIRM",
+        onClick = callbacks.onConfirm,
+        enabled = apiProviderConfigureConfirmEnabled(state.asset, state.preset, state.parameterSupport, state.apiKey),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+                .padding(bottom = 20.dp),
+    )
+}
+
+@Composable
+private fun ConfigureStepOpenRouterSheet(
+    state: ConfigureStepState,
+    callbacks: ConfigureStepCallbacks,
+) {
+    if (state.isOpenRouterProvidersSheetOpen) {
         OpenRouterProvidersBottomSheet(
-            openRouterEndpointsState = openRouterEndpointsState,
-            selectedPreferredProvider = preset.openRouterRouting.preferredProvider,
+            openRouterEndpointsState = state.openRouterEndpointsState,
+            selectedPreferredProvider = state.preset.openRouterRouting.preferredProvider,
             onSelectPreferredProvider = { providerSlug ->
                 val routing =
                     if (providerSlug.isNullOrBlank()) {
-                        preset.openRouterRouting.copy(preferredProvider = null, allowFallbacks = true)
+                        state.preset.openRouterRouting.copy(preferredProvider = null, allowFallbacks = true)
                     } else {
-                        preset.openRouterRouting.copy(preferredProvider = providerSlug, allowFallbacks = false)
+                        state.preset.openRouterRouting.copy(preferredProvider = providerSlug, allowFallbacks = false)
                     }
-                onConfigChange(preset.copy(openRouterRouting = routing))
+                callbacks.onConfigChange(state.preset.copy(openRouterRouting = routing))
             },
-            onDismissRequest = { onShowOpenRouterProvidersSheet(false) },
+            onDismissRequest = { callbacks.onShowOpenRouterProvidersSheet(false) },
         )
     }
 }

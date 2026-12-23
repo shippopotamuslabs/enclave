@@ -341,108 +341,7 @@ fun PreviewPipelineFullChainWithFinalThinking() {
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            messages =
-                listOf(
-                    ChatMessage(
-                        id = "1",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Write me a function to sort a list"),
-                        formattedTimestamp = "10:30 AM",
-                    ),
-                    // DRAFT_ONE - Complete with thinking
-                    ChatMessage(
-                        id = "2",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text = "Here's my first draft approach...",
-                                pipelineStep = PipelineStepUi.DRAFT_ONE,
-                            ),
-                        formattedTimestamp = "10:29 AM",
-                        indicatorState =
-                            IndicatorState.Complete(
-                                thinkingData =
-                                    ThinkingDataUi(
-                                        thinkingDurationSeconds = 5,
-                                        thinkingRaw = "Brainstorming approaches...",
-                                    ),
-                            ),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // DRAFT_TWO - Complete with thinking
-                    ChatMessage(
-                        id = "3",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text = "Refining the approach for efficiency...",
-                                pipelineStep = PipelineStepUi.DRAFT_TWO,
-                            ),
-                        formattedTimestamp = "10:28 AM",
-                        indicatorState =
-                            IndicatorState.Complete(
-                                thinkingData =
-                                    ThinkingDataUi(
-                                        thinkingDurationSeconds = 7,
-                                        thinkingRaw =
-                                            "Analyzing complexity...\n\n" +
-                                                "- QuickSort O(n log n) ✓\n" +
-                                                "- Handle edge cases ✓",
-                                    ),
-                            ),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // SYNTHESIS - Complete without thinking
-                    ChatMessage(
-                        id = "4",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text = "Combining the best ideas...",
-                                pipelineStep = PipelineStepUi.SYNTHESIS,
-                            ),
-                        formattedTimestamp = "10:27 AM",
-                        indicatorState = IndicatorState.Complete(thinkingData = null),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // FINAL - Complete WITH thinking data
-                    ChatMessage(
-                        id = "5",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text =
-                                    "# Sorted List Function\n\n" +
-                                        "Here's an efficient implementation:\n\n" +
-                                        "```kotlin\n" +
-                                        "fun <T> sort(list: List<T>): List<T> {\n" +
-                                        "    return list.sorted()\n" +
-                                        "}\n" +
-                                        "```\n\n" +
-                                        "This uses Kotlin's built-in `sorted()` which implements TimSort at O(n log n).",
-                                pipelineStep = PipelineStepUi.FINAL,
-                            ),
-                        formattedTimestamp = "10:26 AM",
-                        indicatorState =
-                            IndicatorState.Complete(
-                                thinkingData =
-                                    ThinkingDataUi(
-                                        thinkingDurationSeconds = 3,
-                                        thinkingRaw =
-                                            "Final review:\n\n" +
-                                                "- Used built-in for simplicity\n" +
-                                                "- Generic type support ✓\n" +
-                                                "- Clear documentation ✓",
-                                    ),
-                            ),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                ),
+            messages = fullChainWithFinalThinkingMessages(),
         )
     }
 }
@@ -456,94 +355,7 @@ fun PreviewPipelineFullChainNoFinalThinking() {
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            messages =
-                listOf(
-                    ChatMessage(
-                        id = "1",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Write me a function to sort a list"),
-                        formattedTimestamp = "10:30 AM",
-                    ),
-                    // DRAFT_ONE - Complete WITHOUT thinking
-                    ChatMessage(
-                        id = "2",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text = "First draft approach ready.",
-                                pipelineStep = PipelineStepUi.DRAFT_ONE,
-                            ),
-                        formattedTimestamp = "10:29 AM",
-                        indicatorState = IndicatorState.Complete(thinkingData = null),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // DRAFT_TWO - Complete with thinking
-                    ChatMessage(
-                        id = "3",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text = "Refined for efficiency.",
-                                pipelineStep = PipelineStepUi.DRAFT_TWO,
-                            ),
-                        formattedTimestamp = "10:28 AM",
-                        indicatorState =
-                            IndicatorState.Complete(
-                                thinkingData =
-                                    ThinkingDataUi(
-                                        thinkingDurationSeconds = 6,
-                                        thinkingRaw =
-                                            "Analyzing performance...\n\n" +
-                                                "- O(n log n) achieved ✓",
-                                    ),
-                            ),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // SYNTHESIS - Complete with thinking
-                    ChatMessage(
-                        id = "4",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text = "Combined all approaches.",
-                                pipelineStep = PipelineStepUi.SYNTHESIS,
-                            ),
-                        formattedTimestamp = "10:27 AM",
-                        indicatorState =
-                            IndicatorState.Complete(
-                                thinkingData =
-                                    ThinkingDataUi(
-                                        thinkingDurationSeconds = 4,
-                                        thinkingRaw = "Merging drafts...",
-                                    ),
-                            ),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // FINAL - Complete WITHOUT thinking data
-                    ChatMessage(
-                        id = "5",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text =
-                                    "# Sorted List\n\n" +
-                                        "```kotlin\n" +
-                                        "fun <T> sort(list: List<T>): List<T> {\n" +
-                                        "    return list.sorted()\n" +
-                                        "}\n" +
-                                        "```",
-                                pipelineStep = PipelineStepUi.FINAL,
-                            ),
-                        formattedTimestamp = "10:26 AM",
-                        indicatorState = IndicatorState.Complete(thinkingData = null),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                ),
+            messages = fullChainNoFinalThinkingMessages(),
         )
     }
 }
@@ -557,73 +369,7 @@ fun PreviewPipelineVariousStepsInProgress() {
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            messages =
-                listOf(
-                    ChatMessage(
-                        id = "1",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Explain photosynthesis"),
-                        formattedTimestamp = "10:30 AM",
-                    ),
-                    // DRAFT_ONE - Thinking
-                    ChatMessage(
-                        id = "2",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.DRAFT_ONE),
-                        formattedTimestamp = "10:29 AM",
-                        indicatorState =
-                            IndicatorState.Thinking(
-                                thinkingRaw =
-                                    "# Draft 1\n\n" +
-                                        "Photosynthesis is the process...",
-                                thinkingDurationSeconds = 8,
-                            ),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // DRAFT_TWO - Generating
-                    ChatMessage(
-                        id = "3",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.DRAFT_TWO),
-                        formattedTimestamp = "10:28 AM",
-                        indicatorState =
-                            IndicatorState.Generating(
-                                thinkingData =
-                                    ThinkingDataUi(
-                                        thinkingDurationSeconds = 5,
-                                        thinkingRaw = "Analyzing chemical processes...",
-                                    ),
-                            ),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // SYNTHESIS - Complete
-                    ChatMessage(
-                        id = "4",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content =
-                            ContentUi(
-                                text = "Synthesis complete.",
-                                pipelineStep = PipelineStepUi.SYNTHESIS,
-                            ),
-                        formattedTimestamp = "10:27 AM",
-                        indicatorState = IndicatorState.Complete(thinkingData = null),
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                    // FINAL - Processing
-                    ChatMessage(
-                        id = "5",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.FINAL),
-                        formattedTimestamp = "10:26 AM",
-                        indicatorState = IndicatorState.Processing,
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                ),
+            messages = variousStepsInProgressMessages(),
         )
     }
 }
@@ -637,95 +383,7 @@ fun PreviewPipelineDraftOneAllStates() {
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            messages =
-                listOf(
-                    ChatMessage(
-                        id = "1",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Task 1"),
-                        formattedTimestamp = "10:30 AM",
-                    ),
-                    ChatMessage(
-                        id = "2",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.DRAFT_ONE),
-                        formattedTimestamp = "10:29 AM",
-                        indicatorState = IndicatorState.Thinking(thinkingRaw = "Thinking...", thinkingDurationSeconds = 5),
-                        modelDisplayName = "Model",
-                    ),
-                    ChatMessage(
-                        id = "3",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Task 2"),
-                        formattedTimestamp = "10:28 AM",
-                    ),
-                    ChatMessage(
-                        id = "4",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.DRAFT_ONE),
-                        formattedTimestamp = "10:27 AM",
-                        indicatorState = IndicatorState.Processing,
-                        modelDisplayName = "Model",
-                    ),
-                    ChatMessage(
-                        id = "5",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Task 3"),
-                        formattedTimestamp = "10:26 AM",
-                    ),
-                    ChatMessage(
-                        id = "6",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.DRAFT_ONE),
-                        formattedTimestamp = "10:25 AM",
-                        indicatorState =
-                            IndicatorState.Generating(
-                                thinkingData = ThinkingDataUi(thinkingDurationSeconds = 3, thinkingRaw = "Generating..."),
-                            ),
-                        modelDisplayName = "Model",
-                    ),
-                    ChatMessage(
-                        id = "7",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Task 4"),
-                        formattedTimestamp = "10:24 AM",
-                    ),
-                    ChatMessage(
-                        id = "8",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "Draft with thinking.", pipelineStep = PipelineStepUi.DRAFT_ONE),
-                        formattedTimestamp = "10:23 AM",
-                        indicatorState =
-                            IndicatorState.Complete(
-                                thinkingData = ThinkingDataUi(thinkingDurationSeconds = 4, thinkingRaw = "Thought..."),
-                            ),
-                        modelDisplayName = "Model",
-                    ),
-                    ChatMessage(
-                        id = "9",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Task 5"),
-                        formattedTimestamp = "10:22 AM",
-                    ),
-                    ChatMessage(
-                        id = "10",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "Draft no thinking.", pipelineStep = PipelineStepUi.DRAFT_ONE),
-                        formattedTimestamp = "10:21 AM",
-                        indicatorState = IndicatorState.Complete(thinkingData = null),
-                        modelDisplayName = "Model",
-                    ),
-                ),
+            messages = draftOneAllStatesMessages(),
         )
     }
 }
@@ -739,95 +397,7 @@ fun PreviewPipelineFinalAllStates() {
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            messages =
-                listOf(
-                    ChatMessage(
-                        id = "1",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Q1"),
-                        formattedTimestamp = "10:30 AM",
-                    ),
-                    ChatMessage(
-                        id = "2",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.FINAL),
-                        formattedTimestamp = "10:29 AM",
-                        indicatorState = IndicatorState.Thinking(thinkingRaw = "Final thinking...", thinkingDurationSeconds = 10),
-                        modelDisplayName = "Model",
-                    ),
-                    ChatMessage(
-                        id = "3",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Q2"),
-                        formattedTimestamp = "10:28 AM",
-                    ),
-                    ChatMessage(
-                        id = "4",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.FINAL),
-                        formattedTimestamp = "10:27 AM",
-                        indicatorState = IndicatorState.Processing,
-                        modelDisplayName = "Model",
-                    ),
-                    ChatMessage(
-                        id = "5",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Q3"),
-                        formattedTimestamp = "10:26 AM",
-                    ),
-                    ChatMessage(
-                        id = "6",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.FINAL),
-                        formattedTimestamp = "10:25 AM",
-                        indicatorState =
-                            IndicatorState.Generating(
-                                thinkingData = ThinkingDataUi(thinkingDurationSeconds = 5, thinkingRaw = "Final synthesis..."),
-                            ),
-                        modelDisplayName = "Model",
-                    ),
-                    ChatMessage(
-                        id = "7",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Q4"),
-                        formattedTimestamp = "10:24 AM",
-                    ),
-                    ChatMessage(
-                        id = "8",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "Final WITH thinking.", pipelineStep = PipelineStepUi.FINAL),
-                        formattedTimestamp = "10:23 AM",
-                        indicatorState =
-                            IndicatorState.Complete(
-                                thinkingData = ThinkingDataUi(thinkingDurationSeconds = 6, thinkingRaw = "Final review..."),
-                            ),
-                        modelDisplayName = "Model",
-                    ),
-                    ChatMessage(
-                        id = "9",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "Q5"),
-                        formattedTimestamp = "10:22 AM",
-                    ),
-                    ChatMessage(
-                        id = "10",
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = "Final no thinking.", pipelineStep = PipelineStepUi.FINAL),
-                        formattedTimestamp = "10:21 AM",
-                        indicatorState = IndicatorState.Complete(thinkingData = null),
-                        modelDisplayName = "Model",
-                    ),
-                ),
+            messages = finalAllStatesMessages(),
         )
     }
 }
@@ -869,3 +439,317 @@ fun PreviewMessageListWithToolCall() {
         )
     }
 }
+
+private fun previewUserMessage(
+    id: String,
+    text: String,
+    timestamp: String,
+): ChatMessage =
+    ChatMessage(
+        id = id,
+        chatId = "1",
+        role = MessageRole.User,
+        content = ContentUi(text = text),
+        formattedTimestamp = timestamp,
+    )
+
+private fun previewAssistantMessage(
+    id: String,
+    text: String,
+    timestamp: String,
+    indicatorState: IndicatorState? = null,
+    pipelineStep: PipelineStepUi? = null,
+    modelDisplayName: String = "Qwen 3 8B",
+): ChatMessage =
+    ChatMessage(
+        id = id,
+        chatId = "1",
+        role = MessageRole.Assistant,
+        content = ContentUi(text = text, pipelineStep = pipelineStep),
+        formattedTimestamp = timestamp,
+        indicatorState = indicatorState,
+        modelDisplayName = modelDisplayName,
+    )
+
+private fun draftOneAllStatesMessages(): List<ChatMessage> =
+    listOf(
+        previewUserMessage("1", "Task 1", "10:30 AM"),
+        previewAssistantMessage(
+            id = "2",
+            text = "",
+            timestamp = "10:29 AM",
+            indicatorState = IndicatorState.Thinking(thinkingRaw = "Thinking...", thinkingDurationSeconds = 5),
+            pipelineStep = PipelineStepUi.DRAFT_ONE,
+            modelDisplayName = "Model",
+        ),
+        previewUserMessage("3", "Task 2", "10:28 AM"),
+        previewAssistantMessage(
+            id = "4",
+            text = "",
+            timestamp = "10:27 AM",
+            indicatorState = IndicatorState.Processing,
+            pipelineStep = PipelineStepUi.DRAFT_ONE,
+            modelDisplayName = "Model",
+        ),
+        previewUserMessage("5", "Task 3", "10:26 AM"),
+        previewAssistantMessage(
+            id = "6",
+            text = "",
+            timestamp = "10:25 AM",
+            indicatorState =
+                IndicatorState.Generating(
+                    thinkingData = ThinkingDataUi(thinkingDurationSeconds = 3, thinkingRaw = "Generating..."),
+                ),
+            pipelineStep = PipelineStepUi.DRAFT_ONE,
+            modelDisplayName = "Model",
+        ),
+        previewUserMessage("7", "Task 4", "10:24 AM"),
+        previewAssistantMessage(
+            id = "8",
+            text = "Draft with thinking.",
+            timestamp = "10:23 AM",
+            indicatorState =
+                IndicatorState.Complete(
+                    thinkingData = ThinkingDataUi(thinkingDurationSeconds = 4, thinkingRaw = "Thought..."),
+                ),
+            pipelineStep = PipelineStepUi.DRAFT_ONE,
+            modelDisplayName = "Model",
+        ),
+        previewUserMessage("9", "Task 5", "10:22 AM"),
+        previewAssistantMessage(
+            id = "10",
+            text = "Draft no thinking.",
+            timestamp = "10:21 AM",
+            indicatorState = IndicatorState.Complete(thinkingData = null),
+            pipelineStep = PipelineStepUi.DRAFT_ONE,
+            modelDisplayName = "Model",
+        ),
+    )
+
+private fun finalAllStatesMessages(): List<ChatMessage> =
+    listOf(
+        previewUserMessage("1", "Q1", "10:30 AM"),
+        previewAssistantMessage(
+            id = "2",
+            text = "",
+            timestamp = "10:29 AM",
+            indicatorState = IndicatorState.Thinking(thinkingRaw = "Final thinking...", thinkingDurationSeconds = 10),
+            pipelineStep = PipelineStepUi.FINAL,
+            modelDisplayName = "Model",
+        ),
+        previewUserMessage("3", "Q2", "10:28 AM"),
+        previewAssistantMessage(
+            id = "4",
+            text = "",
+            timestamp = "10:27 AM",
+            indicatorState = IndicatorState.Processing,
+            pipelineStep = PipelineStepUi.FINAL,
+            modelDisplayName = "Model",
+        ),
+        previewUserMessage("5", "Q3", "10:26 AM"),
+        previewAssistantMessage(
+            id = "6",
+            text = "",
+            timestamp = "10:25 AM",
+            indicatorState =
+                IndicatorState.Generating(
+                    thinkingData = ThinkingDataUi(thinkingDurationSeconds = 5, thinkingRaw = "Final synthesis..."),
+                ),
+            pipelineStep = PipelineStepUi.FINAL,
+            modelDisplayName = "Model",
+        ),
+        previewUserMessage("7", "Q4", "10:24 AM"),
+        previewAssistantMessage(
+            id = "8",
+            text = "Final WITH thinking.",
+            timestamp = "10:23 AM",
+            indicatorState =
+                IndicatorState.Complete(
+                    thinkingData = ThinkingDataUi(thinkingDurationSeconds = 6, thinkingRaw = "Final review..."),
+                ),
+            pipelineStep = PipelineStepUi.FINAL,
+            modelDisplayName = "Model",
+        ),
+        previewUserMessage("9", "Q5", "10:22 AM"),
+        previewAssistantMessage(
+            id = "10",
+            text = "Final no thinking.",
+            timestamp = "10:21 AM",
+            indicatorState = IndicatorState.Complete(thinkingData = null),
+            pipelineStep = PipelineStepUi.FINAL,
+            modelDisplayName = "Model",
+        ),
+    )
+
+private fun fullChainWithFinalThinkingMessages(): List<ChatMessage> =
+    listOf(
+        previewUserMessage("1", "Write me a function to sort a list", "10:30 AM"),
+        previewAssistantMessage(
+            id = "2",
+            text = "Here's my first draft approach...",
+            timestamp = "10:29 AM",
+            indicatorState =
+                IndicatorState.Complete(
+                    thinkingData =
+                        ThinkingDataUi(
+                            thinkingDurationSeconds = 5,
+                            thinkingRaw = "Brainstorming approaches...",
+                        ),
+                ),
+            pipelineStep = PipelineStepUi.DRAFT_ONE,
+        ),
+        previewAssistantMessage(
+            id = "3",
+            text = "Refining the approach for efficiency...",
+            timestamp = "10:28 AM",
+            indicatorState =
+                IndicatorState.Complete(
+                    thinkingData =
+                        ThinkingDataUi(
+                            thinkingDurationSeconds = 7,
+                            thinkingRaw =
+                                "Analyzing complexity...\n\n" +
+                                    "- QuickSort O(n log n) ✓\n" +
+                                    "- Handle edge cases ✓",
+                        ),
+                ),
+            pipelineStep = PipelineStepUi.DRAFT_TWO,
+        ),
+        previewAssistantMessage(
+            id = "4",
+            text = "Combining the best ideas...",
+            timestamp = "10:27 AM",
+            indicatorState = IndicatorState.Complete(thinkingData = null),
+            pipelineStep = PipelineStepUi.SYNTHESIS,
+        ),
+        previewFullChainFinalMessage(),
+    )
+
+private fun previewFullChainFinalMessage(): ChatMessage =
+    previewAssistantMessage(
+        id = "5",
+        text =
+            "# Sorted List Function\n\n" +
+                "Here's an efficient implementation:\n\n" +
+                "```kotlin\n" +
+                "fun <T> sort(list: List<T>): List<T> {\n" +
+                "    return list.sorted()\n" +
+                "}\n" +
+                "```\n\n" +
+                "This uses Kotlin's built-in `sorted()` which implements TimSort at O(n log n).",
+        timestamp = "10:26 AM",
+        indicatorState =
+            IndicatorState.Complete(
+                thinkingData =
+                    ThinkingDataUi(
+                        thinkingDurationSeconds = 3,
+                        thinkingRaw =
+                            "Final review:\n\n" +
+                                "- Used built-in for simplicity\n" +
+                                "- Generic type support ✓\n" +
+                                "- Clear documentation ✓",
+                    ),
+            ),
+        pipelineStep = PipelineStepUi.FINAL,
+    )
+
+private fun fullChainNoFinalThinkingMessages(): List<ChatMessage> =
+    listOf(
+        previewUserMessage("1", "Write me a function to sort a list", "10:30 AM"),
+        previewAssistantMessage(
+            id = "2",
+            text = "First draft approach ready.",
+            timestamp = "10:29 AM",
+            indicatorState = IndicatorState.Complete(thinkingData = null),
+            pipelineStep = PipelineStepUi.DRAFT_ONE,
+        ),
+        previewAssistantMessage(
+            id = "3",
+            text = "Refined for efficiency.",
+            timestamp = "10:28 AM",
+            indicatorState =
+                IndicatorState.Complete(
+                    thinkingData =
+                        ThinkingDataUi(
+                            thinkingDurationSeconds = 6,
+                            thinkingRaw =
+                                "Analyzing performance...\n\n" +
+                                    "- O(n log n) achieved ✓",
+                        ),
+                ),
+            pipelineStep = PipelineStepUi.DRAFT_TWO,
+        ),
+        previewAssistantMessage(
+            id = "4",
+            text = "Combined all approaches.",
+            timestamp = "10:27 AM",
+            indicatorState =
+                IndicatorState.Complete(
+                    thinkingData =
+                        ThinkingDataUi(
+                            thinkingDurationSeconds = 4,
+                            thinkingRaw = "Merging drafts...",
+                        ),
+                ),
+            pipelineStep = PipelineStepUi.SYNTHESIS,
+        ),
+        previewAssistantMessage(
+            id = "5",
+            text =
+                "# Sorted List\n\n" +
+                    "```kotlin\n" +
+                    "fun <T> sort(list: List<T>): List<T> {\n" +
+                    "    return list.sorted()\n" +
+                    "}\n" +
+                    "```",
+            timestamp = "10:26 AM",
+            indicatorState = IndicatorState.Complete(thinkingData = null),
+            pipelineStep = PipelineStepUi.FINAL,
+        ),
+    )
+
+private fun variousStepsInProgressMessages(): List<ChatMessage> =
+    listOf(
+        previewUserMessage("1", "Explain photosynthesis", "10:30 AM"),
+        previewAssistantMessage(
+            id = "2",
+            text = "",
+            timestamp = "10:29 AM",
+            indicatorState =
+                IndicatorState.Thinking(
+                    thinkingRaw =
+                        "# Draft 1\n\n" +
+                            "Photosynthesis is the process...",
+                    thinkingDurationSeconds = 8,
+                ),
+            pipelineStep = PipelineStepUi.DRAFT_ONE,
+        ),
+        previewAssistantMessage(
+            id = "3",
+            text = "",
+            timestamp = "10:28 AM",
+            indicatorState =
+                IndicatorState.Generating(
+                    thinkingData =
+                        ThinkingDataUi(
+                            thinkingDurationSeconds = 5,
+                            thinkingRaw = "Analyzing chemical processes...",
+                        ),
+                ),
+            pipelineStep = PipelineStepUi.DRAFT_TWO,
+        ),
+        previewAssistantMessage(
+            id = "4",
+            text = "Synthesis complete.",
+            timestamp = "10:27 AM",
+            indicatorState = IndicatorState.Complete(thinkingData = null),
+            pipelineStep = PipelineStepUi.SYNTHESIS,
+        ),
+        previewAssistantMessage(
+            id = "5",
+            text = "",
+            timestamp = "10:26 AM",
+            indicatorState = IndicatorState.Processing,
+            pipelineStep = PipelineStepUi.FINAL,
+        ),
+    )

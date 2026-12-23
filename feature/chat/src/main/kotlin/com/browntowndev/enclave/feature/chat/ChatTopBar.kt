@@ -68,132 +68,198 @@ fun ChatTopBar(
                     .clickable { modeExpanded = true },
             contentAlignment = Alignment.Center,
         ) {
-            val chevronRotation by animateFloatAsState(
+            val chevronRotationState = animateFloatAsState(
                 targetValue = if (modeExpanded) 180f else 0f,
                 label = "topBarModeChevron",
             )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = stringResource(selectedMode.displayNameRes),
-                        style = EnclaveThemeAccessor.spec.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = EnclaveThemeAccessor.colors.textPrimary,
-                    )
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Change mode",
-                        tint = EnclaveThemeAccessor.colors.textMuted,
-                        modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
-                    )
-                }
-                OptionalMutedSubtitle(
-                    text = selectedModeModelName,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                )
-            }
-            DropdownMenu(
+            ChatTopBarModeTitle(
+                selectedMode = selectedMode,
+                selectedModeModelName = selectedModeModelName,
+                chevronRotationState = chevronRotationState,
+            )
+            ChatTopBarModeMenu(
                 expanded = modeExpanded,
-                onDismissRequest = { modeExpanded = false },
-                properties = PopupProperties(focusable = false),
-                modifier =
-                    Modifier
-                        .width(200.dp)
-                        .enclaveMenuSurface(),
-            ) {
-                ChatModeUi.entries.filter { it != ChatModeUi.OTHER }.forEach { mode ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(
-                                    stringResource(mode.displayNameRes),
-                                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EnclaveThemeAccessor.colors.textPrimary,
-                                )
-                                OptionalMutedSubtitle(
-                                    text = modeModelNames[mode],
-                                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                                )
-                            }
-                        },
-                        onClick = {
-                            onModeChange(mode)
-                            modeExpanded = false
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(mode.iconRes),
-                                contentDescription = null,
-                                tint = EnclaveThemeAccessor.colors.textMuted,
-                            )
-                        },
-                    )
-                }
-                DropdownMenuItem(
-                    text = {
+                onDismiss = { modeExpanded = false },
+                modeModelNames = modeModelNames,
+                onModeChange = onModeChange,
+                onOtherClick = onOtherClick,
+            )
+        }
+        ChatTopBarOverflowBox(
+            expanded = overflowExpanded,
+            onExpandedChange = { overflowExpanded = it },
+            codingEnvironmentMenu = codingEnvironmentMenu,
+            callbacks =
+                ChatTopBarOverflowCallbacks(
+                    onNewChatClick = onNewChatClick,
+                    onViewChatStatsClick = onViewChatStatsClick,
+                    onCodingEnvironmentClick = onCodingEnvironmentClick,
+                    onWorkbenchClick = onWorkbenchClick,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun ChatTopBarModeTitle(
+    selectedMode: ChatModeUi,
+    selectedModeModelName: String?,
+    chevronRotationState: androidx.compose.runtime.State<Float>,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(selectedMode.displayNameRes),
+                style = EnclaveThemeAccessor.spec.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = "Change mode",
+                tint = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronRotationState.value },
+            )
+        }
+        OptionalMutedSubtitle(
+            text = selectedModeModelName,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+private fun ChatTopBarModeMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    modeModelNames: Map<ChatModeUi, String?>,
+    onModeChange: (ChatModeUi) -> Unit,
+    onOtherClick: () -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = false),
+        modifier =
+            Modifier
+                .width(200.dp)
+                .enclaveMenuSurface(),
+    ) {
+        ChatModeUi.entries.filter { it != ChatModeUi.OTHER }.forEach { mode ->
+            DropdownMenuItem(
+                text = {
+                    Column {
                         Text(
-                            text = stringResource(R.string.mode_other),
+                            stringResource(mode.displayNameRes),
                             style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                             fontWeight = FontWeight.Bold,
                             color = EnclaveThemeAccessor.colors.textPrimary,
                         )
-                    },
-                    onClick = {
-                        onOtherClick()
-                        modeExpanded = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.network_intelligence),
-                            contentDescription = null,
-                            tint = EnclaveThemeAccessor.colors.textMuted,
+                        OptionalMutedSubtitle(
+                            text = modeModelNames[mode],
+                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
                         )
-                    },
-                    trailingIcon = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                    },
-                )
-            }
-        }
-        Box {
-            EnclaveIconButton(
-                onClick = { overflowExpanded = true },
-                icon = Icons.Default.MoreVert,
-                contentDescription = "Chat options",
+                    }
+                },
+                onClick = {
+                    onModeChange(mode)
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(mode.iconRes),
+                        contentDescription = null,
+                        tint = EnclaveThemeAccessor.colors.textMuted,
+                    )
+                },
             )
-            DropdownMenu(
-                expanded = overflowExpanded,
-                onDismissRequest = { overflowExpanded = false },
-                modifier = Modifier.enclaveMenuSurface(),
-            ) {
-                ChatTopBarOverflowMenuContent(
-                    onNewChatClick = {
-                        overflowExpanded = false
-                        onNewChatClick()
-                    },
-                    onViewChatStatsClick = {
-                        overflowExpanded = false
-                        onViewChatStatsClick()
-                    },
-                    codingEnvironmentMenu = codingEnvironmentMenu,
-                    onCodingEnvironmentClick = {
-                        overflowExpanded = false
-                        onCodingEnvironmentClick()
-                    },
-                    onWorkbenchClick = {
-                        overflowExpanded = false
-                        onWorkbenchClick()
-                    },
-                )
-            }
+        }
+        ChatTopBarOtherMenuItem(onOtherClick = onOtherClick, onDismiss = onDismiss)
+    }
+}
+
+@Composable
+private fun ChatTopBarOtherMenuItem(
+    onOtherClick: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = stringResource(R.string.mode_other),
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+        },
+        onClick = {
+            onOtherClick()
+            onDismiss()
+        },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(R.drawable.network_intelligence),
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        },
+        trailingIcon = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        },
+    )
+}
+
+private class ChatTopBarOverflowCallbacks(
+    val onNewChatClick: () -> Unit,
+    val onViewChatStatsClick: () -> Unit,
+    val onCodingEnvironmentClick: () -> Unit,
+    val onWorkbenchClick: () -> Unit,
+)
+
+@Composable
+private fun ChatTopBarOverflowBox(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    codingEnvironmentMenu: CodingEnvironmentMenuUi?,
+    callbacks: ChatTopBarOverflowCallbacks,
+) {
+    Box {
+        EnclaveIconButton(
+            onClick = { onExpandedChange(true) },
+            icon = Icons.Default.MoreVert,
+            contentDescription = "Chat options",
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            modifier = Modifier.enclaveMenuSurface(),
+        ) {
+            ChatTopBarOverflowMenuContent(
+                onNewChatClick = {
+                    onExpandedChange(false)
+                    callbacks.onNewChatClick()
+                },
+                onViewChatStatsClick = {
+                    onExpandedChange(false)
+                    callbacks.onViewChatStatsClick()
+                },
+                codingEnvironmentMenu = codingEnvironmentMenu,
+                onCodingEnvironmentClick = {
+                    onExpandedChange(false)
+                    callbacks.onCodingEnvironmentClick()
+                },
+                onWorkbenchClick = {
+                    onExpandedChange(false)
+                    callbacks.onWorkbenchClick()
+                },
+            )
         }
     }
 }

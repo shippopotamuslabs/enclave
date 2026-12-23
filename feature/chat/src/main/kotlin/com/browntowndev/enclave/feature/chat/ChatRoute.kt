@@ -70,8 +70,232 @@ fun ChatRoute(
         onNavigateToImportedChat = onNavigateToImportedChat,
     )
 
-    val exportSheet = uiState.artifactExportSheet
+    ChatCacDialogsHost(viewModel = viewModel, uiState = uiState)
 
+    ChatProviderAuthHost(viewModel = viewModel, uiState = uiState, context = context)
+
+    ChatPendingDialogsHost(
+        viewModel = viewModel,
+        uiState = uiState,
+        onSharedChatImportCancelled = onSharedChatImportCancelled,
+    )
+
+    ChatSheetsHost(
+        viewModel = viewModel,
+        uiState = uiState,
+        sheet = uiState.artifactExportSheet as? ArtifactExportSheetState.Visible,
+    )
+
+    ChatScreenRouteContent(
+        viewModel = viewModel,
+        uiState = uiState,
+        context = context,
+        nav =
+            chatRouteNavCallbacks(
+                onNavigateToHistory,
+                onShowSnackbar,
+                onNewChat,
+                onNavigateToStudio,
+                onNavigateToSettings,
+                onNavigateToWorkbench,
+                onNavigateToWorkbenchReview,
+                onNavigateToWorkingDiff,
+                onNavigateToPullRequest,
+            ),
+    )
+}
+
+private fun chatRouteNavCallbacks(
+    onNavigateToHistory: () -> Unit,
+    onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
+    onNewChat: () -> Unit,
+    onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToWorkbench: () -> Unit,
+    onNavigateToWorkbenchReview: (String) -> Unit,
+    onNavigateToWorkingDiff: (String) -> Unit,
+    onNavigateToPullRequest: (String) -> Unit,
+): ChatRouteNavCallbacks =
+    ChatRouteNavCallbacks(
+        onNavigateToHistory = onNavigateToHistory,
+        onShowSnackbar = onShowSnackbar,
+        onNewChat = onNewChat,
+        onNavigateToStudio = onNavigateToStudio,
+        onNavigateToSettings = onNavigateToSettings,
+        onNavigateToWorkbench = onNavigateToWorkbench,
+        onNavigateToWorkbenchReview = onNavigateToWorkbenchReview,
+        onNavigateToWorkingDiff = onNavigateToWorkingDiff,
+        onNavigateToPullRequest = onNavigateToPullRequest,
+    )
+
+@Composable
+private fun ChatSheetsHost(
+    viewModel: ChatViewModel,
+    uiState: ChatUiState,
+    sheet: ArtifactExportSheetState.Visible?,
+) {
+    ResponseStatsBottomSheet(
+        state = uiState.responseStatsSheet,
+        onDismiss = viewModel::dismissResponseStatsSheet,
+    )
+    ChatStatsBottomSheet(
+        state = uiState.chatStatsSheet,
+        onDismiss = viewModel::dismissChatStatsSheet,
+    )
+    ArtifactExportSheetIfVisible(
+        sheet = sheet,
+        onDismiss = viewModel::dismissArtifactExportSheet,
+        onSelectFormat = viewModel::onArtifactExportSelectFormat,
+        onSelectDestination = viewModel::onArtifactExportSelectDestination,
+        onBack = viewModel::onArtifactExportWizardBack,
+        onNext = viewModel::onArtifactExportWizardNext,
+        onConfirmExport = viewModel::onConfirmArtifactExport,
+    )
+}
+
+@Composable
+private fun ChatProviderAuthHost(
+    viewModel: ChatViewModel,
+    uiState: ChatUiState,
+    context: android.content.Context,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val hasProviderAuthCard = uiState.cacSession.providerAuthCard != null
+    ChatProviderAuthResumeEffect(
+        lifecycleOwner = lifecycleOwner,
+        hasProviderAuthCard = hasProviderAuthCard,
+        onResume = viewModel::onProviderAuthResume,
+    )
+    ProviderAuthDialogIfPresent(
+        authCard = uiState.cacSession.providerAuthCard,
+        copy = providerAuthCopy(),
+        actions = chatProviderAuthActions(viewModel, context),
+        onDismissRequest = viewModel::onProviderAuthDismiss,
+    )
+}
+
+private class ChatRouteNavCallbacks(
+    val onNavigateToHistory: () -> Unit,
+    val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
+    val onNewChat: () -> Unit,
+    val onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
+    val onNavigateToSettings: () -> Unit,
+    val onNavigateToWorkbench: () -> Unit,
+    val onNavigateToWorkbenchReview: (String) -> Unit,
+    val onNavigateToWorkingDiff: (String) -> Unit,
+    val onNavigateToPullRequest: (String) -> Unit,
+)
+
+@Composable
+private fun ChatScreenRouteContent(
+    viewModel: ChatViewModel,
+    uiState: ChatUiState,
+    context: android.content.Context,
+    nav: ChatRouteNavCallbacks,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        ChatScreen(
+            uiState = uiState,
+            onNavigateToHistory = nav.onNavigateToHistory,
+            onNewChat = {
+                viewModel.createNewChat()
+                nav.onNewChat()
+            },
+            onSendMessage = { viewModel.onSendMessage() },
+            onStopGenerating = viewModel::stopGeneration, onModeChange = viewModel::onModeChange,
+            onOtherClick = viewModel::onOtherClick, onDismissModelOverrideSheet = viewModel::onDismissModelOverrideSheet,
+            onModelOverrideSelected = viewModel::onModelOverrideSelected, onInputChange = viewModel::onInputChange,
+            onUndoDictationCleanup = viewModel::onUndoDictationCleanup, onEditMessage = viewModel::onEditMessage,
+            onPlayAudio = viewModel::onPlayTts, onPauseAudio = viewModel::onPauseTts,
+            onImagesSelected = viewModel::onImagesSelected, onRemoveImage = viewModel::removeImage,
+            onFileSelected = viewModel::onFileSelected, onClearFile = viewModel::clearSelectedFile,
+            onShieldTap = {
+                showShieldMessageIfBlocked(uiState.isGlobalInferenceBlocked) { message ->
+                    nav.onShowSnackbar(message, null, null)
+                }
+            },
+            onMicClick = viewModel::onMicClick, onStartLiveVoice = viewModel::onStartLiveVoice,
+            onEndLiveVoice = viewModel::onEndLiveVoice, onToggleLiveVoiceMute = viewModel::onToggleMute,
+            onArtifactCardClick = { id, card -> viewModel.onArtifactCardClick(MessageId(id), card) },
+            onNavigateToStudio = nav.onNavigateToStudio,
+            onShareClick = { viewModel.onShareClick(MessageId(it)) },
+            onShareTurn = viewModel::onShareTurn, onShareFullChat = viewModel::onShareFullChat,
+            onDismissShareSheet = viewModel::onDismissShareSheet,
+            onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
+            onViewChatStatsClick = viewModel::onChatStatsClick, onNavigateToSettings = nav.onNavigateToSettings,
+            onNavigateToWorkbench = { viewModel.onCacWorkbenchClick(nav.onNavigateToWorkbench) },
+            optionalPackActions =
+                InFeatureOptionalPackActions(
+                    onDownload = viewModel::onDownloadOptionalPack, onDecline = viewModel::onDeclineOptionalPack,
+                    onRepair = viewModel::onRepairOptionalPack, onUnassign = viewModel::onUnassignBrokenOptionalPack,
+                ),
+            cacSessionActions =
+                chatCacSessionActions(
+                    viewModel = viewModel, context = context,
+                    getChatId = { uiState.chatId },
+                    onNavigateToWorkingDiff = nav.onNavigateToWorkingDiff,
+                    onNavigateToPullRequest = nav.onNavigateToPullRequest,
+                    onNavigateToWorkbench = nav.onNavigateToWorkbench,
+                    onNavigateToWorkbenchReview = nav.onNavigateToWorkbenchReview,
+                ),
+        )
+    }
+}
+
+private fun chatCacSessionActions(
+    viewModel: ChatViewModel,
+    context: android.content.Context,
+    getChatId: () -> String?,
+    onNavigateToWorkingDiff: (String) -> Unit,
+    onNavigateToPullRequest: (String) -> Unit,
+    onNavigateToWorkbench: () -> Unit,
+    onNavigateToWorkbenchReview: (String) -> Unit,
+): CacSessionActions =
+    CacSessionActions(
+        onRemoteSessionClick = viewModel::onCacRemoteSessionClick,
+        onSessionStopClick = viewModel::onCacSessionStopClick,
+        onSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
+        onWorkingDiffClick = {
+            viewModel.onCacWorkingDiffClick(getChatId(), onNavigateToWorkingDiff)
+        },
+        onPullRequestClick = {
+            getChatId()?.let(onNavigateToPullRequest)
+        },
+        onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
+        onChooserSearchQueryChange = viewModel::onCacChooserSearchQueryChange,
+        onFromGitHubClick = viewModel::onCacFromGitHubClick,
+        onRepoPickerBack = viewModel::onCacRepoPickerBack,
+        onRepoPickerContinueClick = viewModel::onCacRepoPickerContinueClick,
+        onManualEnvironmentClick = {
+            viewModel.onCacChooserDismiss()
+            viewModel.onCacWorkbenchClick(onNavigateToWorkbench)
+        },
+        repoPickerActions =
+            GitHubRepoPickerActions(
+                onRepositorySelected = viewModel::onCacChooserRepositorySelected,
+                onRetry = viewModel::onCacChooserRepoRetry,
+                onConnect = {
+                    viewModel.onCacRepoConnectClick { url ->
+                        openGitHubUrl(context, url, viewModel::onCacRepoBrowserOpenFailed)
+                    }
+                },
+                onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
+            ),
+        onChooserStartClick = viewModel::onCacStartSessionClick,
+        onChooserDismiss = viewModel::onCacChooserDismiss,
+        onChooserResume = viewModel::onCacChooserResume,
+        onChooserRetryEnvironmentsLoad = viewModel::onCacChooserRetryEnvironmentsLoad,
+        onEnvironmentApprovalClick = { environmentName ->
+            viewModel.onCacEnvironmentApprovalHandled()
+            onNavigateToWorkbenchReview(environmentName)
+        },
+    )
+
+@Composable
+private fun ChatCacDialogsHost(
+    viewModel: ChatViewModel,
+    uiState: ChatUiState,
+) {
     uiState.cacSession.pendingStartConfirm?.let { confirm ->
         CacStartConfirmDialog(
             confirm = confirm,
@@ -79,41 +303,17 @@ fun ChatRoute(
             onDismissed = { viewModel.onCacStartDismissed() },
         )
     }
-
     if (uiState.cacSession.pendingPaywall) {
         CacPaywallDialog(onDismiss = { viewModel.onCacPaywallDismissed() })
     }
+}
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val hasProviderAuthCard = uiState.cacSession.providerAuthCard != null
-    DisposableEffect(lifecycleOwner, hasProviderAuthCard) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME && hasProviderAuthCard) {
-                    viewModel.onProviderAuthResume()
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    ProviderAuthDialogIfPresent(
-        authCard = uiState.cacSession.providerAuthCard,
-        copy = providerAuthCopy(),
-        actions =
-            ProviderAuthCardActions(
-                onConnect = {
-                    viewModel.onProviderAuthConnectClick { url ->
-                        openGitHubUrl(context, url, viewModel::onProviderAuthBrowserOpenFailed)
-                    }
-                },
-                onRetry = viewModel::onProviderAuthRetry,
-                onCancel = viewModel::onProviderAuthCancel,
-                onContinue = viewModel::onProviderAuthContinue,
-            ),
-        onDismissRequest = viewModel::onProviderAuthDismiss,
-    )
-
+@Composable
+private fun ChatPendingDialogsHost(
+    viewModel: ChatViewModel,
+    uiState: ChatUiState,
+    onSharedChatImportCancelled: () -> Unit,
+) {
     uiState.pendingOutboundToolConfirmation?.let { pending ->
         OutboundToolConfirmationDialog(
             pending = pending,
@@ -121,7 +321,6 @@ fun ChatRoute(
             onDeny = { viewModel.onDenyOutboundToolConfirmation(it) },
         )
     }
-
     (uiState.shareState as? ShareState.PendingImportConfirmation)?.let { pendingImport ->
         SharedChatImportDialog(
             pendingImport = pendingImport,
@@ -132,119 +331,40 @@ fun ChatRoute(
             },
         )
     }
+}
 
-    ResponseStatsBottomSheet(
-        state = uiState.responseStatsSheet,
-        onDismiss = viewModel::dismissResponseStatsSheet,
-    )
-
-    ChatStatsBottomSheet(
-        state = uiState.chatStatsSheet,
-        onDismiss = viewModel::dismissChatStatsSheet,
-    )
-
-    ArtifactExportSheetIfVisible(
-        sheet = exportSheet as? ArtifactExportSheetState.Visible,
-        onDismiss = viewModel::dismissArtifactExportSheet,
-        onSelectFormat = viewModel::onArtifactExportSelectFormat,
-        onSelectDestination = viewModel::onArtifactExportSelectDestination,
-        onBack = viewModel::onArtifactExportWizardBack,
-        onNext = viewModel::onArtifactExportWizardNext,
-        onConfirmExport = viewModel::onConfirmArtifactExport,
-    )
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        ChatScreen(
-            uiState = uiState,
-            onNavigateToHistory = onNavigateToHistory,
-            onNewChat = {
-                viewModel.createNewChat()
-                onNewChat()
-            },
-            onSendMessage = { viewModel.onSendMessage() },
-            onStopGenerating = viewModel::stopGeneration,
-            onModeChange = viewModel::onModeChange,
-            onOtherClick = viewModel::onOtherClick,
-            onDismissModelOverrideSheet = viewModel::onDismissModelOverrideSheet,
-            onModelOverrideSelected = viewModel::onModelOverrideSelected,
-            onInputChange = viewModel::onInputChange,
-            onUndoDictationCleanup = viewModel::onUndoDictationCleanup,
-            onEditMessage = viewModel::onEditMessage,
-            onPlayAudio = viewModel::onPlayTts,
-            onPauseAudio = viewModel::onPauseTts,
-            onImagesSelected = viewModel::onImagesSelected,
-            onRemoveImage = viewModel::removeImage,
-            onFileSelected = viewModel::onFileSelected,
-            onClearFile = viewModel::clearSelectedFile,
-            onShieldTap = {
-                showShieldMessageIfBlocked(uiState.isGlobalInferenceBlocked) { message ->
-                    onShowSnackbar(message, null, null)
+@Composable
+private fun ChatProviderAuthResumeEffect(
+    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    hasProviderAuthCard: Boolean,
+    onResume: () -> Unit,
+) {
+    DisposableEffect(lifecycleOwner, hasProviderAuthCard) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME && hasProviderAuthCard) {
+                    onResume()
                 }
-            },
-            onMicClick = viewModel::onMicClick,
-            onStartLiveVoice = viewModel::onStartLiveVoice,
-            onEndLiveVoice = viewModel::onEndLiveVoice,
-            onToggleLiveVoiceMute = viewModel::onToggleMute,
-            onArtifactCardClick = { id, card -> viewModel.onArtifactCardClick(MessageId(id), card) },
-            onNavigateToStudio = onNavigateToStudio,
-            onShareClick = { viewModel.onShareClick(MessageId(it)) },
-            onShareTurn = viewModel::onShareTurn,
-            onShareFullChat = viewModel::onShareFullChat,
-            onDismissShareSheet = viewModel::onDismissShareSheet,
-            onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
-            onViewChatStatsClick = viewModel::onChatStatsClick,
-            onNavigateToSettings = onNavigateToSettings,
-            onNavigateToWorkbench = { viewModel.onCacWorkbenchClick(onNavigateToWorkbench) },
-            optionalPackActions =
-                InFeatureOptionalPackActions(
-                    onDownload = viewModel::onDownloadOptionalPack,
-                    onDecline = viewModel::onDeclineOptionalPack,
-                    onRepair = viewModel::onRepairOptionalPack,
-                    onUnassign = viewModel::onUnassignBrokenOptionalPack,
-                ),
-            cacSessionActions =
-                CacSessionActions(
-                    onRemoteSessionClick = viewModel::onCacRemoteSessionClick,
-                    onSessionStopClick = viewModel::onCacSessionStopClick,
-                    onSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
-                    onWorkingDiffClick = {
-                        viewModel.onCacWorkingDiffClick(uiState.chatId, onNavigateToWorkingDiff)
-                    },
-                    onPullRequestClick = {
-                        uiState.chatId?.let(onNavigateToPullRequest)
-                    },
-                    onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
-                    onChooserSearchQueryChange = viewModel::onCacChooserSearchQueryChange,
-                    onFromGitHubClick = viewModel::onCacFromGitHubClick,
-                    onRepoPickerBack = viewModel::onCacRepoPickerBack,
-                    onRepoPickerContinueClick = viewModel::onCacRepoPickerContinueClick,
-                    onManualEnvironmentClick = {
-                        viewModel.onCacChooserDismiss()
-                        viewModel.onCacWorkbenchClick(onNavigateToWorkbench)
-                    },
-                    repoPickerActions =
-                        GitHubRepoPickerActions(
-                            onRepositorySelected = viewModel::onCacChooserRepositorySelected,
-                            onRetry = viewModel::onCacChooserRepoRetry,
-                            onConnect = {
-                                viewModel.onCacRepoConnectClick { url ->
-                                    openGitHubUrl(context, url, viewModel::onCacRepoBrowserOpenFailed)
-                                }
-                            },
-                            onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
-                        ),
-                    onChooserStartClick = viewModel::onCacStartSessionClick,
-                    onChooserDismiss = viewModel::onCacChooserDismiss,
-                    onChooserResume = viewModel::onCacChooserResume,
-                    onChooserRetryEnvironmentsLoad = viewModel::onCacChooserRetryEnvironmentsLoad,
-                    onEnvironmentApprovalClick = { environmentName ->
-                        viewModel.onCacEnvironmentApprovalHandled()
-                        onNavigateToWorkbenchReview(environmentName)
-                    },
-                ),
-        )
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 }
+
+private fun chatProviderAuthActions(
+    viewModel: ChatViewModel,
+    context: android.content.Context,
+): ProviderAuthCardActions =
+    ProviderAuthCardActions(
+        onConnect = {
+            viewModel.onProviderAuthConnectClick { url ->
+                openGitHubUrl(context, url, viewModel::onProviderAuthBrowserOpenFailed)
+            }
+        },
+        onRetry = viewModel::onProviderAuthRetry,
+        onCancel = viewModel::onProviderAuthCancel,
+        onContinue = viewModel::onProviderAuthContinue,
+    )
 
 private fun showShieldMessageIfBlocked(
     isBlocked: Boolean,

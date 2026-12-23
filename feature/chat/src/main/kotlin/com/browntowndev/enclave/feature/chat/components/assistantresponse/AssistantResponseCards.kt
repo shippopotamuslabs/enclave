@@ -90,45 +90,9 @@ internal fun CompletedStepRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .offset(y = 4.dp)
-                        .rotate(-8f)
-                        .size(width = CouncilStepDocPreviewWidth, height = CouncilStepDocPreviewHeight)
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceBase,
-                            borderColor = borderColor,
-                            withShadow = true,
-                            shadowColor = shadowColor,
-                            shadowOffset = EnclaveThemeAccessor.elevations.buttonShadowOffset,
-                            shape = EnclaveThemeAccessor.shapes.panel,
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.document),
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.accent,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
+            CompletedStepDocPreview(borderColor = borderColor, shadowColor = shadowColor)
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "$stepName Results",
-                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = previewText,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    maxLines = 2,
-                )
-            }
+            CompletedStepTexts(stepName = stepName, previewText = previewText)
 
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -137,6 +101,58 @@ internal fun CompletedStepRow(
                 modifier = Modifier.size(24.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun CompletedStepDocPreview(
+    borderColor: androidx.compose.ui.graphics.Color,
+    shadowColor: androidx.compose.ui.graphics.Color,
+) {
+    Box(
+        modifier =
+            Modifier
+                .offset(y = 4.dp)
+                .rotate(-8f)
+                .size(width = CouncilStepDocPreviewWidth, height = CouncilStepDocPreviewHeight)
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceBase,
+                    borderColor = borderColor,
+                    withShadow = true,
+                    shadowColor = shadowColor,
+                    shadowOffset = EnclaveThemeAccessor.elevations.buttonShadowOffset,
+                    shape = EnclaveThemeAccessor.shapes.panel,
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.document),
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.accent,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.CompletedStepTexts(
+    stepName: String,
+    previewText: String,
+) {
+    Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = "$stepName Results",
+            style = EnclaveThemeAccessor.spec.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = previewText,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            maxLines = 2,
+        )
     }
 }
 
@@ -173,86 +189,94 @@ internal fun ArtifactCard(
                 ).clickable(onClick = onClick)
                 .padding(12.dp),
     ) {
+        ArtifactCardThumbnail(badgeLabel = card.badgeLabel)
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        ArtifactCardTexts(card = card)
+    }
+}
+
+@Composable
+private fun ArtifactCardThumbnail(badgeLabel: String) {
+    Box(
+        modifier =
+            Modifier
+                .size(width = 56.dp, height = 76.dp)
+                .clip(EnclaveThemeAccessor.shapes.thumbnailCorner)
+                .background(EnclaveThemeAccessor.colors.surfaceRaised),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.document),
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.accent,
+                modifier = Modifier.size(32.dp),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Box(
                 modifier =
-                    Modifier
-                        .size(width = 56.dp, height = 76.dp)
-                        .clip(EnclaveThemeAccessor.shapes.thumbnailCorner)
-                        .background(EnclaveThemeAccessor.colors.surfaceRaised),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.document),
-                        contentDescription = null,
-                        tint = EnclaveThemeAccessor.colors.accent,
-                        modifier = Modifier.size(32.dp),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Box(
-                        modifier =
-                            Modifier.enclaveSurface(
-                                backgroundColor = EnclaveThemeAccessor.colors.accent,
-                                borderColor = EnclaveThemeAccessor.colors.accent,
-                                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
-                            ),
-                    ) {
-                        Text(
-                            text = card.badgeLabel,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                            style =
-                                EnclaveThemeAccessor.spec.typography.artifactBadge,
-                            color = EnclaveThemeAccessor.colors.onAccent,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
+                    Modifier.enclaveSurface(
+                        backgroundColor = EnclaveThemeAccessor.colors.accent,
+                        borderColor = EnclaveThemeAccessor.colors.accent,
+                        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
+                    ),
             ) {
                 Text(
-                    text = card.title,
+                    text = badgeLabel,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                     style =
-                        EnclaveThemeAccessor.spec.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                        EnclaveThemeAccessor.spec.typography.artifactBadge,
+                    color = EnclaveThemeAccessor.colors.onAccent,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = card.subtitle,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    maxLines = 1,
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = card.ctaLabel,
-                        style = EnclaveThemeAccessor.spec.typography.labelMedium,
-                        color = EnclaveThemeAccessor.colors.accent,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = EnclaveThemeAccessor.colors.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ArtifactCardTexts(card: ArtifactCardUiModel) {
+    Column(
+        modifier = Modifier.weight(1f),
+    ) {
+        Text(
+            text = card.title,
+            style =
+                EnclaveThemeAccessor.spec.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+            color = EnclaveThemeAccessor.colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = card.subtitle,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            maxLines = 1,
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = card.ctaLabel,
+                style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                color = EnclaveThemeAccessor.colors.accent,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.accent,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
