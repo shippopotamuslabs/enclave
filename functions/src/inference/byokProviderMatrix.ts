@@ -19,6 +19,7 @@ export const BYOK_PROVIDER_IDS = [
     'xai',
     'zai',
     'deepseek',
+    'meta',
 ] as const;
 export type ByokProviderId = (typeof BYOK_PROVIDER_IDS)[number];
 
@@ -86,6 +87,16 @@ export const BYOK_PROVIDER_MATRIX: Record<ByokProviderId, ByokProviderSpec> = {
         baseUrl: 'https://api.deepseek.com',
         authHeader: 'bearer',
         exactPaths: [CHAT_COMPLETIONS],
+        pathPrefixes: [],
+    },
+    // ENC-1163: Meta is vaultable for speech only. The relay unwraps a
+    // `meta` credential in-process and speaks the realtime STT protocol
+    // itself; the chat proxy allowlist stays empty so no chat path can
+    // be forwarded with a meta key (chat matrix semantics unchanged).
+    meta: {
+        baseUrl: 'https://api.meta.ai/v1',
+        authHeader: 'bearer',
+        exactPaths: [],
         pathPrefixes: [],
     },
 };
