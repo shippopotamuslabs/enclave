@@ -38,7 +38,7 @@ private val sortChipLabels =
         EnabledModelsSortUi.CONTEXT to "Context",
     )
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun EnabledModelsList(
@@ -165,9 +165,9 @@ private fun EnabledModelRow(
                     backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = enclaveBorderColor(),
                     withShadow = false,
-                ).padding(horizontal = 16.dp, vertical = 14.dp),
+                ).padding(horizontal = ShippopotamusSpacing.s16, vertical = ShippopotamusSpacing.s12),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
             Text(
