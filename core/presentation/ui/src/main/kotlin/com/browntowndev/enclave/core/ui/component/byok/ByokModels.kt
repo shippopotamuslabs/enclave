@@ -38,7 +38,6 @@ data class ApiModelDiscoveryUiState(
  * discovered models: the single implementation shared by onboarding and settings
  * discovery UI, so sort/search semantics cannot drift between features.
  */
-@Suppress("CyclomaticComplexMethod")
 fun filterDiscoveredModels(
     models: List<DiscoveredApiModelUi>,
     discovery: ApiModelDiscoveryUiState,
