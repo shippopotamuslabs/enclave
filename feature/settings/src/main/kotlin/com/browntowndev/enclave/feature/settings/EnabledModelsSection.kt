@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
@@ -27,6 +26,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 
 internal const val ENABLED_MODELS_PARTNER_LINE = "Runs on partner infrastructure via OpenRouter"
 
@@ -46,12 +46,11 @@ internal fun EnabledModelsList(
     onLabChange: (String?) -> Unit,
     onSortChange: (EnabledModelsSortUi) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
-    topPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(top = topPadding, bottom = ShippopotamusSpacing.s24),
+        contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
         enabledModelsHeaderItems(
@@ -200,62 +199,15 @@ private fun EnabledModelRow(
     }
 }
 
-private val previewEnabledModels =
-    listOf(
-        EnabledModelUi(
-            id = "anthropic/claude-sonnet-4.5",
-            displayName = "Anthropic: Claude Sonnet 4.5",
-            lab = "anthropic",
-            priceLabel = formatPriceLabel(3.0, 15.0),
-            contextLabel = formatContextLabel(1_000_000),
-            capabilityLabel = capabilityLabelFor(isMultimodal = true, supportsReasoning = true),
-            isEnabled = true,
-        ),
-        EnabledModelUi(
-            id = "deepseek/deepseek-chat-v3.1",
-            displayName = "DeepSeek: DeepSeek V3.1",
-            lab = "deepseek",
-            priceLabel = formatPriceLabel(0.25, 0.95),
-            contextLabel = formatContextLabel(163_840),
-            capabilityLabel = capabilityLabelFor(isMultimodal = false, supportsReasoning = true),
-            isEnabled = false,
-        ),
-        EnabledModelUi(
-            id = "google/gemini-3-flash-preview",
-            displayName = "Google: Gemini 3 Flash Preview",
-            lab = "google",
-            priceLabel = formatPriceLabel(0.50, 3.0),
-            contextLabel = formatContextLabel(1_048_576),
-            capabilityLabel = capabilityLabelFor(isMultimodal = true, supportsReasoning = true),
-            isEnabled = false,
-        ),
-        EnabledModelUi(
-            id = "google/gemini-3.1-pro-preview",
-            displayName = "Google: Gemini 3.1 Pro Preview",
-            lab = "google",
-            priceLabel = formatPriceLabel(2.0, 12.0),
-            contextLabel = formatContextLabel(1_048_576),
-            capabilityLabel = capabilityLabelFor(isMultimodal = true, supportsReasoning = true),
-            isEnabled = false,
-        ),
-        EnabledModelUi(
-            id = "openai/gpt-5",
-            displayName = "OpenAI: GPT-5",
-            lab = "openai",
-            priceLabel = formatPriceLabel(1.25, 10.0),
-            contextLabel = formatContextLabel(400_000),
-            capabilityLabel = capabilityLabelFor(isMultimodal = true, supportsReasoning = true),
-            isEnabled = true,
-        ),
-        EnabledModelUi(
-            id = "x-ai/grok-4.20",
-            displayName = "SpaceXSI: Grok 4.20",
-            lab = "x-ai",
-            priceLabel = formatPriceLabel(1.25, 2.50),
-            contextLabel = formatContextLabel(2_000_000),
-            capabilityLabel = capabilityLabelFor(isMultimodal = true, supportsReasoning = true),
-            isEnabled = false,
-        ),
+private val previewEnabledModelsState =
+    buildEnabledModelsUiState(
+        enabledState =
+            EnabledModelsState(
+                enabledModelIds = setOf("anthropic/claude-sonnet-4.5", "openai/gpt-5"),
+                isSeeded = true,
+            ),
+        transient = EnabledModelsTransientState(tab = ModelConfigurationTabUi.ENABLED_MODELS),
+        defaultModels = emptyList(),
     )
 
 @Preview(showBackground = true, name = "Enabled Models Section")
@@ -266,19 +218,11 @@ private fun PreviewEnabledModelsList() {
             EnclaveSectionHeader(text = "Enabled Models")
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
             EnabledModelsList(
-                state =
-                    EnabledModelsUiState(
-                        tab = ModelConfigurationTabUi.ENABLED_MODELS,
-                        labs = listOf("anthropic", "deepseek", "google", "openai", "x-ai"),
-                        models = previewEnabledModels,
-                        enabledCount = 2,
-                        totalCount = 6,
-                    ),
+                state = previewEnabledModelsState,
                 onSearchQueryChange = {},
                 onLabChange = {},
                 onSortChange = {},
                 onToggleEnabledModel = { _, _ -> },
-                topPadding = 0.dp,
                 modifier = Modifier.height(420.dp),
             )
         }

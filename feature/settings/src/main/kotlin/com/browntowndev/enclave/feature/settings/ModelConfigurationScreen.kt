@@ -11,7 +11,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
@@ -114,7 +113,6 @@ fun ModelConfigurationScreen(
                 onLabChange = onEnabledModelsLabChange,
                 onSortChange = onEnabledModelsSortChange,
                 onToggleEnabledModel = onToggleEnabledModel,
-                topPadding = 0.dp,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -123,7 +121,6 @@ fun ModelConfigurationScreen(
                 shimmer = shimmer,
                 isLoading = isLoading,
                 onShowAssignmentDialog = onShowAssignmentDialog,
-                topPadding = 0.dp,
             )
         }
 
@@ -157,14 +154,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.ModelAssignmentsList(
     shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
     isLoading: Boolean,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
-    topPadding: androidx.compose.ui.unit.Dp,
 ) {
     LazyColumn(
         modifier =
             Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-        contentPadding = PaddingValues(top = topPadding),
+        contentPadding = PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
         item {

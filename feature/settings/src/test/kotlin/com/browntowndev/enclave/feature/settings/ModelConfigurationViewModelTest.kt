@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
@@ -225,12 +226,12 @@ class ModelConfigurationViewModelTest {
                         clearDefaultModel = clearDefaultModelUseCase,
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
                         observeEnabledModels =
-                            com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
+                            ObserveEnabledModelsUseCase(
                                 enabledModelsPort,
                             ),
                         setModelEnabled =
-                            com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
-                                com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
+                            SetModelEnabledUseCase(
+                                EnabledModelsGuard(
                                     enabledModelsPort,
                                 ),
                                 enabledModelsDefaultPort,

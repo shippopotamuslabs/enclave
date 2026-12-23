@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 
 /**
  * ENC-437 goldens for the model-configure (per type) detail screen and
@@ -129,7 +130,7 @@ private fun EnabledModelsSample() {
         val enabled =
             buildEnabledModelsUiState(
                 enabledState =
-                    com.browntowndev.enclave.domain.model.config.EnabledModelsState(
+                    EnabledModelsState(
                         enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),
                         isSeeded = true,
                     ),
