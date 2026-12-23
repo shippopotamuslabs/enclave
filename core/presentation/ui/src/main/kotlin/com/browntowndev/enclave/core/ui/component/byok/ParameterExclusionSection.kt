@@ -33,6 +33,18 @@ fun ParameterExclusionSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            ParameterExclusionChips(parameterSupport = parameterSupport, config = config, onConfigChange = onConfigChange)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun androidx.compose.foundation.layout.FlowRowScope.ParameterExclusionChips(
+    parameterSupport: ApiModelParameterSupportUi,
+    config: ApiModelConfigUi,
+    onConfigChange: (ApiModelConfigUi) -> Unit,
+) {
             if (parameterSupport.supportsMaxTokens) {
                 ParameterExclusionChip(
                     label = "Max Tokens",
@@ -82,8 +94,6 @@ fun ParameterExclusionSection(
                     onSelectedChange = { onConfigChange(config.copy(presencePenaltyDisabled = it)) },
                 )
             }
-        }
-    }
 }
 
 @Composable

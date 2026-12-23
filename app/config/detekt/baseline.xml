@@ -1,11 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues />
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:EnclaveApp.kt$@Composable fun EnclaveApp( viewModel: EnclaveAppViewModel = hiltViewModel(), initialRoute: String = Routes.MODEL_DOWNLOAD, modelsResult: DownloadModelsResult?, errorMessage: String? = null, navigationIntent: Intent? = null, refreshDownloadPlan: DownloadPlanRefresher? = null, updateAvailableVersionName: String? = null, updateDownloadUrl: String? = null, onUpdateDownloadClick: ((String) -&gt; Unit)? = null, onUpdateDismissed: (() -&gt; Unit)? = null, )</ID>
-    <ID>CognitiveComplexMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
-    <ID>CognitiveComplexMethod:MainViewModel.kt$MainViewModel$fun confirmAdoptCloud()</ID>
-    <ID>CognitiveComplexMethod:MainViewModel.kt$MainViewModel$fun unlockVault( password: String, enableBiometric: Boolean = false, )</ID>
-    <ID>CognitiveComplexMethod:MainViewModel.kt$MainViewModel$fun unlockWithBiometricCipher(cipher: Cipher)</ID>
-  </CurrentIssues>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues/>
 </SmellBaseline>

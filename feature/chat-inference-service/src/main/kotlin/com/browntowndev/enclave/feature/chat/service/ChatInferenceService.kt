@@ -187,12 +187,7 @@ class ChatInferenceService : Service() {
             serviceScope.launch {
                 val persistenceSession =
                     chatGenerationProgressPersister.startSession(
-                        mode =
-                            if (modelOverride != null) {
-                                Mode.OTHER
-                            } else {
-                                modelType.toSingleModelMode()
-                            },
+                        mode = inferenceMode(modelOverride, modelType),
                         chatId = chatId,
                         userMessageId = userMessageId,
                         assistantMessageId = assistantMessageId,
@@ -203,94 +198,43 @@ class ChatInferenceService : Service() {
                         TAG,
                         "service job started chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
                     )
-                    val states =
-                        if (modelOverride != null) {
-                            directChatInferenceExecutor.executeWithResolvedModelOverride(
-                                prompt = prompt,
-                                userMessageId = userMessageId,
-                                assistantMessageId = assistantMessageId,
-                                chatId = chatId,
-                                userHasImage = userHasImage,
-                                modelOverride = modelOverride,
-                            )
-                        } else {
-                            directChatInferenceExecutor.execute(
+                    collectInferenceStates(
+                        states =
+                            inferenceStates(
                                 prompt = prompt,
                                 userMessageId = userMessageId,
                                 assistantMessageId = assistantMessageId,
                                 chatId = chatId,
                                 userHasImage = userHasImage,
                                 modelType = effectiveModelType,
-                                backgroundInferenceEnabled = false,
-                            )
-                        }
-                    states.collect { state ->
-                        val failedError = (state as? MessageGenerationState.Failed)?.error
-                        val mappedState =
-                            if (failedError is ActiveModelConfigurationDecryptException) {
-                                ChatInferenceDecryptFailureMapper.toFailedState(effectiveModelType)
-                            } else {
-                                state
-                            }
-                        if (mappedState is MessageGenerationState.Finished) {
-                            maybeShowCompletionNotification(chatId)
-                        }
-                        publishState(
-                            chatId = chatId,
-                            assistantMessageId = assistantMessageId,
-                            state = mappedState,
-                            persistenceSession = persistenceSession,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    loggingPort.info(
-                        TAG,
-                        "Inference cancelled in service chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
+                                modelOverride = modelOverride,
+                            ),
+                        chatId = chatId,
+                        assistantMessageId = assistantMessageId,
+                        effectiveModelType = effectiveModelType,
+                        persistenceSession = persistenceSession,
                     )
-                    cancelChatInferenceUseCase()
-                    withContext(NonCancellable) {
-                        // Cleanup persists must never double-fault: a persist
-                        // Error here would mask the cancellation being handled.
-                        try {
-                            persistenceSession.flush(markIncompleteAsCancelled = true)
-                        } catch (persistError: Error) {
-                            loggingPort.error(TAG, "Cleanup persist failed with system error", persistError)
-                        }
-                        try {
-                            publishCancelledTerminalSnapshot(
-                                chatId = chatId,
-                                assistantMessageId = assistantMessageId,
-                                persistenceSession = persistenceSession,
-                            )
-                        } catch (persistError: Error) {
-                            loggingPort.error(TAG, "Cancelled snapshot publish failed with system error", persistError)
-                        }
-                    }
+                } catch (e: CancellationException) {
+                    handleInferenceCancellation(chatId, assistantMessageId, persistenceSession)
                     throw e
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Inference failed in service", e)
-                    try {
-                        publishState(
-                            chatId = chatId,
-                            assistantMessageId = assistantMessageId,
-                            state = MessageGenerationState.Failed(e, effectiveModelType),
-                            persistenceSession = persistenceSession,
-                        )
-                    } catch (persistError: Error) {
-                        loggingPort.error(TAG, "Failure publish failed with system error", persistError)
-                    }
+                    publishFailureState(
+                        chatId = chatId,
+                        assistantMessageId = assistantMessageId,
+                        state = MessageGenerationState.Failed(e, effectiveModelType),
+                        persistenceSession = persistenceSession,
+                        logMessage = "Failure publish failed with system error",
+                    )
                 } catch (e: Throwable) {
                     loggingPort.error(TAG, "Inference failed in service due to system error", e)
-                    try {
-                        publishState(
-                            chatId = chatId,
-                            assistantMessageId = assistantMessageId,
-                            state = MessageGenerationState.Failed(RuntimeException(e), effectiveModelType),
-                            persistenceSession = persistenceSession,
-                        )
-                    } catch (persistError: Error) {
-                        loggingPort.error(TAG, "System-error publish failed with system error", persistError)
-                    }
+                    publishFailureState(
+                        chatId = chatId,
+                        assistantMessageId = assistantMessageId,
+                        state = MessageGenerationState.Failed(RuntimeException(e), effectiveModelType),
+                        persistenceSession = persistenceSession,
+                        logMessage = "System-error publish failed with system error",
+                    )
                 } finally {
                     if (currentJob === this@launch) {
                         currentJob = null
@@ -301,6 +245,135 @@ class ChatInferenceService : Service() {
                 }
             }
         currentJob = inferenceJob
+    }
+
+    private fun inferenceMode(
+        modelOverride: ChatModelOverride?,
+        modelType: ModelType,
+    ): Mode =
+        if (modelOverride != null) {
+            Mode.OTHER
+        } else {
+            modelType.toSingleModelMode()
+        }
+
+    private fun inferenceStates(
+        prompt: String,
+        userMessageId: MessageId,
+        assistantMessageId: MessageId,
+        chatId: ChatId,
+        userHasImage: Boolean,
+        modelType: ModelType,
+        modelOverride: ChatModelOverride?,
+    ): kotlinx.coroutines.flow.Flow<MessageGenerationState> =
+        if (modelOverride != null) {
+            directChatInferenceExecutor.executeWithResolvedModelOverride(
+                prompt = prompt,
+                userMessageId = userMessageId,
+                assistantMessageId = assistantMessageId,
+                chatId = chatId,
+                userHasImage = userHasImage,
+                modelOverride = modelOverride,
+            )
+        } else {
+            directChatInferenceExecutor.execute(
+                prompt = prompt,
+                userMessageId = userMessageId,
+                assistantMessageId = assistantMessageId,
+                chatId = chatId,
+                userHasImage = userHasImage,
+                modelType = modelType,
+                backgroundInferenceEnabled = false,
+            )
+        }
+
+    private suspend fun collectInferenceStates(
+        states: kotlinx.coroutines.flow.Flow<MessageGenerationState>,
+        chatId: ChatId,
+        assistantMessageId: MessageId,
+        effectiveModelType: ModelType,
+        persistenceSession: ChatGenerationProgressSession,
+    ) {
+        states.collect { state ->
+            val mappedState = mapInferenceState(state, effectiveModelType)
+            if (mappedState is MessageGenerationState.Finished) {
+                maybeShowCompletionNotification(chatId)
+            }
+            publishState(
+                chatId = chatId,
+                assistantMessageId = assistantMessageId,
+                state = mappedState,
+                persistenceSession = persistenceSession,
+            )
+        }
+    }
+
+    private fun mapInferenceState(
+        state: MessageGenerationState,
+        effectiveModelType: ModelType,
+    ): MessageGenerationState {
+        val failedError = (state as? MessageGenerationState.Failed)?.error
+        return if (failedError is ActiveModelConfigurationDecryptException) {
+            ChatInferenceDecryptFailureMapper.toFailedState(effectiveModelType)
+        } else {
+            state
+        }
+    }
+
+    private suspend fun handleInferenceCancellation(
+        chatId: ChatId,
+        assistantMessageId: MessageId,
+        persistenceSession: ChatGenerationProgressSession,
+    ) {
+        loggingPort.info(
+            TAG,
+            "Inference cancelled in service chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
+        )
+        cancelChatInferenceUseCase()
+        withContext(NonCancellable) {
+            // Cleanup persists must never double-fault: a persist
+            // Error here would mask the cancellation being handled.
+            publishCleanupSuppressingError("Cleanup persist failed with system error") {
+                persistenceSession.flush(markIncompleteAsCancelled = true)
+            }
+            publishCleanupSuppressingError("Cancelled snapshot publish failed with system error") {
+                publishCancelledTerminalSnapshot(
+                    chatId = chatId,
+                    assistantMessageId = assistantMessageId,
+                    persistenceSession = persistenceSession,
+                )
+            }
+        }
+    }
+
+    private suspend fun publishCleanupSuppressingError(
+        logMessage: String,
+        block: suspend () -> Unit,
+    ) {
+        try {
+            block()
+        } catch (persistError: Error) {
+            loggingPort.error(TAG, logMessage, persistError)
+        }
+    }
+
+    private suspend fun publishFailureState(
+        chatId: ChatId,
+        assistantMessageId: MessageId,
+        state: MessageGenerationState,
+        persistenceSession: ChatGenerationProgressSession,
+        logMessage: String,
+    ) {
+        try {
+            publishState(
+                chatId = chatId,
+                assistantMessageId = assistantMessageId,
+                state = state,
+                persistenceSession = persistenceSession,
+            )
+        } catch (persistError: Error) {
+            loggingPort.error(TAG, logMessage, persistError)
+        }
     }
 
     private suspend fun publishCancelledTerminalSnapshot(

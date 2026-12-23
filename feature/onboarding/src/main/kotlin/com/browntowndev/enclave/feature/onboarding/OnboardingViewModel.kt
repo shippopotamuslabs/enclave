@@ -139,31 +139,13 @@ class OnboardingViewModel
             val state = _uiState.value
             when (state.currentStep) {
                 0 -> {
-                    if (!state.ageConfirmed || !state.tosAccepted) return
-                    if (state.flowMode == OnboardingFlowModeUi.RESTORED) {
+                    if (state.ageConfirmed && state.tosAccepted && state.flowMode == OnboardingFlowModeUi.RESTORED) {
                         onCompleteOnboarding()
-                        return
-                    }
-                    _uiState.update { it.copy(currentStep = 1) }
-                }
-                1 -> {
-                    when (state.selectedModelChoice) {
-                        ModelChoice.LOCAL -> _uiState.update { it.copy(currentStep = 3) }
-                        ModelChoice.SET_UP_LATER -> _uiState.update { it.copy(currentStep = 2) }
-                        ModelChoice.API -> {
-                            if (!state.hasSelectedProvider ||
-                                state.apiKey.isBlank() ||
-                                state.apiModelPresetDraft.modelId.isBlank()
-                            ) {
-                                return
-                            }
-                            _uiState.update { it.copy(currentStep = 2) }
-                        }
-                        ModelChoice.UNDECIDED,
-                        ModelChoice.RESTORED,
-                        -> return
+                    } else {
+                        _uiState.update { current -> advanceOnboardingFromTermsStep(current) }
                     }
                 }
+                1 -> _uiState.update { current -> advanceOnboardingFromModelChoiceStep(current) }
                 2 -> _uiState.update { it.copy(currentStep = 3) }
                 3 -> onCompleteOnboarding()
                 else -> Unit
@@ -266,6 +248,13 @@ class OnboardingViewModel
             val apiKeyAtLaunch = state.apiKey
             val baseUrlAtLaunch = state.apiModelAssetDraft.baseUrl
             val generation = ++discoveryGeneration
+            val launch =
+                ApiDiscoveryLaunch(
+                    generation = generation,
+                    providerUi = providerUi,
+                    apiKeyAtLaunch = apiKeyAtLaunch,
+                    baseUrlAtLaunch = baseUrlAtLaunch,
+                )
             _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.copy(isLoading = true), discoveryError = null) }
             viewModelScope.launch {
                 try {
@@ -280,22 +269,7 @@ class OnboardingViewModel
                     val result = discoverApiModelsUseCase(request)
                     val models = result.models.filter { it.isChatCapable }.map { it.toUi() }
                     _uiState.update { current ->
-                        if (isStaleDiscovery(current, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
-                            current
-                        } else {
-                            val preset = current.apiModelPresetDraft.normalizeFromDiscoveredModels(models)
-                            current.copy(
-                                apiModelDiscovery =
-                                    current.apiModelDiscovery.copy(
-                                        models = models,
-                                        filteredModels = filterDiscoveredModels(models, current.apiModelDiscovery),
-                                        isLoading = false,
-                                        isTruncated = result.isTruncated,
-                                    ),
-                                apiModelPresetDraft = preset,
-                                discoveryError = null,
-                            )
-                        }
+                        apiDiscoverySuccessState(current, launch, discoveryGeneration, models, result.isTruncated)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -307,14 +281,7 @@ class OnboardingViewModel
                             cause = e,
                         )
                         _uiState.update { current ->
-                            if (isStaleDiscovery(current, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
-                                current
-                            } else {
-                                current.copy(
-                                    apiModelDiscovery = current.apiModelDiscovery.copy(isLoading = false),
-                                    discoveryError = "Model discovery failed",
-                                )
-                            }
+                            apiDiscoveryFailureState(current, launch, discoveryGeneration)
                         }
                     }
                 }
@@ -644,26 +611,7 @@ private fun launchFetchTtsModels(
             val models =
                 ApiProviderModelPolicy.filterTtsModels(result.models, provider).map { it.toUi() }
             uiState.update { current ->
-                val currentDraft = current.ttsProviderAssetDraft
-                if (currentDraft.provider != providerAtLaunch ||
-                    currentDraft.baseUrl != baseUrlAtLaunch
-                ) {
-                    return@update current
-                }
-                current.copy(
-                    ttsDiscovery =
-                        current.ttsDiscovery.copy(
-                            models = models,
-                            filteredModels =
-                                filterDiscoveredModels(
-                                    models,
-                                    current.ttsDiscovery,
-                                    requireChatCapability = false,
-                                ),
-                            isLoading = false,
-                            isTruncated = result.isTruncated,
-                        ),
-                )
+                ttsDiscoverySuccessState(current, providerAtLaunch, baseUrlAtLaunch, models, result.isTruncated)
             }
         } catch (e: CancellationException) {
             throw e
@@ -674,18 +622,119 @@ private fun launchFetchTtsModels(
                 cause = e,
             )
             uiState.update { current ->
-                val currentDraft = current.ttsProviderAssetDraft
-                if (currentDraft.provider != providerAtLaunch ||
-                    currentDraft.baseUrl != baseUrlAtLaunch
-                ) {
-                    current
-                } else {
-                    current.copy(
-                        ttsDiscovery = current.ttsDiscovery.copy(isLoading = false),
-                        ttsDiscoveryError = "TTS model discovery failed",
-                    )
-                }
+                ttsDiscoveryFailureState(current, providerAtLaunch, baseUrlAtLaunch)
             }
         }
     }
+}
+
+private fun ttsDiscoveryScopeCurrent(
+    current: OnboardingUiState,
+    providerAtLaunch: ApiProviderUi,
+    baseUrlAtLaunch: String?,
+): Boolean {
+    val draft = current.ttsProviderAssetDraft
+    return draft.provider == providerAtLaunch && draft.baseUrl == baseUrlAtLaunch
+}
+
+private fun ttsDiscoverySuccessState(
+    current: OnboardingUiState,
+    providerAtLaunch: ApiProviderUi,
+    baseUrlAtLaunch: String?,
+    models: List<com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi>,
+    isTruncated: Boolean,
+): OnboardingUiState {
+    if (!ttsDiscoveryScopeCurrent(current, providerAtLaunch, baseUrlAtLaunch)) {
+        return current
+    }
+    return current.copy(
+        ttsDiscovery =
+            current.ttsDiscovery.copy(
+                models = models,
+                filteredModels =
+                    filterDiscoveredModels(
+                        models,
+                        current.ttsDiscovery,
+                        requireChatCapability = false,
+                    ),
+                isLoading = false,
+                isTruncated = isTruncated,
+            ),
+    )
+}
+
+private fun ttsDiscoveryFailureState(
+    current: OnboardingUiState,
+    providerAtLaunch: ApiProviderUi,
+    baseUrlAtLaunch: String?,
+): OnboardingUiState {
+    if (!ttsDiscoveryScopeCurrent(current, providerAtLaunch, baseUrlAtLaunch)) {
+        return current
+    }
+    return current.copy(
+        ttsDiscovery = current.ttsDiscovery.copy(isLoading = false),
+        ttsDiscoveryError = "TTS model discovery failed",
+    )
+}
+
+private data class ApiDiscoveryLaunch(
+    val generation: Int,
+    val providerUi: ApiProviderUi,
+    val apiKeyAtLaunch: String,
+    val baseUrlAtLaunch: String?,
+)
+
+private fun apiDiscoverySuccessState(
+    current: OnboardingUiState,
+    launch: ApiDiscoveryLaunch,
+    currentGeneration: Int,
+    models: List<com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi>,
+    isTruncated: Boolean,
+): OnboardingUiState {
+    if (
+        isStaleDiscovery(
+            current,
+            launch.generation,
+            currentGeneration,
+            launch.providerUi,
+            launch.apiKeyAtLaunch,
+            launch.baseUrlAtLaunch,
+        )
+    ) {
+        return current
+    }
+    return current.copy(
+        apiModelDiscovery =
+            current.apiModelDiscovery.copy(
+                models = models,
+                filteredModels = filterDiscoveredModels(models, current.apiModelDiscovery),
+                isLoading = false,
+                isTruncated = isTruncated,
+            ),
+        apiModelPresetDraft = current.apiModelPresetDraft.normalizeFromDiscoveredModels(models),
+        discoveryError = null,
+    )
+}
+
+private fun apiDiscoveryFailureState(
+    current: OnboardingUiState,
+    launch: ApiDiscoveryLaunch,
+    currentGeneration: Int,
+): OnboardingUiState {
+    if (
+        isStaleDiscovery(
+            current,
+            launch.generation,
+            currentGeneration,
+            launch.providerUi,
+            launch.apiKeyAtLaunch,
+            launch.baseUrlAtLaunch,
+        )
+    ) {
+        return current
+    }
+    return current.copy(
+        apiModelDiscovery = current.apiModelDiscovery.copy(isLoading = false),
+        discoveryError = "Model discovery failed",
+    )
 }

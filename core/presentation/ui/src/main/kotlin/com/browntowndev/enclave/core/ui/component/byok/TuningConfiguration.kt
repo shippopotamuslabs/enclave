@@ -26,6 +26,25 @@ fun TuningConfiguration(
     config: ApiModelConfigUi,
     onConfigChange: (ApiModelConfigUi) -> Unit,
 ) {
+    TuningTopKAndReasoning(
+        parameterSupport = parameterSupport,
+        config = config,
+        onConfigChange = onConfigChange,
+    )
+    TuningPenaltySliders(
+        parameterSupport = parameterSupport,
+        config = config,
+        onConfigChange = onConfigChange,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TuningTopKAndReasoning(
+    parameterSupport: ApiModelParameterSupportUi,
+    config: ApiModelConfigUi,
+    onConfigChange: (ApiModelConfigUi) -> Unit,
+) {
     val reasoningPolicy = parameterSupport.reasoningPolicy
 
     if (parameterSupport.supportsTopK) {
@@ -73,7 +92,14 @@ fun TuningConfiguration(
             color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
+}
 
+@Composable
+private fun TuningPenaltySliders(
+    parameterSupport: ApiModelParameterSupportUi,
+    config: ApiModelConfigUi,
+    onConfigChange: (ApiModelConfigUi) -> Unit,
+) {
     if (parameterSupport.supportsMinP) {
         TuningSlider(
             label = "Min P",

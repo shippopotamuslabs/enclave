@@ -120,118 +120,27 @@ fun ModelSelectionContent(
                 }
             }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            EnclaveIconButton(
-                onClick = {
-                    if (isProviderFiltering) {
-                        onUpdateSearchQuery("")
-                        isProviderFiltering = false
-                    } else {
-                        onUpdateSearchQuery("")
-                        isProviderFiltering = true
-                    }
-                },
-                icon =
-                    if (isProviderFiltering) {
-                        Icons.AutoMirrored.Filled.ArrowBack
-                    } else {
-                        Icons.Default.FilterList
-                    },
-                contentDescription =
-                    if (isProviderFiltering) {
-                        "Back to models"
-                    } else {
-                        "Filter by provider"
-                    },
-                size = 48.dp,
-                withShadow = true,
-            )
-
-            EnclaveSearchField(
-                value = searchQuery,
-                onValueChange = onUpdateSearchQuery,
-                placeholder =
-                    if (isProviderFiltering) {
-                        "Search providers"
-                    } else {
-                        "Search models"
-                    },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        ModelSelectionSearchRow(
+            isProviderFiltering = isProviderFiltering,
+            searchQuery = searchQuery,
+            onToggleFiltering = {
+                onUpdateSearchQuery("")
+                isProviderFiltering = !isProviderFiltering
+            },
+            onUpdateSearchQuery = onUpdateSearchQuery,
+        )
 
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 
-        if (!isProviderFiltering) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val hasCreated = availableModels.any { it.created != null }
-                val hasPrice = availableModels.any { it.promptPrice != null || it.completionPrice != null }
-
-                if (hasCreated || hasPrice) {
-                    EnclaveFilterChip(
-                        label = "A-Z",
-                        selected = sortOption == ModelSortOption.A_TO_Z,
-                        onClick = { onUpdateSortOption(ModelSortOption.A_TO_Z) },
-                    )
-                    if (hasCreated) {
-                        EnclaveFilterChip(
-                            label = "Newest",
-                            selected = sortOption == ModelSortOption.NEWEST,
-                            onClick = { onUpdateSortOption(ModelSortOption.NEWEST) },
-                        )
-                    }
-                    if (hasPrice) {
-                        EnclaveFilterChip(
-                            label = "Price",
-                            selected = sortOption == ModelSortOption.PRICE_LOW_TO_HIGH,
-                            onClick = { onUpdateSortOption(ModelSortOption.PRICE_LOW_TO_HIGH) },
-                        )
-                    }
-                }
-            }
-            if (providerFilters.isNotEmpty()) {
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    providerFilters.forEach { provider ->
-                        EnclaveFilterChip(
-                            label = provider,
-                            selected = true,
-                            onClick = { onToggleProviderFilter(provider) },
-                            showClearIconWhenSelected = true,
-                        )
-                    }
-                    if (providerFilters.size > 1) {
-                        Text(
-                            text = "Clear All",
-                            color = EnclaveThemeAccessor.colors.accent,
-                            style =
-                                EnclaveThemeAccessor.spec.typography.labelLarge
-                                    .copy(fontWeight = FontWeight.Bold),
-                            modifier =
-                                Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .clickable { onClearProviderFilters() }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-        } else {
-            EnclaveSectionHeader(text = "Select Providers")
-        }
+        ModelSelectionFilterHeader(
+            isProviderFiltering = isProviderFiltering,
+            availableModels = availableModels,
+            sortOption = sortOption,
+            providerFilters = providerFilters,
+            onUpdateSortOption = onUpdateSortOption,
+            onToggleProviderFilter = onToggleProviderFilter,
+            onClearProviderFilters = onClearProviderFilters,
+        )
 
         val showCustomModel = !isProviderFiltering && searchQuery.isNotBlank() && filteredModels.none { it.modelId == searchQuery }
 
@@ -240,14 +149,7 @@ fun ModelSelectionContent(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             if (isProviderFiltering) {
-                items(filteredProviders, key = { it }, contentType = { "model_provider_filter" }) { provider ->
-                    val isSelected = providerFilters.contains(provider)
-                    EnclaveSelectionCard(
-                        title = provider,
-                        isSelected = isSelected,
-                        onClick = { onToggleProviderFilter(provider) },
-                    )
-                }
+                modelProviderFilterItems(filteredProviders, providerFilters, onToggleProviderFilter)
             } else {
                 if (showCustomModel) {
                     item(key = "custom:$searchQuery") {
@@ -261,18 +163,189 @@ fun ModelSelectionContent(
                     }
                 }
 
-                items(filteredModels, key = { it.modelId }, contentType = { "discovered_model" }) { model ->
-                    EnclaveSelectionCard(
-                        title = model.name ?: model.modelId,
-                        subtitle = modelSelectionSubtitle(model),
-                        onClick = {
-                            onModelSelected(model.modelId)
-                            onDismissRequest()
-                        },
-                    )
-                }
+                modelListItems(filteredModels, onModelSelected, onDismissRequest)
             }
         }
+    }
+}
+
+@Composable
+private fun ModelSelectionSearchRow(
+    isProviderFiltering: Boolean,
+    searchQuery: String,
+    onToggleFiltering: () -> Unit,
+    onUpdateSearchQuery: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        EnclaveIconButton(
+            onClick = onToggleFiltering,
+            icon =
+                if (isProviderFiltering) {
+                    Icons.AutoMirrored.Filled.ArrowBack
+                } else {
+                    Icons.Default.FilterList
+                },
+            contentDescription =
+                if (isProviderFiltering) {
+                    "Back to models"
+                } else {
+                    "Filter by provider"
+                },
+            size = 48.dp,
+            withShadow = true,
+        )
+
+        EnclaveSearchField(
+            value = searchQuery,
+            onValueChange = onUpdateSearchQuery,
+            placeholder =
+                if (isProviderFiltering) {
+                    "Search providers"
+                } else {
+                    "Search models"
+                },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ModelSelectionFilterHeader(
+    isProviderFiltering: Boolean,
+    availableModels: List<DiscoveredApiModelUi>,
+    sortOption: ModelSortOption,
+    providerFilters: Set<String>,
+    onUpdateSortOption: (ModelSortOption) -> Unit,
+    onToggleProviderFilter: (String) -> Unit,
+    onClearProviderFilters: () -> Unit,
+) {
+    if (!isProviderFiltering) {
+        ModelSelectionSortRow(
+            availableModels = availableModels,
+            sortOption = sortOption,
+            onUpdateSortOption = onUpdateSortOption,
+        )
+        ModelSelectionActiveFilters(
+            providerFilters = providerFilters,
+            onToggleProviderFilter = onToggleProviderFilter,
+            onClearProviderFilters = onClearProviderFilters,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+    } else {
+        EnclaveSectionHeader(text = "Select Providers")
+    }
+}
+
+@Composable
+private fun ModelSelectionSortRow(
+    availableModels: List<DiscoveredApiModelUi>,
+    sortOption: ModelSortOption,
+    onUpdateSortOption: (ModelSortOption) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val hasCreated = availableModels.any { it.created != null }
+        val hasPrice = availableModels.any { it.promptPrice != null || it.completionPrice != null }
+
+        if (hasCreated || hasPrice) {
+            EnclaveFilterChip(
+                label = "A-Z",
+                selected = sortOption == ModelSortOption.A_TO_Z,
+                onClick = { onUpdateSortOption(ModelSortOption.A_TO_Z) },
+            )
+            if (hasCreated) {
+                EnclaveFilterChip(
+                    label = "Newest",
+                    selected = sortOption == ModelSortOption.NEWEST,
+                    onClick = { onUpdateSortOption(ModelSortOption.NEWEST) },
+                )
+            }
+            if (hasPrice) {
+                EnclaveFilterChip(
+                    label = "Price",
+                    selected = sortOption == ModelSortOption.PRICE_LOW_TO_HIGH,
+                    onClick = { onUpdateSortOption(ModelSortOption.PRICE_LOW_TO_HIGH) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ModelSelectionActiveFilters(
+    providerFilters: Set<String>,
+    onToggleProviderFilter: (String) -> Unit,
+    onClearProviderFilters: () -> Unit,
+) {
+    if (providerFilters.isNotEmpty()) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            providerFilters.forEach { provider ->
+                EnclaveFilterChip(
+                    label = provider,
+                    selected = true,
+                    onClick = { onToggleProviderFilter(provider) },
+                    showClearIconWhenSelected = true,
+                )
+            }
+            if (providerFilters.size > 1) {
+                Text(
+                    text = "Clear All",
+                    color = EnclaveThemeAccessor.colors.accent,
+                    style =
+                        EnclaveThemeAccessor.spec.typography.labelLarge
+                            .copy(fontWeight = FontWeight.Bold),
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterVertically)
+                            .clickable { onClearProviderFilters() }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.modelProviderFilterItems(
+    filteredProviders: List<String>,
+    providerFilters: Set<String>,
+    onToggleProviderFilter: (String) -> Unit,
+) {
+    items(filteredProviders, key = { it }, contentType = { "model_provider_filter" }) { provider ->
+        val isSelected = providerFilters.contains(provider)
+        EnclaveSelectionCard(
+            title = provider,
+            isSelected = isSelected,
+            onClick = { onToggleProviderFilter(provider) },
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.modelListItems(
+    filteredModels: List<DiscoveredApiModelUi>,
+    onModelSelected: (String) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    items(filteredModels, key = { it.modelId }, contentType = { "discovered_model" }) { model ->
+        EnclaveSelectionCard(
+            title = model.name ?: model.modelId,
+            subtitle = modelSelectionSubtitle(model),
+            onClick = {
+                onModelSelected(model.modelId)
+                onDismissRequest()
+            },
+        )
     }
 }
 

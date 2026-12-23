@@ -329,9 +329,7 @@ class MainViewModel
                 ),
             ) {
                 loggingPort.debug(TAG, "unlockVault: Attempting unlock")
-                _startupState.update {
-                    if (it is AppStartupState.Ready) it.copy(isUnlocking = true, vaultErrorMessage = null) else it
-                }
+                setVaultUnlocking()
 
                 try {
                     val (saltBase64, salt) = vaultSession.resolveOrCreateSalt()
@@ -339,106 +337,145 @@ class MainViewModel
                     val wrappedDekBase64 = vaultSession.resolveWrappedDek()
                     val verificationCiphertext = vaultSession.resolveVerification()
 
-                    if (wrappedDekBase64.isNullOrBlank()) {
-                        // First-time vault creation: generate DEK, wrap with KEK, persist.
-                        loggingPort.info(TAG, "unlockVault: No wrapped DEK found, creating new vault")
-                        val createResult = createVaultUseCase(password, salt)
-                        if (createResult.isFailure) {
-                            loggingPort.error(TAG, "unlockVault: Failed to create vault", createResult.exceptionOrNull())
-                            _startupState.update {
-                                if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Failed to initialize vault") else it
-                            }
-                            return@launch
+                    val unlocked =
+                        if (wrappedDekBase64.isNullOrBlank()) {
+                            // First-time vault creation: generate DEK, wrap with KEK, persist.
+                            createNewVault(password, salt, saltBase64, verificationCiphertext)
+                        } else {
+                            // Existing vault: derive KEK, unwrap DEK, cache.
+                            unlockExistingVault(password, salt, saltBase64, wrappedDekBase64, verificationCiphertext)
                         }
-                        val wrapped = createResult.getOrThrow()
-                        val newWrappedBase64 = vaultSession.encodeBase64(wrapped)
-                        // CreateVaultUseCase always derives at the current KDF count, so a
-                        // pre-existing legacy salt string is re-encoded to declare it.
-                        vaultSession.persistWrappedDek(newWrappedBase64, salt = vaultSession.currentEncodedSalt(saltBase64))
-                        vaultSession.ensureVerificationStored(verificationCiphertext)
-                    } else {
-                        // Existing vault: derive KEK, unwrap DEK, cache.
-                        val wrappedBytes = vaultSession.decodeBase64(wrappedDekBase64)
-                        val unlockResult =
-                            unlockVaultUseCase(
-                                password,
-                                salt,
-                                wrappedBytes,
-                                vaultSession.saltIterations(saltBase64),
-                            )
-                        if (unlockResult.isFailure) {
-                            loggingPort.error(TAG, "unlockVault: Wrong password (DEK unwrap failed)", unlockResult.exceptionOrNull())
-                            _startupState.update {
-                                if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Incorrect Vault Password") else it
-                            }
-                            return@launch
-                        }
-
-                        if (!verifyMagicOrFail(verificationCiphertext)) {
-                            return@launch
-                        }
-                        vaultSession.ensureVerificationStored(verificationCiphertext)
-                        // ENC-356 slice D: transparently upgrade legacy KDF parameters now
-                        // that the password has proven correct. Failures keep the legacy
-                        // material valid and never fail this unlock.
-                        vaultSession.rewrapVaultIfNeeded(password, saltBase64, wrappedDekBase64)
-                    }
+                    if (!unlocked) return@launch
 
                     loggingPort.debug(TAG, "unlockVault: Vault unlocked successfully")
-
-                    val isAuthenticated =
-                        (startupState.value as? AppStartupState.Ready)?.authState is VaultAuthUiState.Authenticated
-                    if (isAuthenticated) {
-                        // Reconcile before touching model defaults — Room may still hold ciphertext
-                        // from a different DEK until sync/adoption completes.
-                        reconcileWithCloudIfNeeded(password)
-                    }
-
-                    val readyAfterReconcile = startupState.value as? AppStartupState.Ready
-                    val requestBiometricEnrollment = vaultSession.shouldRequestBiometricEnrollment(enableBiometric)
-                    if (requestBiometricEnrollment) {
-                        loggingPort.debug(TAG, "unlockVault: Biometric opt-in detected, requesting enrollment")
-                        if (readyAfterReconcile?.pendingVaultReconciliation == null) {
-                            initializeModelsIfNeeded()
-                        }
-                        _startupState.update {
-                            if (it is AppStartupState.Ready) {
-                                it.copy(
-                                    isVaultLocked = true,
-                                    vaultErrorMessage = null,
-                                    isBiometricEnrollmentPending = true,
-                                    isUnlocking = false,
-                                    unlockSyncProgress = null,
-                                    unlockSyncStatus = null,
-                                )
-                            } else {
-                                it
-                            }
-                        }
-                        return@launch
-                    }
-
-                    if (readyAfterReconcile?.pendingVaultReconciliation == null) {
-                        initializeModelsIfNeeded()
-                    }
-
-                    // Open the main app only after model scan completes so DownloadViewModel receives
-                    // a populated modelsResult and can auto-start downloads.
-                    commitVaultUnlocked()
+                    finishPasswordUnlock(password, enableBiometric)
                 } finally {
-                    _startupState.update {
-                        if (it is AppStartupState.Ready && it.isUnlocking) {
-                            it.copy(
-                                isUnlocking = false,
-                                unlockSyncProgress = null,
-                                unlockSyncStatus = null,
-                            )
-                        } else {
-                            it
-                        }
-                    }
+                    clearVaultUnlockingAfterPasswordFailure()
                 }
             }
+        }
+
+private fun setVaultUnlocking() {
+            _startupState.update {
+                if (it is AppStartupState.Ready) it.copy(isUnlocking = true, vaultErrorMessage = null) else it
+            }
+        }
+
+        private fun clearVaultUnlockingAfterPasswordFailure() {
+            _startupState.update {
+                if (it is AppStartupState.Ready && it.isUnlocking) {
+                    it.copy(
+                        isUnlocking = false,
+                        unlockSyncProgress = null,
+                        unlockSyncStatus = null,
+                    )
+                } else {
+                    it
+                }
+            }
+        }
+
+        private suspend fun createNewVault(
+            password: String,
+            salt: ByteArray,
+            saltBase64: String,
+            verificationCiphertext: String?,
+        ): Boolean {
+            loggingPort.info(TAG, "unlockVault: No wrapped DEK found, creating new vault")
+            val createResult = createVaultUseCase(password, salt)
+            if (createResult.isFailure) {
+                loggingPort.error(TAG, "unlockVault: Failed to create vault", createResult.exceptionOrNull())
+                _startupState.update {
+                    if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Failed to initialize vault") else it
+                }
+                return false
+            }
+            val wrapped = createResult.getOrThrow()
+            val newWrappedBase64 = vaultSession.encodeBase64(wrapped)
+            // CreateVaultUseCase always derives at the current KDF count, so a
+            // pre-existing legacy salt string is re-encoded to declare it.
+            vaultSession.persistWrappedDek(newWrappedBase64, salt = vaultSession.currentEncodedSalt(saltBase64))
+            vaultSession.ensureVerificationStored(verificationCiphertext)
+            return true
+        }
+
+        private suspend fun unlockExistingVault(
+            password: String,
+            salt: ByteArray,
+            saltBase64: String,
+            wrappedDekBase64: String,
+            verificationCiphertext: String?,
+        ): Boolean {
+            val wrappedBytes = vaultSession.decodeBase64(wrappedDekBase64)
+            val unlockResult =
+                unlockVaultUseCase(
+                    password,
+                    salt,
+                    wrappedBytes,
+                    vaultSession.saltIterations(saltBase64),
+                )
+            if (unlockResult.isFailure) {
+                loggingPort.error(TAG, "unlockVault: Wrong password (DEK unwrap failed)", unlockResult.exceptionOrNull())
+                _startupState.update {
+                    if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Incorrect Vault Password") else it
+                }
+                return false
+            }
+
+            if (!verifyMagicOrFail(verificationCiphertext)) {
+                return false
+            }
+            vaultSession.ensureVerificationStored(verificationCiphertext)
+            // ENC-356 slice D: transparently upgrade legacy KDF parameters now
+            // that the password has proven correct. Failures keep the legacy
+            // material valid and never fail this unlock.
+            vaultSession.rewrapVaultIfNeeded(password, saltBase64, wrappedDekBase64)
+            return true
+        }
+
+        private suspend fun finishPasswordUnlock(
+            password: String,
+            enableBiometric: Boolean,
+        ) {
+            val isAuthenticated =
+                (startupState.value as? AppStartupState.Ready)?.authState is VaultAuthUiState.Authenticated
+            if (isAuthenticated) {
+                // Reconcile before touching model defaults — Room may still hold ciphertext
+                // from a different DEK until sync/adoption completes.
+                reconcileWithCloudIfNeeded(password)
+            }
+
+            val readyAfterReconcile = startupState.value as? AppStartupState.Ready
+            val requestBiometricEnrollment = vaultSession.shouldRequestBiometricEnrollment(enableBiometric)
+            if (requestBiometricEnrollment) {
+                loggingPort.debug(TAG, "unlockVault: Biometric opt-in detected, requesting enrollment")
+                if (readyAfterReconcile?.pendingVaultReconciliation == null) {
+                    initializeModelsIfNeeded()
+                }
+                _startupState.update {
+                    if (it is AppStartupState.Ready) {
+                        it.copy(
+                            isVaultLocked = true,
+                            vaultErrorMessage = null,
+                            isBiometricEnrollmentPending = true,
+                            isUnlocking = false,
+                            unlockSyncProgress = null,
+                            unlockSyncStatus = null,
+                        )
+                    } else {
+                        it
+                    }
+                }
+                return
+            }
+
+            if (readyAfterReconcile?.pendingVaultReconciliation == null) {
+                initializeModelsIfNeeded()
+            }
+
+            // Open the main app only after model scan completes so DownloadViewModel receives
+            // a populated modelsResult and can auto-start downloads.
+            commitVaultUnlocked()
         }
 
         /**
@@ -579,33 +616,7 @@ class MainViewModel
                         it
                     }
                 }
-                val result = adoptCloudVaultUseCase(payload)
-                if (result.isFailure) {
-                    loggingPort.error(TAG, "confirmAdoptCloud: adoption failed", result.exceptionOrNull())
-                    _startupState.update {
-                        if (it is AppStartupState.Ready) {
-                            it.copy(
-                                pendingVaultReconciliation = pending.copy(isReconciling = false),
-                                vaultErrorMessage = "Failed to replace local data with cloud",
-                            )
-                        } else {
-                            it
-                        }
-                    }
-                    return@launch
-                }
-                // Skip syncAllLocalDataToCloud — Room is empty after clearAllData; nothing to push.
-                pendingVaultReconciliationPayload = null
-                if (!startCloudSyncAndListen(initialUpload = false)) {
-                    _startupState.update {
-                        if (it is AppStartupState.Ready) {
-                            it.copy(pendingVaultReconciliation = pending.copy(isReconciling = false))
-                        } else {
-                            it
-                        }
-                    }
-                    return@launch
-                }
+                if (!runCloudAdoption(pending, payload)) return@launch
                 initializeModelsIfNeeded()
                 _startupState.update {
                     if (it is AppStartupState.Ready) {
@@ -613,6 +624,41 @@ class MainViewModel
                     } else {
                         it
                     }
+                }
+            }
+        }
+
+        private suspend fun runCloudAdoption(
+            pending: PendingReconciliation,
+            payload: VaultReconciliationOutcome.MismatchRequiresClobber,
+        ): Boolean {
+            val result = adoptCloudVaultUseCase(payload)
+            if (result.isFailure) {
+                loggingPort.error(TAG, "confirmAdoptCloud: adoption failed", result.exceptionOrNull())
+                failCloudAdoption(pending, "Failed to replace local data with cloud")
+                return false
+            }
+            // Skip syncAllLocalDataToCloud — Room is empty after clearAllData; nothing to push.
+            pendingVaultReconciliationPayload = null
+            if (!startCloudSyncAndListen(initialUpload = false)) {
+                failCloudAdoption(pending, null)
+                return false
+            }
+            return true
+        }
+
+        private fun failCloudAdoption(
+            pending: PendingReconciliation,
+            vaultErrorMessage: String?,
+        ) {
+            _startupState.update {
+                if (it is AppStartupState.Ready) {
+                    it.copy(
+                        pendingVaultReconciliation = pending.copy(isReconciling = false),
+                        vaultErrorMessage = vaultErrorMessage ?: it.vaultErrorMessage,
+                    )
+                } else {
+                    it
                 }
             }
         }
@@ -733,38 +779,10 @@ class MainViewModel
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                _startupState.update {
-                    if (it is AppStartupState.Ready) it.copy(isUnlocking = true, vaultErrorMessage = null) else it
-                }
+                setVaultUnlocking()
 
                 try {
-                    val dek = decryptBiometricDekUseCase(cipher)
-                    if (dek == null) {
-                        loggingPort.error(TAG, "unlockWithBiometricCipher: Failed to unwrap DEK")
-                        invalidateStaleBiometricUnlock(
-                            "Could not unlock with biometrics. Enter your vault password.",
-                        )
-                        return@launch
-                    }
-                    val cached = vaultSession.cacheDek(dek)
-                    if (cached.isFailure) {
-                        loggingPort.error(
-                            TAG,
-                            "unlockWithBiometricCipher: Failed to cache DEK",
-                            cached.exceptionOrNull(),
-                        )
-                        invalidateStaleBiometricUnlock(
-                            "Could not unlock with biometrics. Enter your vault password.",
-                        )
-                        return@launch
-                    }
-
-                    val biometricFailureMessage =
-                        "Could not unlock with biometrics. Enter your vault password."
-                    if (!vaultSession.verifyMagic(vaultSession.resolveVerificationPreferCloud(), requireVerification = true)) {
-                        invalidateStaleBiometricUnlock(biometricFailureMessage)
-                        return@launch
-                    }
+                    if (!restoreBiometricDek(cipher)) return@launch
 
                     initializeModelsIfNeeded()
 
@@ -777,6 +795,33 @@ class MainViewModel
                     }
                 }
             }
+        }
+
+        private suspend fun restoreBiometricDek(cipher: Cipher): Boolean {
+            val biometricFailureMessage =
+                "Could not unlock with biometrics. Enter your vault password."
+            val dek = decryptBiometricDekUseCase(cipher)
+            if (dek == null) {
+                loggingPort.error(TAG, "unlockWithBiometricCipher: Failed to unwrap DEK")
+                invalidateStaleBiometricUnlock(biometricFailureMessage)
+                return false
+            }
+            val cached = vaultSession.cacheDek(dek)
+            if (cached.isFailure) {
+                loggingPort.error(
+                    TAG,
+                    "unlockWithBiometricCipher: Failed to cache DEK",
+                    cached.exceptionOrNull(),
+                )
+                invalidateStaleBiometricUnlock(biometricFailureMessage)
+                return false
+            }
+
+            if (!vaultSession.verifyMagic(vaultSession.resolveVerificationPreferCloud(), requireVerification = true)) {
+                invalidateStaleBiometricUnlock(biometricFailureMessage)
+                return false
+            }
+            return true
         }
 
         suspend fun refreshDownloadModels() {

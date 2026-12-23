@@ -1,12 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues />
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:ModelChoiceStep.kt$@Composable fun ModelChoiceStep( selectedModelChoice: ModelChoice, selectedProvider: ApiProviderUi?, apiModelAssetDraft: ApiModelAssetUi, apiModelPresetDraft: ApiModelConfigUi, apiModelDiscovery: ApiModelDiscoveryUiState, apiModelParameterSupport: ApiModelParameterSupportUi, connectionTestStatus: ApiConnectionTestStatus, apiKey: String, discoveryError: String?, openRouterEndpointsState: OpenRouterEndpointsUiState, isOpenRouterProvidersSheetOpen: Boolean, onModelChoiceSelected: (ModelChoice) -&gt; Unit, onProviderSelected: (ApiProviderUi) -&gt; Unit, onApiKeyChanged: (String) -&gt; Unit, onApiModelAssetFieldChange: (ApiModelAssetUi) -&gt; Unit, onApiModelConfigFieldChange: (ApiModelConfigUi) -&gt; Unit, onTestApiProviderConnection: () -&gt; Unit, discoveryCallbacks: ModelDiscoveryFieldCallbacks, onShowOpenRouterProvidersSheet: (Boolean) -&gt; Unit, onNext: () -&gt; Unit, onPrevious: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>CognitiveComplexMethod:OnboardingCompletionCoordinator.kt$OnboardingCompletionCoordinator$fun complete()</ID>
-    <ID>CognitiveComplexMethod:OnboardingMediaCoordinator.kt$OnboardingMediaCoordinator$private fun enrichFalMediaTasks(asset: MediaProviderAssetUi)</ID>
-    <ID>CognitiveComplexMethod:OnboardingMediaCoordinator.kt$OnboardingMediaCoordinator$private fun launchFetchMediaModels()</ID>
-    <ID>CognitiveComplexMethod:OnboardingViewModel.kt$OnboardingViewModel$fun onDiscoverModels()</ID>
-    <ID>CognitiveComplexMethod:OnboardingViewModel.kt$private fun launchFetchTtsModels( scope: CoroutineScope, uiState: MutableStateFlow&lt;OnboardingUiState&gt;, discoverApiModelsUseCase: DiscoverApiModelsUseCase, errorHandler: ViewModelErrorHandler, )</ID>
-  </CurrentIssues>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues/>
 </SmellBaseline>

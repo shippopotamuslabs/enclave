@@ -1,10 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues />
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:DownloadControls.kt$@Composable internal fun DownloadControls( status: DownloadStatusUi, wifiOnly: Boolean, canContinue: Boolean = false, onPause: () -&gt; Unit, onResume: () -&gt; Unit, onCancel: () -&gt; Unit, onRetry: () -&gt; Unit, onWifiOnlyChange: (Boolean) -&gt; Unit, onDownloadOnMobileData: () -&gt; Unit = {}, onContinue: () -&gt; Unit = {}, )</ID>
-    <ID>CognitiveComplexMethod:DownloadHeader.kt$@Composable internal fun DownloadHeader( status: DownloadStatusUi, progress: Float, postProcessProgress: Float?, modelsComplete: Int, modelsTotal: Int, speedMBs: Double?, eta: String?, )</ID>
-    <ID>CognitiveComplexMethod:ModelDownloadScreen.kt$@Composable fun ModelDownloadScreen( uiState: DownloadUiState, actions: DownloadActions, )</ID>
-    <ID>CyclomaticComplexMethod:DownloadHeader.kt$@Composable internal fun DownloadHeader( status: DownloadStatusUi, progress: Float, postProcessProgress: Float?, modelsComplete: Int, modelsTotal: Int, speedMBs: Double?, eta: String?, )</ID>
-  </CurrentIssues>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues/>
 </SmellBaseline>

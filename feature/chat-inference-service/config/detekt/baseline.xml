@@ -1,7 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues />
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:ChatInferenceService.kt$ChatInferenceService$private fun startInference( prompt: String, userMessageId: MessageId, assistantMessageId: MessageId, chatId: ChatId, userHasImage: Boolean, modelType: ModelType, modelOverride: ChatModelOverride? = null, serviceStartId: Int, )</ID>
-  </CurrentIssues>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues/>
 </SmellBaseline>

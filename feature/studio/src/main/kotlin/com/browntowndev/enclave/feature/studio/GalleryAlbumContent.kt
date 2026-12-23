@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -341,82 +342,102 @@ private fun AlbumMediaItem(
         selectionMarkVisible = selectionModeActive,
         modifier = modifier,
         overlay = {
-            if (item.mediaType != AlbumMediaTypeUi.IMAGE) {
-                Box(
-                    modifier =
-                        Modifier
-                            .padding(ShippopotamusSpacing.s8)
-                            .align(Alignment.BottomEnd)
-                            .enclaveSurface(
-                                backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                                borderColor = enclaveBorderColor(),
-                                withShadow = false,
-                            ),
-                ) {
-                    Icon(
-                        imageVector =
-                            when (item.mediaType) {
-                                AlbumMediaTypeUi.VIDEO -> Icons.Default.Videocam
-                                else -> Icons.Default.MusicNote
-                            },
-                        contentDescription = null,
-                        tint = EnclaveThemeAccessor.colors.textPrimary,
-                        modifier =
-                            Modifier
-                                .padding(4.dp)
-                                .size(16.dp),
-                    )
-                }
-            }
+            AlbumMediaTypeBadge(mediaType = item.mediaType)
         },
     ) { tileShape ->
-        if (item.isAwaitingDownload) {
-            DownloadingTile(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(tileShape),
-            )
-        } else if (item.mediaType == AlbumMediaTypeUi.VIDEO) {
-            VideoThumbnail(
-                videoUri = item.localUri,
-                thumbnail = videoThumbnail,
-                contentDescription = item.prompt,
-                onThumbnailMeasured = { aspectRatio ->
-                    onMediaItemMeasured(item.id, aspectRatio)
-                },
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(tileShape),
-            )
-        } else if (item.mediaType == AlbumMediaTypeUi.MUSIC) {
-            MusicPlaceholder(
-                iconSize = 48.dp,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(tileShape),
-            )
-        } else {
-            AsyncImage(
-                model = item.localUri,
+        AlbumMediaTileContent(
+            item = item,
+            videoThumbnail = videoThumbnail,
+            onMediaItemMeasured = onMediaItemMeasured,
+            tileShape = tileShape,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.AlbumMediaTypeBadge(mediaType: AlbumMediaTypeUi) {
+    if (mediaType != AlbumMediaTypeUi.IMAGE) {
+        Box(
+            modifier =
+                Modifier
+                    .padding(ShippopotamusSpacing.s8)
+                    .align(Alignment.BottomEnd)
+                    .enclaveSurface(
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                        borderColor = enclaveBorderColor(),
+                        withShadow = false,
+                    ),
+        ) {
+            Icon(
+                imageVector =
+                    when (mediaType) {
+                        AlbumMediaTypeUi.VIDEO -> Icons.Default.Videocam
+                        else -> Icons.Default.MusicNote
+                    },
                 contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textPrimary,
                 modifier =
                     Modifier
-                        .fillMaxSize()
-                        .clip(tileShape),
-                contentScale = ContentScale.Crop,
-                onState = { state ->
-                    if (state is AsyncImagePainter.State.Success) {
-                        val size = state.painter.intrinsicSize
-                        if (size.width > 0 && size.height > 0) {
-                            onMediaItemMeasured(item.id, size.width / size.height)
-                        }
-                    }
-                },
+                        .padding(4.dp)
+                        .size(16.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun AlbumMediaTileContent(
+    item: StudioMediaUi,
+    videoThumbnail: Bitmap?,
+    onMediaItemMeasured: (String, Float) -> Unit,
+    tileShape: androidx.compose.ui.graphics.Shape,
+) {
+    if (item.isAwaitingDownload) {
+        DownloadingTile(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(tileShape),
+        )
+    } else if (item.mediaType == AlbumMediaTypeUi.VIDEO) {
+        VideoThumbnail(
+            videoUri = item.localUri,
+            thumbnail = videoThumbnail,
+            contentDescription = item.prompt,
+            onThumbnailMeasured = { aspectRatio ->
+                onMediaItemMeasured(item.id, aspectRatio)
+            },
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(tileShape),
+        )
+    } else if (item.mediaType == AlbumMediaTypeUi.MUSIC) {
+        MusicPlaceholder(
+            iconSize = 48.dp,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(tileShape),
+        )
+    } else {
+        AsyncImage(
+            model = item.localUri,
+            contentDescription = null,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(tileShape),
+            contentScale = ContentScale.Crop,
+            onState = { state ->
+                if (state is AsyncImagePainter.State.Success) {
+                    val size = state.painter.intrinsicSize
+                    if (size.width > 0 && size.height > 0) {
+                        onMediaItemMeasured(item.id, size.width / size.height)
+                    }
+                }
+            },
+        )
     }
 }
 

@@ -40,43 +40,17 @@ fun EnclaveApiKeyField(
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     val showSavedIndicator = keyPresent && value.isEmpty()
-    val hintText =
-        when {
-            hintWhenEmpty != null && !keyPresent -> hintWhenEmpty
-            keyPresent && value.isEmpty() ->
-                "The stored key stays encrypted and hidden. Typing here switches back to a new key."
-            keyPresent ->
-                "You are entering a new key. The previously stored key will be replaced upon saving."
-            else -> null
-        }
+    val hintText = apiKeyHintText(value = value, keyPresent = keyPresent, hintWhenEmpty = hintWhenEmpty)
 
     Column(modifier = modifier) {
         EnclaveOutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            label = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label)
-                    if (showSavedIndicator) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Key saved",
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            },
+            label = { ApiKeyFieldLabel(label = label, showSavedIndicator = showSavedIndicator) },
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
             singleLine = true,
-            placeholder = {
-                when {
-                    showSavedIndicator -> Text("Saved securely")
-                    keyPresent -> Text("••••••••••••••••")
-                }
-            },
+            placeholder = { ApiKeyFieldPlaceholder(showSavedIndicator = showSavedIndicator, keyPresent = keyPresent) },
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 EnclavePasswordVisibilityToggle(
@@ -107,5 +81,49 @@ fun EnclaveApiKeyField(
                 Text("Clear Saved Key", color = MaterialTheme.colorScheme.error)
             }
         }
+    }
+}
+
+private fun apiKeyHintText(
+    value: String,
+    keyPresent: Boolean,
+    hintWhenEmpty: String?,
+): String? =
+    when {
+        hintWhenEmpty != null && !keyPresent -> hintWhenEmpty
+        keyPresent && value.isEmpty() ->
+            "The stored key stays encrypted and hidden. Typing here switches back to a new key."
+        keyPresent ->
+            "You are entering a new key. The previously stored key will be replaced upon saving."
+        else -> null
+    }
+
+@Composable
+private fun ApiKeyFieldLabel(
+    label: String,
+    showSavedIndicator: Boolean,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label)
+        if (showSavedIndicator) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = "Key saved",
+                modifier = Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ApiKeyFieldPlaceholder(
+    showSavedIndicator: Boolean,
+    keyPresent: Boolean,
+) {
+    when {
+        showSavedIndicator -> Text("Saved securely")
+        keyPresent -> Text("••••••••••••••••")
     }
 }

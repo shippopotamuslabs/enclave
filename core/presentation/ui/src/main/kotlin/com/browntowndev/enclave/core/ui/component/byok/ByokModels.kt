@@ -46,54 +46,79 @@ fun filterDiscoveredModels(
     requireChatCapability: Boolean = true,
 ): List<DiscoveredApiModelUi> =
     models
+        .filter { model -> modelMatchesDiscovery(model, discovery, requireChatCapability) }
         .filter { model ->
-            if (requireChatCapability && !model.isChatCapable) {
-                false
-            } else if (discovery.searchQuery.isBlank()) {
-                true
-            } else {
-                model.name?.contains(discovery.searchQuery, ignoreCase = true) == true ||
-                    model.modelId.contains(discovery.searchQuery, ignoreCase = true)
-            }
-        }.filter { model ->
             discovery.providerFilters.isEmpty() || discovery.providerFilters.contains(model.providerName)
-        }.sortedWith { a, b ->
-            when (discovery.sortOption) {
-                ModelSortOption.NEWEST -> {
-                    val aCreated = a.created ?: 0L
-                    val bCreated = b.created ?: 0L
-                    if (aCreated != bCreated) {
-                        bCreated.compareTo(aCreated)
-                    } else {
-                        (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
-                    }
-                }
+        }.sortedWith { a, b -> compareDiscoveredModels(a, b, discovery.sortOption) }
 
-                ModelSortOption.PRICE_LOW_TO_HIGH -> {
-                    val aHasPrice = a.promptPrice != null || a.completionPrice != null
-                    val bHasPrice = b.promptPrice != null || b.completionPrice != null
-                    when {
-                        aHasPrice && bHasPrice -> {
-                            val aPrice = (a.promptPrice ?: 0.0) + (a.completionPrice ?: 0.0)
-                            val bPrice = (b.promptPrice ?: 0.0) + (b.completionPrice ?: 0.0)
-                            if (aPrice != bPrice) {
-                                aPrice.compareTo(bPrice)
-                            } else {
-                                (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
-                            }
-                        }
+private fun modelMatchesDiscovery(
+    model: DiscoveredApiModelUi,
+    discovery: ApiModelDiscoveryUiState,
+    requireChatCapability: Boolean,
+): Boolean =
+    when {
+        requireChatCapability && !model.isChatCapable -> false
+        discovery.searchQuery.isBlank() -> true
+        else ->
+            model.name?.contains(discovery.searchQuery, ignoreCase = true) == true ||
+                model.modelId.contains(discovery.searchQuery, ignoreCase = true)
+    }
 
-                        aHasPrice -> -1
-                        bHasPrice -> 1
-                        else -> (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
-                    }
-                }
+private fun compareDiscoveredModels(
+    a: DiscoveredApiModelUi,
+    b: DiscoveredApiModelUi,
+    sortOption: ModelSortOption,
+): Int =
+    when (sortOption) {
+        ModelSortOption.NEWEST -> compareByNewest(a, b)
+        ModelSortOption.PRICE_LOW_TO_HIGH -> compareByPrice(a, b)
+        ModelSortOption.A_TO_Z -> compareByName(a, b)
+    }
 
-                ModelSortOption.A_TO_Z -> {
-                    (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
-                }
-            }
-        }
+private fun compareByName(
+    a: DiscoveredApiModelUi,
+    b: DiscoveredApiModelUi,
+): Int = (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
+
+private fun compareByNewest(
+    a: DiscoveredApiModelUi,
+    b: DiscoveredApiModelUi,
+): Int {
+    val aCreated = a.created ?: 0L
+    val bCreated = b.created ?: 0L
+    return if (aCreated != bCreated) {
+        bCreated.compareTo(aCreated)
+    } else {
+        compareByName(a, b)
+    }
+}
+
+private fun compareByPrice(
+    a: DiscoveredApiModelUi,
+    b: DiscoveredApiModelUi,
+): Int {
+    val aHasPrice = a.promptPrice != null || a.completionPrice != null
+    val bHasPrice = b.promptPrice != null || b.completionPrice != null
+    return when {
+        aHasPrice && bHasPrice -> comparePricedModels(a, b)
+        aHasPrice -> -1
+        bHasPrice -> 1
+        else -> compareByName(a, b)
+    }
+}
+
+private fun comparePricedModels(
+    a: DiscoveredApiModelUi,
+    b: DiscoveredApiModelUi,
+): Int {
+    val aPrice = (a.promptPrice ?: 0.0) + (a.completionPrice ?: 0.0)
+    val bPrice = (b.promptPrice ?: 0.0) + (b.completionPrice ?: 0.0)
+    return if (aPrice != bPrice) {
+        aPrice.compareTo(bPrice)
+    } else {
+        compareByName(a, b)
+    }
+}
 
 /**
  * Discovery-state transforms shared by every discovery quartet (API, media,

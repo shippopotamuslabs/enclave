@@ -46,22 +46,11 @@ fun CredentialsConfigurationForm(
             onAssetChange = onAssetChange,
         )
 
-        when (asset.provider) {
-            ApiProviderUi.ZAI ->
-                ZaiEndpointSelectionField(
-                    asset = asset,
-                    onAssetChange = onAssetChange,
-                )
-            ApiProviderUi.DEEPSEEK -> DeepSeekBaseUrlField()
-            else ->
-                EnclaveOutlinedTextField(
-                    value = asset.baseUrl ?: "",
-                    onValueChange = { onAssetChange(asset.copy(baseUrl = it)) },
-                    enabled = baseUrlEnabled,
-                    label = { Text("Base URL (Optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-        }
+        CredentialsBaseUrlField(
+            asset = asset,
+            onAssetChange = onAssetChange,
+            baseUrlEnabled = baseUrlEnabled,
+        )
 
         ApiKeyWithReuseSection(
             reusableCredentials = reusableCredentials,
@@ -73,52 +62,13 @@ fun CredentialsConfigurationForm(
             onSelectReusableCredential = onSelectReusableCredential,
         )
 
-        val isVaultedSavedAsset =
-            asset.byokVaultCredentialId != null && apiKey.isBlank() && selectedReusableCredential == null
-        val canTestConnection =
-            !isVaultedSavedAsset &&
-                (
-                    apiKey.isNotBlank() ||
-                        selectedReusableCredential != null ||
-                        asset.credentialsId.isNotEmpty()
-                    )
-        if (isVaultedSavedAsset) {
-            Text(
-                text = "Vault credentials are used through your vault and can't be tested here.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EnclaveTextButton(
-                onClick = onTestConnection,
-                enabled = canTestConnection && connectionTestStatus != ApiConnectionTestStatus.TESTING,
-            ) {
-                when (connectionTestStatus) {
-                    ApiConnectionTestStatus.TESTING -> {
-                        EnclaveCircularProgressIndicator(
-                            modifier = Modifier.padding(end = 8.dp).size(16.dp),
-                        )
-                        Text("Testing…")
-                    }
-                    ApiConnectionTestStatus.SUCCESS -> {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            modifier =
-                                Modifier
-                                    .padding(end = 4.dp)
-                                    .size(16.dp),
-                        )
-                        Text("Success")
-                    }
-                    ApiConnectionTestStatus.IDLE -> Text("Test")
-                }
-            }
-        }
+        CredentialsTestConnectionRow(
+            asset = asset,
+            apiKey = apiKey,
+            selectedReusableCredential = selectedReusableCredential,
+            connectionTestStatus = connectionTestStatus,
+            onTestConnection = onTestConnection,
+        )
 
         EnclaveOutlinedTextField(
             value = asset.displayName,
@@ -126,5 +76,91 @@ fun CredentialsConfigurationForm(
             label = { Text("Display Name (e.g. My OpenAI)") },
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CredentialsBaseUrlField(
+    asset: ApiModelAssetUi,
+    onAssetChange: (ApiModelAssetUi) -> Unit,
+    baseUrlEnabled: Boolean,
+) {
+    when (asset.provider) {
+        ApiProviderUi.ZAI ->
+            ZaiEndpointSelectionField(
+                asset = asset,
+                onAssetChange = onAssetChange,
+            )
+        ApiProviderUi.DEEPSEEK -> DeepSeekBaseUrlField()
+        else ->
+            EnclaveOutlinedTextField(
+                value = asset.baseUrl ?: "",
+                onValueChange = { onAssetChange(asset.copy(baseUrl = it)) },
+                enabled = baseUrlEnabled,
+                label = { Text("Base URL (Optional)") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+    }
+}
+
+@Composable
+private fun CredentialsTestConnectionRow(
+    asset: ApiModelAssetUi,
+    apiKey: String,
+    selectedReusableCredential: ReusableApiCredentialUi?,
+    connectionTestStatus: ApiConnectionTestStatus,
+    onTestConnection: () -> Unit,
+) {
+    val isVaultedSavedAsset =
+        asset.byokVaultCredentialId != null && apiKey.isBlank() && selectedReusableCredential == null
+    val canTestConnection =
+        !isVaultedSavedAsset &&
+            (
+                apiKey.isNotBlank() ||
+                    selectedReusableCredential != null ||
+                    asset.credentialsId.isNotEmpty()
+                )
+    if (isVaultedSavedAsset) {
+        Text(
+            text = "Vault credentials are used through your vault and can't be tested here.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EnclaveTextButton(
+            onClick = onTestConnection,
+            enabled = canTestConnection && connectionTestStatus != ApiConnectionTestStatus.TESTING,
+        ) {
+            ConnectionTestButtonContent(connectionTestStatus = connectionTestStatus)
+        }
+    }
+}
+
+@Composable
+private fun ConnectionTestButtonContent(connectionTestStatus: ApiConnectionTestStatus) {
+    when (connectionTestStatus) {
+        ApiConnectionTestStatus.TESTING -> {
+            EnclaveCircularProgressIndicator(
+                modifier = Modifier.padding(end = 8.dp).size(16.dp),
+            )
+            Text("Testing\u2026")
+        }
+        ApiConnectionTestStatus.SUCCESS -> {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                modifier =
+                    Modifier
+                        .padding(end = 4.dp)
+                        .size(16.dp),
+            )
+            Text("Success")
+        }
+        ApiConnectionTestStatus.IDLE -> Text("Test")
     }
 }

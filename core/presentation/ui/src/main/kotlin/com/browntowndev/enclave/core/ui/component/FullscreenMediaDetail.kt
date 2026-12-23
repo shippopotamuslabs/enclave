@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -344,22 +345,28 @@ private fun FullscreenMediaSheetActionRow(
                     contentDescription = action.label,
                     isDestructive = action.isDestructive,
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = action.label,
-                        style = spec.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (action.isDestructive) spec.colors.error else spec.colors.textPrimary,
-                    )
-                    if (!action.enabled && !action.disabledTooltip.isNullOrBlank()) {
-                        Text(
-                            text = action.disabledTooltip,
-                            style = spec.typography.bodySmall,
-                            color = spec.colors.textMuted,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
+                FullscreenMediaSheetActionLabel(action = action)
             }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.FullscreenMediaSheetActionLabel(action: FullscreenMediaAction) {
+    val spec = EnclaveThemeAccessor.spec
+    Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = action.label,
+            style = spec.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+            color = if (action.isDestructive) spec.colors.error else spec.colors.textPrimary,
+        )
+        if (!action.enabled && !action.disabledTooltip.isNullOrBlank()) {
+            Text(
+                text = action.disabledTooltip,
+                style = spec.typography.bodySmall,
+                color = spec.colors.textMuted,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }

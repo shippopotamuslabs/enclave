@@ -130,108 +130,169 @@ fun AudioPlayer(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Hero Icon
-            Surface(
-                modifier =
-                    Modifier
-                        .size(120.dp)
-                        .clip(CircleShape),
-                color = spec.colors.onMedia.copy(alpha = 0.1f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, spec.colors.onMedia.copy(alpha = 0.2f)),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = spec.colors.onMedia,
-                    )
-                }
-            }
-
+            AudioHeroIcon()
             Spacer(modifier = Modifier.height(48.dp))
-
-            // Progress Slider
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Slider(
-                    value = if (duration > 0) currentPosition.toFloat() / duration.toFloat() else 0f,
-                    onValueChange = {
-                        isDraggingSlider = true
-                        currentPosition = (it * duration).toLong()
-                    },
-                    onValueChangeFinished = {
-                        playbackHandle.player.seekTo(currentPosition)
-                        isDraggingSlider = false
-                    },
-                    colors =
-                        SliderDefaults.colors(
-                            thumbColor = spec.colors.onMedia,
-                            activeTrackColor = spec.colors.accent,
-                            inactiveTrackColor = spec.colors.onMedia.copy(alpha = 0.2f),
-                        ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = formatDuration(currentPosition),
-                        style = spec.typography.bodySmall,
-                        color = spec.colors.onMedia.copy(alpha = 0.7f),
-                    )
-                    Text(
-                        text = formatDuration(duration),
-                        style = spec.typography.bodySmall,
-                        color = spec.colors.onMedia.copy(alpha = 0.7f),
-                    )
-                }
-            }
-
+            AudioProgressSection(
+                currentPosition = currentPosition,
+                duration = duration,
+                onDragging = { isDraggingSlider = it },
+                onPositionChange = { currentPosition = it },
+                onSeekFinished = { playbackHandle.player.seekTo(currentPosition) },
+            )
             Spacer(modifier = Modifier.height(24.dp))
-
-            // Controls
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                IconButton(
-                    onClick = { isMuted = !isMuted },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = if (isMuted) "Unmute" else "Mute",
-                        tint = spec.colors.onMedia,
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(32.dp))
-
-                IconButton(
-                    onClick = { isPlaying = !isPlaying },
-                    modifier =
-                        Modifier
-                            .size(80.dp)
-                            .background(spec.colors.onMedia, CircleShape),
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = spec.colors.mediaStage,
-                        modifier = Modifier.size(48.dp),
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(32.dp))
-
-                // Placeholder for more controls if needed
-                Box(modifier = Modifier.size(48.dp))
-            }
+            AudioControlsRow(
+                isMuted = isMuted,
+                isPlaying = isPlaying,
+                onToggleMute = { isMuted = !isMuted },
+                onTogglePlay = { isPlaying = !isPlaying },
+            )
         }
     }
 }
+
+@Composable
+private fun AudioHeroIcon() {
+    val spec = EnclaveThemeAccessor.spec
+    Surface(
+        modifier =
+            Modifier
+                .size(120.dp)
+                .clip(CircleShape),
+        color = spec.colors.onMedia.copy(alpha = 0.1f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, spec.colors.onMedia.copy(alpha = 0.2f)),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.MusicNote,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = spec.colors.onMedia,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioProgressSection(
+    currentPosition: Long,
+    duration: Long,
+    onDragging: (Boolean) -> Unit,
+    onPositionChange: (Long) -> Unit,
+    onSeekFinished: () -> Unit,
+) {
+    val spec = EnclaveThemeAccessor.spec
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Slider(
+            value = if (duration > 0) currentPosition.toFloat() / duration.toFloat() else 0f,
+            onValueChange = {
+                onDragging(true)
+                onPositionChange((it * duration).toLong())
+            },
+            onValueChangeFinished = {
+                onSeekFinished()
+                onDragging(false)
+            },
+            colors =
+                SliderDefaults.colors(
+                    thumbColor = spec.colors.onMedia,
+                    activeTrackColor = spec.colors.accent,
+                    inactiveTrackColor = spec.colors.onMedia.copy(alpha = 0.2f),
+                ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = formatDuration(currentPosition),
+                style = spec.typography.bodySmall,
+                color = spec.colors.onMedia.copy(alpha = 0.7f),
+            )
+            Text(
+                text = formatDuration(duration),
+                style = spec.typography.bodySmall,
+                color = spec.colors.onMedia.copy(alpha = 0.7f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioControlsRow(
+    isMuted: Boolean,
+    isPlaying: Boolean,
+    onToggleMute: () -> Unit,
+    onTogglePlay: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        AudioMuteButton(isMuted = isMuted, onToggleMute = onToggleMute)
+
+        Spacer(modifier = Modifier.width(32.dp))
+
+        AudioPlayPauseButton(isPlaying = isPlaying, onTogglePlay = onTogglePlay)
+
+        Spacer(modifier = Modifier.width(32.dp))
+
+        // Placeholder for more controls if needed
+        Box(modifier = Modifier.size(48.dp))
+    }
+}
+
+@Composable
+private fun AudioMuteButton(
+    isMuted: Boolean,
+    onToggleMute: () -> Unit,
+) {
+    IconButton(
+        onClick = onToggleMute,
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(
+            imageVector = audioMuteIcon(isMuted),
+            contentDescription = audioMuteDescription(isMuted),
+            tint = EnclaveThemeAccessor.spec.colors.onMedia,
+        )
+    }
+}
+
+private fun audioMuteIcon(isMuted: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp
+
+private fun audioMuteDescription(isMuted: Boolean): String =
+    if (isMuted) "Unmute" else "Mute"
+
+@Composable
+private fun AudioPlayPauseButton(
+    isPlaying: Boolean,
+    onTogglePlay: () -> Unit,
+) {
+    val spec = EnclaveThemeAccessor.spec
+    IconButton(
+        onClick = onTogglePlay,
+        modifier =
+            Modifier
+                .size(80.dp)
+                .background(spec.colors.onMedia, CircleShape),
+    ) {
+        Icon(
+            imageVector = audioPlayIcon(isPlaying),
+            contentDescription = audioPlayDescription(isPlaying),
+            tint = spec.colors.mediaStage,
+            modifier = Modifier.size(48.dp),
+        )
+    }
+}
+
+private fun audioPlayIcon(isPlaying: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
+
+private fun audioPlayDescription(isPlaying: Boolean): String =
+    if (isPlaying) "Pause" else "Play"
 
 @Composable
 private fun AudioVisualizerBackground(

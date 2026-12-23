@@ -25,6 +25,54 @@ import com.browntowndev.enclave.presentation.navigation.Routes
 import kotlinx.coroutines.launch
 
 @Composable
+private fun UpdateAvailableSnackbarEffect(
+    updateAvailableVersionName: String?,
+    updateDownloadUrl: String?,
+    snackbarHostState: SnackbarHostState,
+    onUpdateDownloadClick: ((String) -> Unit)?,
+    onUpdateDismissed: (() -> Unit)?,
+) {
+    LaunchedEffect(updateAvailableVersionName, updateDownloadUrl) {
+        val versionName = updateAvailableVersionName
+        val downloadUrl = updateDownloadUrl
+        if (versionName == null || downloadUrl == null) {
+            return@LaunchedEffect
+        }
+        val result =
+            snackbarHostState.showSnackbar(
+                message = "Enclave $versionName is available.",
+                actionLabel = "Download",
+                withDismissAction = true,
+            )
+        if (result == SnackbarResult.ActionPerformed) {
+            onUpdateDownloadClick?.invoke(downloadUrl)
+        } else {
+            onUpdateDismissed?.invoke()
+        }
+    }
+}
+
+private fun showEnclaveSnackbar(
+    scope: kotlinx.coroutines.CoroutineScope,
+    snackbarHostState: SnackbarHostState,
+    message: String,
+    actionLabel: String?,
+    onActionClick: (() -> Unit)?,
+) {
+    scope.launch {
+        val result =
+            snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                withDismissAction = actionLabel != null,
+            )
+        if (result == SnackbarResult.ActionPerformed) {
+            onActionClick?.invoke()
+        }
+    }
+}
+
+@Composable
 fun EnclaveApp(
     viewModel: EnclaveAppViewModel = hiltViewModel(),
     initialRoute: String = Routes.MODEL_DOWNLOAD,
@@ -48,24 +96,13 @@ fun EnclaveApp(
         }
     }
 
-    LaunchedEffect(updateAvailableVersionName, updateDownloadUrl) {
-        val versionName = updateAvailableVersionName
-        val downloadUrl = updateDownloadUrl
-        if (versionName == null || downloadUrl == null) {
-            return@LaunchedEffect
-        }
-        val result =
-            snackbarHostState.showSnackbar(
-                message = "Enclave $versionName is available.",
-                actionLabel = "Download",
-                withDismissAction = true,
-            )
-        if (result == SnackbarResult.ActionPerformed) {
-            onUpdateDownloadClick?.invoke(downloadUrl)
-        } else {
-            onUpdateDismissed?.invoke()
-        }
-    }
+    UpdateAvailableSnackbarEffect(
+        updateAvailableVersionName = updateAvailableVersionName,
+        updateDownloadUrl = updateDownloadUrl,
+        snackbarHostState = snackbarHostState,
+        onUpdateDownloadClick = onUpdateDownloadClick,
+        onUpdateDismissed = onUpdateDismissed,
+    )
 
     EnclaveTheme(
         darkTheme = themeUiState.darkTheme,
@@ -98,17 +135,7 @@ fun EnclaveApp(
                 errorMessage = errorMessage,
                 refreshDownloadPlan = refreshDownloadPlan,
                 onShowSnackbar = { message, actionLabel, onActionClick ->
-                    scope.launch {
-                        val result =
-                            snackbarHostState.showSnackbar(
-                                message = message,
-                                actionLabel = actionLabel,
-                                withDismissAction = actionLabel != null,
-                            )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            onActionClick?.invoke()
-                        }
-                    }
+                    showEnclaveSnackbar(scope, snackbarHostState, message, actionLabel, onActionClick)
                 },
             )
 

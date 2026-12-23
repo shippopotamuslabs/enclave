@@ -104,6 +104,29 @@ fun InFeatureOptionalPackSlot(
     )
 }
 
+private fun optionalPackTitle(
+    prompt: InFeatureOptionalPackPromptUi,
+    isRepair: Boolean,
+): String =
+    if (isRepair) {
+        "${prompt.displayName} needs repair"
+    } else {
+        "Download ${prompt.displayName}"
+    }
+
+private fun optionalPackBody(
+    prompt: InFeatureOptionalPackPromptUi,
+    isRepair: Boolean,
+): String =
+    if (isRepair) {
+        prompt.errorMessage
+            ?: "Files for ${prompt.displayName} are missing or failed verification. " +
+                "Delete partial files and re-download, or unassign this slot."
+    } else {
+        "${prompt.displayName} (${prompt.formattedSize}) can be downloaded now, " +
+            "or skip to configure later in Settings."
+    }
+
 @Composable
 fun InFeatureOptionalPackCard(
     prompt: InFeatureOptionalPackPromptUi,
@@ -114,21 +137,6 @@ fun InFeatureOptionalPackCard(
     modifier: Modifier = Modifier,
 ) {
     val isRepair = prompt.kind == InFeaturePackOfferKindUi.REPAIR_PACK
-    val title =
-        if (isRepair) {
-            "${prompt.displayName} needs repair"
-        } else {
-            "Download ${prompt.displayName}"
-        }
-    val body =
-        if (isRepair) {
-            prompt.errorMessage
-                ?: "Files for ${prompt.displayName} are missing or failed verification. " +
-                    "Delete partial files and re-download, or unassign this slot."
-        } else {
-            "${prompt.displayName} (${prompt.formattedSize}) can be downloaded now, " +
-                "or skip to configure later in Settings."
-        }
     val icon = if (isRepair) Icons.Default.Build else Icons.Default.CloudDownload
     val tint = if (isRepair) EnclaveThemeAccessor.colors.error else EnclaveThemeAccessor.colors.accent
 
@@ -143,7 +151,7 @@ fun InFeatureOptionalPackCard(
                 )
                 Spacer(modifier = Modifier.width(ShippopotamusSpacing.s8))
                 Text(
-                    text = title,
+                    text = optionalPackTitle(prompt, isRepair),
                     style = EnclaveThemeAccessor.spec.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = EnclaveThemeAccessor.colors.textPrimary,
@@ -151,31 +159,50 @@ fun InFeatureOptionalPackCard(
             }
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
             Text(
-                text = body,
+                text = optionalPackBody(prompt, isRepair),
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            if (prompt.isDownloadInProgress) {
-                Text(
-                    text = if (isRepair) "Re-downloading in background..." else "Downloading in background...",
-                    style = EnclaveThemeAccessor.spec.typography.labelLarge,
-                    color = EnclaveThemeAccessor.colors.accent,
-                )
+            OptionalPackCardFooter(
+                prompt = prompt,
+                isRepair = isRepair,
+                onDownload = onDownload,
+                onDecline = onDecline,
+                onRepair = onRepair,
+                onUnassign = onUnassign,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OptionalPackCardFooter(
+    prompt: InFeatureOptionalPackPromptUi,
+    isRepair: Boolean,
+    onDownload: () -> Unit,
+    onDecline: () -> Unit,
+    onRepair: () -> Unit,
+    onUnassign: () -> Unit,
+) {
+    if (prompt.isDownloadInProgress) {
+        Text(
+            text = if (isRepair) "Re-downloading in background..." else "Downloading in background...",
+            style = EnclaveThemeAccessor.spec.typography.labelLarge,
+            color = EnclaveThemeAccessor.colors.accent,
+        )
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isRepair) {
+                EnclaveTextButton(text = "Unassign", onClick = onUnassign)
+                EnclavePrimaryButton(text = "Repair", onClick = onRepair)
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (isRepair) {
-                        EnclaveTextButton(text = "Unassign", onClick = onUnassign)
-                        EnclavePrimaryButton(text = "Repair", onClick = onRepair)
-                    } else {
-                        EnclaveTextButton(text = "Skip", onClick = onDecline)
-                        EnclavePrimaryButton(text = "Download", onClick = onDownload)
-                    }
-                }
+                EnclaveTextButton(text = "Skip", onClick = onDecline)
+                EnclavePrimaryButton(text = "Download", onClick = onDownload)
             }
         }
     }

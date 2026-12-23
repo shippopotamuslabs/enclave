@@ -270,6 +270,11 @@ fun com.browntowndev.enclave.domain.model.inference.ModelType.toAssignmentUi(): 
         com.browntowndev.enclave.domain.model.inference.ModelType.FAST -> AssignmentModelTypeUi.FAST
         com.browntowndev.enclave.domain.model.inference.ModelType.THINKING -> AssignmentModelTypeUi.THINKING
         com.browntowndev.enclave.domain.model.inference.ModelType.FINAL_SYNTHESIS -> AssignmentModelTypeUi.FINAL_SYNTHESIS
+        else -> toAssignmentUiMedia()
+    }
+
+private fun com.browntowndev.enclave.domain.model.inference.ModelType.toAssignmentUiMedia(): AssignmentModelTypeUi =
+    when (this) {
         com.browntowndev.enclave.domain.model.inference.ModelType.TTS -> AssignmentModelTypeUi.TTS
         com.browntowndev.enclave.domain.model.inference.ModelType.LIVE_VOICE -> AssignmentModelTypeUi.LIVE_VOICE
         com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_GENERATION -> AssignmentModelTypeUi.IMAGE_GENERATION
@@ -277,7 +282,7 @@ fun com.browntowndev.enclave.domain.model.inference.ModelType.toAssignmentUi(): 
         com.browntowndev.enclave.domain.model.inference.ModelType.VIDEO_GENERATION -> AssignmentModelTypeUi.VIDEO_GENERATION
         com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_TO_VIDEO -> AssignmentModelTypeUi.IMAGE_TO_VIDEO
         com.browntowndev.enclave.domain.model.inference.ModelType.MUSIC_GENERATION -> AssignmentModelTypeUi.MUSIC_GENERATION
-        com.browntowndev.enclave.domain.model.inference.ModelType.UNASSIGNED -> AssignmentModelTypeUi.UNASSIGNED
+        else -> AssignmentModelTypeUi.UNASSIGNED
     }
 
 fun com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration.toAssignmentUi(): OpenRouterRoutingConfigurationUi =
@@ -347,6 +352,11 @@ fun AssignmentModelTypeUi.toDomain(): com.browntowndev.enclave.domain.model.infe
         AssignmentModelTypeUi.FAST -> com.browntowndev.enclave.domain.model.inference.ModelType.FAST
         AssignmentModelTypeUi.THINKING -> com.browntowndev.enclave.domain.model.inference.ModelType.THINKING
         AssignmentModelTypeUi.FINAL_SYNTHESIS -> com.browntowndev.enclave.domain.model.inference.ModelType.FINAL_SYNTHESIS
+        else -> toDomainMedia()
+    }
+
+private fun AssignmentModelTypeUi.toDomainMedia(): com.browntowndev.enclave.domain.model.inference.ModelType =
+    when (this) {
         AssignmentModelTypeUi.TTS -> com.browntowndev.enclave.domain.model.inference.ModelType.TTS
         AssignmentModelTypeUi.LIVE_VOICE -> com.browntowndev.enclave.domain.model.inference.ModelType.LIVE_VOICE
         AssignmentModelTypeUi.IMAGE_GENERATION -> com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_GENERATION
@@ -354,7 +364,7 @@ fun AssignmentModelTypeUi.toDomain(): com.browntowndev.enclave.domain.model.infe
         AssignmentModelTypeUi.VIDEO_GENERATION -> com.browntowndev.enclave.domain.model.inference.ModelType.VIDEO_GENERATION
         AssignmentModelTypeUi.IMAGE_TO_VIDEO -> com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_TO_VIDEO
         AssignmentModelTypeUi.MUSIC_GENERATION -> com.browntowndev.enclave.domain.model.inference.ModelType.MUSIC_GENERATION
-        AssignmentModelTypeUi.UNASSIGNED -> com.browntowndev.enclave.domain.model.inference.ModelType.UNASSIGNED
+        else -> com.browntowndev.enclave.domain.model.inference.ModelType.UNASSIGNED
     }
 
 fun OpenRouterRoutingConfigurationUi.toDomain(): com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration =

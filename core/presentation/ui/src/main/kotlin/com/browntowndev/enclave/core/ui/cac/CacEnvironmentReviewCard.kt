@@ -108,104 +108,127 @@ fun CacEnvironmentReviewCard(
             ReviewRow(label = copy.computeLabel, value = "${state.computeLabel} (${state.computeDetail})")
         }
         ReviewRow(label = copy.statusLabel, value = copy.statusText(state.status))
-        state.scriptRevision?.let { revision ->
-            ReviewRow(label = copy.revisionLabel, value = revision.toString())
-        }
-        if (state.version != null && state.version > 0) {
-            ReviewRow(label = copy.versionLabel, value = state.version.toString())
-        }
-        if (!state.checkpointRef.isNullOrBlank()) {
-            ReviewRow(label = copy.checkpointLabel, value = state.checkpointRef)
-        }
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
-        Text(
-            text = copy.setupScriptLabel,
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color = EnclaveThemeAccessor.colors.textMuted,
-        )
-        Text(
-            text = state.setupScript,
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            color = EnclaveThemeAccessor.colors.textPrimary,
-        )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
-        Text(
-            text = copy.scriptHashLabel,
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color = EnclaveThemeAccessor.colors.textMuted,
-        )
-        Text(
-            text = state.scriptHash,
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            color = EnclaveThemeAccessor.colors.textPrimary,
-        )
-        state.errorMessage?.let { message ->
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            Text(
-                text = message,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.error,
-            )
-        }
-        if (!state.publishError.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            Text(
-                text =
-                    if (copy.publishErrorLabel.isNotBlank()) {
-                        "${copy.publishErrorLabel}: ${state.publishError}"
-                    } else {
-                        state.publishError
-                    },
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.error,
-            )
-        }
+        ReviewOptionalRows(state = state, copy = copy)
+        ReviewScriptSections(state = state, copy = copy)
+        ReviewErrorMessages(state = state, copy = copy)
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
-        val buttonText: String
-        val buttonAction: () -> Unit
-        val buttonEnabled: Boolean
-        when (state.status) {
-            CacEnvironmentReviewStatusUi.Draft -> {
-                buttonText = copy.submitDraftAction
-                buttonAction = actions.onSubmitLocalDraft
-                buttonEnabled =
-                    !state.isApproving && !state.isPublishing && !state.isSubmittingDraft
-            }
-            CacEnvironmentReviewStatusUi.PendingApproval -> {
-                buttonText = copy.approveAction
-                buttonAction = actions.onApprove
-                buttonEnabled = !state.isApproving
-            }
-            CacEnvironmentReviewStatusUi.Approved -> {
-                buttonText = if (state.publishError != null) copy.retryPublishAction else copy.publishAction
-                buttonAction = actions.onPublish
-                buttonEnabled = !state.isPublishing
-            }
-            CacEnvironmentReviewStatusUi.Publishing -> {
-                buttonText = copy.publishingAction
-                buttonAction = actions.onPublish
-                buttonEnabled = false
-            }
-            CacEnvironmentReviewStatusUi.Published -> {
-                buttonText = copy.publishedAction
-                buttonAction = actions.onPublish
-                buttonEnabled = false
-            }
-            CacEnvironmentReviewStatusUi.Unknown -> {
-                buttonText = copy.approveAction
-                buttonAction = actions.onApprove
-                buttonEnabled = false
-            }
-        }
+        val button = reviewButtonState(state, copy, actions)
         EnclavePrimaryButton(
-            text = buttonText,
-            onClick = buttonAction,
-            enabled = buttonEnabled,
+            text = button.text,
+            onClick = button.action,
+            enabled = button.enabled,
         )
     }
 }
+
+@Composable
+private fun ReviewOptionalRows(
+    state: CacEnvironmentReviewUiState,
+    copy: CacEnvironmentReviewCopy,
+) {
+    state.scriptRevision?.let { revision ->
+        ReviewRow(label = copy.revisionLabel, value = revision.toString())
+    }
+    if (state.version != null && state.version > 0) {
+        ReviewRow(label = copy.versionLabel, value = state.version.toString())
+    }
+    if (!state.checkpointRef.isNullOrBlank()) {
+        ReviewRow(label = copy.checkpointLabel, value = state.checkpointRef)
+    }
+}
+
+@Composable
+private fun ReviewScriptSections(
+    state: CacEnvironmentReviewUiState,
+    copy: CacEnvironmentReviewCopy,
+) {
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+    Text(
+        text = copy.setupScriptLabel,
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+    Text(
+        text = state.setupScript,
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        fontFamily = FontFamily.Monospace,
+        color = EnclaveThemeAccessor.colors.textPrimary,
+    )
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+    Text(
+        text = copy.scriptHashLabel,
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+    Text(
+        text = state.scriptHash,
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        fontFamily = FontFamily.Monospace,
+        color = EnclaveThemeAccessor.colors.textPrimary,
+    )
+}
+
+@Composable
+private fun ReviewErrorMessages(
+    state: CacEnvironmentReviewUiState,
+    copy: CacEnvironmentReviewCopy,
+) {
+    state.errorMessage?.let { message ->
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+        Text(
+            text = message,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.error,
+        )
+    }
+    if (!state.publishError.isNullOrBlank()) {
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+        Text(
+            text =
+                if (copy.publishErrorLabel.isNotBlank()) {
+                    "${copy.publishErrorLabel}: ${state.publishError}"
+                } else {
+                    state.publishError
+                },
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.error,
+        )
+    }
+}
+
+private data class ReviewButtonState(
+    val text: String,
+    val action: () -> Unit,
+    val enabled: Boolean,
+)
+
+private fun reviewButtonState(
+    state: CacEnvironmentReviewUiState,
+    copy: CacEnvironmentReviewCopy,
+    actions: CacEnvironmentReviewActions,
+): ReviewButtonState =
+    when (state.status) {
+        CacEnvironmentReviewStatusUi.Draft ->
+            ReviewButtonState(
+                text = copy.submitDraftAction,
+                action = actions.onSubmitLocalDraft,
+                enabled = !state.isApproving && !state.isPublishing && !state.isSubmittingDraft,
+            )
+        CacEnvironmentReviewStatusUi.PendingApproval ->
+            ReviewButtonState(text = copy.approveAction, action = actions.onApprove, enabled = !state.isApproving)
+        CacEnvironmentReviewStatusUi.Approved ->
+            ReviewButtonState(
+                text = if (state.publishError != null) copy.retryPublishAction else copy.publishAction,
+                action = actions.onPublish,
+                enabled = !state.isPublishing,
+            )
+        CacEnvironmentReviewStatusUi.Publishing ->
+            ReviewButtonState(text = copy.publishingAction, action = actions.onPublish, enabled = false)
+        CacEnvironmentReviewStatusUi.Published ->
+            ReviewButtonState(text = copy.publishedAction, action = actions.onPublish, enabled = false)
+        CacEnvironmentReviewStatusUi.Unknown ->
+            ReviewButtonState(text = copy.approveAction, action = actions.onApprove, enabled = false)
+    }
 
 @Composable
 private fun ReviewRow(

@@ -63,36 +63,21 @@ fun ModelDownloadScreen(
             contract = ActivityResultContracts.RequestPermission(),
         ) { isGranted ->
             hasNotificationPermission = isGranted
-            if (isGranted) {
-                // Permission granted - trigger model check and download
-                onSchedulePendingDownloadCheck()
-            } else {
-                // Permission denied - check if we should show rationale
-                val activity = context.findActivity()
-                if (activity != null) {
-                    showRationale = activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
+            handleNotificationPermissionResult(
+                isGranted = isGranted,
+                context = context,
+                onGranted = onSchedulePendingDownloadCheck,
+                onRationaleChange = { showRationale = it },
+            )
         }
 
     // Request permission on first screen appearance (Android 13+)
-    LaunchedEffect(Unit) {
-        if (!hasNotificationPermission) {
-            val activity = context.findActivity()
-            if (activity != null) {
-                // Check if we should show rationale first
-                if (activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-                    showRationale = true
-                } else {
-                    // First time request - launch directly
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-        }
-        // Downloads are auto-started by ViewModel init when autoStartDownloads=true.
-        // No need to manually call checkModels() here — the downloadsStarted
-        // guard in the ViewModel prevents duplicate enqueuing.
-    }
+    NotificationPermissionRequestEffect(
+        hasNotificationPermission = hasNotificationPermission,
+        context = context,
+        onShowRationale = { showRationale = true },
+        onRequestPermission = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+    )
 
     // Navigate automatically only when no optional packs remain to be offered.
     LaunchedEffect(uiState.autoNavigateOnReady) {
@@ -226,6 +211,50 @@ internal fun DownloadScreenContent(
             // Background download notice
             BackgroundNotice(hasPermission = hasPermission)
         }
+    }
+}
+
+private fun handleNotificationPermissionResult(
+    isGranted: Boolean,
+    context: Context,
+    onGranted: () -> Unit,
+    onRationaleChange: (Boolean) -> Unit,
+) {
+    if (isGranted) {
+        // Permission granted - trigger model check and download
+        onGranted()
+    } else {
+        // Permission denied - check if we should show rationale
+        val activity = context.findActivity()
+        if (activity != null) {
+            onRationaleChange(activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun NotificationPermissionRequestEffect(
+    hasNotificationPermission: Boolean,
+    context: Context,
+    onShowRationale: () -> Unit,
+    onRequestPermission: () -> Unit,
+) {
+    LaunchedEffect(Unit) {
+        if (!hasNotificationPermission) {
+            val activity = context.findActivity()
+            if (activity != null) {
+                // Check if we should show rationale first
+                if (activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    onShowRationale()
+                } else {
+                    // First time request - launch directly
+                    onRequestPermission()
+                }
+            }
+        }
+        // Downloads are auto-started by ViewModel init when autoStartDownloads=true.
+        // No need to manually call checkModels() here — the downloadsStarted
+        // guard in the ViewModel prevents duplicate enqueuing.
     }
 }
 

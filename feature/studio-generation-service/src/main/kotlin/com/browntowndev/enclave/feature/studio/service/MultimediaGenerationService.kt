@@ -81,87 +81,7 @@ class MultimediaGenerationService : Service() {
         logger.info(TAG, "onStartCommand: action=${intent?.action}")
 
         when (intent?.action) {
-            ACTION_START -> {
-                // Android requires startForeground() for every startForegroundService() call.
-                // The coordinator records active generation before dispatching here, so
-                // hasActiveGeneration() must not gate foreground promotion.
-                if (!startForegroundSafely(startId, createNotification("Preparing..."))) {
-                    return START_NOT_STICKY
-                }
-                if (generationJob?.isActive == true) {
-                    logger.warning(TAG, "Ignoring duplicate generation request while one is active")
-                    stopForeground(Service.STOP_FOREGROUND_REMOVE)
-                    stopSelf(startId)
-                    return START_NOT_STICKY
-                }
-                val prompt = intent.getStringExtra(EXTRA_PROMPT)
-                if (prompt == null) {
-                    logger.error(TAG, "No prompt provided, stopping")
-                    stopForeground(Service.STOP_FOREGROUND_REMOVE)
-                    stopSelf(startId)
-                    return START_NOT_STICKY
-                }
-                val generationId =
-                    intent.getStringExtra(EXTRA_GENERATION_ID)
-                        ?: run {
-                            logger.error(TAG, "No generation id provided, stopping")
-                            stopForeground(Service.STOP_FOREGROUND_REMOVE)
-                            stopSelf(startId)
-                            return START_NOT_STICKY
-                        }
-                val mediaType =
-                    MediaCapability.valueOf(
-                        intent.getStringExtra(EXTRA_MEDIA_TYPE) ?: MediaCapability.IMAGE.name,
-                    )
-                val settings =
-                    StudioGenerationIntentCodec.readSettings(intent)
-                        ?: when (mediaType) {
-                            MediaCapability.IMAGE -> ImageGenerationSettings()
-                            MediaCapability.VIDEO -> VideoGenerationSettings()
-                            MediaCapability.MUSIC -> MusicGenerationSettings()
-                        }
-
-                activeGenerationId = generationId
-                activeStartId = startId
-                updateNotification("Generating...")
-
-                generationJob =
-                    serviceScope.launch {
-                        try {
-                            val mediaRequest =
-                                MediaGenerationRequestMapper.fromStudio(
-                                    prompt = prompt,
-                                    capability = mediaType,
-                                    settings = settings,
-                                    override = StudioGenerationIntentCodec.readOverride(intent),
-                                )
-                            generateMediaUseCase(
-                                request = mediaRequest,
-                                onImageProgress = { progress ->
-                                    reportStudioGenerationProgressUseCase(progress)
-                                    updateNotification(progress.notificationLabel())
-                                },
-                            ).onFailure { error ->
-                                logger.error(TAG, "Generation failed", error)
-                                reportStudioGenerationErrorUseCase(error.message ?: "Generation failed")
-                            }
-                        } catch (e: CancellationException) {
-                            logger.info(TAG, "Generation cancelled")
-                            throw e
-                        } catch (e: Exception) {
-                            logger.error(TAG, "Unexpected error in service", e)
-                            reportStudioGenerationErrorUseCase(e.message ?: "Unexpected error during generation")
-                        } finally {
-                            val ownedGenerationId = generationId
-                            clearOwnedStudioGenerationUseCase(ownedGenerationId)
-                            if (activeGenerationId == ownedGenerationId) {
-                                activeGenerationId = null
-                            }
-                            stopForeground(Service.STOP_FOREGROUND_REMOVE)
-                            stopSelf(activeStartId)
-                        }
-                    }
-            }
+            ACTION_START -> return handleStartCommand(intent, startId)
             ACTION_STOP -> {
                 logger.info(TAG, "ACTION_STOP received")
                 cancelLocalImageGenerationUseCase()
@@ -171,6 +91,111 @@ class MultimediaGenerationService : Service() {
 
         return START_NOT_STICKY
     }
+
+    private fun handleStartCommand(
+        intent: Intent,
+        startId: Int,
+    ): Int {
+        // Android requires startForeground() for every startForegroundService() call.
+        // The coordinator records active generation before dispatching here, so
+        // hasActiveGeneration() must not gate foreground promotion.
+        if (!startForegroundSafely(startId, createNotification("Preparing..."))) {
+            return START_NOT_STICKY
+        }
+        if (generationJob?.isActive == true) {
+            logger.warning(TAG, "Ignoring duplicate generation request while one is active")
+            stopForeground(Service.STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        val prompt = intent.getStringExtra(EXTRA_PROMPT)
+        if (prompt == null) {
+            logger.error(TAG, "No prompt provided, stopping")
+            stopForeground(Service.STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        val generationId = readGenerationIdOrStop(intent, startId) ?: return START_NOT_STICKY
+        val mediaType =
+            MediaCapability.valueOf(
+                intent.getStringExtra(EXTRA_MEDIA_TYPE) ?: MediaCapability.IMAGE.name,
+            )
+        val settings = readMediaSettings(intent, mediaType)
+
+        activeGenerationId = generationId
+        activeStartId = startId
+        updateNotification("Generating...")
+
+        generationJob = launchGeneration(prompt, generationId, mediaType, settings, intent)
+        return START_NOT_STICKY
+    }
+
+    private fun readGenerationIdOrStop(
+        intent: Intent,
+        startId: Int,
+    ): String? {
+        val generationId = intent.getStringExtra(EXTRA_GENERATION_ID)
+        if (generationId == null) {
+            logger.error(TAG, "No generation id provided, stopping")
+            stopForeground(Service.STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+        }
+        return generationId
+    }
+
+    private fun readMediaSettings(
+        intent: Intent,
+        mediaType: MediaCapability,
+    ): com.browntowndev.enclave.domain.model.media.GenerationSettings =
+        StudioGenerationIntentCodec.readSettings(intent)
+            ?: when (mediaType) {
+                MediaCapability.IMAGE -> ImageGenerationSettings()
+                MediaCapability.VIDEO -> VideoGenerationSettings()
+                MediaCapability.MUSIC -> MusicGenerationSettings()
+            }
+
+    private fun launchGeneration(
+        prompt: String,
+        generationId: String,
+        mediaType: MediaCapability,
+        settings: com.browntowndev.enclave.domain.model.media.GenerationSettings,
+        intent: Intent,
+    ): Job =
+        serviceScope.launch {
+            try {
+                val mediaRequest =
+                    MediaGenerationRequestMapper.fromStudio(
+                        prompt = prompt,
+                        capability = mediaType,
+                        settings = settings,
+                        override = StudioGenerationIntentCodec.readOverride(intent),
+                    )
+                generateMediaUseCase(
+                    request = mediaRequest,
+                    onImageProgress = { progress ->
+                        reportStudioGenerationProgressUseCase(progress)
+                        updateNotification(progress.notificationLabel())
+                    },
+                ).onFailure { error ->
+                    logger.error(TAG, "Generation failed", error)
+                    reportStudioGenerationErrorUseCase(error.message ?: "Generation failed")
+                }
+            } catch (e: CancellationException) {
+                logger.info(TAG, "Generation cancelled")
+                throw e
+            } catch (e: Exception) {
+                logger.error(TAG, "Unexpected error in service", e)
+                reportStudioGenerationErrorUseCase(e.message ?: "Unexpected error during generation")
+            } finally {
+                val ownedGenerationId = generationId
+                clearOwnedStudioGenerationUseCase(ownedGenerationId)
+                if (activeGenerationId == ownedGenerationId) {
+                    activeGenerationId = null
+                }
+                stopForeground(Service.STOP_FOREGROUND_REMOVE)
+                stopSelf(activeStartId)
+            }
+        }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

@@ -62,95 +62,20 @@ fun ModelSelectionField(
     val hasModels = discovery.models.isNotEmpty()
 
     Column {
-        val modelHint =
-            when {
-                discovery.isLoading -> "Fetching models..."
-                hasModels -> "${discovery.models.size} models discovered"
-                else -> "Load models for better configuration"
-            }
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
-        ) {
-            EnclaveOutlinedTextField(
-                value = config.modelId,
-                onValueChange = { onConfigChange(config.copy(modelId = it)) },
-                readOnly = hasModels,
-                enabled = !hasModels,
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Model")
-                        if (!hasModels) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            PersistentTooltip(description = "Model discovery is optional. You can always enter a model ID manually.")
-                        }
-                    }
-                },
-                placeholder = {
-                    Text(
-                        if (!hasModels) {
-                            "Type a model ID or load models"
-                        } else {
-                            "Type a model ID or choose one below"
-                        },
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = enclaveOutlinedTextFieldColors(),
-                trailingIcon =
-                    if (hasModels) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Select Model",
-                                tint = EnclaveThemeAccessor.colors.textMuted,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-            )
-        }
-        Text(
-            text = modelHint,
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, top = 4.dp, end = 16.dp),
+        ModelIdFieldBox(
+            config = config,
+            hasModels = hasModels,
+            onConfigChange = onConfigChange,
+            onOpenModelSelection = { showModelSelectionSheet = true },
         )
+        ModelFieldHintText(discovery = discovery, hasModels = hasModels)
         DiscoveryTruncationNotice(isTruncated = discovery.isTruncated)
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EnclaveTextButton(
-                onClick = callbacks.onFetchModels,
-                enabled = !discovery.isLoading && canFetchModels,
-            ) {
-                if (discovery.isLoading) {
-                    EnclaveCircularProgressIndicator(
-                        modifier = Modifier.padding(end = 8.dp).size(16.dp),
-                    )
-                    Text("Loading models\u2026")
-                } else {
-                    Icon(
-                        imageVector = if (hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier =
-                            Modifier
-                                .padding(end = 4.dp)
-                                .size(16.dp),
-                    )
-                    Text(if (!hasModels) "Discover Models" else "Refresh Models")
-                }
-            }
-        }
+        ModelDiscoverButtonRow(
+            isLoading = discovery.isLoading,
+            hasModels = hasModels,
+            canFetchModels = canFetchModels,
+            onFetchModels = callbacks.onFetchModels,
+        )
     }
 
     if (showModelSelectionSheet) {
@@ -171,6 +96,138 @@ fun ModelSelectionField(
         )
     }
 }
+
+private fun modelFieldHint(
+    isLoading: Boolean,
+    modelCount: Int,
+    hasModels: Boolean,
+): String =
+    when {
+        isLoading -> "Fetching models..."
+        hasModels -> "$modelCount models discovered"
+        else -> "Load models for better configuration"
+    }
+
+@Composable
+private fun ModelFieldHintText(
+    discovery: ApiModelDiscoveryUiState,
+    hasModels: Boolean,
+) {
+    Text(
+        text = modelFieldHint(isLoading = discovery.isLoading, modelCount = discovery.models.size, hasModels = hasModels),
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = EnclaveThemeAccessor.colors.textMuted,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 4.dp, end = 16.dp),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelIdFieldBox(
+    config: ApiModelConfigUi,
+    hasModels: Boolean,
+    onConfigChange: (ApiModelConfigUi) -> Unit,
+    onOpenModelSelection: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(if (hasModels) Modifier.clickable { onOpenModelSelection() } else Modifier),
+    ) {
+        EnclaveOutlinedTextField(
+            value = config.modelId,
+            onValueChange = { onConfigChange(config.copy(modelId = it)) },
+            readOnly = hasModels,
+            enabled = !hasModels,
+            label = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Model")
+                    if (!hasModels) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        PersistentTooltip(description = "Model discovery is optional. You can always enter a model ID manually.")
+                    }
+                }
+            },
+            placeholder = {
+                Text(
+                    if (!hasModels) {
+                        "Type a model ID or load models"
+                    } else {
+                        "Type a model ID or choose one below"
+                    },
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = enclaveOutlinedTextFieldColors(),
+            trailingIcon =
+                if (hasModels) {
+                    {
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Select Model",
+                            tint = EnclaveThemeAccessor.colors.textMuted,
+                        )
+                    }
+                } else {
+                    null
+                },
+        )
+    }
+}
+
+@Composable
+private fun ModelDiscoverButtonRow(
+    isLoading: Boolean,
+    hasModels: Boolean,
+    canFetchModels: Boolean,
+    onFetchModels: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EnclaveTextButton(
+            onClick = onFetchModels,
+            enabled = !isLoading && canFetchModels,
+        ) {
+            ModelDiscoverButtonContent(isLoading = isLoading, hasModels = hasModels)
+        }
+    }
+}
+
+@Composable
+private fun ModelDiscoverButtonContent(
+    isLoading: Boolean,
+    hasModels: Boolean,
+) {
+    if (isLoading) {
+        EnclaveCircularProgressIndicator(
+            modifier = Modifier.padding(end = 8.dp).size(16.dp),
+        )
+        Text("Loading models\u2026")
+    } else {
+        Icon(
+            imageVector = modelDiscoverIcon(hasModels),
+            contentDescription = null,
+            modifier =
+                Modifier
+                    .padding(end = 4.dp)
+                    .size(16.dp),
+        )
+        Text(modelDiscoverLabel(hasModels))
+    }
+}
+
+private fun modelDiscoverIcon(hasModels: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome
+
+private fun modelDiscoverLabel(hasModels: Boolean): String =
+    if (!hasModels) "Discover Models" else "Refresh Models"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

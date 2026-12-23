@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -111,6 +112,205 @@ fun GalleryScreen(
                 .filter { item -> item.mediaType == AlbumMediaTypeUi.VIDEO }
                 .distinctBy { item -> item.id }
         }
+    val videoThumbnailCache = rememberGalleryVideoThumbnailCache(videoItems = videoItems, context = context)
+    val isPreparingGallery = uiState.isLoading || videoThumbnailCache.isLoading
+    val topBarFlags =
+        galleryTopBarFlags(
+            selectedAlbumId = selectedAlbumId,
+            selectedAlbumIds = selectedAlbumIds,
+            selectedMediaItemIds = selectedMediaItemIds,
+        )
+
+    // Overlay glass seam: see EnclaveTabScaffold KDoc; grids own chrome.top clearance.
+    EnclaveTabScaffold(
+        modifier = modifier,
+        overlayTopBar = true,
+        horizontalPadding = 0.dp,
+        topBar = {
+            GalleryTopBar(
+                title = selectedAlbum?.name ?: "Gallery",
+                selectedItemCount = topBarFlags.selectionCount,
+                selectedMediaItemCount = selectedMediaItemIds.size,
+                showAddAlbumIcon = selectedAlbumId == null,
+                showRenameAlbumIcon = topBarFlags.showRenameAlbumIcon,
+                showDeleteIcon = topBarFlags.showDeleteIcon,
+                onBackClick = {
+                    handleGalleryBack(
+                        selectedMediaItemIds = selectedMediaItemIds,
+                        selectedAlbumIds = selectedAlbumIds,
+                        selectedAlbumId = selectedAlbumId,
+                        onClearMediaSelection = { selectedMediaItemIds = emptySet() },
+                        onClearAlbumSelection = { selectedAlbumIds = emptySet() },
+                        onClearAlbum = { selectedAlbumId = null },
+                        onNavigateBack = onBackClick,
+                    )
+                },
+                onClearSelectionClick = {
+                    selectedMediaItemIds = emptySet()
+                    selectedAlbumIds = emptySet()
+                },
+                onAddAlbumClick = { isAddAlbumDialogOpen = true },
+                onRenameClick = { isRenameAlbumDialogOpen = true },
+                onShareClick = { onShareMedia(selectedMediaItemIds) },
+                onMoveClick = { showMoveBottomSheet = true },
+                onDeleteClick = {
+                    if (selectedAlbumIds.isNotEmpty()) {
+                        showDeleteAlbumsDialog = true
+                    } else {
+                        showDeleteDialog = true
+                    }
+                },
+            )
+        },
+    ) { chrome ->
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize(),
+        ) {
+            AnimatedContent(
+                targetState = selectedAlbum,
+                label = "album_transition",
+                contentKey = { it?.id ?: "root" },
+                transitionSpec = { galleryAlbumTransition(targetState) },
+            ) { targetAlbum ->
+                GalleryAlbumBody(
+                    targetAlbum = targetAlbum,
+                    isPreparingGallery = isPreparingGallery,
+                    topPadding = chrome.top,
+                    albums = uiState.albums,
+                    selectedAlbumIds = selectedAlbumIds,
+                    selectedMediaItemIds = selectedMediaItemIds,
+                    videoThumbnails = videoThumbnailCache.frames,
+                    onMediaItemMeasured = onMediaItemMeasured,
+                    onMediaClick = onMediaClick,
+                    onAlbumClick = { albumId ->
+                        handleGalleryAlbumClick(
+                            selectedAlbumIds = selectedAlbumIds,
+                            albumId = albumId,
+                            openAlbum = { selectedAlbumId = it },
+                            selectionChange = { selectedAlbumIds = it },
+                        )
+                    },
+                    onAlbumSelectionToggled = { albumId ->
+                        selectedAlbumIds = selectedAlbumIds.toggledMembership(albumId)
+                    },
+                    onMediaItemSelectionToggled = { itemId ->
+                        selectedMediaItemIds = selectedMediaItemIds.toggledMembership(itemId)
+                    },
+                )
+            }
+        }
+    }
+
+    GalleryAlbumDialogs(
+        isAddAlbumDialogOpen = isAddAlbumDialogOpen,
+        isRenameAlbumDialogOpen = isRenameAlbumDialogOpen,
+        selectedAlbum = selectedAlbum,
+        onDismissAddAlbum = { isAddAlbumDialogOpen = false },
+        onConfirmAddAlbum = { albumName ->
+            onAddAlbum(albumName)
+            isAddAlbumDialogOpen = false
+        },
+        onDismissRenameAlbum = { isRenameAlbumDialogOpen = false },
+        onConfirmRenameAlbum = { newName ->
+            onRenameAlbum(selectedAlbumIdForRename(selectedAlbum).orEmpty(), newName)
+            isRenameAlbumDialogOpen = false
+        },
+    )
+
+    GalleryMediaDialogs(
+        albums = uiState.albums,
+        selectedMediaItemIds = selectedMediaItemIds,
+        selectedAlbumIds = selectedAlbumIds,
+        showMoveBottomSheet = showMoveBottomSheet,
+        showDeleteDialog = showDeleteDialog,
+        showDeleteAlbumsDialog = showDeleteAlbumsDialog,
+        onDismissMove = { showMoveBottomSheet = false },
+        onMoveToAlbum = { targetAlbumId ->
+            onMoveMedia(selectedMediaItemIds, targetAlbumId)
+            selectedMediaItemIds = emptySet()
+            showMoveBottomSheet = false
+        },
+        onAddAlbum = onAddAlbum,
+        onDismissDelete = { showDeleteDialog = false },
+        onConfirmDelete = {
+            onDeleteMedia(selectedMediaItemIds)
+            selectedMediaItemIds = emptySet()
+            showDeleteDialog = false
+        },
+        onDismissDeleteAlbums = { showDeleteAlbumsDialog = false },
+        onConfirmDeleteAlbums = {
+            onDeleteAlbums(selectedAlbumIds)
+            selectedAlbumIds = emptySet()
+            showDeleteAlbumsDialog = false
+        },
+    )
+}
+
+private fun selectedAlbumIdForRename(selectedAlbum: GalleryAlbumUi?): String? = selectedAlbum?.id
+
+private fun Set<String>.toggledMembership(itemId: String): Set<String> =
+    if (itemId in this) this - itemId else this + itemId
+
+private fun handleGalleryAlbumClick(
+    selectedAlbumIds: Set<String>,
+    albumId: String,
+    openAlbum: (String) -> Unit,
+    selectionChange: (Set<String>) -> Unit,
+) {
+    if (selectedAlbumIds.isNotEmpty()) {
+        selectionChange(selectedAlbumIds.toggledMembership(albumId))
+    } else {
+        openAlbum(albumId)
+    }
+}
+
+private fun handleGalleryBack(
+    selectedMediaItemIds: Set<String>,
+    selectedAlbumIds: Set<String>,
+    selectedAlbumId: String?,
+    onClearMediaSelection: () -> Unit,
+    onClearAlbumSelection: () -> Unit,
+    onClearAlbum: () -> Unit,
+    onNavigateBack: () -> Unit,
+) {
+    when {
+        selectedMediaItemIds.isNotEmpty() -> onClearMediaSelection()
+        selectedAlbumIds.isNotEmpty() -> onClearAlbumSelection()
+        selectedAlbumId != null -> onClearAlbum()
+        else -> onNavigateBack()
+    }
+}
+
+private data class GalleryTopBarFlags(
+    val selectionCount: Int,
+    val showRenameAlbumIcon: Boolean,
+    val showDeleteIcon: Boolean,
+)
+
+private fun galleryTopBarFlags(
+    selectedAlbumId: String?,
+    selectedAlbumIds: Set<String>,
+    selectedMediaItemIds: Set<String>,
+): GalleryTopBarFlags {
+    val selectionCount = selectedMediaItemIds.size + selectedAlbumIds.size
+    val isDefaultAlbumSelected = DEFAULT_GALLERY_ALBUM_ID in selectedAlbumIds
+    return GalleryTopBarFlags(
+        selectionCount = selectionCount,
+        showRenameAlbumIcon =
+            selectedAlbumId != null &&
+                selectedAlbumId != DEFAULT_GALLERY_ALBUM_ID &&
+                selectedMediaItemIds.isEmpty(),
+        showDeleteIcon = selectionCount > 0 && !isDefaultAlbumSelected,
+    )
+}
+
+@Composable
+private fun rememberGalleryVideoThumbnailCache(
+    videoItems: List<StudioMediaUi>,
+    context: android.content.Context,
+): VideoThumbnailCache {
     val videoThumbnailKey =
         remember(videoItems) {
             videoItems.joinToString(separator = "|") { item -> "${item.id}:${item.bestUri}" }
@@ -147,167 +347,121 @@ fun GalleryScreen(
                 )
             }
     }
-    val isPreparingGallery = uiState.isLoading || videoThumbnailCache.isLoading
+    return videoThumbnailCache
+}
 
-    // Overlay glass seam: see EnclaveTabScaffold KDoc; grids own chrome.top clearance.
-    EnclaveTabScaffold(
-        modifier = modifier,
-        overlayTopBar = true,
-        horizontalPadding = 0.dp,
-        topBar = {
-            val selectionCount = selectedMediaItemIds.size + selectedAlbumIds.size
-            val isDefaultAlbumSelected = DEFAULT_GALLERY_ALBUM_ID in selectedAlbumIds
-            GalleryTopBar(
-                title = selectedAlbum?.name ?: "Gallery",
-                selectedItemCount = selectionCount,
-                selectedMediaItemCount = selectedMediaItemIds.size,
-                showAddAlbumIcon = selectedAlbumId == null,
-                showRenameAlbumIcon =
-                    selectedAlbumId != null &&
-                        selectedAlbumId != DEFAULT_GALLERY_ALBUM_ID &&
-                        selectedMediaItemIds.isEmpty(),
-                showDeleteIcon = selectionCount > 0 && !isDefaultAlbumSelected,
-                onBackClick = {
-                    if (selectedMediaItemIds.isNotEmpty()) {
-                        selectedMediaItemIds = emptySet()
-                    } else if (selectedAlbumIds.isNotEmpty()) {
-                        selectedAlbumIds = emptySet()
-                    } else if (selectedAlbumId != null) {
-                        selectedAlbumId = null
-                    } else {
-                        onBackClick()
-                    }
-                },
-                onClearSelectionClick = {
-                    selectedMediaItemIds = emptySet()
-                    selectedAlbumIds = emptySet()
-                },
-                onAddAlbumClick = { isAddAlbumDialogOpen = true },
-                onRenameClick = { isRenameAlbumDialogOpen = true },
-                onShareClick = { onShareMedia(selectedMediaItemIds) },
-                onMoveClick = { showMoveBottomSheet = true },
-                onDeleteClick = {
-                    if (selectedAlbumIds.isNotEmpty()) {
-                        showDeleteAlbumsDialog = true
-                    } else {
-                        showDeleteDialog = true
-                    }
-                },
-            )
-        },
-    ) { chrome ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize(),
-        ) {
-            AnimatedContent(
-                targetState = selectedAlbum,
-                label = "album_transition",
-                contentKey = { it?.id ?: "root" },
-                transitionSpec = {
-                    if (targetState != null) {
-                        (
-                            slideIntoContainer(
-                                towards = AnimatedContentTransitionScope.SlideDirection.Up,
-                                animationSpec = spring(dampingRatio = 0.8f, stiffness = 300f),
-                            ) + fadeIn(tween(250))
-                        ).togetherWith(
-                            scaleOut(targetScale = 0.92f, animationSpec = tween(250)) + fadeOut(tween(250)),
-                        )
-                    } else {
-                        (scaleIn(initialScale = 0.92f, animationSpec = tween(250)) + fadeIn(tween(250))).togetherWith(
-                            slideOutOfContainer(
-                                towards = AnimatedContentTransitionScope.SlideDirection.Down,
-                                animationSpec = spring(dampingRatio = 0.8f, stiffness = 300f),
-                            ) + fadeOut(tween(250)),
-                        )
-                    }
-                },
-            ) { targetAlbum ->
-                if (isPreparingGallery && targetAlbum == null) {
-                    AlbumSkeletonGrid(
-                        topPadding = chrome.top,
-                    )
-                } else if (targetAlbum == null) {
-                    AlbumGrid(
-                        albums = uiState.albums,
-                        selectedAlbumIds = selectedAlbumIds,
-                        videoThumbnails = videoThumbnailCache.frames,
-                        onAlbumClick = { albumId ->
-                            if (selectedAlbumIds.isNotEmpty()) {
-                                selectedAlbumIds =
-                                    if (albumId in selectedAlbumIds) {
-                                        selectedAlbumIds - albumId
-                                    } else {
-                                        selectedAlbumIds + albumId
-                                    }
-                            } else {
-                                selectedAlbumId = albumId
-                            }
-                        },
-                        onAlbumSelectionToggled = { albumId ->
-                            selectedAlbumIds = if (albumId in selectedAlbumIds) selectedAlbumIds - albumId else selectedAlbumIds + albumId
-                        },
-                        topPadding = chrome.top,
-                    )
-                } else {
-                    AlbumItemGrid(
-                        album = targetAlbum,
-                        selectedMediaItemIds = selectedMediaItemIds,
-                        videoThumbnails = videoThumbnailCache.frames,
-                        onMediaItemMeasured = onMediaItemMeasured,
-                        onMediaItemClick = { itemId ->
-                            onMediaClick(targetAlbum.id, itemId)
-                        },
-                        onMediaItemSelectionToggled = { itemId ->
-                            selectedMediaItemIds =
-                                if (itemId in selectedMediaItemIds) {
-                                    selectedMediaItemIds - itemId
-                                } else {
-                                    selectedMediaItemIds + itemId
-                                }
-                        },
-                        topPadding = chrome.top,
-                    )
-                }
-            }
-        }
+private fun AnimatedContentTransitionScope<GalleryAlbumUi?>.galleryAlbumTransition(
+    targetAlbum: GalleryAlbumUi?,
+): androidx.compose.animation.ContentTransform =
+    if (targetAlbum != null) {
+        (
+            slideIntoContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.Up,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 300f),
+            ) + fadeIn(tween(250))
+        ).togetherWith(
+            scaleOut(targetScale = 0.92f, animationSpec = tween(250)) + fadeOut(tween(250)),
+        )
+    } else {
+        (scaleIn(initialScale = 0.92f, animationSpec = tween(250)) + fadeIn(tween(250))).togetherWith(
+            slideOutOfContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.Down,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 300f),
+            ) + fadeOut(tween(250)),
+        )
     }
 
+@Composable
+private fun GalleryAlbumBody(
+    targetAlbum: GalleryAlbumUi?,
+    isPreparingGallery: Boolean,
+    topPadding: androidx.compose.ui.unit.Dp,
+    albums: List<GalleryAlbumUi>,
+    selectedAlbumIds: Set<String>,
+    selectedMediaItemIds: Set<String>,
+    videoThumbnails: Map<String, Bitmap?>,
+    onMediaItemMeasured: (String, Float) -> Unit,
+    onMediaClick: (String, String) -> Unit,
+    onAlbumClick: (String) -> Unit,
+    onAlbumSelectionToggled: (String) -> Unit,
+    onMediaItemSelectionToggled: (String) -> Unit,
+) {
+    if (isPreparingGallery && targetAlbum == null) {
+        AlbumSkeletonGrid(
+            topPadding = topPadding,
+        )
+    } else if (targetAlbum == null) {
+        AlbumGrid(
+            albums = albums,
+            selectedAlbumIds = selectedAlbumIds,
+            videoThumbnails = videoThumbnails,
+            onAlbumClick = onAlbumClick,
+            onAlbumSelectionToggled = onAlbumSelectionToggled,
+            topPadding = topPadding,
+        )
+    } else {
+        AlbumItemGrid(
+            album = targetAlbum,
+            selectedMediaItemIds = selectedMediaItemIds,
+            videoThumbnails = videoThumbnails,
+            onMediaItemMeasured = onMediaItemMeasured,
+            onMediaItemClick = { itemId ->
+                onMediaClick(targetAlbum.id, itemId)
+            },
+            onMediaItemSelectionToggled = onMediaItemSelectionToggled,
+            topPadding = topPadding,
+        )
+    }
+}
+
+@Composable
+private fun GalleryAlbumDialogs(
+    isAddAlbumDialogOpen: Boolean,
+    isRenameAlbumDialogOpen: Boolean,
+    selectedAlbum: GalleryAlbumUi?,
+    onDismissAddAlbum: () -> Unit,
+    onConfirmAddAlbum: (String) -> Unit,
+    onDismissRenameAlbum: () -> Unit,
+    onConfirmRenameAlbum: (String) -> Unit,
+) {
     if (isAddAlbumDialogOpen) {
         AddAlbumDialog(
-            onDismiss = { isAddAlbumDialogOpen = false },
-            onConfirm = { albumName ->
-                onAddAlbum(albumName)
-                isAddAlbumDialogOpen = false
-            },
+            onDismiss = onDismissAddAlbum,
+            onConfirm = onConfirmAddAlbum,
         )
     }
 
     if (isRenameAlbumDialogOpen && selectedAlbum != null) {
         RenameAlbumDialog(
             currentName = selectedAlbum.name,
-            onDismiss = { isRenameAlbumDialogOpen = false },
-            onConfirm = { newName ->
-                onRenameAlbum(selectedAlbum.id, newName)
-                isRenameAlbumDialogOpen = false
-            },
+            onDismiss = onDismissRenameAlbum,
+            onConfirm = onConfirmRenameAlbum,
         )
     }
+}
 
+@Composable
+private fun GalleryMediaDialogs(
+    albums: List<GalleryAlbumUi>,
+    selectedMediaItemIds: Set<String>,
+    selectedAlbumIds: Set<String>,
+    showMoveBottomSheet: Boolean,
+    showDeleteDialog: Boolean,
+    showDeleteAlbumsDialog: Boolean,
+    onDismissMove: () -> Unit,
+    onMoveToAlbum: (String) -> Unit,
+    onAddAlbum: (String) -> Unit,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: () -> Unit,
+    onDismissDeleteAlbums: () -> Unit,
+    onConfirmDeleteAlbums: () -> Unit,
+) {
     if (showMoveBottomSheet) {
         MoveToAlbumBottomSheet(
-            albums = uiState.albums.map { it.toAlbumSelectionItem() },
-            onDismiss = { showMoveBottomSheet = false },
-            onMoveToAlbum = { targetAlbumId ->
-                onMoveMedia(selectedMediaItemIds, targetAlbumId)
-                selectedMediaItemIds = emptySet()
-                showMoveBottomSheet = false
-            },
-            onAddAlbum = { newAlbumName ->
-                onAddAlbum(newAlbumName)
-            },
+            albums = albums.map { it.toAlbumSelectionItem() },
+            onDismiss = onDismissMove,
+            onMoveToAlbum = onMoveToAlbum,
+            onAddAlbum = onAddAlbum,
             title = "Move to Album",
         )
     }
@@ -315,24 +469,16 @@ fun GalleryScreen(
     if (showDeleteDialog) {
         DeleteDialog(
             itemCount = selectedMediaItemIds.size,
-            onDismiss = { showDeleteDialog = false },
-            onConfirm = {
-                onDeleteMedia(selectedMediaItemIds)
-                selectedMediaItemIds = emptySet()
-                showDeleteDialog = false
-            },
+            onDismiss = onDismissDelete,
+            onConfirm = onConfirmDelete,
         )
     }
 
     if (showDeleteAlbumsDialog) {
         DeleteAlbumsDialog(
             itemCount = selectedAlbumIds.size,
-            onDismiss = { showDeleteAlbumsDialog = false },
-            onConfirm = {
-                onDeleteAlbums(selectedAlbumIds)
-                selectedAlbumIds = emptySet()
-                showDeleteAlbumsDialog = false
-            },
+            onDismiss = onDismissDeleteAlbums,
+            onConfirm = onConfirmDeleteAlbums,
         )
     }
 }
@@ -356,71 +502,124 @@ private fun GalleryTopBar(
     modifier: Modifier = Modifier,
 ) {
     EnclaveAppBarChrome(modifier = modifier) {
+        GalleryTopBarLeading(
+            selectedItemCount = selectedItemCount,
+            onClearSelectionClick = onClearSelectionClick,
+            onBackClick = onBackClick,
+        )
+        GalleryTopBarTitle(selectedItemCount = selectedItemCount, title = title)
         if (selectedItemCount > 0) {
-            EnclaveIconButton(
-                onClick = onClearSelectionClick,
-                icon = Icons.Default.Close,
-                contentDescription = "Clear selection",
+            GalleryTopBarSelectionActions(
+                selectedMediaItemCount = selectedMediaItemCount,
+                showDeleteIcon = showDeleteIcon,
+                onShareClick = onShareClick,
+                onMoveClick = onMoveClick,
+                onDeleteClick = onDeleteClick,
             )
         } else {
+            GalleryTopBarDefaultActions(
+                showRenameAlbumIcon = showRenameAlbumIcon,
+                showAddAlbumIcon = showAddAlbumIcon,
+                onRenameClick = onRenameClick,
+                onAddAlbumClick = onAddAlbumClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GalleryTopBarLeading(
+    selectedItemCount: Int,
+    onClearSelectionClick: () -> Unit,
+    onBackClick: () -> Unit,
+) {
+    if (selectedItemCount > 0) {
+        EnclaveIconButton(
+            onClick = onClearSelectionClick,
+            icon = Icons.Default.Close,
+            contentDescription = "Clear selection",
+        )
+    } else {
+        EnclaveIconButton(
+            onClick = onBackClick,
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "Back",
+        )
+    }
+}
+
+@Composable
+private fun RowScope.GalleryTopBarTitle(
+    selectedItemCount: Int,
+    title: String,
+) {
+    Box(
+        modifier = Modifier.weight(1f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (selectedItemCount > 0) "$selectedItemCount Selected" else title,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = EnclaveThemeAccessor.spec.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
+    }
+}
+
+@Composable
+private fun GalleryTopBarSelectionActions(
+    selectedMediaItemCount: Int,
+    showDeleteIcon: Boolean,
+    onShareClick: () -> Unit,
+    onMoveClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+        if (selectedMediaItemCount > 0) {
             EnclaveIconButton(
-                onClick = onBackClick,
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
+                onClick = onShareClick,
+                icon = Icons.Default.Share,
+                contentDescription = "Share",
             )
         }
-        Box(
-            modifier = Modifier.weight(1f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = if (selectedItemCount > 0) "$selectedItemCount Selected" else title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = EnclaveThemeAccessor.spec.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = EnclaveThemeAccessor.colors.textPrimary,
+        EnclaveIconButton(
+            onClick = onMoveClick,
+            icon = Icons.AutoMirrored.Filled.DriveFileMove,
+            contentDescription = "Move",
+        )
+        if (showDeleteIcon) {
+            EnclaveIconButton(
+                onClick = onDeleteClick,
+                icon = Icons.Default.Delete,
+                contentDescription = "Delete",
             )
         }
-        if (selectedItemCount > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
-                if (selectedMediaItemCount > 0) {
-                    EnclaveIconButton(
-                        onClick = onShareClick,
-                        icon = Icons.Default.Share,
-                        contentDescription = "Share",
-                    )
-                }
-                EnclaveIconButton(
-                    onClick = onMoveClick,
-                    icon = Icons.AutoMirrored.Filled.DriveFileMove,
-                    contentDescription = "Move",
-                )
-                if (showDeleteIcon) {
-                    EnclaveIconButton(
-                        onClick = onDeleteClick,
-                        icon = Icons.Default.Delete,
-                        contentDescription = "Delete",
-                    )
-                }
-            }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
-                if (showRenameAlbumIcon) {
-                    EnclaveIconButton(
-                        onClick = onRenameClick,
-                        icon = Icons.Default.Edit,
-                        contentDescription = "Rename album",
-                    )
-                }
-                if (showAddAlbumIcon) {
-                    EnclaveIconButton(
-                        onClick = onAddAlbumClick,
-                        icon = Icons.Default.Add,
-                        contentDescription = "Add album",
-                    )
-                }
-            }
+    }
+}
+
+@Composable
+private fun GalleryTopBarDefaultActions(
+    showRenameAlbumIcon: Boolean,
+    showAddAlbumIcon: Boolean,
+    onRenameClick: () -> Unit,
+    onAddAlbumClick: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+        if (showRenameAlbumIcon) {
+            EnclaveIconButton(
+                onClick = onRenameClick,
+                icon = Icons.Default.Edit,
+                contentDescription = "Rename album",
+            )
+        }
+        if (showAddAlbumIcon) {
+            EnclaveIconButton(
+                onClick = onAddAlbumClick,
+                icon = Icons.Default.Add,
+                contentDescription = "Add album",
+            )
         }
     }
 }

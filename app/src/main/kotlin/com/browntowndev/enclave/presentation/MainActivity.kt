@@ -78,147 +78,167 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             .fillMaxSize()
                             .background(EnclaveThemeAccessor.colors.surfaceBase),
                 ) {
-                    when (val currentState = state) {
-                        is AppStartupState.Loading -> {
-                            // Placeholder while splash screen transition completes
-                            Box(modifier = Modifier.Companion.fillMaxSize())
-                        }
-                        is AppStartupState.Ready -> {
-                            if (currentState.isBiometricEnrollmentPending) {
-                                LaunchedEffect(currentState.isBiometricEnrollmentPending) {
-                                    val cipher = viewModel.getBiometricEncryptCipher()
-                                    if (cipher != null) {
-                                        val result =
-                                            biometricHelper.showPrompt(
-                                                title = "Enroll Biometric Unlock",
-                                                subtitle = "Scan to secure your vault password",
-                                                cipher = cipher,
-                                            )
-                                        result
-                                            .onSuccess { crypto ->
-                                                crypto?.cipher?.let { viewModel.finalizeBiometricEnrollment(it) }
-                                            }.onFailure {
-                                                loggingPort.error(TAG, "Biometric enrollment failed", it)
-                                                viewModel.cancelBiometricEnrollment()
-                                            }
-                                    } else {
-                                        viewModel.cancelBiometricEnrollment()
-                                    }
-                                }
-                            }
-
-                            if (currentState.isVaultLocked) {
-                                val scope = rememberCoroutineScope()
-                                val biometricCoordinator = remember { BiometricPromptCoordinator() }
-
-                                suspend fun promptBiometricUnlock() {
-                                    val cipher = viewModel.getBiometricDecryptCipher()
-                                    if (cipher == null) {
-                                        loggingPort.error(TAG, "Biometric unlock requested but decrypt cipher is unavailable")
-                                        return
-                                    }
-                                    val result =
-                                        biometricHelper.showPrompt(
-                                            title = "Unlock Vault",
-                                            subtitle = "Scan to unlock your encrypted data",
-                                            cipher = cipher,
-                                        )
-                                    result.onSuccess { crypto ->
-                                        crypto?.cipher?.let { viewModel.unlockWithBiometricCipher(it) }
-                                    }
-                                }
-
-                                fun runBiometricUnlockPrompt() {
-                                    scope.launch {
-                                        try {
-                                            promptBiometricUnlock()
-                                        } finally {
-                                            biometricCoordinator.finishPrompt()
-                                        }
-                                    }
-                                }
-
-                                fun launchBiometricPromptIfAllowed() {
-                                    biometricCoordinator.tryStartPrompt(
-                                        isEnabled = currentState.isBiometricUnlockPossible,
-                                        isUnlocking = currentState.isUnlocking,
-                                    ) {
-                                        runBiometricUnlockPrompt()
-                                    }
-                                }
-
-                                fun launchBiometricPromptFromUser() {
-                                    biometricCoordinator.tryStartUserPrompt(
-                                        isEnabled = currentState.isBiometricUnlockPossible,
-                                    ) {
-                                        runBiometricUnlockPrompt()
-                                    }
-                                }
-
-                                // Auto-trigger biometric if available
-                                if (currentState.isBiometricUnlockPossible) {
-                                    BiometricVaultUnlockEffect(
-                                        isEnabled = true,
-                                        isUnlocking = currentState.isUnlocking,
-                                        onPrompt = { launchBiometricPromptIfAllowed() },
-                                    )
-                                }
-
-                                UnlockVaultScreen(
-                                    authState = currentState.authState,
-                                    isUnlocking = currentState.isUnlocking,
-                                    isVaultLocked = currentState.isVaultLocked,
-                                    isBiometricEnrollmentPending = currentState.isBiometricEnrollmentPending,
-                                    isBiometricUnlockConfigured = currentState.isBiometricUnlockPossible,
-                                    errorMessage = currentState.vaultErrorMessage,
-                                    unlockSyncProgress = currentState.unlockSyncProgress,
-                                    unlockSyncStatus = currentState.unlockSyncStatus,
-                                    onLoginClick = {
-                                        loggingPort.debug(TAG, "UnlockVaultScreen: Sign in clicked")
-                                        viewModel.loginWithGoogle()
-                                    },
-                                    onSubmitVaultPassword = { password, enableBiometric ->
-                                        loggingPort.debug(TAG, "Vault dialog submitted bio=$enableBiometric")
-                                        viewModel.unlockVault(password, enableBiometric)
-                                    },
-                                    onBiometricUnlockClick =
-                                        if (currentState.isBiometricUnlockPossible) {
-                                            { launchBiometricPromptFromUser() }
-                                        } else {
-                                            null
-                                        },
-                                )
-                            } else {
-                                // App renders only after initialRoute is verified and vault is unlocked
-                                EnclaveApp(
-                                    initialRoute = currentState.initialRoute,
-                                    modelsResult = currentState.modelsResult,
-                                    errorMessage = currentState.initializationError,
-                                    navigationIntent = latestIntent,
-                                    refreshDownloadPlan =
-                                        DownloadPlanRefresher {
-                                            viewModel.refreshDownloadModels()
-                                        },
-                                    updateAvailableVersionName = currentState.availableVersionName,
-                                    updateDownloadUrl = currentState.updateDownloadUrl,
-                                    onUpdateDownloadClick = { downloadUrl ->
-                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
-                                    },
-                                    onUpdateDismissed = { viewModel.dismissAppUpdate() },
-                                )
-
-                                currentState.pendingVaultReconciliation?.let { pending ->
-                                    VaultMismatchConfirmDialog(
-                                        isReconciling = pending.isReconciling,
-                                        onConfirm = { viewModel.confirmAdoptCloud() },
-                                        onCancel = { viewModel.cancelReconciliation() },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    StartupContent(state = state)
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun StartupContent(state: AppStartupState) {
+        when (val currentState = state) {
+            is AppStartupState.Loading -> {
+                // Placeholder while splash screen transition completes
+                Box(modifier = Modifier.Companion.fillMaxSize())
+            }
+            is AppStartupState.Ready -> {
+                if (currentState.isBiometricEnrollmentPending) {
+                    BiometricEnrollmentEffect(isPending = currentState.isBiometricEnrollmentPending)
+                }
+
+                if (currentState.isVaultLocked) {
+                    VaultLockedContent(currentState)
+                } else {
+                    VaultUnlockedContent(currentState)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun BiometricEnrollmentEffect(isPending: Boolean) {
+        LaunchedEffect(isPending) {
+            val cipher = viewModel.getBiometricEncryptCipher()
+            if (cipher != null) {
+                val result =
+                    biometricHelper.showPrompt(
+                        title = "Enroll Biometric Unlock",
+                        subtitle = "Scan to secure your vault password",
+                        cipher = cipher,
+                    )
+                result
+                    .onSuccess { crypto ->
+                        crypto?.cipher?.let { viewModel.finalizeBiometricEnrollment(it) }
+                    }.onFailure {
+                        loggingPort.error(TAG, "Biometric enrollment failed", it)
+                        viewModel.cancelBiometricEnrollment()
+                    }
+            } else {
+                viewModel.cancelBiometricEnrollment()
+            }
+        }
+    }
+
+    @Composable
+    private fun VaultLockedContent(currentState: AppStartupState.Ready) {
+        val scope = rememberCoroutineScope()
+        val biometricCoordinator = remember { BiometricPromptCoordinator() }
+
+        suspend fun promptBiometricUnlock() {
+            val cipher = viewModel.getBiometricDecryptCipher()
+            if (cipher == null) {
+                loggingPort.error(TAG, "Biometric unlock requested but decrypt cipher is unavailable")
+                return
+            }
+            val result =
+                biometricHelper.showPrompt(
+                    title = "Unlock Vault",
+                    subtitle = "Scan to unlock your encrypted data",
+                    cipher = cipher,
+                )
+            result.onSuccess { crypto ->
+                crypto?.cipher?.let { viewModel.unlockWithBiometricCipher(it) }
+            }
+        }
+
+        fun runBiometricUnlockPrompt() {
+            scope.launch {
+                try {
+                    promptBiometricUnlock()
+                } finally {
+                    biometricCoordinator.finishPrompt()
+                }
+            }
+        }
+
+        fun launchBiometricPromptIfAllowed() {
+            biometricCoordinator.tryStartPrompt(
+                isEnabled = currentState.isBiometricUnlockPossible,
+                isUnlocking = currentState.isUnlocking,
+            ) {
+                runBiometricUnlockPrompt()
+            }
+        }
+
+        fun launchBiometricPromptFromUser() {
+            biometricCoordinator.tryStartUserPrompt(
+                isEnabled = currentState.isBiometricUnlockPossible,
+            ) {
+                runBiometricUnlockPrompt()
+            }
+        }
+
+        // Auto-trigger biometric if available
+        if (currentState.isBiometricUnlockPossible) {
+            BiometricVaultUnlockEffect(
+                isEnabled = true,
+                isUnlocking = currentState.isUnlocking,
+                onPrompt = { launchBiometricPromptIfAllowed() },
+            )
+        }
+
+        UnlockVaultScreen(
+            authState = currentState.authState,
+            isUnlocking = currentState.isUnlocking,
+            isVaultLocked = currentState.isVaultLocked,
+            isBiometricEnrollmentPending = currentState.isBiometricEnrollmentPending,
+            isBiometricUnlockConfigured = currentState.isBiometricUnlockPossible,
+            errorMessage = currentState.vaultErrorMessage,
+            unlockSyncProgress = currentState.unlockSyncProgress,
+            unlockSyncStatus = currentState.unlockSyncStatus,
+            onLoginClick = {
+                loggingPort.debug(TAG, "UnlockVaultScreen: Sign in clicked")
+                viewModel.loginWithGoogle()
+            },
+            onSubmitVaultPassword = { password, enableBiometric ->
+                loggingPort.debug(TAG, "Vault dialog submitted bio=$enableBiometric")
+                viewModel.unlockVault(password, enableBiometric)
+            },
+            onBiometricUnlockClick =
+                if (currentState.isBiometricUnlockPossible) {
+                    { launchBiometricPromptFromUser() }
+                } else {
+                    null
+                },
+        )
+    }
+
+    @Composable
+    private fun VaultUnlockedContent(currentState: AppStartupState.Ready) {
+        // App renders only after initialRoute is verified and vault is unlocked
+        EnclaveApp(
+            initialRoute = currentState.initialRoute,
+            modelsResult = currentState.modelsResult,
+            errorMessage = currentState.initializationError,
+            navigationIntent = latestIntent,
+            refreshDownloadPlan =
+                DownloadPlanRefresher {
+                    viewModel.refreshDownloadModels()
+                },
+            updateAvailableVersionName = currentState.availableVersionName,
+            updateDownloadUrl = currentState.updateDownloadUrl,
+            onUpdateDownloadClick = { downloadUrl ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+            },
+            onUpdateDismissed = { viewModel.dismissAppUpdate() },
+        )
+
+        currentState.pendingVaultReconciliation?.let { pending ->
+            VaultMismatchConfirmDialog(
+                isReconciling = pending.isReconciling,
+                onConfirm = { viewModel.confirmAdoptCloud() },
+                onCancel = { viewModel.cancelReconciliation() },
+            )
         }
     }
 

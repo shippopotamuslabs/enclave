@@ -1,7 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues />
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:InferenceService.kt$InferenceService$private fun launchPipelineJob( chatId: String, serviceStartId: Int, initialStep: PipelineStep, userMessageId: String?, assistantMessageId: String?, block: suspend (ChatGenerationProgressSession?) -&gt; Unit, )</ID>
-  </CurrentIssues>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues/>
 </SmellBaseline>
