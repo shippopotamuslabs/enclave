@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
@@ -49,7 +48,7 @@ internal fun MessageListRow(
                 callbacks = callbacks,
                 isPreview = isPreview,
             ),
-            modifier = remember(heightKey) { heightTracker.heightTrackingModifier(heightKey) },
+            modifier = rememberHeightTrackingModifier(heightKey = heightKey, heightTracker = heightTracker),
         )
         if (showBottomSpacer) {
             MessageListBottomSpacer(
