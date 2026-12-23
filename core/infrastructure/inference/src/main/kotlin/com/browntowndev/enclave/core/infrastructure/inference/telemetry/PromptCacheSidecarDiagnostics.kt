@@ -329,11 +329,4 @@ internal object PromptCacheSidecarDiagnostics {
             textHash = text.shortSha256Hex(),
             textLength = text.length,
         )
-
-    private fun ChatCompletionSystemMessageParam.Content.wireContentText(): String =
-        when {
-            isText() -> asText()
-            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
-            else -> "content_parts"
-        }
 }
