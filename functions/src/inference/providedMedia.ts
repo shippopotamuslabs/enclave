@@ -49,14 +49,11 @@ import {
  *   fully entitlement + rate-limit gated.
  * - Provided branch (absent `credentialId`): the generation runs on
  *   the server-held `FAL_API_KEY` Gen 2 secret and is metered per
- *   unit. The model must be on the operation's server-side allowlist
- *   (`PROVIDED_MEDIA_MODEL_ALLOWLIST`, derived from the Android
- *   client's featured fal catalog + adapter defaults); unknown or
- *   operation-mismatched models are 400 before any reserve, so the
- *   server key can never be spent on premium models at the cheapest
- *   rate. Image calls validate `num_images` to the Android client's
- *   1..10 clamp and charge unitCost x count; video calls charge the
- *   fixed per-call cost per allowlisted model.
+ *   unit. The caller picks the model: any shape-valid model id is
+ *   accepted on either branch (see `MODEL_ID_PATTERN` below). Image
+ *   calls validate `num_images` to the Android client's 1..10 clamp
+ *   and charge unitCost x count; video calls charge the fixed
+ *   per-call cost.
  *
  * Upstream shape mirrors the Android fal clients (`FalService` queue
  * flow + `FalQueuePoller` completion rules): POST
@@ -122,25 +119,6 @@ export const PROVIDED_MEDIA_OPERATIONS = {
 } satisfies Record<string, ProvidedMediaOperation>;
 
 export type ProvidedMediaOperationId = keyof typeof PROVIDED_MEDIA_OPERATIONS;
-
-/**
- * Server-side model allowlist for the Provided branch: a server
- * metering pin — models listed here carry a confirmed unit charge the
- * server key may be spent at. The Android client seeds no fal model
- * ids (ENC-950); models there are user-selected. Models discovered
- * dynamically by the Android client are NOT runnable on the server
- * key until pinned here with a confirmed unit charge.
- */
-export const PROVIDED_MEDIA_MODEL_ALLOWLIST: Record<
-    ProvidedMediaOperationId,
-    readonly string[]
-> = {
-    fal_image: ['fal-ai/flux-pro/kontext', 'fal-ai/recraft/v3'],
-    fal_video: [
-        'fal-ai/kling-video/v2.1/master/image-to-video',
-        'fal-ai/minimax/video-01',
-    ],
-};
 
 /** Dependencies a media provider runner needs from the endpoint deps. */
 export interface MediaProviderRunnerDeps {
@@ -277,13 +255,6 @@ function validateMediaParams(
     if (body.provider !== undefined && body.provider !== operation.providerId) {
         return undefined;
     }
-    if (
-        branch === 'provided' &&
-        !PROVIDED_MEDIA_MODEL_ALLOWLIST[operationId].includes(model)
-    ) {
-        return undefined;
-    }
-
     const {
         credentialId: _envelope,
         provider: _providerField,

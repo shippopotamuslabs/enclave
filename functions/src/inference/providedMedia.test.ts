@@ -23,7 +23,6 @@ import {
     FAL_VIDEO_COST_MICRO_USD,
     handleProvidedMediaRequest,
     MEDIA_PROVIDER_RUNNERS,
-    PROVIDED_MEDIA_MODEL_ALLOWLIST,
     ProvidedMediaDeps,
     ProvidedMediaOperationId,
 } from './providedMedia';
@@ -290,8 +289,6 @@ describe('providedMedia provider matrix', () => {
         });
         // The fal queue dialect lives behind the runner map seam.
         expect(MEDIA_PROVIDER_RUNNERS.fal).to.be.an('object');
-        expect(PROVIDED_MEDIA_MODEL_ALLOWLIST.fal_image).to.include('fal-ai/flux-pro/kontext');
-        expect(PROVIDED_MEDIA_MODEL_ALLOWLIST.fal_video).to.include('fal-ai/minimax/video-01');
     });
 });
 
@@ -370,32 +367,32 @@ describe('providedMedia Provided gates', () => {
         await expectNoLedger(deps);
     });
 
-    it('400 for a Provided model outside the operation allowlist, before reserve', async () => {
-        const deps = await makeDeps();
+    it('Provided branch accepts any shape-valid model and meters it', async () => {
+        const customImage = await makeDeps();
         const unknown = await run(
-            deps,
+            customImage,
             'fal_image',
-            request({ model: 'fal-ai/not-allowlisted', prompt: 'a red square' }),
+            request({ model: 'fal-ai/custom-model', prompt: 'a red square' }),
         );
-        expect(unknown.statusCode).to.equal(400);
-        expect(unknown.errorBody().error.code).to.equal('invalid_request');
-
-        const mismatched = await run(
-            deps,
-            'fal_image',
-            request({ model: 'fal-ai/minimax/video-01', prompt: 'a red square' }),
+        expect(unknown.statusCode).to.equal(200);
+        expect(customImage.upstreamCalls[0].url).to.equal(
+            'https://queue.fal.run/fal-ai/custom-model',
         );
-        expect(mismatched.statusCode).to.equal(400);
-        expect(mismatched.errorBody().error.code).to.equal('invalid_request');
+        const imageSummary = await customImage.repo.getSummary('alice', PERIOD_KEY);
+        expect(imageSummary?.settledComputeMicroUsd).to.equal(FAL_IMAGE_COST_MICRO_USD);
 
+        const customVideo = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
         const mismatchedVideo = await run(
-            deps,
+            customVideo,
             'fal_video',
             request({ model: 'fal-ai/flux-pro/kontext', prompt: 'waves' }),
         );
-        expect(mismatchedVideo.statusCode).to.equal(400);
-        expect(deps.upstreamCalls).to.have.length(0);
-        await expectNoLedger(deps);
+        expect(mismatchedVideo.statusCode).to.equal(200);
+        expect(customVideo.upstreamCalls[0].url).to.equal(
+            'https://queue.fal.run/fal-ai/flux-pro/kontext',
+        );
+        const videoSummary = await customVideo.repo.getSummary('alice', PERIOD_KEY);
+        expect(videoSummary?.settledComputeMicroUsd).to.equal(FAL_VIDEO_COST_MICRO_USD);
     });
 
     it('400 for out-of-range num_images and absurd video durations', async () => {
@@ -802,7 +799,7 @@ describe('providedMedia BYOK branch', () => {
         await expectNoLedger(deps);
     });
 
-    it('BYOK branch allows free-form (non-allowlisted) models unmetered', async () => {
+    it('BYOK branch allows free-form models unmetered', async () => {
         const deps = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
         const res = await run(
             deps,
