@@ -63,9 +63,59 @@ import com.browntowndev.enclave.core.ui.component.waveformMaxBars
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
+import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+
+private data class LiveVoiceDisplayState(
+    val userCaption: String,
+    val assistantCaption: String,
+    val isMuted: Boolean,
+    val rawAudioLevel: Float,
+    val isConnecting: Boolean,
+    val errorMessage: String?,
+    val isAssistantSpeaking: Boolean,
+    val activeToolCallBanner: ToolCallBannerUi?,
+    val isAudioMotionActive: Boolean,
+)
+
+private fun LiveVoiceUiState.toDisplayState(): LiveVoiceDisplayState {
+    val listeningState = this as? LiveVoiceUiState.Listening
+    val speakingState = this as? LiveVoiceUiState.AssistantSpeaking
+    val isConnecting = this is LiveVoiceUiState.Connecting
+    val errorState = this as? LiveVoiceUiState.Error
+    val isAssistantSpeaking = speakingState != null
+    val isMuted = listeningState?.isMuted ?: speakingState?.isMuted ?: false
+    val isAudioMotionActive =
+        when {
+            isConnecting || errorState != null -> false
+            isAssistantSpeaking -> true
+            listeningState != null -> !isMuted
+            else -> false
+        }
+    return LiveVoiceDisplayState(
+        userCaption = listeningState?.userCaption ?: speakingState?.userCaption.orEmpty(),
+        assistantCaption = listeningState?.assistantCaption ?: speakingState?.assistantCaption.orEmpty(),
+        isMuted = isMuted,
+        rawAudioLevel = listeningState?.micLevel ?: speakingState?.audioLevel ?: 0f,
+        isConnecting = isConnecting,
+        errorMessage = errorState?.message,
+        isAssistantSpeaking = isAssistantSpeaking,
+        activeToolCallBanner =
+            listeningState?.activeToolCallBanner ?: speakingState?.activeToolCallBanner,
+        isAudioMotionActive = isAudioMotionActive,
+    )
+}
+
+private fun statusTextFor(display: LiveVoiceDisplayState): String =
+    when {
+        display.isConnecting -> "Connecting..."
+        display.errorMessage != null -> display.errorMessage
+        display.isAssistantSpeaking -> "Assistant speaking"
+        display.isMuted -> "Muted"
+        else -> "Listening"
+    }
 
 @Composable
 fun LiveVoiceOverlay(
@@ -74,33 +124,16 @@ fun LiveVoiceOverlay(
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val listeningState = state as? LiveVoiceUiState.Listening
-    val speakingState = state as? LiveVoiceUiState.AssistantSpeaking
-    val userCaption = listeningState?.userCaption ?: speakingState?.userCaption.orEmpty()
-    val assistantCaption = listeningState?.assistantCaption ?: speakingState?.assistantCaption.orEmpty()
-    val isMuted = listeningState?.isMuted ?: speakingState?.isMuted ?: false
-    val rawAudioLevel = listeningState?.micLevel ?: speakingState?.audioLevel ?: 0f
-    val isConnecting = state is LiveVoiceUiState.Connecting
-    val errorState = state as? LiveVoiceUiState.Error
-    val isAssistantSpeaking = speakingState != null
-    val activeToolCallBanner =
-        listeningState?.activeToolCallBanner ?: speakingState?.activeToolCallBanner
-    val isAudioMotionActive =
-        when {
-            isConnecting || errorState != null -> false
-            isAssistantSpeaking -> true
-            listeningState != null -> !isMuted
-            else -> false
-        }
+    val display = state.toDisplayState()
     val audioMotion =
         rememberLiveVoiceAudioMotion(
-            audioLevel = rawAudioLevel,
-            isActive = isAudioMotionActive,
+            audioLevel = display.rawAudioLevel,
+            isActive = display.isAudioMotionActive,
         )
 
     var isUserCaptionExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(userCaption) {
-        if (userCaption.isBlank()) isUserCaptionExpanded = false
+    LaunchedEffect(display.userCaption) {
+        if (display.userCaption.isBlank()) isUserCaptionExpanded = false
     }
 
     Box(
@@ -127,16 +160,16 @@ fun LiveVoiceOverlay(
                 verticalArrangement = Arrangement.spacedBy(CONTENT_SECTION_SPACING_DP.dp),
             ) {
                 LiveVoiceOrb(
-                    isConnecting = isConnecting,
-                    isSpeaking = isAssistantSpeaking,
+                    isConnecting = display.isConnecting,
+                    isSpeaking = display.isAssistantSpeaking,
                     pulseLevel = audioMotion.displayLevel,
                 )
 
                 LiveVoiceWaveform(
                     history = audioMotion.waveHistory,
                     wavePhase = audioMotion.wavePhase,
-                    isActive = isAudioMotionActive,
-                    isAssistantSpeaking = isAssistantSpeaking,
+                    isActive = display.isAudioMotionActive,
+                    isAssistantSpeaking = display.isAssistantSpeaking,
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -145,22 +178,15 @@ fun LiveVoiceOverlay(
                 )
 
                 Text(
-                    text =
-                        when {
-                            isConnecting -> "Connecting..."
-                            errorState != null -> errorState.message
-                            isAssistantSpeaking -> "Assistant speaking"
-                            isMuted -> "Muted"
-                            else -> "Listening"
-                        },
+                    text = statusTextFor(display),
                     style = EnclaveThemeAccessor.spec.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = EnclaveThemeAccessor.colors.textPrimary,
                 )
 
-                if (activeToolCallBanner != null) {
+                display.activeToolCallBanner?.let { banner ->
                     ToolCallBanner(
-                        banner = activeToolCallBanner,
+                        banner = banner,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -173,45 +199,62 @@ fun LiveVoiceOverlay(
                     )
                 }
 
-                Box(
+                LiveVoiceCaptionSection(
+                    userCaption = display.userCaption,
+                    assistantCaption = display.assistantCaption,
+                    isUserCaptionExpanded = isUserCaptionExpanded,
+                    onToggleUserCaptionExpanded = { isUserCaptionExpanded = !isUserCaptionExpanded },
                     modifier =
                         Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(CAPTION_CARD_SPACING_DP.dp),
-                    ) {
-                        LiveVoiceUserCaptionCard(
-                            text = userCaption,
-                            isExpanded = isUserCaptionExpanded,
-                            onToggleExpanded = { isUserCaptionExpanded = !isUserCaptionExpanded },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        if (isUserCaptionExpanded) {
-                                            Modifier.weight(1f, fill = false)
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                        )
-                        LiveVoiceCaptionCard(
-                            label = "Assistant",
-                            text = assistantCaption,
-                            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                        )
-                    }
-                }
+                )
             }
 
             LiveVoiceControlsRow(
-                isMuted = isMuted,
+                isMuted = display.isMuted,
                 onToggleMute = onToggleMute,
                 onEnd = onEnd,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveVoiceCaptionSection(
+    userCaption: String,
+    assistantCaption: String,
+    isUserCaptionExpanded: Boolean,
+    onToggleUserCaptionExpanded: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(CAPTION_CARD_SPACING_DP.dp),
+        ) {
+            LiveVoiceUserCaptionCard(
+                text = userCaption,
+                isExpanded = isUserCaptionExpanded,
+                onToggleExpanded = onToggleUserCaptionExpanded,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (isUserCaptionExpanded) {
+                                Modifier.weight(1f, fill = false)
+                            } else {
+                                Modifier
+                            },
+                        ),
+            )
+            LiveVoiceCaptionCard(
+                label = "Assistant",
+                text = assistantCaption,
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
             )
         }
     }
@@ -491,71 +534,114 @@ private fun LiveVoiceUserCaptionCard(
                 ).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "You",
-                style = EnclaveThemeAccessor.spec.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = EnclaveThemeAccessor.colors.accent,
-            )
-            if (showChevron) {
-                EnclaveSecondaryIconButton(
-                    onClick = onToggleExpanded,
-                    icon =
-                        if (isExpanded) {
-                            Icons.Default.KeyboardArrowUp
-                        } else {
-                            Icons.Default.KeyboardArrowDown
-                        },
-                    contentDescription =
-                        if (isExpanded) "Collapse caption" else "Expand caption",
-                    size = 40.dp,
-                    iconTint = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
-        }
+        UserCaptionHeader(
+            showChevron = showChevron,
+            isExpanded = isExpanded,
+            onToggleExpanded = onToggleExpanded,
+        )
         if (isExpanded) {
-            Box(
+            ExpandedCaptionText(
+                displayText = displayText,
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false),
-            ) {
-                Text(
-                    text = displayText,
-                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                    textAlign = TextAlign.Start,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                )
-            }
+            )
         } else {
-            Text(
-                text = displayText,
-                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth(),
-                maxLines = USER_CAPTION_MAX_LINES,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { layout ->
-                    if (!isExpanded) {
-                        val truncated = layout.lineCount >= USER_CAPTION_MAX_LINES
-                        if (truncated != isTruncatable) {
-                            isTruncatable = truncated
-                        }
+            CollapsedCaptionText(
+                displayText = displayText,
+                isExpanded = isExpanded,
+                isTruncatable = isTruncatable,
+                onTruncatableChange = { truncated ->
+                    if (truncated != isTruncatable) {
+                        isTruncatable = truncated
                     }
                 },
             )
         }
     }
+}
+
+@Composable
+private fun UserCaptionHeader(
+    showChevron: Boolean,
+    isExpanded: Boolean,
+    onToggleExpanded: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "You",
+            style = EnclaveThemeAccessor.spec.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = EnclaveThemeAccessor.colors.accent,
+        )
+        if (showChevron) {
+            EnclaveSecondaryIconButton(
+                onClick = onToggleExpanded,
+                icon =
+                    if (isExpanded) {
+                        Icons.Default.KeyboardArrowUp
+                    } else {
+                        Icons.Default.KeyboardArrowDown
+                    },
+                contentDescription =
+                    if (isExpanded) "Collapse caption" else "Expand caption",
+                size = 40.dp,
+                iconTint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpandedCaptionText(
+    displayText: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier,
+    ) {
+        Text(
+            text = displayText,
+            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+            textAlign = TextAlign.Start,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+        )
+    }
+}
+
+@Composable
+private fun CollapsedCaptionText(
+    displayText: String,
+    isExpanded: Boolean,
+    isTruncatable: Boolean,
+    onTruncatableChange: (Boolean) -> Unit,
+) {
+    Text(
+        text = displayText,
+        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+        color = EnclaveThemeAccessor.colors.textPrimary,
+        textAlign = TextAlign.Start,
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = USER_CAPTION_MAX_LINES,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout ->
+            if (!isExpanded) {
+                val truncated = layout.lineCount >= USER_CAPTION_MAX_LINES
+                if (truncated != isTruncatable) {
+                    onTruncatableChange(truncated)
+                }
+            }
+        },
+    )
 }
 
 @Composable

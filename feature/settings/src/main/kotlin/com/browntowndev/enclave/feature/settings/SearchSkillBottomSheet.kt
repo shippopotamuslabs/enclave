@@ -83,13 +83,12 @@ fun SearchSkillBottomSheet(
                 modifier = Modifier.padding(bottom = 16.dp),
             )
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
-            ) {
-                if (selectedTab == 0) {
-                    WebSearchTabContent(
-                        searchState = searchState,
+            SearchSkillTabContent(
+                selectedTab = selectedTab,
+                searchState = searchState,
+                xSearchState = xSearchState,
+                actions =
+                    SearchSkillTabActions(
                         onSearchEnabledChange = onSearchEnabledChange,
                         onSearchProviderChange = { targetProvider ->
                             if (shouldShowProviderSwitchAlert(searchState)) {
@@ -102,65 +101,126 @@ fun SearchSkillBottomSheet(
                         onClearTavilyApiKey = onClearTavilyApiKey,
                         onExaApiKeyChange = onExaApiKeyChange,
                         onClearExaApiKey = onClearExaApiKey,
-                        onSave = onSaveWebSearch,
-                        onDismiss = onDismiss,
-                    )
-                } else {
-                    XSearchTabContent(
-                        xSearchState = xSearchState,
-                        onEnabledChange = onXSearchEnabledChange,
-                        onApiKeyChange = onXApiKeyChange,
-                        onClearApiKey = onClearXApiKey,
-                        onSave = onSaveXSearch,
-                        onDismiss = onDismiss,
-                    )
-                }
-            }
+                        onSaveWebSearch = onSaveWebSearch,
+                        onXSearchEnabledChange = onXSearchEnabledChange,
+                        onXApiKeyChange = onXApiKeyChange,
+                        onClearXApiKey = onClearXApiKey,
+                        onSaveXSearch = onSaveXSearch,
+                    ),
+                onDismiss = onDismiss,
+            )
         }
     }
 
     if (showSwitchConfirm != null) {
         val targetProvider =
             requireNotNull(showSwitchConfirm) { "Switch confirmation requires a target provider" }
-        val currentProvider = if (targetProvider == SearchProviderUi.TAVILY) SearchProviderUi.EXA else SearchProviderUi.TAVILY
-        var dontShowAgain by remember { mutableStateOf(false) }
-
-        EnclaveAlertDialog(
-            onDismissRequest = { showSwitchConfirm = null },
-            title = { Text("Switch Provider") },
-            text = {
-                Column {
-                    Text("Enabling ${targetProvider.displayName} will disable ${currentProvider.displayName} for web searches.")
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        EnclaveCheckbox(
-                            checked = dontShowAgain,
-                            onCheckedChange = { dontShowAgain = it },
-                        )
-                        Text(
-                            text = "Don't show again",
-                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
+        ProviderSwitchConfirmDialog(
+            targetProvider = targetProvider,
+            onDismiss = { showSwitchConfirm = null },
+            onConfirmSwitch = { dontShowAgain ->
+                if (dontShowAgain) {
+                    onUpdateShowSearchProviderSwitchAlert(false)
                 }
-            },
-            confirmButton = {
-                EnclaveTextButton(text = "Switch", onClick = {
-                    if (dontShowAgain) {
-                        onUpdateShowSearchProviderSwitchAlert(false)
-                    }
-                    onSearchProviderChange(targetProvider)
-                    showSwitchConfirm = null
-                })
-            },
-            dismissButton = {
-                EnclaveTextButton(text = "Cancel", onClick = { showSwitchConfirm = null })
+                onSearchProviderChange(targetProvider)
+                showSwitchConfirm = null
             },
         )
+    }
+}
+
+private fun otherProvider(target: SearchProviderUi): SearchProviderUi =
+    if (target == SearchProviderUi.TAVILY) SearchProviderUi.EXA else SearchProviderUi.TAVILY
+
+@Composable
+private fun ProviderSwitchConfirmDialog(
+    targetProvider: SearchProviderUi,
+    onDismiss: () -> Unit,
+    onConfirmSwitch: (Boolean) -> Unit,
+) {
+    val currentProvider = otherProvider(targetProvider)
+    var dontShowAgain by remember { mutableStateOf(false) }
+
+    EnclaveAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Switch Provider") },
+        text = {
+            Column {
+                Text("Enabling ${targetProvider.displayName} will disable ${currentProvider.displayName} for web searches.")
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    EnclaveCheckbox(
+                        checked = dontShowAgain,
+                        onCheckedChange = { dontShowAgain = it },
+                    )
+                    Text(
+                        text = "Don't show again",
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            EnclaveTextButton(text = "Switch", onClick = { onConfirmSwitch(dontShowAgain) })
+        },
+        dismissButton = {
+            EnclaveTextButton(text = "Cancel", onClick = onDismiss)
+        },
+    )
+}
+
+private data class SearchSkillTabActions(
+    val onSearchEnabledChange: (Boolean) -> Unit,
+    val onSearchProviderChange: (SearchProviderUi) -> Unit,
+    val onTavilyApiKeyChange: (String) -> Unit,
+    val onClearTavilyApiKey: () -> Unit,
+    val onExaApiKeyChange: (String) -> Unit,
+    val onClearExaApiKey: () -> Unit,
+    val onSaveWebSearch: () -> Unit,
+    val onXSearchEnabledChange: (Boolean) -> Unit,
+    val onXApiKeyChange: (String) -> Unit,
+    val onClearXApiKey: () -> Unit,
+    val onSaveXSearch: (onSuccess: () -> Unit) -> Unit,
+)
+
+@Composable
+private fun SearchSkillTabContent(
+    selectedTab: Int,
+    searchState: SearchSkillEditorUiState,
+    xSearchState: XSearchEditorUiState,
+    actions: SearchSkillTabActions,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+    ) {
+        if (selectedTab == 0) {
+            WebSearchTabContent(
+                searchState = searchState,
+                onSearchEnabledChange = actions.onSearchEnabledChange,
+                onSearchProviderChange = actions.onSearchProviderChange,
+                onTavilyApiKeyChange = actions.onTavilyApiKeyChange,
+                onClearTavilyApiKey = actions.onClearTavilyApiKey,
+                onExaApiKeyChange = actions.onExaApiKeyChange,
+                onClearExaApiKey = actions.onClearExaApiKey,
+                onSave = actions.onSaveWebSearch,
+                onDismiss = onDismiss,
+            )
+        } else {
+            XSearchTabContent(
+                xSearchState = xSearchState,
+                onEnabledChange = actions.onXSearchEnabledChange,
+                onApiKeyChange = actions.onXApiKeyChange,
+                onClearApiKey = actions.onClearXApiKey,
+                onSave = actions.onSaveXSearch,
+                onDismiss = onDismiss,
+            )
+        }
     }
 }
 
@@ -195,58 +255,14 @@ private fun WebSearchTabContent(
         )
 
         if (searchState.enabled) {
-            EnclaveSectionHeader(text = "Search Provider")
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                EnclaveThemeChip(
-                    text = "Tavily",
-                    selected = searchState.selectedProvider == SearchProviderUi.TAVILY,
-                    onClick = {
-                        if (searchState.selectedProvider != SearchProviderUi.TAVILY) {
-                            onSearchProviderChange(SearchProviderUi.TAVILY)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                EnclaveThemeChip(
-                    text = "Exa",
-                    selected = searchState.selectedProvider == SearchProviderUi.EXA,
-                    onClick = {
-                        if (searchState.selectedProvider != SearchProviderUi.EXA) {
-                            onSearchProviderChange(SearchProviderUi.EXA)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            when (searchState.selectedProvider) {
-                SearchProviderUi.TAVILY -> {
-                    EnclaveApiKeyField(
-                        label = "Tavily API Key",
-                        value = searchState.currentTavilyApiKey,
-                        onValueChange = onTavilyApiKeyChange,
-                        keyPresent = searchState.tavilyKeyPresent,
-                        onClearKey = onClearTavilyApiKey,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                SearchProviderUi.EXA -> {
-                    EnclaveApiKeyField(
-                        label = "Exa API Key",
-                        value = searchState.currentExaApiKey,
-                        onValueChange = onExaApiKeyChange,
-                        keyPresent = searchState.exaKeyPresent,
-                        onClearKey = onClearExaApiKey,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
+            SearchProviderSection(
+                searchState = searchState,
+                onSearchProviderChange = onSearchProviderChange,
+                onTavilyApiKeyChange = onTavilyApiKeyChange,
+                onClearTavilyApiKey = onClearTavilyApiKey,
+                onExaApiKeyChange = onExaApiKeyChange,
+                onClearExaApiKey = onClearExaApiKey,
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -259,6 +275,97 @@ private fun WebSearchTabContent(
                 onDismiss()
             },
         )
+    }
+}
+
+@Composable
+private fun SearchProviderSection(
+    searchState: SearchSkillEditorUiState,
+    onSearchProviderChange: (SearchProviderUi) -> Unit,
+    onTavilyApiKeyChange: (String) -> Unit,
+    onClearTavilyApiKey: () -> Unit,
+    onExaApiKeyChange: (String) -> Unit,
+    onClearExaApiKey: () -> Unit,
+) {
+    EnclaveSectionHeader(text = "Search Provider")
+
+    SearchProviderChipsRow(
+        selectedProvider = searchState.selectedProvider,
+        onSearchProviderChange = onSearchProviderChange,
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    SearchProviderApiKeyField(
+        searchState = searchState,
+        onTavilyApiKeyChange = onTavilyApiKeyChange,
+        onClearTavilyApiKey = onClearTavilyApiKey,
+        onExaApiKeyChange = onExaApiKeyChange,
+        onClearExaApiKey = onClearExaApiKey,
+    )
+}
+
+@Composable
+private fun SearchProviderChipsRow(
+    selectedProvider: SearchProviderUi,
+    onSearchProviderChange: (SearchProviderUi) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        EnclaveThemeChip(
+            text = "Tavily",
+            selected = selectedProvider == SearchProviderUi.TAVILY,
+            onClick = {
+                if (selectedProvider != SearchProviderUi.TAVILY) {
+                    onSearchProviderChange(SearchProviderUi.TAVILY)
+                }
+            },
+            modifier = Modifier.weight(1f),
+        )
+        EnclaveThemeChip(
+            text = "Exa",
+            selected = selectedProvider == SearchProviderUi.EXA,
+            onClick = {
+                if (selectedProvider != SearchProviderUi.EXA) {
+                    onSearchProviderChange(SearchProviderUi.EXA)
+                }
+            },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun SearchProviderApiKeyField(
+    searchState: SearchSkillEditorUiState,
+    onTavilyApiKeyChange: (String) -> Unit,
+    onClearTavilyApiKey: () -> Unit,
+    onExaApiKeyChange: (String) -> Unit,
+    onClearExaApiKey: () -> Unit,
+) {
+    when (searchState.selectedProvider) {
+        SearchProviderUi.TAVILY -> {
+            EnclaveApiKeyField(
+                label = "Tavily API Key",
+                value = searchState.currentTavilyApiKey,
+                onValueChange = onTavilyApiKeyChange,
+                keyPresent = searchState.tavilyKeyPresent,
+                onClearKey = onClearTavilyApiKey,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        SearchProviderUi.EXA -> {
+            EnclaveApiKeyField(
+                label = "Exa API Key",
+                value = searchState.currentExaApiKey,
+                onValueChange = onExaApiKeyChange,
+                keyPresent = searchState.exaKeyPresent,
+                onClearKey = onClearExaApiKey,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

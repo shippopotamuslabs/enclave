@@ -56,7 +56,6 @@ fun ChatRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val resources = LocalResources.current
     val shareChooserTitle = stringResource(R.string.chat_share_chooser_title)
     val chatIdFromNavigation = navigationChatId?.let { ChatId(it) } ?: viewModel.initialChatId
 
@@ -64,64 +63,20 @@ fun ChatRoute(
         chatIdFromNavigation?.let(viewModel::onNavigationChatIdChanged)
     }
 
-    LaunchedEffect(Unit) {
-        launch {
-            viewModel.shareUiEvents.collect { event ->
-                when (event) {
-                    is ShareUiEvent.OpenShareSheet -> {
-                        val intent =
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, event.shareUrl)
-                            }
-                        context.startActivity(
-                            Intent.createChooser(intent, shareChooserTitle),
-                        )
-                    }
-                    is ShareUiEvent.ImportedChat -> onNavigateToImportedChat(event.chatId)
-                }
-            }
-        }
-        launch {
-            viewModel.artifactExportMessages.collect { message ->
-                onShowSnackbar(message, null, null)
-            }
-        }
-        launch {
-            viewModel.chatErrorMessages.collect { messageRes ->
-                onShowSnackbar(resources.getString(messageRes), null, null)
-            }
-        }
-    }
+    ChatRouteEffects(
+        viewModel = viewModel,
+        shareChooserTitle = shareChooserTitle,
+        onShowSnackbar = onShowSnackbar,
+        onNavigateToImportedChat = onNavigateToImportedChat,
+    )
 
     val exportSheet = uiState.artifactExportSheet
 
     uiState.cacSession.pendingStartConfirm?.let { confirm ->
-        EnclaveAlertDialog(
-            onDismissRequest = { viewModel.onCacStartDismissed() },
-            title = { Text(text = stringResource(R.string.cac_confirm_title)) },
-            text = {
-                Text(
-                    text =
-                        if (confirm.project.isNotBlank()) {
-                            stringResource(R.string.cac_confirm_body, confirm.environment, confirm.project)
-                        } else {
-                            stringResource(R.string.cac_confirm_body_no_project, confirm.environment)
-                        },
-                )
-            },
-            confirmButton = {
-                EnclaveTextButton(
-                    text = stringResource(R.string.cac_confirm_action),
-                    onClick = { viewModel.onCacStartConfirmed() },
-                )
-            },
-            dismissButton = {
-                EnclaveTextButton(
-                    text = stringResource(R.string.cac_confirm_cancel),
-                    onClick = { viewModel.onCacStartDismissed() },
-                )
-            },
+        CacStartConfirmDialog(
+            confirm = confirm,
+            onConfirmed = { viewModel.onCacStartConfirmed() },
+            onDismissed = { viewModel.onCacStartDismissed() },
         )
     }
 
@@ -142,89 +97,38 @@ fun ChatRoute(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    uiState.cacSession.providerAuthCard?.let { authCard ->
-        Dialog(onDismissRequest = viewModel::onProviderAuthDismiss) {
-            ProviderAuthCard(
-                state = authCard,
-                copy =
-                    ProviderAuthCardCopy(
-                        title = stringResource(R.string.provider_auth_github_title),
-                        waitingBody = stringResource(R.string.provider_auth_github_waiting),
-                        waitingBrowserBody = stringResource(R.string.provider_auth_github_waiting_browser),
-                        failedBody = stringResource(R.string.provider_auth_github_failed),
-                        connectAction = stringResource(R.string.provider_auth_github_connect),
-                        retryAction = stringResource(R.string.provider_auth_github_retry),
-                        cancelAction = stringResource(R.string.provider_auth_github_cancel),
-                        continueAction = stringResource(R.string.provider_auth_github_continue),
-                        connectedSummary = { login, count ->
-                            resources.getString(R.string.provider_auth_github_connected, login, count)
-                        },
-                    ),
-                actions =
-                    ProviderAuthCardActions(
-                        onConnect = {
-                            viewModel.onProviderAuthConnectClick { url ->
-                                openGitHubUrl(context, url, viewModel::onProviderAuthBrowserOpenFailed)
-                            }
-                        },
-                        onRetry = viewModel::onProviderAuthRetry,
-                        onCancel = viewModel::onProviderAuthCancel,
-                        onContinue = viewModel::onProviderAuthContinue,
-                    ),
-            )
-        }
-    }
+    ProviderAuthDialogIfPresent(
+        authCard = uiState.cacSession.providerAuthCard,
+        copy = providerAuthCopy(),
+        actions =
+            ProviderAuthCardActions(
+                onConnect = {
+                    viewModel.onProviderAuthConnectClick { url ->
+                        openGitHubUrl(context, url, viewModel::onProviderAuthBrowserOpenFailed)
+                    }
+                },
+                onRetry = viewModel::onProviderAuthRetry,
+                onCancel = viewModel::onProviderAuthCancel,
+                onContinue = viewModel::onProviderAuthContinue,
+            ),
+        onDismissRequest = viewModel::onProviderAuthDismiss,
+    )
 
     uiState.pendingOutboundToolConfirmation?.let { pending ->
-        EnclaveAlertDialog(
-            onDismissRequest = { viewModel.onDenyOutboundToolConfirmation(pending.requestId) },
-            title = { Text(text = stringResource(R.string.outbound_tool_confirm_title)) },
-            text = {
-                Text(
-                    text = stringResource(R.string.outbound_tool_confirm_body, pending.toolName),
-                )
-            },
-            confirmButton = {
-                EnclaveTextButton(
-                    text = stringResource(R.string.outbound_tool_confirm_allow),
-                    onClick = { viewModel.onApproveOutboundToolConfirmation(pending.requestId) },
-                )
-            },
-            dismissButton = {
-                EnclaveTextButton(
-                    text = stringResource(R.string.outbound_tool_confirm_block),
-                    onClick = { viewModel.onDenyOutboundToolConfirmation(pending.requestId) },
-                )
-            },
+        OutboundToolConfirmationDialog(
+            pending = pending,
+            onApprove = { viewModel.onApproveOutboundToolConfirmation(it) },
+            onDeny = { viewModel.onDenyOutboundToolConfirmation(it) },
         )
     }
 
     (uiState.shareState as? ShareState.PendingImportConfirmation)?.let { pendingImport ->
-        fun cancelImport() {
-            viewModel.onCancelSharedChatImport()
-            onSharedChatImportCancelled()
-        }
-        EnclaveAlertDialog(
-            onDismissRequest = { if (!pendingImport.isImporting) cancelImport() },
-            title = { Text(text = stringResource(R.string.shared_chat_import_confirm_title)) },
-            text = {
-                Text(
-                    text = stringResource(R.string.shared_chat_import_confirm_body, pendingImport.messageCount),
-                )
-            },
-            confirmButton = {
-                EnclaveTextButton(
-                    text = stringResource(R.string.shared_chat_import_confirm_action),
-                    onClick = { viewModel.onConfirmSharedChatImport() },
-                    enabled = !pendingImport.isImporting,
-                )
-            },
-            dismissButton = {
-                EnclaveTextButton(
-                    text = stringResource(R.string.shared_chat_import_cancel_action),
-                    onClick = { cancelImport() },
-                    enabled = !pendingImport.isImporting,
-                )
+        SharedChatImportDialog(
+            pendingImport = pendingImport,
+            onConfirm = { viewModel.onConfirmSharedChatImport() },
+            onCancel = {
+                viewModel.onCancelSharedChatImport()
+                onSharedChatImportCancelled()
             },
         )
     }
@@ -239,23 +143,15 @@ fun ChatRoute(
         onDismiss = viewModel::dismissChatStatsSheet,
     )
 
-    if (exportSheet is ArtifactExportSheetState.Visible) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        EnclaveModalBottomSheet(
-            onDismissRequest = viewModel::dismissArtifactExportSheet,
-            sheetState = sheetState,
-        ) {
-            ArtifactExportWizardContent(
-                state = exportSheet,
-                onDismiss = viewModel::dismissArtifactExportSheet,
-                onSelectFormat = viewModel::onArtifactExportSelectFormat,
-                onSelectDestination = viewModel::onArtifactExportSelectDestination,
-                onBack = viewModel::onArtifactExportWizardBack,
-                onNext = viewModel::onArtifactExportWizardNext,
-                onConfirmExport = viewModel::onConfirmArtifactExport,
-            )
-        }
-    }
+    ArtifactExportSheetIfVisible(
+        sheet = exportSheet as? ArtifactExportSheetState.Visible,
+        onDismiss = viewModel::dismissArtifactExportSheet,
+        onSelectFormat = viewModel::onArtifactExportSelectFormat,
+        onSelectDestination = viewModel::onArtifactExportSelectDestination,
+        onBack = viewModel::onArtifactExportWizardBack,
+        onNext = viewModel::onArtifactExportWizardNext,
+        onConfirmExport = viewModel::onConfirmArtifactExport,
+    )
 
     Box(modifier = Modifier.fillMaxSize()) {
         ChatScreen(
@@ -281,8 +177,8 @@ fun ChatRoute(
             onFileSelected = viewModel::onFileSelected,
             onClearFile = viewModel::clearSelectedFile,
             onShieldTap = {
-                if (uiState.isGlobalInferenceBlocked) {
-                    onShowSnackbar("Procedural harm blocked – Inference is currently blocked", null, null)
+                showShieldMessageIfBlocked(uiState.isGlobalInferenceBlocked) { message ->
+                    onShowSnackbar(message, null, null)
                 }
             },
             onMicClick = viewModel::onMicClick,
@@ -346,6 +242,222 @@ fun ChatRoute(
                         onNavigateToWorkbenchReview(environmentName)
                     },
                 ),
+        )
+    }
+}
+
+private fun showShieldMessageIfBlocked(
+    isBlocked: Boolean,
+    onShowMessage: (String) -> Unit,
+) {
+    if (isBlocked) {
+        onShowMessage("Procedural harm blocked – Inference is currently blocked")
+    }
+}
+
+@Composable
+private fun ChatRouteEffects(
+    viewModel: ChatViewModel,
+    shareChooserTitle: String,
+    onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
+    onNavigateToImportedChat: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    LaunchedEffect(Unit) {
+        launch {
+            viewModel.shareUiEvents.collect { event ->
+                handleShareUiEvent(event, context, shareChooserTitle, onNavigateToImportedChat)
+            }
+        }
+        launch {
+            viewModel.artifactExportMessages.collect { message ->
+                onShowSnackbar(message, null, null)
+            }
+        }
+        launch {
+            viewModel.chatErrorMessages.collect { messageRes ->
+                onShowSnackbar(resources.getString(messageRes), null, null)
+            }
+        }
+    }
+}
+
+private fun handleShareUiEvent(
+    event: ShareUiEvent,
+    context: android.content.Context,
+    shareChooserTitle: String,
+    onNavigateToImportedChat: (String) -> Unit,
+) {
+    when (event) {
+        is ShareUiEvent.OpenShareSheet -> {
+            val intent =
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, event.shareUrl)
+                }
+            context.startActivity(
+                Intent.createChooser(intent, shareChooserTitle),
+            )
+        }
+        is ShareUiEvent.ImportedChat -> onNavigateToImportedChat(event.chatId)
+    }
+}
+
+@Composable
+private fun CacStartConfirmDialog(
+    confirm: CacSessionStartConfirmUi,
+    onConfirmed: () -> Unit,
+    onDismissed: () -> Unit,
+) {
+    EnclaveAlertDialog(
+        onDismissRequest = onDismissed,
+        title = { Text(text = stringResource(R.string.cac_confirm_title)) },
+        text = {
+            Text(
+                text =
+                    if (confirm.project.isNotBlank()) {
+                        stringResource(R.string.cac_confirm_body, confirm.environment, confirm.project)
+                    } else {
+                        stringResource(R.string.cac_confirm_body_no_project, confirm.environment)
+                    },
+            )
+        },
+        confirmButton = {
+            EnclaveTextButton(
+                text = stringResource(R.string.cac_confirm_action),
+                onClick = onConfirmed,
+            )
+        },
+        dismissButton = {
+            EnclaveTextButton(
+                text = stringResource(R.string.cac_confirm_cancel),
+                onClick = onDismissed,
+            )
+        },
+    )
+}
+
+@Composable
+private fun providerAuthCopy(): ProviderAuthCardCopy {
+    val resources = LocalResources.current
+    return ProviderAuthCardCopy(
+        title = stringResource(R.string.provider_auth_github_title),
+        waitingBody = stringResource(R.string.provider_auth_github_waiting),
+        waitingBrowserBody = stringResource(R.string.provider_auth_github_waiting_browser),
+        failedBody = stringResource(R.string.provider_auth_github_failed),
+        connectAction = stringResource(R.string.provider_auth_github_connect),
+        retryAction = stringResource(R.string.provider_auth_github_retry),
+        cancelAction = stringResource(R.string.provider_auth_github_cancel),
+        continueAction = stringResource(R.string.provider_auth_github_continue),
+        connectedSummary = { login, count ->
+            resources.getString(R.string.provider_auth_github_connected, login, count)
+        },
+    )
+}
+
+@Composable
+private fun ProviderAuthDialogIfPresent(
+    authCard: com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState?,
+    copy: ProviderAuthCardCopy,
+    actions: ProviderAuthCardActions,
+    onDismissRequest: () -> Unit,
+) {
+    if (authCard == null) return
+    Dialog(onDismissRequest = onDismissRequest) {
+        ProviderAuthCard(
+            state = authCard,
+            copy = copy,
+            actions = actions,
+        )
+    }
+}
+
+@Composable
+private fun OutboundToolConfirmationDialog(
+    pending: OutboundToolConfirmationUi,
+    onApprove: (String) -> Unit,
+    onDeny: (String) -> Unit,
+) {
+    EnclaveAlertDialog(
+        onDismissRequest = { onDeny(pending.requestId) },
+        title = { Text(text = stringResource(R.string.outbound_tool_confirm_title)) },
+        text = {
+            Text(
+                text = stringResource(R.string.outbound_tool_confirm_body, pending.toolName),
+            )
+        },
+        confirmButton = {
+            EnclaveTextButton(
+                text = stringResource(R.string.outbound_tool_confirm_allow),
+                onClick = { onApprove(pending.requestId) },
+            )
+        },
+        dismissButton = {
+            EnclaveTextButton(
+                text = stringResource(R.string.outbound_tool_confirm_block),
+                onClick = { onDeny(pending.requestId) },
+            )
+        },
+    )
+}
+
+@Composable
+private fun SharedChatImportDialog(
+    pendingImport: ShareState.PendingImportConfirmation,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    EnclaveAlertDialog(
+        onDismissRequest = { if (!pendingImport.isImporting) onCancel() },
+        title = { Text(text = stringResource(R.string.shared_chat_import_confirm_title)) },
+        text = {
+            Text(
+                text = stringResource(R.string.shared_chat_import_confirm_body, pendingImport.messageCount),
+            )
+        },
+        confirmButton = {
+            EnclaveTextButton(
+                text = stringResource(R.string.shared_chat_import_confirm_action),
+                onClick = onConfirm,
+                enabled = !pendingImport.isImporting,
+            )
+        },
+        dismissButton = {
+            EnclaveTextButton(
+                text = stringResource(R.string.shared_chat_import_cancel_action),
+                onClick = onCancel,
+                enabled = !pendingImport.isImporting,
+            )
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArtifactExportSheetIfVisible(
+    sheet: ArtifactExportSheetState.Visible?,
+    onDismiss: () -> Unit,
+    onSelectFormat: (WizardExportFormat) -> Unit,
+    onSelectDestination: (WizardExportDestination) -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit,
+    onConfirmExport: () -> Unit,
+) {
+    if (sheet == null) return
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    EnclaveModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        ArtifactExportWizardContent(
+            state = sheet,
+            onDismiss = onDismiss,
+            onSelectFormat = onSelectFormat,
+            onSelectDestination = onSelectDestination,
+            onBack = onBack,
+            onNext = onNext,
+            onConfirmExport = onConfirmExport,
         )
     }
 }

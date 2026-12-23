@@ -152,80 +152,110 @@ fun ModelConfigurationScreen(
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
 
-        if (uiState.assignments.isDialogOpen && uiState.assignments.editingSlot != null) {
-            val assignmentSlot = uiState.assignments.editingSlot
-            val slotLabel =
-                uiState.assignments.assignments
-                    .find { it.modelType == assignmentSlot }
-                    ?.displayLabel ?: assignmentSlot.name
-
-            val isVisionSlot = assignmentSlot == ModelTypeUi.VISION
-            val isTtsSlot = assignmentSlot == ModelTypeUi.TTS
-            val isLiveVoiceSlot = assignmentSlot == ModelTypeUi.LIVE_VOICE
-            val isMediaSlot =
-                assignmentSlot in
-                    listOf(
-                        ModelTypeUi.IMAGE_GENERATION,
-                        ModelTypeUi.IMAGE_EDIT,
-                        ModelTypeUi.VIDEO_GENERATION,
-                        ModelTypeUi.IMAGE_TO_VIDEO,
-                        ModelTypeUi.MUSIC_GENERATION,
-                    )
-            val localAssets =
-                selectableLocalAssetsForSlot(
-                    modelType = assignmentSlot,
-                    assets = uiState.localModelsSheet.models,
-                    modelPacks = uiState.localModelsSheet.modelPacks,
-                )
-            val apiAssets =
-                when {
-                    isVisionSlot -> uiState.apiProvidersSheet.assets.filter { asset -> asset.configurations.any { it.isMultimodal } }
-                    isTtsSlot || isLiveVoiceSlot || isMediaSlot -> emptyList()
-                    else -> uiState.apiProvidersSheet.assets
-                }
-            val ttsAssets =
-                if (isTtsSlot) {
-                    uiState.ttsProvidersSheet.pickerAssets
-                } else {
-                    emptyList()
-                }
-            val liveVoiceAssets =
-                if (isLiveVoiceSlot) {
-                    uiState.liveVoiceProvidersSheet.assets
-                } else {
-                    emptyList()
-                }
-            val mediaAssets =
-                if (isMediaSlot) {
-                    val slotTask = assignmentSlot.toDomain().toMediaTaskOrNull()
-                    if (assignmentSlot == ModelTypeUi.MUSIC_GENERATION) {
-                        uiState.mediaProvidersSheet.assets.filter { it.capability == MediaCapabilityUi.MUSIC }
-                    } else {
-                        uiState.mediaProvidersSheet.assets.filter { slotTask != null && slotTask.toAssignmentUi() in it.tasks }
-                    }
-                } else {
-                    emptyList()
-                }
-
-            // Provided sourcing is computed in the ViewModel state path (F6);
-            // the screen only forwards already-computed uiState.
-            val providedAssets = uiState.assignments.providedAssets
-            val selectedProvidedModelId = uiState.assignments.selectedProvidedModelId
-
-            AssignmentSelectionBottomSheet(
-                slotLabel = slotLabel,
-                localAssets = localAssets,
-                apiAssets = apiAssets,
-                ttsAssets = ttsAssets,
-                liveVoiceAssets = liveVoiceAssets,
-                mediaAssets = mediaAssets,
-                providedAssets = providedAssets,
-                selectedProvidedModelId = selectedProvidedModelId,
-                onDismiss = { onShowAssignmentDialog(false, null) },
-                onSelect = { selection -> onSetDefaultModel(assignmentSlot, selection) },
-            )
-        }
+        AssignmentDialogSection(
+            uiState = uiState,
+            onDismiss = { onShowAssignmentDialog(false, null) },
+            onSelectDefaultModel = onSetDefaultModel,
+        )
     }
+}
+
+private val MEDIA_SLOT_TYPES =
+    setOf(
+        ModelTypeUi.IMAGE_GENERATION,
+        ModelTypeUi.IMAGE_EDIT,
+        ModelTypeUi.VIDEO_GENERATION,
+        ModelTypeUi.IMAGE_TO_VIDEO,
+        ModelTypeUi.MUSIC_GENERATION,
+    )
+
+private fun isMediaSlot(slot: ModelTypeUi): Boolean = slot in MEDIA_SLOT_TYPES
+
+private fun slotLabelFor(
+    assignments: List<DefaultModelAssignmentUi>,
+    slot: ModelTypeUi,
+): String =
+    assignments
+        .find { it.modelType == slot }
+        ?.displayLabel ?: slot.name
+
+private fun apiAssetsForSlot(
+    slot: ModelTypeUi,
+    uiState: SettingsUiState,
+): List<com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi> =
+    when {
+        slot == ModelTypeUi.VISION ->
+            uiState.apiProvidersSheet.assets.filter { asset -> asset.configurations.any { it.isMultimodal } }
+        slot == ModelTypeUi.TTS || slot == ModelTypeUi.LIVE_VOICE || isMediaSlot(slot) -> emptyList()
+        else -> uiState.apiProvidersSheet.assets
+    }
+
+private fun ttsAssetsForSlot(
+    slot: ModelTypeUi,
+    uiState: SettingsUiState,
+): List<com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi> =
+    if (slot == ModelTypeUi.TTS) {
+        uiState.ttsProvidersSheet.pickerAssets
+    } else {
+        emptyList()
+    }
+
+private fun liveVoiceAssetsForSlot(
+    slot: ModelTypeUi,
+    uiState: SettingsUiState,
+): List<com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi> =
+    if (slot == ModelTypeUi.LIVE_VOICE) {
+        uiState.liveVoiceProvidersSheet.assets
+    } else {
+        emptyList()
+    }
+
+private fun mediaAssetsForSlot(
+    slot: ModelTypeUi,
+    uiState: SettingsUiState,
+): List<com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi> {
+    if (!isMediaSlot(slot)) return emptyList()
+    if (slot == ModelTypeUi.MUSIC_GENERATION) {
+        return uiState.mediaProvidersSheet.assets.filter { it.capability == MediaCapabilityUi.MUSIC }
+    }
+    val slotTask = slot.toDomain().toMediaTaskOrNull()
+    return uiState.mediaProvidersSheet.assets.filter {
+        slotTask != null && slotTask.toAssignmentUi() in it.tasks
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AssignmentDialogSection(
+    uiState: SettingsUiState,
+    onDismiss: () -> Unit,
+    onSelectDefaultModel: (
+        ModelTypeUi,
+        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
+    ) -> Unit,
+) {
+    if (!uiState.assignments.isDialogOpen) return
+    val assignmentSlot = uiState.assignments.editingSlot ?: return
+
+    // Provided sourcing is computed in the ViewModel state path (F6);
+    // the screen only forwards already-computed uiState.
+    AssignmentSelectionBottomSheet(
+        slotLabel = slotLabelFor(uiState.assignments.assignments, assignmentSlot),
+        localAssets =
+            selectableLocalAssetsForSlot(
+                modelType = assignmentSlot,
+                assets = uiState.localModelsSheet.models,
+                modelPacks = uiState.localModelsSheet.modelPacks,
+            ),
+        apiAssets = apiAssetsForSlot(assignmentSlot, uiState),
+        ttsAssets = ttsAssetsForSlot(assignmentSlot, uiState),
+        liveVoiceAssets = liveVoiceAssetsForSlot(assignmentSlot, uiState),
+        mediaAssets = mediaAssetsForSlot(assignmentSlot, uiState),
+        providedAssets = uiState.assignments.providedAssets,
+        selectedProvidedModelId = uiState.assignments.selectedProvidedModelId,
+        onDismiss = onDismiss,
+        onSelect = { selection -> onSelectDefaultModel(assignmentSlot, selection) },
+    )
 }
 
 

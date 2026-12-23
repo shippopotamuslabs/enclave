@@ -141,50 +141,80 @@ class ProviderAuthCoordinator
             authCheckJob?.cancel()
             authCheckJob =
                 scope.launch {
-                    val result =
-                        try {
-                            getGitHubConnectionUseCase()
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (error: Exception) {
-                            loggingPort.debug(TAG, "Provider auth check failed (" + error.javaClass.simpleName + ")")
-                            if (_cardState.value?.requestId == requestId) {
-                                _cardState.value = ProviderAuthCardUiState.Failed(requestId)
-                            }
-                            return@launch
-                        }
+                    val result = fetchConnectionOrNull(requestId) ?: return@launch
                     if (_cardState.value?.requestId != requestId) return@launch
-                    when (result) {
-                        is GitHubConnectionResult.Failure ->
-                            if (result.diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) {
-                                _cardState.value = null
-                                resolveProviderAuthPromptUseCase(requestId = requestId, connected = false)
-                            } else {
-                                _cardState.value = ProviderAuthCardUiState.Failed(requestId)
-                            }
-                        is GitHubConnectionResult.Success ->
-                            when (val state = result.value) {
-                                is GitHubConnectionState.Connected -> {
-                                    // Keep Connected visible until the user confirms via Continue/Dismiss.
-                                    _cardState.value =
-                                        ProviderAuthCardUiState.Connected(
-                                            requestId = requestId,
-                                            accountLogin = state.accountLogin,
-                                            repositoryCount = state.repositories.size,
-                                        )
-                                }
-                                is GitHubConnectionState.Disconnected -> {
-                                    _cardState.update { current ->
-                                        val keepBrowserOpen =
-                                            current is ProviderAuthCardUiState.Waiting &&
-                                                current.requestId == requestId &&
-                                                current.isBrowserOpen
-                                        ProviderAuthCardUiState.Waiting(requestId, isBrowserOpen = keepBrowserOpen)
-                                    }
-                                }
-                            }
-                    }
+                    applyConnectionResult(result, requestId)
                 }
+        }
+
+        private suspend fun fetchConnectionOrNull(
+            requestId: String,
+        ): GitHubConnectionResult<GitHubConnectionState>? =
+            try {
+                getGitHubConnectionUseCase()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                loggingPort.debug(TAG, "Provider auth check failed (" + error.javaClass.simpleName + ")")
+                if (_cardState.value?.requestId == requestId) {
+                    _cardState.value = ProviderAuthCardUiState.Failed(requestId)
+                }
+                null
+            }
+
+        private fun applyConnectionResult(
+            result: GitHubConnectionResult<GitHubConnectionState>,
+            requestId: String,
+        ) {
+            when (result) {
+                is GitHubConnectionResult.Failure -> applyConnectionFailure(result, requestId)
+                is GitHubConnectionResult.Success -> applyConnectionState(result.value, requestId)
+            }
+        }
+
+        private fun applyConnectionFailure(
+            result: GitHubConnectionResult.Failure,
+            requestId: String,
+        ) {
+            if (result.diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) {
+                _cardState.value = null
+                resolveProviderAuthPromptUseCase(requestId = requestId, connected = false)
+            } else {
+                _cardState.value = ProviderAuthCardUiState.Failed(requestId)
+            }
+        }
+
+        private fun applyConnectionState(
+            state: GitHubConnectionState,
+            requestId: String,
+        ) {
+            when (state) {
+                is GitHubConnectionState.Connected -> applyConnected(state, requestId)
+                is GitHubConnectionState.Disconnected -> applyDisconnected(requestId)
+            }
+        }
+
+        private fun applyConnected(
+            state: GitHubConnectionState.Connected,
+            requestId: String,
+        ) {
+            // Keep Connected visible until the user confirms via Continue/Dismiss.
+            _cardState.value =
+                ProviderAuthCardUiState.Connected(
+                    requestId = requestId,
+                    accountLogin = state.accountLogin,
+                    repositoryCount = state.repositories.size,
+                )
+        }
+
+        private fun applyDisconnected(requestId: String) {
+            _cardState.update { current ->
+                val keepBrowserOpen =
+                    current is ProviderAuthCardUiState.Waiting &&
+                        current.requestId == requestId &&
+                        current.isBrowserOpen
+                ProviderAuthCardUiState.Waiting(requestId, isBrowserOpen = keepBrowserOpen)
+            }
         }
 
         private companion object {

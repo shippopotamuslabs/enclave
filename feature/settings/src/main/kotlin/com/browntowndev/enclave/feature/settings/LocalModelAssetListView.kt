@@ -75,51 +75,21 @@ internal fun LocalModelAssetListView(
                 onRequestDeleteModelPack = onRequestDeleteModelPack,
             )
 
-            if (displayedLocalModels.isNotEmpty()) {
-                item {
-                    EnclaveSectionHeader(text = "Models")
-                }
-                items(displayedLocalModels, key = { it.metadataId }, contentType = { "local_model_asset" }) { asset ->
-                    LocalModelAssetCard(
-                        asset = asset,
-                        reDownloadProgress = reDownloadStates[asset.metadataId],
-                        showPresets = true,
-                        isSwipeable = true,
-                        onSelectAsset = {
-                            // Registered-but-absent models open their presets so they
-                            // stay editable/deletable; only soft-deleted rows download
-                            // on tap. The download icon remains the primary action.
-                            if (asset.isSoftDeleted) {
-                                onReDownloadModel(asset.metadataId)
-                            } else {
-                                onSelectAsset(asset)
-                            }
-                        },
-                        onRequestDeleteAsset = onRequestDeleteAsset,
-                        onReDownloadClick = { onReDownloadModel(asset.metadataId) },
-                    )
-                }
-            }
+            localModelsSection(
+                displayedLocalModels = displayedLocalModels,
+                reDownloadStates = reDownloadStates,
+                onSelectAsset = onSelectAsset,
+                onRequestDeleteAsset = onRequestDeleteAsset,
+                onReDownloadModel = onReDownloadModel,
+            )
 
-            if (displayedAvailableToDownloadModels.isNotEmpty()) {
-                item {
-                    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
-                    EnclaveSectionHeader(text = "Removed")
-                }
-                items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId}" }, contentType = { "local_model_asset" }) { asset ->
-                    LocalModelAssetCard(
-                        asset = asset,
-                        reDownloadProgress = reDownloadStates[asset.metadataId],
-                        showPresets = false,
-                        isSwipeable = false,
-                        onSelectAsset = { onReDownloadModel(asset.metadataId) },
-                        onRequestDeleteAsset = null,
-                        onReDownloadClick = { onReDownloadModel(asset.metadataId) },
-                    )
-                }
-            }
+            availableDownloadsSection(
+                displayedAvailableToDownloadModels = displayedAvailableToDownloadModels,
+                reDownloadStates = reDownloadStates,
+                onReDownloadModel = onReDownloadModel,
+            )
 
-            if (modelPacks.isEmpty() && displayedLocalModels.isEmpty() && displayedAvailableToDownloadModels.isEmpty()) {
+            if (isLocalModelListEmpty(modelPacks, displayedLocalModels, displayedAvailableToDownloadModels)) {
                 item {
                     Text(
                         text = "No local models or packs yet.",
@@ -129,6 +99,69 @@ internal fun LocalModelAssetListView(
                 }
             }
         }
+    }
+}
+
+private fun isLocalModelListEmpty(
+    modelPacks: List<ModelPackUi>,
+    displayedLocalModels: List<LocalModelAssetUi>,
+    displayedAvailableToDownloadModels: List<LocalModelAssetUi>,
+): Boolean =
+    modelPacks.isEmpty() && displayedLocalModels.isEmpty() && displayedAvailableToDownloadModels.isEmpty()
+
+private fun LazyListScope.localModelsSection(
+    displayedLocalModels: List<LocalModelAssetUi>,
+    reDownloadStates: Map<String, ReDownloadProgressUi>,
+    onSelectAsset: (LocalModelAssetUi) -> Unit,
+    onRequestDeleteAsset: (LocalModelAssetUi) -> Unit,
+    onReDownloadModel: (String) -> Unit,
+) {
+    if (displayedLocalModels.isEmpty()) return
+    item {
+        EnclaveSectionHeader(text = "Models")
+    }
+    items(displayedLocalModels, key = { it.metadataId }, contentType = { "local_model_asset" }) { asset ->
+        LocalModelAssetCard(
+            asset = asset,
+            reDownloadProgress = reDownloadStates[asset.metadataId],
+            showPresets = true,
+            isSwipeable = true,
+            onSelectAsset = {
+                // Registered-but-absent models open their presets so they
+                // stay editable/deletable; only soft-deleted rows download
+                // on tap. The download icon remains the primary action.
+                if (asset.isSoftDeleted) {
+                    onReDownloadModel(asset.metadataId)
+                } else {
+                    onSelectAsset(asset)
+                }
+            },
+            onRequestDeleteAsset = onRequestDeleteAsset,
+            onReDownloadClick = { onReDownloadModel(asset.metadataId) },
+        )
+    }
+}
+
+private fun LazyListScope.availableDownloadsSection(
+    displayedAvailableToDownloadModels: List<LocalModelAssetUi>,
+    reDownloadStates: Map<String, ReDownloadProgressUi>,
+    onReDownloadModel: (String) -> Unit,
+) {
+    if (displayedAvailableToDownloadModels.isEmpty()) return
+    item {
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+        EnclaveSectionHeader(text = "Removed")
+    }
+    items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId}" }, contentType = { "local_model_asset" }) { asset ->
+        LocalModelAssetCard(
+            asset = asset,
+            reDownloadProgress = reDownloadStates[asset.metadataId],
+            showPresets = false,
+            isSwipeable = false,
+            onSelectAsset = { onReDownloadModel(asset.metadataId) },
+            onRequestDeleteAsset = null,
+            onReDownloadClick = { onReDownloadModel(asset.metadataId) },
+        )
     }
 }
 
@@ -164,110 +197,166 @@ private fun LocalModelAssetCard(
     onRequestDeleteAsset: ((LocalModelAssetUi) -> Unit)?,
     onReDownloadClick: () -> Unit,
 ) {
-    val card: @Composable () -> Unit = {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .enclaveSurface(
-                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                        borderColor = enclaveBorderColor(),
-                        withShadow = false,
-                    ).clickable { onSelectAsset(asset) }
-                    .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = asset.friendlyName,
-                        style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = EnclaveThemeAccessor.colors.textPrimary,
-                    )
-                    if (asset.isMultimodal) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Default.Visibility,
-                            contentDescription = "Vision capable",
-                            modifier = Modifier.size(16.dp),
-                            tint = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                    }
-                }
-                Text(
-                    text = "${asset.providerName} • ${asset.format}",
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-                Text(
-                    text = formatBytes(asset.sizeInBytes),
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-                if (asset.isDownloadOnly && !asset.isSoftDeleted) {
-                    Text(
-                        text =
-                            if (asset.hasFailedDownload) {
-                                ModelPackUiMapper.LABEL_FAILED
-                            } else {
-                                ModelPackUiMapper.LABEL_NOT_CHOSEN
-                            },
-                        style = EnclaveThemeAccessor.spec.typography.labelSmall,
-                        color =
-                            if (asset.hasFailedDownload) {
-                                EnclaveThemeAccessor.colors.error
-                            } else {
-                                EnclaveThemeAccessor.colors.textMuted
-                            },
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                if (showPresets) {
-                    Text(
-                        text = "${asset.configurations.size} Preset(s)",
-                        style = EnclaveThemeAccessor.spec.typography.labelSmall,
-                        color = EnclaveThemeAccessor.colors.accent,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
+    if (isSwipeable) {
+        EnclaveSwipeToDeleteRow(onDelete = { onRequestDeleteAsset?.invoke(asset) }) {
+            LocalModelAssetCardContent(
+                asset = asset,
+                reDownloadProgress = reDownloadProgress,
+                showPresets = showPresets,
+                onSelectAsset = onSelectAsset,
+                onReDownloadClick = onReDownloadClick,
+            )
+        }
+    } else {
+        LocalModelAssetCardContent(
+            asset = asset,
+            reDownloadProgress = reDownloadProgress,
+            showPresets = showPresets,
+            onSelectAsset = onSelectAsset,
+            onReDownloadClick = onReDownloadClick,
+        )
+    }
+}
 
-            val isDownloadOnlyAsset = asset.isDownloadOnly
-            if (!showPresets || reDownloadProgress != null || isDownloadOnlyAsset) {
-                ReDownloadProgressIndicator(
-                    reDownloadProgress = reDownloadProgress,
-                    onDownloadClick = onReDownloadClick,
-                    downloadContentDescription = "Download Model ${asset.friendlyName}",
-                    completeContentDescription = "Download Complete",
-                    failedContentDescription =
-                        if (reDownloadProgress is ReDownloadProgressUi.Failed) {
-                            "Download Failed: ${reDownloadProgress.error}"
-                        } else {
-                            "Download Failed"
-                        },
-                    reofferDownloadOnFailed = false,
-                )
-            }
-
-            val isInstalledAssetRow = !asset.isDownloadOnly
-            if (reDownloadProgress == null && showPresets && isInstalledAssetRow) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "View details",
-                    modifier = Modifier.padding(start = 4.dp),
+@Composable
+private fun LocalModelAssetCardContent(
+    asset: LocalModelAssetUi,
+    reDownloadProgress: ReDownloadProgressUi?,
+    showPresets: Boolean,
+    onSelectAsset: (LocalModelAssetUi) -> Unit,
+    onReDownloadClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                    borderColor = enclaveBorderColor(),
+                    withShadow = false,
+                ).clickable { onSelectAsset(asset) }
+                .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            LocalModelAssetTitleRow(asset)
+            Text(
+                text = "${asset.providerName} • ${asset.format}",
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Text(
+                text = formatBytes(asset.sizeInBytes),
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            DownloadOnlyStatusText(asset)
+            if (showPresets) {
+                Text(
+                    text = "${asset.configurations.size} Preset(s)",
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                    color = EnclaveThemeAccessor.colors.accent,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
-    }
 
-    if (isSwipeable) {
-        EnclaveSwipeToDeleteRow(onDelete = { onRequestDeleteAsset?.invoke(asset) }) { card() }
-    } else {
-        card()
+        AssetTrailingAction(
+            asset = asset,
+            reDownloadProgress = reDownloadProgress,
+            showPresets = showPresets,
+            onReDownloadClick = onReDownloadClick,
+        )
     }
 }
+
+@Composable
+private fun LocalModelAssetTitleRow(asset: LocalModelAssetUi) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = asset.friendlyName,
+            style = EnclaveThemeAccessor.spec.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
+        if (asset.isMultimodal) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Default.Visibility,
+                contentDescription = "Vision capable",
+                modifier = Modifier.size(16.dp),
+                tint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadOnlyStatusText(asset: LocalModelAssetUi) {
+    if (!asset.isDownloadOnly || asset.isSoftDeleted) return
+    Text(
+        text =
+            if (asset.hasFailedDownload) {
+                ModelPackUiMapper.LABEL_FAILED
+            } else {
+                ModelPackUiMapper.LABEL_NOT_CHOSEN
+            },
+        style = EnclaveThemeAccessor.spec.typography.labelSmall,
+        color =
+            if (asset.hasFailedDownload) {
+                EnclaveThemeAccessor.colors.error
+            } else {
+                EnclaveThemeAccessor.colors.textMuted
+            },
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun AssetTrailingAction(
+    asset: LocalModelAssetUi,
+    reDownloadProgress: ReDownloadProgressUi?,
+    showPresets: Boolean,
+    onReDownloadClick: () -> Unit,
+) {
+    if (showsDownloadIndicator(asset, reDownloadProgress, showPresets)) {
+        ReDownloadProgressIndicator(
+            reDownloadProgress = reDownloadProgress,
+            onDownloadClick = onReDownloadClick,
+            downloadContentDescription = "Download Model ${asset.friendlyName}",
+            completeContentDescription = "Download Complete",
+            failedContentDescription = failedDownloadDescription(reDownloadProgress),
+            reofferDownloadOnFailed = false,
+        )
+    }
+    if (showsDetailsChevron(asset, reDownloadProgress, showPresets)) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = "View details",
+            modifier = Modifier.padding(start = 4.dp),
+        )
+    }
+}
+
+private fun showsDownloadIndicator(
+    asset: LocalModelAssetUi,
+    reDownloadProgress: ReDownloadProgressUi?,
+    showPresets: Boolean,
+): Boolean = !showPresets || reDownloadProgress != null || asset.isDownloadOnly
+
+private fun showsDetailsChevron(
+    asset: LocalModelAssetUi,
+    reDownloadProgress: ReDownloadProgressUi?,
+    showPresets: Boolean,
+): Boolean = reDownloadProgress == null && showPresets && !asset.isDownloadOnly
+
+private fun failedDownloadDescription(reDownloadProgress: ReDownloadProgressUi?): String =
+    if (reDownloadProgress is ReDownloadProgressUi.Failed) {
+        "Download Failed: ${reDownloadProgress.error}"
+    } else {
+        "Download Failed"
+    }
 
 internal fun isLocalModelAssetSwipeable(onRequestDeleteAsset: ((LocalModelAssetUi) -> Unit)?): Boolean = onRequestDeleteAsset != null

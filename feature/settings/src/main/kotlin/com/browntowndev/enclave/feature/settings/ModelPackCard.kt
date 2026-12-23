@@ -115,22 +115,34 @@ private fun resolvePackStatusDisplay(
             PackProgressCategory.PREPARING_OR_DOWNLOADING -> ModelPackUiMapper.LABEL_DOWNLOADING
             PackProgressCategory.FINALIZING -> ModelPackUiMapper.LABEL_FINALIZING
             PackProgressCategory.COMPLETE -> ModelPackUiMapper.LABEL_DOWNLOADED
-            PackProgressCategory.NONE -> {
-                val suppressUnchosenDisabled =
-                    !pack.disabledReason.isNullOrBlank() && pack.status == OptionalPackStatusUi.NOT_CHOSEN
-                if (suppressUnchosenDisabled) null else pack.statusLabel
-            }
+            PackProgressCategory.NONE -> noneCategoryLabel(pack)
         }
     val color =
         when {
-            category == PackProgressCategory.FAILED ||
-                (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.FAILED) ->
-                EnclaveThemeAccessor.colors.error
-            category == PackProgressCategory.COMPLETE ||
-                (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.DOWNLOADED) ->
-                EnclaveThemeAccessor.colors.success
+            isFailedDisplay(category, pack) -> EnclaveThemeAccessor.colors.error
+            isCompleteDisplay(category, pack) -> EnclaveThemeAccessor.colors.success
             else -> EnclaveThemeAccessor.colors.textMuted
         }
     return label to color
 }
+
+private fun noneCategoryLabel(pack: ModelPackUi): String? =
+    if (suppressUnchosenDisabled(pack)) null else pack.statusLabel
+
+private fun suppressUnchosenDisabled(pack: ModelPackUi): Boolean =
+    !pack.disabledReason.isNullOrBlank() && pack.status == OptionalPackStatusUi.NOT_CHOSEN
+
+private fun isFailedDisplay(
+    category: PackProgressCategory,
+    pack: ModelPackUi,
+): Boolean =
+    category == PackProgressCategory.FAILED ||
+        (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.FAILED)
+
+private fun isCompleteDisplay(
+    category: PackProgressCategory,
+    pack: ModelPackUi,
+): Boolean =
+    category == PackProgressCategory.COMPLETE ||
+        (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.DOWNLOADED)
 

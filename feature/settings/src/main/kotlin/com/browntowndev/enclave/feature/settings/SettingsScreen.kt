@@ -358,176 +358,406 @@ fun SettingsScreen(
             }
         }
 
-        if (uiState.home.isVisionSettingsSheetOpen) {
-            VisionSettingsBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowVisionSettingsSheet(false) },
-                onSetDefaultModel = onSetDefaultModel,
-            )
-        }
-
-        if (uiState.home.isApiProvidersSheetOpen) {
-            ByokBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowByokSheet(false) },
-                onNavigateToByokConfigure = onNavigateToByokConfigure,
-                onStartCreateApiModelAsset = onStartCreateApiModelAsset,
-                onSelectApiModelAsset = onSelectApiModelAsset,
-                onSelectApiModelConfig = onSelectApiModelConfig,
-                onDeleteApiModelAsset = onDeleteApiModelAsset,
-                onDeleteApiModelConfig = onDeleteApiModelConfig,
-                onDeleteVaultCredential = onDeleteVaultCredential,
-                onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-                onDismissDeletionSafety = onDismissDeletionSafety,
-            )
-        }
-
-        if (uiState.home.isTtsProvidersSheetOpen) {
-            TtsProvidersBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowTtsProvidersSheet(false) },
-                onNavigateToTtsConfigure = onNavigateToTtsConfigure,
-                onStartCreateTtsProviderAsset = onStartCreateTtsProviderAsset,
-                onSelectTtsProviderAsset = onSelectTtsProviderAsset,
-                onDeleteTtsProviderAsset = onDeleteTtsProviderAsset,
-            )
-        }
-
-        if (uiState.home.isLiveVoiceProvidersSheetOpen) {
-            LiveVoiceProvidersBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowLiveVoiceProvidersSheet(false) },
-                onNavigateToLiveVoiceConfigure = onNavigateToLiveVoiceConfigure,
-                onStartCreateLiveVoiceProviderAsset = onStartCreateLiveVoiceProviderAsset,
-                onSelectLiveVoiceProviderAsset = onSelectLiveVoiceProviderAsset,
-                onDeleteLiveVoiceProviderAsset = onDeleteLiveVoiceProviderAsset,
-            )
-        }
-
-        if (uiState.home.isDataControlsSheetOpen) {
-            DataControlsBottomSheet(
-                uiState = uiState,
-                actions =
-                    DataControlsActions(
-                        onDismiss = { onShowDataControlsSheet(false) }, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
-                        onRequestDeleteAllChats = onRequestDeleteAllChats, onConfirmDeleteAllChats = onConfirmDeleteAllChats,
-                        onRequestDeleteAllMedia = onRequestDeleteAllMedia, onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
-                        onRequestDeleteAllMemories = onRequestDeleteAllMemories, onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
-                        onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts,
-                        onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
-                        onRequestDeleteAccount = onRequestDeleteAccount, onConfirmDeleteAccount = onConfirmDeleteAccount,
-                        onDismissConfirmation = onDismissDataControlsConfirmation,
-                    ),
-            )
-        }
-
-        if (uiState.home.isMemoriesSheetOpen) {
-            MemoriesBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowMemoriesSheet(false) },
-                onAddMemory = onAddMemory,
-                onEditMemory = onEditMemory,
-                onUpdateMemoryDraft = onUpdateMemoryDraft,
-                onSaveMemory = onSaveMemory,
-                onCancelMemoryEdit = onCancelMemoryEdit,
-                onDeleteMemory = onDeleteMemory,
-            )
-        }
-
-        if (uiState.home.isLocalModelsSheetOpen) {
-            LocalModelsSheetRoute(
-                uiState = uiState,
-                onDismiss = { onShowLocalModelsSheet(false) },
-                onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
-                onSelectLocalModelAsset = onSelectLocalModelAsset,
-                onSelectLocalModelConfig = onSelectLocalModelConfig,
-                onDeleteLocalModelAsset = onDeleteLocalModelAsset,
-                onDeleteLocalModelConfig = onDeleteLocalModelConfig,
-                onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-                onDismissDeletionSafety = onDismissDeletionSafety,
-                onDeleteModelPack = onDeleteModelPack,
-            )
-        }
-
-        if (uiState.home.isMediaProvidersSheetOpen) {
-            MediaProvidersBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowMediaProvidersSheet(false) },
-                onNavigateToMediaConfigure = onNavigateToMediaConfigure,
-                onStartCreateMediaProviderAsset = onStartCreateMediaProviderAsset,
-                onSelectMediaProviderAsset = onSelectMediaProviderAsset,
-                onDeleteMediaProviderAsset = onDeleteMediaProviderAsset,
-            )
-        }
-
-        if (uiState.home.isSearchSkillSheetOpen) {
-            SearchSkillBottomSheet(
-                uiState = uiState,
-                onDismiss = { onShowSearchSkillSheet(false) },
-                onTabChange = onSearchSkillTabChange,
-                onSearchEnabledChange = onSearchEnabledChange,
-                onSearchProviderChange = onSearchProviderChange,
-                onTavilyApiKeyChange = onTavilyApiKeyChange,
-                onClearTavilyApiKey = onClearTavilyApiKey,
-                onExaApiKeyChange = onExaApiKeyChange,
-                onClearExaApiKey = onClearExaApiKey,
-                onUpdateShowSearchProviderSwitchAlert = onUpdateShowSearchProviderSwitchAlert,
-                onSaveWebSearch = {
-                    onSaveSearchSkillSettings {
-                        // Success handled by onDismiss or similar
-                    }
-                },
-                onXSearchEnabledChange = onXSearchEnabledChange,
-                onXApiKeyChange = onXApiKeyChange,
-                onClearXApiKey = onClearXApiKey,
-                onSaveXSearch = onSaveXSearchSettings,
-            )
-        }
-
-        if (uiState.home.isOssLicensesSheetOpen) {
-            OssLicensesBottomSheet(
-                onDismiss = { onShowOssLicensesSheet(false) },
-            )
-        }
-
-        if (uiState.home.isTosSheetOpen) {
-            TosBottomSheet(onDismiss = { onShowTosSheet(false) })
-        }
-
-        UsageSpendBottomSheet(
-            state = uiState.usageSpend,
-            onDismiss = { onShowUsageSpendSheet(false) },
-            onPeriodChange = onUsageSpendPeriodChange,
+        VisionAndByokSheetsSection(
+            uiState = uiState,
+            onShowVisionSettingsSheet = onShowVisionSettingsSheet,
+            onSetDefaultModel = onSetDefaultModel,
+            onShowByokSheet = onShowByokSheet,
+            onNavigateToByokConfigure = onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+            onSelectApiModelAsset = onSelectApiModelAsset,
+            onSelectApiModelConfig = onSelectApiModelConfig,
+            onDeleteApiModelAsset = onDeleteApiModelAsset,
+            onDeleteApiModelConfig = onDeleteApiModelConfig,
+            onDeleteVaultCredential = onDeleteVaultCredential,
+            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = onDismissDeletionSafety,
         )
 
-        when (val sheet = uiState.vaultReauthSheet) {
-            VaultReauthSheetState.Hidden -> Unit
-            is VaultReauthSheetState.EnterPassword -> {
-                VaultReauthBottomSheet(
-                    authState = uiState.home.auth.toVaultAuthUiState(),
-                    errorMessage = sheet.errorMessage,
-                    isUnlocking = sheet.isUnlocking,
-                    showConfirmDialog = false,
-                    isReconciling = false,
-                    onSubmitVaultPassword = onSubmitVaultReauthPassword,
-                    onConfirmAdoptCloud = onConfirmAdoptCloudFromSettings,
-                    onCancelReconciliation = onCancelVaultReauth,
-                    onDismiss = onCancelVaultReauth,
-                )
-            }
-            is VaultReauthSheetState.ConfirmClobber -> {
-                VaultReauthBottomSheet(
-                    authState = uiState.home.auth.toVaultAuthUiState(),
-                    errorMessage = null,
-                    isUnlocking = false,
-                    showConfirmDialog = true,
-                    isReconciling = sheet.isReconciling,
-                    onSubmitVaultPassword = onSubmitVaultReauthPassword,
-                    onConfirmAdoptCloud = onConfirmAdoptCloudFromSettings,
-                    onCancelReconciliation = onCancelVaultReauth,
-                    onDismiss = onCancelVaultReauth,
-                )
-            }
+        TtsAndLiveVoiceSheetsSection(
+            uiState = uiState,
+            onShowTtsProvidersSheet = onShowTtsProvidersSheet,
+            onNavigateToTtsConfigure = onNavigateToTtsConfigure,
+            onStartCreateTtsProviderAsset = onStartCreateTtsProviderAsset,
+            onSelectTtsProviderAsset = onSelectTtsProviderAsset,
+            onDeleteTtsProviderAsset = onDeleteTtsProviderAsset,
+            onShowLiveVoiceProvidersSheet = onShowLiveVoiceProvidersSheet,
+            onNavigateToLiveVoiceConfigure = onNavigateToLiveVoiceConfigure,
+            onStartCreateLiveVoiceProviderAsset = onStartCreateLiveVoiceProviderAsset,
+            onSelectLiveVoiceProviderAsset = onSelectLiveVoiceProviderAsset,
+            onDeleteLiveVoiceProviderAsset = onDeleteLiveVoiceProviderAsset,
+        )
+
+        DataControlsSheetSection(
+            uiState = uiState,
+            actions =
+                DataControlsActions(
+                    onDismiss = { onShowDataControlsSheet(false) }, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
+                    onRequestDeleteAllChats = onRequestDeleteAllChats, onConfirmDeleteAllChats = onConfirmDeleteAllChats,
+                    onRequestDeleteAllMedia = onRequestDeleteAllMedia, onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
+                    onRequestDeleteAllMemories = onRequestDeleteAllMemories, onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
+                    onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts,
+                    onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
+                    onRequestDeleteAccount = onRequestDeleteAccount, onConfirmDeleteAccount = onConfirmDeleteAccount,
+                    onDismissConfirmation = onDismissDataControlsConfirmation,
+                ),
+        )
+
+        MemoriesSheetSection(
+            uiState = uiState,
+            onShowMemoriesSheet = onShowMemoriesSheet,
+            onAddMemory = onAddMemory,
+            onEditMemory = onEditMemory,
+            onUpdateMemoryDraft = onUpdateMemoryDraft,
+            onSaveMemory = onSaveMemory,
+            onCancelMemoryEdit = onCancelMemoryEdit,
+            onDeleteMemory = onDeleteMemory,
+        )
+
+        LocalModelsSheetSection(
+            uiState = uiState,
+            onShowLocalModelsSheet = onShowLocalModelsSheet,
+            onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
+            onSelectLocalModelAsset = onSelectLocalModelAsset,
+            onSelectLocalModelConfig = onSelectLocalModelConfig,
+            onDeleteLocalModelAsset = onDeleteLocalModelAsset,
+            onDeleteLocalModelConfig = onDeleteLocalModelConfig,
+            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = onDismissDeletionSafety,
+            onDeleteModelPack = onDeleteModelPack,
+        )
+
+        MediaProvidersSheetSection(
+            uiState = uiState,
+            onShowMediaProvidersSheet = onShowMediaProvidersSheet,
+            onNavigateToMediaConfigure = onNavigateToMediaConfigure,
+            onStartCreateMediaProviderAsset = onStartCreateMediaProviderAsset,
+            onSelectMediaProviderAsset = onSelectMediaProviderAsset,
+            onDeleteMediaProviderAsset = onDeleteMediaProviderAsset,
+        )
+
+        SearchSkillSheetSection(
+            uiState = uiState,
+            onShowSearchSkillSheet = onShowSearchSkillSheet,
+            actions =
+                SearchSkillSheetActions(
+                    onSearchSkillTabChange = onSearchSkillTabChange,
+                    onSearchEnabledChange = onSearchEnabledChange,
+                    onSearchProviderChange = onSearchProviderChange,
+                    onTavilyApiKeyChange = onTavilyApiKeyChange,
+                    onClearTavilyApiKey = onClearTavilyApiKey,
+                    onExaApiKeyChange = onExaApiKeyChange,
+                    onClearExaApiKey = onClearExaApiKey,
+                    onUpdateShowSearchProviderSwitchAlert = onUpdateShowSearchProviderSwitchAlert,
+                    onSaveSearchSkillSettings = onSaveSearchSkillSettings,
+                    onXSearchEnabledChange = onXSearchEnabledChange,
+                    onXApiKeyChange = onXApiKeyChange,
+                    onClearXApiKey = onClearXApiKey,
+                    onSaveXSearchSettings = onSaveXSearchSettings,
+                ),
+        )
+
+        InfoSheetsSection(
+            uiState = uiState,
+            onShowOssLicensesSheet = onShowOssLicensesSheet,
+            onShowTosSheet = onShowTosSheet,
+            onShowUsageSpendSheet = onShowUsageSpendSheet,
+            onUsageSpendPeriodChange = onUsageSpendPeriodChange,
+        )
+
+        VaultReauthSheetSection(
+            uiState = uiState,
+            onSubmitVaultReauthPassword = onSubmitVaultReauthPassword,
+            onConfirmAdoptCloudFromSettings = onConfirmAdoptCloudFromSettings,
+            onCancelVaultReauth = onCancelVaultReauth,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VisionAndByokSheetsSection(
+    uiState: SettingsUiState,
+    onShowVisionSettingsSheet: (Boolean) -> Unit,
+    onSetDefaultModel: (
+        ModelTypeUi,
+        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
+    ) -> Unit,
+    onShowByokSheet: (Boolean) -> Unit,
+    onNavigateToByokConfigure: () -> Unit,
+    onStartCreateApiModelAsset: () -> Unit,
+    onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
+    onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
+    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
+    onDismissDeletionSafety: () -> Unit,
+) {
+    if (uiState.home.isVisionSettingsSheetOpen) {
+        VisionSettingsBottomSheet(
+            uiState = uiState,
+            onDismiss = { onShowVisionSettingsSheet(false) },
+            onSetDefaultModel = onSetDefaultModel,
+        )
+    }
+
+    if (uiState.home.isApiProvidersSheetOpen) {
+        ByokBottomSheet(
+            uiState = uiState,
+            onDismiss = { onShowByokSheet(false) },
+            onNavigateToByokConfigure = onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+            onSelectApiModelAsset = onSelectApiModelAsset,
+            onSelectApiModelConfig = onSelectApiModelConfig,
+            onDeleteApiModelAsset = onDeleteApiModelAsset,
+            onDeleteApiModelConfig = onDeleteApiModelConfig,
+            onDeleteVaultCredential = onDeleteVaultCredential,
+            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = onDismissDeletionSafety,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TtsAndLiveVoiceSheetsSection(
+    uiState: SettingsUiState,
+    onShowTtsProvidersSheet: (Boolean) -> Unit,
+    onNavigateToTtsConfigure: () -> Unit,
+    onStartCreateTtsProviderAsset: () -> Unit,
+    onSelectTtsProviderAsset: (TtsProviderAssetUi?) -> Unit,
+    onDeleteTtsProviderAsset: (String) -> Unit,
+    onShowLiveVoiceProvidersSheet: (Boolean) -> Unit,
+    onNavigateToLiveVoiceConfigure: () -> Unit,
+    onStartCreateLiveVoiceProviderAsset: () -> Unit,
+    onSelectLiveVoiceProviderAsset: (LiveVoiceProviderAssetUi?) -> Unit,
+    onDeleteLiveVoiceProviderAsset: (String) -> Unit,
+) {
+    if (uiState.home.isTtsProvidersSheetOpen) {
+        TtsProvidersBottomSheet(
+            uiState = uiState,
+            onDismiss = { onShowTtsProvidersSheet(false) },
+            onNavigateToTtsConfigure = onNavigateToTtsConfigure,
+            onStartCreateTtsProviderAsset = onStartCreateTtsProviderAsset,
+            onSelectTtsProviderAsset = onSelectTtsProviderAsset,
+            onDeleteTtsProviderAsset = onDeleteTtsProviderAsset,
+        )
+    }
+
+    if (uiState.home.isLiveVoiceProvidersSheetOpen) {
+        LiveVoiceProvidersBottomSheet(
+            uiState = uiState,
+            onDismiss = { onShowLiveVoiceProvidersSheet(false) },
+            onNavigateToLiveVoiceConfigure = onNavigateToLiveVoiceConfigure,
+            onStartCreateLiveVoiceProviderAsset = onStartCreateLiveVoiceProviderAsset,
+            onSelectLiveVoiceProviderAsset = onSelectLiveVoiceProviderAsset,
+            onDeleteLiveVoiceProviderAsset = onDeleteLiveVoiceProviderAsset,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DataControlsSheetSection(
+    uiState: SettingsUiState,
+    actions: DataControlsActions,
+) {
+    if (uiState.home.isDataControlsSheetOpen) {
+        DataControlsBottomSheet(
+            uiState = uiState,
+            actions = actions,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MemoriesSheetSection(
+    uiState: SettingsUiState,
+    onShowMemoriesSheet: (Boolean) -> Unit,
+    onAddMemory: () -> Unit,
+    onEditMemory: (StoredMemory) -> Unit,
+    onUpdateMemoryDraft: (String, MemoryCategoryUi) -> Unit,
+    onSaveMemory: () -> Unit,
+    onCancelMemoryEdit: () -> Unit,
+    onDeleteMemory: (String) -> Unit,
+) {
+    if (uiState.home.isMemoriesSheetOpen) {
+        MemoriesBottomSheet(
+            uiState = uiState,
+            onDismiss = { onShowMemoriesSheet(false) },
+            onAddMemory = onAddMemory,
+            onEditMemory = onEditMemory,
+            onUpdateMemoryDraft = onUpdateMemoryDraft,
+            onSaveMemory = onSaveMemory,
+            onCancelMemoryEdit = onCancelMemoryEdit,
+            onDeleteMemory = onDeleteMemory,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LocalModelsSheetSection(
+    uiState: SettingsUiState,
+    onShowLocalModelsSheet: (Boolean) -> Unit,
+    onNavigateToLocalModelConfigure: () -> Unit,
+    onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
+    onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
+    onDeleteLocalModelAsset: (String) -> Unit,
+    onDeleteLocalModelConfig: (String) -> Unit,
+    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
+    onDismissDeletionSafety: () -> Unit,
+    onDeleteModelPack: (String) -> Unit,
+) {
+    if (uiState.home.isLocalModelsSheetOpen) {
+        LocalModelsSheetRoute(
+            uiState = uiState,
+            onDismiss = { onShowLocalModelsSheet(false) },
+            onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
+            onSelectLocalModelAsset = onSelectLocalModelAsset,
+            onSelectLocalModelConfig = onSelectLocalModelConfig,
+            onDeleteLocalModelAsset = onDeleteLocalModelAsset,
+            onDeleteLocalModelConfig = onDeleteLocalModelConfig,
+            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = onDismissDeletionSafety,
+            onDeleteModelPack = onDeleteModelPack,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MediaProvidersSheetSection(
+    uiState: SettingsUiState,
+    onShowMediaProvidersSheet: (Boolean) -> Unit,
+    onNavigateToMediaConfigure: () -> Unit,
+    onStartCreateMediaProviderAsset: () -> Unit,
+    onSelectMediaProviderAsset: (MediaProviderAssetUi?) -> Unit,
+    onDeleteMediaProviderAsset: (String) -> Unit,
+) {
+    if (uiState.home.isMediaProvidersSheetOpen) {
+        MediaProvidersBottomSheet(
+            uiState = uiState,
+            onDismiss = { onShowMediaProvidersSheet(false) },
+            onNavigateToMediaConfigure = onNavigateToMediaConfigure,
+            onStartCreateMediaProviderAsset = onStartCreateMediaProviderAsset,
+            onSelectMediaProviderAsset = onSelectMediaProviderAsset,
+            onDeleteMediaProviderAsset = onDeleteMediaProviderAsset,
+        )
+    }
+}
+
+private data class SearchSkillSheetActions(
+    val onSearchSkillTabChange: (Int) -> Unit,
+    val onSearchEnabledChange: (Boolean) -> Unit,
+    val onSearchProviderChange: (SearchProviderUi) -> Unit,
+    val onTavilyApiKeyChange: (String) -> Unit,
+    val onClearTavilyApiKey: () -> Unit,
+    val onExaApiKeyChange: (String) -> Unit,
+    val onClearExaApiKey: () -> Unit,
+    val onUpdateShowSearchProviderSwitchAlert: (Boolean) -> Unit,
+    val onSaveSearchSkillSettings: (onSuccess: () -> Unit) -> Unit,
+    val onXSearchEnabledChange: (Boolean) -> Unit,
+    val onXApiKeyChange: (String) -> Unit,
+    val onClearXApiKey: () -> Unit,
+    val onSaveXSearchSettings: (onSuccess: () -> Unit) -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchSkillSheetSection(
+    uiState: SettingsUiState,
+    onShowSearchSkillSheet: (Boolean) -> Unit,
+    actions: SearchSkillSheetActions,
+) {
+    if (uiState.home.isSearchSkillSheetOpen) {
+        SearchSkillBottomSheet(
+            uiState = uiState,
+            onDismiss = { onShowSearchSkillSheet(false) },
+            onTabChange = actions.onSearchSkillTabChange,
+            onSearchEnabledChange = actions.onSearchEnabledChange,
+            onSearchProviderChange = actions.onSearchProviderChange,
+            onTavilyApiKeyChange = actions.onTavilyApiKeyChange,
+            onClearTavilyApiKey = actions.onClearTavilyApiKey,
+            onExaApiKeyChange = actions.onExaApiKeyChange,
+            onClearExaApiKey = actions.onClearExaApiKey,
+            onUpdateShowSearchProviderSwitchAlert = actions.onUpdateShowSearchProviderSwitchAlert,
+            onSaveWebSearch = {
+                actions.onSaveSearchSkillSettings {
+                    // Success handled by onDismiss or similar
+                }
+            },
+            onXSearchEnabledChange = actions.onXSearchEnabledChange,
+            onXApiKeyChange = actions.onXApiKeyChange,
+            onClearXApiKey = actions.onClearXApiKey,
+            onSaveXSearch = actions.onSaveXSearchSettings,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InfoSheetsSection(
+    uiState: SettingsUiState,
+    onShowOssLicensesSheet: (Boolean) -> Unit,
+    onShowTosSheet: (Boolean) -> Unit,
+    onShowUsageSpendSheet: (Boolean) -> Unit,
+    onUsageSpendPeriodChange: (UsagePeriodUi) -> Unit,
+) {
+    if (uiState.home.isOssLicensesSheetOpen) {
+        OssLicensesBottomSheet(
+            onDismiss = { onShowOssLicensesSheet(false) },
+        )
+    }
+
+    if (uiState.home.isTosSheetOpen) {
+        TosBottomSheet(onDismiss = { onShowTosSheet(false) })
+    }
+
+    UsageSpendBottomSheet(
+        state = uiState.usageSpend,
+        onDismiss = { onShowUsageSpendSheet(false) },
+        onPeriodChange = onUsageSpendPeriodChange,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VaultReauthSheetSection(
+    uiState: SettingsUiState,
+    onSubmitVaultReauthPassword: (String) -> Unit,
+    onConfirmAdoptCloudFromSettings: () -> Unit,
+    onCancelVaultReauth: () -> Unit,
+) {
+    when (val sheet = uiState.vaultReauthSheet) {
+        VaultReauthSheetState.Hidden -> Unit
+        is VaultReauthSheetState.EnterPassword -> {
+            VaultReauthBottomSheet(
+                authState = uiState.home.auth.toVaultAuthUiState(),
+                errorMessage = sheet.errorMessage,
+                isUnlocking = sheet.isUnlocking,
+                showConfirmDialog = false,
+                isReconciling = false,
+                onSubmitVaultPassword = onSubmitVaultReauthPassword,
+                onConfirmAdoptCloud = onConfirmAdoptCloudFromSettings,
+                onCancelReconciliation = onCancelVaultReauth,
+                onDismiss = onCancelVaultReauth,
+            )
+        }
+        is VaultReauthSheetState.ConfirmClobber -> {
+            VaultReauthBottomSheet(
+                authState = uiState.home.auth.toVaultAuthUiState(),
+                errorMessage = null,
+                isUnlocking = false,
+                showConfirmDialog = true,
+                isReconciling = sheet.isReconciling,
+                onSubmitVaultPassword = onSubmitVaultReauthPassword,
+                onConfirmAdoptCloud = onConfirmAdoptCloudFromSettings,
+                onCancelReconciliation = onCancelVaultReauth,
+                onDismiss = onCancelVaultReauth,
+            )
         }
     }
 }

@@ -135,6 +135,11 @@ class ModelReDownloadViewModel
          * marker — never Downloading without live RUNNING work — so re-taps dedupe
          * while the row still offers its download action.
          */
+        private class ProgressTracker {
+            var awaitingFinalizer: Boolean = false
+            var seenLiveWork: Boolean = false
+        }
+
         private fun observeDownloadProgress(
             key: String,
             observerJobs: MutableMap<String, Job>,
@@ -146,71 +151,18 @@ class ModelReDownloadViewModel
             observerJobs[key]?.cancel()
             val job =
                 viewModelScope.launch {
-                    var awaitingFinalizer = false
-                    var seenLiveWork = false
+                    val tracker = ProgressTracker()
                     try {
                         observeDownloadWorkUseCase()
                             .takeWhile { workInfo ->
-                                if (workInfo == null) {
-                                    // No live work: interrupted unless the finalizer
-                                    // already landed. Before any live work was seen this
-                                    // is the enqueue race, so keep waiting (ENC-911).
-                                    when {
-                                        awaitingFinalizer ->
-                                            markTerminal(
-                                                key,
-                                                ReDownloadProgressUi.Complete,
-                                                SUCCESS_DELAY_MS,
-                                                updateState,
-                                                onCleared,
-                                            )
-                                        seenLiveWork ->
-                                            markTerminal(
-                                                key,
-                                                failedProgress(),
-                                                FAILURE_DELAY_MS,
-                                                updateState,
-                                                onCleared,
-                                            )
-                                        else -> return@takeWhile true
-                                    }
-                                    return@takeWhile false
-                                }
-
-                                when {
-                                    workInfo.isTerminalSuccess -> {
-                                        markTerminal(key, ReDownloadProgressUi.Complete, SUCCESS_DELAY_MS, updateState, onCleared)
-                                        return@takeWhile false
-                                    }
-                                    workInfo.isTerminalFailure ||
-                                        workInfo.lifecycle == DownloadWorkLifecycle.CANCELLED -> {
-                                        markTerminal(key, failedProgress(), FAILURE_DELAY_MS, updateState, onCleared)
-                                        return@takeWhile false
-                                    }
-                                    workInfo.isIntermediateDownloadSuccess ||
-                                        workInfo.isFinalizing -> {
-                                        awaitingFinalizer = true
-                                        seenLiveWork = true
-                                        _uiState.update {
-                                            updateState(it, key, ReDownloadProgressUi.Finalizing(workInfo.postProcessProgress))
-                                        }
-                                    }
-                                    workInfo.lifecycle == DownloadWorkLifecycle.ENQUEUED ||
-                                        workInfo.lifecycle == DownloadWorkLifecycle.BLOCKED -> {
-                                        // Not running yet (e.g. waiting on wifi): keep
-                                        // the queued marker, never render Downloading.
-                                        _uiState.update { updateState(it, key, ReDownloadProgressUi.Queued) }
-                                    }
-                                    workInfo.lifecycle == DownloadWorkLifecycle.RUNNING -> {
-                                        seenLiveWork = true
-                                        progressOf(workInfo)?.let { progress ->
-                                            _uiState.update {
-                                                updateState(it, key, ReDownloadProgressUi.Downloading(progress))
-                                            }
-                                        }
-                                    }
-                                }
-                                true
+                                handleProgressSnapshot(
+                                    workInfo = workInfo,
+                                    tracker = tracker,
+                                    key = key,
+                                    updateState = updateState,
+                                    progressOf = progressOf,
+                                    onCleared = onCleared,
+                                )
                             }.collect()
                         // Flow ended without a terminal snapshot: the download was
                         // interrupted, never leave a stale Downloading entry (ENC-911).
@@ -225,6 +177,82 @@ class ModelReDownloadViewModel
                 }
             observerJobs[key] = job
         }
+
+        private suspend fun handleProgressSnapshot(
+            workInfo: DownloadWorkSnapshot?,
+            tracker: ProgressTracker,
+            key: String,
+            updateState: (ReDownloadUiState, String, ReDownloadProgressUi?) -> ReDownloadUiState,
+            progressOf: (DownloadWorkSnapshot) -> Float?,
+            onCleared: (String) -> Unit,
+        ): Boolean {
+            if (workInfo == null) {
+                return handleMissingWork(tracker, key, updateState, onCleared)
+            }
+            return when {
+                workInfo.isTerminalSuccess -> {
+                    markTerminal(key, ReDownloadProgressUi.Complete, SUCCESS_DELAY_MS, updateState, onCleared)
+                    false
+                }
+                isFailedWork(workInfo) -> {
+                    markTerminal(key, failedProgress(), FAILURE_DELAY_MS, updateState, onCleared)
+                    false
+                }
+                workInfo.isIntermediateDownloadSuccess || workInfo.isFinalizing -> {
+                    tracker.awaitingFinalizer = true
+                    tracker.seenLiveWork = true
+                    _uiState.update {
+                        updateState(it, key, ReDownloadProgressUi.Finalizing(workInfo.postProcessProgress))
+                    }
+                    true
+                }
+                isQueuedWork(workInfo) -> {
+                    // Not running yet (e.g. waiting on wifi): keep
+                    // the queued marker, never render Downloading.
+                    _uiState.update { updateState(it, key, ReDownloadProgressUi.Queued) }
+                    true
+                }
+                workInfo.lifecycle == DownloadWorkLifecycle.RUNNING -> {
+                    tracker.seenLiveWork = true
+                    progressOf(workInfo)?.let { progress ->
+                        _uiState.update {
+                            updateState(it, key, ReDownloadProgressUi.Downloading(progress))
+                        }
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+
+        private suspend fun handleMissingWork(
+            tracker: ProgressTracker,
+            key: String,
+            updateState: (ReDownloadUiState, String, ReDownloadProgressUi?) -> ReDownloadUiState,
+            onCleared: (String) -> Unit,
+        ): Boolean {
+            // No live work: interrupted unless the finalizer
+            // already landed. Before any live work was seen this
+            // is the enqueue race, so keep waiting (ENC-911).
+            return when {
+                tracker.awaitingFinalizer -> {
+                    markTerminal(key, ReDownloadProgressUi.Complete, SUCCESS_DELAY_MS, updateState, onCleared)
+                    false
+                }
+                tracker.seenLiveWork -> {
+                    markTerminal(key, failedProgress(), FAILURE_DELAY_MS, updateState, onCleared)
+                    false
+                }
+                else -> true
+            }
+        }
+
+        private fun isFailedWork(workInfo: DownloadWorkSnapshot): Boolean =
+            workInfo.isTerminalFailure || workInfo.lifecycle == DownloadWorkLifecycle.CANCELLED
+
+        private fun isQueuedWork(workInfo: DownloadWorkSnapshot): Boolean =
+            workInfo.lifecycle == DownloadWorkLifecycle.ENQUEUED ||
+                workInfo.lifecycle == DownloadWorkLifecycle.BLOCKED
 
         private suspend fun markTerminal(
             key: String,

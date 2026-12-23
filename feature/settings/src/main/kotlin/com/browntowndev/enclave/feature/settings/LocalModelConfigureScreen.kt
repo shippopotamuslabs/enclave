@@ -108,11 +108,7 @@ fun LocalModelConfigureScreen(
         }
     }
 
-    val isSaveEnabled =
-        !config.isSystemPreset &&
-            config.displayName.isNotBlank() &&
-            config.contextWindow.isNotBlank() &&
-            (!isGgufFormat || !config.thinkingEnabled || config.reasoningBudget.toIntOrNull() != null)
+    val isSaveEnabled = isSaveEnabledFor(config, isGgufFormat)
 
     EnclaveProviderConfigureScaffold(
         title = "Configure Local Preset",
@@ -126,131 +122,193 @@ fun LocalModelConfigureScreen(
     ) {
         Spacer(modifier = Modifier.height(8.dp))
 
-        EnclaveOutlinedTextField(
-            value = config.displayName,
-            onValueChange = { onConfigChange(config.copy(displayName = it)) },
-            label = { Text("Preset Name (e.g. Creative)") },
-            modifier = Modifier.fillMaxWidth().testTag("DisplayNameField"),
-            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next),
-            readOnly = config.isSystemPreset,
-            enabled = !config.isSystemPreset,
-        )
+        PresetNameField(config, onConfigChange)
 
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (!config.isSystemPreset) {
-                            Modifier.clickable { showSystemPromptSheet = true }
-                        } else {
-                            Modifier
-                        },
-                    ),
-        ) {
-            EnclaveOutlinedTextField(
-                value = config.systemPrompt.ifBlank { "Tap to edit system prompt" },
-                onValueChange = {},
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("System Prompt")
-                        Spacer(modifier = Modifier.width(4.dp))
-                        PersistentTooltip(
-                            description =
-                                "Certain pipeline slots (like Crew Mode or Vision) require " +
-                                    "specialized system prompts to function correctly. " +
-                                    "Use the Import button to load a template.",
-                        )
-                    }
-                },
-                enabled = false,
-                readOnly = true,
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 4,
-                maxLines = 4,
-                colors = enclaveOutlinedTextFieldColors(),
-            )
-        }
-
-        SystemPromptEditSheet(
-            visible = showSystemPromptSheet,
-            prompt = config.systemPrompt,
-            onPromptChange = { onConfigChange(config.copy(systemPrompt = it)) },
-            onDismiss = { showSystemPromptSheet = false },
+        SystemPromptSection(
+            config = config,
+            onConfigChange = onConfigChange,
+            showSheet = showSystemPromptSheet,
             sheetState = sheetState,
+            onShowSheetChange = { showSystemPromptSheet = it },
         )
 
         ConfigurationHeader("Context")
 
-        // Max Tokens is only supported by llama.cpp (GGUF). LiteRT's SamplerConfig
-        // has no output token limit — the engine generates until natural stop.
-        if (isGgufFormat) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                EnclaveOutlinedTextField(
-                    value = config.maxTokens,
-                    onValueChange = { onConfigChange(config.copy(maxTokens = it)) },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Max Tokens")
-                            Spacer(modifier = Modifier.width(4.dp))
-                            PersistentTooltip(description = "Maximum number of tokens the model can generate in a single response.")
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = androidx.compose.ui.text.input.ImeAction.Next,
-                        ),
-                    readOnly = config.isSystemPreset,
-                    enabled = !config.isSystemPreset,
-                )
+        ContextSection(config, isGgufFormat, onConfigChange)
 
-                EnclaveOutlinedTextField(
-                    value = config.contextWindow,
-                    onValueChange = { newContextWindow ->
-                        val oldContextWindow = config.contextWindow.toIntOrNull() ?: 4096
-                        val oldDefault = LocalModelConfigUi.defaultReasoningBudget(oldContextWindow)
-                        val newDefault =
-                            LocalModelConfigUi.defaultReasoningBudget(
-                                newContextWindow.toIntOrNull() ?: 4096,
-                            )
-                        onConfigChange(
-                            config.copy(
-                                contextWindow = newContextWindow,
-                                reasoningBudget =
-                                    if (config.reasoningBudget.toIntOrNull() == oldDefault) {
-                                        newDefault.toString()
-                                    } else {
-                                        config.reasoningBudget
-                                    },
-                            ),
-                        )
-                    },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Context Window")
-                            Spacer(modifier = Modifier.width(4.dp))
-                            PersistentTooltip(description = "Total tokens (input + output) the model can process at once.")
-                        }
-                    },
-                    modifier = Modifier.weight(1f).testTag("ContextWindowField"),
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = androidx.compose.ui.text.input.ImeAction.Next,
-                        ),
-                    readOnly = config.isSystemPreset,
-                    enabled = !config.isSystemPreset,
-                )
-            }
+        ConfigurationHeader("Tuning")
+
+        TuningSlidersSection(config, isGgufFormat, onConfigChange)
+
+        ThinkingSection(config, reasoningBudgetVisible, onConfigChange)
+
+    }
+}
+
+private fun isSaveEnabledFor(
+    config: LocalModelConfigUi,
+    isGgufFormat: Boolean,
+): Boolean {
+    val budgetValid =
+        !isGgufFormat || !config.thinkingEnabled || config.reasoningBudget.toIntOrNull() != null
+    return !config.isSystemPreset &&
+        config.displayName.isNotBlank() &&
+        config.contextWindow.isNotBlank() &&
+        budgetValid
+}
+
+private fun updatedConfigForContextWindow(
+    config: LocalModelConfigUi,
+    newContextWindow: String,
+): LocalModelConfigUi {
+    val oldContextWindow = config.contextWindow.toIntOrNull() ?: 4096
+    val oldDefault = LocalModelConfigUi.defaultReasoningBudget(oldContextWindow)
+    val newDefault =
+        LocalModelConfigUi.defaultReasoningBudget(
+            newContextWindow.toIntOrNull() ?: 4096,
+        )
+    return config.copy(
+        contextWindow = newContextWindow,
+        reasoningBudget =
+            if (config.reasoningBudget.toIntOrNull() == oldDefault) {
+                newDefault.toString()
+            } else {
+                config.reasoningBudget
+            },
+    )
+}
+
+private fun updatedConfigForThinking(
+    config: LocalModelConfigUi,
+    checked: Boolean,
+): LocalModelConfigUi {
+    val updatedBudget =
+        if (needsDefaultReasoningBudget(config, checked)) {
+            val cw = config.contextWindow.toIntOrNull() ?: 4096
+            LocalModelConfigUi.defaultReasoningBudget(cw).toString()
         } else {
+            config.reasoningBudget
+        }
+    return config.copy(
+        thinkingEnabled = checked,
+        reasoningBudget = updatedBudget,
+    )
+}
+
+private fun needsDefaultReasoningBudget(
+    config: LocalModelConfigUi,
+    checked: Boolean,
+): Boolean =
+    checked && (config.reasoningBudget.isBlank() || config.reasoningBudget == "0")
+
+@Composable
+private fun PresetNameField(
+    config: LocalModelConfigUi,
+    onConfigChange: (LocalModelConfigUi) -> Unit,
+) {
+    EnclaveOutlinedTextField(
+        value = config.displayName,
+        onValueChange = { onConfigChange(config.copy(displayName = it)) },
+        label = { Text("Preset Name (e.g. Creative)") },
+        modifier = Modifier.fillMaxWidth().testTag("DisplayNameField"),
+        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+        readOnly = config.isSystemPreset,
+        enabled = !config.isSystemPreset,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SystemPromptSection(
+    config: LocalModelConfigUi,
+    onConfigChange: (LocalModelConfigUi) -> Unit,
+    showSheet: Boolean,
+    sheetState: androidx.compose.material3.SheetState,
+    onShowSheetChange: (Boolean) -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (!config.isSystemPreset) {
+                        Modifier.clickable { onShowSheetChange(true) }
+                    } else {
+                        Modifier
+                    },
+                ),
+    ) {
+        EnclaveOutlinedTextField(
+            value = config.systemPrompt.ifBlank { "Tap to edit system prompt" },
+            onValueChange = {},
+            label = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("System Prompt")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    PersistentTooltip(
+                        description =
+                            "Certain pipeline slots (like Crew Mode or Vision) require " +
+                                "specialized system prompts to function correctly. " +
+                                "Use the Import button to load a template.",
+                    )
+                }
+            },
+            enabled = false,
+            readOnly = true,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            maxLines = 4,
+            colors = enclaveOutlinedTextFieldColors(),
+        )
+    }
+
+    SystemPromptEditSheet(
+        visible = showSheet,
+        prompt = config.systemPrompt,
+        onPromptChange = { onConfigChange(config.copy(systemPrompt = it)) },
+        onDismiss = { onShowSheetChange(false) },
+        sheetState = sheetState,
+    )
+}
+
+@Composable
+private fun ContextSection(
+    config: LocalModelConfigUi,
+    isGgufFormat: Boolean,
+    onConfigChange: (LocalModelConfigUi) -> Unit,
+) {
+    // Max Tokens is only supported by llama.cpp (GGUF). LiteRT's SamplerConfig
+    // has no output token limit — the engine generates until natural stop.
+    if (isGgufFormat) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            EnclaveOutlinedTextField(
+                value = config.maxTokens,
+                onValueChange = { onConfigChange(config.copy(maxTokens = it)) },
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Max Tokens")
+                        Spacer(modifier = Modifier.width(4.dp))
+                        PersistentTooltip(description = "Maximum number of tokens the model can generate in a single response.")
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+                    ),
+                readOnly = config.isSystemPreset,
+                enabled = !config.isSystemPreset,
+            )
+
             EnclaveOutlinedTextField(
                 value = config.contextWindow,
-                onValueChange = { onConfigChange(config.copy(contextWindow = it)) },
+                onValueChange = { newContextWindow ->
+                    onConfigChange(updatedConfigForContextWindow(config, newContextWindow))
+                },
                 label = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Context Window")
@@ -258,7 +316,7 @@ fun LocalModelConfigureScreen(
                         PersistentTooltip(description = "Total tokens (input + output) the model can process at once.")
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f).testTag("ContextWindowField"),
                 keyboardOptions =
                     KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -268,20 +326,136 @@ fun LocalModelConfigureScreen(
                 enabled = !config.isSystemPreset,
             )
         }
-
-        ConfigurationHeader("Tuning")
-
+    } else {
         EnclaveOutlinedTextField(
-            value = config.topK,
-            onValueChange = { onConfigChange(config.copy(topK = it)) },
+            value = config.contextWindow,
+            onValueChange = { onConfigChange(config.copy(contextWindow = it)) },
             label = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Top K")
+                    Text("Context Window")
                     Spacer(modifier = Modifier.width(4.dp))
-                    PersistentTooltip(description = "Limits the next token choice to the K most likely tokens.")
+                    PersistentTooltip(description = "Total tokens (input + output) the model can process at once.")
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+                ),
+            readOnly = config.isSystemPreset,
+            enabled = !config.isSystemPreset,
+        )
+    }
+}
+
+@Composable
+private fun TuningSlidersSection(
+    config: LocalModelConfigUi,
+    isGgufFormat: Boolean,
+    onConfigChange: (LocalModelConfigUi) -> Unit,
+) {
+    EnclaveOutlinedTextField(
+        value = config.topK,
+        onValueChange = { onConfigChange(config.copy(topK = it)) },
+        label = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Top K")
+                Spacer(modifier = Modifier.width(4.dp))
+                PersistentTooltip(description = "Limits the next token choice to the K most likely tokens.")
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions =
+            KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+            ),
+        readOnly = config.isSystemPreset,
+        enabled = !config.isSystemPreset,
+    )
+
+    TuningSlider(
+        label = "Temperature",
+        description = "Controls randomness. Lower values are more deterministic; higher values are more creative.",
+        value = config.temperature.toFloat(),
+        range = 0f..2f,
+        onValueChange = { onConfigChange(config.copy(temperature = it.toDouble())) },
+        enabled = !config.isSystemPreset,
+    )
+
+    TuningSlider(
+        label = "Top P",
+        description = "Limits the next token choice to a subset of tokens whose cumulative probability exceeds P.",
+        value = config.topP.toFloat(),
+        range = 0f..1f,
+        onValueChange = { onConfigChange(config.copy(topP = it.toDouble())) },
+        enabled = !config.isSystemPreset,
+    )
+
+    // Min P and Repetition Penalty are only supported by llama.cpp (GGUF).
+    // LiteRT's SamplerConfig does not expose these sampling parameters.
+    if (isGgufFormat) {
+        TuningSlider(
+            label = "Min P",
+            description =
+                "Limits the next token choice to tokens with probability " +
+                    "at least P times the probability of the most likely token.",
+            value = config.minP.toFloat(),
+            range = 0f..1f,
+            onValueChange = { onConfigChange(config.copy(minP = it.toDouble())) },
+            enabled = !config.isSystemPreset,
+        )
+
+        TuningSlider(
+            label = "Repetition Penalty",
+            description = "Penalizes tokens that have already appeared, discouraging the model from repeating itself.",
+            value = config.repetitionPenalty.toFloat(),
+            range = 0f..2f,
+            onValueChange = { onConfigChange(config.copy(repetitionPenalty = it.toDouble())) },
+            enabled = !config.isSystemPreset,
+        )
+    }
+}
+
+@Composable
+private fun ThinkingSection(
+    config: LocalModelConfigUi,
+    reasoningBudgetVisible: Boolean,
+    onConfigChange: (LocalModelConfigUi) -> Unit,
+) {
+    EnclaveToggleRow(
+        title = "Thinking",
+        checked = config.thinkingEnabled,
+        onCheckedChange = { checked ->
+            onConfigChange(updatedConfigForThinking(config, checked))
+        },
+        modifier = Modifier.testTag("ThinkingRow"),
+        subtitle = "Enable extended reasoning.",
+        enabled = !config.isSystemPreset,
+        switchTestTag = "ThinkingSwitch",
+    )
+
+    AnimatedVisibility(
+        visible = reasoningBudgetVisible,
+        enter = slideInVertically(initialOffsetY = { -it }) + expandVertically(),
+        exit = slideOutVertically(targetOffsetY = { -it }) + shrinkVertically(),
+    ) {
+        EnclaveOutlinedTextField(
+            value = config.reasoningBudget,
+            onValueChange = { onConfigChange(config.copy(reasoningBudget = it)) },
+            label = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Reasoning Budget")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    PersistentTooltip(
+                        description =
+                            "Maximum reasoning tokens before llama.cpp closes the thinking section. " +
+                                "Defaults to 25% of the context window.",
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth().testTag("ReasoningBudgetField"),
             keyboardOptions =
                 KeyboardOptions(
                     keyboardType = KeyboardType.Number,
@@ -290,103 +464,6 @@ fun LocalModelConfigureScreen(
             readOnly = config.isSystemPreset,
             enabled = !config.isSystemPreset,
         )
-
-        TuningSlider(
-            label = "Temperature",
-            description = "Controls randomness. Lower values are more deterministic; higher values are more creative.",
-            value = config.temperature.toFloat(),
-            range = 0f..2f,
-            onValueChange = { onConfigChange(config.copy(temperature = it.toDouble())) },
-            enabled = !config.isSystemPreset,
-        )
-
-        TuningSlider(
-            label = "Top P",
-            description = "Limits the next token choice to a subset of tokens whose cumulative probability exceeds P.",
-            value = config.topP.toFloat(),
-            range = 0f..1f,
-            onValueChange = { onConfigChange(config.copy(topP = it.toDouble())) },
-            enabled = !config.isSystemPreset,
-        )
-
-        // Min P and Repetition Penalty are only supported by llama.cpp (GGUF).
-        // LiteRT's SamplerConfig does not expose these sampling parameters.
-        if (isGgufFormat) {
-            TuningSlider(
-                label = "Min P",
-                description =
-                    "Limits the next token choice to tokens with probability " +
-                        "at least P times the probability of the most likely token.",
-                value = config.minP.toFloat(),
-                range = 0f..1f,
-                onValueChange = { onConfigChange(config.copy(minP = it.toDouble())) },
-                enabled = !config.isSystemPreset,
-            )
-
-            TuningSlider(
-                label = "Repetition Penalty",
-                description = "Penalizes tokens that have already appeared, discouraging the model from repeating itself.",
-                value = config.repetitionPenalty.toFloat(),
-                range = 0f..2f,
-                onValueChange = { onConfigChange(config.copy(repetitionPenalty = it.toDouble())) },
-                enabled = !config.isSystemPreset,
-            )
-        }
-
-        EnclaveToggleRow(
-            title = "Thinking",
-            checked = config.thinkingEnabled,
-            onCheckedChange = { checked ->
-                val updatedBudget =
-                    if (checked && (config.reasoningBudget.isBlank() || config.reasoningBudget == "0")) {
-                        val cw = config.contextWindow.toIntOrNull() ?: 4096
-                        LocalModelConfigUi.defaultReasoningBudget(cw).toString()
-                    } else {
-                        config.reasoningBudget
-                    }
-                onConfigChange(
-                    config.copy(
-                        thinkingEnabled = checked,
-                        reasoningBudget = updatedBudget,
-                    ),
-                )
-            },
-            modifier = Modifier.testTag("ThinkingRow"),
-            subtitle = "Enable extended reasoning.",
-            enabled = !config.isSystemPreset,
-            switchTestTag = "ThinkingSwitch",
-        )
-
-        AnimatedVisibility(
-            visible = reasoningBudgetVisible,
-            enter = slideInVertically(initialOffsetY = { -it }) + expandVertically(),
-            exit = slideOutVertically(targetOffsetY = { -it }) + shrinkVertically(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = config.reasoningBudget,
-                onValueChange = { onConfigChange(config.copy(reasoningBudget = it)) },
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Reasoning Budget")
-                        Spacer(modifier = Modifier.width(4.dp))
-                        PersistentTooltip(
-                            description =
-                                "Maximum reasoning tokens before llama.cpp closes the thinking section. " +
-                                    "Defaults to 25% of the context window.",
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().testTag("ReasoningBudgetField"),
-                keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
-                    ),
-                readOnly = config.isSystemPreset,
-                enabled = !config.isSystemPreset,
-            )
-        }
-
     }
 }
 

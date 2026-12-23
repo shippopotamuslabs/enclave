@@ -93,78 +93,109 @@ class ChatTelemetryUiMapper
             )
 
         private fun responseMetricRows(summary: MessageTelemetrySummary): List<ResponseMetricRowUi> {
-            val rows = summary.requestRows
-            val single = rows.singleOrNull()
+            val single = summary.requestRows.singleOrNull()
             val metrics =
-                mutableListOf(
-                    responseMetric("Provider", summary.providerLabel ?: single?.providerLabel ?: NOT_AVAILABLE),
-                    responseMetric("Model", summary.modelLabel ?: single?.modelLabel ?: NOT_AVAILABLE),
-                    responseMetric("Model requests", summary.requestCount.toString()),
-                    responseMetric("Time to first token", formatTtft(summary.averageTtftMs ?: single?.ttftMs())),
-                    responseMetric("Output speed", formatSpeed(summary.averageOutputTokensPerSecond ?: single?.outputTokensPerSecond())),
-                    responseMetric("Output tokens", formatInt(summary.totalOutputTokens ?: single?.outputTokens)),
-                    responseMetric("Reasoning tokens", formatInt(summary.totalReasoningTokens ?: single?.reasoningTokens)),
-                    responseMetric(
-                        "Input tokens",
-                        formatInt(
-                            summary.totalInputTokensNormalized
-                                ?: single?.let { TelemetrySummaryBuilder.normalizedInputTokens(it) },
-                        ),
-                    ),
-                    responseMetric(
-                        "Cache read input tokens",
-                        formatInt(
-                            summary.peakCacheReadInputTokens ?: single?.cacheReadInputTokens,
-                        ),
-                    ),
-                    responseMetric(
-                        "Cache write input tokens",
-                        formatInt(
-                            summary.peakCacheWriteInputTokens
-                                ?: single?.cacheWriteInputTokens
-                                ?: single?.cacheCreationInputTokens,
-                        ),
-                    ),
-                    responseMetric("Cache hit rate", formatPercent(summary.cacheHitRatePercent)),
-                    responseMetric("Cost", formatCost(summary.totalCostUsd, summary.costStatus)),
-                    responseMetric("Cost status", formatCostStatus(summary.costStatus)),
-                )
-            val costSource = rows.singleOrNull()?.costSource
-            if (summary.requestCount > 1) {
-                val billingPromptTotal = summary.billingInputTokensNormalized
-                if (billingPromptTotal != null &&
-                    billingPromptTotal != summary.totalInputTokensNormalized
-                ) {
-                    metrics.add(
-                        responseMetric(
-                            "Total prompt tokens (all API calls)",
-                            formatInt(billingPromptTotal),
-                        ),
-                    )
+                mutableListOf<ResponseMetricRowUi>().apply {
+                    addAll(identityMetricRows(summary, single))
+                    addAll(tokenMetricRows(summary, single))
+                    addAll(cacheMetricRows(summary, single))
+                    add(responseMetric("Cost", formatCost(summary.totalCostUsd, summary.costStatus)))
+                    add(responseMetric("Cost status", formatCostStatus(summary.costStatus)))
                 }
-                val billingCacheRead = summary.totalCacheReadInputTokens
-                if (billingCacheRead != null && billingCacheRead != summary.peakCacheReadInputTokens) {
-                    metrics.add(
-                        responseMetric(
-                            "Total cache read (all API calls)",
-                            formatInt(billingCacheRead),
-                        ),
-                    )
-                }
-                val billingCacheWrite = summary.totalCacheWriteInputTokens
-                if (billingCacheWrite != null && billingCacheWrite != summary.peakCacheWriteInputTokens) {
-                    metrics.add(
-                        responseMetric(
-                            "Total cache write (all API calls)",
-                            formatInt(billingCacheWrite),
-                        ),
-                    )
-                }
-            }
-            if (costSource == TelemetryCostSource.SAVED_MODEL_PRICING) {
+            appendBillingTotalRows(summary, metrics)
+            if (single?.costSource == TelemetryCostSource.SAVED_MODEL_PRICING) {
                 metrics.add(responseMetric("Cost source", "Saved model pricing"))
             }
             return metrics
+        }
+
+        private fun identityMetricRows(
+            summary: MessageTelemetrySummary,
+            single: TurnTelemetry?,
+        ): List<ResponseMetricRowUi> =
+            listOf(
+                responseMetric("Provider", summary.providerLabel ?: single?.providerLabel ?: NOT_AVAILABLE),
+                responseMetric("Model", summary.modelLabel ?: single?.modelLabel ?: NOT_AVAILABLE),
+                responseMetric("Model requests", summary.requestCount.toString()),
+            )
+
+        private fun tokenMetricRows(
+            summary: MessageTelemetrySummary,
+            single: TurnTelemetry?,
+        ): List<ResponseMetricRowUi> =
+            listOf(
+                responseMetric("Time to first token", formatTtft(summary.averageTtftMs ?: single?.ttftMs())),
+                responseMetric(
+                    "Output speed",
+                    formatSpeed(summary.averageOutputTokensPerSecond ?: single?.outputTokensPerSecond()),
+                ),
+                responseMetric("Output tokens", formatInt(summary.totalOutputTokens ?: single?.outputTokens)),
+                responseMetric(
+                    "Reasoning tokens",
+                    formatInt(summary.totalReasoningTokens ?: single?.reasoningTokens),
+                ),
+                responseMetric(
+                    "Input tokens",
+                    formatInt(
+                        summary.totalInputTokensNormalized
+                            ?: single?.let { TelemetrySummaryBuilder.normalizedInputTokens(it) },
+                    ),
+                ),
+            )
+
+        private fun cacheMetricRows(
+            summary: MessageTelemetrySummary,
+            single: TurnTelemetry?,
+        ): List<ResponseMetricRowUi> =
+            listOf(
+                responseMetric(
+                    "Cache read input tokens",
+                    formatInt(summary.peakCacheReadInputTokens ?: single?.cacheReadInputTokens),
+                ),
+                responseMetric(
+                    "Cache write input tokens",
+                    formatInt(
+                        summary.peakCacheWriteInputTokens
+                            ?: single?.cacheWriteInputTokens
+                            ?: single?.cacheCreationInputTokens,
+                    ),
+                ),
+                responseMetric("Cache hit rate", formatPercent(summary.cacheHitRatePercent)),
+            )
+
+        private fun appendBillingTotalRows(
+            summary: MessageTelemetrySummary,
+            metrics: MutableList<ResponseMetricRowUi>,
+        ) {
+            if (summary.requestCount <= 1) return
+            appendIfBillingDiffers(
+                metrics = metrics,
+                label = "Total prompt tokens (all API calls)",
+                billingValue = summary.billingInputTokensNormalized,
+                peakValue = summary.totalInputTokensNormalized,
+            )
+            appendIfBillingDiffers(
+                metrics = metrics,
+                label = "Total cache read (all API calls)",
+                billingValue = summary.totalCacheReadInputTokens,
+                peakValue = summary.peakCacheReadInputTokens,
+            )
+            appendIfBillingDiffers(
+                metrics = metrics,
+                label = "Total cache write (all API calls)",
+                billingValue = summary.totalCacheWriteInputTokens,
+                peakValue = summary.peakCacheWriteInputTokens,
+            )
+        }
+
+        private fun appendIfBillingDiffers(
+            metrics: MutableList<ResponseMetricRowUi>,
+            label: String,
+            billingValue: Int?,
+            peakValue: Int?,
+        ) {
+            if (billingValue == null || billingValue == peakValue) return
+            metrics.add(responseMetric(label, formatInt(billingValue)))
         }
 
         private fun TurnTelemetry.ttftMs(): Long? = firstOutputTokenAtMs?.let { first -> first - requestStartedAtMs }

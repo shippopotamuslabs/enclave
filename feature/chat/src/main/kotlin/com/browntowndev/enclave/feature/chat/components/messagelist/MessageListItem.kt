@@ -234,42 +234,30 @@ private fun MessageListIndicatorBody(
     }
 
     when (indicatorState) {
-        is IndicatorState.EngineLoading -> {
-            if (
-                (placement == MessageListIndicatorPlacement.TopLevel) &&
-                messageListShowsTopLevelStatusIndicator(indicatorState, hasTranscriptSegments)
-            ) {
-                EngineLoadingIndicator(modelDisplayName = modelDisplayName)
-            }
-        }
-        is IndicatorState.Thinking -> {
-            val showThinkingIndicator =
-                when (placement) {
-                    MessageListIndicatorPlacement.TopLevel ->
-                        transcriptLayoutShowsTopThinkingIndicator(indicatorState, suppressDuplicateThoughtForHeader)
-                    MessageListIndicatorPlacement.TranscriptTrailing ->
-                        transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasStreamingThinkingSegment)
-                }
-            if (showThinkingIndicator) {
-                ThinkingIndicator(
-                    elapsedSeconds = elapsedSeconds,
-                    isExpanded = isThinkingSheetVisible,
-                    onToggleDetails = onToggleThinkingSheet,
-                )
-            }
-        }
-        is IndicatorState.Processing -> {
-            val showProcessingIndicator =
-                when (placement) {
-                    MessageListIndicatorPlacement.TopLevel ->
-                        messageListShowsTopLevelStatusIndicator(indicatorState, hasTranscriptSegments)
-                    MessageListIndicatorPlacement.TranscriptTrailing ->
-                        transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasStreamingThinkingSegment)
-                }
-            if (showProcessingIndicator) {
-                ProcessingIndicator()
-            }
-        }
+        is IndicatorState.EngineLoading ->
+            EngineLoadingIndicatorSection(
+                indicatorState = indicatorState,
+                placement = placement,
+                hasTranscriptSegments = hasTranscriptSegments,
+                modelDisplayName = modelDisplayName,
+            )
+        is IndicatorState.Thinking ->
+            ThinkingIndicatorSection(
+                indicatorState = indicatorState,
+                placement = placement,
+                suppressDuplicateThoughtForHeader = suppressDuplicateThoughtForHeader,
+                hasStreamingThinkingSegment = hasStreamingThinkingSegment,
+                elapsedSeconds = elapsedSeconds,
+                isThinkingSheetVisible = isThinkingSheetVisible,
+                onToggleThinkingSheet = onToggleThinkingSheet,
+            )
+        is IndicatorState.Processing ->
+            ProcessingIndicatorSection(
+                indicatorState = indicatorState,
+                placement = placement,
+                hasTranscriptSegments = hasTranscriptSegments,
+                hasStreamingThinkingSegment = hasStreamingThinkingSegment,
+            )
         is IndicatorState.Generating -> {
             if (placement == MessageListIndicatorPlacement.TopLevel) {
                 GeneratingIndicatorSection(
@@ -295,6 +283,66 @@ private fun MessageListIndicatorBody(
             }
         }
         is IndicatorState.None, null -> Unit
+    }
+}
+
+@Composable
+private fun EngineLoadingIndicatorSection(
+    indicatorState: IndicatorState.EngineLoading,
+    placement: MessageListIndicatorPlacement,
+    hasTranscriptSegments: Boolean,
+    modelDisplayName: String,
+) {
+    if (
+        (placement == MessageListIndicatorPlacement.TopLevel) &&
+        messageListShowsTopLevelStatusIndicator(indicatorState, hasTranscriptSegments)
+    ) {
+        EngineLoadingIndicator(modelDisplayName = modelDisplayName)
+    }
+}
+
+@Composable
+private fun ThinkingIndicatorSection(
+    indicatorState: IndicatorState.Thinking,
+    placement: MessageListIndicatorPlacement,
+    suppressDuplicateThoughtForHeader: Boolean,
+    hasStreamingThinkingSegment: Boolean,
+    elapsedSeconds: Int,
+    isThinkingSheetVisible: Boolean,
+    onToggleThinkingSheet: () -> Unit,
+) {
+    val showThinkingIndicator =
+        when (placement) {
+            MessageListIndicatorPlacement.TopLevel ->
+                transcriptLayoutShowsTopThinkingIndicator(indicatorState, suppressDuplicateThoughtForHeader)
+            MessageListIndicatorPlacement.TranscriptTrailing ->
+                transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasStreamingThinkingSegment)
+        }
+    if (showThinkingIndicator) {
+        ThinkingIndicator(
+            elapsedSeconds = elapsedSeconds,
+            isExpanded = isThinkingSheetVisible,
+            onToggleDetails = onToggleThinkingSheet,
+        )
+    }
+}
+
+@Composable
+private fun ProcessingIndicatorSection(
+    indicatorState: IndicatorState.Processing,
+    placement: MessageListIndicatorPlacement,
+    hasTranscriptSegments: Boolean,
+    hasStreamingThinkingSegment: Boolean,
+) {
+    val showProcessingIndicator =
+        when (placement) {
+            MessageListIndicatorPlacement.TopLevel ->
+                messageListShowsTopLevelStatusIndicator(indicatorState, hasTranscriptSegments)
+            MessageListIndicatorPlacement.TranscriptTrailing ->
+                transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasStreamingThinkingSegment)
+        }
+    if (showProcessingIndicator) {
+        ProcessingIndicator()
     }
 }
 

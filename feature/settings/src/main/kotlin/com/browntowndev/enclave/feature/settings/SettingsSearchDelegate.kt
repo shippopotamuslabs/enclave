@@ -129,29 +129,13 @@ internal class SettingsSearchDelegate
                 ),
             ) {
                 if (enabled && !isSignedIn) {
-                    when (selectedProvider) {
-                        SearchProviderUi.TAVILY -> {
-                            if (pendingTavilyKey.isBlank() && !searchSkillEditorState.tavilyKeyPresent) {
-                                throw IllegalStateException("A Tavily API key is required to enable web search with Tavily")
-                            }
-                        }
-                        SearchProviderUi.EXA -> {
-                            if (pendingExaKey.isBlank() && !searchSkillEditorState.exaKeyPresent) {
-                                throw IllegalStateException("An Exa API key is required to enable web search with Exa")
-                            }
-                        }
-                    }
+                    requireSearchKeyOrThrow(selectedProvider, pendingTavilyKey, pendingExaKey, searchSkillEditorState)
                 }
 
                 preferencesUseCases.updateSearchEnabled(enabled)
                 preferencesUseCases.updateSearchProvider(selectedProvider.toDomain())
 
-                if (pendingTavilyKey.isNotBlank()) {
-                    preferencesUseCases.saveTavilyApiKey(pendingTavilyKey)
-                }
-                if (pendingExaKey.isNotBlank()) {
-                    preferencesUseCases.saveExaApiKey(pendingExaKey)
-                }
+                savePendingSearchKeys(pendingTavilyKey, pendingExaKey)
 
                 cloudSyncControlUseCase.triggerSync()
 
@@ -159,6 +143,38 @@ internal class SettingsSearchDelegate
                 currentExaApiKey.value = ""
                 transientSearchSkillState.value = SearchSkillTransientState()
                 onSuccess()
+            }
+        }
+
+        private fun requireSearchKeyOrThrow(
+            selectedProvider: SearchProviderUi,
+            pendingTavilyKey: String,
+            pendingExaKey: String,
+            searchSkillEditorState: SearchSkillEditorUiState,
+        ) {
+            when (selectedProvider) {
+                SearchProviderUi.TAVILY -> {
+                    if (pendingTavilyKey.isBlank() && !searchSkillEditorState.tavilyKeyPresent) {
+                        throw IllegalStateException("A Tavily API key is required to enable web search with Tavily")
+                    }
+                }
+                SearchProviderUi.EXA -> {
+                    if (pendingExaKey.isBlank() && !searchSkillEditorState.exaKeyPresent) {
+                        throw IllegalStateException("An Exa API key is required to enable web search with Exa")
+                    }
+                }
+            }
+        }
+
+        private suspend fun savePendingSearchKeys(
+            pendingTavilyKey: String,
+            pendingExaKey: String,
+        ) {
+            if (pendingTavilyKey.isNotBlank()) {
+                preferencesUseCases.saveTavilyApiKey(pendingTavilyKey)
+            }
+            if (pendingExaKey.isNotBlank()) {
+                preferencesUseCases.saveExaApiKey(pendingExaKey)
             }
         }
 

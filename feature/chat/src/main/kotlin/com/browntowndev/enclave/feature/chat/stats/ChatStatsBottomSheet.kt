@@ -35,49 +35,64 @@ fun ChatStatsBottomSheet(
  */
 @Composable
 internal fun ChatStatsSheetContent(state: ChatStatsSheetUiState) {
-        Column(modifier = Modifier.testTag("chat_stats_title")) {
-            EnclaveTelemetrySectionTitle(title = "Summary")
-            EnclaveTelemetryMetricPanel {
-                state.summaryRows.forEach { row ->
-                    EnclaveTelemetryMetricRow(
-                        label = row.label,
-                        value = row.value,
-                        testTagSuffix = row.label.lowercase().replace(' ', '_'),
-                    )
-                }
-            }
-            if (state.providerBreakdownRows.isNotEmpty()) {
-                EnclaveTelemetrySectionTitle(title = "By provider")
-                EnclaveTelemetryMetricPanel {
-                    state.providerBreakdownRows.forEach { row ->
-                        val requestSuffix = row.requestCount?.let { " · $it requests" }.orEmpty()
-                        EnclaveTelemetryBreakdownRow(
-                            primaryLabel = row.label,
-                            costLabel = row.costLabel,
-                            secondaryLabel = "${row.turnCount} turn${if (row.turnCount == 1) "" else "s"}$requestSuffix",
-                            testTagSuffix = "provider_${row.label}",
-                        )
-                        if (row != state.providerBreakdownRows.last()) {
-                            EnclaveGroupDivider()
-                        }
-                    }
-                }
-            }
-            if (state.modelBreakdownRows.isNotEmpty()) {
-                EnclaveTelemetrySectionTitle(title = "By model")
-                EnclaveTelemetryMetricPanel {
-                    state.modelBreakdownRows.forEach { row ->
-                        EnclaveTelemetryBreakdownRow(
-                            primaryLabel = row.label,
-                            costLabel = row.costLabel,
-                            secondaryLabel = "${row.outputTokens} output tokens",
-                            testTagSuffix = "model_${row.label}",
-                        )
-                        if (row != state.modelBreakdownRows.last()) {
-                            EnclaveGroupDivider()
-                        }
-                    }
-                }
+    Column(modifier = Modifier.testTag("chat_stats_title")) {
+        ChatStatsSummarySection(rows = state.summaryRows)
+        if (state.providerBreakdownRows.isNotEmpty()) {
+            ChatStatsProviderSection(rows = state.providerBreakdownRows)
+        }
+        if (state.modelBreakdownRows.isNotEmpty()) {
+            ChatStatsModelSection(rows = state.modelBreakdownRows)
+        }
+    }
+}
+
+@Composable
+private fun ChatStatsSummarySection(rows: List<SummaryMetricRowUi>) {
+    EnclaveTelemetrySectionTitle(title = "Summary")
+    EnclaveTelemetryMetricPanel {
+        rows.forEach { row ->
+            EnclaveTelemetryMetricRow(
+                label = row.label,
+                value = row.value,
+                testTagSuffix = row.label.lowercase().replace(' ', '_'),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatStatsProviderSection(rows: List<ProviderBreakdownRowUi>) {
+    EnclaveTelemetrySectionTitle(title = "By provider")
+    EnclaveTelemetryMetricPanel {
+        rows.forEach { row ->
+            val requestSuffix = row.requestCount?.let { " · $it requests" }.orEmpty()
+            EnclaveTelemetryBreakdownRow(
+                primaryLabel = row.label,
+                costLabel = row.costLabel,
+                secondaryLabel = "${row.turnCount} turn${if (row.turnCount == 1) "" else "s"}$requestSuffix",
+                testTagSuffix = "provider_${row.label}",
+            )
+            if (row != rows.last()) {
+                EnclaveGroupDivider()
             }
         }
+    }
+}
+
+@Composable
+private fun ChatStatsModelSection(rows: List<ModelBreakdownRowUi>) {
+    EnclaveTelemetrySectionTitle(title = "By model")
+    EnclaveTelemetryMetricPanel {
+        rows.forEach { row ->
+            EnclaveTelemetryBreakdownRow(
+                primaryLabel = row.label,
+                costLabel = row.costLabel,
+                secondaryLabel = "${row.outputTokens} output tokens",
+                testTagSuffix = "model_${row.label}",
+            )
+            if (row != rows.last()) {
+                EnclaveGroupDivider()
+            }
+        }
+    }
 }

@@ -48,15 +48,15 @@ internal class SettingsGeneralDelegate
         private val errorHandler: ViewModelErrorHandler,
         private val detectVaultReconciliationStateUseCase: DetectVaultReconciliationStateUseCase,
         private val adoptCloudVaultUseCase: AdoptCloudVaultUseCase,
-        private val bootstrapCloudVaultFromLocalUseCase: BootstrapCloudVaultFromLocalUseCase,
+        internal val bootstrapCloudVaultFromLocalUseCase: BootstrapCloudVaultFromLocalUseCase,
         private val createVaultUseCase: CreateVaultUseCase,
         private val unlockVaultFromStoredMetadataUseCase: UnlockVaultFromStoredMetadataUseCase,
         private val startInitialSyncUseCase: StartInitialSyncUseCase,
         private val vaultCryptoUseCase: VaultCryptoUseCase,
-        private val vaultMetadataUseCase: VaultMetadataUseCase,
+        internal val vaultMetadataUseCase: VaultMetadataUseCase,
         private val cloudSyncControlUseCase: CloudSyncControlUseCase,
     ) {
-        private var pendingCloudClobberPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
+        internal var pendingCloudClobberPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
 
         fun onThemeChange(
             scope: CoroutineScope,
@@ -214,73 +214,10 @@ internal class SettingsGeneralDelegate
             ) {
                 val outcome =
                     detectVaultReconciliationStateUseCase(password).getOrElse {
-                        vaultReauthSheet.value =
-                            VaultReauthSheetState.EnterPassword(
-                                isUnlocking = false,
-                                errorMessage = "Reconciliation failed. Try again.",
-                            )
+                        showReauthError(vaultReauthSheet, "Reconciliation failed. Try again.")
                         return@launch
                     }
-                when (outcome) {
-                    is VaultReconciliationOutcome.AlreadyMatching,
-                    is VaultReconciliationOutcome.NoLocalVault,
-                    -> {
-                        if (!unlockVaultAndStartCloudSync(password, vaultReauthSheet)) return@launch
-                        vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                    }
-                    is VaultReconciliationOutcome.NoCloudVault -> {
-                        val localSalt = vaultMetadataUseCase.getVaultSalt()?.takeIf { it.isNotBlank() }
-                        val localWrappedDek = vaultMetadataUseCase.getWrappedDek()?.takeIf { it.isNotBlank() }
-                        when {
-                            localSalt != null && localWrappedDek != null -> {
-                                val bootstrap = bootstrapCloudVaultFromLocalUseCase()
-                                if (bootstrap.isFailure) {
-                                    vaultReauthSheet.value =
-                                        VaultReauthSheetState.EnterPassword(
-                                            isUnlocking = false,
-                                            errorMessage = "Vault not initialized yet",
-                                        )
-                                    return@launch
-                                }
-                                if (!unlockVaultAndStartCloudSync(password, vaultReauthSheet)) return@launch
-                                vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                            }
-                            localSalt == null && localWrappedDek == null -> {
-                                val createResult = initializeVaultFromScratch(password)
-                                if (createResult.isFailure) {
-                                    vaultReauthSheet.value =
-                                        VaultReauthSheetState.EnterPassword(
-                                            isUnlocking = false,
-                                            errorMessage = "Failed to initialize vault",
-                                        )
-                                    return@launch
-                                }
-                                if (!startCloudSync(uploadLocalFirst = false, vaultReauthSheet = vaultReauthSheet)) {
-                                    return@launch
-                                }
-                                vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                            }
-                            else -> {
-                                vaultReauthSheet.value =
-                                    VaultReauthSheetState.EnterPassword(
-                                        isUnlocking = false,
-                                        errorMessage = "Vault not initialized yet",
-                                    )
-                            }
-                        }
-                    }
-                    is VaultReconciliationOutcome.PasswordMismatch -> {
-                        vaultReauthSheet.value =
-                            VaultReauthSheetState.EnterPassword(
-                                isUnlocking = false,
-                                errorMessage = "Incorrect Vault Password",
-                            )
-                    }
-                    is VaultReconciliationOutcome.MismatchRequiresClobber -> {
-                        pendingCloudClobberPayload = outcome
-                        vaultReauthSheet.value = VaultReauthSheetState.ConfirmClobber()
-                    }
-                }
+                applyReconciliationOutcome(outcome, password, vaultReauthSheet)
             }
         }
 
@@ -342,7 +279,7 @@ internal class SettingsGeneralDelegate
             }
         }
 
-        private suspend fun initializeVaultFromScratch(password: String): Result<Unit> =
+        internal suspend fun initializeVaultFromScratch(password: String): Result<Unit> =
             suspendRunCatching {
                 val salt = vaultCryptoUseCase.generateSalt()
                 val saltBase64 =
@@ -366,7 +303,7 @@ internal class SettingsGeneralDelegate
                 Unit
             }
 
-        private suspend fun unlockVaultAndStartCloudSync(
+        internal suspend fun unlockVaultAndStartCloudSync(
             password: String,
             vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
         ): Boolean {
@@ -385,7 +322,7 @@ internal class SettingsGeneralDelegate
             return true
         }
 
-        private suspend fun startCloudSync(
+        internal suspend fun startCloudSync(
             uploadLocalFirst: Boolean,
             vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
         ): Boolean {
@@ -539,3 +476,95 @@ internal class SettingsGeneralDelegate
             sheetVisibility.update { it.copy(feedback = false) }
         }
     }
+
+private data class LocalVaultMaterial(
+    val salt: String?,
+    val wrappedDek: String?,
+) {
+    val hasBoth: Boolean get() = salt != null && wrappedDek != null
+    val hasNone: Boolean get() = salt == null && wrappedDek == null
+}
+
+private fun SettingsGeneralDelegate.showReauthError(
+    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
+    message: String,
+) {
+    vaultReauthSheet.value =
+        VaultReauthSheetState.EnterPassword(
+            isUnlocking = false,
+            errorMessage = message,
+        )
+}
+
+private suspend fun SettingsGeneralDelegate.applyReconciliationOutcome(
+    outcome: VaultReconciliationOutcome,
+    password: String,
+    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
+) {
+    when (outcome) {
+        is VaultReconciliationOutcome.AlreadyMatching,
+        is VaultReconciliationOutcome.NoLocalVault,
+        -> {
+            if (unlockVaultAndStartCloudSync(password, vaultReauthSheet)) {
+                vaultReauthSheet.value = VaultReauthSheetState.Hidden
+            }
+        }
+        is VaultReconciliationOutcome.NoCloudVault -> {
+            if (!handleNoCloudVault(password, vaultReauthSheet)) {
+                vaultReauthSheet.value = VaultReauthSheetState.Hidden
+            }
+        }
+        is VaultReconciliationOutcome.PasswordMismatch -> {
+            showReauthError(vaultReauthSheet, "Incorrect Vault Password")
+        }
+        is VaultReconciliationOutcome.MismatchRequiresClobber -> {
+            pendingCloudClobberPayload = outcome
+            vaultReauthSheet.value = VaultReauthSheetState.ConfirmClobber()
+        }
+    }
+}
+
+private suspend fun SettingsGeneralDelegate.localVaultMaterial(): LocalVaultMaterial =
+    LocalVaultMaterial(
+        salt = vaultMetadataUseCase.getVaultSalt()?.takeIf { it.isNotBlank() },
+        wrappedDek = vaultMetadataUseCase.getWrappedDek()?.takeIf { it.isNotBlank() },
+    )
+
+private suspend fun SettingsGeneralDelegate.handleNoCloudVault(
+    password: String,
+    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
+): Boolean {
+    val material = localVaultMaterial()
+    return when {
+        material.hasBoth -> bootstrapExistingVault(password, vaultReauthSheet)
+        material.hasNone -> createFreshVault(password, vaultReauthSheet)
+        else -> {
+            showReauthError(vaultReauthSheet, "Vault not initialized yet")
+            true
+        }
+    }
+}
+
+private suspend fun SettingsGeneralDelegate.bootstrapExistingVault(
+    password: String,
+    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
+): Boolean {
+    val bootstrap = bootstrapCloudVaultFromLocalUseCase()
+    if (bootstrap.isFailure) {
+        showReauthError(vaultReauthSheet, "Vault not initialized yet")
+        return true
+    }
+    return !unlockVaultAndStartCloudSync(password, vaultReauthSheet)
+}
+
+private suspend fun SettingsGeneralDelegate.createFreshVault(
+    password: String,
+    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
+): Boolean {
+    val createResult = initializeVaultFromScratch(password)
+    if (createResult.isFailure) {
+        showReauthError(vaultReauthSheet, "Failed to initialize vault")
+        return true
+    }
+    return !startCloudSync(uploadLocalFirst = false, vaultReauthSheet = vaultReauthSheet)
+}

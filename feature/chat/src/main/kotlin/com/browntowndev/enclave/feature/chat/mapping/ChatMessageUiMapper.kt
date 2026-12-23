@@ -203,55 +203,42 @@ class ChatMessageUiMapper
 
             return when (message.messageState) {
                 MessageState.ENGINE_LOADING -> IndicatorState.EngineLoading
-                MessageState.PROCESSING ->
-                    if (message.hasOpenThinkingTranscriptSegment()) {
-                        thinkingIndicatorState(message)
-                    } else {
-                        IndicatorState.Processing
-                    }
+                MessageState.PROCESSING -> processingIndicatorState(message)
                 MessageState.THINKING -> thinkingIndicatorState(message)
-                MessageState.GENERATING -> {
-                    if (message.content.text.isBlank() &&
-                        message.thinkingRaw.isNullOrBlank() &&
-                        !message.hasOpenThinkingTranscriptSegment()
-                    ) {
-                        IndicatorState.Processing
-                    } else {
-                        val raw = message.thinkingRaw
-                        val duration = aggregateThinkingDurationSeconds(message)
-                        val startTime = message.thinkingStartTime ?: 0L
-                        IndicatorState.Generating(
-                            thinkingData =
-                                if (!raw.isNullOrBlank() && duration != null) {
-                                    ThinkingDataUi(
-                                        thinkingDurationSeconds = duration,
-                                        thinkingRaw = raw,
-                                        thinkingStartTime = startTime,
-                                    )
-                                } else {
-                                    null
-                                },
-                        )
-                    }
-                }
-                MessageState.COMPLETE -> {
-                    val raw = message.thinkingRaw
-                    val duration = aggregateThinkingDurationSeconds(message)
-                    val startTime = message.thinkingStartTime ?: 0L
-                    IndicatorState.Complete(
-                        thinkingData =
-                            if (!raw.isNullOrBlank() && duration != null) {
-                                ThinkingDataUi(
-                                    thinkingDurationSeconds = duration,
-                                    thinkingRaw = raw,
-                                    thinkingStartTime = startTime,
-                                )
-                            } else {
-                                null
-                            },
-                    )
-                }
+                MessageState.GENERATING -> generatingIndicatorState(message)
+                MessageState.COMPLETE ->
+                    IndicatorState.Complete(thinkingData = thinkingDataOrNull(message))
             }
+        }
+
+        private fun processingIndicatorState(message: Message): IndicatorState =
+            if (message.hasOpenThinkingTranscriptSegment()) {
+                thinkingIndicatorState(message)
+            } else {
+                IndicatorState.Processing
+            }
+
+        private fun generatingIndicatorState(message: Message): IndicatorState =
+            if (isAwaitingFirstToken(message)) {
+                IndicatorState.Processing
+            } else {
+                IndicatorState.Generating(thinkingData = thinkingDataOrNull(message))
+            }
+
+        private fun isAwaitingFirstToken(message: Message): Boolean =
+            message.content.text.isBlank() &&
+                message.thinkingRaw.isNullOrBlank() &&
+                !message.hasOpenThinkingTranscriptSegment()
+
+        private fun thinkingDataOrNull(message: Message): ThinkingDataUi? {
+            val raw = message.thinkingRaw
+            val duration = aggregateThinkingDurationSeconds(message)
+            if (raw.isNullOrBlank() || duration == null) return null
+            return ThinkingDataUi(
+                thinkingDurationSeconds = duration,
+                thinkingRaw = raw,
+                thinkingStartTime = message.thinkingStartTime ?: 0L,
+            )
         }
 
         private fun formatTimestamp(timestamp: Long?): String {

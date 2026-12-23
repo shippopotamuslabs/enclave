@@ -8,12 +8,16 @@ import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSetting
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
@@ -22,6 +26,7 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.PackPresenceState
@@ -120,27 +125,11 @@ class SettingsUiStateAssembler
                     .map { asset -> asset.withSd15DeviceAwareLabels(sd15CpuFallbackActive) }
                     .map { asset -> asset.withLocalModelPresence(localModelPresence) }
             val refreshedSelectedLocalAsset =
-                localModelsState.selectedAsset?.let { selected ->
-                    if (selected.metadataId.isEmpty()) {
-                        selected
-                    } else {
-                        localModels.find { it.metadataId == selected.metadataId }?.let { refreshed ->
-                            selected.copy(configurations = refreshed.configurations)
-                        } ?: selected
-                    }
-                }
+                refreshedSelectedLocalAsset(localModelsState.selectedAsset, localModels)
 
             val apiModels = apiAssets.map(apiModelAssetUiMapper::map)
             val refreshedSelectedApiAsset =
-                apiState.selectedAsset?.let { selected ->
-                    if (selected.credentialsId.isEmpty()) {
-                        selected
-                    } else {
-                        apiModels.find { it.credentialsId == selected.credentialsId }?.let { refreshed ->
-                            selected.copy(configurations = refreshed.configurations)
-                        } ?: selected
-                    }
-                }
+                refreshedSelectedApiAsset(apiState.selectedAsset, apiModels)
 
             val defaultTtsProviderId = defaultModels.find { it.modelType == ModelType.TTS }?.ttsProviderId
             val ttsModels =
@@ -148,13 +137,7 @@ class SettingsUiStateAssembler
                     ttsProviderAssetUiMapper.map(asset, isDefault = asset.id == defaultTtsProviderId)
                 }
             val refreshedSelectedTtsAsset =
-                ttsState.selectedAsset?.let { selected ->
-                    if (selected.id.isEmpty()) {
-                        selected
-                    } else {
-                        ttsModels.find { it.id == selected.id } ?: selected
-                    }
-                }
+                refreshedSelectedById(ttsState.selectedAsset, ttsModels) { it.id }
 
             val defaultLiveVoiceProviderId = defaultModels.find { it.modelType == ModelType.LIVE_VOICE }?.liveVoiceProviderId
             val liveVoiceModels =
@@ -162,58 +145,24 @@ class SettingsUiStateAssembler
                     liveVoiceProviderAssetUiMapper.map(asset, isDefault = asset.id == defaultLiveVoiceProviderId)
                 }
             val refreshedSelectedLiveVoiceAsset =
-                liveVoiceState.selectedAsset?.let { selected ->
-                    if (selected.id.isEmpty()) {
-                        selected
-                    } else {
-                        liveVoiceModels.find { it.id == selected.id } ?: selected
-                    }
-                }
+                refreshedSelectedById(liveVoiceState.selectedAsset, liveVoiceModels) { it.id }
 
-            val defaultImageProviderIds =
-                defaultModels
-                    .filter { it.modelType == ModelType.IMAGE_GENERATION || it.modelType == ModelType.IMAGE_EDIT }
-                    .mapNotNull { it.mediaProviderId }
-                    .toSet()
-            val defaultVideoProviderIds =
-                defaultModels
-                    .filter { it.modelType == ModelType.VIDEO_GENERATION || it.modelType == ModelType.IMAGE_TO_VIDEO }
-                    .mapNotNull { it.mediaProviderId }
-                    .toSet()
-            val defaultMusicProviderIds =
-                defaultModels
-                    .filter { it.modelType == ModelType.MUSIC_GENERATION }
-                    .mapNotNull { it.mediaProviderId }
-                    .toSet()
+            val defaultMediaProviderIds = defaultMediaProviderIds(defaultModels)
 
             val mediaModels =
                 mediaAssets.map { asset ->
-                    val isDefault =
-                        when (asset.capability) {
-                            MediaCapability.IMAGE -> asset.id in defaultImageProviderIds
-                            MediaCapability.VIDEO -> asset.id in defaultVideoProviderIds
-                            MediaCapability.MUSIC -> asset.id in defaultMusicProviderIds
-                        }
-                    mediaProviderAssetUiMapper.map(asset, isDefault = isDefault)
+                    mediaProviderAssetUiMapper.map(
+                        asset,
+                        isDefault = isDefaultMedia(asset, defaultMediaProviderIds),
+                    )
                 }
             val refreshedSelectedMediaAsset =
-                mediaState.selectedAsset?.let { selected ->
-                    if (selected.id.isEmpty()) {
-                        selected
-                    } else {
-                        mediaModels.find { it.id == selected.id } ?: selected
-                    }
-                }
+                refreshedSelectedById(mediaState.selectedAsset, mediaModels) { it.id }
 
             val activeApiAsset = apiState.assetDraft ?: refreshedSelectedApiAsset
             val activePresetDraft = apiState.presetDraft
             val parameterSupport =
-                activeApiAsset?.let {
-                    applyApiModelMetadataDefaultsUseCase.parameterSupport(
-                        provider = it.provider.toDomain(),
-                        modelId = activePresetDraft?.modelId.orEmpty(),
-                    )
-                } ?: ApiModelParameterSupport.DEFAULT
+                parameterSupportFor(activeApiAsset, activePresetDraft)
             val selectedReusableCredential =
                 resolveSelectedReusableCredential(
                     alias = apiState.selectedReusableApiCredentialAlias,
@@ -253,81 +202,57 @@ class SettingsUiStateAssembler
             val selectedDiscoveredModel =
                 apiState.discoveredApiModels.find { it.id == activePresetDraft?.modelId }
             val normalizedPresetDraft =
-                apiState.presetDraft?.let { draft ->
-                    val parentCredentialsId =
-                        when {
-                            draft.credentialsId.isNotEmpty() -> draft.credentialsId
-                            activeApiAsset != null -> activeApiAsset.credentialsId
-                            else -> ""
-                        }
-                    val normalized =
-                        applyApiModelMetadataDefaultsUseCase(
-                            provider = activeApiAsset?.provider?.toDomain(),
-                            modelId = draft.modelId,
-                            currentReasoningEffort = draft.reasoningEffort?.toDomain(),
-                            currentMaxTokens = draft.maxTokens.toIntOrNull(),
-                            currentContextWindow = draft.contextWindow.toIntOrNull(),
-                            discoveredModel = selectedDiscoveredModel,
-                        )
-                    draft.copy(
-                        credentialsId = parentCredentialsId,
-                        reasoningEffort = normalized.reasoningEffort?.toAssignmentUi(),
-                        maxTokens = normalized.maxTokens?.toString() ?: draft.maxTokens,
-                        contextWindow = normalized.contextWindow?.toString() ?: draft.contextWindow,
-                    )
-                }
+                normalizedPresetDraft(apiState.presetDraft, activeApiAsset, selectedDiscoveredModel)
 
-            val discoveredApiModels = apiState.discoveredApiModels.map(DiscoveredApiModel::toUi)
-            val filteredDiscoveredApiModels =
-                apiDiscoveryUiFilter.filter(
-                    models = discoveredApiModels,
+            val apiDiscovery =
+                discoveryFor(
+                    discovered = apiState.discoveredApiModels,
                     query = apiState.modelSearchQuery,
                     providerFilters = apiState.modelProviderFilters,
                     sortOption = apiState.modelSortOption,
                     requireChatCapability = true,
                 )
+            val discoveredApiModels = apiDiscovery.first
+            val filteredDiscoveredApiModels = apiDiscovery.second
 
-            val discoveredTtsModels = ttsState.discoveredApiModels.map(DiscoveredApiModel::toUi)
-            val filteredDiscoveredTtsModels =
-                apiDiscoveryUiFilter.filter(
-                    models = discoveredTtsModels,
+            val ttsDiscovery =
+                discoveryFor(
+                    discovered = ttsState.discoveredApiModels,
                     query = ttsState.modelSearchQuery,
                     providerFilters = ttsState.modelProviderFilters,
                     sortOption = ttsState.modelSortOption,
                 )
+            val discoveredTtsModels = ttsDiscovery.first
+            val filteredDiscoveredTtsModels = ttsDiscovery.second
 
-            val discoveredLiveVoiceModels = liveVoiceState.discoveredApiModels.map(DiscoveredApiModel::toUi)
-            val filteredDiscoveredLiveVoiceModels =
-                apiDiscoveryUiFilter.filter(
-                    models = discoveredLiveVoiceModels,
+            val liveVoiceDiscovery =
+                discoveryFor(
+                    discovered = liveVoiceState.discoveredApiModels,
                     query = liveVoiceState.modelSearchQuery,
                     providerFilters = liveVoiceState.modelProviderFilters,
                     sortOption = liveVoiceState.modelSortOption,
                 )
+            val discoveredLiveVoiceModels = liveVoiceDiscovery.first
+            val filteredDiscoveredLiveVoiceModels = liveVoiceDiscovery.second
 
-            val discoveredMediaModels = mediaState.discoveredApiModels.map(DiscoveredApiModel::toUi)
-            val filteredDiscoveredMediaModels =
-                apiDiscoveryUiFilter.filter(
-                    models = discoveredMediaModels,
+            val mediaDiscovery =
+                discoveryFor(
+                    discovered = mediaState.discoveredApiModels,
                     query = mediaState.modelSearchQuery,
                     providerFilters = mediaState.modelProviderFilters,
                     sortOption = mediaState.modelSortOption,
                 )
+            val discoveredMediaModels = mediaDiscovery.first
+            val filteredDiscoveredMediaModels = mediaDiscovery.second
 
-                        val providedAssetsForEditingSlot =
-                assignmentsState.editingSlot?.let { slot ->
-                    selectableProvidedAssetsForSlot(
-                        modelType = slot,
-                        isSignedIn = authState is AuthState.Authenticated,
-                    )
-                } ?: emptyList()
+            val providedAssetsForEditingSlot =
+                providedAssetsForEditingSlot(assignmentsState, authState)
             val selectedProvidedModelIdForEditingSlot =
-                assignmentsState.editingSlot?.let { slot ->
-                    defaultModels
-                        .firstOrNull { it.modelType == slot && it.source == ModelSource.PROVIDED }
-                        ?.providedModelId
-                        ?.takeIf { id -> providedAssetsForEditingSlot.any { it.modelId == id } }
-                }
+                selectedProvidedModelIdForEditingSlot(
+                    assignmentsState = assignmentsState,
+                    defaultModels = defaultModels,
+                    providedAssets = providedAssetsForEditingSlot,
+                )
 val assignmentRows =
                 buildVisibleAssignments(
                     defaultModels = defaultModels,
@@ -406,11 +331,11 @@ val assignmentRows =
                 localModelEditor =
                     LocalModelEditorUiState(
                         selectedAsset =
-                            refreshedSelectedLocalAsset
-                                ?: localModelsState.configDraft
-                                    ?.localModelId
-                                    ?.takeIf { it.isNotEmpty() }
-                                    ?.let { id -> localModels.find { it.metadataId == id } },
+                            localModelEditorSelectedAsset(
+                                refreshedSelectedLocalAsset,
+                                localModelsState.configDraft?.localModelId,
+                                localModels,
+                            ),
                         configDraft = localModelsState.configDraft,
                     ),
                 apiProvidersSheet =
@@ -426,14 +351,7 @@ val assignmentRows =
                         presetDraft = normalizedPresetDraft,
                         connectionTestStatus = apiState.connectionTestStatus,
                         showVaultToggle =
-                            apiState.assetDraft?.let { draft ->
-                                byokVaultToggleVisible(
-                                    isSignedIn = authState is AuthState.Authenticated,
-                                    provider = draft.provider.toDomain(),
-                                    credentialsId = draft.credentialsId,
-                                    vaultCredentialId = draft.byokVaultCredentialId,
-                                )
-                            } ?: false,
+                            vaultToggleVisible(apiState.assetDraft, authState is AuthState.Authenticated),
                         storeInVault = apiState.storeInVault,
                         vaultSaveError = apiState.vaultSaveError,
                         parameterSupport = parameterSupport.toUi(),
@@ -649,6 +567,115 @@ val assignmentRows =
                 photoUrl = photoUrl,
             )
 
+        private fun parameterSupportFor(
+            activeApiAsset: ApiModelAssetUi?,
+            activePresetDraft: ApiModelConfigUi?,
+        ): ApiModelParameterSupport =
+            activeApiAsset?.let {
+                applyApiModelMetadataDefaultsUseCase.parameterSupport(
+                    provider = it.provider.toDomain(),
+                    modelId = activePresetDraft?.modelId.orEmpty(),
+                )
+            } ?: ApiModelParameterSupport.DEFAULT
+
+        private fun normalizedPresetDraft(
+            draft: ApiModelConfigUi?,
+            activeApiAsset: ApiModelAssetUi?,
+            selectedDiscoveredModel: DiscoveredApiModel?,
+        ): ApiModelConfigUi? =
+            draft?.let { current ->
+                val normalized =
+                    applyApiModelMetadataDefaultsUseCase(
+                        provider = activeApiAsset?.provider?.toDomain(),
+                        modelId = current.modelId,
+                        currentReasoningEffort = current.reasoningEffort?.toDomain(),
+                        currentMaxTokens = current.maxTokens.toIntOrNull(),
+                        currentContextWindow = current.contextWindow.toIntOrNull(),
+                        discoveredModel = selectedDiscoveredModel,
+                    )
+                current.copy(
+                    credentialsId = parentCredentialsIdFor(current, activeApiAsset),
+                    reasoningEffort = normalized.reasoningEffort?.toAssignmentUi(),
+                    maxTokens = normalized.maxTokens?.toString() ?: current.maxTokens,
+                    contextWindow = normalized.contextWindow?.toString() ?: current.contextWindow,
+                )
+            }
+
+        private fun parentCredentialsIdFor(
+            draft: ApiModelConfigUi,
+            activeApiAsset: ApiModelAssetUi?,
+        ): String =
+            when {
+                draft.credentialsId.isNotEmpty() -> draft.credentialsId
+                activeApiAsset != null -> activeApiAsset.credentialsId
+                else -> ""
+            }
+
+        private fun discoveryFor(
+            discovered: List<DiscoveredApiModel>,
+            query: String,
+            providerFilters: Set<String>,
+            sortOption: ModelSortOption,
+            requireChatCapability: Boolean = false,
+        ): Pair<List<DiscoveredApiModelUi>, List<DiscoveredApiModelUi>> {
+            val models = discovered.map(DiscoveredApiModel::toUi)
+            val filtered =
+                apiDiscoveryUiFilter.filter(
+                    models = models,
+                    query = query,
+                    providerFilters = providerFilters,
+                    sortOption = sortOption,
+                    requireChatCapability = requireChatCapability,
+                )
+            return models to filtered
+        }
+
+        private fun providedAssetsForEditingSlot(
+            assignmentsState: AssignmentDialogTransientState,
+            authState: AuthState,
+        ): List<ProvidedModelAssetUi> =
+            assignmentsState.editingSlot?.let { slot ->
+                selectableProvidedAssetsForSlot(
+                    modelType = slot,
+                    isSignedIn = authState is AuthState.Authenticated,
+                )
+            } ?: emptyList()
+
+        private fun selectedProvidedModelIdForEditingSlot(
+            assignmentsState: AssignmentDialogTransientState,
+            defaultModels: List<DefaultModelAssignment>,
+            providedAssets: List<ProvidedModelAssetUi>,
+        ): String? =
+            assignmentsState.editingSlot?.let { slot ->
+                defaultModels
+                    .firstOrNull { it.modelType == slot && it.source == ModelSource.PROVIDED }
+                    ?.providedModelId
+                    ?.takeIf { id -> providedAssets.any { it.modelId == id } }
+            }
+
+        private fun localModelEditorSelectedAsset(
+            refreshedSelected: LocalModelAssetUi?,
+            configDraftLocalModelId: String?,
+            localModels: List<LocalModelAssetUi>,
+        ): LocalModelAssetUi? =
+            refreshedSelected
+                ?: configDraftLocalModelId
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { id -> localModels.find { it.metadataId == id } }
+
+        private fun vaultToggleVisible(
+            assetDraft: ApiModelAssetUi?,
+            isSignedIn: Boolean,
+        ): Boolean =
+            assetDraft?.let { draft ->
+                byokVaultToggleVisible(
+                    isSignedIn = isSignedIn,
+                    provider = draft.provider.toDomain(),
+                    credentialsId = draft.credentialsId,
+                    vaultCredentialId = draft.byokVaultCredentialId,
+                )
+            } ?: false
+
         private companion object {
             val VISIBLE_MODEL_ASSIGNMENT_TYPES =
                 listOf(
@@ -668,6 +695,79 @@ val assignmentRows =
                 )
         }
     }
+
+private fun refreshedSelectedLocalAsset(
+    selected: LocalModelAssetUi?,
+    localModels: List<LocalModelAssetUi>,
+): LocalModelAssetUi? =
+    selected?.let { current ->
+        if (current.metadataId.isEmpty()) {
+            current
+        } else {
+            localModels.find { it.metadataId == current.metadataId }?.let { refreshed ->
+                current.copy(configurations = refreshed.configurations)
+            } ?: current
+        }
+    }
+
+private fun refreshedSelectedApiAsset(
+    selected: ApiModelAssetUi?,
+    apiModels: List<ApiModelAssetUi>,
+): ApiModelAssetUi? =
+    selected?.let { current ->
+        if (current.credentialsId.isEmpty()) {
+            current
+        } else {
+            apiModels.find { it.credentialsId == current.credentialsId }?.let { refreshed ->
+                current.copy(configurations = refreshed.configurations)
+            } ?: current
+        }
+    }
+
+private fun <T> refreshedSelectedById(
+    selected: T?,
+    refreshed: List<T>,
+    idOf: (T) -> String,
+): T? {
+    if (selected == null) return null
+    if (idOf(selected).isEmpty()) return selected
+    return refreshed.find { idOf(it) == idOf(selected) } ?: selected
+}
+
+private data class DefaultMediaProviderIds(
+    val image: Set<MediaProviderId>,
+    val video: Set<MediaProviderId>,
+    val music: Set<MediaProviderId>,
+)
+
+private fun defaultMediaProviderIds(
+    defaultModels: List<DefaultModelAssignment>,
+): DefaultMediaProviderIds =
+    DefaultMediaProviderIds(
+        image = defaultMediaProviderIdsFor(defaultModels, ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+        video = defaultMediaProviderIdsFor(defaultModels, ModelType.VIDEO_GENERATION, ModelType.IMAGE_TO_VIDEO),
+        music = defaultMediaProviderIdsFor(defaultModels, ModelType.MUSIC_GENERATION),
+    )
+
+private fun defaultMediaProviderIdsFor(
+    defaultModels: List<DefaultModelAssignment>,
+    vararg types: ModelType,
+): Set<MediaProviderId> =
+    defaultModels
+        .filter { it.modelType in types }
+        .mapNotNull { it.mediaProviderId }
+        .toSet()
+
+private fun isDefaultMedia(
+    asset: MediaProviderAsset,
+    defaultProviderIds: DefaultMediaProviderIds,
+): Boolean =
+    when (asset.capability) {
+        MediaCapability.IMAGE -> asset.id in defaultProviderIds.image
+        MediaCapability.VIDEO -> asset.id in defaultProviderIds.video
+        MediaCapability.MUSIC -> asset.id in defaultProviderIds.music
+    }
+
 
 /**
  * Utility pack members (VAE, text encoder) live only on the pack row. Diffusion stays in the flat

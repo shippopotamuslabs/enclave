@@ -64,10 +64,7 @@ fun LiveVoiceConfigureScreen(
     val isKeySaved = uiState.liveVoiceProviderEditor.selectedReusableCredential != null || draft.id.isNotEmpty()
     var showModelSelectionSheet by remember { mutableStateOf(false) }
 
-    val isSaveEnabled =
-        draft.displayName.isNotBlank() &&
-            draft.voiceName.isNotBlank() &&
-            (apiKey.isNotBlank() || isKeySaved)
+    val isSaveEnabled = liveVoiceSaveEnabled(draft, apiKey, isKeySaved)
 
     EnclaveProviderConfigureScaffold(
         title = "Live Voice Provider",
@@ -77,36 +74,15 @@ fun LiveVoiceConfigureScreen(
         onSave = onSaveLiveVoiceProvider,
         snackbarHostState = snackbarHostState,
     ) {
-        EnclaveDropdownField(
-            label = "API Provider",
-            selectedOption = draft.provider,
-            options = ApiProviderUi.entries.filter { it.supportsRealtimeVoice },
-            onOptionSelected = { provider ->
-                onLiveVoiceAssetFieldChange(draft.copy(provider = provider, voiceName = ""))
-            },
-            optionLabel = { it.displayName },
-            modifier = Modifier.padding(top = 16.dp),
-        )
+        ProviderDropdownSection(draft, onLiveVoiceAssetFieldChange)
 
-        val reusableCredentials =
-            reusableCredentialsForProvider(
-                provider = draft.provider,
-                apiAssets = uiState.apiProvidersSheet.assets,
-                mediaAssets = uiState.mediaProvidersSheet.assets,
-                ttsAssets = uiState.ttsProvidersSheet.assets,
-                liveVoiceAssets = uiState.liveVoiceProvidersSheet.assets,
-                excludeLiveVoiceProviderId = draft.id.takeIf { it.isNotEmpty() },
-            )
-        val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
-
-        ApiKeyWithReuseSection(
-            reusableCredentials = reusableCredentials,
-            selectedReusableCredential = uiState.liveVoiceProviderEditor.selectedReusableCredential,
-            canUseStoredCredential = canUseStoredCredential,
+        LiveVoiceApiKeySection(
+            uiState = uiState,
+            draft = draft,
             apiKey = apiKey,
-            keyPresent = isKeySaved,
+            isKeySaved = isKeySaved,
             onApiKeyChange = onApiKeyChange,
-            onSelectReusableCredential = onSelectReusableApiCredential,
+            onSelectReusableApiCredential = onSelectReusableApiCredential,
         )
 
         EnclaveOutlinedTextField(
@@ -116,105 +92,19 @@ fun LiveVoiceConfigureScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        val discovery = uiState.liveVoiceProviderEditor.discovery
-        val hasModels = discovery.models.isNotEmpty()
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val modelHint =
-                when {
-                    discovery.isLoading -> "Fetching models..."
-                    hasModels -> "${discovery.models.size} models discovered"
-                    else -> "Discover models or enter a model ID manually"
-                }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
-            ) {
-                EnclaveOutlinedTextField(
-                    value = draft.modelName ?: draft.provider.liveVoiceDefaultModelId.orEmpty(),
-                    onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(modelName = it)) },
-                    readOnly = hasModels,
-                    enabled = !hasModels,
-                    label = { Text("Model ID") },
-                    trailingIcon =
-                        if (hasModels) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "Select model",
-                                    tint = EnclaveThemeAccessor.colors.textMuted,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = enclaveOutlinedTextFieldColors(),
-                )
-            }
-            Text(
-                text = modelHint,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, top = 4.dp, end = 16.dp),
-            )
-            if (discovery.isTruncated) {
-                Text(
-                    text = "Model list may be incomplete (provider catalog truncated). You can still enter a model ID manually.",
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.error,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, top = 4.dp, end = 16.dp),
-                )
-            }
-
-            EnclaveTextButton(
-                onClick = onFetchLiveVoiceModels,
-                enabled = !discovery.isLoading && (apiKey.isNotBlank() || isKeySaved),
-                modifier = Modifier.align(Alignment.End),
-            ) {
-                if (discovery.isLoading) {
-                    EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Loading models\u2026")
-                } else {
-                    Icon(
-                        imageVector = if (hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (hasModels) "Refresh Models" else "Discover Models")
-                }
-            }
-        }
-
-        if (draft.provider.supportsLiveVoiceCustomBaseUrl) {
-            EnclaveOutlinedTextField(
-                value = draft.baseUrl ?: "",
-                onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(baseUrl = it)) },
-                label = { Text("Base URL (Optional)") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        val voices = draft.provider.liveVoiceVoices
-        EnclaveDropdownField(
-            label = "Voice",
-            selectedOption = voices.find { it.id == draft.voiceName },
-            placeholder = "Select a voice",
-            options = voices,
-            onOptionSelected = { voice ->
-                onLiveVoiceAssetFieldChange(draft.copy(voiceName = voice.id))
-            },
-            optionLabel = { it.displayName },
+        ModelDiscoverySection(
+            draft = draft,
+            discovery = uiState.liveVoiceProviderEditor.discovery,
+            apiKey = apiKey,
+            isKeySaved = isKeySaved,
+            onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
+            onFetchLiveVoiceModels = onFetchLiveVoiceModels,
+            onShowModelSelectionSheet = { showModelSelectionSheet = true },
         )
+
+        CustomBaseUrlFieldIfSupported(draft, onLiveVoiceAssetFieldChange)
+
+        VoiceDropdownSection(draft, onLiveVoiceAssetFieldChange)
 
         EnclaveToggleRow(
             title = "Use as Default",
@@ -226,24 +116,252 @@ fun LiveVoiceConfigureScreen(
 
     }
 
-    if (showModelSelectionSheet) {
-        val discovery = uiState.liveVoiceProviderEditor.discovery
-        ModelSelectionBottomSheet(
-            availableModels = discovery.models,
-            filteredModels = discovery.filteredModels,
-            searchQuery = discovery.searchQuery,
-            providerFilters = discovery.providerFilters,
-            sortOption = discovery.sortOption,
-            onUpdateSearchQuery = onUpdateModelSearchQuery,
-            onToggleProviderFilter = onToggleModelProviderFilter,
-            onClearProviderFilters = onClearModelProviderFilters,
-            onUpdateSortOption = onUpdateModelSortOption,
-            onModelSelected = { selectedModelId ->
-                onLiveVoiceAssetFieldChange(draft.copy(modelName = selectedModelId))
-            },
-            onDismissRequest = { showModelSelectionSheet = false },
+    ModelSelectionSheetIfVisible(
+        show = showModelSelectionSheet,
+        uiState = uiState,
+        draft = draft,
+        onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
+        onUpdateModelSearchQuery = onUpdateModelSearchQuery,
+        onToggleModelProviderFilter = onToggleModelProviderFilter,
+        onClearModelProviderFilters = onClearModelProviderFilters,
+        onUpdateModelSortOption = onUpdateModelSortOption,
+        onDismiss = { showModelSelectionSheet = false },
+    )
+}
+
+private fun liveVoiceSaveEnabled(
+    draft: LiveVoiceProviderAssetUi,
+    apiKey: String,
+    isKeySaved: Boolean,
+): Boolean {
+    val hasCredential = apiKey.isNotBlank() || isKeySaved
+    return draft.displayName.isNotBlank() && draft.voiceName.isNotBlank() && hasCredential
+}
+
+private fun modelHintFor(
+    discovery: com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState,
+    hasModels: Boolean,
+): String =
+    when {
+        discovery.isLoading -> "Fetching models..."
+        hasModels -> "${discovery.models.size} models discovered"
+        else -> "Discover models or enter a model ID manually"
+    }
+
+@Composable
+private fun ProviderDropdownSection(
+    draft: LiveVoiceProviderAssetUi,
+    onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
+) {
+    EnclaveDropdownField(
+        label = "API Provider",
+        selectedOption = draft.provider,
+        options = ApiProviderUi.entries.filter { it.supportsRealtimeVoice },
+        onOptionSelected = { provider ->
+            onLiveVoiceAssetFieldChange(draft.copy(provider = provider, voiceName = ""))
+        },
+        optionLabel = { it.displayName },
+        modifier = Modifier.padding(top = 16.dp),
+    )
+}
+
+@Composable
+private fun LiveVoiceApiKeySection(
+    uiState: SettingsUiState,
+    draft: LiveVoiceProviderAssetUi,
+    apiKey: String,
+    isKeySaved: Boolean,
+    onApiKeyChange: (String) -> Unit,
+    onSelectReusableApiCredential: (String?) -> Unit,
+) {
+    val reusableCredentials =
+        reusableCredentialsForProvider(
+            provider = draft.provider,
+            apiAssets = uiState.apiProvidersSheet.assets,
+            mediaAssets = uiState.mediaProvidersSheet.assets,
+            ttsAssets = uiState.ttsProvidersSheet.assets,
+            liveVoiceAssets = uiState.liveVoiceProvidersSheet.assets,
+            excludeLiveVoiceProviderId = draft.id.takeIf { it.isNotEmpty() },
+        )
+    val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
+
+    ApiKeyWithReuseSection(
+        reusableCredentials = reusableCredentials,
+        selectedReusableCredential = uiState.liveVoiceProviderEditor.selectedReusableCredential,
+        canUseStoredCredential = canUseStoredCredential,
+        apiKey = apiKey,
+        keyPresent = isKeySaved,
+        onApiKeyChange = onApiKeyChange,
+        onSelectReusableCredential = onSelectReusableApiCredential,
+    )
+}
+
+@Composable
+private fun ModelDiscoverySection(
+    draft: LiveVoiceProviderAssetUi,
+    discovery: com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState,
+    apiKey: String,
+    isKeySaved: Boolean,
+    onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
+    onFetchLiveVoiceModels: () -> Unit,
+    onShowModelSelectionSheet: () -> Unit,
+) {
+    val hasModels = discovery.models.isNotEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (hasModels) Modifier.clickable { onShowModelSelectionSheet() } else Modifier),
+        ) {
+            EnclaveOutlinedTextField(
+                value = draft.modelName ?: draft.provider.liveVoiceDefaultModelId.orEmpty(),
+                onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(modelName = it)) },
+                readOnly = hasModels,
+                enabled = !hasModels,
+                label = { Text("Model ID") },
+                trailingIcon =
+                    if (hasModels) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Select model",
+                                tint = EnclaveThemeAccessor.colors.textMuted,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                modifier = Modifier.fillMaxWidth(),
+                colors = enclaveOutlinedTextFieldColors(),
+            )
+        }
+        Text(
+            text = modelHintFor(discovery, hasModels),
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 4.dp, end = 16.dp),
+        )
+        if (discovery.isTruncated) {
+            Text(
+                text = "Model list may be incomplete (provider catalog truncated). You can still enter a model ID manually.",
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, top = 4.dp, end = 16.dp),
+            )
+        }
+
+        LiveVoiceFetchButton(
+            discovery = discovery,
+            hasModels = hasModels,
+            apiKey = apiKey,
+            isKeySaved = isKeySaved,
+            onFetchLiveVoiceModels = onFetchLiveVoiceModels,
+            modifier = Modifier.align(Alignment.End),
         )
     }
+}
+
+@Composable
+private fun LiveVoiceFetchButton(
+    discovery: com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState,
+    hasModels: Boolean,
+    apiKey: String,
+    isKeySaved: Boolean,
+    onFetchLiveVoiceModels: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val canFetch = !discovery.isLoading && (apiKey.isNotBlank() || isKeySaved)
+    EnclaveTextButton(
+        onClick = onFetchLiveVoiceModels,
+        enabled = canFetch,
+        modifier = modifier,
+    ) {
+        if (discovery.isLoading) {
+            EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Loading models\u2026")
+        } else {
+            Icon(
+                imageVector = if (hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(if (hasModels) "Refresh Models" else "Discover Models")
+        }
+    }
+}
+
+@Composable
+private fun CustomBaseUrlFieldIfSupported(
+    draft: LiveVoiceProviderAssetUi,
+    onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
+) {
+    if (draft.provider.supportsLiveVoiceCustomBaseUrl) {
+        EnclaveOutlinedTextField(
+            value = draft.baseUrl ?: "",
+            onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(baseUrl = it)) },
+            label = { Text("Base URL (Optional)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun VoiceDropdownSection(
+    draft: LiveVoiceProviderAssetUi,
+    onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
+) {
+    val voices = draft.provider.liveVoiceVoices
+    EnclaveDropdownField(
+        label = "Voice",
+        selectedOption = voices.find { it.id == draft.voiceName },
+        placeholder = "Select a voice",
+        options = voices,
+        onOptionSelected = { voice ->
+            onLiveVoiceAssetFieldChange(draft.copy(voiceName = voice.id))
+        },
+        optionLabel = { it.displayName },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelSelectionSheetIfVisible(
+    show: Boolean,
+    uiState: SettingsUiState,
+    draft: LiveVoiceProviderAssetUi,
+    onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
+    onUpdateModelSearchQuery: (String) -> Unit,
+    onToggleModelProviderFilter: (String) -> Unit,
+    onClearModelProviderFilters: () -> Unit,
+    onUpdateModelSortOption: (ModelSortOption) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (!show) return
+    val discovery = uiState.liveVoiceProviderEditor.discovery
+    ModelSelectionBottomSheet(
+        availableModels = discovery.models,
+        filteredModels = discovery.filteredModels,
+        searchQuery = discovery.searchQuery,
+        providerFilters = discovery.providerFilters,
+        sortOption = discovery.sortOption,
+        onUpdateSearchQuery = onUpdateModelSearchQuery,
+        onToggleProviderFilter = onToggleModelProviderFilter,
+        onClearProviderFilters = onClearModelProviderFilters,
+        onUpdateSortOption = onUpdateModelSortOption,
+        onModelSelected = { selectedModelId ->
+            onLiveVoiceAssetFieldChange(draft.copy(modelName = selectedModelId))
+        },
+        onDismissRequest = onDismiss,
+    )
 }
 
 @Preview(showBackground = true, name = "Live Voice Configure Screen")

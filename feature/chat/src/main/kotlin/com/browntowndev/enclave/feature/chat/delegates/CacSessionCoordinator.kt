@@ -80,38 +80,38 @@ internal const val CAC_GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-
 class CacSessionCoordinator
     @Inject
     constructor(
-        private val observeCacBindingUseCase: ObserveCacBindingUseCase,
+        internal val observeCacBindingUseCase: ObserveCacBindingUseCase,
         private val startCacSessionUseCase: StartCacSessionUseCase,
         private val stopCacSessionUseCase: StopCacSessionUseCase,
         private val listCacEnvironmentsUseCase: ListCacEnvironmentsUseCase,
         private val getGitHubConnectionUseCase: GetGitHubConnectionUseCase,
         private val getCacEnvironmentForApprovalUseCase: GetCacEnvironmentForApprovalUseCase,
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
-        private val bindCacEnvironmentRepoUseCase: BindCacEnvironmentRepoUseCase,
-        private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
+        internal val bindCacEnvironmentRepoUseCase: BindCacEnvironmentRepoUseCase,
+        internal val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
-        private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
+        internal val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
-        private val errorHandler: ViewModelErrorHandler,
-        private val loggingPort: LoggingPort,
+        internal val errorHandler: ViewModelErrorHandler,
+        internal val loggingPort: LoggingPort,
     ) {
-        private val _uiState = MutableStateFlow(CacSessionUiState())
+        internal val _uiState = MutableStateFlow(CacSessionUiState())
         val uiState: StateFlow<CacSessionUiState> = _uiState.asStateFlow()
 
         private var started = false
         private var chatIdState: StateFlow<String?>? = null
         private var settingsFlow: StateFlow<SettingsData>? = null
-        private var derivation = CacBannerDerivation()
-        private var lastBinding: CacChatBinding? = null
-        private var startJob: Job? = null
-        private var bindJob: Job? = null
-        private var repoLoadJob: Job? = null
-        private var envLoadJob: Job? = null
+        internal var derivation = CacBannerDerivation()
+        internal var lastBinding: CacChatBinding? = null
+        internal var startJob: Job? = null
+        internal var bindJob: Job? = null
+        internal var repoLoadJob: Job? = null
+        internal var envLoadJob: Job? = null
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
-        private var lastBannerPhase: CacSessionPhaseUi? = null
-        private var lastDerivedBanner: CacSessionBannerUi? = null
+        internal var lastBannerPhase: CacSessionPhaseUi? = null
+        internal var lastDerivedBanner: CacSessionBannerUi? = null
 
         fun start(
             scope: CoroutineScope,
@@ -123,94 +123,16 @@ class CacSessionCoordinator
             coordinatorScope = scope
             this.chatIdState = chatIdState
             this.settingsFlow = settingsFlow
-            observeEntitlementStateUseCase()
-                .onEach { entitlement ->
-                    val access = entitlement.toCacAccess().toUi()
-                    val returningToLive =
-                        access == CacAccessUi.Live && _uiState.value.access != CacAccessUi.Live
-                    val visibleBanner = lastDerivedBanner.takeIf { access == CacAccessUi.Live }
-                    if (access != CacAccessUi.Live) {
-                        bindJob?.cancel()
-                        bindJob = null
-                        envLoadJob?.cancel()
-                        envLoadJob = null
-                        repoLoadJob?.cancel()
-                        repoLoadJob = null
-                    }
-                    _uiState.update { state ->
-                        state.copy(
-                            access = access,
-                            banner = visibleBanner,
-                            isPendingStop = lastBinding?.pendingStop == true && visibleBanner != null,
-                            chooser = if (access == CacAccessUi.Live) state.chooser else null,
-                            pendingStartConfirm =
-                                if (access == CacAccessUi.Live) {
-                                    state.pendingStartConfirm
-                                } else {
-                                    null
-                                },
-                            pendingEnvironmentApproval =
-                                if (access == CacAccessUi.Live) {
-                                    state.pendingEnvironmentApproval
-                                } else {
-                                    null
-                                },
-                            pendingPaywall = access == CacAccessUi.Paywall && state.pendingPaywall,
-                        )
-                    }
-                    if (
-                        returningToLive &&
-                        lastDerivedBanner?.phase == CacSessionPhaseUi.COMPLETE
-                    ) {
-                        checkPendingEnvironmentApproval()
-                    }
-                }.launchIn(scope)
-            chatIdState
-                .onEach { chatId ->
-                    stopPollingExcept(chatId)
-                    derivation = CacBannerDerivation()
-                    lastBinding = null
-                    lastDerivedBanner = null
-                    startJob?.cancel()
-                    startJob = null
-                    bindJob?.cancel()
-                    bindJob = null
-                    envLoadJob?.cancel()
-                    envLoadJob = null
-                    repoLoadJob?.cancel()
-                    repoLoadJob = null
-                    lastBannerPhase = null
-                    _uiState.update {
-                        it.copy(
-                            banner = null,
-                            chooser = null,
-                            pendingStartConfirm = null,
-                            pendingEnvironmentApproval = null,
-                            isStarting = false,
-                            isPendingStop = false,
-                        )
-                    }
-                    if (chatId != null) {
-                        // On-chat-open idle check (ENC-389): silent and
-                        // best-effort; the periodic worker is the backstop.
-                        scope.launch {
-                            try {
-                                stopIdleCacSessionsUseCase.checkChat(chatId)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (error: Exception) {
-                                loggingPort.debug(
-                                    TAG,
-                                    "CAC idle check on chat open failed (" + error.javaClass.simpleName + ")",
-                                )
-                            }
-                        }
-                    }
-                }.flatMapLatest { chatId ->
-                    if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)
-                }.onEach { binding -> publishBanner(binding) }
-                .launchIn(scope)
+            observeEntitlementAccess(scope)
+            observeChatBindings(scope, chatIdState)
         }
+
+
+
+
+
+
+
 
         fun openChooser(scope: CoroutineScope) {
             if (_uiState.value.access == CacAccessUi.Paywall) {
@@ -356,7 +278,7 @@ class CacSessionCoordinator
             loggingPort.debug(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
             updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(CAC_GITHUB_CONNECT_FAILED_COPY)) }
         }
-        private fun updateChooser(transform: (CacSessionChooserUiState) -> CacSessionChooserUiState) {
+        internal fun updateChooser(transform: (CacSessionChooserUiState) -> CacSessionChooserUiState) {
             _uiState.update { state -> state.chooser?.let { state.copy(chooser = transform(it)) } ?: state }
         }
 
@@ -399,73 +321,16 @@ class CacSessionCoordinator
             val repo = chooser.validPickerRepo(isLive = _uiState.value.access == CacAccessUi.Live) ?: return
             val existing = chooser.environments.firstOrNull { it.repoSlug == repo }
             if (existing != null) {
-                updateChooser {
-                    it.toBrowseStep().copy(
-                        selectedEnvironment = existing.name,
-                        project = repo,
-                        justAddedEnvironment = null,
-                    )
-                }
+                selectExistingEnvironment(existing.name, repo)
                 return
             }
-            val name = deriveEnvironmentName(repo)
-            bindJob?.cancel()
-            updateChooser { it.withPickerBinding(CacChooserStepUi.RepoPicker.BindState.Binding) }
-            bindJob =
-                scope.launch {
-                    when (val result = bindCacEnvironmentRepoUseCase(name, repo)) {
-                        is CacEnvironmentResult.Success -> {
-                            val row = result.value.toEnvironmentRowUi()
-                            _uiState.update { state ->
-                                val current = state.chooser ?: return@update state
-                                if (!current.isPickerBindingRepo(repo)) {
-                                    state.copy(chooser = current.clearedPickerBinding())
-                                } else {
-                                    val rows =
-                                        if (current.environments.any { it.name == row.name }) {
-                                            current.environments.map { if (it.name == row.name) row else it }
-                                        } else {
-                                            current.environments + row
-                                        }
-                                    state.copy(
-                                        chooser =
-                                            current.toBrowseStep().copy(
-                                                environments = rows,
-                                                selectedEnvironment = row.name,
-                                                project = repo,
-                                                justAddedEnvironment = row.name,
-                                            ),
-                                    )
-                                }
-                            }
-                        }
-                        else -> {
-                            val stillCurrent = _uiState.value.chooser?.isPickerBindingRepo(repo) == true
-                            _uiState.update { state ->
-                                val current = state.chooser ?: return@update state
-                                if (!current.isPickerBindingRepo(repo)) {
-                                    state.copy(chooser = current.clearedPickerBinding())
-                                } else {
-                                    state.copy(
-                                        chooser =
-                                            current.withPickerBinding(
-                                                CacChooserStepUi.RepoPicker.BindState.Failed,
-                                            ),
-                                    )
-                                }
-                            }
-                            if (stillCurrent && result is CacEnvironmentResult.RemoteFailure) {
-                                errorHandler.handleExpected(
-                                    operationName = ChatOperationNames.CAC_ENVIRONMENT_BIND,
-                                    userMessage = cacRemoteExceptionCopy(result.error),
-                                    cause = result.error,
-                                    devMessage = "Failed to bind CAC environment repo",
-                                )
-                            }
-                        }
-                    }
-                }
+            bindPickedRepo(scope, repo)
         }
+
+
+
+
+
 
         fun dismissChooser() {
             repoLoadJob?.cancel()
@@ -586,7 +451,7 @@ class CacSessionCoordinator
             }
         }
 
-        private fun stopPollingExcept(chatIdToKeep: String?) {
+        internal fun stopPollingExcept(chatIdToKeep: String?) {
             val polling = pollingChatId
             if (polling != null && polling != chatIdToKeep) {
                 stopCacProgressPollingUseCase(polling)
@@ -594,7 +459,7 @@ class CacSessionCoordinator
             }
         }
 
-        private fun publishBanner(binding: CacChatBinding?) {
+        internal fun publishBanner(binding: CacChatBinding?) {
             syncPolling(binding)
             lastBinding = binding
             val (banner, nextDerivation) = deriveCacBanner(binding, derivation)
@@ -623,7 +488,7 @@ class CacSessionCoordinator
             }
         }
 
-        private fun checkPendingEnvironmentApproval() {
+        internal fun checkPendingEnvironmentApproval() {
             val scope = coordinatorScope ?: return
             scope.launch {
                 val environments = listCacEnvironmentsUseCase().getOrNull() ?: return@launch
@@ -681,7 +546,7 @@ class CacSessionCoordinator
             }
         }
 
-        private companion object {
+        companion object {
             const val TAG = "CacSessionCoordinator"
         }
     }
@@ -724,6 +589,14 @@ private fun CacSessionChooserUiState.withPickerBinding(binding: CacChooserStepUi
 private fun CacSessionChooserUiState.isPickerBindingRepo(repo: String): Boolean =
     step is CacChooserStepUi.RepoPicker && project == repo
 
+/** Environment rows with the freshly bound [row] replacing any same-name row. */
+private fun CacSessionChooserUiState.withBoundRow(row: WorkbenchEnvironmentRowUi): List<WorkbenchEnvironmentRowUi> =
+    if (environments.any { it.name == row.name }) {
+        environments.map { if (it.name == row.name) row else it }
+    } else {
+        environments + row
+    }
+
 /** Clears a stale bind state via the fresh state (ENC-1130): picker returns to Idle. */
 private fun CacSessionChooserUiState.clearedPickerBinding(): CacSessionChooserUiState =
     withPickerBinding(CacChooserStepUi.RepoPicker.BindState.Idle)
@@ -764,3 +637,191 @@ private fun CacSessionChooserUiState.withEnvironments(
     )
 }
 
+
+private fun CacSessionCoordinator.observeEntitlementAccess(scope: CoroutineScope) {
+    observeEntitlementStateUseCase()
+        .onEach { entitlement -> applyEntitlementAccess(entitlement.toCacAccess().toUi()) }
+        .launchIn(scope)
+}
+
+private fun CacSessionCoordinator.applyEntitlementAccess(access: CacAccessUi) {
+    val returningToLive =
+        access == CacAccessUi.Live && _uiState.value.access != CacAccessUi.Live
+    val visibleBanner = lastDerivedBanner.takeIf { access == CacAccessUi.Live }
+    if (access != CacAccessUi.Live) cancelChooserJobs()
+    _uiState.update { state ->
+        stateForAccess(
+            state = state,
+            access = access,
+            visibleBanner = visibleBanner,
+        )
+    }
+    if (returningToLive && lastDerivedBanner?.phase == CacSessionPhaseUi.COMPLETE) {
+        checkPendingEnvironmentApproval()
+    }
+}
+
+private fun CacSessionCoordinator.stateForAccess(
+    state: CacSessionUiState,
+    access: CacAccessUi,
+    visibleBanner: CacSessionBannerUi?,
+): CacSessionUiState =
+    state.copy(
+        access = access,
+        banner = visibleBanner,
+        isPendingStop = lastBinding?.pendingStop == true && visibleBanner != null,
+        chooser = if (access == CacAccessUi.Live) state.chooser else null,
+        pendingStartConfirm = if (access == CacAccessUi.Live) state.pendingStartConfirm else null,
+        pendingEnvironmentApproval =
+            if (access == CacAccessUi.Live) state.pendingEnvironmentApproval else null,
+        pendingPaywall = access == CacAccessUi.Paywall && state.pendingPaywall,
+    )
+private fun CacSessionCoordinator.cancelChooserJobs() {
+    bindJob?.cancel()
+    bindJob = null
+    envLoadJob?.cancel()
+    envLoadJob = null
+    repoLoadJob?.cancel()
+    repoLoadJob = null
+}
+
+private fun CacSessionCoordinator.observeChatBindings(
+    scope: CoroutineScope,
+    chatIdState: StateFlow<String?>,
+) {
+    chatIdState
+        .onEach { chatId ->
+            resetForChatSwitch(scope, chatId)
+        }.flatMapLatest { chatId ->
+            if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)
+        }.onEach { binding -> publishBanner(binding) }
+        .launchIn(scope)
+}
+
+private fun CacSessionCoordinator.resetForChatSwitch(
+    scope: CoroutineScope,
+    chatId: String?,
+) {
+    stopPollingExcept(chatId)
+    derivation = CacBannerDerivation()
+    lastBinding = null
+    lastDerivedBanner = null
+    startJob?.cancel()
+    startJob = null
+    cancelChooserJobs()
+    lastBannerPhase = null
+    _uiState.update {
+        it.copy(
+            banner = null,
+            chooser = null,
+            pendingStartConfirm = null,
+            pendingEnvironmentApproval = null,
+            isStarting = false,
+            isPendingStop = false,
+        )
+    }
+    if (chatId != null) launchIdleChatCheck(scope, chatId)
+}
+
+private fun CacSessionCoordinator.launchIdleChatCheck(
+    scope: CoroutineScope,
+    chatId: String,
+) {
+    // On-chat-open idle check (ENC-389): silent and
+    // best-effort; the periodic worker is the backstop.
+    scope.launch {
+        try {
+            stopIdleCacSessionsUseCase.checkChat(chatId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            loggingPort.debug(
+                CacSessionCoordinator.TAG,
+                "CAC idle check on chat open failed (" + error.javaClass.simpleName + ")",
+            )
+        }
+    }
+}
+
+private fun CacSessionCoordinator.selectExistingEnvironment(
+    environmentName: String,
+    repo: String,
+) {
+    updateChooser {
+        it.toBrowseStep().copy(
+            selectedEnvironment = environmentName,
+            project = repo,
+            justAddedEnvironment = null,
+        )
+    }
+}
+
+private fun CacSessionCoordinator.bindPickedRepo(
+    scope: CoroutineScope,
+    repo: String,
+) {
+    val name = deriveEnvironmentName(repo)
+    bindJob?.cancel()
+    updateChooser { it.withPickerBinding(CacChooserStepUi.RepoPicker.BindState.Binding) }
+    bindJob =
+        scope.launch {
+            when (val result = bindCacEnvironmentRepoUseCase(name, repo)) {
+                is CacEnvironmentResult.Success -> applyBindSuccess(repo, result.value.toEnvironmentRowUi())
+                else -> applyBindFailure(repo, result)
+            }
+        }
+}
+
+private fun CacSessionCoordinator.applyBindSuccess(
+    repo: String,
+    row: WorkbenchEnvironmentRowUi,
+) {
+    _uiState.update { state ->
+        val current = state.chooser ?: return@update state
+        if (!current.isPickerBindingRepo(repo)) {
+            state.copy(chooser = current.clearedPickerBinding())
+        } else {
+            state.copy(
+                chooser =
+                    current.toBrowseStep().copy(
+                        environments = current.withBoundRow(row),
+                        selectedEnvironment = row.name,
+                        project = repo,
+                        justAddedEnvironment = row.name,
+                    ),
+            )
+        }
+    }
+}
+
+private fun CacSessionCoordinator.applyBindFailure(
+    repo: String,
+    result: CacEnvironmentResult<*>,
+) {
+    val stillCurrent = _uiState.value.chooser?.isPickerBindingRepo(repo) == true
+    _uiState.update { state ->
+        val current = state.chooser ?: return@update state
+        if (!current.isPickerBindingRepo(repo)) {
+            state.copy(chooser = current.clearedPickerBinding())
+        } else {
+            state.copy(
+                chooser =
+                    current.withPickerBinding(
+                        CacChooserStepUi.RepoPicker.BindState.Failed,
+                    ),
+            )
+        }
+    }
+    if (stillCurrent && result is CacEnvironmentResult.RemoteFailure) {
+        reportBindFailure(result)
+    }
+}
+
+private fun CacSessionCoordinator.reportBindFailure(result: CacEnvironmentResult.RemoteFailure) {
+    errorHandler.handleExpected(
+        operationName = ChatOperationNames.CAC_ENVIRONMENT_BIND,
+        userMessage = cacRemoteExceptionCopy(result.error),
+        cause = result.error,
+        devMessage = "Failed to bind CAC environment repo",
+    )
+}

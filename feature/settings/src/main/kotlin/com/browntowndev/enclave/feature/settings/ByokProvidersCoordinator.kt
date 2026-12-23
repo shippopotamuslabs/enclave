@@ -37,11 +37,11 @@ internal class ByokProvidersCoordinator
         private val deletionHelper: SettingsDeletionHelper,
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
         private val errorHandler: ViewModelErrorHandler,
-        private val loggingPort: LoggingPort,
+        internal val loggingPort: LoggingPort,
         private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val clock: Clock,
         private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
-        private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
+        internal val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
     ) {
         // Composition root for the two sub-coordinators below: they are
         // constructed manually here and declare no @Inject constructor.
@@ -154,42 +154,47 @@ internal class ByokProvidersCoordinator
         ) {
             val previousDraft = apiState.value.assetDraft
             val discoveryScopeChanged = !previousDraft.matchesDiscoveryScope(asset)
+            val providerChanged = previousDraft?.provider != asset.provider
 
             apiState.update { state ->
-                val existingModels = if (discoveryScopeChanged) emptyList() else state.discoveredApiModels
                 val fingerprint =
                     connectionFingerprint(
                         asset = asset,
                         apiKey = currentApiKey.value,
                         credentialAlias = resolveApiCredentialAlias(state, asset),
                     )
+                val nextStatus = state.connectionTestStatusForFingerprint(fingerprint)
                 state.copy(
                     assetDraft = asset,
                     selectedReusableApiCredentialAlias =
-                        if (previousDraft?.provider != asset.provider) {
-                            null
-                        } else {
-                            state.selectedReusableApiCredentialAlias
-                        },
+                        reusableValueUnlessProviderChanged(
+                            providerChanged,
+                            state.selectedReusableApiCredentialAlias,
+                        ),
                     selectedReusableApiCredentialName =
-                        if (previousDraft?.provider != asset.provider) {
-                            null
-                        } else {
-                            state.selectedReusableApiCredentialName
-                        },
-                    discoveredApiModels = existingModels.mergeSelectedModel(state.presetDraft),
-                    discoveredApiModelScope = if (discoveryScopeChanged) null else state.discoveredApiModelScope,
-                    connectionTestStatus = state.connectionTestStatusForFingerprint(fingerprint),
+                        reusableValueUnlessProviderChanged(
+                            providerChanged,
+                            state.selectedReusableApiCredentialName,
+                        ),
+                    discoveredApiModels =
+                        modelsForDiscoveryScope(
+                            scopeChanged = discoveryScopeChanged,
+                            currentModels = state.discoveredApiModels,
+                            presetDraft = state.presetDraft,
+                        ),
+                    discoveredApiModelScope =
+                        scopeUnlessChanged(discoveryScopeChanged, state.discoveredApiModelScope),
+                    connectionTestStatus = nextStatus,
                     connectionTestFingerprint =
-                        if (state.connectionTestStatusForFingerprint(fingerprint) == ApiConnectionTestStatus.SUCCESS) {
-                            fingerprint
-                        } else {
-                            null
-                        },
+                        fingerprintIfTestSucceeded(nextStatus, fingerprint),
                 )
             }
             maybeFetchSelectedXaiModelMetadata(scope, apiState, currentApiKey, asset)
         }
+
+
+
+
 
         fun onApiModelConfigFieldChange(
             apiState: MutableStateFlow<ApiProvidersTransientState>,
@@ -320,24 +325,10 @@ internal class ByokProvidersCoordinator
                 // server delete aborts the save with the row untouched.
                 // A blank re-save (no key, no reusable source) falls
                 // through and keeps the vaulted row as-is.
-                val vaultCredentialId = assetDraft.byokVaultCredentialId
                 val convertsFromVault =
-                    vaultCredentialId != null &&
-                        (currentApiKey.value.isNotBlank() || sourceCredentialAlias != null)
-                if (convertsFromVault && vaultCredentialId != null) {
-                    try {
-                        deleteByokVaultCredentialUseCase(vaultCredentialId)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        loggingPort.error(
-                            COORDINATOR_TAG,
-                            "Failed to delete BYOK vault credential before device save",
-                            e,
-                        )
-                        onShowSnackbar(byokVaultErrorMessage(e, ByokVaultOperation.DELETE))
-                        return@launch
-                    }
+                    convertsFromVault(assetDraft, currentApiKey.value, sourceCredentialAlias)
+                if (!deleteVaultCredentialBeforeDeviceSave(assetDraft, convertsFromVault, onShowSnackbar)) {
+                    return@launch
                 }
                 val result =
                     apiProviderUseCases
@@ -347,7 +338,7 @@ internal class ByokProvidersCoordinator
                                 displayName = assetDraft.displayName,
                                 provider = assetDraft.provider.toDomain(),
                                 baseUrl = assetDraft.baseUrl,
-                                credentialAlias = if (convertsFromVault) "" else assetDraft.credentialAlias,
+                                credentialAlias = credentialAliasForSave(convertsFromVault, assetDraft.credentialAlias),
                                 apiKey = currentApiKey.value,
                                 sourceCredentialAlias = sourceCredentialAlias,
                             ),
@@ -662,24 +653,10 @@ internal class ByokProvidersCoordinator
             }
         }
 
-        private fun connectionFingerprint(
-            asset: ApiModelAssetUi,
-            apiKey: String,
-            credentialAlias: String?,
-        ): String =
-            apiConnectionFingerprint(
-                provider = asset.provider.toDomain(),
-                baseUrl = asset.baseUrl,
-                apiKey = apiKey,
-                credentialAlias = credentialAlias,
-            )
 
-        private fun ApiProvidersTransientState.connectionTestStatusForFingerprint(fingerprint: String): ApiConnectionTestStatus =
-            if (connectionTestStatus == ApiConnectionTestStatus.SUCCESS && connectionTestFingerprint != fingerprint) {
-                ApiConnectionTestStatus.IDLE
-            } else {
-                connectionTestStatus
-            }
+
+
+
 
         /**
          * Emits the single operation outcome for one OpenRouter endpoints
@@ -688,8 +665,81 @@ internal class ByokProvidersCoordinator
          * emitted here exactly once per attempt; emission failure
          * degrades to a local warning and never breaks the sheet flow.
          */
-        private companion object {
+        companion object {
             const val COORDINATOR_TAG = "ByokProvidersCoordinator"
             const val OPERATION_NAME = "settings.provider.openrouter.endpoints"
         }
+    }
+
+private fun <T> reusableValueUnlessProviderChanged(
+    providerChanged: Boolean,
+    currentValue: T,
+): T? = if (providerChanged) null else currentValue
+private fun modelsForDiscoveryScope(
+    scopeChanged: Boolean,
+    currentModels: List<DiscoveredApiModel>,
+    presetDraft: ApiModelConfigUi?,
+): List<DiscoveredApiModel> {
+    val existingModels = if (scopeChanged) emptyList() else currentModels
+    return existingModels.mergeSelectedModel(presetDraft)
+}
+
+private fun <T> scopeUnlessChanged(
+    scopeChanged: Boolean,
+    currentScope: T,
+): T? = if (scopeChanged) null else currentScope
+private fun fingerprintIfTestSucceeded(
+    status: ApiConnectionTestStatus,
+    fingerprint: String,
+): String? = if (status == ApiConnectionTestStatus.SUCCESS) fingerprint else null
+private fun convertsFromVault(
+    assetDraft: ApiModelAssetUi,
+    currentApiKey: String,
+    sourceCredentialAlias: String?,
+): Boolean =
+    assetDraft.byokVaultCredentialId != null &&
+        (currentApiKey.isNotBlank() || sourceCredentialAlias != null)
+private fun credentialAliasForSave(
+    convertsFromVault: Boolean,
+    draftAlias: String,
+): String = if (convertsFromVault) "" else draftAlias
+private suspend fun ByokProvidersCoordinator.deleteVaultCredentialBeforeDeviceSave(
+    assetDraft: ApiModelAssetUi,
+    convertsFromVault: Boolean,
+    onShowSnackbar: (String) -> Unit,
+): Boolean {
+    val vaultCredentialId = assetDraft.byokVaultCredentialId
+    if (!convertsFromVault || vaultCredentialId == null) return true
+    return try {
+        deleteByokVaultCredentialUseCase(vaultCredentialId)
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        loggingPort.error(
+            ByokProvidersCoordinator.COORDINATOR_TAG,
+            "Failed to delete BYOK vault credential before device save",
+            e,
+        )
+        onShowSnackbar(byokVaultErrorMessage(e, ByokVaultOperation.DELETE))
+        false
+    }
+}
+
+private fun connectionFingerprint(
+    asset: ApiModelAssetUi,
+    apiKey: String,
+    credentialAlias: String?,
+): String =
+    apiConnectionFingerprint(
+        provider = asset.provider.toDomain(),
+        baseUrl = asset.baseUrl,
+        apiKey = apiKey,
+        credentialAlias = credentialAlias,
+    )
+private fun ApiProvidersTransientState.connectionTestStatusForFingerprint(fingerprint: String): ApiConnectionTestStatus =
+    if (connectionTestStatus == ApiConnectionTestStatus.SUCCESS && connectionTestFingerprint != fingerprint) {
+        ApiConnectionTestStatus.IDLE
+    } else {
+        connectionTestStatus
     }
