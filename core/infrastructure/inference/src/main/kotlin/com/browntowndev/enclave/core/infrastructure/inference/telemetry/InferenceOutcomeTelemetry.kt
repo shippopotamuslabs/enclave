@@ -68,9 +68,12 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
         emitProviderExecutionMetrics(
             port = port,
             provider = provider,
-            latencyMs = latencyMs,
-            tokenCount = tokenCount,
-            cacheHitRate = cacheHitRate,
+            values =
+                ProviderMetricValues(
+                    latencyMs = latencyMs,
+                    tokenCount = tokenCount,
+                    cacheHitRate = cacheHitRate,
+                ),
             completedAtMs = completedAtMs,
             baseUrl = baseUrl,
         )
@@ -84,15 +87,22 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
 
 private const val TAG = "InferenceOutcomeTelemetry"
 
+private data class ProviderMetricValues(
+    val latencyMs: Long,
+    val tokenCount: Int?,
+    val cacheHitRate: Double?,
+)
+
 private suspend fun emitProviderExecutionMetrics(
     port: TelemetryEventPort,
     provider: String,
-    latencyMs: Long,
-    tokenCount: Int?,
-    cacheHitRate: Double?,
+    values: ProviderMetricValues,
     completedAtMs: Long,
     baseUrl: String? = null,
 ) {
+    val latencyMs = values.latencyMs
+    val tokenCount = values.tokenCount
+    val cacheHitRate = values.cacheHitRate
     port.emitProviderMetric(
         ProviderMetric(
             eventId = UUID.randomUUID().toString(),

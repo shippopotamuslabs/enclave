@@ -244,10 +244,13 @@ private fun MessageSnapshot.mergeWith(incoming: MessageSnapshot): MessageSnapsho
         merged.matchesWith(
             other = this,
             artifacts = mergedArtifacts,
-            generatedMediaUris = mergedMediaUris,
-            generatedMediaAssetIds = mergedMediaAssetIds,
-            generatedMediaTypes = mergedMediaTypes,
-            generatedMediaPrompts = mergedMediaPrompts,
+            media =
+                GeneratedMediaLists(
+                    uris = mergedMediaUris,
+                    assetIds = mergedMediaAssetIds,
+                    types = mergedMediaTypes,
+                    prompts = mergedMediaPrompts,
+                ),
         ) -> this
         else -> merged
     }
@@ -293,13 +296,18 @@ private fun MessageSnapshot.generatedMediums(): List<GeneratedMedium> =
 private fun List<GeneratedMedium>.mergeDistinct(incoming: List<GeneratedMedium>): List<GeneratedMedium> =
     (this + incoming).distinctBy { it.uri }
 
+/** Index-aligned generated-media lists compared as one snapshot slice (ENC-936 grouping). */
+private data class GeneratedMediaLists(
+    val uris: List<String>,
+    val assetIds: List<String>,
+    val types: List<String>,
+    val prompts: List<String>,
+)
+
 private fun MessageSnapshot.matchesWith(
     other: MessageSnapshot,
     artifacts: List<ArtifactGenerationRequest>,
-    generatedMediaUris: List<String>,
-    generatedMediaAssetIds: List<String>,
-    generatedMediaTypes: List<String>,
-    generatedMediaPrompts: List<String>,
+    media: GeneratedMediaLists,
 ): Boolean =
     listOf(
         messageId == other.messageId,
@@ -314,9 +322,9 @@ private fun MessageSnapshot.matchesWith(
         pipelineStep == other.pipelineStep,
         webSearchSources == other.webSearchSources,
         artifacts == other.artifacts,
-        generatedMediaUris == other.generatedMediaUris,
-        generatedMediaAssetIds == other.generatedMediaAssetIds,
-        generatedMediaTypes == other.generatedMediaTypes,
-        generatedMediaPrompts == other.generatedMediaPrompts,
+        media.uris == other.generatedMediaUris,
+        media.assetIds == other.generatedMediaAssetIds,
+        media.types == other.generatedMediaTypes,
+        media.prompts == other.generatedMediaPrompts,
         transcriptSegments == other.transcriptSegments,
     ).all { it }

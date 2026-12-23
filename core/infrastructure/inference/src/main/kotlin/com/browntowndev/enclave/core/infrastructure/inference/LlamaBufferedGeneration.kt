@@ -5,11 +5,19 @@ import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUs
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TokenCounts
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateTokenCount
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
+
+/** Optional telemetry plumbing for one buffered Llama turn (ENC-936 grouping). */
+internal data class LlamaTelemetryContext(
+    val timing: InferenceTurnTiming?,
+    val captureContext: InferenceTelemetrySupport.CaptureContext?,
+    val telemetrySupport: InferenceTelemetrySupport?,
+)
 
 internal data class BufferedGeneration(
     val fullText: String,
@@ -180,10 +188,11 @@ internal fun buildLlamaTurnTelemetry(
     buffered: BufferedGeneration,
     rawText: String,
     turnOptions: GenerationOptions,
-    timing: InferenceTurnTiming?,
-    captureContext: InferenceTelemetrySupport.CaptureContext?,
-    telemetrySupport: InferenceTelemetrySupport?,
+    telemetryContext: LlamaTelemetryContext,
 ): TurnTelemetry? {
+    val timing = telemetryContext.timing
+    val captureContext = telemetryContext.captureContext
+    val telemetrySupport = telemetryContext.telemetrySupport
     val outputTokens =
         buffered.generatedTokens
             ?: estimateTokenCount(rawText)
@@ -200,9 +209,12 @@ internal fun buildLlamaTurnTelemetry(
         providerLabel = "llama.cpp",
         modelLabel = turnOptions.modelId ?: "local",
         timing = timing,
-        outputTokens = outputTokens,
-        inputTokens = inputTokens,
-        cacheReadInputTokens = buffered.prefixReusedTokens,
-        reasoningTokens = reasoningTokens,
+        tokens =
+            TokenCounts(
+                outputTokens = outputTokens,
+                inputTokens = inputTokens,
+                cacheReadInputTokens = buffered.prefixReusedTokens,
+                reasoningTokens = reasoningTokens,
+            ),
     )
 }

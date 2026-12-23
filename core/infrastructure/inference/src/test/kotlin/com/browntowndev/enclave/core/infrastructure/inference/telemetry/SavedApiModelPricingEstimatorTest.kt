@@ -15,10 +15,13 @@ class SavedApiModelPricingEstimatorTest {
         assertNull(
             estimator.estimateCostUsd(
                 pricing = ApiModelSavedPricing(promptUsdPerMillion = 1.0),
-                inputTokens = 100,
-                outputTokens = 10,
-                reasoningTokens = null,
-                cacheReadInputTokens = null,
+                tokens =
+                    TokenCounts(
+                        inputTokens = 100,
+                        outputTokens = 10,
+                        reasoningTokens = null,
+                        cacheReadInputTokens = null,
+                    ),
             ),
         )
     }
@@ -33,10 +36,13 @@ class SavedApiModelPricingEstimatorTest {
                         completionUsdPerMillion = 2.0,
                         cachedPromptUsdPerMillion = 0.1,
                     ),
-                inputTokens = 1_000_000,
-                outputTokens = 500_000,
-                reasoningTokens = 0,
-                cacheReadInputTokens = 200_000,
+                tokens =
+                    TokenCounts(
+                        inputTokens = 1_000_000,
+                        outputTokens = 500_000,
+                        reasoningTokens = 0,
+                        cacheReadInputTokens = 200_000,
+                    ),
             )
 
         assertNotNull(cost)
@@ -53,10 +59,13 @@ class SavedApiModelPricingEstimatorTest {
                         promptUsdPerMillion = 1.0,
                         completionUsdPerMillion = 2.0,
                     ),
-                inputTokens = 100,
-                outputTokens = 150,
-                reasoningTokens = 50,
-                cacheReadInputTokens = null,
+                tokens =
+                    TokenCounts(
+                        inputTokens = 100,
+                        outputTokens = 150,
+                        reasoningTokens = 50,
+                        cacheReadInputTokens = null,
+                    ),
             )
 
         assertNotNull(cost)
@@ -73,11 +82,14 @@ class SavedApiModelPricingEstimatorTest {
                         promptUsdPerMillion = 3.0,
                         completionUsdPerMillion = 15.0,
                     ),
-                inputTokens = 0,
-                outputTokens = 0,
-                reasoningTokens = 0,
-                cacheReadInputTokens = 0,
-                cacheCreationInputTokens = 1_000_000,
+                tokens =
+                    TokenCounts(
+                        inputTokens = 0,
+                        outputTokens = 0,
+                        reasoningTokens = 0,
+                        cacheReadInputTokens = 0,
+                        cacheCreationInputTokens = 1_000_000,
+                    ),
                 inputTokensExcludeCacheReads = true,
             )
 
@@ -95,10 +107,13 @@ class SavedApiModelPricingEstimatorTest {
                         completionUsdPerMillion = 15.0,
                         cachedPromptUsdPerMillion = 0.3,
                     ),
-                inputTokens = 7_787,
-                outputTokens = 1_515,
-                reasoningTokens = 0,
-                cacheReadInputTokens = 16_000,
+                tokens =
+                    TokenCounts(
+                        inputTokens = 7_787,
+                        outputTokens = 1_515,
+                        reasoningTokens = 0,
+                        cacheReadInputTokens = 16_000,
+                    ),
                 inputTokensExcludeCacheReads = true,
             )
 

@@ -10,41 +10,41 @@ class PromptCacheSidecarDiagnosticsTest {
     fun diff_detects_new_frozen_slot_and_tail_shift() {
         val previous =
             PromptCacheSidecarDiagnostics.captureFrom(
-                frozenOnWire =
-                    listOf(
-                        PromptCacheSidecarDiagnostics.slotFrom(
-                            mappedInsertIndex = 2,
-                            text = "ledger-v1",
-                        ),
+                sidecars =
+                    SidecarTexts(
+                        frozenOnWire =
+                            listOf(
+                                PromptCacheSidecarDiagnostics.slotFrom(
+                                    mappedInsertIndex = 2,
+                                    text = "ledger-v1",
+                                ),
+                            ),
+                        liveSidecarText = "ledger-v2",
+                        preRetrievalSidecarText = null,
                     ),
-                liveSidecarText = "ledger-v2",
-                preRetrievalSidecarText = null,
-                tailInsertIndex = 4,
-                mappedBodySize = 5,
-                frozenAfterFreezeCount = 1,
-                stableSystemPrompt = "stable-system",
-                messages = emptyList(),
+                layout = SidecarLayout(tailInsertIndex = 4, mappedBodySize = 5, frozenAfterFreezeCount = 1),
+                prompt = SidecarPrompt(stableSystemPrompt = "stable-system", messages = emptyList()),
             )
         val current =
             PromptCacheSidecarDiagnostics.captureFrom(
-                frozenOnWire =
-                    listOf(
-                        PromptCacheSidecarDiagnostics.slotFrom(
-                            mappedInsertIndex = 2,
-                            text = "ledger-v1",
-                        ),
-                        PromptCacheSidecarDiagnostics.slotFrom(
-                            mappedInsertIndex = 4,
-                            text = "ledger-v2",
-                        ),
+                sidecars =
+                    SidecarTexts(
+                        frozenOnWire =
+                            listOf(
+                                PromptCacheSidecarDiagnostics.slotFrom(
+                                    mappedInsertIndex = 2,
+                                    text = "ledger-v1",
+                                ),
+                                PromptCacheSidecarDiagnostics.slotFrom(
+                                    mappedInsertIndex = 4,
+                                    text = "ledger-v2",
+                                ),
+                            ),
+                        liveSidecarText = "ledger-v3",
+                        preRetrievalSidecarText = null,
                     ),
-                liveSidecarText = "ledger-v3",
-                preRetrievalSidecarText = null,
-                tailInsertIndex = 6,
-                mappedBodySize = 7,
-                frozenAfterFreezeCount = 2,
-                stableSystemPrompt = "stable-system",
-                messages = emptyList(),
+                layout = SidecarLayout(tailInsertIndex = 6, mappedBodySize = 7, frozenAfterFreezeCount = 2),
+                prompt = SidecarPrompt(stableSystemPrompt = "stable-system", messages = emptyList()),
             )
 
         val delta = PromptCacheSidecarDiagnostics.diff(previous, current)

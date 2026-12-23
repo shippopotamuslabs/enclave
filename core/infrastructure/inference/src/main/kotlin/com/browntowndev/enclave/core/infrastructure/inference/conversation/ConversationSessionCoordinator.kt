@@ -106,11 +106,13 @@ internal class ConversationSessionCoordinator(
         val targetSamplerConfig = resolveSamplerConfig(options, activeConfig)
         val desiredSignature =
             buildConversationSignature(
-                modelType = modelType,
-                configId = configId,
-                thinkingEnabled = resolvedThinkingEnabled,
+                model = ConversationModelRef(modelType = modelType, configId = configId),
+                sampling =
+                    ConversationSampling(
+                        thinkingEnabled = resolvedThinkingEnabled,
+                        samplerConfig = targetSamplerConfig,
+                    ),
                 systemPrompt = resolvedSystemPrompt,
-                samplerConfig = targetSamplerConfig,
                 options = options,
                 cachedActiveToolNames = cache.activeToolNames,
             )
@@ -357,10 +359,16 @@ internal class ConversationSessionCoordinator(
         val seededActive = cache.toolActivationRegistry.orderedActiveNames()
         return buildConversationConfig(
             signature = desiredSignature,
-            systemPrompt = resolvedSystemPrompt,
-            history = cache.history,
-            samplerConfig = targetSamplerConfig,
-            activeBackendIsNpu = cache.activeBackendIsNpu,
+            prompt =
+                ConversationPromptInputs(
+                    systemPrompt = resolvedSystemPrompt,
+                    history = cache.history,
+                ),
+            sampler =
+                ConversationSamplerInputs(
+                    samplerConfig = targetSamplerConfig,
+                    activeBackendIsNpu = cache.activeBackendIsNpu,
+                ),
             toolContext = toolContext,
             activeToolNames = seededActive,
         )

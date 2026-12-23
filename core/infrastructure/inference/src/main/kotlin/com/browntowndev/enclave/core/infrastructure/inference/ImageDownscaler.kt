@@ -28,6 +28,12 @@ internal class EncryptedMediaUnavailableException(
     message: String,
 ) : IllegalStateException(message)
 
+/** Requested maximum dimensions for [ImageDownscaler] entry points (ENC-936 grouping). */
+data class ImageDownscaleSize(
+    val width: Int,
+    val height: Int,
+)
+
 /**
  * Utility for downscaling and normalizing images before passing them to inference engines.
  *
@@ -43,8 +49,7 @@ object ImageDownscaler {
     suspend fun downscale(
         context: Context,
         imageUri: String,
-        reqWidth: Int = DEFAULT_REQ_WIDTH,
-        reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        size: ImageDownscaleSize = ImageDownscaleSize(DEFAULT_REQ_WIDTH, DEFAULT_REQ_HEIGHT),
         loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): Bitmap =
@@ -63,8 +68,8 @@ object ImageDownscaler {
             val bitmap =
                 decodeSampledBitmap(
                     streamFactory = streamFactory,
-                    reqWidth = reqWidth,
-                    reqHeight = reqHeight,
+                    reqWidth = size.width,
+                    reqHeight = size.height,
                     imageUri = imageUri,
                 )
             val rotatedBitmap =
@@ -74,7 +79,7 @@ object ImageDownscaler {
                     imageUri = imageUri,
                     loggingPort = loggingPort,
                 )
-            val resizedBitmap = resizeToFit(rotatedBitmap, reqWidth, reqHeight)
+            val resizedBitmap = resizeToFit(rotatedBitmap, size.width, size.height)
             recycleSupersededBitmaps(
                 original = bitmap,
                 rotated = rotatedBitmap,
@@ -195,13 +200,12 @@ object ImageDownscaler {
     suspend fun downscaleToPngBytes(
         context: Context,
         imageUri: String,
-        reqWidth: Int = DEFAULT_REQ_WIDTH,
-        reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        size: ImageDownscaleSize = ImageDownscaleSize(DEFAULT_REQ_WIDTH, DEFAULT_REQ_HEIGHT),
         loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): ByteArray =
         withContext(Dispatchers.IO) {
-            val bitmap = downscale(context, imageUri, reqWidth, reqHeight, loggingPort = loggingPort, decryptBytes = decryptBytes)
+            val bitmap = downscale(context, imageUri, size, loggingPort = loggingPort, decryptBytes = decryptBytes)
             val pngBytes =
                 ByteArrayOutputStream().use { stream ->
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
@@ -216,13 +220,12 @@ object ImageDownscaler {
     suspend fun downscaleToTempFile(
         context: Context,
         imageUri: String,
-        reqWidth: Int = DEFAULT_REQ_WIDTH,
-        reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        size: ImageDownscaleSize = ImageDownscaleSize(DEFAULT_REQ_WIDTH, DEFAULT_REQ_HEIGHT),
         loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): String =
         withContext(Dispatchers.IO) {
-            val bytes = downscaleToPngBytes(context, imageUri, reqWidth, reqHeight, loggingPort = loggingPort, decryptBytes = decryptBytes)
+            val bytes = downscaleToPngBytes(context, imageUri, size, loggingPort = loggingPort, decryptBytes = decryptBytes)
             val tempFile = File.createTempFile("downscaled_", ".png", context.cacheDir)
             tempFile.writeBytes(bytes)
             tempFile.absolutePath

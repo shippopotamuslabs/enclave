@@ -14,6 +14,18 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Message as LiteRtMessage
 import com.google.ai.edge.litertlm.SamplerConfig as LiteRtSamplerConfig
 
+/** System prompt + history for conversation-config building (ENC-936 grouping). */
+internal data class ConversationPromptInputs(
+    val systemPrompt: String,
+    val history: List<DomainChatMessage>,
+)
+
+/** Sampler config + NPU gate for conversation-config building (ENC-936 grouping). */
+internal data class ConversationSamplerInputs(
+    val samplerConfig: com.browntowndev.enclave.domain.model.inference.SamplerConfig,
+    val activeBackendIsNpu: Boolean,
+)
+
 internal object ConversationHistoryHandler {
     private const val TAG = "ConversationManagerPort"
 
@@ -71,24 +83,22 @@ internal object ConversationHistoryHandler {
 @Suppress("UnusedParameter")
 internal fun buildConversationConfig(
     @Suppress("UNUSED_PARAMETER") signature: ConversationSignature,
-    systemPrompt: String,
-    history: List<DomainChatMessage>,
-    samplerConfig: com.browntowndev.enclave.domain.model.inference.SamplerConfig,
-    activeBackendIsNpu: Boolean,
+    prompt: ConversationPromptInputs,
+    sampler: ConversationSamplerInputs,
     toolContext: LiteRtToolContext,
     activeToolNames: List<String>,
 ): ConversationConfig =
     ConversationConfig(
-        systemInstruction = Contents.of(systemPrompt),
-        initialMessages = ConversationHistoryHandler.toInitialMessages(history),
+        systemInstruction = Contents.of(prompt.systemPrompt),
+        initialMessages = ConversationHistoryHandler.toInitialMessages(prompt.history),
         samplerConfig =
-            if (activeBackendIsNpu) {
+            if (sampler.activeBackendIsNpu) {
                 null
             } else {
                 LiteRtSamplerConfig(
-                    temperature = samplerConfig.temperature,
-                    topP = samplerConfig.topP,
-                    topK = samplerConfig.topK,
+                    temperature = sampler.samplerConfig.temperature,
+                    topP = sampler.samplerConfig.topP,
+                    topK = sampler.samplerConfig.topK,
                 )
             },
         automaticToolCalling = true,

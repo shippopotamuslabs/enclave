@@ -17,6 +17,13 @@ internal data class LocalToolResultDecision(
     val hasErrorPayload: Boolean,
 )
 
+/** System prompt + history + model threaded through local tool-result evaluation (ENC-936 grouping). */
+internal data class PromptTokenContext(
+    val systemPrompt: String,
+    val history: List<ChatMessage>,
+    val modelId: String?,
+)
+
 internal object LocalToolResultPolicy {
     fun buildContextWindowExceededToolError(toolName: String): String =
         @Suppress("MaxLineLength")
@@ -27,15 +34,15 @@ internal object LocalToolResultPolicy {
     fun evaluate(
         rawResultJson: String,
         contextWindowTokens: Int,
-        currentSystemPrompt: String,
-        history: List<ChatMessage>,
+        promptContext: PromptTokenContext,
         transientToolResultTokens: Int,
-        modelId: String?,
         resultJsonLooksSoftFailure: (String) -> Boolean = { it.hasTopLevelErrorField() },
     ): LocalToolResultDecision {
         val tokenCounter = JTokkitTokenCounter
-        val systemPromptTokens = ToolContextBudget.countSystemPromptTokens(currentSystemPrompt, modelId, tokenCounter)
-        val historyTokens = ToolContextBudget.countHistoryTokens(history, modelId, tokenCounter)
+        val modelId = promptContext.modelId
+        val systemPromptTokens =
+            ToolContextBudget.countSystemPromptTokens(promptContext.systemPrompt, modelId, tokenCounter)
+        val historyTokens = ToolContextBudget.countHistoryTokens(promptContext.history, modelId, tokenCounter)
         val estimatedUsedTokens = systemPromptTokens + historyTokens + transientToolResultTokens
 
         val resultJson =

@@ -15,11 +15,17 @@ class ConversationSignatureTest {
     fun buildConversationSignature_reflectsActiveTools() {
         val signature =
             buildConversationSignature(
-                modelType = ModelType.FAST,
-                configId = LocalModelConfigurationId("cfg-1"),
-                thinkingEnabled = true,
+                model =
+                    ConversationModelRef(
+                        modelType = ModelType.FAST,
+                        configId = LocalModelConfigurationId("cfg-1"),
+                    ),
+                sampling =
+                    ConversationSampling(
+                        thinkingEnabled = true,
+                        samplerConfig = SamplerConfig(temperature = 0.5, topP = 0.9, topK = 20),
+                    ),
                 systemPrompt = "prompt",
-                samplerConfig = SamplerConfig(temperature = 0.5, topP = 0.9, topK = 20),
                 options =
                     GenerationOptions(
                         reasoningBudget = 0,
@@ -43,11 +49,17 @@ class ConversationSignatureTest {
     fun buildConversationSignature_activeToolNamesKey_includesCachedDiscoveryActivations() {
         val signature =
             buildConversationSignature(
-                modelType = ModelType.FAST,
-                configId = LocalModelConfigurationId("cfg-1"),
-                thinkingEnabled = false,
+                model =
+                    ConversationModelRef(
+                        modelType = ModelType.FAST,
+                        configId = LocalModelConfigurationId("cfg-1"),
+                    ),
+                sampling =
+                    ConversationSampling(
+                        thinkingEnabled = false,
+                        samplerConfig = SamplerConfig(temperature = 0.5, topP = 0.9, topK = 20),
+                    ),
                 systemPrompt = "prompt",
-                samplerConfig = SamplerConfig(temperature = 0.5, topP = 0.9, topK = 20),
                 options =
                     GenerationOptions(
                         reasoningBudget = 0,
@@ -63,11 +75,17 @@ class ConversationSignatureTest {
     fun buildConversationSignature_usesActiveToolsForArtifactFlags() {
         val signature =
             buildConversationSignature(
-                modelType = ModelType.FAST,
-                configId = LocalModelConfigurationId("cfg-1"),
-                thinkingEnabled = true,
+                model =
+                    ConversationModelRef(
+                        modelType = ModelType.FAST,
+                        configId = LocalModelConfigurationId("cfg-1"),
+                    ),
+                sampling =
+                    ConversationSampling(
+                        thinkingEnabled = true,
+                        samplerConfig = SamplerConfig(temperature = 0.5, topP = 0.9, topK = 20),
+                    ),
                 systemPrompt = "prompt",
-                samplerConfig = SamplerConfig(temperature = 0.5, topP = 0.9, topK = 20),
                 options =
                     GenerationOptions(
                         reasoningBudget = 0,

@@ -34,6 +34,20 @@ private data class XaiModel(
     val aliases: List<String> = emptyList(),
 )
 
+/** Credential/base/path coordinates for one catalog endpoint request (ENC-936 grouping). */
+private data class ModelEndpoint(
+    val apiKey: String,
+    val baseUrl: String,
+    val path: String,
+)
+
+/** Capability flags selecting which discovered models to keep (ENC-936 grouping). */
+private data class ModelCapabilities(
+    val isChat: Boolean = false,
+    val isImageGen: Boolean = false,
+    val isVideoGen: Boolean = false,
+)
+
 internal object XaiModelCatalogSupport {
     private const val TAG = "ApiModelCatalog"
     private const val LANGUAGE_MODELS_PATH = "language-models"
@@ -52,33 +66,42 @@ internal object XaiModelCatalogSupport {
                 async {
                     fetchModelsFromEndpoint(
                         httpClient = httpClient,
-                        apiKey = trimmedApiKey,
-                        baseUrl = baseUrl,
-                        endpointPath = LANGUAGE_MODELS_PATH,
+                        endpoint =
+                            ModelEndpoint(
+                                apiKey = trimmedApiKey,
+                                baseUrl = baseUrl,
+                                path = LANGUAGE_MODELS_PATH,
+                            ),
+                        capabilities = ModelCapabilities(isChat = true),
                         loggingPort = loggingPort,
-                        isChat = true,
                     )
                 }
             val imageModelsDeferred =
                 async {
                     fetchModelsFromEndpoint(
                         httpClient = httpClient,
-                        apiKey = trimmedApiKey,
-                        baseUrl = baseUrl,
-                        endpointPath = IMAGE_MODELS_PATH,
+                        endpoint =
+                            ModelEndpoint(
+                                apiKey = trimmedApiKey,
+                                baseUrl = baseUrl,
+                                path = IMAGE_MODELS_PATH,
+                            ),
+                        capabilities = ModelCapabilities(isImageGen = true),
                         loggingPort = loggingPort,
-                        isImageGen = true,
                     )
                 }
             val videoModelsDeferred =
                 async {
                     fetchModelsFromEndpoint(
                         httpClient = httpClient,
-                        apiKey = trimmedApiKey,
-                        baseUrl = baseUrl,
+                        endpoint =
+                            ModelEndpoint(
+                                apiKey = trimmedApiKey,
+                                baseUrl = baseUrl,
+                                path = VIDEO_MODELS_PATH,
+                            ),
+                        capabilities = ModelCapabilities(isVideoGen = true),
                         loggingPort = loggingPort,
-                        endpointPath = VIDEO_MODELS_PATH,
-                        isVideoGen = true,
                     )
                 }
 
@@ -219,15 +242,11 @@ internal object XaiModelCatalogSupport {
 
     private fun fetchModelsFromEndpoint(
         httpClient: Call.Factory,
-        apiKey: String,
-        baseUrl: String,
-        endpointPath: String,
-        isChat: Boolean = false,
-        isImageGen: Boolean = false,
-        isVideoGen: Boolean = false,
+        endpoint: ModelEndpoint,
+        capabilities: ModelCapabilities,
         loggingPort: LoggingPort,
     ): List<DiscoveredApiModel> {
-        val httpUrl = baseUrl.trimEnd('/').toHttpUrl()
+        val httpUrl = endpoint.baseUrl.trimEnd('/').toHttpUrl()
         val url =
             httpUrl
                 .newBuilder()
@@ -237,7 +256,7 @@ internal object XaiModelCatalogSupport {
                     if (segments.isNotEmpty() && segments.last() in xaiEndpoints) {
                         removePathSegment(segments.size - 1)
                     }
-                }.addPathSegments(endpointPath)
+                }.addPathSegments(endpoint.path)
                 .build()
 
         val request =
@@ -245,18 +264,23 @@ internal object XaiModelCatalogSupport {
                 .Builder()
                 .url(url)
                 .get()
-                .header("Authorization", "Bearer $apiKey")
+                .header("Authorization", "Bearer ${endpoint.apiKey}")
                 .header("Accept", "application/json")
                 .build()
 
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 val errorBody = response.body.string()
-                loggingPort.error(TAG, "xAI model discovery ($endpointPath) failed with HTTP ${response.code}: $errorBody")
+                loggingPort.error(TAG, "xAI model discovery (${endpoint.path}) failed with HTTP ${response.code}: $errorBody")
                 return emptyList()
             }
             val body = response.body.string()
-            return parseModels(body, isChat = isChat, isImageGen = isImageGen, isVideoGen = isVideoGen)
+            return parseModels(
+                body,
+                isChat = capabilities.isChat,
+                isImageGen = capabilities.isImageGen,
+                isVideoGen = capabilities.isVideoGen,
+            )
         }
     }
 

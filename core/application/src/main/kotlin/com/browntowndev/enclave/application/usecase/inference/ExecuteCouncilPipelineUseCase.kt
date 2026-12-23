@@ -13,6 +13,20 @@ import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressS
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
+/** Chat/prompt/step threaded through one council pipeline step (ENC-936 grouping). */
+private data class PipelineStepCall(
+    val chatId: String,
+    val prompt: String,
+    val step: PipelineStep,
+)
+
+/** Tooling/token/thermal inputs for one council pipeline step (ENC-936 grouping). */
+private class PipelineStepRuntime(
+    val toolingEnabled: Boolean,
+    val maxTokensOverride: Int?,
+    val onThermalCheck: suspend () -> Unit,
+)
+
 /**
  * Executes a council pipeline to completion (ENC-526): builds each
  * step prompt, runs it through the inference factory, persists state
@@ -75,14 +89,20 @@ class ExecuteCouncilPipelineUseCase
                     CouncilPipelinePromptBuilder.calculateMaxTokensForStep(currentStep, activeModelProvider)
                 val result =
                     executePipelineStepSafely(
-                        chatId = chatId,
-                        prompt = prompt,
-                        step = currentStep,
+                        call =
+                            PipelineStepCall(
+                                chatId = chatId,
+                                prompt = prompt,
+                                step = currentStep,
+                            ),
                         modelType = modelType,
-                        toolingEnabled = currentState.toolingEnabled,
-                        maxTokensOverride = maxTokensOverride,
+                        runtime =
+                            PipelineStepRuntime(
+                                toolingEnabled = currentState.toolingEnabled,
+                                maxTokensOverride = maxTokensOverride,
+                                onThermalCheck = onThermalCheck,
+                            ),
                         persistenceSession = persistenceSession,
-                        onThermalCheck = onThermalCheck,
                     ) ?: return currentState
 
                 currentState = currentState.withStepOutput(currentStep, result)
@@ -137,23 +157,15 @@ class ExecuteCouncilPipelineUseCase
         }
 
         private suspend fun executePipelineStepSafely(
-            chatId: String,
-            prompt: String,
-            step: PipelineStep,
+            call: PipelineStepCall,
             modelType: ModelType,
-            toolingEnabled: Boolean,
-            maxTokensOverride: Int?,
+            runtime: PipelineStepRuntime,
             persistenceSession: ChatGenerationProgressSession?,
-            onThermalCheck: suspend () -> Unit,
         ): String? =
             try {
                 executeStepForPipeline(
-                    chatId = chatId,
-                    prompt = prompt,
-                    step = step,
-                    toolingEnabled = toolingEnabled,
-                    maxTokensOverride = maxTokensOverride,
-                    onThermalCheck = onThermalCheck,
+                    call = call,
+                    runtime = runtime,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -164,11 +176,11 @@ class ExecuteCouncilPipelineUseCase
                 // envelope as other inference failures, clear the
                 // persisted pipeline state, and stop the run.
                 emitPipelineState(
-                    chatId = chatId,
+                    chatId = call.chatId,
                     state = MessageGenerationState.Failed(e, modelType),
                     persistenceSession = persistenceSession,
                 )
-                clearPipelineStateUseCase(chatId)
+                clearPipelineStateUseCase(call.chatId)
                 null
             }
 
@@ -182,23 +194,19 @@ class ExecuteCouncilPipelineUseCase
         }
 
         private suspend fun executeStepForPipeline(
-            chatId: String,
-            prompt: String,
-            step: PipelineStep,
-            toolingEnabled: Boolean,
-            maxTokensOverride: Int? = null,
-            onThermalCheck: suspend () -> Unit,
+            call: PipelineStepCall,
+            runtime: PipelineStepRuntime,
         ): String {
             val output = StringBuilder()
-            val modelType = CouncilPipelineStepSupport.getModelTypeForStep(step)
+            val modelType = CouncilPipelineStepSupport.getModelTypeForStep(call.step)
 
             inferenceFactory.withInferenceService(modelType) { service ->
                 val config = activeModelProvider.getActiveConfiguration(modelType)
 
                 val currentMaxTokens = config?.maxTokens ?: 1024
                 val finalMaxTokens =
-                    if (maxTokensOverride != null) {
-                        kotlin.math.min(maxTokensOverride, currentMaxTokens)
+                    if (runtime.maxTokensOverride != null) {
+                        kotlin.math.min(runtime.maxTokensOverride, currentMaxTokens)
                     } else {
                         currentMaxTokens
                     }
@@ -208,22 +216,22 @@ class ExecuteCouncilPipelineUseCase
                         reasoningBudget = if (config?.thinkingEnabled == true) 1024 else 0,
                         modelType = modelType,
                         maxTokens = finalMaxTokens,
-                        toolingEnabled = toolingEnabled,
+                        toolingEnabled = runtime.toolingEnabled,
                         activeTools =
-                            if (toolingEnabled) {
+                            if (runtime.toolingEnabled) {
                                 listOf(ToolDefinition.ATTACHED_IMAGE_INSPECT)
                             } else {
                                 emptyList()
                             },
-                        chatId = ChatId(chatId),
+                        chatId = ChatId(call.chatId),
                     )
 
-                service.sendPrompt(prompt, options = options, closeConversation = true).collect { event ->
-                    onThermalCheck()
+                service.sendPrompt(call.prompt, options = options, closeConversation = true).collect { event ->
+                    runtime.onThermalCheck()
                     CouncilPipelineInferenceEventMapper.handlePipelineInferenceEvent(
                         event = event,
-                        chatId = chatId,
-                        step = step,
+                        chatId = call.chatId,
+                        step = call.step,
                         inferenceEventBus = inferenceEventBus,
                         onPartialChunk = { chunk ->
                             output.append(chunk)

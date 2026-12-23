@@ -104,9 +104,12 @@ class ByokProxyInferenceServiceImpl(
             val innerBody =
                 ProvidedRequestMapper.buildRequestBody(
                     catalogModelId = modelId,
-                    sessionMessages = sessionMessages,
-                    systemPrompt = systemPrompt,
-                    contextSidecars = contextSidecars,
+                    promptInputs =
+                        ProvidedPromptInputs(
+                            sessionMessages = sessionMessages,
+                            systemPrompt = systemPrompt,
+                            contextSidecars = contextSidecars,
+                        ),
                     availableTools = availableTools,
                     allowToolCall = allowToolCall,
                     options = options,

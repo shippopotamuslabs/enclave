@@ -21,12 +21,17 @@ import kotlinx.serialization.json.putJsonObject
  * request-mapper pattern: the wire shape lives here, the service only
  * orchestrates transport.
  */
+/** Messages/system/sidecars threaded through provided request building (ENC-936 grouping). */
+internal data class ProvidedPromptInputs(
+    val sessionMessages: List<AgentLoopMessage>,
+    val systemPrompt: String,
+    val contextSidecars: String?,
+)
+
 internal object ProvidedRequestMapper {
     fun buildRequestBody(
         catalogModelId: String,
-        sessionMessages: List<AgentLoopMessage>,
-        systemPrompt: String,
-        contextSidecars: String?,
+        promptInputs: ProvidedPromptInputs,
         availableTools: List<ToolDefinition>,
         allowToolCall: Boolean,
         options: GenerationOptions,
@@ -37,9 +42,9 @@ internal object ProvidedRequestMapper {
             put(
                 "messages",
                 buildMessagesArray(
-                    sessionMessages = sessionMessages,
-                    systemPrompt = systemPrompt,
-                    contextSidecars = contextSidecars,
+                    sessionMessages = promptInputs.sessionMessages,
+                    systemPrompt = promptInputs.systemPrompt,
+                    contextSidecars = promptInputs.contextSidecars,
                     options = options,
                 ),
             )

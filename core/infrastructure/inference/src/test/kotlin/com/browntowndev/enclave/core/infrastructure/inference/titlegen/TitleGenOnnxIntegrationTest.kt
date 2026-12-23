@@ -45,9 +45,12 @@ class TitleGenOnnxIntegrationTest {
         session.use { openSession ->
             val generation =
                 runTitleGeneration(
-                    session = openSession,
-                    tokenizer = tokenizer,
-                    config = config,
+                    inputs =
+                        TitleGenerationInputs(
+                            session = openSession,
+                            tokenizer = tokenizer,
+                            config = config,
+                        ),
                     userMessage = "How do I bake sourdough bread at home?",
                     loggingPort = FakeLoggingPort(),
                 )

@@ -88,9 +88,12 @@ class ProvidedInferenceServiceImpl(
             val body =
                 ProvidedRequestMapper.buildRequestBody(
                     catalogModelId = catalogModelId,
-                    sessionMessages = sessionMessages,
-                    systemPrompt = systemPrompt,
-                    contextSidecars = contextSidecars,
+                    promptInputs =
+                        ProvidedPromptInputs(
+                            sessionMessages = sessionMessages,
+                            systemPrompt = systemPrompt,
+                            contextSidecars = contextSidecars,
+                        ),
                     availableTools = availableTools,
                     allowToolCall = allowToolCall,
                     options = options,

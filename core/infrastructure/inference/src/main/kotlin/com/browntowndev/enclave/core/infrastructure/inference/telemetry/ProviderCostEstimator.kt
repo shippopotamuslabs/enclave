@@ -12,26 +12,27 @@ data class CostEstimate(
     val costSource: TelemetryCostSource,
 )
 
+/** Token counts billed for one provider turn (ENC-936: grouped from cost-estimator parameter lists). */
+internal data class TokenCounts(
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val reasoningTokens: Int? = null,
+    val cacheReadInputTokens: Int? = null,
+    val cacheCreationInputTokens: Int? = null,
+)
+
 class ProviderCostEstimator
     @Inject
     constructor(
         private val savedPricingEstimator: SavedApiModelPricingEstimator,
     ) {
-        fun estimateAnthropic(
-            inputTokens: Int?,
-            outputTokens: Int?,
-            reasoningTokens: Int?,
-            cacheCreationInputTokens: Int?,
-            cacheReadInputTokens: Int? = null,
+        internal fun estimateAnthropic(
+            tokens: TokenCounts,
             savedPricing: ApiModelSavedPricing? = null,
         ): CostEstimate =
             estimateFromSaved(
                 savedPricing = savedPricing,
-                inputTokens = inputTokens,
-                outputTokens = outputTokens,
-                reasoningTokens = reasoningTokens,
-                cacheReadInputTokens = cacheReadInputTokens,
-                cacheCreationInputTokens = cacheCreationInputTokens,
+                tokens = tokens,
                 inputTokensExcludeCacheReads = true,
             )
 
@@ -44,31 +45,25 @@ class ProviderCostEstimator
         ): CostEstimate =
             estimateFromSaved(
                 savedPricing = savedPricing,
-                inputTokens = inputTokens,
-                outputTokens = outputTokens,
-                reasoningTokens = reasoningTokens,
-                cacheReadInputTokens = cacheReadInputTokens,
-                cacheCreationInputTokens = null,
+                tokens =
+                    TokenCounts(
+                        inputTokens = inputTokens,
+                        outputTokens = outputTokens,
+                        reasoningTokens = reasoningTokens,
+                        cacheReadInputTokens = cacheReadInputTokens,
+                    ),
             )
 
         private fun estimateFromSaved(
             savedPricing: ApiModelSavedPricing?,
-            inputTokens: Int?,
-            outputTokens: Int?,
-            reasoningTokens: Int?,
-            cacheReadInputTokens: Int?,
-            cacheCreationInputTokens: Int?,
+            tokens: TokenCounts,
             inputTokensExcludeCacheReads: Boolean = false,
         ): CostEstimate {
             val pricing = savedPricing?.takeIf { it.hasPromptAndCompletionRates() } ?: return unavailable()
             val cost =
                 savedPricingEstimator.estimateCostUsd(
                     pricing = pricing,
-                    inputTokens = inputTokens,
-                    outputTokens = outputTokens,
-                    reasoningTokens = reasoningTokens,
-                    cacheReadInputTokens = cacheReadInputTokens,
-                    cacheCreationInputTokens = cacheCreationInputTokens,
+                    tokens = tokens,
                     inputTokensExcludeCacheReads = inputTokensExcludeCacheReads,
                 )
             return if (cost == null) {

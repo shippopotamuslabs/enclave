@@ -96,8 +96,11 @@ class LlamaInferenceServiceImpl
                     configId = resolved.configId,
                     activeConfig = resolved.activeConfig,
                     options = options,
-                    defaultTemperature = DEFAULT_TEMPERATURE,
-                    defaultTopP = DEFAULT_TOP_P,
+                    defaults =
+                        SessionSamplerDefaults(
+                            defaultTemperature = DEFAULT_TEMPERATURE,
+                            defaultTopP = DEFAULT_TOP_P,
+                        ),
                 )
             mutex.withLock {
                 if (isInitialized && currentSignature == newSignature) {
@@ -349,9 +352,12 @@ class LlamaInferenceServiceImpl
                     buffered = buffered,
                     rawText = rawText,
                     turnOptions = plan.turnOptions,
-                    timing = timing,
-                    captureContext = captureContext,
-                    telemetrySupport = telemetrySupport,
+                    telemetryContext =
+                        LlamaTelemetryContext(
+                            timing = timing,
+                            captureContext = captureContext,
+                            telemetrySupport = telemetrySupport,
+                        ),
                 )
             mutex.withLock {
                 kvRawTranscript = sessionMessages.toList()
@@ -752,9 +758,12 @@ private fun planCompleteSingleTurn(
         )
     val continuation =
         resolveKvContinuation(
-            revision = revision,
-            systemPrompt = systemPrompt,
-            sessionMessages = sessionMessages,
+            inputs =
+                KvContinuationInputs(
+                    revision = revision,
+                    systemPrompt = systemPrompt,
+                    sessionMessages = sessionMessages,
+                ),
             prefixMismatchIndex = prefixMismatchIndex,
             kvState = kvState,
             logDecision = logDecision,
@@ -789,26 +798,25 @@ private fun planCompleteSingleTurn(
 }
 
 private fun resolveKvContinuation(
-    revision: Long?,
-    systemPrompt: String,
-    sessionMessages: List<AgentLoopMessage>,
+    inputs: KvContinuationInputs,
     prefixMismatchIndex: Int,
     kvState: KvContinuationState,
     logDecision: (Long?, String, List<AgentLoopMessage>, Int) -> Unit,
 ): Boolean {
     val continuation =
         isKvContinuationValid(
-            revision = revision,
-            systemPrompt = systemPrompt,
-            sessionMessages = sessionMessages,
+            inputs = inputs,
+            stored =
+                StoredKvContinuation(
+                    revision = kvState.revision,
+                    systemPrompt = kvState.systemPrompt,
+                    transcriptSize = kvState.rawTranscript.size,
+                ),
             prefixMismatchIndex = prefixMismatchIndex,
             continuationValid = kvState.continuationValid,
-            storedRevision = kvState.revision,
-            storedSystemPrompt = kvState.systemPrompt,
-            storedTranscriptSize = kvState.rawTranscript.size,
         )
     if (!continuation) {
-        logDecision(revision, systemPrompt, sessionMessages, prefixMismatchIndex)
+        logDecision(inputs.revision, inputs.systemPrompt, inputs.sessionMessages, prefixMismatchIndex)
     }
     return continuation
 }
