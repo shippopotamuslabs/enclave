@@ -22,42 +22,13 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * test-runner types under `org.junit.runners.*` (incl. wildcards).
  * Mirrors [ForbiddenMockKInTests] (import-directive check) and the
  * shrinking in-rule path allowlists of [ForbiddenPortInViewModel] /
- * [ForbiddenManualFlowMirroringInViewModel]: the allowlist below holds
- * the exact legacy files censused at introduction; entries only shrink
- * as later slices migrate files — entries are removed, never added.
- *
- * Runner classification of the censused legacy files: most use
- * `@RunWith(RobolectricTestRunner::class)` with Compose
- * `createComposeRule()` under `@get:Rule` (androidx.compose.ui.test.junit4).
- * These are legacy debt, not a permanent exemption: Robolectric ships a
- * Jupiter extension (`RobolectricExtension`, already used by migrated
- * tests) and Compose rules can be bridged or migrated in later slices.
- * The plain inference adapter tests used only JUnit 4 `@Test`/`Assert`
- * with no runner; those migrated to JUnit 5 in the ENC-903 slice-2 pass.
- * The non-Compose Robolectric tests in `:feature:studio-generation-service`
- * migrated to `RobolectricExtension` in a later ENC-903 slice; the
- * Compose-rule files above remain allowlisted legacy debt.
- * The Compose-rule test in `:feature:history` migrated to the bridged
- * JUnit 5 Compose extension in a later ENC-903 slice.
- * The Compose-rule tests in `:feature:studio` migrated to the bridged
- * JUnit 5 Compose extension in a later ENC-903 slice.
- * Five `:feature:settings` Compose tests migrated to the shared
- * `ComposeRuleExtension` bridge in a later ENC-903 slice; three more
- * (`LocalModelConfigureScreenTest`, `SettingsMediaTasksRedTest`,
- * `SettingsScreenTest`) migrated in the following slice. The last
- * settings Compose-rule file (`UnlockVaultScreenTest`, v2 rule) migrated
- * to the shared bridge under ENC-889; its allowlist entry is removed.
- * Four `:feature:chat` Compose tests migrated to the bridged
- * JUnit 5 Compose extension in a later ENC-903 slice.
- * Five `:core:presentation:ui` Compose tests migrated to the shared
- * `ComposeRuleExtension` bridge in a later ENC-903 slice.
- * Six `:core:presentation:ui` Compose tests migrated to the shared
- * `ComposeRuleExtension` bridge in a later ENC-903 slice; no ui
- * Compose-rule files remain allowlisted.
- * Four `:feature:chat` component tests migrated to JUnit 5
- * (`RobolectricExtension`, with the bridged Compose extension where
- * applicable) in a later ENC-903 slice; no chat Compose-rule files
- * remain allowlisted.
+ * [ForbiddenManualFlowMirroringInViewModel]. The allowlist is empty:
+ * every file censused at introduction migrated to Jupiter in ENC-903
+ * slices (Robolectric via `RobolectricExtension`, Compose rules via
+ * the shared `ComposeRuleExtension` bridge), and ENC-889 migrated
+ * the last entry (`UnlockVaultScreenTest`) plus both `:app`
+ * instrumented tests. Entries only shrink; never add one — migrate
+ * the file instead.
  *
  * Bridge carve-out (deliberate, not an oversight):
  * already-JUnit 5 bridged tests are NOT allowlisted: they use the shared

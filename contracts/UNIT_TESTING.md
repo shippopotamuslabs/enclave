@@ -1,6 +1,7 @@
 # UNIT_TESTING.md
 
-Scope: Android unit tests. Canon: `contracts/gospel/engineering/testing.md`
+Scope: Android unit tests and instrumented tests (`src/androidTest/`).
+Canon: `contracts/gospel/engineering/testing.md`
 (evidence levels, doubles, assertions) and
 `contracts/gospel/android/testing.md` (JUnit/Turbine stack, fakes, patterns).
 This file keeps Enclave's stack, fakes, worked references, and gates.

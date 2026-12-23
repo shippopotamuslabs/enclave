@@ -28,6 +28,10 @@ import javax.inject.Inject
  *   -e class com.browntowndev.enclave.ui.MainScreenErrorTest \
  *   com.browntowndev.enclave.test/androidx.test.runner.AndroidJUnitRunner
  * ```
+ *
+ * Requires an API 35+ device or emulator. The test runs on JUnit 6
+ * (Jupiter), which needs API 35. Devices below API 35 cannot run it,
+ * even though `minSdk` is 34.
  */
 @HiltAndroidTest
 class MainScreenErrorTest {

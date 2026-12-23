@@ -29,6 +29,10 @@ import org.junit.jupiter.api.Test
  *
  * Optional prompt override:
  * `-e prompt "debug 500 errors in production"`
+ *
+ * Requires an API 35+ device or emulator. The tests run on JUnit 6
+ * (Jupiter), which needs API 35. Devices below API 35 cannot run them,
+ * even though `minSdk` is 34.
  */
 @HiltAndroidTest
 class ChatTitleGeneratorHarnessTest {
