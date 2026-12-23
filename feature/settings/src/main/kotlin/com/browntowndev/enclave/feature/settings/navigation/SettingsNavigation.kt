@@ -18,9 +18,7 @@ fun NavGraphBuilder.settingsGraph(
     ) {
         val onNavigate: (String) -> Unit = { route -> navController.navigate(route) }
         val onPopBackStack: () -> Unit = { navController.popBackStack() }
-        val graphBackStackEntry: (androidx.navigation.NavBackStackEntry) -> androidx.navigation.NavBackStackEntry =
-            { navController.getBackStackEntry(SettingsDestination.GRAPH) }
-        settingsMainRoute(onNavigate, onPopBackStack, graphBackStackEntry, onNavigateToProfileBuilder)
+        settingsMainRoute(onNavigate, onPopBackStack, onNavigateToProfileBuilder)
         settingsByokConfigureRoute(onNavigate, onPopBackStack)
         settingsTtsConfigureRoute(onPopBackStack)
         settingsLiveVoiceConfigureRoute(onPopBackStack)
