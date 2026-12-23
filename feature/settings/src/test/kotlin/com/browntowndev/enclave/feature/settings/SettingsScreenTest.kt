@@ -107,7 +107,7 @@ class SettingsScreenTest {
                     onSelectLocalModelConfig = {},
                     onDeleteLocalModelAsset = {},
                     onDeleteLocalModelConfig = {},
-                    onConfirmDeletionWithReassignment = { _, _, _ -> },
+                    onConfirmDeletionWithReassignment = { _ -> },
                     onDismissDeletionSafety = {},
                 )
             }
@@ -326,7 +326,7 @@ class SettingsScreenTest {
             onSelectLocalModelConfig = {},
             onDeleteLocalModelAsset = {},
             onDeleteLocalModelConfig = {},
-            onConfirmDeletionWithReassignment = { _, _, _ -> },
+            onConfirmDeletionWithReassignment = { _ -> },
             onDismissDeletionSafety = {},
         )
     }
@@ -414,7 +414,7 @@ class SettingsScreenTest {
                     onSelectLocalModelConfig = {},
                     onDeleteLocalModelAsset = {},
                     onDeleteLocalModelConfig = {},
-                    onConfirmDeletionWithReassignment = { _, _, _ -> },
+                    onConfirmDeletionWithReassignment = { _ -> },
                     onDismissDeletionSafety = {},
                 )
             }

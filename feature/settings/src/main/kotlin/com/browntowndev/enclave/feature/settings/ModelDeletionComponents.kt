@@ -29,7 +29,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 fun ReassignmentView(
     modelTypes: List<ModelTypeUi>,
     reassignmentOptions: List<ReassignmentOptionUi>,
-    onConfirm: (String?, String?, String?) -> Unit,
+    onConfirm: (ReassignmentIds) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var selectedOption by remember { mutableStateOf<ReassignmentOptionUi?>(null) }
@@ -72,8 +72,7 @@ fun ReassignmentView(
             enabled = selectedOption != null,
             onClick = {
                 selectedOption?.let { opt ->
-                    val (localId, apiId, mediaId) = reassignmentConfirmIds(opt)
-                    onConfirm(localId, apiId, mediaId)
+                    onConfirm(reassignmentConfirmIds(opt))
                 }
             },
         )
@@ -99,11 +98,11 @@ private fun reassignmentBodyText(
             "No compatible models exist."
     }
 
-private fun reassignmentConfirmIds(option: ReassignmentOptionUi): Triple<String?, String?, String?> =
-    Triple(
-        if (option.source == ModelSourceUi.ON_DEVICE) option.configId else null,
-        if (isApiConfigOption(option)) option.configId else null,
-        option.mediaProviderId,
+private fun reassignmentConfirmIds(option: ReassignmentOptionUi): ReassignmentIds =
+    ReassignmentIds(
+        localConfigId = if (option.source == ModelSourceUi.ON_DEVICE) option.configId else null,
+        apiConfigId = if (isApiConfigOption(option)) option.configId else null,
+        mediaProviderId = option.mediaProviderId,
     )
 
 private fun isApiConfigOption(option: ReassignmentOptionUi): Boolean =

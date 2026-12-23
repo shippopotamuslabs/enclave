@@ -16,7 +16,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
-import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
@@ -210,10 +209,10 @@ class SettingsUiStateAssembler
                     query = apiState.modelSearchQuery,
                     providerFilters = apiState.modelProviderFilters,
                     sortOption = apiState.modelSortOption,
+                    isLoading = apiState.isDiscoveringApiModels,
+                    isTruncated = apiState.isDiscoveryTruncated,
                     requireChatCapability = true,
                 )
-            val discoveredApiModels = apiDiscovery.first
-            val filteredDiscoveredApiModels = apiDiscovery.second
 
             val ttsDiscovery =
                 discoveryFor(
@@ -221,9 +220,9 @@ class SettingsUiStateAssembler
                     query = ttsState.modelSearchQuery,
                     providerFilters = ttsState.modelProviderFilters,
                     sortOption = ttsState.modelSortOption,
+                    isLoading = ttsState.isDiscoveringApiModels,
+                    isTruncated = ttsState.isDiscoveryTruncated,
                 )
-            val discoveredTtsModels = ttsDiscovery.first
-            val filteredDiscoveredTtsModels = ttsDiscovery.second
 
             val liveVoiceDiscovery =
                 discoveryFor(
@@ -231,9 +230,9 @@ class SettingsUiStateAssembler
                     query = liveVoiceState.modelSearchQuery,
                     providerFilters = liveVoiceState.modelProviderFilters,
                     sortOption = liveVoiceState.modelSortOption,
+                    isLoading = liveVoiceState.isDiscoveringApiModels,
+                    isTruncated = liveVoiceState.isDiscoveryTruncated,
                 )
-            val discoveredLiveVoiceModels = liveVoiceDiscovery.first
-            val filteredDiscoveredLiveVoiceModels = liveVoiceDiscovery.second
 
             val mediaDiscovery =
                 discoveryFor(
@@ -241,9 +240,9 @@ class SettingsUiStateAssembler
                     query = mediaState.modelSearchQuery,
                     providerFilters = mediaState.modelProviderFilters,
                     sortOption = mediaState.modelSortOption,
+                    isLoading = mediaState.isDiscoveringApiModels,
+                    isTruncated = mediaState.isDiscoveryTruncated,
                 )
-            val discoveredMediaModels = mediaDiscovery.first
-            val filteredDiscoveredMediaModels = mediaDiscovery.second
 
             val providedAssetsForEditingSlot =
                 providedAssetsForEditingSlot(assignmentsState, authState)
@@ -362,16 +361,7 @@ val assignmentRows =
                                 isLoading = apiState.isLoadingEndpoints,
                                 hasError = apiState.endpointFetchError,
                             ),
-                        discovery =
-                            ApiModelDiscoveryUiState(
-                                models = discoveredApiModels,
-                                filteredModels = filteredDiscoveredApiModels,
-                                isLoading = apiState.isDiscoveringApiModels,
-                                isTruncated = apiState.isDiscoveryTruncated,
-                                searchQuery = apiState.modelSearchQuery,
-                                providerFilters = apiState.modelProviderFilters,
-                                sortOption = apiState.modelSortOption,
-                            ),
+                        discovery = apiDiscovery,
                     ),
                 ttsProvidersSheet =
                     TtsProvidersSheetUiState(
@@ -400,16 +390,7 @@ val assignmentRows =
                         isEditing = ttsState.selectedAsset != null || ttsState.assetDraft != null,
                         assetDraft = ttsState.assetDraft,
                         selectedReusableCredential = selectedTtsReusableCredential,
-                        discovery =
-                            ApiModelDiscoveryUiState(
-                                models = discoveredTtsModels,
-                                filteredModels = filteredDiscoveredTtsModels,
-                                isLoading = ttsState.isDiscoveringApiModels,
-                                isTruncated = ttsState.isDiscoveryTruncated,
-                                searchQuery = ttsState.modelSearchQuery,
-                                providerFilters = ttsState.modelProviderFilters,
-                                sortOption = ttsState.modelSortOption,
-                            ),
+                        discovery = ttsDiscovery,
                     ),
                 liveVoiceProvidersSheet =
                     LiveVoiceProvidersSheetUiState(
@@ -422,16 +403,7 @@ val assignmentRows =
                         isEditing = liveVoiceState.selectedAsset != null || liveVoiceState.assetDraft != null,
                         assetDraft = liveVoiceState.assetDraft,
                         selectedReusableCredential = selectedLiveVoiceReusableCredential,
-                        discovery =
-                            ApiModelDiscoveryUiState(
-                                models = discoveredLiveVoiceModels,
-                                filteredModels = filteredDiscoveredLiveVoiceModels,
-                                isLoading = liveVoiceState.isDiscoveringApiModels,
-                                isTruncated = liveVoiceState.isDiscoveryTruncated,
-                                searchQuery = liveVoiceState.modelSearchQuery,
-                                providerFilters = liveVoiceState.modelProviderFilters,
-                                sortOption = liveVoiceState.modelSortOption,
-                            ),
+                        discovery = liveVoiceDiscovery,
                     ),
                 mediaProvidersSheet =
                     MediaProvidersSheetUiState(
@@ -444,16 +416,7 @@ val assignmentRows =
                         isEditing = mediaState.selectedAsset != null || mediaState.assetDraft != null,
                         assetDraft = mediaState.assetDraft,
                         selectedReusableCredential = selectedMediaReusableCredential,
-                        discovery =
-                            ApiModelDiscoveryUiState(
-                                models = discoveredMediaModels,
-                                filteredModels = filteredDiscoveredMediaModels,
-                                isLoading = mediaState.isDiscoveringApiModels,
-                                isTruncated = mediaState.isDiscoveryTruncated,
-                                searchQuery = mediaState.modelSearchQuery,
-                                providerFilters = mediaState.modelProviderFilters,
-                                sortOption = mediaState.modelSortOption,
-                            ),
+                        discovery = mediaDiscovery,
                     ),
                 searchSkillEditor =
                     SearchSkillEditorUiState(
@@ -616,8 +579,10 @@ val assignmentRows =
             query: String,
             providerFilters: Set<String>,
             sortOption: ModelSortOption,
+            isLoading: Boolean,
+            isTruncated: Boolean,
             requireChatCapability: Boolean = false,
-        ): Pair<List<DiscoveredApiModelUi>, List<DiscoveredApiModelUi>> {
+        ): ApiModelDiscoveryUiState {
             val models = discovered.map(DiscoveredApiModel::toUi)
             val filtered =
                 apiDiscoveryUiFilter.filter(
@@ -627,7 +592,15 @@ val assignmentRows =
                     sortOption = sortOption,
                     requireChatCapability = requireChatCapability,
                 )
-            return models to filtered
+            return ApiModelDiscoveryUiState(
+                models = models,
+                filteredModels = filtered,
+                isLoading = isLoading,
+                isTruncated = isTruncated,
+                searchQuery = query,
+                providerFilters = providerFilters,
+                sortOption = sortOption,
+            )
         }
 
         private fun providedAssetsForEditingSlot(

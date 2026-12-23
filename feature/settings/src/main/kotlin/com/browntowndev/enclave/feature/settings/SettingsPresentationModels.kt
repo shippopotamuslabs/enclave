@@ -275,3 +275,11 @@ data class ReDownloadUiState(
     val modelStates: Map<String, ReDownloadProgressUi> = emptyMap(),
     val packStates: Map<String, ReDownloadProgressUi> = emptyMap(),
 )
+
+/** Replacement-config ids confirmed from the reassignment dialog, by source kind. */
+@Immutable
+data class ReassignmentIds(
+    val localConfigId: String?,
+    val apiConfigId: String?,
+    val mediaProviderId: String?,
+)

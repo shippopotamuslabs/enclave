@@ -71,11 +71,7 @@ fun ByokBottomSheet(
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
     onDeleteVaultCredential: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
-    onConfirmDeletionWithReassignment: (
-        String?,
-        String?,
-        String?,
-    ) -> Unit,
+    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     onDismissDeletionSafety: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -146,7 +142,7 @@ private fun ByokSheetAnimatedContent(
     onStartCreateApiModelAsset: () -> Unit,
     onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
     onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
-    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
+    onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     hideAndNavigate: (() -> Unit) -> Unit,
     hideSheet: () -> Unit,
@@ -215,8 +211,8 @@ private fun ByokSheetAnimatedContent(
                 ReassignmentView(
                     modelTypes = state.modelTypes,
                     reassignmentOptions = state.options,
-                    onConfirm = { local, api, media ->
-                        onConfirmDeletionWithReassignment(local, api, media)
+                    onConfirm = { ids ->
+                        onConfirmDeletionWithReassignment(ids)
                         hideSheet()
                     },
                     onDismiss = onDismissDeletionSafety,
@@ -487,7 +483,7 @@ fun PreviewByokBottomSheetAssets() {
             onDeleteApiModelAsset = { _, _ -> },
             onDeleteApiModelConfig = { _, _ -> },
             onDismissDeletionSafety = {},
-            onConfirmDeletionWithReassignment = { _, _, _ -> },
+            onConfirmDeletionWithReassignment = { _ -> },
         )
     }
 }
@@ -512,7 +508,7 @@ fun PreviewByokBottomSheetContext() {
             onDeleteApiModelAsset = { _, _ -> },
             onDeleteApiModelConfig = { _, _ -> },
             onDismissDeletionSafety = {},
-            onConfirmDeletionWithReassignment = { _, _, _ -> },
+            onConfirmDeletionWithReassignment = { _ -> },
         )
     }
 }

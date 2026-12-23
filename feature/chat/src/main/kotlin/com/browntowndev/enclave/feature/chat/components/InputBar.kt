@@ -105,16 +105,34 @@ fun InputBar(
     val canAttachPhoto =
         isPhotoAttachmentEnabled && selectedImageUris.size < photoAttachmentMaxItems
 
-    AttachmentSheetIfVisible(
+    AttachmentSheetContent(
         visible = showAttachmentSheet,
         sheetState = sheetState,
         canAttachPhoto = canAttachPhoto,
         photoAttachmentDisabledReason = photoAttachmentDisabledReason,
         onDismiss = { showAttachmentSheet = false },
-        onImageAttach = onImageAttach,
-        onFileAttach = onFileAttach,
-        onVisibilityChange = { showAttachmentSheet = it },
+        onImageAttachClick = {
+            showAttachmentSheet = false
+            onImageAttach()
+        },
+        onFileAttachClick = {
+            showAttachmentSheet = false
+            onFileAttach()
+        },
     )
+
+    val attachmentAction: (@Composable RowScope.() -> Unit)? =
+        if (speechState.isActiveVoiceInput) {
+            null
+        } else {
+            {
+                EnclaveIconButton(
+                    onClick = { showAttachmentSheet = true },
+                    icon = Icons.Default.Add,
+                    contentDescription = "Show attachment options",
+                )
+            }
+        }
 
     UniversalInputBar(
         isExpanded = isExpanded,
@@ -147,25 +165,21 @@ fun InputBar(
                 focusRequester = focusRequester,
             )
         },
-        actionContent =
-            inputBarAttachmentAction(
-                isVoiceActive = speechState.isActiveVoiceInput,
-                onAddClick = { showAttachmentSheet = true },
-            ),
+        actionContent = attachmentAction,
         trailingAction = {
-            InputBarTrailingAction(
+            UniversalVoiceTrailingAction(
                 inputText = inputText,
-                speechState = speechState,
+                speechState = speechState.toSpeechState(),
                 isGenerating = isGenerating,
                 canStop = canStop,
+                onSend = onSend,
+                onStop = onStopGenerating,
+                onMicClick = micPermissionActions.onMicClickWithPermission,
                 isGlobalInferenceBlocked = isGlobalInferenceBlocked,
+                onCollapse = { isExpanded = false },
+                onLiveVoiceClick = micPermissionActions.onLiveVoiceClickWithPermission,
                 isLiveVoiceEnabled = isLiveVoiceEnabled,
                 isExpanded = isExpanded,
-                onSend = onSend,
-                onStopGenerating = onStopGenerating,
-                onMicClickWithPermission = micPermissionActions.onMicClickWithPermission,
-                onLiveVoiceClickWithPermission = micPermissionActions.onLiveVoiceClickWithPermission,
-                onCollapse = { isExpanded = false },
                 onExpandToggle = { isExpanded = !isExpanded },
             )
         },
@@ -238,51 +252,6 @@ private fun inputBarModifier(
         },
     )
 
-private fun inputBarAttachmentAction(
-    isVoiceActive: Boolean,
-    onAddClick: () -> Unit,
-): (@Composable RowScope.() -> Unit)? =
-    if (isVoiceActive) {
-        null
-    } else {
-        {
-            EnclaveIconButton(
-                onClick = onAddClick,
-                icon = Icons.Default.Add,
-                contentDescription = "Show attachment options",
-            )
-        }
-    }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AttachmentSheetIfVisible(
-    visible: Boolean,
-    sheetState: androidx.compose.material3.SheetState,
-    canAttachPhoto: Boolean,
-    photoAttachmentDisabledReason: String?,
-    onDismiss: () -> Unit,
-    onImageAttach: () -> Unit,
-    onFileAttach: () -> Unit,
-    onVisibilityChange: (Boolean) -> Unit,
-) {
-    if (!visible) return
-    AttachmentSheetContent(
-        sheetState = sheetState,
-        canAttachPhoto = canAttachPhoto,
-        photoAttachmentDisabledReason = photoAttachmentDisabledReason,
-        onDismiss = onDismiss,
-        onImageAttachClick = {
-            onVisibilityChange(false)
-            onImageAttach()
-        },
-        onFileAttachClick = {
-            onVisibilityChange(false)
-            onFileAttach()
-        },
-    )
-}
-
 private fun hasMicPermission(context: android.content.Context): Boolean =
     ContextCompat.checkSelfPermission(
         context,
@@ -292,6 +261,7 @@ private fun hasMicPermission(context: android.content.Context): Boolean =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AttachmentSheetContent(
+    visible: Boolean,
     sheetState: androidx.compose.material3.SheetState,
     canAttachPhoto: Boolean,
     photoAttachmentDisabledReason: String?,
@@ -299,6 +269,7 @@ private fun AttachmentSheetContent(
     onImageAttachClick: () -> Unit,
     onFileAttachClick: () -> Unit,
 ) {
+    if (!visible) return
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -460,39 +431,6 @@ private fun SelectedFileChip(
             )
         }
     }
-}
-
-@Composable
-private fun InputBarTrailingAction(
-    inputText: String,
-    speechState: ChatSpeechStateUi,
-    isGenerating: Boolean,
-    canStop: Boolean,
-    isGlobalInferenceBlocked: Boolean,
-    isLiveVoiceEnabled: Boolean,
-    isExpanded: Boolean,
-    onSend: (String) -> Unit,
-    onStopGenerating: () -> Unit,
-    onMicClickWithPermission: () -> Unit,
-    onLiveVoiceClickWithPermission: () -> Unit,
-    onCollapse: () -> Unit,
-    onExpandToggle: () -> Unit,
-) {
-    UniversalVoiceTrailingAction(
-        inputText = inputText,
-        speechState = speechState.toSpeechState(),
-        isGenerating = isGenerating,
-        canStop = canStop,
-        onSend = onSend,
-        onStop = onStopGenerating,
-        onMicClick = onMicClickWithPermission,
-        isGlobalInferenceBlocked = isGlobalInferenceBlocked,
-        onCollapse = onCollapse,
-        onLiveVoiceClick = onLiveVoiceClickWithPermission,
-        isLiveVoiceEnabled = isLiveVoiceEnabled,
-        isExpanded = isExpanded,
-        onExpandToggle = onExpandToggle,
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

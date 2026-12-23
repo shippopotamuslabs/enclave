@@ -127,25 +127,7 @@ object ChatInferenceErrorCopyMapper {
         ).joinToString(separator = "\n\n")
     }
 
-    private val KIND_BY_CATEGORY: Map<ChatInferenceErrorCategory, ChatInferenceFailureKind> =
-        mapOf(
-            ChatInferenceErrorCategory.GENERIC to ChatInferenceFailureKind.GENERIC,
-            ChatInferenceErrorCategory.PROMPT_TOO_LARGE to ChatInferenceFailureKind.PROMPT_TOO_LARGE,
-            ChatInferenceErrorCategory.BUSY to ChatInferenceFailureKind.BUSY,
-            ChatInferenceErrorCategory.DECRYPT_FAILURE to ChatInferenceFailureKind.DECRYPT_FAILURE,
-            ChatInferenceErrorCategory.RATE_LIMITED to ChatInferenceFailureKind.RATE_LIMITED,
-            ChatInferenceErrorCategory.AUTH_FAILURE to ChatInferenceFailureKind.AUTH_FAILURE,
-            ChatInferenceErrorCategory.ACCESS_DENIED to ChatInferenceFailureKind.ACCESS_DENIED,
-            ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND to ChatInferenceFailureKind.ENDPOINT_NOT_FOUND,
-            ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE to ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
-            ChatInferenceErrorCategory.TRANSPORT_FAILURE to ChatInferenceFailureKind.TRANSPORT_FAILURE,
-            ChatInferenceErrorCategory.INVALID_REQUEST to ChatInferenceFailureKind.INVALID_REQUEST,
-            ChatInferenceErrorCategory.AGENT_LIMIT to ChatInferenceFailureKind.AGENT_LIMIT,
-            ChatInferenceErrorCategory.TOKEN_LIMIT to ChatInferenceFailureKind.TOKEN_LIMIT,
-            ChatInferenceErrorCategory.AGENT_INTERNAL to ChatInferenceFailureKind.AGENT_INTERNAL,
-        )
-
     /** Default kind for a bare category (snapshots recorded before kinds existed). */
     fun kindForCategory(category: ChatInferenceErrorCategory): ChatInferenceFailureKind =
-        KIND_BY_CATEGORY.getValue(category)
+        category.failureKind
 }

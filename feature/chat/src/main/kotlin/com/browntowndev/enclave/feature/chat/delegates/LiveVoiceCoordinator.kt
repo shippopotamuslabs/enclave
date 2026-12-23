@@ -898,7 +898,7 @@ private suspend fun LiveVoiceCoordinator.onSessionOpened(
             throw e
         } catch (e: Exception) {
             // Best-effort cleanup of a stale session; log and continue.
-            loggingPort.warning(TAG, "Failed to close stale Live Voice session", e)
+            loggingPort.warning(LiveVoiceCoordinator.TAG, "Failed to close stale Live Voice session", e)
         }
         return
     }

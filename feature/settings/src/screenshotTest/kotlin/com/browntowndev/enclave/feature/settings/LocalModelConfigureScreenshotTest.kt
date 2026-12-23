@@ -325,7 +325,7 @@ private fun ReassignmentSample() {
                         providerName = "OpenAI",
                     ),
                 ),
-            onConfirm = { _, _, _ -> },
+            onConfirm = { _ -> },
             onDismiss = {},
         )
     }

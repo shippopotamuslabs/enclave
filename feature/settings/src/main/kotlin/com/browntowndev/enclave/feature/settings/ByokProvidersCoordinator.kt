@@ -167,12 +167,12 @@ internal class ByokProvidersCoordinator
                 state.copy(
                     assetDraft = asset,
                     selectedReusableApiCredentialAlias =
-                        reusableValueUnlessProviderChanged(
+                        clearIfChanged(
                             providerChanged,
                             state.selectedReusableApiCredentialAlias,
                         ),
                     selectedReusableApiCredentialName =
-                        reusableValueUnlessProviderChanged(
+                        clearIfChanged(
                             providerChanged,
                             state.selectedReusableApiCredentialName,
                         ),
@@ -183,7 +183,7 @@ internal class ByokProvidersCoordinator
                             presetDraft = state.presetDraft,
                         ),
                     discoveredApiModelScope =
-                        scopeUnlessChanged(discoveryScopeChanged, state.discoveredApiModelScope),
+                        clearIfChanged(discoveryScopeChanged, state.discoveredApiModelScope),
                     connectionTestStatus = nextStatus,
                     connectionTestFingerprint =
                         fingerprintIfTestSucceeded(nextStatus, fingerprint),
@@ -671,10 +671,10 @@ internal class ByokProvidersCoordinator
         }
     }
 
-private fun <T> reusableValueUnlessProviderChanged(
-    providerChanged: Boolean,
+private fun <T> clearIfChanged(
+    changed: Boolean,
     currentValue: T,
-): T? = if (providerChanged) null else currentValue
+): T? = if (changed) null else currentValue
 private fun modelsForDiscoveryScope(
     scopeChanged: Boolean,
     currentModels: List<DiscoveredApiModel>,
@@ -684,10 +684,6 @@ private fun modelsForDiscoveryScope(
     return existingModels.mergeSelectedModel(presetDraft)
 }
 
-private fun <T> scopeUnlessChanged(
-    scopeChanged: Boolean,
-    currentScope: T,
-): T? = if (scopeChanged) null else currentScope
 private fun fingerprintIfTestSucceeded(
     status: ApiConnectionTestStatus,
     fingerprint: String,

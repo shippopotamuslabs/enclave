@@ -125,10 +125,6 @@ class ArtifactExportCoordinator
             }
         }
 
-        private class ExportAttempt {
-            var outcomeEmitted: Boolean = false
-        }
-
         private suspend fun runArtifactExport(
             visible: ArtifactExportSheetState.Visible,
             currentChatId: ChatId?,
@@ -141,13 +137,13 @@ class ArtifactExportCoordinator
                 ) ?: prev
             }
             val startedMs = clock.currentTimeMillis()
-            val attempt = ExportAttempt()
+            var outcomeEmitted = false
             try {
-                performExport(visible, currentChatId, initialChatId, startedMs, attempt)
+                performExport(visible, currentChatId, initialChatId, startedMs) { outcomeEmitted = true }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (!attempt.outcomeEmitted) emitExportOutcome(startedMs, success = false)
+                if (!outcomeEmitted) emitExportOutcome(startedMs, success = false)
                 loggingPort.error(TAG, "Artifact export failed", e)
                 showArtifactExportError(e.message ?: "Export failed")
             }
@@ -158,7 +154,7 @@ class ArtifactExportCoordinator
             currentChatId: ChatId?,
             initialChatId: ChatId?,
             startedMs: Long,
-            attempt: ExportAttempt,
+            onOutcomeEmitted: () -> Unit,
         ) {
             val documentJson =
                 resolveExportDocumentJson(visible, currentChatId, initialChatId)
@@ -183,9 +179,16 @@ class ArtifactExportCoordinator
                 )
             result
                 .onSuccess { outcome ->
-                    handleExportSuccess(visible, format, startedMs, attempt, outcome)
+                    onOutcomeEmitted()
+                    emitExportOutcome(startedMs, success = true)
+                    emitOutcomeMessage(outcome)
+                    persistFormatPreferenceIfNeeded(visible.artifactId, format)
+                    dismissArtifactExportSheet()
                 }.onFailure { error ->
-                    handleExportFailure(startedMs, attempt, error)
+                    onOutcomeEmitted()
+                    emitExportOutcome(startedMs, success = false)
+                    loggingPort.error(TAG, "Artifact export failed", error)
+                    showArtifactExportError(error.message ?: "Export failed")
                 }
         }
 
@@ -204,35 +207,10 @@ class ArtifactExportCoordinator
                 null -> ArtifactExportDestination.SHARE
             }
 
-        private suspend fun handleExportSuccess(
-            visible: ArtifactExportSheetState.Visible,
-            format: ArtifactExportFormat,
-            startedMs: Long,
-            attempt: ExportAttempt,
-            outcome: ArtifactExportOutcome,
-        ) {
-            attempt.outcomeEmitted = true
-            emitExportOutcome(startedMs, success = true)
-            emitOutcomeMessage(outcome)
-            persistFormatPreferenceIfNeeded(visible.artifactId, format)
-            dismissArtifactExportSheet()
-        }
-
-        private suspend fun handleExportFailure(
-            startedMs: Long,
-            attempt: ExportAttempt,
-            error: Throwable,
-        ) {
-            attempt.outcomeEmitted = true
-            emitExportOutcome(startedMs, success = false)
-            loggingPort.error(TAG, "Artifact export failed", error)
-            showArtifactExportError(error.message ?: "Export failed")
-        }
-
         /**
          * Emits the single operation outcome for one export attempt
-         * (ENC-843), exactly once: the success/failure callbacks set the
-         * emitted flag before calling this, and the catch-Throwable path
+         * (ENC-843), exactly once: the success/failure callbacks mark
+         * emission before calling this, and the catch-Throwable path
          * emits only when neither callback ran. Expected business
          * failures (generation/save/share) stay EXPECTED with a bounded
          * token; emission failure degrades to a local warning.
