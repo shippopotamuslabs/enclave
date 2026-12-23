@@ -2,10 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
-import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.selectLatestImageBearingUserMessage
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
@@ -27,7 +24,11 @@ class VisionRoutingContributor(
         val historyMessages = context.historyMessages
         val resolvedImageTarget =
             if (historyMessages != null) {
-                resolveImageTargetFromHistory(historyMessages, context.userMessageId)
+                selectLatestImageBearingUserMessage(
+                    currentUserMessage = historyMessages.firstOrNull { it.id == context.userMessageId },
+                    history = historyMessages,
+                    currentUserMessageId = context.userMessageId,
+                )
             } else {
                 messageRepository.resolveLatestImageBearingUserMessage(
                     chatId = context.chatId,
@@ -45,27 +46,7 @@ class VisionRoutingContributor(
             }
         return VisionContribution(
             resolvedImageTarget = resolvedImageTarget,
-            activeVisionCapable = activeVisionCapable,
-            apiVisionConfigured = apiVisionConfigured,
             imageHandling = imageHandling,
         )
-    }
-
-    // Mirrors MessageReadCoordinator.resolveLatestImageBearingUserMessage
-    // resolution rules against an already-loaded turn snapshot (ENC-641).
-    private fun resolveImageTargetFromHistory(
-        history: List<Message>,
-        currentUserMessageId: MessageId,
-    ): ResolvedImageTarget? {
-        val current = history.firstOrNull { it.id == currentUserMessageId }
-        val target =
-            if (current != null && current.content.imageUris.isNotEmpty()) {
-                current
-            } else {
-                history
-                    .filter { it.role == Role.USER && it.content.imageUris.isNotEmpty() && it.id != currentUserMessageId }
-                    .maxByOrNull { it.createdAt ?: 0L }
-            }
-        return target?.let { ResolvedImageTarget(userMessageId = it.id, imageUris = it.content.imageUris) }
     }
 }

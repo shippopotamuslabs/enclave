@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactor
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
@@ -24,10 +25,10 @@ class MediaToolsContributor(
         val imageAssignment = defaultModelRepository.getDefault(ModelType.IMAGE_GENERATION)
         val imageTool =
             when {
-                imageAssignment?.mediaProviderId != null -> {
-                    val provider = mediaProviderRepository.getMediaProvider(checkNotNull(imageAssignment.mediaProviderId))
-                    mediaToolDefinitionFactoryPort.buildImageToolDefinition(provider?.provider?.name)
-                }
+                imageAssignment?.mediaProviderId != null ->
+                    mediaToolDefinitionFactoryPort.buildImageToolDefinition(
+                        resolveMediaProviderName(imageAssignment.mediaProviderId),
+                    )
                 // Local on-device image generation (e.g. Bonsai) has no media provider; the
                 // generate_image tool stays available so chat can still trigger generation.
                 imageAssignment?.localConfigId != null ->
@@ -38,9 +39,9 @@ class MediaToolsContributor(
         val videoAssignment = defaultModelRepository.getDefault(ModelType.VIDEO_GENERATION)
         val videoTool =
             if (videoAssignment?.mediaProviderId != null) {
-                val provider = mediaProviderRepository.getMediaProvider(checkNotNull(videoAssignment.mediaProviderId))
-                if (getProviderCapabilitiesUseCase(provider?.provider?.name).supportsVideo) {
-                    mediaToolDefinitionFactoryPort.buildVideoToolDefinition(provider?.provider?.name)
+                val providerName = resolveMediaProviderName(videoAssignment.mediaProviderId)
+                if (getProviderCapabilitiesUseCase(providerName).supportsVideo) {
+                    mediaToolDefinitionFactoryPort.buildVideoToolDefinition(providerName)
                 } else {
                     null
                 }
@@ -62,4 +63,7 @@ class MediaToolsContributor(
             musicTool = musicTool,
         )
     }
+
+    private suspend fun resolveMediaProviderName(mediaProviderId: MediaProviderId?): String? =
+        mediaProviderId?.let { mediaProviderRepository.getMediaProvider(it)?.provider?.name }
 }

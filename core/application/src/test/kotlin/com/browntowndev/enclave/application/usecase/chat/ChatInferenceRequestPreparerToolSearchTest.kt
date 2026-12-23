@@ -463,8 +463,21 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 resolvedImageTarget = imageTarget
             }
         val defaultModelRepository = FakeDefaultModelPort()
+        val turnContextDependencies =
+            TurnContextDependencies(
+                memoriesRepository = memoriesRepository,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
+                toolExecutor = DummyToolExecutor,
+                searchIntentClassifier = DummySearchIntentClassifier,
+                activeModelProvider = activeModelProvider,
+                messageRepository = messageRepository,
+                defaultModelRepository = defaultModelRepository,
+                mediaProviderRepository = FakeMediaProviderPort(),
+                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+            )
         return ChatInferenceRequestPreparer(
-            activeModelProvider = activeModelProvider,
+            turnContextDependencies = turnContextDependencies,
             settingsRepository =
                 FakeSettingsPort(
                     initial =
@@ -487,27 +500,14 @@ class ChatInferenceRequestPreparerToolSearchTest {
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.SignedOut
                     },
                 ),
-            messageRepository = messageRepository,
             embeddingEnginePort =
                 FakeEmbeddingEngine().apply {
                     uniformEmbedding = ToolSearchTestFixtures.genericTestEmbedding()
                 },
             promptComposer = FakePromptComposer(),
-            defaultModelRepository = defaultModelRepository,
             monotonicToolActivation = monotonicToolActivation,
             turnContextContributors =
-                TurnContextContributors.defaults(
-                    memoriesRepository = memoriesRepository,
-                    toolArgumentsCodecPort = toolArgumentsCodecPort,
-                    toolExecutor = DummyToolExecutor,
-                    searchIntentClassifier = DummySearchIntentClassifier,
-                    activeModelProvider = activeModelProvider,
-                    messageRepository = messageRepository,
-                    defaultModelRepository = defaultModelRepository,
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                ),
+                TurnContextContributors.defaults(dependencies = turnContextDependencies),
             clock = SystemClock(),)
     }
 

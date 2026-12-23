@@ -102,29 +102,29 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
 
     private fun buildPreparer(): ChatInferenceRequestPreparer {
         val defaultModelRepository = FakeDefaultModelPort()
+        val turnContextDependencies =
+            TurnContextDependencies(
+                memoriesRepository = memoriesRepository,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
+                toolExecutor = toolExecutor,
+                searchIntentClassifier = searchIntentClassifier,
+                activeModelProvider = activeModelProvider,
+                messageRepository = messageRepository,
+                defaultModelRepository = defaultModelRepository,
+                mediaProviderRepository = FakeMediaProviderPort(),
+                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+            )
         return ChatInferenceRequestPreparer(
+            turnContextDependencies = turnContextDependencies,
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
-            activeModelProvider = activeModelProvider,
             settingsRepository = settingsRepository,
             entitlementPort = FakeEntitlementPort(),
-            messageRepository = messageRepository,
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
-            defaultModelRepository = defaultModelRepository,
             searchIntentClassifier = searchIntentClassifier,
             turnContextContributors =
-                TurnContextContributors.defaults(
-                    memoriesRepository = memoriesRepository,
-                    toolArgumentsCodecPort = toolArgumentsCodecPort,
-                    toolExecutor = toolExecutor,
-                    searchIntentClassifier = searchIntentClassifier,
-                    activeModelProvider = activeModelProvider,
-                    messageRepository = messageRepository,
-                    defaultModelRepository = defaultModelRepository,
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                ),
+                TurnContextContributors.defaults(dependencies = turnContextDependencies),
             clock = SystemClock(),)
     }
 

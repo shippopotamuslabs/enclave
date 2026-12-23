@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPre
 import com.browntowndev.enclave.application.usecase.chat.DummySearchIntentClassifier
 import com.browntowndev.enclave.application.usecase.chat.DummyToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
+import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -182,28 +183,28 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
             val memoriesRepository = FakeMemoriesPort()
             val activeModelProvider = FakeActiveModelProvider(configuration = visionConfig)
             val defaultModelRepository = FakeDefaultModelPort()
+            val turnContextDependencies =
+                TurnContextDependencies(
+                    memoriesRepository = memoriesRepository,
+                    toolArgumentsCodecPort = toolArgumentsCodecPort,
+                    toolExecutor = DummyToolExecutor,
+                    searchIntentClassifier = DummySearchIntentClassifier,
+                    activeModelProvider = activeModelProvider,
+                    messageRepository = repository,
+                    defaultModelRepository = defaultModelRepository,
+                    mediaProviderRepository = FakeMediaProviderPort(),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                    getProviderCapabilitiesUseCase = capabilities,
+                )
             val preparer = ChatInferenceRequestPreparer(
+                turnContextDependencies = turnContextDependencies,
                 monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                activeModelProvider = activeModelProvider,
                 settingsRepository = FakeSettingsPort(),
                 entitlementPort = FakeEntitlementPort(),
-                messageRepository = repository,
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 promptComposer = FakePromptComposer().apply { resultOverride = "" },
-                defaultModelRepository = defaultModelRepository,
                 turnContextContributors =
-                    TurnContextContributors.defaults(
-                        memoriesRepository = memoriesRepository,
-                        toolArgumentsCodecPort = toolArgumentsCodecPort,
-                        toolExecutor = DummyToolExecutor,
-                        searchIntentClassifier = DummySearchIntentClassifier,
-                        activeModelProvider = activeModelProvider,
-                        messageRepository = repository,
-                        defaultModelRepository = defaultModelRepository,
-                        mediaProviderRepository = FakeMediaProviderPort(),
-                        mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                        getProviderCapabilitiesUseCase = capabilities,
-                    ),
+                    TurnContextContributors.defaults(dependencies = turnContextDependencies),
                 clock = SystemClock(),)
 
             val request = preparer(

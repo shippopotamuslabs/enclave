@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
+import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 
 import com.browntowndev.enclave.domain.util.SystemClock
 
@@ -559,29 +560,29 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     ),
             )
         val defaultModelRepository = FakeDefaultModelPort()
+        val turnContextDependencies =
+            TurnContextDependencies(
+                memoriesRepository = memoriesRepository,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
+                toolExecutor = toolExecutor,
+                searchIntentClassifier = classifier,
+                activeModelProvider = activeModelProvider,
+                messageRepository = messageRepository,
+                defaultModelRepository = defaultModelRepository,
+                mediaProviderRepository = FakeMediaProviderPort(),
+                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+            )
         return ChatInferenceRequestPreparer(
+            turnContextDependencies = turnContextDependencies,
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
-            activeModelProvider = activeModelProvider,
             settingsRepository = FakeSettingsPort(initial = settings),
             entitlementPort = entitlementPort,
-            messageRepository = messageRepository,
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
-            defaultModelRepository = defaultModelRepository,
             searchIntentClassifier = classifier,
             turnContextContributors =
-                TurnContextContributors.defaults(
-                    memoriesRepository = memoriesRepository,
-                    toolArgumentsCodecPort = toolArgumentsCodecPort,
-                    toolExecutor = toolExecutor,
-                    searchIntentClassifier = classifier,
-                    activeModelProvider = activeModelProvider,
-                    messageRepository = messageRepository,
-                    defaultModelRepository = defaultModelRepository,
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                ),
+                TurnContextContributors.defaults(dependencies = turnContextDependencies),
             clock = SystemClock(),)
     }
 

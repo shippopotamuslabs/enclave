@@ -65,11 +65,14 @@ sealed interface TurnContextContribution {
 /**
  * Vision-routing output. Internal: it carries the module-internal
  * [ChatImageHandling] decision, which must not leak into the public
- * contribution API.
+ * contribution API. It stays top-level internal rather than nested
+ * in [TurnContextContribution] because Kotlin rejects internal
+ * members inside an interface, and widening [ChatImageHandling] to
+ * public would be worse. The routing booleans that fed the
+ * [ChatImageHandling] decision inside the contributor are not
+ * carried here: no consumer reads them.
  */
 internal data class VisionContribution(
     val resolvedImageTarget: ResolvedImageTarget?,
-    val activeVisionCapable: Boolean,
-    val apiVisionConfigured: Boolean,
     val imageHandling: ChatImageHandling,
 ) : TurnContextContribution

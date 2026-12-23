@@ -7,12 +7,9 @@ import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.model.cac.CacAccess
@@ -44,13 +41,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 
 class ChatInferenceRequestPreparer(
-    private val activeModelProvider: ActiveModelProviderPort,
+    private val turnContextDependencies: TurnContextDependencies,
     private val settingsRepository: SettingsPort,
     private val entitlementPort: EntitlementPort,
-    private val messageRepository: MessagePort,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,
-    private val defaultModelRepository: DefaultModelPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
     private val monotonicToolActivation: MonotonicToolActivationPort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
@@ -70,7 +65,7 @@ class ChatInferenceRequestPreparer(
         historyMessages: List<Message>? = null,
     ): PreparedChatInferenceRequest {
         val settings = settingsRepository.settingsFlow.first()
-        val config = explicitConfiguration ?: activeModelProvider.getActiveConfiguration(modelType)
+        val config = explicitConfiguration ?: turnContextDependencies.activeModelProvider.getActiveConfiguration(modelType)
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
         // ENC-1156: a Provided assignment for this slot also configures
         // search when the user toggle is on — the tool executors route
@@ -79,7 +74,7 @@ class ChatInferenceRequestPreparer(
         // on the ID token), so eligibility widens here but execution
         // routing stays in the executors.
         val providedAssignment =
-            defaultModelRepository.getDefault(modelType)?.source == ModelSource.PROVIDED
+            turnContextDependencies.defaultModelRepository.getDefault(modelType)?.source == ModelSource.PROVIDED
         val webSearchConfigured =
             settings.isWebSearchSkillConfigured || (settings.searchEnabled && providedAssignment)
         val xSearchConfigured =
@@ -95,7 +90,7 @@ class ChatInferenceRequestPreparer(
             historyMessages
                 ?: if (webSearchConfigured) {
                     try {
-                        messageRepository.getMessagesForChat(chatId)
+                        turnContextDependencies.messageRepository.getMessagesForChat(chatId)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -114,7 +109,7 @@ class ChatInferenceRequestPreparer(
         // keep the repository read exactly as before.
         val userMessage =
             historyMessages?.firstOrNull { it.id == userMessageId }
-                ?: messageRepository.getMessageById(userMessageId)
+                ?: turnContextDependencies.messageRepository.getMessageById(userMessageId)
         val reasoningBudget = resolveLocalReasoningBudget(config)
 
         val embedding = if (prompt.isNotBlank()) embeddingEnginePort.getEmbedding(prompt) else null
@@ -162,92 +157,38 @@ class ChatInferenceRequestPreparer(
                 slots.requireNoNulls()
             }
         val coreMemories =
-            contributions.flatMap { contribution ->
-                when (contribution) {
-                    is TurnContextContribution.MemoryContribution -> contribution.coreMemories
-                    TurnContextContribution.Empty,
-                    is TurnContextContribution.WebSearchContribution,
-                    is TurnContextContribution.XSearchContribution,
-                    is VisionContribution,
-                    is TurnContextContribution.MediaContribution,
-                    -> emptyList()
-                }
-            }
+            contributions
+                .filterIsInstance<TurnContextContribution.MemoryContribution>()
+                .flatMap { it.coreMemories }
         val retrievedMemories =
-            contributions.flatMap { contribution ->
-                when (contribution) {
-                    is TurnContextContribution.MemoryContribution -> contribution.retrievedMemories
-                    TurnContextContribution.Empty,
-                    is TurnContextContribution.WebSearchContribution,
-                    is TurnContextContribution.XSearchContribution,
-                    is VisionContribution,
-                    is TurnContextContribution.MediaContribution,
-                    -> emptyList()
-                }
-            }
+            contributions
+                .filterIsInstance<TurnContextContribution.MemoryContribution>()
+                .flatMap { it.retrievedMemories }
         val retrievedSearchResults =
             contributions.firstNotNullOfOrNull { contribution ->
-                when (contribution) {
-                    is TurnContextContribution.WebSearchContribution -> contribution.resultJson
-                    TurnContextContribution.Empty,
-                    is TurnContextContribution.MemoryContribution,
-                    is TurnContextContribution.XSearchContribution,
-                    is VisionContribution,
-                    is TurnContextContribution.MediaContribution,
-                    -> null
-                }
+                (contribution as? TurnContextContribution.WebSearchContribution)?.resultJson
             }
         val retrievedXSearchResults =
             contributions.firstNotNullOfOrNull { contribution ->
-                when (contribution) {
-                    is TurnContextContribution.XSearchContribution -> contribution.resultJson
-                    TurnContextContribution.Empty,
-                    is TurnContextContribution.MemoryContribution,
-                    is TurnContextContribution.WebSearchContribution,
-                    is VisionContribution,
-                    is TurnContextContribution.MediaContribution,
-                    -> null
-                }
+                (contribution as? TurnContextContribution.XSearchContribution)?.resultJson
             }
         val preRetrievalSources =
             contributions.flatMap { contribution ->
-                when (contribution) {
-                    is TurnContextContribution.WebSearchContribution -> contribution.sources
-                    is TurnContextContribution.XSearchContribution -> contribution.sources
-                    TurnContextContribution.Empty,
-                    is TurnContextContribution.MemoryContribution,
-                    is VisionContribution,
-                    is TurnContextContribution.MediaContribution,
-                    -> emptyList()
-                }
+                (contribution as? TurnContextContribution.WebSearchContribution)?.sources
+                    ?: (contribution as? TurnContextContribution.XSearchContribution)?.sources
+                    ?: emptyList()
             }
 
         val visionContribution =
             contributions.firstNotNullOfOrNull { contribution ->
-                when (contribution) {
-                    is VisionContribution -> contribution
-                    TurnContextContribution.Empty,
-                    is TurnContextContribution.MemoryContribution,
-                    is TurnContextContribution.WebSearchContribution,
-                    is TurnContextContribution.XSearchContribution,
-                    is TurnContextContribution.MediaContribution,
-                    -> null
-                }
+                contribution as? VisionContribution
             }
         val resolvedImageTarget = visionContribution?.resolvedImageTarget
         val hasImageContext = resolvedImageTarget != null
         val imageHandling = visionContribution?.imageHandling ?: ChatImageHandling.NONE
         val mediaContribution =
             contributions.firstNotNullOfOrNull { contribution ->
-                when (contribution) {
-                    is TurnContextContribution.MediaContribution -> contribution
-                    TurnContextContribution.Empty,
-                    is TurnContextContribution.MemoryContribution,
-                    is TurnContextContribution.WebSearchContribution,
-                    is TurnContextContribution.XSearchContribution,
-                    is VisionContribution,
-                    -> null
-                }
+                contribution as? TurnContextContribution.MediaContribution
             }
         val imageTool = mediaContribution?.imageTool
         val videoTool = mediaContribution?.videoTool

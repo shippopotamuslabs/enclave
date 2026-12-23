@@ -3,6 +3,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPre
 import com.browntowndev.enclave.application.usecase.chat.PreparedChatInferenceRequest
 import com.browntowndev.enclave.application.usecase.chat.DummyToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
+import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
@@ -123,8 +124,21 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                         ),
                     ),
             )
+        val turnContextDependencies =
+            TurnContextDependencies(
+                memoriesRepository = memoriesRepository,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
+                toolExecutor = DummyToolExecutor,
+                searchIntentClassifier = searchIntentClassifier,
+                activeModelProvider = activeModelProvider,
+                messageRepository = messageRepository,
+                defaultModelRepository = defaultModelRepository,
+                mediaProviderRepository = FakeMediaProviderPort(),
+                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+            )
         return ChatInferenceRequestPreparer(
-            activeModelProvider = activeModelProvider,
+            turnContextDependencies = turnContextDependencies,
             settingsRepository = fakeSettingsRepository(settings),
             entitlementPort =
                 FakeEntitlementPort(
@@ -134,25 +148,12 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Unknown
                     },
                 ),
-            messageRepository = messageRepository,
             embeddingEnginePort = fakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
-            defaultModelRepository = defaultModelRepository,
             searchIntentClassifier = searchIntentClassifier,
             monotonicToolActivation = monotonicToolActivation,
             turnContextContributors =
-                TurnContextContributors.defaults(
-                    memoriesRepository = memoriesRepository,
-                    toolArgumentsCodecPort = toolArgumentsCodecPort,
-                    toolExecutor = DummyToolExecutor,
-                    searchIntentClassifier = searchIntentClassifier,
-                    activeModelProvider = activeModelProvider,
-                    messageRepository = messageRepository,
-                    defaultModelRepository = defaultModelRepository,
-                    mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                    getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                ),
+                TurnContextContributors.defaults(dependencies = turnContextDependencies),
             clock = SystemClock(),)
     }
 
