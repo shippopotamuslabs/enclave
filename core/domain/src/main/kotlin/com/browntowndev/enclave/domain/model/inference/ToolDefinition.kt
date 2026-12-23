@@ -8,8 +8,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import kotlin.reflect.KClass
 
 data class ToolDefinition(
@@ -66,59 +64,62 @@ data class ToolDefinition(
     }
 
     private fun buildExampleJsonMap(): String {
-        val properties = schema.properties
-        val json =
-            buildJsonObject {
-                properties.forEach { (key, value) ->
-                    val jsonObject = value as JsonObject
-                    val type = jsonObject.resolveSchemaPropertyType() ?: "string"
-                    val enumValue = jsonObject.firstEnumValue()
-
-                    if (enumValue != null) {
-                        put(key, enumValue)
-                    } else {
-                        when (type) {
-                            "string" -> put(key, "...")
-                            "integer", "number" -> put(key, 0)
-                            "boolean" -> put(key, false)
-                            "array" -> {
-                                val itemsObj = jsonObject["items"]?.jsonObject
-                                val exampleElement: JsonElement =
-                                    when {
-                                        itemsObj?.firstEnumValue() != null -> {
-                                            requireNotNull(itemsObj?.firstEnumValue()) {
-                                                "Array items enum value was checked non-null above"
-                                            }
-                                        }
-                                        itemsObj?.containsKey("oneOf") == true ||
-                                            itemsObj?.containsKey("anyOf") == true ||
-                                            itemsObj?.resolveSchemaPropertyType() == "object" -> {
-                                            buildJsonObject {
-                                                put("type", "paragraph")
-                                                put("text", "...")
-                                            }
-                                        }
-                                        else -> {
-                                            val itemType = itemsObj?.resolveSchemaPropertyType() ?: "string"
-                                            when (itemType) {
-                                                "string" -> JsonPrimitive("...")
-                                                "integer", "number" -> JsonPrimitive(0)
-                                                "boolean" -> JsonPrimitive(false)
-                                                else -> JsonPrimitive("...")
-                                            }
-                                        }
-                                    }
-                                putJsonArray(key) {
-                                    add(exampleElement)
-                                }
-                            }
-                            else -> putJsonObject(key) {}
-                        }
-                    }
-                }
+        val entries =
+            schema.properties.map { (key, value) ->
+                exampleEntry(
+                    key = key,
+                    value = value,
+                )
             }
-        return json.toString()
+        return buildJsonObject {
+            entries.forEach { (key, element) -> put(key, element) }
+        }.toString()
     }
+
+    /** Example entry for one schema property: its key paired with the example element. */
+    private fun exampleEntry(
+        key: String,
+        value: JsonElement,
+    ): Pair<String, JsonElement> = key to exampleElementFor(value as JsonObject)
+
+    /** Example element for a property object: its enum value when declared, else a type placeholder. */
+    private fun exampleElementFor(jsonObject: JsonObject): JsonElement {
+        jsonObject.firstEnumValue()?.let { return it }
+        val type = jsonObject.resolveSchemaPropertyType() ?: "string"
+        return when (type) {
+            "string" -> JsonPrimitive("...")
+            "integer", "number" -> JsonPrimitive(0)
+            "boolean" -> JsonPrimitive(false)
+            "array" -> JsonArray(listOf(arrayExampleElement(jsonObject["items"]?.jsonObject)))
+            else -> buildJsonObject {}
+        }
+    }
+
+    /** Example element for an array's items object: enum, paragraph block, or typed placeholder. */
+    private fun arrayExampleElement(itemsObj: JsonObject?): JsonElement {
+        itemsObj?.firstEnumValue()?.let { return it }
+        if (isObjectLikeItems(itemsObj)) {
+            return buildJsonObject {
+                put("type", "paragraph")
+                put("text", "...")
+            }
+        }
+        return primitiveExampleElement(itemsObj?.resolveSchemaPropertyType() ?: "string")
+    }
+
+    /** Whether array items declare a composite (object/oneOf/anyOf) shape. */
+    private fun isObjectLikeItems(itemsObj: JsonObject?): Boolean =
+        itemsObj?.containsKey("oneOf") == true ||
+            itemsObj?.containsKey("anyOf") == true ||
+            itemsObj?.resolveSchemaPropertyType() == "object"
+
+    /** Typed placeholder element for a schema type name. */
+    private fun primitiveExampleElement(type: String): JsonElement =
+        when (type) {
+            "integer", "number" -> JsonPrimitive(0)
+            "boolean" -> JsonPrimitive(false)
+            else -> JsonPrimitive("...")
+        }
 
     private fun buildExampleLiteRtArgs(): String {
         val properties = schema.properties

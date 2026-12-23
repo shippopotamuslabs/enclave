@@ -27,6 +27,29 @@ object ModelApiTransportHeuristics {
     /** Shared bare `429: `-prefix status pattern (ENC-791). */
     val BARE_STATUS_PREFIX_REGEX: Regex = Regex("""\b(\d{3}):\s""")
 
+    /** Substrings marking a transport failure as transient (matched against lowercase messages). */
+    private val TRANSIENT_TRANSPORT_MARKERS =
+        listOf(
+            "idle timeout",
+            "upstream idle timeout",
+            "provider_unavailable",
+            "rate limit",
+            "too many requests",
+            "timeout",
+            "timed out",
+            "connection reset",
+            "connection refused",
+            "temporarily unavailable",
+            "service unavailable",
+            "bad gateway",
+            "gateway timeout",
+            "stream ended unexpectedly",
+            "internal stream ended unexpectedly",
+            "stream failed",
+            "eof",
+            "socket",
+        )
+
     /**
      * First HTTP status captured by [patterns], in the caller's order, that
      * falls in [HTTP_STATUS_MIN]..[HTTP_STATUS_MAX]; null when no pattern
@@ -75,24 +98,7 @@ object ModelApiTransportHeuristics {
         }
 
     fun isTransientTransportMessage(normalizedMessage: String): Boolean =
-        normalizedMessage.contains("idle timeout") ||
-            normalizedMessage.contains("upstream idle timeout") ||
-            normalizedMessage.contains("provider_unavailable") ||
-            normalizedMessage.contains("rate limit") ||
-            normalizedMessage.contains("too many requests") ||
-            normalizedMessage.contains("timeout") ||
-            normalizedMessage.contains("timed out") ||
-            normalizedMessage.contains("connection reset") ||
-            normalizedMessage.contains("connection refused") ||
-            normalizedMessage.contains("temporarily unavailable") ||
-            normalizedMessage.contains("service unavailable") ||
-            normalizedMessage.contains("bad gateway") ||
-            normalizedMessage.contains("gateway timeout") ||
-            normalizedMessage.contains("stream ended unexpectedly") ||
-            normalizedMessage.contains("internal stream ended unexpectedly") ||
-            normalizedMessage.contains("stream failed") ||
-            normalizedMessage.contains("eof") ||
-            normalizedMessage.contains("socket")
+        TRANSIENT_TRANSPORT_MARKERS.any { marker -> normalizedMessage.contains(marker) }
 
     fun isTransientTransportErrorType(error: Throwable): Boolean {
         val name = error::class.simpleName?.lowercase().orEmpty()

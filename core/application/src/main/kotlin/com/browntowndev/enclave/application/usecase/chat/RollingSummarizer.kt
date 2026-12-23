@@ -92,25 +92,7 @@ class RollingSummarizer(
                 appendLine("Compaction trigger: ${trigger.name}")
                 focusInstruction?.let { appendLine("Focus instruction: $it") }
                 historyRef?.let { appendLine("History reference: $it") }
-                stateLedger?.let { ledger ->
-                    appendLine("State ledger snapshot:")
-                    ledger.objective?.let { appendLine("- objective: $it") }
-                    ledger.constraints.forEach { appendLine("- constraint: $it") }
-                    ledger.decisions.forEach { appendLine("- decision: $it") }
-                    ledger.openQuestions.forEach { appendLine("- open question: $it") }
-                    ledger.touchedFiles.forEach { appendLine("- touched file: $it") }
-                    ledger.toolDecisions.forEach { appendLine("- tool decision: $it") }
-                    ledger.artifactStates.forEach { anchor ->
-                        appendLine(
-                            "- artifact ${anchor.artifactId}: ${anchor.lastBlockPreview} " +
-                                "(totalBlocks=${anchor.observedTotalBlocks}, ${anchor.continuationInstruction})",
-                        )
-                    }
-                    ledger.retired.forEach { appendLine("- retired: $it") }
-                    ledger.retirementArtifacts.forEach { appendLine("- retirement artifact: $it") }
-                    ledger.summaryRefs.forEach { appendLine("- summary ref: $it") }
-                    ledger.historyRefs.forEach { appendLine("- history ref: $it") }
-                }
+                stateLedger?.let { ledger -> appendStateLedger(ledger) }
             }.trim()
 
         return """
@@ -122,6 +104,27 @@ class RollingSummarizer(
 
             Summary:
             """.trimIndent()
+    }
+
+    /** Appends the state-ledger snapshot section to this builder, line per entry. */
+    private fun StringBuilder.appendStateLedger(ledger: AgentLoopStateLedger) {
+        appendLine("State ledger snapshot:")
+        ledger.objective?.let { appendLine("- objective: $it") }
+        ledger.constraints.forEach { appendLine("- constraint: $it") }
+        ledger.decisions.forEach { appendLine("- decision: $it") }
+        ledger.openQuestions.forEach { appendLine("- open question: $it") }
+        ledger.touchedFiles.forEach { appendLine("- touched file: $it") }
+        ledger.toolDecisions.forEach { appendLine("- tool decision: $it") }
+        ledger.artifactStates.forEach { anchor ->
+            appendLine(
+                "- artifact ${anchor.artifactId}: ${anchor.lastBlockPreview} " +
+                    "(totalBlocks=${anchor.observedTotalBlocks}, ${anchor.continuationInstruction})",
+            )
+        }
+        ledger.retired.forEach { appendLine("- retired: $it") }
+        ledger.retirementArtifacts.forEach { appendLine("- retirement artifact: $it") }
+        ledger.summaryRefs.forEach { appendLine("- summary ref: $it") }
+        ledger.historyRefs.forEach { appendLine("- history ref: $it") }
     }
 
     suspend fun summarizePrompt(

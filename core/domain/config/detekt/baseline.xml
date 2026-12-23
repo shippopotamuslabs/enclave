@@ -1,12 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:HarnessOutputSanitizer.kt$HarnessOutputSanitizer$private fun findSafeEmitEnd(text: String): Int</ID>
-    <ID>CognitiveComplexMethod:ParsedModelCatalog.kt$fun filterForDownload( catalog: ParsedModelCatalog, suppressImageGenerationSlot: Boolean, suppressImageEditSlot: Boolean = false, ): DownloadCatalogSlice</ID>
-    <ID>CognitiveComplexMethod:ToolDefinition.kt$ToolDefinition$private fun buildExampleJsonMap(): String</ID>
-    <ID>CognitiveComplexMethod:ToolParameters.kt$ToolSchemaGenerator$@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) private fun generateSchemaForClass(klass: KClass&lt;*&gt;): JsonObject</ID>
-    <ID>CognitiveComplexMethod:ToolParameters.kt$ToolSchemaGenerator$private fun generateProperties(klass: KClass&lt;*&gt;): Map&lt;String, JsonElement&gt;</ID>
-    <ID>CyclomaticComplexMethod:HarnessOutputSanitizer.kt$HarnessOutputSanitizer$private fun findSafeEmitEnd(text: String): Int</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

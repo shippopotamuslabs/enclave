@@ -51,7 +51,6 @@ class SyncMessageFilesToCloudUseCase
 
         private fun isSessionValid(expectedUid: String): Boolean = userIdProvider() == expectedUid && cryptoManager.hasCachedKey()
 
-        @Suppress("LoopWithTooManyJumpStatements")
         private suspend fun uploadPendingFiles(
             userId: String,
             pendingUploads: List<com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload>,
@@ -59,75 +58,95 @@ class SyncMessageFilesToCloudUseCase
         ): Boolean {
             for (file in pendingUploads) {
                 if (!isSessionValid(userId)) return false
-                uploadPendingFile(userId = userId, file = file, failures = failures)
+                try {
+                    uploadOneFile(
+                        file = file,
+                        userId = userId,
+                        failures = failures,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failures += e
+                }
             }
             return true
         }
 
-        private suspend fun uploadPendingFile(
-            userId: String,
+        /** Uploads one pending file (or reuses its staged blob) and records the outcome. */
+        private suspend fun uploadOneFile(
             file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
+            userId: String,
             failures: MutableList<Throwable>,
         ) {
-            try {
-                if (isNothingToUpload(file)) {
-                    syncPort.markFailed(file.id)
-                    return
-                }
+            if (isUnuploadable(file)) {
+                syncPort.markFailed(file.id)
+                return
+            }
 
-                val path = "users/$userId/files/${file.id}"
-                var downloadUrl = resolveStagingDownloadUrl(path = path, file = file)
+            val path = "users/$userId/files/${file.id}"
+            var downloadUrl = stagedDownloadUrl(file = file, path = path)
+            if (downloadUrl == null) {
+                downloadUrl =
+                    uploadAndStage(
+                        file = file,
+                        path = path,
+                        failures = failures,
+                    )
+            }
 
-                if (downloadUrl == null && file.content.isNotBlank()) {
-                    downloadUrl = uploadEncryptedContent(path = path, file = file, failures = failures) ?: return
-                }
+            when {
+                downloadUrl != null -> syncPort.markUploaded(file.id, downloadUrl)
+                isNothingToUpload(file) ->
+                    failures += IllegalStateException("Nothing to upload and no staging URL for file ${file.id}")
 
-                markUploadOutcome(file = file, downloadUrl = downloadUrl, failures = failures)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failures += e
+                else -> Unit
             }
         }
 
-        private fun isNothingToUpload(
-            file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
-        ): Boolean = file.content.isBlank() && !file.hasRemoteUrl && file.stagingRemoteUrl == null
+        /** Whether the file has neither content, a remote URL, nor a staged blob to reuse. */
+        private fun isUnuploadable(file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload): Boolean =
+            file.content.isBlank() && !file.hasRemoteUrl && file.stagingRemoteUrl == null
 
-        private suspend fun resolveStagingDownloadUrl(
-            path: String,
-            file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
-        ): String? {
-            val stagingRemoteUrl = file.stagingRemoteUrl
-            if (stagingRemoteUrl.isNullOrBlank()) return null
-            return if (cloudStoragePort.exists(path)) stagingRemoteUrl else null
-        }
+        /** Whether the file ended with neither local content uploaded nor a remote URL. */
+        private fun isNothingToUpload(file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload): Boolean =
+            file.content.isBlank() && !file.hasRemoteUrl
 
-        // Returns null when encryption failed (the failure is already recorded in
-        // [failures]); the caller then skips the finalize step for this file.
-        private suspend fun uploadEncryptedContent(
-            path: String,
+        /** The staged blob URL when the staged object still exists in cloud storage. */
+        private suspend fun stagedDownloadUrl(
             file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
+            path: String,
+        ): String? =
+            file.stagingRemoteUrl
+                ?.takeIf { it.isNotBlank() }
+                ?.takeIf { cloudStoragePort.exists(path) }
+
+        /**
+         * Encrypts and uploads the file content, stages the resulting URL, and returns it;
+         * returns null for blank content or after recording an encryption failure.
+         */
+        private suspend fun uploadAndStage(
+            file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
+            path: String,
             failures: MutableList<Throwable>,
         ): String? {
-            val fileBytes = decodeFileContent(file.content)
-            val encryptionResult =
-                cryptoManager.encryptBytes(
-                    fileBytes,
-                    VaultAadContexts.cloudBlob("MessageFileEntity", file.id),
-                )
-            val failure = encryptionResult.exceptionOrNull()
-            if (failure != null) {
-                failures += failure
+            if (file.content.isBlank()) {
                 return null
             }
-            cloudStoragePort.uploadBytes(path, encryptionResult.getOrThrow())
+            val encrypted =
+                encryptOrNull(
+                    fileBytes = decodeContent(file.content),
+                    fileId = file.id,
+                    failures = failures,
+                ) ?: return null
+            cloudStoragePort.uploadBytes(path, encrypted)
             val downloadUrl = cloudStoragePort.downloadUrl(path)
             syncPort.updateStagingUrl(file.id, downloadUrl)
             return downloadUrl
         }
 
-        private fun decodeFileContent(content: String): ByteArray =
+        /** Decodes `BASE64:`-prefixed content, or takes the raw UTF-8 bytes otherwise. */
+        private fun decodeContent(content: String): ByteArray =
             if (content.startsWith("BASE64:")) {
                 java.util.Base64
                     .getMimeDecoder()
@@ -136,18 +155,23 @@ class SyncMessageFilesToCloudUseCase
                 content.toByteArray(Charsets.UTF_8)
             }
 
-        private suspend fun markUploadOutcome(
-            file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
-            downloadUrl: String?,
+        /** Encrypts [fileBytes], recording (and returning null on) an encryption failure. */
+        private fun encryptOrNull(
+            fileBytes: ByteArray,
+            fileId: String,
             failures: MutableList<Throwable>,
-        ) {
-            if (downloadUrl != null) {
-                syncPort.markUploaded(file.id, downloadUrl)
-                return
+        ): ByteArray? {
+            val encryptionResult =
+                cryptoManager.encryptBytes(
+                    fileBytes,
+                    VaultAadContexts.cloudBlob("MessageFileEntity", fileId),
+                )
+            val failure = encryptionResult.exceptionOrNull()
+            if (failure != null) {
+                failures += failure
+                return null
             }
-            if (file.content.isBlank() && !file.hasRemoteUrl) {
-                failures += IllegalStateException("Nothing to upload and no staging URL for file ${file.id}")
-            }
+            return encryptionResult.getOrThrow()
         }
 
         private suspend fun deletePendingFiles(

@@ -184,14 +184,70 @@ open class PrepareModelDeletionUseCase
             val candidates = mutableListOf<ReassignmentCandidate>()
 
             if (!requireApiVisionOnly) {
-                addLocalCandidates(
-                    candidates = candidates,
-                    localAssets = localAssets,
-                    excludeLocalModelId = excludeLocalModelId,
-                    excludeLocalConfigId = excludeLocalConfigId,
-                    requireVisionCompatibility = requireVisionCompatibility,
+                candidates.addAll(
+                    localCandidates(
+                        localAssets = localAssets,
+                        excludeLocalModelId = excludeLocalModelId,
+                        excludeLocalConfigId = excludeLocalConfigId,
+                        requireVisionCompatibility = requireVisionCompatibility,
+                    ),
                 )
             }
+
+            candidates.addAll(
+                apiCandidates(
+                    apiAssets = apiAssets,
+                    excludeApiCredentialsId = excludeApiCredentialsId,
+                    excludeApiConfigId = excludeApiConfigId,
+                    requireVisionCompatibility = requireVisionCompatibility,
+                ),
+            )
+
+            if (ModelType.IMAGE_GENERATION in modelTypesNeedingReassignment) {
+                candidates.addAll(mediaCandidates())
+            }
+
+            return candidates
+        }
+
+        /** On-device reassignment candidates, skipping the excluded model/config and non-vision assets when required. */
+        private fun localCandidates(
+            localAssets: List<LocalModelAsset>,
+            excludeLocalModelId: LocalModelId?,
+            excludeLocalConfigId: LocalModelConfigurationId?,
+            requireVisionCompatibility: Boolean,
+        ): List<ReassignmentCandidate> {
+            val candidates = mutableListOf<ReassignmentCandidate>()
+
+            localAssets.forEach { asset ->
+                if (asset.metadata.id == excludeLocalModelId) return@forEach
+                if (requireVisionCompatibility && !asset.metadata.isMultimodal) return@forEach
+
+                asset.configurations.forEach { config ->
+                    if (config.id == excludeLocalConfigId) return@forEach
+                    candidates.add(
+                        ReassignmentCandidate(
+                            configId = config.id,
+                            source = ModelSource.ON_DEVICE,
+                            assetDisplayName = asset.metadata.displayName,
+                            configDisplayName = config.displayName,
+                            localModelId = asset.metadata.id,
+                        ),
+                    )
+                }
+            }
+
+            return candidates
+        }
+
+        /** API reassignment candidates, skipping the excluded credentials/config and non-vision configs when required. */
+        private fun apiCandidates(
+            apiAssets: List<ApiModelAsset>,
+            excludeApiCredentialsId: ApiCredentialsId?,
+            excludeApiConfigId: ApiModelConfigurationId?,
+            requireVisionCompatibility: Boolean,
+        ): List<ReassignmentCandidate> {
+            val candidates = mutableListOf<ReassignmentCandidate>()
 
             apiAssets.forEach { asset ->
                 if (asset.credentials.id == excludeApiCredentialsId) return@forEach
@@ -212,50 +268,26 @@ open class PrepareModelDeletionUseCase
                 }
             }
 
-            if (ModelType.IMAGE_GENERATION in modelTypesNeedingReassignment) {
-                val mediaProviders = getMediaProvidersUseCase().first()
-                mediaProviders
-                    .filter { it.capability == MediaCapability.IMAGE }
-                    .forEach { provider ->
-                        candidates.add(
-                            ReassignmentCandidate(
-                                mediaProviderId = provider.id,
-                                source = ModelSource.API,
-                                assetDisplayName = provider.displayName,
-                                configDisplayName = provider.modelName ?: provider.capability.displayName,
-                                providerName = provider.provider.name,
-                            ),
-                        )
-                    }
-            }
-
             return candidates
         }
 
-        private fun addLocalCandidates(
-            candidates: MutableList<ReassignmentCandidate>,
-            localAssets: List<LocalModelAsset>,
-            excludeLocalModelId: LocalModelId?,
-            excludeLocalConfigId: LocalModelConfigurationId?,
-            requireVisionCompatibility: Boolean,
-        ) {
-            localAssets
-                .filter { it.metadata.id != excludeLocalModelId }
-                .filter { !requireVisionCompatibility || it.metadata.isMultimodal }
-                .forEach { asset ->
-                    asset.configurations
-                        .filter { it.id != excludeLocalConfigId }
-                        .forEach { config ->
-                            candidates.add(
-                                ReassignmentCandidate(
-                                    configId = config.id,
-                                    source = ModelSource.ON_DEVICE,
-                                    assetDisplayName = asset.metadata.displayName,
-                                    configDisplayName = config.displayName,
-                                    localModelId = asset.metadata.id,
-                                ),
-                            )
-                        }
+        /** Media-provider candidates for a reassigned IMAGE_GENERATION slot. */
+        private suspend fun mediaCandidates(): List<ReassignmentCandidate> {
+            val candidates = mutableListOf<ReassignmentCandidate>()
+            val mediaProviders = getMediaProvidersUseCase().first()
+            mediaProviders
+                .filter { it.capability == MediaCapability.IMAGE }
+                .forEach { provider ->
+                    candidates.add(
+                        ReassignmentCandidate(
+                            mediaProviderId = provider.id,
+                            source = ModelSource.API,
+                            assetDisplayName = provider.displayName,
+                            configDisplayName = provider.modelName ?: provider.capability.displayName,
+                            providerName = provider.provider.name,
+                        ),
+                    )
                 }
+            return candidates
         }
     }
