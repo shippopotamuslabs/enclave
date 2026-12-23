@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
@@ -14,6 +15,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
@@ -62,13 +64,13 @@ class GetChatCapablePresetsUseCaseTest {
                 listOf(
                     localAsset(
                         displayName = "Qwen 3 8B",
-                        isImageGenerationCapable = false,
                         configId = "preset-A",
                     ),
+                    // Real on-device pack member: pinned SHA, catalog config id, no utilityType.
                     localAsset(
                         displayName = "SD 1.5",
-                        isImageGenerationCapable = true,
-                        configId = "preset-B",
+                        configId = "sd15-local-config",
+                        sha256 = LocalImageGenerationModelRegistry.SD15_QNN_SHA256,
                     ),
                 )
             apiRepo.credentials =
@@ -102,6 +104,91 @@ class GetChatCapablePresetsUseCaseTest {
                     .single()
                     .credentials.displayName,
             )
+        }
+
+    @Test
+    @DisplayName("ENC-1036 — mixed kinds: every image pack excluded, chat models retained")
+    fun enc1036_mixedKinds_excludesAllImagePacks() =
+        runTest {
+            localRepo.assets =
+                listOf(
+                    localAsset(
+                        displayName = "Qwen 3 8B",
+                        configId = "preset-qwen",
+                    ),
+                    localAsset(
+                        displayName = "Gemma 4 E4B",
+                        configId = "preset-gemma",
+                    ),
+                    localAsset(
+                        displayName = "Stable Diffusion 1.5 (NPU)",
+                        configId = "sd15-local-config",
+                        sha256 = LocalImageGenerationModelRegistry.SD15_QNN_SHA256,
+                    ),
+                    localAsset(
+                        displayName = "Stable Diffusion 1.5 (CPU)",
+                        configId = "sd15-cpu-local-config",
+                        sha256 = LocalImageGenerationModelRegistry.SD15_CPU_SHA256,
+                    ),
+                    localAsset(
+                        displayName = "Stable Diffusion XL (NPU)",
+                        configId = "sdxl-local-config",
+                        sha256 = LocalImageGenerationModelRegistry.SDXL_QNN_SHA256,
+                    ),
+                    localAsset(
+                        displayName = "Juggernaut XL (NPU)",
+                        configId = "juggernaut-local-config",
+                        sha256 = LocalImageGenerationModelRegistry.JUGGERNAUT_XL_QNN_SHA256,
+                    ),
+                    localAsset(
+                        displayName = "Whisper",
+                        configId = "preset-whisper",
+                        utilityType = UtilityType.WHISPER,
+                    ),
+                )
+
+            useCase().test {
+                val presets = awaitItem()
+
+                assertEquals(
+                    listOf("Qwen 3 8B", "Gemma 4 E4B"),
+                    presets.localAssets.map { it.metadata.displayName },
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    @DisplayName("ENC-1036 — stale SHA with image catalog config id still excluded")
+    fun enc1036_staleShaImageConfigId_excluded() =
+        runTest {
+            localRepo.assets =
+                listOf(
+                    localAsset(
+                        displayName = "Gemma 4 E4B",
+                        configId = "preset-gemma",
+                    ),
+                    localAsset(
+                        displayName = "Juggernaut XL (NPU) drifted",
+                        configId = "juggernaut-local-config",
+                        sha256 = "0".repeat(64),
+                    ),
+                    localAsset(
+                        displayName = "Stable Diffusion 1.5 (CPU) drifted",
+                        configId = "sd15-cpu-local-config",
+                        sha256 = "1".repeat(64),
+                    ),
+                )
+
+            useCase().test {
+                val presets = awaitItem()
+
+                assertEquals(
+                    listOf("Gemma 4 E4B"),
+                    presets.localAssets.map { it.metadata.displayName },
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -157,8 +244,9 @@ class GetChatCapablePresetsUseCaseTest {
 
     private fun localAsset(
         displayName: String,
-        isImageGenerationCapable: Boolean,
         configId: String,
+        sha256: String = "sha-$displayName",
+        utilityType: UtilityType? = null,
     ): LocalModelAsset =
         LocalModelAsset(
             metadata =
@@ -168,11 +256,11 @@ class GetChatCapablePresetsUseCaseTest {
                     huggingFaceModelName = displayName,
                     remoteFileName = "$displayName.bin",
                     localFileName = "$displayName.bin",
-                    sha256 = "sha-$displayName",
+                    sha256 = sha256,
                     sizeInBytes = 1L,
                     modelFileFormat = ModelFileFormat.GGUF,
                     source = DownloadSource.HUGGING_FACE,
-                    utilityType = if (isImageGenerationCapable) UtilityType.SD15_QNN_PACK else null,
+                    utilityType = utilityType,
                 ),
             configurations =
                 listOf(

@@ -123,6 +123,39 @@ object LocalImageGenerationModelRegistry {
         descriptors.firstOrNull { it.catalogConfigId == configId }?.packId
 
     /**
+     * Pack identity for an installed asset: the registry descriptor's pack id when the
+     * persisted SHA matches a pin, else the pack id for a catalog config id the asset
+     * still carries (the persisted SHA may have drifted). Null for non-diffusion assets.
+     * This is the single diffusion-identity signal for pickers and list filters.
+     * It is broad identity: it also matches assets whose persisted SHA drifted from
+     * the registry pin. Use [isRunnableImageGenerationAsset] for the stricter check
+     * that a descriptor-matched (SHA-pinned) model can actually run.
+     */
+    fun packIdFor(asset: LocalModelAsset): String? =
+        descriptorFor(asset)?.packId
+            ?: asset.configurations.firstNotNullOfOrNull { config ->
+                packIdForConfigId(config.id.value)
+            }
+
+    /**
+     * Broad identity: true when [asset] is an on-device diffusion model (any registered
+     * pack), matched by SHA pin or by catalog config id. Use this for kind filtering
+     * (for example, excluding image models from a chat picker), where a drifted SHA
+     * must still count as an image model. Distinct from
+     * [isRunnableImageGenerationAsset], which requires a descriptor match.
+     */
+    fun isImageGenerationAsset(asset: LocalModelAsset): Boolean = packIdFor(asset) != null
+
+    /**
+     * Runnable check: true when [asset] matches a registry descriptor by SHA pin
+     * (and carries at least one configuration). This is the single implementation
+     * behind the policy `supports` predicates. Distinct from the broad identity
+     * checks ([packIdFor] / [isImageGenerationAsset]): a drifted SHA fails this
+     * check even though the asset is still an image-generation asset by identity.
+     */
+    fun isRunnableImageGenerationAsset(asset: LocalModelAsset): Boolean = descriptorFor(asset) != null
+
+    /**
      * Authoritative slot membership for a local image-generation asset. The catalog declares a
      * single default via `defaultAssignments`, but that field is not persisted to the local
      * registry, so the settings UI must derive the *assignable* slots from the descriptor instead.

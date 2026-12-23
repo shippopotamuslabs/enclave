@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
@@ -54,10 +55,15 @@ open class GetChatCapablePresetsUseCase
             return ProvidedModelCatalog.models.filter { it.modelId in effectiveIds }
         }
 
+        // Diffusion pack members carry no utilityType on device, so the utility check
+        // alone leaks image models into chat (ENC-1036). The registry predicate is
+        // the kind filter: SHA-pinned packs and stale-SHA assets that still carry a
+        // diffusion catalog config id are both image-generation assets, never chat.
         private fun filterLocalAssets(assets: List<LocalModelAsset>): List<LocalModelAsset> =
             assets.filter { asset ->
                 asset.configurations.isNotEmpty() &&
-                    asset.metadata.utilityType == null
+                    asset.metadata.utilityType == null &&
+                    !LocalImageGenerationModelRegistry.isImageGenerationAsset(asset)
             }
 
         private fun groupApiAssets(

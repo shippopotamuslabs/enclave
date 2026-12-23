@@ -28,5 +28,6 @@ sealed interface ImageGenerationTarget {
 }
 
 object LocalStableDiffusionModelPolicy {
-    fun supports(asset: LocalModelAsset): Boolean = LocalImageGenerationModelRegistry.descriptorFor(asset) != null
+    fun supports(asset: LocalModelAsset): Boolean =
+        LocalImageGenerationModelRegistry.isRunnableImageGenerationAsset(asset)
 }
