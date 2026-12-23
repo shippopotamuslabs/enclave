@@ -270,10 +270,14 @@ export async function validateCatalogRequest(
         model: catalogModel.upstreamId,
         stream,
     };
-    // Catalog allowlist pins routing; caller-supplied fallback/routing
-    // fields are not forwarded.
+    // Catalog allowlist pins model selection; never forward model-fallback lists.
     delete upstreamBody.models;
-    delete upstreamBody.provider;
+    const sanitizedProvider = sanitizeProviderRouting(callerBody.provider);
+    if (sanitizedProvider !== undefined) {
+        upstreamBody.provider = sanitizedProvider;
+    } else {
+        delete upstreamBody.provider;
+    }
     if (stream) {
         const callerStreamOptions = isRecord(callerBody.stream_options)
             ? callerBody.stream_options
@@ -282,6 +286,72 @@ export async function validateCatalogRequest(
     }
 
     return { ok: true, model, catalogModel, catalogSource, stream, upstreamBody };
+}
+
+const PROVIDER_SLUG_PATTERN = /^[a-z0-9][a-z0-9._/-]{0,63}$/i;
+const MAX_PROVIDER_SLUGS = 16;
+const ALLOWED_DATA_COLLECTION = new Set(['allow', 'deny']);
+const ALLOWED_PROVIDER_SORT = new Set(['price', 'latency', 'throughput']);
+
+function sanitizeProviderSlugList(value: unknown): string[] | undefined {
+    if (!Array.isArray(value)) {
+        return undefined;
+    }
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of value) {
+        if (typeof item !== 'string') {
+            continue;
+        }
+        const trimmed = item.trim();
+        if (!PROVIDER_SLUG_PATTERN.test(trimmed) || seen.has(trimmed)) {
+            continue;
+        }
+        seen.add(trimmed);
+        result.push(trimmed);
+        if (result.length >= MAX_PROVIDER_SLUGS) {
+            break;
+        }
+    }
+    return result.length > 0 ? result : undefined;
+}
+
+/**
+ * Allowlists the safe OpenRouter `provider` routing fields for Provided
+ * inference (ENC-1077). Unknown keys and invalid enum/type values are
+ * dropped; returns `undefined` when nothing valid remains.
+ */
+export function sanitizeProviderRouting(
+    raw: unknown,
+): Record<string, unknown> | undefined {
+    if (!isRecord(raw)) {
+        return undefined;
+    }
+    const out: Record<string, unknown> = {};
+    const order = sanitizeProviderSlugList(raw.order);
+    if (order !== undefined) {
+        out.order = order;
+    }
+    const only = sanitizeProviderSlugList(raw.only);
+    if (only !== undefined) {
+        out.only = only;
+    }
+    if (typeof raw.allow_fallbacks === 'boolean') {
+        out.allow_fallbacks = raw.allow_fallbacks;
+    }
+    if (typeof raw.require_parameters === 'boolean') {
+        out.require_parameters = raw.require_parameters;
+    }
+    if (typeof raw.zdr === 'boolean') {
+        out.zdr = raw.zdr;
+    }
+    if (typeof raw.data_collection === 'string' && ALLOWED_DATA_COLLECTION.has(raw.data_collection)) {
+        out.data_collection = raw.data_collection;
+    }
+    if (typeof raw.sort === 'string' && ALLOWED_PROVIDER_SORT.has(raw.sort)) {
+        out.sort = raw.sort;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**

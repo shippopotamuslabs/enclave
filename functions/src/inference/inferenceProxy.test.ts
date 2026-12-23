@@ -535,7 +535,7 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
-        it('strips caller-supplied models/provider routing fields from the upstream body', async () => {
+        it('always strips caller-supplied models and drops unknown/invalid provider fields', async () => {
             const upstreamBody = {
                 id: 'chatcmpl-1',
                 choices: [{ message: { role: 'assistant', content: 'hello' } }],
@@ -548,7 +548,13 @@ describe('inferenceProxy (ENC-740)', () => {
                         model: VALID_MODEL,
                         messages: [{ role: 'user', content: 'hi' }],
                         models: ['some/non-catalog-model'],
-                        provider: { order: ['some/non-catalog-model'] },
+                        provider: {
+                            order: ['bad slug with spaces', ''],
+                            data_collection: 'maybe',
+                            sort: 'random',
+                            allow_fallbacks: 'yes',
+                            unknown_key: 'dropped',
+                        },
                     },
                 }),
                 deps,
@@ -561,6 +567,79 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(sentBody).to.not.have.property('models');
             expect(sentBody).to.not.have.property('provider');
             expect(sentBody.model).to.equal(VALID_MODEL);
+        });
+
+        it('forwards allowlisted pinned provider routing and drops models (ENC-1077)', async () => {
+            const upstreamBody = {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'hello' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            };
+            const { deps, fetch } = makeDeps({}, [jsonResponse(200, upstreamBody)]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        models: ['evil/fallback'],
+                        provider: {
+                            order: ['amazon-bedrock/eu-west-1', 'amazon-bedrock/eu-west-1'],
+                            only: ['amazon-bedrock/eu-west-1'],
+                            allow_fallbacks: false,
+                            max_price: { prompt: 0.01 },
+                        },
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<
+                string,
+                unknown
+            >;
+            expect(sentBody).to.not.have.property('models');
+            expect(sentBody.provider).to.deep.equal({
+                order: ['amazon-bedrock/eu-west-1'],
+                only: ['amazon-bedrock/eu-west-1'],
+                allow_fallbacks: false,
+            });
+        });
+
+        it('forwards data_collection deny, zdr, require_parameters, and sort (ENC-1077)', async () => {
+            const upstreamBody = {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'hello' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            };
+            const { deps, fetch } = makeDeps({}, [jsonResponse(200, upstreamBody)]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        provider: {
+                            allow_fallbacks: true,
+                            require_parameters: true,
+                            data_collection: 'deny',
+                            zdr: true,
+                            sort: 'price',
+                        },
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<
+                string,
+                unknown
+            >;
+            expect(sentBody.provider).to.deep.equal({
+                allow_fallbacks: true,
+                require_parameters: true,
+                data_collection: 'deny',
+                zdr: true,
+                sort: 'price',
+            });
         });
 
         it('fires onUsage once (completed, no usage) on a non-streaming 200 with invalid JSON', async () => {
