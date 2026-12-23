@@ -21,7 +21,6 @@ internal fun String.startsWithAny(vararg values: String): Boolean = values.any {
  */
 internal fun DiscoveredApiModel.applyCatalogCapabilities(
     provider: ApiProvider,
-    supportedGenerationMethods: List<String> = emptyList(),
     isChatOverride: Boolean? = null,
     isImageGenOverride: Boolean? = null,
     isVideoGenOverride: Boolean? = null,
@@ -31,13 +30,11 @@ internal fun DiscoveredApiModel.applyCatalogCapabilities(
     val isImageGen =
         resolveIsImageGen(
             provider = provider,
-            supportedGenerationMethods = supportedGenerationMethods,
             isImageGenOverride = isImageGenOverride,
         )
     val isVideoGen =
         resolveIsVideoGen(
             provider = provider,
-            supportedGenerationMethods = supportedGenerationMethods,
             isVideoGenOverride = isVideoGenOverride,
         )
     val isMusicGen = resolveIsMusicGen(provider = provider)
@@ -73,17 +70,15 @@ private fun DiscoveredApiModel.isBlacklistedCatalogModel(provider: ApiProvider):
 
 private fun DiscoveredApiModel.resolveIsImageGen(
     provider: ApiProvider,
-    supportedGenerationMethods: List<String>,
     isImageGenOverride: Boolean?,
 ): Boolean =
     when (provider) {
         ApiProvider.OPENAI -> id.mediaHintMatchesAny("dall-e-3", "gpt-image-")
-        ApiProvider.GOOGLE -> {
-            val predictImagen =
-                supportedGenerationMethods.any { it.equals("predict", ignoreCase = true) } &&
-                    id.contains("imagen", ignoreCase = true)
-            id.mediaHintMatchesAny("imagen-3", "nano-banana") || predictImagen
-        }
+        // ENC-950: the supportedGenerationMethods signal is removed — no
+        // caller ever passed non-default methods (sole prod caller uses
+        // the empty default), so the Google predict term was unreachable
+        // and default-equivalent. Name-based Google terms are unchanged.
+        ApiProvider.GOOGLE -> id.mediaHintMatchesAny("imagen-3", "nano-banana")
         ApiProvider.XAI -> isImageGenOverride ?: false
         // ENC-950: fal capabilities come from discovered metadata only —
         // the declared flag or an IMAGE output-schema kind. The model id
@@ -94,13 +89,12 @@ private fun DiscoveredApiModel.resolveIsImageGen(
 
 private fun DiscoveredApiModel.resolveIsVideoGen(
     provider: ApiProvider,
-    supportedGenerationMethods: List<String>,
     isVideoGenOverride: Boolean?,
 ): Boolean =
     when (provider) {
-        ApiProvider.GOOGLE ->
-            id.contains("veo", ignoreCase = true) ||
-                supportedGenerationMethods.any { it.equals("predictLongRunning", ignoreCase = true) }
+        // predictLongRunning term removed with the methods signal (see
+        // resolveIsImageGen); the veo name term is unchanged.
+        ApiProvider.GOOGLE -> id.contains("veo", ignoreCase = true)
         ApiProvider.XAI -> isVideoGenOverride ?: false
         // ENC-950: declared flag or VIDEO output-schema kind only.
         ApiProvider.FAL -> isVideoGenerationCapable || outputHasKind(OutputMediaKind.VIDEO)

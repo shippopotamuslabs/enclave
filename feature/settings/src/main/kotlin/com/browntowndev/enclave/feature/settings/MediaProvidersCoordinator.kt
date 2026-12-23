@@ -49,8 +49,8 @@ internal class MediaProvidersCoordinator
                 ProviderAssetOps<MediaProviderAssetUi, MediaProviderId>(
                     newDraft = { MediaProviderAssetUi(provider = ApiProviderUi.OPENAI, capability = MediaCapabilityUi.IMAGE) },
                     selectedModelIdFor = { asset -> asset.modelName.takeIf(String::isNotBlank) },
-                    filterModels = { models, provider, asset ->
-                        ApiProviderModelPolicy.filterMediaModels(models, asset.capability.toDomain(), provider)
+                    filterModels = { models, _, asset ->
+                        ApiProviderModelPolicy.filterMediaModels(models, asset.capability.toDomain())
                     },
                     setDefaultForId = { assignments, id, asset ->
                         mediaModelTypesFor(asset.capability.toDomain(), asset.tasks.map { it.toDomain() }.toSet())

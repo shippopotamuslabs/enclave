@@ -214,13 +214,9 @@ object ApiProviderModelPolicy {
      * narrowed to models offering one of [requiredTasks] when the draft's
      * tasks are known.
      */
-    // `provider` retained for call-site compatibility (named arguments);
-    // candidacy is metadata-based for every provider since ENC-950.
-    @Suppress("UnusedParameter")
     fun filterMediaModels(
         models: List<DiscoveredApiModel>,
         capability: MediaCapability,
-        provider: ApiProvider,
         requiredTasks: Set<MediaTask> = emptySet(),
     ): List<DiscoveredApiModel> =
         models.filter { model ->

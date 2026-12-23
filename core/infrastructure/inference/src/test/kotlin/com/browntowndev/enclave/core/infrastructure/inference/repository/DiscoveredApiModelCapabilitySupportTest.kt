@@ -124,7 +124,66 @@ class DiscoveredApiModelCapabilitySupportTest {
         val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
 
         assertTrue(result?.isVideoGenerationCapable == true)
-        assertEquals(setOf(MediaTask.TEXT_TO_VIDEO, MediaTask.IMAGE_TO_VIDEO), result?.tasks)
+        // PR-Agent A: REQUIRED input cannot run text-only generation, so
+        // only the reference-image task is derived (no TEXT_TO_VIDEO).
+        assertEquals(setOf(MediaTask.IMAGE_TO_VIDEO), result?.tasks)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `fal flag-only image model gains text-to-image task`() {
+        val model =
+            DiscoveredApiModel(
+                id = "vendor/custom-5",
+                isImageGenerationCapable = true,
+            )
+
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
+
+        assertTrue(result?.isImageGenerationCapable == true)
+        assertEquals(setOf(MediaTask.TEXT_TO_IMAGE), result?.tasks)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `fal flag-only image model with required input gains edit task only`() {
+        val model =
+            DiscoveredApiModel(
+                id = "vendor/custom-6",
+                isImageGenerationCapable = true,
+                inputSchema = ModelGenerationInputSchema(imageInput = ImageInputRequirement.REQUIRED),
+            )
+
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
+
+        assertTrue(result?.isImageGenerationCapable == true)
+        assertEquals(setOf(MediaTask.EDIT_IMAGE), result?.tasks)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `fal any-kind output schema grants no capability`() {
+        val model =
+            DiscoveredApiModel(
+                id = "vendor/custom-7",
+                outputSchema =
+                    ModelGenerationOutputSchema(
+                        mediaUrlPaths =
+                            listOf(
+                                OutputMediaUrlPath(
+                                    segments = listOf("url"),
+                                    kind = OutputMediaKind.ANY,
+                                ),
+                            ),
+                    ),
+            )
+
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
+
+        assertFalse(result?.isImageGenerationCapable == true)
+        assertFalse(result?.isVideoGenerationCapable == true)
+        assertFalse(result?.isAudioGenerationCapable == true)
+        assertEquals(emptySet<MediaTask>(), result?.tasks)
     }
 
     @Test

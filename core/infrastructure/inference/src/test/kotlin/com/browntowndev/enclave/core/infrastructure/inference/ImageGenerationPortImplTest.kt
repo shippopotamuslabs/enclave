@@ -117,6 +117,28 @@ class ImageGenerationPortImplTest {
         }
 
     @Test
+    fun generateImage_falBlankModelWithReference_returnsConfigFailureBeforeTaskCheck() =
+        runTest {
+            // PR-Agent B: the config check runs before the reference/task
+            // check, so a blank model with a reference image surfaces the
+            // configuration error, not a misleading task-support message.
+            val falProvider =
+                provider(ApiProvider.FAL, modelName = null).copy(tasks = setOf(MediaTask.TEXT_TO_IMAGE))
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+
+            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+
+            val result = port.generateImage("draw", remoteTarget(), settings)
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("No fal model selected") == true,
+            )
+            assertTrue(falAdapter.calls.isEmpty())
+        }
+
+    @Test
     fun generateImage_falProviderBlankModelName_returnsConfigFailureWithoutCallingAdapter() =
         runTest {
             val falProvider = provider(ApiProvider.FAL, modelName = "  ")
@@ -157,6 +179,35 @@ class ImageGenerationPortImplTest {
             assertEquals(descriptor, call.referenceImageField)
             assertTrue(call.referenceImage?.contentEquals("png".toByteArray()) == true)
             assertEquals(true, call.supportsEdit)
+            assertTrue(loggingPort.warningCalls.isEmpty())
+        }
+
+    @Test
+    fun generateImage_falUnavailableDescriptor_logsVisibleDegradationWarning() =
+        runTest {
+            // ENC-950 fix round 2 (item 1): normal descriptor absence is
+            // visible degradation, not silent — one warning naming the
+            // model and the flat default, then generation proceeds.
+            val falProvider =
+                provider(ApiProvider.FAL, modelName = "vendor/custom")
+                    .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
+            mediaProviderRepository.emitProviders(listOf(falProvider))
+            apiKeyProvider.saveApiKey("alias", "secret-key-value")
+            falAdapter.result = Result.success(listOf("fal".toByteArray()))
+
+            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+
+            val result = port.generateImage("draw", remoteTarget(), settings)
+
+            assertTrue(result.isSuccess)
+            val call = falAdapter.calls.single()
+            assertEquals("vendor/custom", call.modelId)
+            assertEquals(null, call.referenceImageField)
+            val warning = loggingPort.warningCalls.single()
+            assertTrue(warning.second.contains("descriptor unavailable"))
+            assertTrue(warning.second.contains("vendor/custom"))
+            assertTrue(warning.second.contains("flat image_url default"))
+            assertTrue(!warning.second.contains("secret-key-value"))
         }
 
     @Test

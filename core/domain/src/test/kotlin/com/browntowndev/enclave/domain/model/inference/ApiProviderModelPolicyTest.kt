@@ -706,19 +706,19 @@ class ApiProviderModelPolicyTest {
         assertEquals(
             listOf("img-model", "fal-ai/flux-pro/kontext"),
             ApiProviderModelPolicy
-                .filterMediaModels(models, MediaCapability.IMAGE, ApiProvider.OPENAI)
+                .filterMediaModels(models, MediaCapability.IMAGE)
                 .map { it.id },
         )
         assertEquals(
             listOf("vid-model"),
             ApiProviderModelPolicy
-                .filterMediaModels(models, MediaCapability.VIDEO, ApiProvider.OPENAI)
+                .filterMediaModels(models, MediaCapability.VIDEO)
                 .map { it.id },
         )
         assertEquals(
             listOf("audio-model"),
             ApiProviderModelPolicy
-                .filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.GOOGLE)
+                .filterMediaModels(models, MediaCapability.MUSIC)
                 .map { it.id },
         )
         assertEquals(
@@ -727,7 +727,6 @@ class ApiProviderModelPolicyTest {
                 .filterMediaModels(
                     models,
                     MediaCapability.IMAGE,
-                    ApiProvider.FAL,
                     requiredTasks = setOf(MediaTask.EDIT_IMAGE),
                 ).map { it.id },
         )
@@ -748,7 +747,7 @@ class ApiProviderModelPolicyTest {
         assertEquals(
             listOf("fal-ai/stable-audio", "fal-ai/minimax/speech-02-hd", "vendor/custom-music"),
             ApiProviderModelPolicy
-                .filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.FAL)
+                .filterMediaModels(models, MediaCapability.MUSIC)
                 .map { it.id },
         )
     }

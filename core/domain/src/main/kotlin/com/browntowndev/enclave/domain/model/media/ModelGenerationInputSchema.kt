@@ -12,8 +12,13 @@ enum class ImageInputRequirement {
  * Reference-image request field declared by a provider model schema
  * (ENC-950): [name] is the JSON property carrying the reference image,
  * and [nestedUrlObject] selects the `{"url": ...}` object shape over a
- * flat URL string. Derived from schema field presence/types by the
- * discovery layer — never from the model id.
+ * flat URL string. Intended to be derived from schema field
+ * presence/types by the discovery layer — never from the model id.
+ *
+ * Producer gap (ENC-950 review): no production producer populates
+ * descriptors or schemas yet — the fal catalog seam serves no schemas
+ * today (ENC-1168 server-catalog follow-on). This type and its
+ * consumers are ready for when discovery supplies schemas.
  */
 data class ReferenceImageField(
     val name: String,
@@ -34,7 +39,11 @@ data class ModelGenerationInputSchema(
     val musicDurationRange: IntRange? = null,
     val musicTempoRange: IntRange? = null,
     val imageInput: ImageInputRequirement = ImageInputRequirement.NONE,
-    /** Reference-image field shape when the schema declares one; null when unknown. */
+    /**
+     * Reference-image field shape when the schema declares one; null when
+     * unknown. No production producer populates this yet (ENC-1168
+     * catalog-seam follow-on) — see [ReferenceImageField].
+     */
     val referenceImageField: ReferenceImageField? = null,
 )
 

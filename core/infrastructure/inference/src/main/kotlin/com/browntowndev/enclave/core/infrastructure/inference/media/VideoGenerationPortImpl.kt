@@ -21,6 +21,19 @@ class VideoGenerationPortImpl
             provider: MediaProviderAsset,
             settings: GenerationSettings,
         ): Result<ByteArray> {
+            // ENC-950 (PR-Agent B): an unselected model is a visible
+            // configuration failure, checked first — before reference/task
+            // and provider handling — so the diagnostic names the real
+            // problem. No default model is ever substituted; the selected
+            // id (any fal model, listed or not) is forwarded as-is.
+            val selectedModelId =
+                provider.selectedModelIdOrNull()
+                    ?: return Result.failure(
+                        IllegalStateException(
+                            "No fal model selected for this media provider. Select a model in Settings.",
+                        ),
+                    )
+
             val hasReferenceImage = (settings as? VisualGenerationSettings)?.referenceImageUri != null
             if (hasReferenceImage && MediaTask.IMAGE_TO_VIDEO !in provider.tasks) {
                 return Result.failure(IllegalArgumentException("Model '${provider.modelName}' does not support image-to-video."))
@@ -34,17 +47,6 @@ class VideoGenerationPortImpl
                     ),
                 )
             }
-
-            // ENC-950: an unselected fal model is a visible configuration
-            // failure — no default model is ever substituted. The selected
-            // id (any fal model, listed or not) is forwarded as-is.
-            val selectedModelId =
-                provider.modelName?.trim()?.takeIf { it.isNotBlank() }
-                    ?: return Result.failure(
-                        IllegalStateException(
-                            "No fal model selected for this media provider. Select a model in Settings.",
-                        ),
-                    )
 
             val referenceImageBytes =
                 (settings as? VisualGenerationSettings)?.referenceImageUri?.let { uri ->

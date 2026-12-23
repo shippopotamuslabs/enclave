@@ -123,6 +123,27 @@ class VideoGenerationPortImplTest {
         }
 
     @Test
+    fun generateVideo_falBlankModelWithReference_returnsConfigFailureBeforeTaskCheck() =
+        runTest {
+            // PR-Agent B: the config check runs before the reference/task
+            // check, so a blank model with a reference image surfaces the
+            // configuration error, not a misleading task-support message.
+            val result =
+                port.generateVideo(
+                    "prompt",
+                    provider(ApiProvider.FAL, modelName = null),
+                    VideoGenerationSettings(referenceImageUri = "cache://reference.png"),
+                )
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("No fal model selected") == true,
+            )
+            assertTrue(falAdapter.calls.isEmpty())
+        }
+
+    @Test
     fun generateVideo_unsupportedProvider_returnsFailure() =
         runTest {
             val result = port.generateVideo("prompt", provider(ApiProvider.ANTHROPIC), VideoGenerationSettings())

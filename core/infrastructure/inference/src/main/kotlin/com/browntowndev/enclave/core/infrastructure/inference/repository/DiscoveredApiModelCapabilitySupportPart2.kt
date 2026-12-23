@@ -61,10 +61,14 @@ internal fun DiscoveredApiModel.resolveDerivedTasks(
 }
 
 /**
- * ENC-950 fal task derivation: declared tasks stay authoritative; schema
- * signals only add tasks. An IMAGE/VIDEO output kind proves text-to-media
- * generation when no task of that kind is declared, and a non-NONE image
- * input requirement proves the reference-image task (edit / image-to-video).
+ * ENC-950 fal task derivation: declared tasks stay authoritative; derived
+ * signals only add tasks. [isImageGen]/[isVideoGen] are already
+ * flag-inclusive (declared flag OR output-schema kind), so text-to-media
+ * and reference-image tasks gate symmetrically on them: capability with
+ * no declared task of that kind gains the text task — unless the schema
+ * REQUIRES a reference image (PR-Agent A: text-only generation cannot
+ * run then) — and a non-NONE image input requirement adds the
+ * reference-image task (edit / image-to-video).
  */
 private fun DiscoveredApiModel.falSchemaDerivedTasks(
     isImageGen: Boolean,
@@ -72,13 +76,14 @@ private fun DiscoveredApiModel.falSchemaDerivedTasks(
 ): Set<MediaTask> {
     val derived = tasks.toMutableSet()
     val imageInput = inputSchema?.imageInput ?: ImageInputRequirement.NONE
-    if (outputHasKind(OutputMediaKind.IMAGE) && derived.none { it.kind == MediaCapability.IMAGE }) {
+    val textGenerationRunnable = imageInput != ImageInputRequirement.REQUIRED
+    if (isImageGen && textGenerationRunnable && derived.none { it.kind == MediaCapability.IMAGE }) {
         derived.add(MediaTask.TEXT_TO_IMAGE)
     }
     if (isImageGen && imageInput != ImageInputRequirement.NONE) {
         derived.add(MediaTask.EDIT_IMAGE)
     }
-    if (outputHasKind(OutputMediaKind.VIDEO) && derived.none { it.kind == MediaCapability.VIDEO }) {
+    if (isVideoGen && textGenerationRunnable && derived.none { it.kind == MediaCapability.VIDEO }) {
         derived.add(MediaTask.TEXT_TO_VIDEO)
     }
     if (isVideoGen && imageInput != ImageInputRequirement.NONE) {

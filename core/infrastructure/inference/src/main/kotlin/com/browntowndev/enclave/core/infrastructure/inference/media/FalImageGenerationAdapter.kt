@@ -163,6 +163,14 @@ open class FalImageGenerationAdapter
          * Without a descriptor the fal queue flat `image_url` convention
          * applies for every model (the same shape the video adapter
          * always uses); discovered nested/flat descriptors override it.
+         *
+         * Producer gap: no production producer populates descriptors yet
+         * (the fal catalog seam serves no schemas today — ENC-1168
+         * follow-on), so the flat default is the production path today.
+         * Models whose schema requires a nested field remain a
+         * producer-gap limitation until discovery supplies schemas; a
+         * fal-side rejection then surfaces as an ordinary API error.
+         * The descriptor path is ready the moment a producer lands.
          */
         private fun kotlinx.serialization.json.JsonObjectBuilder.putReferenceImage(
             reference: FalReferenceImage,

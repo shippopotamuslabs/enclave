@@ -260,6 +260,33 @@ class FalImageGenerationAdapterTest {
         }
 
     @Test
+    fun generateImage_supportsEditFalse_suppressesReferenceImageField() =
+        runTest {
+            // PR-Agent C (verified code path): putReferenceImage returns
+            // early when edit is unsupported, so no reference field of
+            // any shape is sent — even with bytes and a descriptor.
+            providedMediaClient.result =
+                buildJsonObject { put("image_url", "https://cdn.test/image.png") }
+            falService.resolveMediaBytesResult = "png".toByteArray()
+
+            val result =
+                adapter.generateImage(
+                    prompt = "draw",
+                    vaultCredentialId = null,
+                    modelId = "vendor/custom",
+                    settings = ImageGenerationSettings(),
+                    referenceImage = "ref".toByteArray(),
+                    supportsEdit = false,
+                    referenceImageField = ReferenceImageField(name = "image", nestedUrlObject = true),
+                )
+
+            assertTrue(result.isSuccess)
+            val body = providedMediaClient.calls.single().body
+            assertNull(body["image_url"])
+            assertNull(body["image"])
+        }
+
+    @Test
     fun generateImage_wrongSettingsType_returnsFailure() =
         runTest {
             val result =

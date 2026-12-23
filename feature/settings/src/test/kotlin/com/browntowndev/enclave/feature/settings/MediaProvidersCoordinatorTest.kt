@@ -301,7 +301,6 @@ class MediaProvidersCoordinatorTest {
             ApiProviderModelPolicy.filterMediaModels(
                 models = models,
                 capability = com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE,
-                provider = com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL,
                 requiredTasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE),
             )
 
@@ -332,7 +331,7 @@ class MediaProvidersCoordinatorTest {
                 ),
             )
 
-        val result = ApiProviderModelPolicy.filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.FAL)
+        val result = ApiProviderModelPolicy.filterMediaModels(models, MediaCapability.MUSIC)
 
         assertEquals(2, result.size)
         assertTrue(result.any { it.id == "fal-ai/stable-audio" })

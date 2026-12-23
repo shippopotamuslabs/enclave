@@ -20,7 +20,7 @@ class MusicGenerationPortImpl
             provider: MediaProviderAsset,
             settings: GenerationSettings,
         ): Result<ByteArray> {
-            if (provider.modelName.isNullOrBlank()) {
+            if (provider.selectedModelIdOrNull() == null) {
                 return Result.failure(
                     IllegalStateException(
                         "No model selected for this music provider. Select a model in Settings.",
