@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues />
+  <CurrentIssues>
+    <ID>CognitiveComplexMethod:HarnessOutputSanitizer.kt$HarnessOutputSanitizer$private fun findMatchingBraceEnd( text: String, openIndex: Int, ): Int</ID>
+    <ID>CognitiveComplexMethod:HarnessOutputSanitizer.kt$HarnessOutputSanitizer$private fun findSafeEmitEnd(text: String): Int</ID>
+    <ID>CognitiveComplexMethod:ParsedModelCatalog.kt$fun filterForDownload( catalog: ParsedModelCatalog, suppressImageGenerationSlot: Boolean, suppressImageEditSlot: Boolean = false, ): DownloadCatalogSlice</ID>
+    <ID>CognitiveComplexMethod:ToolDefinition.kt$ToolDefinition$private fun buildExampleJsonMap(): String</ID>
+    <ID>CognitiveComplexMethod:ToolParameters.kt$ToolSchemaGenerator$@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) private fun generateSchemaForClass(klass: KClass&lt;*&gt;): JsonObject</ID>
+    <ID>CognitiveComplexMethod:ToolParameters.kt$ToolSchemaGenerator$private fun generateProperties(klass: KClass&lt;*&gt;): Map&lt;String, JsonElement&gt;</ID>
+    <ID>CyclomaticComplexMethod:HarnessOutputSanitizer.kt$HarnessOutputSanitizer$private fun findSafeEmitEnd(text: String): Int</ID>
+    <ID>CyclomaticComplexMethod:ParsedModelCatalog.kt$fun filterForDownload( catalog: ParsedModelCatalog, suppressImageGenerationSlot: Boolean, suppressImageEditSlot: Boolean = false, ): DownloadCatalogSlice</ID>
+    <ID>NestedBlockDepth:HarnessOutputSanitizer.kt$HarnessOutputSanitizer$private fun findMatchingBraceEnd( text: String, openIndex: Int, ): Int</ID>
+    <ID>NestedBlockDepth:ParsedModelCatalog.kt$fun filterForDownload( catalog: ParsedModelCatalog, suppressImageGenerationSlot: Boolean, suppressImageEditSlot: Boolean = false, ): DownloadCatalogSlice</ID>
+  </CurrentIssues>
+</SmellBaseline>
