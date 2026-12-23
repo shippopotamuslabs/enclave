@@ -85,7 +85,7 @@ class ChatTitleGeneratorHarnessTest {
             loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, line)
         }
         if (report.sanitizedTitle == null) {
-            fail("Title generation failed. Full harness report:\n${report.toLogString()}")
+            fail<Nothing>("Title generation failed. Full harness report:\n${report.toLogString()}")
         }
         assertNotNull(report.portGenerateTitle)
     }
