@@ -6,7 +6,9 @@ import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalog
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.application.usecase.settings.EnabledModelsGuard
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
@@ -64,6 +66,8 @@ class SetDefaultModelUseCaseTest {
     private lateinit var localStableDiffusionTargetResolver: FakeLocalStableDiffusionTargetResolver
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
     private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
+    private lateinit var enabledModelsPort: FakeEnabledModelsPort
+    private lateinit var enabledModelsGuard: EnabledModelsGuard
     private lateinit var useCase: SetDefaultModelUseCase
 
     @BeforeEach
@@ -82,6 +86,8 @@ class SetDefaultModelUseCaseTest {
         val resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)
         gpuCapabilityPort.localImageGenerationSupported = true
         optionalPackDecisionPort = FakeOptionalPackDecisionPort()
+        enabledModelsPort = FakeEnabledModelsPort()
+        enabledModelsGuard = EnabledModelsGuard(enabledModelsPort)
         capabilityPort.capabilities =
             LocalImageGenerationCapabilities(
                 npuAvailable = LocalImageGenTriState.YES,
@@ -92,20 +98,26 @@ class SetDefaultModelUseCaseTest {
                 recommendedModelId = LocalImageGenerationModelId.SD15_QNN,
                 diagnostics = emptyList(),
             )
-        useCase =
-            SetDefaultModelUseCaseImpl(
-                repository,
-                apiModelRepository,
-                localModelRepository,
-                VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog, capabilityPort),
-                resolveModelCatalog,
-                gpuCapabilityPort,
-                capabilityPort,
-                localStableDiffusionTargetResolver,
-                optionalPackDecisionPort,
-                FakeQnnModelDirectoryPort(),
-            )
+        useCase = createSetDefaultUseCase(resolveModelCatalog = resolveModelCatalog)
     }
+
+    private fun createSetDefaultUseCase(
+        resolveModelCatalog: ResolveModelCatalogUseCase,
+        decisionPort: com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort = optionalPackDecisionPort,
+    ): SetDefaultModelUseCase =
+        SetDefaultModelUseCaseImpl(
+            repository,
+            apiModelRepository,
+            localModelRepository,
+            VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog, capabilityPort),
+            resolveModelCatalog,
+            gpuCapabilityPort,
+            capabilityPort,
+            localStableDiffusionTargetResolver,
+            decisionPort,
+            FakeQnnModelDirectoryPort(),
+            enabledModelsGuard,
+        )
 
     @Test
     fun `set FAST slot to API source`() =
@@ -144,8 +156,10 @@ class SetDefaultModelUseCaseTest {
         }
 
     @Test
-    fun `Provided assignment is rejected for non-chat slots`() =
+    fun `Provided assignment is rejected for non-chat slots without reading allowlist`() =
         runTest {
+            enabledModelsPort.failure = java.io.IOException("allowlist should not be read")
+
             val outcome =
                 useCase(ModelType.TTS, target = DefaultModelTarget.Provided("openai/gpt-5"))
 
@@ -161,6 +175,30 @@ class SetDefaultModelUseCaseTest {
 
             assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
             assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
+    fun `Provided assignment succeeds when seeded and enabled`() =
+        runTest {
+            enabledModelsPort.seedIfUnseeded(setOf("openai/gpt-5"))
+
+            val enabledOutcome =
+                useCase(ModelType.FAST, target = DefaultModelTarget.Provided("openai/gpt-5"))
+
+            assertEquals(SetDefaultModelOutcome.Success, enabledOutcome)
+            assertEquals("openai/gpt-5", repository.getDefault(ModelType.FAST)?.providedModelId)
+        }
+
+    @Test
+    fun `Provided assignment is rejected when seeded and disabled`() =
+        runTest {
+            enabledModelsPort.seedIfUnseeded(setOf("openai/gpt-5"))
+
+            val disabledOutcome =
+                useCase(ModelType.THINKING, target = DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5"))
+
+            assertTrue(disabledOutcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.THINKING))
         }
 
     @Test
@@ -1046,19 +1084,7 @@ class SetDefaultModelUseCaseTest {
             )
             val cancellation = CancellationException("cancelled")
             val catalog = ResolveModelCatalogUseCase(ThrowingModelConfigFetcher(cancellation))
-            val cancellingUseCase =
-                SetDefaultModelUseCaseImpl(
-                    repository,
-                    apiModelRepository,
-                    localModelRepository,
-                    VerifyModelPackCompletenessUseCase(modelPackVerifier, catalog, capabilityPort),
-                    catalog,
-                    gpuCapabilityPort,
-                    capabilityPort,
-                    localStableDiffusionTargetResolver,
-                    optionalPackDecisionPort,
-                    FakeQnnModelDirectoryPort(),
-                )
+            val cancellingUseCase = createSetDefaultUseCase(resolveModelCatalog = catalog)
 
             val error =
                 assertFailsWith<CancellationException> {
@@ -1151,17 +1177,9 @@ class SetDefaultModelUseCaseTest {
                 }
             val resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)
             val resilientUseCase =
-                SetDefaultModelUseCaseImpl(
-                    repository,
-                    apiModelRepository,
-                    localModelRepository,
-                    VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog, capabilityPort),
-                    resolveModelCatalog,
-                    gpuCapabilityPort,
-                    capabilityPort,
-                    localStableDiffusionTargetResolver,
-                    failingDecisionPort,
-                    FakeQnnModelDirectoryPort(),
+                createSetDefaultUseCase(
+                    resolveModelCatalog = resolveModelCatalog,
+                    decisionPort = failingDecisionPort,
                 )
 
             val outcome = resilientUseCase(ModelType.MAIN, target = DefaultModelTarget.Local(configId))

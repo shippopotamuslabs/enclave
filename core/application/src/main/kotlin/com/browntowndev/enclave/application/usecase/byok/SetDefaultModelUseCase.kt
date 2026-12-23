@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.download.QnnModelDirectoryPort
+import com.browntowndev.enclave.application.usecase.settings.EnabledModelsGuard
 import javax.inject.Inject
 
 
@@ -92,7 +93,7 @@ interface SetDefaultModelUseCase {
 }
 
 class SetDefaultModelUseCaseImpl
-    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -106,6 +107,7 @@ class SetDefaultModelUseCaseImpl
         private val localStableDiffusionTargetResolver: LocalStableDiffusionTargetResolver,
         private val optionalPackDecisionPort: OptionalPackDecisionPort,
         private val qnnModelDirectoryPort: QnnModelDirectoryPort,
+        private val enabledModelsGuard: EnabledModelsGuard,
     ) : SetDefaultModelUseCase {
         companion object {
             const val PACK_NOT_COMPLETE_MESSAGE =
@@ -136,15 +138,17 @@ class SetDefaultModelUseCaseImpl
             modelType: ModelType,
             target: DefaultModelTarget,
         ): SetDefaultModelOutcome {
+            if (target is DefaultModelTarget.Provided) {
+                return assignProvidedTarget(modelType, target)
+            }
             val rejection =
                 when (target) {
-                    is DefaultModelTarget.Provided -> providedAssignmentRejection(modelType, target.catalogId)
                     is DefaultModelTarget.Api -> apiValidator.apiTargetOutcome(modelType, target.configId)
                     is DefaultModelTarget.Local -> localValidator.localTargetOutcome(modelType, target.configId)
                     is DefaultModelTarget.Tts -> ttsTargetOutcome(modelType)
                     is DefaultModelTarget.Media -> mediaTargetOutcome(modelType)
                     is DefaultModelTarget.LiveVoice -> liveVoiceTargetOutcome(modelType)
-                } ?: SetDefaultModelOutcome.Success
+                }
             if (rejection != SetDefaultModelOutcome.Success) {
                 if (rejection is SetDefaultModelOutcome.PackNotComplete && target is DefaultModelTarget.Local) {
                     packDecisionRecorder.clearDeclinedPackDecision(target.configId)
@@ -159,4 +163,21 @@ class SetDefaultModelUseCaseImpl
             return SetDefaultModelOutcome.Success
         }
 
+        private suspend fun assignProvidedTarget(
+            modelType: ModelType,
+            target: DefaultModelTarget.Provided,
+        ): SetDefaultModelOutcome =
+            enabledModelsGuard.withLock {
+                val outcome =
+                    providedAssignmentRejection(
+                        modelType = modelType,
+                        providedModelId = target.catalogId,
+                        enabledStateProvider = enabledModelsGuard::state,
+                    )
+                if (outcome != SetDefaultModelOutcome.Success) {
+                    return@withLock outcome
+                }
+                defaultModelRepository.setDefault(modelType, target = target)
+                SetDefaultModelOutcome.Success
+            }
     }

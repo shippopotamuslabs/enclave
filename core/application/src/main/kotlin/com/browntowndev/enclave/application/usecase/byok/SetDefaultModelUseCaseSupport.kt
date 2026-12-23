@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.byok
 
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -11,10 +12,11 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * Validating at construction would also break deriving targets from
  * stored assignments whose catalog entry has since been removed.
  */
-internal fun providedAssignmentRejection(
+internal suspend fun providedAssignmentRejection(
     modelType: ModelType,
     providedModelId: String,
-): SetDefaultModelOutcome.InvalidAssignment? {
+    enabledStateProvider: suspend () -> EnabledModelsState,
+): SetDefaultModelOutcome {
     if (!modelType.isProvidedEligible) {
         return SetDefaultModelOutcome.InvalidAssignment(
             "Provided models can only be assigned to chat slots.",
@@ -25,7 +27,13 @@ internal fun providedAssignmentRejection(
             "Provided model '$providedModelId' is not in the available catalog.",
         )
     }
-    return null
+    val enabledModelsState = enabledStateProvider()
+    if (enabledModelsState.isSeeded && !enabledModelsState.isEnabled(providedModelId)) {
+        return SetDefaultModelOutcome.InvalidAssignment(
+            "Model '$providedModelId' is not enabled.",
+        )
+    }
+    return SetDefaultModelOutcome.Success
 }
 
 internal fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
