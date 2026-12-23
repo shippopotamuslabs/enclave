@@ -4,9 +4,12 @@ import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
@@ -2225,8 +2228,12 @@ class RustLoopInferenceServiceTest {
             inferenceFactoryProvider = inferenceFactoryProvider,
             rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
+            committedInferencePrompts = NoopCommittedInferencePromptPort,
             committedInferenceTranscripts = committedInferenceTranscripts,
+            telemetryEventPort = null,
             deviceEnvironmentRepository = deviceEnvironmentRepository,
+            monotonicToolActivation = NoopMonotonicToolActivationPort,
+            outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
             searchToolsHostCoordinator =
                 com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
                     embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,

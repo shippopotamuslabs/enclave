@@ -35,10 +35,17 @@ import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
@@ -51,6 +58,7 @@ import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.core.infrastructure.inference.AnthropicInferenceServiceImpl
 import com.browntowndev.enclave.core.infrastructure.inference.BaseOpenAiSdkInferenceService
+import com.browntowndev.enclave.core.infrastructure.inference.CacCodingGateWiring
 import com.browntowndev.enclave.core.infrastructure.inference.FakeGoogleGenAiSdkClient
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleInferenceServiceImpl
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleSdkResult
@@ -506,6 +514,14 @@ class Telemetry001InferenceTddRedTest {
             resolveCompactionSummaryModel =
                 ResolveCompactionSummaryModelUseCase(FakeActiveModelProvider(), JTokkitTokenCounter),
             telemetryEventPort = telemetryPort,
+            compactionSummarizer = CompactionSummarizerPort.Dummy,
+            deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
+            committedInferencePrompts = NoopCommittedInferencePromptPort,
+            committedInferenceTranscripts = NoopCommittedInferenceTranscriptPort,
+            deviceEnvironmentRepository = NoopDeviceEnvironmentRepository,
+            monotonicToolActivation = NoopMonotonicToolActivationPort,
+            outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+            cacCodingGateWiring = CacCodingGateWiring(),
             searchToolsHostCoordinator =
                 com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
                     embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
