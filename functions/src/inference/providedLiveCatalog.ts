@@ -8,7 +8,6 @@ import {
 import {
     HttpProxyRequestLike,
     HttpProxyResponseLike,
-    httpErrorCode,
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
@@ -19,27 +18,23 @@ import {
     upstreamErrorMessage,
 } from './byokModelDiscovery';
 import { isRecord, nonNegativeFiniteNumber, runByokGate } from './byokShared';
-import { BYOK_PROVIDER_MATRIX, byokAuthHeader } from './byokProviderMatrix';
+import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
 import { CatalogModel, CatalogResolution } from './providedRoster';
-import {
-    getDefaultUpstreamKeyResolver,
-    UpstreamKeyResolver,
-} from './upstreamKeyResolver';
 
 /**
- * ENC-1042: live OpenRouter catalog for the Provided surface.
+ * ENC-1042 / ENC-1072: live OpenRouter catalog for the Provided surface.
  *
  * Auth + entitlement gated like `byokModelDiscovery` (the shared
- * `runByokGate` 401/403/429 mapping), but the key is never the
- * client's: the caller's provisioned OpenRouter key resolves
- * server-side through the same `UpstreamKeyResolver` the inference
- * proxy's Provided branch uses, and any client-supplied key in the
- * body is ignored. The server fetches the live models list, maps it
- * through the shared OpenRouter normalization, caches it in-process,
- * and returns `{models}`. The curated roster lives in Remote Config
- * (`providedRoster.ts`); metering acceptance is ENC-1044 (the same
- * cache/fetch seam resolves non-curated models for the proxy).
+ * `runByokGate` 401/403/429 mapping). OpenRouter's `GET /api/v1/models`
+ * endpoint is public and free, so the server fetches it anonymously with
+ * no per-user key (and any client-supplied key in the body is ignored),
+ * maps it through the shared OpenRouter normalization, caches it
+ * in-process, and returns `{models}`. Per-user key resolution remains
+ * solely on the inference proxy for metered inference. The curated
+ * roster lives in Remote Config (`providedRoster.ts`); metering
+ * acceptance is ENC-1044 (the same cache/fetch seam resolves
+ * non-curated models for the proxy).
  *
  * Normalization extension beyond `normalizeProviderModels` is limited
  * to fields evidenced in the live payload (curl of
@@ -125,10 +120,6 @@ export function normalizeOpenRouterLiveModels(payload: unknown): DiscoveredModel
     return models;
 }
 
-type LiveFetchOutcome =
-    | { kind: 'ok'; models: DiscoveredModel[] }
-    | { kind: 'error'; status: number; message: string; retryAfter?: string };
-
 /**
  * In-flight dedupe (ENC-1042): concurrent cold-cache requests sharing
  * one cache trigger exactly one upstream fetch and all observe the
@@ -136,61 +127,22 @@ type LiveFetchOutcome =
  * the production composition builds a fresh deps object per request
  * while the cache is the process singleton.
  */
-const inFlightByCache = new WeakMap<
-    LiveCatalogCache,
-    { promise: Promise<LiveFetchOutcome>; rawKey: string }
->();
-
-/**
- * Own-key retry dedupe (ENC-1042 R4 #5): concurrent waiters that
- * share the same key retry after a shared 401/403 with one upstream
- * fetch per key; distinct keys fetch separately. Keyed by cache like
- * `inFlightByCache`, then by the raw key (transient, in-process only).
- */
-const retryInFlightByCache = new WeakMap<
-    LiveCatalogCache,
-    Map<string, Promise<LiveFetchOutcome>>
->();
-
-function fetchLiveModelsRetryShared(
-    deps: LiveCatalogFetchDeps,
-    rawKey: string,
-    uid: string,
-): Promise<LiveFetchOutcome> {
-    let byKey = retryInFlightByCache.get(deps.cache);
-    if (byKey === undefined) {
-        byKey = new Map();
-        retryInFlightByCache.set(deps.cache, byKey);
-    }
-    const existing = byKey.get(rawKey);
-    if (existing !== undefined) {
-        return existing;
-    }
-    const pending = fetchLiveModels(deps, rawKey, uid).finally(() => {
-        if (byKey.get(rawKey) === pending) {
-            byKey.delete(rawKey);
-        }
-    });
-    byKey.set(rawKey, pending);
-    return pending;
-}
+const inFlightByCache = new WeakMap<LiveCatalogCache, Promise<LiveCatalogResolution>>();
 
 async function fetchLiveModels(
     deps: LiveCatalogFetchDeps,
-    rawKey: string,
-    uid: string,
-): Promise<LiveFetchOutcome> {
+    originatorUid: string,
+): Promise<LiveCatalogResolution> {
     const url = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models`;
     let upstream: Response;
     try {
         upstream = await deps.upstreamFetch(url, {
             method: 'GET',
-            headers: { ...byokAuthHeader('openrouter', rawKey) },
             redirect: 'manual',
             signal: AbortSignal.timeout(LIVE_CATALOG_UPSTREAM_TIMEOUT_MS),
         });
     } catch {
-        logger.warn('provided live catalog: upstream fetch failed', { uid });
+        logger.warn('provided live catalog: upstream fetch failed', { uid: originatorUid });
         return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
     }
     if (upstream.status < 200 || upstream.status >= 300) {
@@ -200,7 +152,10 @@ async function fetchLiveModels(
         } catch {
             return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
         }
-        logger.warn('provided live catalog: upstream error', { uid, status: upstream.status });
+        logger.warn('provided live catalog: upstream error', {
+            uid: originatorUid,
+            status: upstream.status,
+        });
         const retryAfter = upstream.headers.get('retry-after') ?? undefined;
         return {
             kind: 'error',
@@ -217,32 +172,30 @@ async function fetchLiveModels(
     }
     const models = normalizeOpenRouterLiveModels(payload);
     if (!isRecord(payload) || !Array.isArray(payload.data) || models.length === 0) {
-        logger.warn('provided live catalog: malformed upstream payload', { uid });
+        logger.warn('provided live catalog: malformed upstream payload', { uid: originatorUid });
         return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
     }
     deps.cache.write(models, deps.nowMs());
     return { kind: 'ok', models };
 }
 
-async function fetchLiveModelsShared(
+function fetchLiveModelsShared(
     deps: LiveCatalogFetchDeps,
-    rawKey: string,
-    uid: string,
-): Promise<{ outcome: LiveFetchOutcome; originatorKey: string }> {
+    originatorUid: string,
+): Promise<LiveCatalogResolution> {
     const existing = inFlightByCache.get(deps.cache);
     if (existing) {
-        return { outcome: await existing.promise, originatorKey: existing.rawKey };
+        return existing;
     }
-    const pending = fetchLiveModels(deps, rawKey, uid).finally(() => {
+    const pending = fetchLiveModels(deps, originatorUid).finally(() => {
         inFlightByCache.delete(deps.cache);
     });
-    inFlightByCache.set(deps.cache, { promise: pending, rawKey });
-    return { outcome: await pending, originatorKey: rawKey };
+    inFlightByCache.set(deps.cache, pending);
+    return pending;
 }
 
 /** Deps the shared live-catalog fetch seam needs (ENC-1044). */
 export interface LiveCatalogFetchDeps {
-    upstreamKey: UpstreamKeyResolver;
     upstreamFetch: typeof fetch;
     cache: LiveCatalogCache;
     nowMs: () => number;
@@ -250,61 +203,24 @@ export interface LiveCatalogFetchDeps {
 
 export type LiveCatalogResolution =
     | { kind: 'ok'; models: DiscoveredModel[] }
-    | { kind: 'error'; status: number; message: string; retryAfter?: string }
-    | { kind: 'key_not_provisioned' };
+    | { kind: 'error'; status: number; message: string; retryAfter?: string };
 
 /**
- * The one live-catalog fetch seam (ENC-1044): resolves the caller's
- * server-held key, reads the shared cache, and on a miss fetches
- * through the deduped path above. The HTTP handler and the inference
- * proxy's metering fallback both go through here — no second fetch
- * mechanism and no second cache. Generic key-resolution failures
- * throw (callers map them); key-not-provisioned and upstream failures
- * return as discriminated outcomes.
+ * The one live-catalog fetch seam (ENC-1044 / ENC-1072): reads the
+ * shared cache and on a miss fetches the public OpenRouter models list
+ * anonymously through the deduped path above. The HTTP handler and the
+ * inference proxy's metering fallback both go through here — no second
+ * fetch mechanism and no second cache.
  */
 export async function resolveLiveCatalogModels(
     deps: LiveCatalogFetchDeps,
     uid: string,
 ): Promise<LiveCatalogResolution> {
-    // Resolve the caller's key before consulting the cache so an
-    // entitled caller without a provisioned key gets the same
-    // failure on every instance, warm or cold.
-    let rawKey: string;
-    try {
-        rawKey = (await deps.upstreamKey(uid)).rawKey;
-    } catch (error) {
-        // KeyNotProvisionedError carries code 'key_not_provisioned',
-        // so the code check alone covers it.
-        if (httpErrorCode(error) === 'key_not_provisioned') {
-            return { kind: 'key_not_provisioned' };
-        }
-        throw error;
-    }
     const cached = deps.cache.read(deps.nowMs());
     if (cached !== undefined) {
         return { kind: 'ok', models: cached };
     }
-    const shared = await fetchLiveModelsShared(deps, rawKey, uid);
-    let outcome = shared.outcome;
-    // A waiter with its own key must not inherit the originator's
-    // revoked-key 401/403: retry once with its own key. Other
-    // shared failures stay shared.
-    if (
-        outcome.kind === 'error' &&
-        (outcome.status === 401 || outcome.status === 403) &&
-        rawKey !== shared.originatorKey
-    ) {
-        outcome = await fetchLiveModelsRetryShared(deps, rawKey, uid);
-    }
-    if (outcome.kind === 'error') {
-        return {
-            kind: 'error',
-            status: outcome.status,
-            message: outcome.message,
-            ...(outcome.retryAfter !== undefined ? { retryAfter: outcome.retryAfter } : {}),
-        };
-    }
-    return { kind: 'ok', models: outcome.models };
+    return fetchLiveModelsShared(deps, uid);
 }
 
 function positiveIntOrZero(value: number | undefined): number {
@@ -359,8 +275,8 @@ export interface ProvidedLiveModelResolver {
 }
 
 /**
- * Resolver over the shared fetch seam (ENC-1044): a fetch/key failure
- * is `unavailable` (the proxy maps it to its 502 path), a model absent
+ * Resolver over the shared fetch seam (ENC-1044): a fetch failure is
+ * `unavailable` (the proxy maps it to its 502 path), a model absent
  * from the live catalog — or present without usable pricing — is
  * `not_found` (the proxy maps it to `model_not_in_catalog`).
  */
@@ -416,10 +332,6 @@ export async function handleProvidedLiveCatalogRequest(
     }
     try {
         const resolution = await resolveLiveCatalogModels(deps, uid);
-        if (resolution.kind === 'key_not_provisioned') {
-            sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
-            return;
-        }
         if (resolution.kind === 'error') {
             if (resolution.retryAfter !== undefined) {
                 res.setHeader?.('Retry-After', resolution.retryAfter);
@@ -458,10 +370,6 @@ let defaultProvidedLiveModelResolver: ProvidedLiveModelResolver | undefined;
  */
 export function getDefaultProvidedLiveModelResolver(): ProvidedLiveModelResolver {
     defaultProvidedLiveModelResolver ??= createProvidedLiveModelResolver({
-        // Lazy delegate (mirrors the roster source's lazy fetch): the
-        // default key resolver's env check runs at call time, not at
-        // composition time.
-        upstreamKey: (uid, options) => getDefaultUpstreamKeyResolver()(uid, options),
         upstreamFetch: fetch,
         cache: getDefaultLiveCatalogCache(),
         nowMs: () => Date.now(),
@@ -476,7 +384,6 @@ function defaultProvidedLiveCatalogDeps(): ProvidedLiveCatalogDeps {
         rateLimiter: {
             assertAndRecord: (uid, policy, nowMs) => enforceCallableRateLimit(uid, policy, nowMs),
         },
-        upstreamKey: getDefaultUpstreamKeyResolver(),
         upstreamFetch: fetch,
         cache: getDefaultLiveCatalogCache(),
         nowMs: () => Date.now(),
