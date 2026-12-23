@@ -34,6 +34,25 @@ class ChatMessageUiMapperCacheTest {
     }
 
     @Test
+    fun `returns same ChatMessage instance when domain message is structurally equal but distinct`() {
+        val message =
+            Message(
+                id = MessageId("m1"),
+                chatId = ChatId("c1"),
+                role = Role.USER,
+                content = Content(text = "hello"),
+                messageState = MessageState.COMPLETE,
+            )
+        val equalMessage = message.copy()
+
+        val first = mapper.map(message, displayNames)
+        val second = mapper.map(equalMessage, displayNames)
+
+        assertNotSame(message, equalMessage)
+        assertSame(first, second)
+    }
+
+    @Test
     fun `remaps when domain message instance changes`() {
         val id = MessageId("m1")
         val firstMessage =
