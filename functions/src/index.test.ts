@@ -6,7 +6,9 @@ import {
     inferenceProxy,
     providedExaContents,
     providedExaSearch,
+    providedImageGeneration,
     providedUsage,
+    providedVideoGeneration,
     providedWebExtract,
     providedWebSearch,
     providedXSearch,
@@ -45,6 +47,11 @@ describe('inference key provisioning exports', () => {
 
     it('exports the share function', () => {
         expect(share).to.be.a('function');
+    });
+
+    it('exports the ENC-1164 provided media functions', () => {
+        expect(providedImageGeneration).to.be.a('function');
+        expect(providedVideoGeneration).to.be.a('function');
     });
 });
 

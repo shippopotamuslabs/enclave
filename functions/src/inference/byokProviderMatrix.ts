@@ -6,9 +6,10 @@
  * POST paths the proxy will forward. Anything not listed here is
  * rejected before any credential is decrypted or any upstream call is
  * made. Providers mirror the Android `ApiProvider` enum; `fal` is
- * excluded (media-only queue API, no chat surface) and `zai` pins the
- * public endpoint (the coding-plan endpoint is a second base URL and
- * joins later if needed).
+ * excluded here (media-only queue API, no chat surface — it joins as
+ * a media row below, ENC-1164) and `zai` pins the public endpoint
+ * (the coding-plan endpoint is a second base URL and joins later if
+ * needed).
  */
 
 export const BYOK_PROVIDER_IDS = [
@@ -23,7 +24,7 @@ export const BYOK_PROVIDER_IDS = [
 ] as const;
 export type ByokProviderId = (typeof BYOK_PROVIDER_IDS)[number];
 
-export type ByokAuthHeaderKind = 'bearer' | 'x-api-key' | 'x-goog-api-key';
+export type ByokAuthHeaderKind = 'bearer' | 'x-api-key' | 'x-goog-api-key' | 'fal-key';
 
 export interface ByokProviderSpec {
     /** Canonical upstream base URL (no trailing slash). */
@@ -158,6 +159,9 @@ function authHeaderForKind(kind: ByokAuthHeaderKind, apiKey: string): Record<str
             return { 'x-api-key': apiKey };
         case 'x-goog-api-key':
             return { 'x-goog-api-key': apiKey };
+        case 'fal-key':
+            // fal.ai queue/sync APIs authenticate with `Key <token>`.
+            return { Authorization: `Key ${apiKey}` };
     }
 }
 
@@ -175,8 +179,11 @@ function authHeaderForKind(kind: ByokAuthHeaderKind, apiKey: string): Record<str
 export const BYOK_SEARCH_PROVIDER_IDS = ['tavily', 'exa', 'xai-x'] as const;
 export type ByokSearchProviderId = (typeof BYOK_SEARCH_PROVIDER_IDS)[number];
 
-/** Every provider id the vault will enroll (chat + search). */
-export type ByokVaultProviderId = ByokProviderId | ByokSearchProviderId;
+/** Every provider id the vault will enroll (chat + search + media). */
+export type ByokVaultProviderId =
+    | ByokProviderId
+    | ByokSearchProviderId
+    | ByokMediaProviderId;
 
 export const BYOK_SEARCH_PROVIDER_MATRIX: Record<ByokSearchProviderId, ByokProviderSpec> = {
     tavily: {
@@ -207,7 +214,11 @@ export function isByokSearchProviderId(value: unknown): value is ByokSearchProvi
 }
 
 export function isByokVaultProviderId(value: unknown): value is ByokVaultProviderId {
-    return isByokProviderId(value) || isByokSearchProviderId(value);
+    return (
+        isByokProviderId(value) ||
+        isByokSearchProviderId(value) ||
+        isByokMediaProviderId(value)
+    );
 }
 
 export function byokSearchAuthHeader(
@@ -215,4 +226,51 @@ export function byokSearchAuthHeader(
     apiKey: string,
 ): Record<string, string> {
     return authHeaderForKind(BYOK_SEARCH_PROVIDER_MATRIX[provider].authHeader, apiKey);
+}
+
+/**
+ * ENC-1164: media-provider rows (image/video generation). Same
+ * deliberate separation as the search rows: media ids join the vault
+ * (enrollment) but are NOT chat providers — `BYOK_PROVIDER_MATRIX`,
+ * `isByokProviderId`, and `isByokProxyPathAllowed` keep their
+ * chat-only semantics, so the chat proxy still rejects a media
+ * provider id. Media generation runs only inside the Provided media
+ * functions (`providedMedia.ts`): each operation pins its provider
+ * id, connection facts (base URL, auth header) come from this
+ * matrix, and the provider's queue dialect (submit/poll/result/
+ * cancel fields, trusted control-URL hosts, status vocabulary)
+ * lives in that module's per-provider runner map. A future provider
+ * (e.g. Higgsfield) joins as another row here plus a runner entry
+ * and operation pin there, without touching chat/search. Paths are
+ * not allowlisted here: the media functions validate the model id
+ * shape and build the queue-submit URL themselves.
+ */
+export const BYOK_MEDIA_PROVIDER_IDS = ['fal'] as const;
+export type ByokMediaProviderId = (typeof BYOK_MEDIA_PROVIDER_IDS)[number];
+
+export interface ByokMediaProviderSpec {
+    /** Canonical queue-submit base URL (no trailing slash). */
+    baseUrl: string;
+    authHeader: ByokAuthHeaderKind;
+}
+
+export const BYOK_MEDIA_PROVIDER_MATRIX: Record<ByokMediaProviderId, ByokMediaProviderSpec> = {
+    fal: {
+        baseUrl: 'https://queue.fal.run',
+        authHeader: 'fal-key',
+    },
+};
+
+export function isByokMediaProviderId(value: unknown): value is ByokMediaProviderId {
+    return (
+        typeof value === 'string' &&
+        Object.prototype.hasOwnProperty.call(BYOK_MEDIA_PROVIDER_MATRIX, value)
+    );
+}
+
+export function byokMediaAuthHeader(
+    provider: ByokMediaProviderId,
+    apiKey: string,
+): Record<string, string> {
+    return authHeaderForKind(BYOK_MEDIA_PROVIDER_MATRIX[provider].authHeader, apiKey);
 }

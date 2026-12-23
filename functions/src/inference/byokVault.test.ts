@@ -195,10 +195,26 @@ describe('byokCredentialEnroll', () => {
         }
     });
 
+    it('enrolls a fal media credential (ENC-1164 media row)', async () => {
+        const { deps, store } = makeDeps();
+        const res = new FakeResponse();
+        await handleByokCredentialEnroll(
+            enrollRequest({ provider: 'fal', apiKey: API_KEY }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(200);
+        const body = res.jsonBody as { id: string; provider: string };
+        expect(body.provider).to.equal('fal');
+        const stored = await store.get('user-a', body.id);
+        expect(stored?.provider).to.equal('fal');
+        expect(await openByokApiKey(deps.kms, stored!)).to.equal(API_KEY);
+    });
+
     it('rejects unknown provider, blank key, and over-cap key with 400', async () => {
         const { deps } = makeDeps();
         for (const body of [
-            { provider: 'fal', apiKey: API_KEY },
+            { provider: 'higgsfield', apiKey: API_KEY },
             { provider: 'constructor', apiKey: API_KEY },
             { provider: '__proto__', apiKey: API_KEY },
             { provider: 'toString', apiKey: API_KEY },
