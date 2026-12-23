@@ -2,9 +2,12 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -531,6 +534,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val mediaProviderAssetUiMapper = MediaProviderAssetUiMapper()
     val reassignmentOptionUiMapper = ReassignmentOptionUiMapper()
     val deletionHelper = SettingsDeletionHelper(settingsUseCases.deletion, reassignmentOptionUiMapper, errorHandler)
+    val enabledModelsPort = FakeEnabledModelsPort()
 
     return SettingsViewModel(
         settingsUseCases = settingsUseCases,
@@ -602,16 +606,11 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 com.browntowndev.enclave.core.testing.download
                     .FakeDownloadWorkObserverPort(),
             ),
-        observeEnabledModelsUseCase =
-            com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
-                com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
-            ),
+        observeEnabledModelsUseCase = ObserveEnabledModelsUseCase(enabledModelsPort),
         setModelEnabledUseCase =
-            com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
-                com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
-                    com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
-                ),
-                com.browntowndev.enclave.core.testing.FakeDefaultModelPort(),
+            SetModelEnabledUseCase(
+                EnabledModelsGuard(enabledModelsPort),
+                FakeDefaultModelPort(),
             ),
         byokState = ByokConfigureStateHolder(),
         ttsHolder = TtsConfigureStateHolder(),

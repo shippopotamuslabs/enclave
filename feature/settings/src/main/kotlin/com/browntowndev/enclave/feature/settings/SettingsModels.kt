@@ -388,8 +388,6 @@ data class EnabledModelUi(
     val priceLabel: String,
     val contextLabel: String,
     val capabilityLabel: String,
-    val isMultimodal: Boolean,
-    val supportsReasoning: Boolean,
     val isEnabled: Boolean,
     val assignedSlotLabels: List<String> = emptyList(),
 )

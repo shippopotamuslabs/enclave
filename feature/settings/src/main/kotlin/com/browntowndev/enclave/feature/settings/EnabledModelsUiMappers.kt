@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.config.EnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import java.util.Locale
 
 /** Lab prefix of an OpenRouter model id (`vendor/model`); blank ids map to empty. */
@@ -14,6 +15,7 @@ internal fun formatPriceLabel(
     promptUsdPerMillion: Double,
     completionUsdPerMillion: Double,
 ): String {
+    if (promptUsdPerMillion <= 0 && completionUsdPerMillion <= 0) return ""
     val prompt = String.format(Locale.US, "%.2f", promptUsdPerMillion)
     val completion = String.format(Locale.US, "%.2f", completionUsdPerMillion)
     return "$$prompt in / $$completion out per 1M tokens"
@@ -24,6 +26,14 @@ internal fun formatContextLabel(contextLength: Int): String {
     val grouped = String.format(Locale.US, "%,d", contextLength)
     return "$grouped context"
 }
+
+/**
+ * Sorted slot display labels for one model (ENC-644): the single formatter
+ * behind both the row's assigned-slot line and the toggle blocked message,
+ * so both surfaces list slots in the same order.
+ */
+internal fun sortedAssignedSlotLabels(slots: Collection<ModelType>): List<String> =
+    slots.map { it.displayLabel }.sorted()
 
 internal fun capabilityLabelFor(
     isMultimodal: Boolean,
@@ -61,14 +71,14 @@ internal fun buildEnabledModelsUiState(
                         priceLabel = formatPriceLabel(model.promptUsdPerMillion, model.completionUsdPerMillion),
                         contextLabel = formatContextLabel(model.contextLength),
                         capabilityLabel = capabilityLabelFor(model.isMultimodal, model.supportsReasoning),
-                        isMultimodal = model.isMultimodal,
-                        supportsReasoning = model.supportsReasoning,
                         isEnabled = model.modelId in effectiveIds,
                         assignedSlotLabels =
-                            EnabledModelsPolicy
-                                .activeProvidedSlotsForModel(modelId = model.modelId, assignments = defaultModels)
-                                .map { it.displayLabel }
-                                .sorted(),
+                            sortedAssignedSlotLabels(
+                                EnabledModelsPolicy.activeProvidedSlotsForModel(
+                                    modelId = model.modelId,
+                                    assignments = defaultModels,
+                                ),
+                            ),
                     ),
                 priceSortKey = model.promptUsdPerMillion + model.completionUsdPerMillion,
                 contextSortKey = model.contextLength,

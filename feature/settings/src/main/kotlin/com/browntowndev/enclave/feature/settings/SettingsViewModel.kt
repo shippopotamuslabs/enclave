@@ -513,19 +513,23 @@ internal class SettingsViewModel
         // --- Enabled Models (ENC-644) ---
 
         fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) {
-            _enabledModelsTransient.value = _enabledModelsTransient.value.copy(tab = tab)
+            _enabledModelsTransient.value =
+                _enabledModelsTransient.value.copy(tab = tab, blockedMessage = null)
         }
 
         fun onEnabledModelsSearchQueryChange(query: String) {
-            _enabledModelsTransient.value = _enabledModelsTransient.value.copy(searchQuery = query)
+            _enabledModelsTransient.value =
+                _enabledModelsTransient.value.copy(searchQuery = query, blockedMessage = null)
         }
 
         fun onEnabledModelsLabChange(lab: String?) {
-            _enabledModelsTransient.value = _enabledModelsTransient.value.copy(selectedLab = lab)
+            _enabledModelsTransient.value =
+                _enabledModelsTransient.value.copy(selectedLab = lab, blockedMessage = null)
         }
 
         fun onEnabledModelsSortChange(sort: EnabledModelsSortUi) {
-            _enabledModelsTransient.value = _enabledModelsTransient.value.copy(sort = sort)
+            _enabledModelsTransient.value =
+                _enabledModelsTransient.value.copy(sort = sort, blockedMessage = null)
         }
 
         /**
@@ -538,7 +542,14 @@ internal class SettingsViewModel
             modelId: String,
             enabled: Boolean,
         ) {
-            viewModelScope.launch {
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.enabledModels.toggle",
+                    "Failed to update enabled model",
+                    "Failed to update enabled model",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 val outcome =
                     setModelEnabledUseCase(
                         modelId = modelId,
@@ -548,19 +559,24 @@ internal class SettingsViewModel
                                 .map { it.modelId }
                                 .toSet(),
                     )
-                val blockedSlots =
-                    (
-                        outcome as? com.browntowndev.enclave.domain.model.config
-                            .SetEnabledModelOutcome.BlockedByActiveAssignments
-                    )?.assignedSlots.orEmpty()
                 _enabledModelsTransient.value =
-                    if (blockedSlots.isNotEmpty()) {
-                        val labels = blockedSlots.joinToString { it.displayLabel }
-                        _enabledModelsTransient.value.copy(
-                            blockedMessage = "Reassign this model from $labels first, then disable it.",
-                        )
-                    } else {
-                        _enabledModelsTransient.value.copy(blockedMessage = null)
+                    when (outcome) {
+                        is com.browntowndev.enclave.domain.model.config
+                        .SetEnabledModelOutcome.BlockedByActiveAssignments ->
+                            _enabledModelsTransient.value.copy(
+                                blockedMessage =
+                                    "Reassign this model from " +
+                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
+                                        "first, then disable it.",
+                            )
+                        com.browntowndev.enclave.domain.model.config
+                        .SetEnabledModelOutcome.InvalidModelId ->
+                            _enabledModelsTransient.value.copy(
+                                blockedMessage = "Could not update this model.",
+                            )
+                        com.browntowndev.enclave.domain.model.config
+                        .SetEnabledModelOutcome.Updated ->
+                            _enabledModelsTransient.value.copy(blockedMessage = null)
                     }
             }
         }

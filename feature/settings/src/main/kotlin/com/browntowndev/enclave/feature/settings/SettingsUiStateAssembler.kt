@@ -297,7 +297,7 @@ class SettingsUiStateAssembler
                 )
 
             val providedAssetsForEditingSlot =
-                providedAssetsForEditingSlot(assignmentsState, authState)
+                providedAssetsForEditingSlot(assignmentsState, authState, args.enabledModelsState)
             val selectedProvidedModelIdForEditingSlot =
                 selectedProvidedModelIdForEditingSlot(
                     assignmentsState = assignmentsState,

@@ -43,23 +43,28 @@ class ProvidedModelCatalogTest {
 
     @Test
     fun `mirrors vision capability flags`() {
-        assertTrue(ProvidedModelCatalog.findByModelId("openai/gpt-5")!!.isMultimodal)
-        assertTrue(!ProvidedModelCatalog.findByModelId("deepseek/deepseek-chat-v3.1")!!.isMultimodal)
+        assertTrue(ProvidedModelCatalog.models.single { it.modelId == "openai/gpt-5" }.isMultimodal)
+        assertTrue(!ProvidedModelCatalog.models.single { it.modelId == "deepseek/deepseek-chat-v3.1" }.isMultimodal)
     }
 
     @Test
     fun `mirrors server context pricing and reasoning values`() {
-        val gpt5 = ProvidedModelCatalog.findByModelId("openai/gpt-5")!!
-        assertEquals(400000, gpt5.contextLength)
-        assertEquals(1.25, gpt5.promptUsdPerMillion, 0.001)
-        assertEquals(10.0, gpt5.completionUsdPerMillion, 0.001)
-        assertTrue(gpt5.supportsReasoning)
-
-        val deepseek = ProvidedModelCatalog.findByModelId("deepseek/deepseek-chat-v3.1")!!
-        assertEquals(163840, deepseek.contextLength)
-        assertEquals(0.25, deepseek.promptUsdPerMillion, 0.001)
-        assertEquals(0.95, deepseek.completionUsdPerMillion, 0.001)
-        assertTrue(deepseek.supportsReasoning)
+        assertEquals(
+            listOf(1048576, 1048576, 1000000, 400000, 163840, 2000000),
+            ProvidedModelCatalog.models.map { it.contextLength },
+        )
+        assertEquals(
+            listOf(0.5, 2.0, 3.0, 1.25, 0.25, 1.25),
+            ProvidedModelCatalog.models.map { it.promptUsdPerMillion },
+        )
+        assertEquals(
+            listOf(3.0, 12.0, 15.0, 10.0, 0.95, 2.5),
+            ProvidedModelCatalog.models.map { it.completionUsdPerMillion },
+        )
+        assertEquals(
+            listOf(true, true, true, true, true, true),
+            ProvidedModelCatalog.models.map { it.supportsReasoning },
+        )
     }
 
     @Test

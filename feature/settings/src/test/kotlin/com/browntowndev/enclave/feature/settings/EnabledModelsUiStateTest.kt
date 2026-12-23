@@ -6,7 +6,6 @@ import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -143,7 +142,31 @@ class EnabledModelsUiStateTest {
 
         val deepseek = state.models.single { it.id == "deepseek/deepseek-chat-v3.1" }
         assertEquals("Reasoning", deepseek.capabilityLabel)
-        assertFalse(deepseek.isMultimodal)
+    }
+
+    @Test
+    fun `zero price model row has empty price label`() {
+        val zeroPriced =
+            listOf(
+                ProvidedCatalogModel(
+                    modelId = "x-ai/grok-4.20",
+                    displayName = "SpaceXSI: Grok 4.20",
+                    isMultimodal = true,
+                    contextLength = 2000000,
+                    promptUsdPerMillion = 0.0,
+                    completionUsdPerMillion = 0.0,
+                    supportsReasoning = true,
+                ),
+            )
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = zeroPriced,
+            )
+
+        assertEquals("", state.models.single().priceLabel)
     }
 
     @Test
