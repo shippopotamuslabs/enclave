@@ -20,6 +20,14 @@ import {
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
+import { KmsEnvelopeClient, openByokApiKey } from './byokKms';
+import {
+    BYOK_SEARCH_PROVIDER_MATRIX,
+    ByokSearchProviderId,
+    byokSearchAuthHeader,
+} from './byokProviderMatrix';
+import { getDefaultByokKms, getDefaultByokStore } from './byokShared';
+import { ByokVaultStore } from './byokVaultStore';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 import { UsageLedgerRepository } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
@@ -45,6 +53,16 @@ import { resolveUsagePeriod, USAGE_HOLD_TTL_MS } from './usageMeter';
  *
  * Provider keys are Gen 2 secrets held server-side only; they are
  * never logged and never echoed (upstream error bodies are dropped).
+ * ENC-1162 BYOK branch: a string `credentialId` in the body selects
+ * it (discriminated exactly like the chat BYOK proxy). The caller's
+ * vaulted credential for this handler's provider is decrypted
+ * in-process and the request is forwarded with the vault key in the
+ * provider's auth header; the upstream status and body pass through
+ * and NOTHING is reserved or settled (the spend is the user's own
+ * provider quota). Absent `credentialId` runs the Provided flow
+ * below byte-for-byte, metering included. The shared 401/403/429
+ * gate runs before either branch.
+ *
  * The secret values are placeholders until they are created and
  * filled in GCP Secret Manager (Sean, 2026-12-22 direction).
  */
@@ -100,6 +118,10 @@ interface UpstreamRequestSpec {
 interface ProvidedSearchOperation {
     costMicroUsd: number;
     secretKind: SecretKind;
+    /** ENC-1162: vault provider this handler's BYOK branch accepts. */
+    byokProviderId: ByokSearchProviderId;
+    /** Canonical provider path (matrix-relative) for the BYOK branch. */
+    byokPath: string;
     secrets: [ReturnType<typeof defineSecret>];
     validate: (body: Record<string, unknown> | undefined) => ValidatedSearchParams | undefined;
     buildUpstream: (params: ValidatedSearchParams, secret: string) => UpstreamRequestSpec;
@@ -191,6 +213,8 @@ export const PROVIDED_SEARCH_OPERATIONS = {
     tavily_search: {
         costMicroUsd: TAVILY_SEARCH_COST_MICRO_USD,
         secretKind: 'tavily',
+        byokProviderId: 'tavily',
+        byokPath: '/search',
         secrets: [tavilyApiKey],
         validate: (body) => {
             const query = validateQuery(body);
@@ -208,6 +232,8 @@ export const PROVIDED_SEARCH_OPERATIONS = {
     tavily_extract: {
         costMicroUsd: TAVILY_EXTRACT_COST_MICRO_USD,
         secretKind: 'tavily',
+        byokProviderId: 'tavily',
+        byokPath: '/extract',
         secrets: [tavilyApiKey],
         validate: (body) => {
             const urls = validateUrls(body);
@@ -241,6 +267,8 @@ export const PROVIDED_SEARCH_OPERATIONS = {
     exa_search: {
         costMicroUsd: EXA_SEARCH_COST_MICRO_USD,
         secretKind: 'exa',
+        byokProviderId: 'exa',
+        byokPath: '/search',
         secrets: [exaApiKey],
         validate: (body) => {
             const query = validateQuery(body);
@@ -266,6 +294,8 @@ export const PROVIDED_SEARCH_OPERATIONS = {
     exa_contents: {
         costMicroUsd: EXA_CONTENTS_COST_MICRO_USD,
         secretKind: 'exa',
+        byokProviderId: 'exa',
+        byokPath: '/contents',
         secrets: [exaApiKey],
         validate: (body) => {
             const urls = validateUrls(body);
@@ -289,6 +319,8 @@ export const PROVIDED_SEARCH_OPERATIONS = {
     x_search: {
         costMicroUsd: X_SEARCH_COST_MICRO_USD,
         secretKind: 'x',
+        byokProviderId: 'xai-x',
+        byokPath: '/2/tweets/search/recent',
         secrets: [xApiKey],
         validate: (body) => {
             const query = validateQuery(body);
@@ -346,6 +378,14 @@ export interface ProvidedSearchDeps {
     secrets: Record<SecretKind, () => string | undefined>;
     nowMs: () => number;
     newReservationId: () => string;
+    /**
+     * ENC-1162 vault access for the BYOK branch. Optional so Provided-only
+     * deployments/tests need no vault wiring; a BYOK-branch request
+     * without them is a 500 (server misconfiguration), never a fallthrough
+     * to the metered Provided flow.
+     */
+    byokStore?: ByokVaultStore;
+    byokKms?: KmsEnvelopeClient;
 }
 
 type ProvidedSearchReserveResult =
@@ -395,7 +435,32 @@ export async function handleProvidedSearchRequest(
         return;
     }
 
-    const params = operation.validate(parseRequestJson(req));
+    const body = parseRequestJson(req);
+
+    // ENC-1162 discrimination, exactly like the chat BYOK proxy: a
+    // `credentialId` field in the body selects the vault branch. The
+    // shared gate above has already run, so 401/403/429 precede every
+    // branch decision. Absent `credentialId` is the Provided flow,
+    // unchanged byte-for-byte from here down.
+    if (body?.credentialId !== undefined) {
+        const credentialId = body.credentialId;
+        if (typeof credentialId !== 'string' || credentialId.length === 0) {
+            sendError(res, 400, 'invalid_request', 'Invalid request.');
+            return;
+        }
+        await runByokSearchBranch(
+            res,
+            deps,
+            operation,
+            operationId,
+            uid,
+            body,
+            credentialId,
+        );
+        return;
+    }
+
+    const params = operation.validate(body);
     if (params === undefined) {
         sendError(res, 400, 'invalid_request', 'Invalid request.');
         return;
@@ -532,6 +597,98 @@ export async function handleProvidedSearchRequest(
     res.status(200).json(upstreamBody);
 }
 
+/**
+ * ENC-1162 BYOK branch: load the caller's vaulted credential for this
+ * handler's provider (404 `credential_not_found` on missing or
+ * provider-mismatch, mirroring `byokProxy`), decrypt it in-process,
+ * and forward to the canonical provider endpoint with the vault key in
+ * the provider's auth header. POST bodies forward byte-identical apart
+ * from the stripped `credentialId` envelope field; the X search builds
+ * the same recent-search URL the Provided branch builds. Upstream
+ * status and body pass through untouched. No ledger reserve/settle:
+ * type-level, this function never receives a reservation.
+ */
+async function runByokSearchBranch(
+    res: HttpProxyResponseLike,
+    deps: ProvidedSearchDeps,
+    operation: ProvidedSearchOperation,
+    operationId: ProvidedSearchOperationId,
+    uid: string,
+    body: Record<string, unknown>,
+    credentialId: string,
+): Promise<void> {
+    const params = operation.validate(body);
+    if (params === undefined) {
+        sendError(res, 400, 'invalid_request', 'Invalid request.');
+        return;
+    }
+    if (!deps.byokStore || !deps.byokKms) {
+        logger.error('provided search BYOK: vault not wired', { operation: operationId });
+        sendError(res, 500, 'internal', 'Internal error.');
+        return;
+    }
+
+    let apiKey: string;
+    try {
+        const record = await deps.byokStore.get(uid, credentialId);
+        if (!record || record.provider !== operation.byokProviderId) {
+            sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
+            return;
+        }
+        apiKey = await openByokApiKey(deps.byokKms, record);
+    } catch {
+        logger.error('provided search BYOK: credential load failed', {
+            uid,
+            operation: operationId,
+        });
+        sendError(res, 500, 'internal', 'Internal error.');
+        return;
+    }
+
+    const spec = BYOK_SEARCH_PROVIDER_MATRIX[operation.byokProviderId];
+    let upstreamUrl: string;
+    let upstreamInit: RequestInit;
+    if (operationId === 'x_search') {
+        // GET with discovery filters in the query string: reuse the
+        // Provided builder so both branches construct the identical URL.
+        const built = operation.buildUpstream(params, apiKey);
+        upstreamUrl = built.url;
+        upstreamInit = built.init;
+    } else {
+        const { credentialId: _envelope, ...forwardBody } = body;
+        upstreamUrl = `${spec.baseUrl}${operation.byokPath}`;
+        upstreamInit = {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...byokSearchAuthHeader(operation.byokProviderId, apiKey),
+            },
+            body: JSON.stringify(forwardBody),
+        };
+    }
+
+    let upstreamResponse: Response;
+    try {
+        upstreamResponse = await deps.upstreamFetch(upstreamUrl, upstreamInit);
+    } catch {
+        logger.warn('provided search BYOK: upstream fetch failed', {
+            uid,
+            operation: operationId,
+        });
+        sendError(res, 502, 'upstream_error', 'Upstream provider error.');
+        return;
+    }
+
+    const upstreamBody = await upstreamResponse.text();
+    const headers: Record<string, string> = {
+        'Content-Type':
+            upstreamResponse.headers.get('content-type') ?? 'application/json',
+    };
+    res.writeHead(upstreamResponse.status, headers);
+    res.write(upstreamBody);
+    res.end();
+}
+
 function secretValue(secret: ReturnType<typeof defineSecret>): string | undefined {
     try {
         const value = secret.value();
@@ -559,6 +716,13 @@ function defaultProvidedSearchDeps(): ProvidedSearchDeps {
         },
         nowMs: () => Date.now(),
         newReservationId: () => randomUUID(),
+        byokStore: getDefaultByokStore(),
+        // Lazy delegate: constructing the real KMS client needs
+        // GCLOUD_PROJECT, which the Provided-only path must not require.
+        byokKms: {
+            wrapDek: (dek) => getDefaultByokKms().wrapDek(dek),
+            unwrapDek: (wrapped) => getDefaultByokKms().unwrapDek(wrapped),
+        },
     };
 }
 

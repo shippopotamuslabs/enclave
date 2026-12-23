@@ -179,4 +179,39 @@ class ProvidedSearchRepositoryTest {
             assertEquals(ProvidedSearchProxyException.CODE_UPSTREAM_ERROR, error.code)
             assertNotNull(error.cause)
         }
+    @Test
+    fun `credentialId rides beside the operation fields in the request body`() =
+        runTest {
+            val interceptor = StubHttpInterceptor()
+            interceptor.respondToAll(
+                code = 200,
+                body = """{"results":[{"title":"T","url":"https://example.com/a","content":"C","score":0.5}]}""",
+            )
+            val repository = makeRepository(interceptor)
+
+            repository.tavilySearch("cats", credentialId = "cred-1")
+
+            val bodyBuffer = Buffer()
+            interceptor.requests.single().body!!.writeTo(bodyBuffer)
+            val sent = bodyBuffer.readUtf8()
+            assertTrue(sent.contains("\"query\":\"cats\""))
+            assertTrue(sent.contains("\"credentialId\":\"cred-1\""))
+        }
+
+    @Test
+    fun `404 credential_not_found maps to its distinct code`() =
+        runTest {
+            val interceptor = StubHttpInterceptor()
+            interceptor.respondToAll(
+                code = 404,
+                body = """{"error":{"code":"credential_not_found","message":"BYOK credential not found."}}""",
+            )
+            val repository = makeRepository(interceptor)
+
+            val error =
+                assertFailsWith<ProvidedSearchProxyException> {
+                    repository.tavilySearch("cats", credentialId = "cred-1")
+                }
+            assertEquals(ProvidedSearchProxyException.CODE_CREDENTIAL_NOT_FOUND, error.code)
+        }
 }

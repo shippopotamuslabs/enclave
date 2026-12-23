@@ -1,5 +1,5 @@
 import * as admin from 'firebase-admin';
-import { ByokProviderId } from './byokProviderMatrix';
+import { ByokVaultProviderId } from './byokProviderMatrix';
 
 /** BYOK vault credential store (ENC-1159): record types + Firestore impl. */
 
@@ -19,7 +19,7 @@ export type ByokVaultErrorCode = (typeof BYOK_VAULT_ERROR_CODES)[number];
 /** A stored vault credential: ciphertext envelopes only, never plaintext. */
 export interface ByokVaultCredentialRecord {
     id: string;
-    provider: ByokProviderId;
+    provider: ByokVaultProviderId;
     label: string;
     wrappedDekB64: string;
     nonceB64: string;
@@ -30,7 +30,7 @@ export interface ByokVaultCredentialRecord {
 /** Metadata-only view safe to return to the device. */
 export interface ByokVaultCredentialMetadata {
     id: string;
-    provider: ByokProviderId;
+    provider: ByokVaultProviderId;
     label: string;
     createdAtMs: number;
 }
@@ -61,7 +61,7 @@ export function createFirestoreByokVaultStore(
 
     const toRecord = (id: string, data: admin.firestore.DocumentData): ByokVaultCredentialRecord => ({
         id,
-        provider: data.provider as ByokProviderId,
+        provider: data.provider as ByokVaultProviderId,
         label: typeof data.label === 'string' ? data.label : '',
         wrappedDekB64: String(data.wrappedDekB64 ?? ''),
         nonceB64: String(data.nonceB64 ?? ''),
