@@ -129,8 +129,8 @@ fun AssignmentSelectionContent(
 
         AssignmentSelectionAnimatedContent(
             viewState = viewState,
-            lists = assignmentAssetLists(
-                assignmentAssetListsArgs = AssignmentAssetListsArgs(
+            lists =
+                AssignmentAssetLists(
                     localAssets = localAssets,
                     apiAssets = apiAssets,
                     providedAssets = providedAssets,
@@ -138,7 +138,6 @@ fun AssignmentSelectionContent(
                     liveVoiceAssets = liveVoiceAssets,
                     mediaAssets = mediaAssets,
                 ),
-            ),
             selectedTabIndexState = selectedTabIndexState,
             selectionState = selectionState,
             callbacks =
@@ -166,28 +165,6 @@ private class AssignmentAssetLists(
     val liveVoiceAssets: List<LiveVoiceProviderAssetUi>,
     val mediaAssets: List<MediaProviderAssetUi>,
 )
-
-private data class AssignmentAssetListsArgs(
-    val localAssets: List<LocalModelAssetUi>,
-    val apiAssets: List<ApiModelAssetUi>,
-    val providedAssets: List<ProvidedModelAssetUi>,
-    val ttsAssets: List<TtsProviderAssetUi>,
-    val liveVoiceAssets: List<LiveVoiceProviderAssetUi>,
-    val mediaAssets: List<MediaProviderAssetUi>,
-)
-
-private fun assignmentAssetLists(
-    assignmentAssetListsArgs: AssignmentAssetListsArgs,
-): AssignmentAssetLists {
-    return AssignmentAssetLists(
-        localAssets = assignmentAssetListsArgs.localAssets,
-        apiAssets = assignmentAssetListsArgs.apiAssets,
-        providedAssets = assignmentAssetListsArgs.providedAssets,
-        ttsAssets = assignmentAssetListsArgs.ttsAssets,
-        liveVoiceAssets = assignmentAssetListsArgs.liveVoiceAssets,
-        mediaAssets = assignmentAssetListsArgs.mediaAssets,
-    )
-}
 
 private data class AssignmentTabTitlesArgs(
     val hasLocalTab: Boolean,

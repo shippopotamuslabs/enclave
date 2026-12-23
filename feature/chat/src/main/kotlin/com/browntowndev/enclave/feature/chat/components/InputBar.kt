@@ -259,15 +259,7 @@ private fun InputBarSheetHost(
     inputBarSheetHostArgs: InputBarSheetHostArgs,
 ): (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? {
     InputBarAttachmentSheetHost(
-        inputBarAttachmentSheetHostArgs = InputBarAttachmentSheetHostArgs(
-            showAttachmentSheet = inputBarSheetHostArgs.showAttachmentSheet,
-            sheetState = inputBarSheetHostArgs.sheetState,
-            canAttachPhoto = inputBarSheetHostArgs.canAttachPhoto,
-            photoAttachmentDisabledReason = inputBarSheetHostArgs.photoAttachmentDisabledReason,
-            onShowAttachmentSheetChange = inputBarSheetHostArgs.onShowAttachmentSheetChange,
-            onImageAttach = inputBarSheetHostArgs.onImageAttach,
-            onFileAttach = inputBarSheetHostArgs.onFileAttach,
-        ),
+        inputBarSheetHostArgs = inputBarSheetHostArgs,
     )
     return inputBarAttachmentAction(
         isActiveVoiceInput = inputBarSheetHostArgs.isActiveVoiceInput,
@@ -276,37 +268,12 @@ private fun InputBarSheetHost(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-private data class InputBarAttachmentSheetHostArgs(
-    val showAttachmentSheet: Boolean,
-    val sheetState: androidx.compose.material3.SheetState,
-    val canAttachPhoto: Boolean,
-    val photoAttachmentDisabledReason: String?,
-    val onShowAttachmentSheetChange: (Boolean) -> Unit,
-    val onImageAttach: () -> Unit,
-    val onFileAttach: () -> Unit,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InputBarAttachmentSheetHost(
-    inputBarAttachmentSheetHostArgs: InputBarAttachmentSheetHostArgs,
+    inputBarSheetHostArgs: InputBarSheetHostArgs,
 ) {
     AttachmentSheetContent(
-        attachmentSheetContentArgs = AttachmentSheetContentArgs(
-            visible = inputBarAttachmentSheetHostArgs.showAttachmentSheet,
-            sheetState = inputBarAttachmentSheetHostArgs.sheetState,
-            canAttachPhoto = inputBarAttachmentSheetHostArgs.canAttachPhoto,
-            photoAttachmentDisabledReason = inputBarAttachmentSheetHostArgs.photoAttachmentDisabledReason,
-            onDismiss = { inputBarAttachmentSheetHostArgs.onShowAttachmentSheetChange(false) },
-            onImageAttachClick = {
-            inputBarAttachmentSheetHostArgs.onShowAttachmentSheetChange(false)
-            inputBarAttachmentSheetHostArgs.onImageAttach()
-        },
-            onFileAttachClick = {
-            inputBarAttachmentSheetHostArgs.onShowAttachmentSheetChange(false)
-            inputBarAttachmentSheetHostArgs.onFileAttach()
-        },
-        ),
+        inputBarSheetHostArgs = inputBarSheetHostArgs,
     )
 }
 
@@ -399,43 +366,44 @@ private fun hasMicPermission(context: android.content.Context): Boolean =
     ) == PackageManager.PERMISSION_GRANTED
 
 @OptIn(ExperimentalMaterial3Api::class)
-private data class AttachmentSheetContentArgs(
-    val visible: Boolean,
-    val sheetState: androidx.compose.material3.SheetState,
-    val canAttachPhoto: Boolean,
-    val photoAttachmentDisabledReason: String?,
-    val onDismiss: () -> Unit,
-    val onImageAttachClick: () -> Unit,
-    val onFileAttachClick: () -> Unit,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AttachmentSheetContent(
-    attachmentSheetContentArgs: AttachmentSheetContentArgs,
+    inputBarSheetHostArgs: InputBarSheetHostArgs,
 ) {
-    if (!attachmentSheetContentArgs.visible) return
+    val visible = inputBarSheetHostArgs.showAttachmentSheet
+    if (!visible) return
+    val onDismiss = { inputBarSheetHostArgs.onShowAttachmentSheetChange(false) }
+    val onImageAttachClick =
+        {
+            inputBarSheetHostArgs.onShowAttachmentSheetChange(false)
+            inputBarSheetHostArgs.onImageAttach()
+        }
+    val onFileAttachClick =
+        {
+            inputBarSheetHostArgs.onShowAttachmentSheetChange(false)
+            inputBarSheetHostArgs.onFileAttach()
+        }
     EnclaveModalBottomSheet(
-        onDismissRequest = attachmentSheetContentArgs.onDismiss,
-        sheetState = attachmentSheetContentArgs.sheetState,
+        onDismissRequest = onDismiss,
+        sheetState = inputBarSheetHostArgs.sheetState,
     ) {
         EnclaveSheetHeader(
             title = "Attach",
-            onDismiss = attachmentSheetContentArgs.onDismiss,
+            onDismiss = onDismiss,
         )
         Spacer(modifier = Modifier.height(8.dp))
         AttachmentMenuItem(
             icon = Icons.Default.InsertPhoto,
             label = "Attach Photo",
-            onClick = attachmentSheetContentArgs.onImageAttachClick,
-            enabled = attachmentSheetContentArgs.canAttachPhoto,
-            disabledReason = attachmentSheetContentArgs.photoAttachmentDisabledReason,
+            onClick = onImageAttachClick,
+            enabled = inputBarSheetHostArgs.canAttachPhoto,
+            disabledReason = inputBarSheetHostArgs.photoAttachmentDisabledReason,
         )
         Spacer(modifier = Modifier.height(8.dp))
         AttachmentMenuItem(
             icon = Icons.Default.AttachFile,
             label = "Attach File",
-            onClick = attachmentSheetContentArgs.onFileAttachClick,
+            onClick = onFileAttachClick,
         )
     }
 }

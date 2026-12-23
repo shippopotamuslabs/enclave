@@ -91,47 +91,17 @@ fun ChatRoute(
         uiState = uiState,
         context = context,
         nav =
-            chatRouteNavCallbacks(
-                chatRouteNavCallbacksArgs = ChatRouteNavCallbacksArgs(
-                    onNavigateToHistory = onNavigateToHistory,
-                    onShowSnackbar = onShowSnackbar,
-                    onNewChat = onNewChat,
-                    onNavigateToStudio = onNavigateToStudio,
-                    onNavigateToSettings = onNavigateToSettings,
-                    onNavigateToWorkbench = onNavigateToWorkbench,
-                    onNavigateToWorkbenchReview = onNavigateToWorkbenchReview,
-                    onNavigateToWorkingDiff = onNavigateToWorkingDiff,
-                    onNavigateToPullRequest = onNavigateToPullRequest,
-                ),
+            ChatRouteNavCallbacks(
+                onNavigateToHistory = onNavigateToHistory,
+                onShowSnackbar = onShowSnackbar,
+                onNewChat = onNewChat,
+                onNavigateToStudio = onNavigateToStudio,
+                onNavigateToSettings = onNavigateToSettings,
+                onNavigateToWorkbench = onNavigateToWorkbench,
+                onNavigateToWorkbenchReview = onNavigateToWorkbenchReview,
+                onNavigateToWorkingDiff = onNavigateToWorkingDiff,
+                onNavigateToPullRequest = onNavigateToPullRequest,
             ),
-    )
-}
-
-private data class ChatRouteNavCallbacksArgs(
-    val onNavigateToHistory: () -> Unit,
-    val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
-    val onNewChat: () -> Unit,
-    val onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
-    val onNavigateToSettings: () -> Unit,
-    val onNavigateToWorkbench: () -> Unit,
-    val onNavigateToWorkbenchReview: (String) -> Unit,
-    val onNavigateToWorkingDiff: (String) -> Unit,
-    val onNavigateToPullRequest: (String) -> Unit,
-)
-
-private fun chatRouteNavCallbacks(
-    chatRouteNavCallbacksArgs: ChatRouteNavCallbacksArgs,
-): ChatRouteNavCallbacks {
-    return ChatRouteNavCallbacks(
-        onNavigateToHistory = chatRouteNavCallbacksArgs.onNavigateToHistory,
-        onShowSnackbar = chatRouteNavCallbacksArgs.onShowSnackbar,
-        onNewChat = chatRouteNavCallbacksArgs.onNewChat,
-        onNavigateToStudio = chatRouteNavCallbacksArgs.onNavigateToStudio,
-        onNavigateToSettings = chatRouteNavCallbacksArgs.onNavigateToSettings,
-        onNavigateToWorkbench = chatRouteNavCallbacksArgs.onNavigateToWorkbench,
-        onNavigateToWorkbenchReview = chatRouteNavCallbacksArgs.onNavigateToWorkbenchReview,
-        onNavigateToWorkingDiff = chatRouteNavCallbacksArgs.onNavigateToWorkingDiff,
-        onNavigateToPullRequest = chatRouteNavCallbacksArgs.onNavigateToPullRequest,
     )
 }
 
