@@ -34,4 +34,9 @@ dependencies {
     implementation(libs.androidx.benchmark.macro.junit4)
     implementation(libs.androidx.junit)
     implementation(libs.androidx.uiautomator)
+    // androidx.test.filters.LargeTest + AndroidJUnitRunner live in
+    // monitor/runner; ext:junit does not expose them on the compile
+    // classpath under AGP 9 API-scope rules.
+    implementation(libs.androidx.test.monitor)
+    implementation(libs.androidx.test.runner)
 }
