@@ -190,6 +190,7 @@ class SettingsViewModelEventTest {
                 byokState = ByokConfigureStateHolder(),
                 ttsHolder = TtsConfigureStateHolder(),
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),
+                mediaHolder = MediaConfigureStateHolder(),
             )
     }
 

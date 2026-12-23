@@ -611,5 +611,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         byokState = ByokConfigureStateHolder(),
         ttsHolder = TtsConfigureStateHolder(),
         liveVoiceHolder = LiveVoiceConfigureStateHolder(),
+        mediaHolder = MediaConfigureStateHolder(),
     )
 }

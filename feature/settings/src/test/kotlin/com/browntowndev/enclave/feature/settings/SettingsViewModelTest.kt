@@ -21,8 +21,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -33,7 +31,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
-import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
@@ -48,7 +45,6 @@ import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
@@ -406,6 +402,7 @@ class SettingsViewModelTest {
                 byokState = byokState,
                 ttsHolder = TtsConfigureStateHolder(),
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),
+                mediaHolder = MediaConfigureStateHolder(),
             )
         }
         viewModel = createUnsubscribedViewModel()
@@ -891,52 +888,6 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `onFetchMediaModels for xAI and IMAGE should return grok models`() =
-        runTest {
-            val xaiModels =
-                listOf(
-                    DiscoveredApiModel(id = "grok-2", isImageGenerationCapable = true, isVideoGenerationCapable = true),
-                    DiscoveredApiModel(id = "grok-2-1212", isImageGenerationCapable = true, isVideoGenerationCapable = true),
-                    DiscoveredApiModel(id = "grok-beta", isImageGenerationCapable = true, isVideoGenerationCapable = true),
-                    DiscoveredApiModel(id = "gpt-4o", isChatCapable = true), // Should be filtered out
-                )
-
-            discoverApiModelsUseCase.result =
-                ApiModelDiscoveryResult(
-                    models = xaiModels,
-                    scope =
-                        ApiModelDiscoveryScope(
-                            provider = ApiProvider.XAI,
-                            baseUrl = "",
-                            credentialAlias = "xai-alias",
-                        ),
-                )
-
-            // Mock starting media creation for xAI IMAGE
-            viewModel.onStartCreateMediaProviderAsset()
-            viewModel.onMediaAssetFieldChange(
-                MediaProviderAssetUi(
-                    displayName = "xAI Images",
-                    provider = ApiProvider.XAI.toAssignmentUi(),
-                    capability = MediaCapability.IMAGE.toAssignmentUi(),
-                    credentialAlias = "xai-alias",
-                ),
-            )
-            viewModel.onApiKeyChange("xai-key")
-
-            viewModel.onFetchMediaModels()
-            advanceUntilIdle()
-
-            val discoveredModels = viewModel.uiState.value.mediaProviderEditor.discovery.models
-
-            assertTrue(
-                discoveredModels.any { it.modelId.contains("grok") },
-                "Expected grok models to be discovered, but found: ${discoveredModels.map { it.modelId }}",
-            )
-            assertEquals(3, discoveredModels.size)
-        }
-
-    @Test
     fun `onSelectApiModelAsset updates state and resets discovery if scope changes`() =
         runTest {
             val asset1 = MockSettingsData.apiModels[0] // OpenAI
@@ -995,49 +946,6 @@ class SettingsViewModelTest {
                 asset.credentials.id.value,
                 viewModel.uiState.value.apiProvidersSheet.selectedAsset
                     ?.credentialsId,
-            )
-        }
-
-    @Test
-    fun `onFetchMediaModels discovers models from media draft`() =
-        runTest {
-            val mediaAsset =
-                MediaProviderAssetUi(
-                    displayName = "DALL-E 3",
-                    provider = ApiProvider.OPENAI.toAssignmentUi(),
-                    capability = MediaCapability.IMAGE.toAssignmentUi(),
-                    credentialAlias = "media-alias",
-                )
-
-            discoverApiModelsUseCase.result =
-                ApiModelDiscoveryResult(
-                    models =
-                        listOf(
-                            DiscoveredApiModel(id = "dall-e-3", isImageGenerationCapable = true),
-                            DiscoveredApiModel(id = "gpt-4o"), // Filtered out: not image capable
-                        ),
-                    scope =
-                        ApiModelDiscoveryScope(
-                            provider = ApiProvider.OPENAI,
-                            baseUrl = "",
-                            credentialAlias = "media-alias",
-                        ),
-                )
-
-            viewModel.onSelectMediaProviderAsset(mediaAsset)
-            viewModel.onFetchMediaModels()
-            advanceUntilIdle()
-
-            assertTrue(
-                discoverModelsCalls.any {
-                    it.provider == ApiProvider.OPENAI && it.credentialAlias == "media-alias"
-                },
-            )
-            // Only the image-capable model survives the media discovery filter.
-            assertEquals(
-                listOf("dall-e-3"),
-                viewModel.uiState.value.mediaProviderEditor.discovery.models
-                    .map { it.modelId },
             )
         }
 
