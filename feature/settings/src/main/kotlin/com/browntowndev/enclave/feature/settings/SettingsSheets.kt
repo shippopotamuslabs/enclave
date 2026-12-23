@@ -33,20 +33,20 @@ internal fun VisionSheetSection(
 
 internal data class ByokSheetCallbacks(
     val uiState: SettingsUiState,
-    val onShowByokSheet: (Boolean) -> Unit = {},
-    val onDismiss: () -> Unit = {},
+    val onShowByokSheet: (Boolean) -> Unit,
+    val onDismiss: () -> Unit,
     val onNavigateToByokConfigure: () -> Unit,
     val onStartCreateApiModelAsset: () -> Unit,
     val onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
     val onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
-    val onDeleteApiModelAsset: (String, () -> Unit) -> Unit = { _, _ -> },
-    val onDeleteApiModelConfig: (String, () -> Unit) -> Unit = { _, _ -> },
-    val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
+    val onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    val onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
+    val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
     val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     val onDismissDeletionSafety: () -> Unit,
-    val hideAndNavigate: (() -> Unit) -> Unit = { block -> block() },
-    val hideSheet: () -> Unit = {},
-    val onRequestDeleteTarget: (ByokDeleteTarget) -> Unit = {},
+    val hideAndNavigate: (() -> Unit) -> Unit,
+    val hideSheet: () -> Unit,
+    val onRequestDeleteTarget: (ByokDeleteTarget) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

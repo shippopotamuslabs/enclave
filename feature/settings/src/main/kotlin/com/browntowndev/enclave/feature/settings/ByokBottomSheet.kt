@@ -147,6 +147,10 @@ private fun ByokSheetAnimatedContent(
             hideAndNavigate = byokSheetAnimatedContentArgs.hideAndNavigate,
             hideSheet = byokSheetAnimatedContentArgs.hideSheet,
             onRequestDeleteTarget = byokSheetAnimatedContentArgs.onRequestDeleteTarget,
+            onShowByokSheet = {},
+            onDeleteApiModelAsset = { _, _ -> },
+            onDeleteApiModelConfig = { _, _ -> },
+            onDeleteVaultCredential = { _, _, _ -> },
         )
     AnimatedContent(targetState = byokSheetAnimatedContentArgs.viewState, label = "ByokSheetTransition") { state ->
         when (state) {

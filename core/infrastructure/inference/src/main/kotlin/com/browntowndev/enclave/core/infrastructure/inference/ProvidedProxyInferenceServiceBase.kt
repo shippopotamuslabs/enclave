@@ -29,12 +29,15 @@ import java.io.IOException
  * [ProvidedHttpSupport], and SSE consumption via [ProvidedSseParser].
  *
  * Subclasses keep only their provider-specific seams: the debug log line,
- * the endpoint-missing message, the request-body envelope ([wrapRequestBody]
- * — identity for Provided, the BYOK credential envelope for BYOK proxy),
- * and the HTTP-error mapping ([mapHttpError] — the two clients deliberately
- * speak different error vocabularies: BYOK maps gate codes by string so a
- * passed-through upstream 401 is never mistaken for a signed-out session,
- * while Provided maps by the shared status/code kind).
+ * the endpoint-missing message, pre-build eligibility validation
+ * ([validateProviderEligible] — no-op except BYOK, whose vault-provider
+ * check must precede body building exactly as before the extraction), the
+ * request-body envelope ([wrapRequestBody] — identity for Provided, the
+ * BYOK credential envelope for BYOK proxy), and the HTTP-error mapping
+ * ([mapHttpError] — the two clients deliberately speak different error
+ * vocabularies: BYOK maps gate codes by string so a passed-through
+ * upstream 401 is never mistaken for a signed-out session, while Provided
+ * maps by the shared status/code kind).
  */
 internal abstract class ProvidedProxyInferenceServiceBase(
     protected val tokenPort: ProvidedInferenceTokenPort,
@@ -53,6 +56,15 @@ internal abstract class ProvidedProxyInferenceServiceBase(
     protected abstract val requestModelId: String
 
     protected abstract fun turnDebugMessage(): String
+
+    /**
+     * Pre-build eligibility validation, invoked after token/endpoint
+     * resolution and before any request-body building. No-op by default;
+     * BYOK overrides it with its vault-provider check so an ineligible
+     * provider surfaces the typed not-configured error before body
+     * building can fail on malformed message metadata.
+     */
+    protected open fun validateProviderEligible() = Unit
 
     /** Wraps the mapper's inner body into the wire request body. */
     protected abstract fun wrapRequestBody(innerBody: JsonObject): JsonObject
@@ -99,6 +111,7 @@ internal abstract class ProvidedProxyInferenceServiceBase(
                     ?: throw InferenceModelNotConfiguredException(
                         endpointNotConfiguredMessage,
                     )
+            validateProviderEligible()
             val innerBody =
                 ProvidedRequestMapper.buildRequestBody(
                     catalogModelId = requestModelId,

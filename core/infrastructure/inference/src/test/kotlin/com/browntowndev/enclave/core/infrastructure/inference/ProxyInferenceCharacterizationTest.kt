@@ -204,6 +204,41 @@ class ProxyInferenceCharacterizationTest {
             assertEquals(null, capturedRequest)
         }
 
+    @Test
+    fun `ineligible BYOK provider throws NotConfigured before malformed metadata can fail body building`() =
+        runBlocking {
+            // call_id as a JSON object (not a primitive) makes
+            // AgentLoopMessage.metadata() throw a raw IllegalStateException
+            // via jsonPrimitive during buildRequestBody. Eligibility was
+            // validated before body building at HEAD, so the typed
+            // not-configured error must still win (ENC-942 fix round 3).
+            val malformed =
+                listOf(
+                    AgentLoopMessage(
+                        id = "m1",
+                        role = Role.USER,
+                        content = "hi",
+                        metadataJson = """{"call_id":{"nested":true}}""",
+                    ),
+                )
+            val thrown =
+                runCatching {
+                    byokService(provider = ApiProvider.PROVIDED).completeSingleTurn(
+                        sessionMessages = malformed,
+                        systemPrompt = "",
+                        contextSidecars = null,
+                        availableTools = emptyList(),
+                        allowToolCall = false,
+                        onTextToken = {},
+                        onThinkingToken = {},
+                        options = GenerationOptions(reasoningBudget = 0),
+                    )
+                }.exceptionOrNull()
+            assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
+            assertEquals("Provided credentials cannot use the BYOK proxy.", thrown?.message)
+            assertEquals(null, capturedRequest)
+        }
+
     // --- Unsupported surface and baseUrl ---
 
     @Test

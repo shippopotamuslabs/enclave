@@ -57,19 +57,31 @@ internal class ByokProxyInferenceServiceImpl(
     override fun turnDebugMessage(): String =
         "BYOK proxy turn modelType=$modelType provider=$provider model=$modelId"
 
-    override fun wrapRequestBody(innerBody: JsonObject): JsonObject {
-        val providerId =
-            provider.byokVaultProviderId
-                ?: throw InferenceModelNotConfiguredException(
-                    "${provider.displayName} credentials cannot use the BYOK proxy.",
-                )
-        return buildJsonObject {
+    /**
+     * Eligibility runs before body building (HEAD order, ENC-942 fix
+     * round 3): an ineligible provider must surface the typed
+     * not-configured error even when message metadata would make
+     * `buildRequestBody` throw a raw `IllegalStateException`.
+     */
+    override fun validateProviderEligible() {
+        vaultProviderId()
+    }
+
+    private fun vaultProviderId(): String =
+        provider.byokVaultProviderId
+            ?: throw InferenceModelNotConfiguredException(
+                "${provider.displayName} credentials cannot use the BYOK proxy.",
+            )
+
+    override fun wrapRequestBody(innerBody: JsonObject): JsonObject =
+        buildJsonObject {
             put("credentialId", vaultCredentialId)
-            put("provider", providerId)
+            // validateProviderEligible() has already thrown for an
+            // ineligible provider before body building, so this cannot throw here.
+            put("provider", vaultProviderId())
             put("path", CHAT_COMPLETIONS_PATH)
             put("body", innerBody)
         }
-    }
 
     override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
         val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)

@@ -11,8 +11,9 @@ import org.junit.jupiter.api.Test
 /**
  * Wire characterization for the [DownloadFileSpecDto] <-> [DownloadFileSpec]
  * mapping (ENC-942). Pins field names, declaration order, and defaults so
- * WorkManager payloads enqueued by older app versions keep decoding after
- * the DTO/domain dedupe.
+ * WorkManager payloads enqueued by older app versions keep decoding. The
+ * DTO mirrors the domain fields because wire ownership is
+ * contract-mandated to infrastructure (recorded CPD exclusion).
  */
 class DownloadFileSpecWireTest {
     private val fullSpec =

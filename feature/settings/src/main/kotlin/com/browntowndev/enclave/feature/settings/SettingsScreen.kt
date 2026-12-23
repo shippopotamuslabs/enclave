@@ -169,6 +169,10 @@ fun SettingsScreen(
         onDeleteVaultCredential = onDeleteVaultCredential,
         onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
         onDismissDeletionSafety = onDismissDeletionSafety,
+        onDismiss = {},
+        hideAndNavigate = {},
+        hideSheet = {},
+        onRequestDeleteTarget = {},
     )
     val providerCallbacks = SettingsProviderCallbacks(onShowTtsProvidersSheet, onNavigateToTtsConfigure,
         onStartCreateTtsProviderAsset, onSelectTtsProviderAsset,
