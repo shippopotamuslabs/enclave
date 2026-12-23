@@ -25,10 +25,14 @@ name: Firestore Rules
       - firestore.rules
       - storage.rules
       - firebase.json
+      - gradle.properties
       - functions/package.json
       - functions/package-lock.json
       - functions/tsconfig.json
       - 'functions/src/*.rules.test.ts'
+      - functions/src/syncCollectionCoverage.test.ts
+      - functions/src/rulesTestHelpers.ts
+      - functions/src/syncCollectionRegistry.ts
       - functions/src/sharedChatTestHelpers.ts
       - functions/src/sharedChatUpload.ts
       - functions/src/syncEventFeed.ts
@@ -41,10 +45,14 @@ name: Firestore Rules
       - firestore.rules
       - storage.rules
       - firebase.json
+      - gradle.properties
       - functions/package.json
       - functions/package-lock.json
       - functions/tsconfig.json
       - 'functions/src/*.rules.test.ts'
+      - functions/src/syncCollectionCoverage.test.ts
+      - functions/src/rulesTestHelpers.ts
+      - functions/src/syncCollectionRegistry.ts
       - functions/src/sharedChatTestHelpers.ts
       - functions/src/sharedChatUpload.ts
       - functions/src/syncEventFeed.ts

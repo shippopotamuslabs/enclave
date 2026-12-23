@@ -1,33 +1,16 @@
-import { expect } from 'chai';
 import {
     assertFails,
     assertSucceeds,
-    initializeTestEnvironment,
     RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import * as fs from 'fs';
 import 'mocha';
-import * as path from 'path';
+import { initializeFirestoreRulesEnvironment } from './rulesTestHelpers';
 
 describe('entitlement docs (security rules)', () => {
     let rulesEnv: RulesTestEnvironment;
 
     before(async () => {
-        const repoRoot = path.resolve(__dirname, '..', '..');
-        const firebaseJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'firebase.json'), 'utf8')) as {
-            firestore?: { rules?: string };
-        };
-        const rulesPath = firebaseJson.firestore?.rules;
-        expect(rulesPath).to.equal('firestore.rules');
-        if (!rulesPath) {
-            throw new Error('firebase.json missing firestore.rules path');
-        }
-        rulesEnv = await initializeTestEnvironment({
-            projectId: 'enclave-entitlement-test',
-            firestore: {
-                rules: fs.readFileSync(path.join(repoRoot, rulesPath), 'utf8'),
-            },
-        });
+        rulesEnv = await initializeFirestoreRulesEnvironment('enclave-entitlement-test');
     });
 
     beforeEach(async () => {

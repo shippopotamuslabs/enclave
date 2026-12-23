@@ -2,55 +2,18 @@ import { expect } from 'chai';
 import {
     assertFails,
     assertSucceeds,
-    initializeTestEnvironment,
     RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { doc, setDoc } from 'firebase/firestore';
-import * as fs from 'fs';
 import 'mocha';
-import * as path from 'path';
-import { BACKFILL_COLLECTION_ORDER, SYNC_FEED_ALLOWLIST } from './syncEventFeed';
+import { initializeFirestoreRulesEnvironment } from './rulesTestHelpers';
+import { ALLOWLISTED_SYNC_COLLECTIONS } from './syncCollectionRegistry';
 
-// ENC-954: per-user isolation sweep over the whole synced surface.
-//
-// ALLOWLISTED_SYNC_COLLECTIONS is the coverage registry for this file. It
-// enumerates every synced entity collection from four sources that must
-// agree (asserted by the coverage suite below, which fails loudly naming
-// any drifted collection):
-//   1. firestore.rules isAllowlistedEntityCollection (23 names).
-//   2. Kotlin FirestoreSyncDependencyGraph GRAPH keys (23 names).
-//   3. Kotlin FirestoreSyncCollectionOrder.reconciliationOrder (22 names;
-//      search_tool_settings is synced via SearchToolSettingsSyncHandler and
-//      the dependency graph but is not in the reconciliation/backfill order).
-//   4. syncEventFeed.ts BACKFILL_COLLECTION_ORDER (22) and
-//      SYNC_FEED_ALLOWLIST (22), same search_tool_settings exception.
-// Adding a synced collection anywhere above without adding it here (and
-// here exercising cross-user denial) breaks the coverage suite.
-const ALLOWLISTED_SYNC_COLLECTIONS: readonly string[] = [
-    'chats',
-    'messages',
-    'chat_summaries',
-    'memories',
-    'vision_analysis',
-    'message_files',
-    'web_search_sources',
-    'search_tool_settings',
-    'message_transcript_segments',
-    'message_inference_telemetry',
-    'documents',
-    'api_credentials',
-    'api_keys',
-    'api_model_configs',
-    'local_models',
-    'utility_models',
-    'local_model_configs',
-    'default_models',
-    'tts_providers',
-    'live_voice_providers',
-    'media_providers',
-    'studio_albums',
-    'studio_gallery',
-];
+// ENC-954: per-user isolation sweep over the whole synced surface. The
+// loops below iterate ALLOWLISTED_SYNC_COLLECTIONS, derived at module load
+// from firestore.rules in syncCollectionRegistry.ts; completeness against
+// the Kotlin sync surface and the Functions sync lists is asserted without
+// an emulator by syncCollectionCoverage.test.ts (plain `npm test` suite).
 
 const VALID_META = {
     _sync_device_id: 'device-a',
@@ -66,103 +29,6 @@ const ACTIVE_STRIPE = {
     updatedAt: 1700000000000,
 };
 
-function sorted(values: Iterable<string>): string[] {
-    return [...values].sort();
-}
-
-function difference(a: Iterable<string>, b: ReadonlySet<string>): string[] {
-    return [...a].filter((value) => !b.has(value));
-}
-
-function parseRulesAllowlist(rulesSource: string): string[] {
-    const fnMatch = rulesSource.match(
-        /function isAllowlistedEntityCollection\(collection\)\s*\{([\s\S]*?)\n {4}\}/,
-    );
-    expect(fnMatch, 'isAllowlistedEntityCollection not found in firestore.rules').to.not.equal(null);
-    return Array.from(fnMatch![1].matchAll(/collection == '([^']+)'/g)).map((m) => m[1]);
-}
-
-function parseKotlinReconciliationOrder(kotlinSource: string): string[] {
-    const listMatch = kotlinSource.match(/listOf\(([\s\S]*?)\)/);
-    expect(listMatch, 'Could not find listOf(...) in FirestoreSyncCollectionOrder.kt').to.not.equal(null);
-    return Array.from(listMatch![1].matchAll(/"([^"]+)"/g)).map((m) => m[1]);
-}
-
-function parseDependencyGraphCollections(kotlinSource: string): string[] {
-    const graphStart = kotlinSource.indexOf('val GRAPH');
-    const graphEnd = kotlinSource.indexOf('fun collectionPaths()', graphStart);
-    expect(graphStart, 'GRAPH map not found in FirestoreSyncDependencyGraph.kt').to.be.greaterThan(-1);
-    expect(graphEnd, 'collectionPaths() not found after GRAPH in FirestoreSyncDependencyGraph.kt').to.be.greaterThan(graphStart);
-    const graphBlock = kotlinSource.slice(graphStart, graphEnd);
-    return Array.from(graphBlock.matchAll(/"([^"]+)"\s+to\s+/g)).map((m) => m[1]);
-}
-
-// Coverage completeness (ENC-954): every synced collection named by any
-// source must have cross-user isolation cases in this file. The emulator
-// loops below iterate ALLOWLISTED_SYNC_COLLECTIONS, so equality between
-// that registry and each parsed source is the guarantee; a new synced
-// collection in Kotlin, the Functions backfill, or firestore.rules fails
-// here until it is added to the registry and exercised.
-describe('sync collection coverage registry (ENC-954)', () => {
-    const repoRoot = path.resolve(__dirname, '..', '..');
-    const firestoreDir = path.join(
-        repoRoot,
-        'core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/firestore',
-    );
-
-    it('registry has no duplicates and matches firestore.rules isAllowlistedEntityCollection', () => {
-        expect(new Set(ALLOWLISTED_SYNC_COLLECTIONS).size).to.equal(ALLOWLISTED_SYNC_COLLECTIONS.length);
-        const rulesAllowlist = parseRulesAllowlist(
-            fs.readFileSync(path.join(repoRoot, 'firestore.rules'), 'utf8'),
-        );
-        expect(
-            sorted(ALLOWLISTED_SYNC_COLLECTIONS),
-            'ALLOWLISTED_SYNC_COLLECTIONS drifted from firestore.rules isAllowlistedEntityCollection; ' +
-                'add isolation coverage for the new collection (or remove it from the rules allowlist)',
-        ).to.deep.equal(sorted(rulesAllowlist));
-    });
-
-    it('registry matches Kotlin FirestoreSyncDependencyGraph GRAPH keys', () => {
-        const graphCollections = parseDependencyGraphCollections(
-            fs.readFileSync(path.join(firestoreDir, 'FirestoreSyncDependencyGraph.kt'), 'utf8'),
-        );
-        expect(
-            sorted(ALLOWLISTED_SYNC_COLLECTIONS),
-            'ALLOWLISTED_SYNC_COLLECTIONS drifted from FirestoreSyncDependencyGraph.kt GRAPH keys; ' +
-                'add isolation coverage for the new synced collection',
-        ).to.deep.equal(sorted(graphCollections));
-    });
-
-    it('every Kotlin reconciliationOrder collection is covered (search_tool_settings is the one pinned exception)', () => {
-        const kotlinOrder = parseKotlinReconciliationOrder(
-            fs.readFileSync(path.join(firestoreDir, 'FirestoreSyncCollectionOrder.kt'), 'utf8'),
-        );
-        const registry = new Set(ALLOWLISTED_SYNC_COLLECTIONS);
-        expect(
-            difference(kotlinOrder, registry),
-            'FirestoreSyncCollectionOrder.reconciliationOrder contains collections missing from ALLOWLISTED_SYNC_COLLECTIONS; add isolation coverage',
-        ).to.deep.equal([]);
-        // search_tool_settings syncs via its handler + dependency graph but
-        // is deliberately absent from the reconciliation/backfill order.
-        // If that changes, this pin must be revisited consciously.
-        expect(difference(ALLOWLISTED_SYNC_COLLECTIONS, new Set(kotlinOrder))).to.deep.equal([
-            'search_tool_settings',
-        ]);
-    });
-
-    it('Functions backfill order and sync-feed allowlist stay within the covered registry', () => {
-        const registry = new Set(ALLOWLISTED_SYNC_COLLECTIONS);
-        const kotlinOrder = parseKotlinReconciliationOrder(
-            fs.readFileSync(path.join(firestoreDir, 'FirestoreSyncCollectionOrder.kt'), 'utf8'),
-        );
-        expect(sorted(BACKFILL_COLLECTION_ORDER)).to.deep.equal(sorted(kotlinOrder));
-        expect(difference(SYNC_FEED_ALLOWLIST, registry)).to.deep.equal([]);
-        expect(difference(ALLOWLISTED_SYNC_COLLECTIONS, new Set(SYNC_FEED_ALLOWLIST))).to.deep.equal([
-            'search_tool_settings',
-        ]);
-    });
-});
-
 // `alice` and `bob` both hold active stripe entitlements, so every
 // cross-user denial below isolates ownership, never entitlement state.
 // `carol` has no entitlement docs unless a test seeds them.
@@ -171,20 +37,7 @@ describe('per-user isolation sweep (security rules)', function () {
     let rulesEnv: RulesTestEnvironment;
 
     before(async () => {
-        const repoRoot = path.resolve(__dirname, '..', '..');
-        const firebaseJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'firebase.json'), 'utf8')) as {
-            firestore?: { rules?: string };
-        };
-        expect(firebaseJson.firestore?.rules).to.equal('firestore.rules');
-        if (!firebaseJson.firestore?.rules) {
-            throw new Error('firebase.json missing firestore.rules path');
-        }
-        rulesEnv = await initializeTestEnvironment({
-            projectId: 'enclave-user-isolation-test',
-            firestore: {
-                rules: fs.readFileSync(path.join(repoRoot, firebaseJson.firestore.rules), 'utf8'),
-            },
-        });
+        rulesEnv = await initializeFirestoreRulesEnvironment('enclave-user-isolation-test');
     });
 
     beforeEach(async () => {
@@ -216,6 +69,8 @@ describe('per-user isolation sweep (security rules)', function () {
             await assertFails(db.doc(docPath).get());
             await assertFails(db.collection(`users/alice/${collection}`).get());
             await assertFails(db.doc(docPath).set({ name: 'bob', ...VALID_META }));
+            // CREATE on a fresh doc: the set() above lands on the update clause.
+            await assertFails(db.doc(`users/alice/${collection}/doc-bob`).set({ name: 'bob', ...VALID_META }));
             await assertFails(db.doc(docPath).update({ name: 'bob' }));
             await assertFails(db.doc(docPath).delete());
         }
@@ -247,7 +102,7 @@ describe('per-user isolation sweep (security rules)', function () {
         }
     });
 
-    it('non-owner is denied on the users/{uid} document and every server-owned subcollection', async () => {
+    it('non-owner is denied on the users/{uid} document and every server-owned sync/entitlement subcollection', async () => {
         const db = rulesEnv.authenticatedContext('bob').firestore();
         // users/{uid} profile document.
         await assertFails(db.doc('users/alice').get());
