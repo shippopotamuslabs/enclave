@@ -146,7 +146,7 @@ jobs:
       group: chomp-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: false
       queue: max
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@f2c5b55927d7e9d0b6f7b9c8d908029aeb8610e3 # v2.8.4
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@541c86f4ba15a0ff79a9cc4b35a7ba80a77bb540 # v2.8.5
     with:
       chomp_agent: "on"
       force_review: ''
@@ -165,7 +165,7 @@ jobs:
     concurrency:
       group: chomp-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: true
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@f2c5b55927d7e9d0b6f7b9c8d908029aeb8610e3 # v2.8.4
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@541c86f4ba15a0ff79a9cc4b35a7ba80a77bb540 # v2.8.5
     with:
       chomp_agent: "on"
       force_review: 'true'
