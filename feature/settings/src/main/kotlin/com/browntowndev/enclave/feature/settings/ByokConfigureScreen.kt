@@ -85,7 +85,7 @@ internal fun TtsConfigureRoute(
 internal fun ByokConfigureRoute(
     onNavigateBack: () -> Unit,
     onNavigateToCustomHeaders: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
+    viewModel: ByokConfigureViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
@@ -101,16 +101,16 @@ internal fun ByokConfigureRoute(
         onApiModelAssetFieldChange = viewModel::onApiModelAssetFieldChange,
         onApiModelConfigFieldChange = viewModel::onApiModelConfigFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,
-        onSearchEnabledChange = viewModel::onSearchEnabledChange,
+        onSearchEnabledChange = viewModel.onSearchEnabledChange,
         onSearchApiKeyChange = viewModel::onTavilyApiKeyChange,
-        onClearSearchApiKey = viewModel::onClearTavilyApiKey,
+        onClearSearchApiKey = viewModel.onClearTavilyApiKey,
         onSelectReusableApiCredential = viewModel::onSelectReusableApiCredential,
-        onFetchApiModels = viewModel::onFetchApiModels,
-        onTestApiProviderConnection = viewModel::onTestApiProviderConnection,
-        onUpdateModelSearchQuery = viewModel::onUpdateModelSearchQuery,
-        onToggleModelProviderFilter = viewModel::onToggleModelProviderFilter,
-        onClearModelProviderFilters = viewModel::onClearModelProviderFilters,
-        onUpdateModelSortOption = viewModel::onUpdateModelSortOption,
+        onFetchApiModels = viewModel.onFetchApiModels,
+        onTestApiProviderConnection = viewModel.onTestApiProviderConnection,
+        onUpdateModelSearchQuery = viewModel.onUpdateModelSearchQuery,
+        onToggleModelProviderFilter = viewModel.onToggleModelProviderFilter,
+        onClearModelProviderFilters = viewModel.onClearModelProviderFilters,
+        onUpdateModelSortOption = viewModel.onUpdateModelSortOption,
         onShowOpenRouterProvidersSheet = byokShowOpenRouterSheet(viewModel),
         onDismissOpenRouterProvidersSheet = {
             viewModel.onShowOpenRouterProvidersSheet(show = false)
@@ -129,7 +129,7 @@ internal fun ByokConfigureRoute(
 }
 
 private fun byokHandleBack(
-    viewModel: SettingsViewModel,
+    viewModel: ByokConfigureViewModel,
     onNavigateBack: () -> Unit,
 ): () -> Unit =
     {
@@ -139,13 +139,13 @@ private fun byokHandleBack(
 
 // ENC-1168: the endpoints leg is deleted, so the sheet action only
 // carries the model id through the (show=true) open call.
-private fun byokShowOpenRouterSheet(viewModel: SettingsViewModel): (modelId: String) -> Unit =
+private fun byokShowOpenRouterSheet(viewModel: ByokConfigureViewModel): (modelId: String) -> Unit =
     { modelId ->
         viewModel.onShowOpenRouterProvidersSheet(show = true, modelId = modelId)
     }
 
 private fun byokSaveCredentialsAction(
-    viewModel: SettingsViewModel,
+    viewModel: ByokConfigureViewModel,
     onNavigateBack: () -> Unit,
 ): () -> Unit =
     {
@@ -158,7 +158,7 @@ private fun byokSaveCredentialsAction(
     }
 
 private fun byokSaveConfigAction(
-    viewModel: SettingsViewModel,
+    viewModel: ByokConfigureViewModel,
     onNavigateBack: () -> Unit,
 ): () -> Unit =
     {
@@ -169,7 +169,7 @@ private fun byokSaveConfigAction(
     }
 
 private fun byokSaveSearchAction(
-    viewModel: SettingsViewModel,
+    viewModel: ByokConfigureViewModel,
     onNavigateBack: () -> Unit,
 ): () -> Unit =
     {
@@ -180,7 +180,7 @@ private fun byokSaveSearchAction(
     }
 
 private fun byokDeleteVaultCredentialAction(
-    viewModel: SettingsViewModel,
+    viewModel: ByokConfigureViewModel,
     onNavigateBack: () -> Unit,
     getCredentialsId: () -> String,
 ): (String) -> Unit =

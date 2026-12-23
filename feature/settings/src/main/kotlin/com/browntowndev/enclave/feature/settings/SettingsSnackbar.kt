@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 
 /**
@@ -12,11 +13,19 @@ import kotlinx.coroutines.flow.collect
  * snackbar messages into it — the block every settings route hand-rolled.
  */
 @Composable
-internal fun rememberSettingsSnackbarHostState(viewModel: SettingsViewModel): SnackbarHostState {
+internal fun rememberSettingsSnackbarHostState(viewModel: SettingsViewModel): SnackbarHostState =
+    rememberSettingsSnackbarHostState(viewModel.snackbarMessages)
+
+@Composable
+internal fun rememberSettingsSnackbarHostState(viewModel: ByokConfigureViewModel): SnackbarHostState =
+    rememberSettingsSnackbarHostState(viewModel.snackbarMessages)
+
+@Composable
+private fun rememberSettingsSnackbarHostState(snackbarMessages: Flow<String>): SnackbarHostState {
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(viewModel) {
-        viewModel.snackbarMessages.collect { message ->
+    LaunchedEffect(snackbarMessages) {
+        snackbarMessages.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
     }

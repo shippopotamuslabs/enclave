@@ -21,11 +21,11 @@ fun NavGraphBuilder.settingsGraph(
         val graphBackStackEntry: (androidx.navigation.NavBackStackEntry) -> androidx.navigation.NavBackStackEntry =
             { navController.getBackStackEntry(SettingsDestination.GRAPH) }
         settingsMainRoute(onNavigate, onPopBackStack, graphBackStackEntry, onNavigateToProfileBuilder)
-        settingsByokConfigureRoute(onNavigate, onPopBackStack, graphBackStackEntry)
+        settingsByokConfigureRoute(onNavigate, onPopBackStack)
         settingsTtsConfigureRoute(onPopBackStack, graphBackStackEntry)
         settingsLiveVoiceConfigureRoute(onPopBackStack, graphBackStackEntry)
         settingsMediaConfigureRoute(onPopBackStack, graphBackStackEntry)
-        settingsByokCustomHeadersRoute(onPopBackStack, graphBackStackEntry)
+        settingsByokCustomHeadersRoute(onPopBackStack)
         settingsLocalModelConfigureRoute(onPopBackStack, graphBackStackEntry)
         settingsModelConfigureRoute(onPopBackStack, graphBackStackEntry)
         settingsConnectorsRoute(onNavigate, onPopBackStack)
