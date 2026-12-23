@@ -18,6 +18,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 internal object SettingsUiStateFlowCombiner {
+    private fun observeEditorTertiarySlice(
+        sources: SettingsUiStateSources,
+    ): Flow<SettingsEditorTertiarySlice> =
+        with(sources) {
+            combine(memoriesState, dataControlsState, enabledModelsTransient) { memories, controls, enabledTransient ->
+                SettingsEditorTertiarySlice(
+                    memoriesState = memories,
+                    dataControlsState = controls,
+                    enabledModelsTransient = enabledTransient,
+                )
+            }
+        }
+
     internal fun observeUsageSpendSlice(sources: SettingsUiStateSources): Flow<SettingsUsageSpendSlice> =
         with(sources) {
             combine(usageSpendSummary, providedMonthlyUsageResult) { summary, provided ->
@@ -58,11 +71,17 @@ internal object SettingsUiStateFlowCombiner {
                     )
                 },
                 mediaAssets,
-                combine(defaultModels, authState, entitlementState) { defaultModels, authState, entitlementState ->
+                combine(
+                    defaultModels,
+                    authState,
+                    entitlementState,
+                    enabledModelsState,
+                ) { defaults, auth, entitlement, enabled ->
                     SettingsRepositoryMetaSlice(
-                        defaultModels = defaultModels,
-                        authState = authState,
-                        entitlementState = entitlementState,
+                        defaultModels = defaults,
+                        authState = auth,
+                        entitlementState = entitlement,
+                        enabledModelsState = enabled,
                     )
                 },
             ) { assets, mediaAssets, meta ->
@@ -76,6 +95,7 @@ internal object SettingsUiStateFlowCombiner {
                     defaultModels = meta.defaultModels,
                     authState = meta.authState,
                     entitlementState = meta.entitlementState,
+                    enabledModelsState = meta.enabledModelsState,
                 )
             }
         }
@@ -115,12 +135,7 @@ internal object SettingsUiStateFlowCombiner {
                         deletionState = dialogStates.third,
                     )
                 },
-                combine(memoriesState, dataControlsState) { memoriesState, dataControlsState ->
-                    SettingsEditorTertiarySlice(
-                        memoriesState = memoriesState,
-                        dataControlsState = dataControlsState,
-                    )
-                },
+                observeEditorTertiarySlice(sources),
             ) { primary, secondary, tertiary ->
                 SettingsEditorSlice(
                     sheetVisibility = primary.sheetVisibility,
@@ -136,6 +151,7 @@ internal object SettingsUiStateFlowCombiner {
                     deletionState = secondary.deletionState,
                     memoriesState = tertiary.memoriesState,
                     dataControlsState = tertiary.dataControlsState,
+                    enabledModelsTransient = tertiary.enabledModelsTransient,
                 )
             }
         }
@@ -201,6 +217,8 @@ internal data class SettingsRepositoryMetaSlice(
     val defaultModels: List<DefaultModelAssignment>,
     val authState: AuthState,
     val entitlementState: EntitlementState,
+    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState =
+        com.browntowndev.enclave.domain.model.config.EnabledModelsState(),
 )
 
 internal data class SettingsRepositorySlice(
@@ -213,6 +231,8 @@ internal data class SettingsRepositorySlice(
     val defaultModels: List<DefaultModelAssignment>,
     val authState: AuthState,
     val entitlementState: EntitlementState,
+    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState =
+        com.browntowndev.enclave.domain.model.config.EnabledModelsState(),
 )
 
 internal data class SettingsEditorPrimarySlice(
@@ -235,6 +255,7 @@ internal data class SettingsEditorSecondarySlice(
 internal data class SettingsEditorTertiarySlice(
     val memoriesState: MemoriesTransientState,
     val dataControlsState: DataControlsTransientState,
+    val enabledModelsTransient: EnabledModelsTransientState = EnabledModelsTransientState(),
 )
 
 internal data class SettingsEditorSlice(
@@ -251,6 +272,7 @@ internal data class SettingsEditorSlice(
     val deletionState: DeletionTransientState,
     val memoriesState: MemoriesTransientState,
     val dataControlsState: DataControlsTransientState,
+    val enabledModelsTransient: EnabledModelsTransientState = EnabledModelsTransientState(),
 )
 
 internal data class SettingsSearchKeysSlice(

@@ -88,6 +88,7 @@ data class SettingsUiState(
     val mediaProvidersSheet: MediaProvidersSheetUiState = MediaProvidersSheetUiState(),
     val mediaProviderEditor: MediaProviderEditorUiState = MediaProviderEditorUiState(),
     val assignments: ModelAssignmentsUiState = ModelAssignmentsUiState(),
+    val enabledModels: EnabledModelsUiState = EnabledModelsUiState(),
     val deletion: DeletionFlowUiState = DeletionFlowUiState(),
     val vaultReauthSheet: VaultReauthSheetState = VaultReauthSheetState.Hidden,
     val currentApiKey: String = "",
@@ -361,6 +362,50 @@ data class ModelAssignmentsUiState(
     val providedAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> = emptyList(),
     /** Gated preselection: non-null only when the current Provided id is visible in [providedAssets]. */
     val selectedProvidedModelId: String? = null,
+)
+
+/** Segmented tabs on the Model Role Assignments screen (ENC-644). */
+@Immutable
+enum class ModelConfigurationTabUi {
+    ENABLED_MODELS,
+    MODEL_ROLES,
+}
+
+/** Sort choices for the Enabled Models list (ENC-644). */
+@Immutable
+enum class EnabledModelsSortUi {
+    NAME,
+    PRICE,
+    CONTEXT,
+}
+
+/** One row in the Enabled Models section. Presentation strings only (ENC-644). */
+@Immutable
+data class EnabledModelUi(
+    val id: String,
+    val displayName: String,
+    val lab: String,
+    val priceLabel: String,
+    val contextLabel: String,
+    val capabilityLabel: String,
+    val isMultimodal: Boolean,
+    val supportsReasoning: Boolean,
+    val isEnabled: Boolean,
+    val assignedSlotLabels: List<String> = emptyList(),
+)
+
+/** Enabled Models section state (ENC-644). [models] is already filtered and sorted. */
+@Immutable
+data class EnabledModelsUiState(
+    val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
+    val searchQuery: String = "",
+    val selectedLab: String? = null,
+    val labs: List<String> = emptyList(),
+    val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
+    val models: List<EnabledModelUi> = emptyList(),
+    val enabledCount: Int = 0,
+    val totalCount: Int = 0,
+    val blockedMessage: String? = null,
 )
 
 @Immutable

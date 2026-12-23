@@ -86,6 +86,26 @@ fun AssignmentSheetTonalDarkPreview() {
     }
 }
 
+
+@PreviewTest
+@Preview(name = "EnabledModels Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsSample() }
+    }
+}
+
+
 @Composable
 private fun ModelConfigurationSample() {
     // LocalContentColor mirrors the app root; previews have no enclosing
@@ -95,6 +115,32 @@ private fun ModelConfigurationSample() {
     ) {
         ModelConfigurationScreen(
             uiState = MockSettingsData.baseUiState,
+            onNavigateBack = {},
+            onSetDefaultModel = { _, _ -> },
+            onShowAssignmentDialog = { _, _ -> },
+        )
+    }
+}
+
+
+@Composable
+private fun EnabledModelsSample() {
+    CompositionLocalProvider(
+        LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
+    ) {
+        val enabled =
+            buildEnabledModelsUiState(
+                enabledState =
+                    com.browntowndev.enclave.domain.model.config.EnabledModelsState(
+                        enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),
+                        isSeeded = true,
+                    ),
+                transient =
+                    EnabledModelsTransientState(tab = ModelConfigurationTabUi.ENABLED_MODELS),
+                defaultModels = emptyList(),
+            )
+        ModelConfigurationScreen(
+            uiState = MockSettingsData.baseUiState.copy(enabledModels = enabled),
             onNavigateBack = {},
             onSetDefaultModel = { _, _ -> },
             onShowAssignmentDialog = { _, _ -> },

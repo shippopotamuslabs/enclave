@@ -48,6 +48,21 @@ class ProvidedModelCatalogTest {
     }
 
     @Test
+    fun `mirrors server context pricing and reasoning values`() {
+        val gpt5 = ProvidedModelCatalog.findByModelId("openai/gpt-5")!!
+        assertEquals(400000, gpt5.contextLength)
+        assertEquals(1.25, gpt5.promptUsdPerMillion, 0.001)
+        assertEquals(10.0, gpt5.completionUsdPerMillion, 0.001)
+        assertTrue(gpt5.supportsReasoning)
+
+        val deepseek = ProvidedModelCatalog.findByModelId("deepseek/deepseek-chat-v3.1")!!
+        assertEquals(163840, deepseek.contextLength)
+        assertEquals(0.25, deepseek.promptUsdPerMillion, 0.001)
+        assertEquals(0.95, deepseek.completionUsdPerMillion, 0.001)
+        assertTrue(deepseek.supportsReasoning)
+    }
+
+    @Test
     fun `unknown and blank ids resolve to null`() {
         assertNull(ProvidedModelCatalog.findByModelId("nope/nope"))
         assertNull(ProvidedModelCatalog.findByModelId(""))

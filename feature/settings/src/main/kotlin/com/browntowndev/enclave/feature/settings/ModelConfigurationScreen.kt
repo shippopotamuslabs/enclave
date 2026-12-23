@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
@@ -18,6 +20,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDefaultModelTarget
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -41,9 +44,16 @@ internal fun ModelConfigurationRoute(
             )
         },
         onShowAssignmentDialog = { show, slot -> viewModel.onShowAssignmentDialog(show, slot?.toDomain()) },
+        onModelConfigurationTabChange = viewModel::onModelConfigurationTabChange,
+        onEnabledModelsSearchQueryChange = viewModel::onEnabledModelsSearchQueryChange,
+        onEnabledModelsLabChange = viewModel::onEnabledModelsLabChange,
+        onEnabledModelsSortChange = viewModel::onEnabledModelsSortChange,
+        onToggleEnabledModel = viewModel::onToggleEnabledModel,
     )
 }
 
+// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelConfigurationScreen(
@@ -54,6 +64,11 @@ fun ModelConfigurationScreen(
         com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
+    onModelConfigurationTabChange: (ModelConfigurationTabUi) -> Unit = {},
+    onEnabledModelsSearchQueryChange: (String) -> Unit = {},
+    onEnabledModelsLabChange: (String?) -> Unit = {},
+    onEnabledModelsSortChange: (EnabledModelsSortUi) -> Unit = {},
+    onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
     // with an EnclaveGlassHost above and the Tonal family, the content
@@ -74,14 +89,43 @@ fun ModelConfigurationScreen(
     ) { chrome ->
         val shimmer = rememberEnclaveShimmer(label = "shimmer")
         val isLoading = uiState.assignments.assignments.isEmpty()
+        val enabledState = uiState.enabledModels
 
-        ModelAssignmentsList(
-            uiState = uiState,
-            shimmer = shimmer,
-            isLoading = isLoading,
-            onShowAssignmentDialog = onShowAssignmentDialog,
-            topPadding = chrome.top,
+        EnclaveSegmentedControl(
+            options = listOf("Enabled Models", "Model Roles"),
+            selectedIndex =
+                if (enabledState.tab == ModelConfigurationTabUi.ENABLED_MODELS) 0 else 1,
+            onOptionSelected = { index ->
+                onModelConfigurationTabChange(
+                    if (index == 0) ModelConfigurationTabUi.ENABLED_MODELS else ModelConfigurationTabUi.MODEL_ROLES,
+                )
+            },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = chrome.top),
         )
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+
+        if (enabledState.tab == ModelConfigurationTabUi.ENABLED_MODELS) {
+            EnabledModelsList(
+                state = enabledState,
+                onSearchQueryChange = onEnabledModelsSearchQueryChange,
+                onLabChange = onEnabledModelsLabChange,
+                onSortChange = onEnabledModelsSortChange,
+                onToggleEnabledModel = onToggleEnabledModel,
+                topPadding = 0.dp,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            ModelAssignmentsList(
+                uiState = uiState,
+                shimmer = shimmer,
+                isLoading = isLoading,
+                onShowAssignmentDialog = onShowAssignmentDialog,
+                topPadding = 0.dp,
+            )
+        }
 
         AssignmentDialogSection(
             uiState = uiState,

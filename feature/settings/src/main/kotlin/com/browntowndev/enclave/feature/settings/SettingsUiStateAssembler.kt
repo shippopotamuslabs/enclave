@@ -75,6 +75,9 @@ internal data class SettingsUiStateCreateArgs(
     val syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
     val localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> = emptyMap(),
     val providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
+    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState =
+        com.browntowndev.enclave.domain.model.config.EnabledModelsState(),
+    val enabledModelsTransient: EnabledModelsTransientState = EnabledModelsTransientState(),
 )
 
 // ENC-943 (LargeClass, 473 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
@@ -497,6 +500,12 @@ class SettingsUiStateAssembler
                         editingSlot = assignmentsState.editingSlot?.toUi(),
                         providedAssets = providedAssetsForEditingSlot,
                         selectedProvidedModelId = selectedProvidedModelIdForEditingSlot,
+                    ),
+                enabledModels =
+                    buildEnabledModelsUiState(
+                        enabledState = args.enabledModelsState,
+                        transient = args.enabledModelsTransient,
+                        defaultModels = defaultModels,
                     ),
                 deletion =
                     DeletionFlowUiState(

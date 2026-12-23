@@ -602,6 +602,17 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 com.browntowndev.enclave.core.testing.download
                     .FakeDownloadWorkObserverPort(),
             ),
+        observeEnabledModelsUseCase =
+            com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
+                com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+            ),
+        setModelEnabledUseCase =
+            com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
+                com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
+                    com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+                ),
+                com.browntowndev.enclave.core.testing.FakeDefaultModelPort(),
+            ),
         byokState = ByokConfigureStateHolder(),
         ttsHolder = TtsConfigureStateHolder(),
         liveVoiceHolder = LiveVoiceConfigureStateHolder(),

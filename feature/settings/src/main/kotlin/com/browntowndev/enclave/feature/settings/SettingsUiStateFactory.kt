@@ -168,6 +168,15 @@ internal data class AssignmentDialogTransientState(
     val editingSlot: com.browntowndev.enclave.domain.model.inference.ModelType? = null,
 )
 
+/** UI-only state for the Enabled Models section (ENC-644); durable facts stay in the allowlist store. */
+internal data class EnabledModelsTransientState(
+    val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
+    val searchQuery: String = "",
+    val selectedLab: String? = null,
+    val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
+    val blockedMessage: String? = null,
+)
+
 internal data class DeletionTransientState(
     val showLastModelAlert: Boolean = false,
     val pendingTarget: PendingDeletionTarget? = null,
@@ -211,6 +220,10 @@ internal data class SettingsUiStateSources(
         kotlinx.coroutines.flow.flowOf(emptyMap()),
     val providedMonthlyUsageResult: Flow<com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult?> =
         kotlinx.coroutines.flow.flowOf(null),
+    val enabledModelsState: Flow<com.browntowndev.enclave.domain.model.config.EnabledModelsState> =
+        kotlinx.coroutines.flow.flowOf(com.browntowndev.enclave.domain.model.config.EnabledModelsState()),
+    val enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
+        MutableStateFlow(EnabledModelsTransientState()),
 )
 
 class SettingsUiStateFactory
@@ -264,6 +277,8 @@ class SettingsUiStateFactory
                         syncIndexingStatus = searchAndVault.syncIndexingStatus,
                         localModelPresence = localModelPresence,
                         providedMonthlyUsageResult = providedMonthlyUsageResult,
+                        enabledModelsState = repository.enabledModelsState,
+                        enabledModelsTransient = editor.enabledModelsTransient,
                     ),
                 )
             }

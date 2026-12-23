@@ -7,6 +7,8 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -66,6 +68,8 @@ internal class SettingsViewModel
         private val errorHandler: ViewModelErrorHandler,
         private val observeEmbeddingProgress: ObserveEmbeddingProgressUseCase,
         private val observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
+        private val observeEnabledModelsUseCase: ObserveEnabledModelsUseCase,
+        private val setModelEnabledUseCase: SetModelEnabledUseCase,
         private val byokState: ByokConfigureStateHolder,
         private val ttsHolder: TtsConfigureStateHolder,
         private val liveVoiceHolder: LiveVoiceConfigureStateHolder,
@@ -76,6 +80,7 @@ internal class SettingsViewModel
         private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
         private val _memoriesState = MutableStateFlow(MemoriesTransientState())
         private val _feedbackText = MutableStateFlow("")
+        private val _enabledModelsTransient = MutableStateFlow(EnabledModelsTransientState())
         private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
@@ -151,6 +156,8 @@ internal class SettingsViewModel
                         providedMonthlyUsageResult = providedMonthlyUsageFlow,
                         modelPackRows = modelPackRowsFlow,
                         localModelPresence = localModelPresenceFlow,
+                        enabledModelsState = observeEnabledModelsUseCase(),
+                        enabledModelsTransient = _enabledModelsTransient,
                     ),
                 ),
                 byokState.currentApiKey,
@@ -502,6 +509,61 @@ internal class SettingsViewModel
             modelType,
             target,
         )
+
+        // --- Enabled Models (ENC-644) ---
+
+        fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) {
+            _enabledModelsTransient.value = _enabledModelsTransient.value.copy(tab = tab)
+        }
+
+        fun onEnabledModelsSearchQueryChange(query: String) {
+            _enabledModelsTransient.value = _enabledModelsTransient.value.copy(searchQuery = query)
+        }
+
+        fun onEnabledModelsLabChange(lab: String?) {
+            _enabledModelsTransient.value = _enabledModelsTransient.value.copy(selectedLab = lab)
+        }
+
+        fun onEnabledModelsSortChange(sort: EnabledModelsSortUi) {
+            _enabledModelsTransient.value = _enabledModelsTransient.value.copy(sort = sort)
+        }
+
+        /**
+         * Toggles one catalog model through the allowlist use case (ENC-664).
+         * The current catalog ids seed an unseeded store as the baseline, so
+         * the first toggle never wipes other models. A disable blocked by an
+         * active slot assignment surfaces as [EnabledModelsTransientState.blockedMessage].
+         */
+        fun onToggleEnabledModel(
+            modelId: String,
+            enabled: Boolean,
+        ) {
+            viewModelScope.launch {
+                val outcome =
+                    setModelEnabledUseCase(
+                        modelId = modelId,
+                        enabled = enabled,
+                        baselineModelIds =
+                            com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog.models
+                                .map { it.modelId }
+                                .toSet(),
+                    )
+                val blockedSlots =
+                    (
+                        outcome as? com.browntowndev.enclave.domain.model.config
+                            .SetEnabledModelOutcome.BlockedByActiveAssignments
+                    )?.assignedSlots.orEmpty()
+                _enabledModelsTransient.value =
+                    if (blockedSlots.isNotEmpty()) {
+                        val labels = blockedSlots.joinToString { it.displayLabel }
+                        _enabledModelsTransient.value.copy(
+                            blockedMessage = "Reassign this model from $labels first, then disable it.",
+                        )
+                    } else {
+                        _enabledModelsTransient.value.copy(blockedMessage = null)
+                    }
+            }
+        }
 
         // --- Deletion Safety ---
         fun onConfirmDeletionWithReassignment(
