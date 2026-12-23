@@ -9,8 +9,13 @@ import com.browntowndev.enclave.application.usecase.security.GetBiometricDecrypt
 import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
+import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
 import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
 import com.browntowndev.enclave.core.testing.FakeAuthManager
@@ -41,7 +46,7 @@ class MainViewModelTestFixture {
     val cipherPort = FakeBiometricCipherPort()
     val createVaultUseCase = FakeCreateVaultUseCase()
     val unlockVaultUseCase = FakeUnlockVaultUseCase()
-    val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
+    val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(events)
     val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(events)
     val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(events)
     val startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(events)
@@ -67,6 +72,29 @@ class MainViewModelTestFixture {
                 settingsRepository = settingsPort,
                 syncOrchestrator = syncOrchestrator,
             )
+        val vaultReconciler =
+            VaultReconciler(
+                cryptoManager = cryptoManager,
+                cloudSyncPort = cloudSyncPort,
+                vaultMetadataPort = vaultMetadataPort,
+                detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
+                bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
+                unlockVaultFromStoredMetadataUseCase =
+                    UnlockVaultFromStoredMetadataUseCase(
+                        unlockVaultUseCase = unlockVaultUseCase,
+                        cryptoManager = cryptoManager,
+                        vaultMetadataPort = vaultMetadataPort,
+                        cloudSyncPort = cloudSyncPort,
+                    ),
+                createVaultUseCase = createVaultUseCase,
+                adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                startInitialSyncUseCase =
+                    StartInitialSyncUseCase(
+                        syncOrchestrator = syncOrchestrator,
+                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                        embeddingRegenerationEnqueuePort = embeddingRegenerationEnqueuePort,
+                    ),
+            )
         return MainViewModel(
             getAuthStateUseCase = GetAuthStateUseCase(authManager),
             loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager),
@@ -79,9 +107,7 @@ class MainViewModelTestFixture {
             decryptBiometricDekUseCase = DecryptBiometricDekUseCase(cipherPort),
             createVaultUseCase = createVaultUseCase,
             unlockVaultUseCase = unlockVaultUseCase,
-            detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-            adoptCloudVaultUseCase = adoptCloudVaultUseCase,
-            bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
+            vaultReconciler = vaultReconciler,
             loggingPort = loggingPort,
             errorHandler = errorHandler,
             checkForAppUpdateUseCase =

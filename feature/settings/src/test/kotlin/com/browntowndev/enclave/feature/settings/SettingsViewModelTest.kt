@@ -319,18 +319,17 @@ class SettingsViewModelTest {
                 settingsUseCases.preferences,
                 settingsUseCases.auth,
                 errorHandler,
-                detectVaultReconciliationStateUseCase,
-                adoptCloudVaultUseCase,
-                bootstrapCloudVaultFromLocalUseCase,
-                createVaultUseCase,
-                FakeUnlockVaultFromStoredMetadataUseCase(),
-                FakeStartInitialSyncUseCase(),
-                com.browntowndev.enclave.application.usecase.security
-                    .VaultCryptoUseCase(cryptoManager),
-                com.browntowndev.enclave.application.usecase.security
-                    .VaultMetadataUseCase(vaultMetadataPort),
-                com.browntowndev.enclave.application.usecase.sync
-                    .CloudSyncControlUseCase(cloudSyncPort),
+                com.browntowndev.enclave.application.usecase.security.VaultReconciler(
+                    cryptoManager = cryptoManager,
+                    cloudSyncPort = cloudSyncPort,
+                    vaultMetadataPort = vaultMetadataPort,
+                    detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
+                    bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
+                    unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
+                    createVaultUseCase = createVaultUseCase,
+                    adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                    startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
+                ),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)

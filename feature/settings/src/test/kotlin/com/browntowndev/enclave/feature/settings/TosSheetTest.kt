@@ -35,21 +35,18 @@ class TosSheetTest {
                 preferencesUseCases = preferencesUseCases,
                 authUseCases = authUseCases,
                 errorHandler = errorHandler,
-                detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                adoptCloudVaultUseCase = adoptCloudVaultUseCase,
-                bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                createVaultUseCase = createVaultUseCase,
-                unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
-                vaultCryptoUseCase =
-                    com.browntowndev.enclave.application.usecase.security
-                        .VaultCryptoUseCase(cryptoManager),
-                vaultMetadataUseCase =
-                    com.browntowndev.enclave.application.usecase.security
-                        .VaultMetadataUseCase(vaultMetadataPort),
-                cloudSyncControlUseCase =
-                    com.browntowndev.enclave.application.usecase.sync
-                        .CloudSyncControlUseCase(cloudSyncPort),
+                vaultReconciler =
+                    com.browntowndev.enclave.application.usecase.security.VaultReconciler(
+                        cryptoManager = cryptoManager,
+                        cloudSyncPort = cloudSyncPort,
+                        vaultMetadataPort = vaultMetadataPort,
+                        detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
+                        bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
+                        unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
+                        createVaultUseCase = createVaultUseCase,
+                        adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                        startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
+                    ),
             )
         sheetVisibility = MutableStateFlow(SheetVisibilityState())
     }

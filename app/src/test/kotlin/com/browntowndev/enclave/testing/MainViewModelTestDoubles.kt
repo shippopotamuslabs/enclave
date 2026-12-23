@@ -140,6 +140,7 @@ class FakeDetectVaultReconciliationStateUseCase(
 
     override suspend fun invoke(password: String): Result<VaultReconciliationOutcome> {
         calls += password
+        events?.add("detect")
         invokeHook?.invoke(password)
         return result
     }

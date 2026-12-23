@@ -1045,7 +1045,9 @@ class FakeLogoutUseCase :
 }
 
 /** Recording [CreateVaultUseCase] fake (ENC-28), mirroring the app migration's. */
-class FakeCreateVaultUseCase : CreateVaultUseCase(FakeCryptoManagerPort()) {
+class FakeCreateVaultUseCase(
+    private val events: MutableList<String>? = null,
+) : CreateVaultUseCase(FakeCryptoManagerPort()) {
     val calls = mutableListOf<Pair<String, ByteArray>>()
     var result: Result<ByteArray> = Result.success(byteArrayOf(1, 2, 3))
 
@@ -1054,6 +1056,7 @@ class FakeCreateVaultUseCase : CreateVaultUseCase(FakeCryptoManagerPort()) {
         salt: ByteArray,
     ): Result<ByteArray> {
         calls += password to salt
+        events?.add("create")
         return result
     }
 }
@@ -1095,7 +1098,9 @@ class FakeDetectVaultReconciliationStateUseCase(
 }
 
 /** Recording [AdoptCloudVaultUseCase] fake (ENC-28), mirroring the app migration's. */
-class FakeAdoptCloudVaultUseCase :
+class FakeAdoptCloudVaultUseCase(
+    private val events: MutableList<String>? = null,
+) :
     AdoptCloudVaultUseCase(
         FakeCryptoManagerPort(),
         FakeVaultMetadataPort(),
@@ -1112,17 +1117,21 @@ class FakeAdoptCloudVaultUseCase :
         payload: com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber,
     ): Result<Unit> {
         calls += payload
+        events?.add("adopt")
         return result
     }
 }
 
 /** Recording [BootstrapCloudVaultFromLocalUseCase] fake (ENC-28), mirroring the app migration's. */
-class FakeBootstrapCloudVaultFromLocalUseCase : BootstrapCloudVaultFromLocalUseCase(FakeVaultMetadataPort(), FakeCloudSyncPort()) {
+class FakeBootstrapCloudVaultFromLocalUseCase(
+    private val events: MutableList<String>? = null,
+) : BootstrapCloudVaultFromLocalUseCase(FakeVaultMetadataPort(), FakeCloudSyncPort()) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
 
     override suspend fun invoke(): Result<Unit> {
         callCount++
+        events?.add("bootstrap")
         return result
     }
 }
