@@ -44,7 +44,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
@@ -62,7 +62,7 @@ import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 fun UniversalInputBar(
     modifier: Modifier = Modifier,
     backgroundColor: Color = MaterialTheme.colorScheme.surface,
-    shape: Shape = EnclaveNeoTokens.inputBarShape,
+    shape: Shape = EnclaveTokens.inputBarShape,
     attachmentContent: (@Composable ColumnScope.() -> Unit)? = null,
     inputContent: @Composable ColumnScope.() -> Unit,
     actionContent: (@Composable RowScope.() -> Unit)? = null,

@@ -19,7 +19,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import com.browntowndev.enclave.feature.download.DownloadViewModel.FileProgressUiModel
 import dev.chrisbanes.haze.hazeSource
@@ -48,7 +47,7 @@ import dev.chrisbanes.haze.hazeSource
 @Preview(name = "DownloadControls Tonal Light", showBackground = true)
 @Composable
 fun DownloadControlsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DownloadControlsGlassScene(useHost = false)
     }
 }
@@ -57,26 +56,8 @@ fun DownloadControlsTonalLightPreview() {
 @Preview(name = "DownloadControls Tonal Dark", showBackground = true)
 @Composable
 fun DownloadControlsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         DownloadControlsGlassScene(useHost = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadControls Neo Light", showBackground = true)
-@Composable
-fun DownloadControlsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DownloadControlsGlassScene(useHost = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadControls Neo Dark", showBackground = true)
-@Composable
-fun DownloadControlsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DownloadControlsGlassScene(useHost = true)
     }
 }
 
@@ -84,7 +65,7 @@ fun DownloadControlsNeoDarkPreview() {
 @Preview(name = "DownloadControls Tonal Glass Light", showBackground = true)
 @Composable
 fun DownloadControlsTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DownloadControlsGlassScene(useHost = true)
     }
 }
@@ -93,7 +74,7 @@ fun DownloadControlsTonalGlassLightPreview() {
 @Preview(name = "DownloadControls Tonal Glass Dark", showBackground = true)
 @Composable
 fun DownloadControlsTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         DownloadControlsGlassScene(useHost = true)
     }
 }
@@ -102,7 +83,7 @@ fun DownloadControlsTonalGlassDarkPreview() {
 @Preview(name = "DownloadScreen Tonal Light", showBackground = true)
 @Composable
 fun DownloadScreenTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DownloadScreenHostedSample()
     }
 }
@@ -111,25 +92,7 @@ fun DownloadScreenTonalLightPreview() {
 @Preview(name = "DownloadScreen Tonal Dark", showBackground = true)
 @Composable
 fun DownloadScreenTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DownloadScreenHostedSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadScreen Neo Light", showBackground = true)
-@Composable
-fun DownloadScreenNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DownloadScreenHostedSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadScreen Neo Dark", showBackground = true)
-@Composable
-fun DownloadScreenNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         DownloadScreenHostedSample()
     }
 }
@@ -138,7 +101,7 @@ fun DownloadScreenNeoDarkPreview() {
 @Preview(name = "DownloadDialog Tonal Light", showBackground = true)
 @Composable
 fun DownloadDialogTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         NotificationPermissionRationaleDialog(onRequestPermission = {}, onDismiss = {})
     }
 }
@@ -147,25 +110,7 @@ fun DownloadDialogTonalLightPreview() {
 @Preview(name = "DownloadDialog Tonal Dark", showBackground = true)
 @Composable
 fun DownloadDialogTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        NotificationPermissionRationaleDialog(onRequestPermission = {}, onDismiss = {})
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadDialog Neo Light", showBackground = true)
-@Composable
-fun DownloadDialogNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        NotificationPermissionRationaleDialog(onRequestPermission = {}, onDismiss = {})
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadDialog Neo Dark", showBackground = true)
-@Composable
-fun DownloadDialogNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         NotificationPermissionRationaleDialog(onRequestPermission = {}, onDismiss = {})
     }
 }

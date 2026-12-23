@@ -33,7 +33,6 @@ recorded in the `UI_DESIGN_SPEC.md` §3 register, not restated here.
 
 | Rule | Scope | Reason | Owner |
 |---|---|---|---|
-| Gospel indigo / pill / tonal model (`design/identity.md`, `design/colors.md`) | Neo theme family (Android) | Shipped second family, preserve-mode; register in `UI_DESIGN_SPEC.md` §3 | Sean |
 | Pill is the default button shape (`android/compose.md`) | Existing Tonal screens | Shipped 12dp square variant is the current default; formal ratification pending | Sean (ENC-137) |
 | Gospel component metrics (`android/compose.md`) | Chat, input bar, History (`UI_DESIGN_SPEC.md` §4 locked specs) | Locked product specs; change only via explicit migration sub-issue | Sean |
 | No `NavController` in composables (`android/presentation.md`) | Graph-builder registration in `:app` / feature `navigation` packages | `NavGraphBuilder` registration requires the controller; screens and ViewModels never receive it | `ARCHITECTURE_RULES.md` |

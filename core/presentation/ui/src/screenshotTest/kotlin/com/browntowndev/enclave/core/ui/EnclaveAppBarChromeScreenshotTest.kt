@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-138 glass pair: the app bar chrome over colorful stacked content.
@@ -18,7 +17,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "AppBarChrome Tonal Glass Light", showBackground = true)
 @Composable
 fun AppBarChromeTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         GlassBarScene(useHost = true, useScaffold = false, barTextColor = MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -27,7 +26,7 @@ fun AppBarChromeTonalGlassLightPreview() {
 @Preview(name = "AppBarChrome Tonal Glass Dark", showBackground = true)
 @Composable
 fun AppBarChromeTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         GlassBarScene(useHost = true, useScaffold = false, barTextColor = MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -36,7 +35,7 @@ fun AppBarChromeTonalGlassDarkPreview() {
 @Preview(name = "AppBarChrome Tonal Solid Light", showBackground = true)
 @Composable
 fun AppBarChromeTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         GlassBarScene(useHost = false, useScaffold = false, barTextColor = MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -45,26 +44,8 @@ fun AppBarChromeTonalSolidLightPreview() {
 @Preview(name = "AppBarChrome Tonal Solid Dark", showBackground = true)
 @Composable
 fun AppBarChromeTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         GlassBarScene(useHost = false, useScaffold = false, barTextColor = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@PreviewTest
-@Preview(name = "AppBarChrome Neo Light", showBackground = true)
-@Composable
-fun AppBarChromeNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        GlassBarScene(useHost = true, useScaffold = false, barTextColor = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@PreviewTest
-@Preview(name = "AppBarChrome Neo Dark", showBackground = true)
-@Composable
-fun AppBarChromeNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        GlassBarScene(useHost = true, useScaffold = false, barTextColor = MaterialTheme.colorScheme.onSurface)
     }
 }
 

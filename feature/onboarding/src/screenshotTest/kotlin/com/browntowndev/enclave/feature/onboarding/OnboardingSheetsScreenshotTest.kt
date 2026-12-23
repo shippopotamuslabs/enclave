@@ -5,7 +5,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureStep
@@ -37,7 +36,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 @Preview(name = "OnboardingApiConfigure Tonal Light", showBackground = true)
 @Composable
 fun OnboardingApiConfigureTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingApiConfigureSample()
     }
 }
@@ -46,25 +45,7 @@ fun OnboardingApiConfigureTonalLightPreview() {
 @Preview(name = "OnboardingApiConfigure Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingApiConfigureTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingApiConfigureSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingApiConfigure Neo Light", showBackground = true)
-@Composable
-fun OnboardingApiConfigureNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingApiConfigureSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingApiConfigure Neo Dark", showBackground = true)
-@Composable
-fun OnboardingApiConfigureNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingApiConfigureSample()
     }
 }
@@ -127,7 +108,7 @@ private fun OnboardingApiConfigureSample() {
 @Preview(name = "OnboardingTtsConfigure Tonal Light", showBackground = true)
 @Composable
 fun OnboardingTtsConfigureTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingTtsConfigureSample()
     }
 }
@@ -136,25 +117,7 @@ fun OnboardingTtsConfigureTonalLightPreview() {
 @Preview(name = "OnboardingTtsConfigure Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingTtsConfigureTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingTtsConfigureSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingTtsConfigure Neo Light", showBackground = true)
-@Composable
-fun OnboardingTtsConfigureNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingTtsConfigureSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingTtsConfigure Neo Dark", showBackground = true)
-@Composable
-fun OnboardingTtsConfigureNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingTtsConfigureSample()
     }
 }
@@ -194,7 +157,7 @@ private fun OnboardingTtsConfigureSample() {
 @Preview(name = "OnboardingMediaConfigure Tonal Light", showBackground = true)
 @Composable
 fun OnboardingMediaConfigureTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingMediaConfigureSample()
     }
 }
@@ -203,25 +166,7 @@ fun OnboardingMediaConfigureTonalLightPreview() {
 @Preview(name = "OnboardingMediaConfigure Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingMediaConfigureTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingMediaConfigureSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingMediaConfigure Neo Light", showBackground = true)
-@Composable
-fun OnboardingMediaConfigureNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingMediaConfigureSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingMediaConfigure Neo Dark", showBackground = true)
-@Composable
-fun OnboardingMediaConfigureNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingMediaConfigureSample()
     }
 }

@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 @Composable
@@ -56,7 +56,7 @@ fun EnclaveStepper(
             contentDescription = "Decrease",
         )
         VerticalDivider(
-            thickness = EnclaveNeoTokens.borderWidth,
+            thickness = EnclaveTokens.borderWidth,
             color = borderColor,
         )
         Box(
@@ -77,7 +77,7 @@ fun EnclaveStepper(
             )
         }
         VerticalDivider(
-            thickness = EnclaveNeoTokens.borderWidth,
+            thickness = EnclaveTokens.borderWidth,
             color = borderColor,
         )
         EnclaveStepperSideButton(

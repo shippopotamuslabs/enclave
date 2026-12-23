@@ -14,7 +14,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-430 goldens for the settings main route, in three scenes:
@@ -40,8 +39,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "SettingsMain Tonal Light", showBackground = true)
 @Composable
 fun SettingsMainTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { SettingsMainSample(ThemeFamilyUi.Tonal) }
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { SettingsMainSample() }
     }
 }
 
@@ -49,26 +48,8 @@ fun SettingsMainTonalLightPreview() {
 @Preview(name = "SettingsMain Tonal Dark", showBackground = true)
 @Composable
 fun SettingsMainTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { SettingsMainSample(ThemeFamilyUi.Tonal) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsMain Neo Light", showBackground = true)
-@Composable
-fun SettingsMainNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { SettingsMainSample(ThemeFamilyUi.NeoBrutalist) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsMain Neo Dark", showBackground = true)
-@Composable
-fun SettingsMainNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { SettingsMainSample(ThemeFamilyUi.NeoBrutalist) }
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { SettingsMainSample() }
     }
 }
 
@@ -76,8 +57,8 @@ fun SettingsMainNeoDarkPreview() {
 @Preview(name = "SettingsMain Tonal Solid Light", showBackground = true)
 @Composable
 fun SettingsMainTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsMainSample(ThemeFamilyUi.Tonal)
+    EnclaveTheme(darkTheme = false) {
+        SettingsMainSample()
     }
 }
 
@@ -85,8 +66,8 @@ fun SettingsMainTonalSolidLightPreview() {
 @Preview(name = "SettingsMain Tonal Solid Dark", showBackground = true)
 @Composable
 fun SettingsMainTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsMainSample(ThemeFamilyUi.Tonal)
+    EnclaveTheme(darkTheme = true) {
+        SettingsMainSample()
     }
 }
 
@@ -94,8 +75,8 @@ fun SettingsMainTonalSolidDarkPreview() {
 @Preview(name = "SettingsAppearance Tonal Light", showBackground = true)
 @Composable
 fun SettingsAppearanceTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsAppearanceSample(ThemeFamilyUi.Tonal)
+    EnclaveTheme(darkTheme = false) {
+        SettingsAppearanceSample()
     }
 }
 
@@ -103,26 +84,8 @@ fun SettingsAppearanceTonalLightPreview() {
 @Preview(name = "SettingsAppearance Tonal Dark", showBackground = true)
 @Composable
 fun SettingsAppearanceTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsAppearanceSample(ThemeFamilyUi.Tonal)
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsAppearance Neo Light", showBackground = true)
-@Composable
-fun SettingsAppearanceNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SettingsAppearanceSample(ThemeFamilyUi.NeoBrutalist)
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsAppearance Neo Dark", showBackground = true)
-@Composable
-fun SettingsAppearanceNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SettingsAppearanceSample(ThemeFamilyUi.NeoBrutalist)
+    EnclaveTheme(darkTheme = true) {
+        SettingsAppearanceSample()
     }
 }
 
@@ -130,7 +93,7 @@ fun SettingsAppearanceNeoDarkPreview() {
 @Preview(name = "SettingsAccount Tonal Light", showBackground = true)
 @Composable
 fun SettingsAccountTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SettingsAccountSample()
     }
 }
@@ -139,25 +102,7 @@ fun SettingsAccountTonalLightPreview() {
 @Preview(name = "SettingsAccount Tonal Dark", showBackground = true)
 @Composable
 fun SettingsAccountTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsAccountSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsAccount Neo Light", showBackground = true)
-@Composable
-fun SettingsAccountNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SettingsAccountSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsAccount Neo Dark", showBackground = true)
-@Composable
-fun SettingsAccountNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SettingsAccountSample()
     }
 }
@@ -193,7 +138,7 @@ private fun SettingsAccountSample() {
 }
 
 @Composable
-private fun SettingsAppearanceSample(family: ThemeFamilyUi) {
+private fun SettingsAppearanceSample() {
     Column(
         modifier =
             Modifier
@@ -202,18 +147,14 @@ private fun SettingsAppearanceSample(family: ThemeFamilyUi) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         EnclaveSectionHeader(text = "Appearance")
-        ThemeFamilySelection(selectedFamily = family, onThemeFamilyChange = {})
         ThemeSelection(selectedTheme = AppThemeUi.SYSTEM, onThemeChange = {})
     }
 }
 
 @Composable
-private fun SettingsMainSample(family: ThemeFamilyUi) {
+private fun SettingsMainSample() {
     SettingsScreen(
-        uiState =
-            MockSettingsData.baseUiState.copy(
-                home = MockSettingsData.baseUiState.home.copy(themeFamily = family),
-            ),
+        uiState = MockSettingsData.baseUiState,
         onCloseClick = {},
         onLoginClick = {},
         onLogoutClick = {},

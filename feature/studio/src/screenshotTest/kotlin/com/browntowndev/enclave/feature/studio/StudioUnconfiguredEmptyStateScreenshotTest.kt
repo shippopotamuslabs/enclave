@@ -12,13 +12,12 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 @PreviewTest
 @Preview(name = "StudioUnconfigured Tonal Light", showBackground = true)
 @Composable
 fun StudioUnconfiguredTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         StudioUnconfiguredEmptyStateScene()
     }
 }
@@ -27,25 +26,7 @@ fun StudioUnconfiguredTonalLightPreview() {
 @Preview(name = "StudioUnconfigured Tonal Dark", showBackground = true)
 @Composable
 fun StudioUnconfiguredTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        StudioUnconfiguredEmptyStateScene()
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioUnconfigured Neo Light", showBackground = true)
-@Composable
-fun StudioUnconfiguredNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        StudioUnconfiguredEmptyStateScene()
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioUnconfigured Neo Dark", showBackground = true)
-@Composable
-fun StudioUnconfiguredNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         StudioUnconfiguredEmptyStateScene()
     }
 }

@@ -11,7 +11,6 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveWizardStepBar
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family screenshot goldens for the ENC-793 promoted scaffold + wizard step bar. */
 @Composable
@@ -34,26 +33,13 @@ private fun PromotedScaffoldSample() {
 @Preview(name = "PromotedScaffold Tonal Light", showBackground = true)
 @Composable
 fun PromotedScaffoldTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { PromotedScaffoldSample() }
+    ThemedSample(darkTheme = false) { PromotedScaffoldSample() }
 }
 
 @PreviewTest
 @Preview(name = "PromotedScaffold Tonal Dark", showBackground = true)
 @Composable
 fun PromotedScaffoldTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { PromotedScaffoldSample() }
+    ThemedSample(darkTheme = true) { PromotedScaffoldSample() }
 }
 
-@PreviewTest
-@Preview(name = "PromotedScaffold Neo Light", showBackground = true)
-@Composable
-fun PromotedScaffoldNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { PromotedScaffoldSample() }
-}
-
-@PreviewTest
-@Preview(name = "PromotedScaffold Neo Dark", showBackground = true)
-@Composable
-fun PromotedScaffoldNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { PromotedScaffoldSample() }
-}

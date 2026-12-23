@@ -35,16 +35,16 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 /**
  * Pins the ENC-421 glass host-activation contract, as amended by Chomp
  * round 1 (F1 measured clearance): glass applies if and only if a shared
- * HazeState is provided (via [EnclaveGlassHost]) AND the family enables it
- * (`EnclaveThemeAccessor.glass.enabled`) — [rememberGlassHazeState] is the
- * single gate. In overlay mode `EnclaveTabScaffold` hands content a
+ * HazeState is provided (via [EnclaveGlassHost]) — [rememberGlassHazeState]
+ * is the single gate (the Tonal spec always enables glass, ENC-1050).
+ * In overlay mode `EnclaveTabScaffold` hands content a
  * [GlassChromePadding] whose `top` is the scaffold's MEASURED top-bar
  * height (`paddingValues.calculateTopPadding()`), so a two-line bar gets
  * more clearance than any fixed bar-height formula would give. Inactive
- * (Neo, or no host) the chrome is `(active=false, top=0.dp)` and the
- * scaffold lays the bar out in-flow instead. The same matrix pins the
- * ENC-426 bar color: transparent only while the gate is active (Tonal
- * with a host), the caller's solid color otherwise (ENC-622).
+ * (no host) the chrome is `(active=false, top=0.dp)` and the scaffold
+ * lays the bar out in-flow instead. The same matrix pins the ENC-426 bar
+ * color: transparent only while the gate is active (with a host), the
+ * caller's solid color otherwise (ENC-622).
  *
  * ONE @Test with sequential recompositions inside a single
  * `runComposeUiTest` block (repo wedge caution: multi-method Compose classes
@@ -75,15 +75,14 @@ class GlassHostActivationTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @DisplayName("overlay clearance equals the measured two-line bar height only for Tonal with a host")
-    fun hostFamilyMatrix() {
-        lateinit var result: Triple<Observed, Observed, Observed>
+    @DisplayName("overlay clearance equals the measured two-line bar height only with a host")
+    fun hostMatrix() {
+        lateinit var result: Pair<Observed, Observed>
         runComposeUiTest {
-            var family by mutableStateOf(EnclaveThemeId.Tonal)
             var provideHost by mutableStateOf(true)
             val holder = Holder()
             setContent {
-                EnclaveTheme(themeFamily = family, darkTheme = true) {
+                EnclaveTheme(darkTheme = true) {
                     if (provideHost) {
                         EnclaveGlassHost {
                             observeScaffold(holder)
@@ -100,16 +99,6 @@ class GlassHostActivationTest {
                     measuredBottomHeight = holder.measuredBottomHeight,
                     barColor = holder.barColor,
                 )
-            family = EnclaveThemeId.NeoBrutalist
-            waitForIdle()
-            val neoHost =
-                Observed(
-                    chrome = holder.chrome,
-                    measuredBarHeight = holder.measuredBarHeight,
-                    measuredBottomHeight = holder.measuredBottomHeight,
-                    barColor = holder.barColor,
-                )
-            family = EnclaveThemeId.Tonal
             provideHost = false
             waitForIdle()
             val tonalNoHost =
@@ -119,9 +108,9 @@ class GlassHostActivationTest {
                     measuredBottomHeight = holder.measuredBottomHeight,
                     barColor = holder.barColor,
                 )
-            result = Triple(tonalHost, neoHost, tonalNoHost)
+            result = Pair(tonalHost, tonalNoHost)
         }
-        val (tonalHost, neoHost, tonalNoHost) = result
+        val (tonalHost, tonalNoHost) = result
 
         assertTrue(tonalHost.chrome.active, "Tonal with a host must activate glass overlay")
         assertEquals(
@@ -134,16 +123,12 @@ class GlassHostActivationTest {
             "Two-line bar clearance (${tonalHost.chrome.top}) must exceed the old 64.dp formula",
         )
 
-        assertFalse(neoHost.chrome.active, "Neo with a host must stay solid under the carve-out")
-        assertEquals(0.dp, neoHost.chrome.top, "Neo top clearance must be zero")
-
         assertFalse(tonalNoHost.chrome.active, "Tonal without a host must stay solid")
         assertEquals(0.dp, tonalNoHost.chrome.top, "No-host top clearance must be zero")
 
         // ENC-426/ENC-622: the glazed bar face is transparent only while
         // the shared gate is active; every opaque case keeps the solid.
         assertEquals(Color.Transparent, tonalHost.barColor, "Active glass gate must clear the bar face")
-        assertEquals(solidSentinel, neoHost.barColor, "Neo carve-out must keep the solid bar face")
         assertEquals(solidSentinel, tonalNoHost.barColor, "No-host case must keep the solid bar face")
 
         // ENC-441 bottom mirror: same measured-clearance contract for the
@@ -154,7 +139,6 @@ class GlassHostActivationTest {
             "Overlay bottom clearance must equal the measured bottom bar height",
         )
         assertEquals(48.dp, tonalHost.chrome.bottom, "Bottom clearance must be the 48.dp bar")
-        assertEquals(0.dp, neoHost.chrome.bottom, "Neo bottom clearance must be zero")
         assertEquals(0.dp, tonalNoHost.chrome.bottom, "No-host bottom clearance must be zero")
     }
 

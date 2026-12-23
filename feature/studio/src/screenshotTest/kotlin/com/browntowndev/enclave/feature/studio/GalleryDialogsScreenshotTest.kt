@@ -10,7 +10,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.dialog.RenameAlbumDialog
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Both-family goldens for the studio-specific gallery dialogs (ENC-446):
@@ -38,7 +37,7 @@ private fun DialogPlate(content: @Composable () -> Unit) {
 @Preview(name = "GalleryRenameAlbum Tonal Light", showBackground = true)
 @Composable
 fun GalleryRenameAlbumTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DialogPlate {
             RenameAlbumDialog(currentName = "Moodboards", onDismiss = {}, onConfirm = {})
         }
@@ -49,29 +48,7 @@ fun GalleryRenameAlbumTonalLightPreview() {
 @Preview(name = "GalleryRenameAlbum Tonal Dark", showBackground = true)
 @Composable
 fun GalleryRenameAlbumTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DialogPlate {
-            RenameAlbumDialog(currentName = "Moodboards", onDismiss = {}, onConfirm = {})
-        }
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryRenameAlbum Neo Light", showBackground = true)
-@Composable
-fun GalleryRenameAlbumNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DialogPlate {
-            RenameAlbumDialog(currentName = "Moodboards", onDismiss = {}, onConfirm = {})
-        }
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryRenameAlbum Neo Dark", showBackground = true)
-@Composable
-fun GalleryRenameAlbumNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         DialogPlate {
             RenameAlbumDialog(currentName = "Moodboards", onDismiss = {}, onConfirm = {})
         }
@@ -82,7 +59,7 @@ fun GalleryRenameAlbumNeoDarkPreview() {
 @Preview(name = "GalleryDeleteMedia Tonal Light", showBackground = true)
 @Composable
 fun GalleryDeleteMediaTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DialogPlate { DeleteDialog(itemCount = 3, onDismiss = {}, onConfirm = {}) }
     }
 }
@@ -91,25 +68,7 @@ fun GalleryDeleteMediaTonalLightPreview() {
 @Preview(name = "GalleryDeleteMedia Tonal Dark", showBackground = true)
 @Composable
 fun GalleryDeleteMediaTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DialogPlate { DeleteDialog(itemCount = 3, onDismiss = {}, onConfirm = {}) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryDeleteMedia Neo Light", showBackground = true)
-@Composable
-fun GalleryDeleteMediaNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DialogPlate { DeleteDialog(itemCount = 3, onDismiss = {}, onConfirm = {}) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryDeleteMedia Neo Dark", showBackground = true)
-@Composable
-fun GalleryDeleteMediaNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         DialogPlate { DeleteDialog(itemCount = 3, onDismiss = {}, onConfirm = {}) }
     }
 }
@@ -118,7 +77,7 @@ fun GalleryDeleteMediaNeoDarkPreview() {
 @Preview(name = "GalleryDeleteAlbums Tonal Light", showBackground = true)
 @Composable
 fun GalleryDeleteAlbumsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DialogPlate { DeleteAlbumsDialog(itemCount = 2, onDismiss = {}, onConfirm = {}) }
     }
 }
@@ -127,25 +86,8 @@ fun GalleryDeleteAlbumsTonalLightPreview() {
 @Preview(name = "GalleryDeleteAlbums Tonal Dark", showBackground = true)
 @Composable
 fun GalleryDeleteAlbumsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         DialogPlate { DeleteAlbumsDialog(itemCount = 2, onDismiss = {}, onConfirm = {}) }
     }
 }
 
-@PreviewTest
-@Preview(name = "GalleryDeleteAlbums Neo Light", showBackground = true)
-@Composable
-fun GalleryDeleteAlbumsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DialogPlate { DeleteAlbumsDialog(itemCount = 2, onDismiss = {}, onConfirm = {}) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryDeleteAlbums Neo Dark", showBackground = true)
-@Composable
-fun GalleryDeleteAlbumsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DialogPlate { DeleteAlbumsDialog(itemCount = 2, onDismiss = {}, onConfirm = {}) }
-    }
-}

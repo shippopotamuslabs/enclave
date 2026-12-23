@@ -14,11 +14,10 @@ import com.browntowndev.enclave.core.ui.component.vault.VaultMismatchConfirmDial
 import com.browntowndev.enclave.core.ui.component.vault.VaultReauthSheetBody
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-439 goldens for the vault surfaces that live in `:core:presentation:ui`, both
- * families (Tonal + NeoBrutalist) x Light/Dark:
+ * family (Tonal) x Light/Dark:
  *
  *  - [VaultMismatchConfirmDialog] live on the canonical
  *    `EnclaveAlertDialog` spec chrome.
@@ -76,7 +75,7 @@ private fun VaultReauthSheetSample() {
 @Preview(name = "VaultMismatchDialog Tonal Light", showBackground = true)
 @Composable
 fun VaultMismatchDialogTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         VaultMismatchDialogSample()
     }
 }
@@ -85,25 +84,7 @@ fun VaultMismatchDialogTonalLightPreview() {
 @Preview(name = "VaultMismatchDialog Tonal Dark", showBackground = true)
 @Composable
 fun VaultMismatchDialogTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        VaultMismatchDialogSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "VaultMismatchDialog Neo Light", showBackground = true)
-@Composable
-fun VaultMismatchDialogNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        VaultMismatchDialogSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "VaultMismatchDialog Neo Dark", showBackground = true)
-@Composable
-fun VaultMismatchDialogNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true) {
         VaultMismatchDialogSample()
     }
 }
@@ -117,7 +98,7 @@ fun VaultMismatchDialogNeoDarkPreview() {
 )
 @Composable
 fun VaultReauthSheetTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         VaultReauthSheetSample()
     }
 }
@@ -131,35 +112,8 @@ fun VaultReauthSheetTonalLightPreview() {
 )
 @Composable
 fun VaultReauthSheetTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true) {
         VaultReauthSheetSample()
     }
 }
 
-@PreviewTest
-@Preview(
-    name = "VaultReauthSheet Neo Light",
-    showBackground = true,
-    widthDp = 360,
-    heightDp = 1100,
-)
-@Composable
-fun VaultReauthSheetNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        VaultReauthSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(
-    name = "VaultReauthSheet Neo Dark",
-    showBackground = true,
-    widthDp = 360,
-    heightDp = 1100,
-)
-@Composable
-fun VaultReauthSheetNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        VaultReauthSheetSample()
-    }
-}

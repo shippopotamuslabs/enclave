@@ -4,8 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase
@@ -28,7 +26,6 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
-import com.browntowndev.enclave.domain.theme.ThemeFamily
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,8 +66,6 @@ internal class SettingsViewModel
         private val errorHandler: ViewModelErrorHandler,
         private val observeEmbeddingProgress: ObserveEmbeddingProgressUseCase,
         private val observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
-        private val observeThemePreferencesUseCase: ObserveThemePreferencesUseCase,
-        private val setThemeFamilyUseCase: SetThemeFamilyUseCase,
         private val byokState: ByokConfigureStateHolder,
         private val ttsHolder: TtsConfigureStateHolder,
         private val liveVoiceHolder: LiveVoiceConfigureStateHolder,
@@ -120,15 +115,6 @@ internal class SettingsViewModel
 
         private val providedMonthlyUsageFlow = usageSpendDelegate.providedMonthlyUsageFlow(_providedUsageOpenRequests)
 
-        private val themeFamilyFlow =
-            observeThemePreferencesUseCase()
-                .map { prefs ->
-                    when (prefs.family) {
-                        ThemeFamily.Tonal -> ThemeFamilyUi.Tonal
-                        ThemeFamily.NeoBrutalist -> ThemeFamilyUi.NeoBrutalist
-                    }
-                }.distinctUntilChanged()
-
         val uiState: StateFlow<SettingsUiState> =
             combine(
                 settingsUiStateFactory.observeUiState(
@@ -167,26 +153,14 @@ internal class SettingsViewModel
                         localModelPresence = localModelPresenceFlow,
                     ),
                 ),
-                themeFamilyFlow,
                 byokState.currentApiKey,
-            ) { state, family, apiKey ->
-                state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey)
+            ) { state, apiKey ->
+                state.copy(currentApiKey = apiKey)
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
                 initialValue = SettingsUiState(),
             )
-
-        fun onThemeFamilyChange(family: ThemeFamilyUi) {
-            viewModelScope.launch {
-                setThemeFamilyUseCase(
-                    when (family) {
-                        ThemeFamilyUi.Tonal -> ThemeFamily.Tonal
-                        ThemeFamilyUi.NeoBrutalist -> ThemeFamily.NeoBrutalist
-                    },
-                )
-            }
-        }
 
         // --- General / Auth ---
         fun onThemeChange(theme: AppThemeUi) = generalDelegate.onThemeChange(viewModelScope, theme.toDomain())

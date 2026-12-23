@@ -29,11 +29,10 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersSheetC
 import com.browntowndev.enclave.core.ui.component.byok.SystemPromptConfiguration
 import com.browntowndev.enclave.core.ui.component.byok.SystemPromptEditSheetContent
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-722 goldens for the shared BYOK components moved into
- * `:core:presentation:ui`, both families (Tonal + NeoBrutalist) x Light/Dark:
+ * `:core:presentation:ui`, Tonal, Light/Dark:
  * the custom-headers list, the model-selection sheet content, the
  * OpenRouter providers sheet content, the API-model pricing section, and
  * the credentials configuration form. Sheet contents are rendered directly
@@ -246,222 +245,111 @@ private fun CredentialsConfigurationFormSample() {
 @Preview(name = "ByokCustomHeadersList Tonal Light", showBackground = true)
 @Composable
 fun ByokCustomHeadersListTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { CustomHeadersListSample() }
+    ThemedSample(darkTheme = false) { CustomHeadersListSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokCustomHeadersList Tonal Dark", showBackground = true)
 @Composable
 fun ByokCustomHeadersListTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { CustomHeadersListSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeadersList Neo Light", showBackground = true)
-@Composable
-fun ByokCustomHeadersListNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { CustomHeadersListSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeadersList Neo Dark", showBackground = true)
-@Composable
-fun ByokCustomHeadersListNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { CustomHeadersListSample() }
+    ThemedSample(darkTheme = true) { CustomHeadersListSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokModelSelection Tonal Light", showBackground = true)
 @Composable
 fun ByokModelSelectionTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ModelSelectionSample() }
+    ThemedSample(darkTheme = false) { ModelSelectionSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokModelSelection Tonal Dark", showBackground = true)
 @Composable
 fun ByokModelSelectionTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ModelSelectionSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokModelSelection Neo Light", showBackground = true)
-@Composable
-fun ByokModelSelectionNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelSelectionSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokModelSelection Neo Dark", showBackground = true)
-@Composable
-fun ByokModelSelectionNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelSelectionSample() }
+    ThemedSample(darkTheme = true) { ModelSelectionSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokOpenRouterProviders Tonal Light", showBackground = true, heightDp = 1100)
 @Composable
 fun ByokOpenRouterProvidersTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { OpenRouterProvidersSample() }
+    ThemedSample(darkTheme = false) { OpenRouterProvidersSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokOpenRouterProviders Tonal Dark", showBackground = true, heightDp = 1100)
 @Composable
 fun ByokOpenRouterProvidersTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { OpenRouterProvidersSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokOpenRouterProviders Neo Light", showBackground = true, heightDp = 1100)
-@Composable
-fun ByokOpenRouterProvidersNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { OpenRouterProvidersSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokOpenRouterProviders Neo Dark", showBackground = true, heightDp = 1100)
-@Composable
-fun ByokOpenRouterProvidersNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { OpenRouterProvidersSample() }
+    ThemedSample(darkTheme = true) { OpenRouterProvidersSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokApiModelPricing Tonal Light", showBackground = true)
 @Composable
 fun ByokApiModelPricingTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ApiModelPricingSample() }
+    ThemedSample(darkTheme = false) { ApiModelPricingSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokApiModelPricing Tonal Dark", showBackground = true)
 @Composable
 fun ByokApiModelPricingTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ApiModelPricingSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokApiModelPricing Neo Light", showBackground = true)
-@Composable
-fun ByokApiModelPricingNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ApiModelPricingSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokApiModelPricing Neo Dark", showBackground = true)
-@Composable
-fun ByokApiModelPricingNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ApiModelPricingSample() }
+    ThemedSample(darkTheme = true) { ApiModelPricingSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokCredentialsForm Tonal Light", showBackground = true)
 @Composable
 fun ByokCredentialsFormTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { CredentialsConfigurationFormSample() }
+    ThemedSample(darkTheme = false) { CredentialsConfigurationFormSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokCredentialsForm Tonal Dark", showBackground = true)
 @Composable
 fun ByokCredentialsFormTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { CredentialsConfigurationFormSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokCredentialsForm Neo Light", showBackground = true)
-@Composable
-fun ByokCredentialsFormNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { CredentialsConfigurationFormSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokCredentialsForm Neo Dark", showBackground = true)
-@Composable
-fun ByokCredentialsFormNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { CredentialsConfigurationFormSample() }
+    ThemedSample(darkTheme = true) { CredentialsConfigurationFormSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokSystemPromptEditSheetLong Tonal Light", showBackground = true, heightDp = 700)
 @Composable
 fun ByokSystemPromptEditSheetLongTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { SystemPromptEditSheetLongSample() }
+    ThemedSample(darkTheme = false) { SystemPromptEditSheetLongSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokSystemPromptEditSheetLong Tonal Dark", showBackground = true, heightDp = 700)
 @Composable
 fun ByokSystemPromptEditSheetLongTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { SystemPromptEditSheetLongSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokSystemPromptEditSheetLong Neo Light", showBackground = true, heightDp = 700)
-@Composable
-fun ByokSystemPromptEditSheetLongNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { SystemPromptEditSheetLongSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokSystemPromptEditSheetLong Neo Dark", showBackground = true, heightDp = 700)
-@Composable
-fun ByokSystemPromptEditSheetLongNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { SystemPromptEditSheetLongSample() }
+    ThemedSample(darkTheme = true) { SystemPromptEditSheetLongSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokSystemPromptConfigurationLong Tonal Light", showBackground = true)
 @Composable
 fun ByokSystemPromptConfigurationLongTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { SystemPromptConfigurationLongSample() }
+    ThemedSample(darkTheme = false) { SystemPromptConfigurationLongSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokSystemPromptConfigurationLong Tonal Dark", showBackground = true)
 @Composable
 fun ByokSystemPromptConfigurationLongTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { SystemPromptConfigurationLongSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokSystemPromptConfigurationLong Neo Light", showBackground = true)
-@Composable
-fun ByokSystemPromptConfigurationLongNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { SystemPromptConfigurationLongSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokSystemPromptConfigurationLong Neo Dark", showBackground = true)
-@Composable
-fun ByokSystemPromptConfigurationLongNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { SystemPromptConfigurationLongSample() }
+    ThemedSample(darkTheme = true) { SystemPromptConfigurationLongSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokLocalModelSystemPromptPreviewField Tonal Light", showBackground = true)
 @Composable
 fun ByokLocalModelSystemPromptPreviewFieldTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { LocalModelSystemPromptPreviewFieldSample() }
+    ThemedSample(darkTheme = false) { LocalModelSystemPromptPreviewFieldSample() }
 }
 
 @PreviewTest
 @Preview(name = "ByokLocalModelSystemPromptPreviewField Tonal Dark", showBackground = true)
 @Composable
 fun ByokLocalModelSystemPromptPreviewFieldTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { LocalModelSystemPromptPreviewFieldSample() }
+    ThemedSample(darkTheme = true) { LocalModelSystemPromptPreviewFieldSample() }
 }
 
-@PreviewTest
-@Preview(name = "ByokLocalModelSystemPromptPreviewField Neo Light", showBackground = true)
-@Composable
-fun ByokLocalModelSystemPromptPreviewFieldNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { LocalModelSystemPromptPreviewFieldSample() }
-}
-
-@PreviewTest
-@Preview(name = "ByokLocalModelSystemPromptPreviewField Neo Dark", showBackground = true)
-@Composable
-fun ByokLocalModelSystemPromptPreviewFieldNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { LocalModelSystemPromptPreviewFieldSample() }
-}

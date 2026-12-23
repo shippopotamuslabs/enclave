@@ -119,11 +119,6 @@ sealed interface VaultReauthSheetState {
     ) : VaultReauthSheetState
 }
 
-enum class ThemeFamilyUi {
-    Tonal,
-    NeoBrutalist,
-}
-
 @Immutable
 sealed interface SyncIndexingStatusUi {
     data object Idle : SyncIndexingStatusUi
@@ -141,7 +136,6 @@ sealed interface SyncIndexingStatusUi {
 @Immutable
 data class SettingsHomeUiState(
     val theme: AppThemeUi = AppThemeUi.SYSTEM,
-    val themeFamily: ThemeFamilyUi = ThemeFamilyUi.Tonal,
     val hapticResponse: Boolean = true,
     val backgroundInferenceEnabled: Boolean = true,
     val transcriptionMode: TranscriptionModeUi = TranscriptionModeUi.LOCAL,

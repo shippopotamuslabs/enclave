@@ -5,7 +5,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 
@@ -24,7 +23,7 @@ import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBU
 @Preview(name = "GalleryGlass Tonal Light", showBackground = true)
 @Composable
 fun GalleryGlassTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         GalleryGlassScene(useHost = false)
     }
 }
@@ -33,26 +32,8 @@ fun GalleryGlassTonalLightPreview() {
 @Preview(name = "GalleryGlass Tonal Dark", showBackground = true)
 @Composable
 fun GalleryGlassTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         GalleryGlassScene(useHost = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryGlass Neo Light", showBackground = true)
-@Composable
-fun GalleryGlassNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        GalleryGlassScene(useHost = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryGlass Neo Dark", showBackground = true)
-@Composable
-fun GalleryGlassNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        GalleryGlassScene(useHost = true)
     }
 }
 
@@ -60,7 +41,7 @@ fun GalleryGlassNeoDarkPreview() {
 @Preview(name = "GalleryGlass Tonal Glass Light", showBackground = true)
 @Composable
 fun GalleryGlassTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         GalleryGlassScene(useHost = true)
     }
 }
@@ -69,7 +50,7 @@ fun GalleryGlassTonalGlassLightPreview() {
 @Preview(name = "GalleryGlass Tonal Glass Dark", showBackground = true)
 @Composable
 fun GalleryGlassTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         GalleryGlassScene(useHost = true)
     }
 }

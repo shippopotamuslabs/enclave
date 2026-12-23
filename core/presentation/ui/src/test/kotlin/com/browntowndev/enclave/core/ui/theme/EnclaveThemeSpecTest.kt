@@ -14,36 +14,29 @@ import kotlin.math.pow
 
 class EnclaveThemeSpecTest {
     @Test
-    fun factory_resolvesRequestedFamilyAndDarkFlag() {
-        val neoDark = EnclaveThemeSpecFactory.resolve(EnclaveThemeId.NeoBrutalist, dark = true)
-        val tonalLight = EnclaveThemeSpecFactory.resolve(EnclaveThemeId.Tonal, dark = false)
+    fun factory_resolvesRequestedDarkFlag() {
+        val dark = EnclaveThemeSpecFactory.resolve(dark = true)
+        val light = EnclaveThemeSpecFactory.resolve(dark = false)
 
-        assertEquals(EnclaveThemeId.NeoBrutalist, neoDark.id)
-        assertTrue(neoDark.dark)
-        assertEquals(EnclaveThemeId.Tonal, tonalLight.id)
-        assertFalse(tonalLight.dark)
+        assertTrue(dark.dark)
+        assertFalse(light.dark)
+        assertEquals(TonalSpec.resolve(dark = true), dark)
+        assertEquals(TonalSpec.resolve(dark = false), light)
     }
 
     @Test
-    fun mediaStageAndOnMedia_areTrueBlackAndWhiteInBothFamiliesAndModes() {
-        for (family in EnclaveThemeId.entries) {
-            for (dark in listOf(true, false)) {
-                val spec = EnclaveThemeSpecFactory.resolve(family, dark = dark)
-                assertEquals(Color.Black, spec.colors.mediaStage)
-                assertEquals(Color.White, spec.colors.onMedia)
-            }
+    fun mediaStageAndOnMedia_areTrueBlackAndWhiteInBothModes() {
+        for (dark in listOf(true, false)) {
+            val spec = EnclaveThemeSpecFactory.resolve(dark = dark)
+            assertEquals(Color.Black, spec.colors.mediaStage)
+            assertEquals(Color.White, spec.colors.onMedia)
         }
     }
 
     @Test
-    fun neo_usesHardShadowAndNeoGeometry_tonalDoesNot() {
-        val neo = NeoBrutalistSpec.resolve(dark = true)
+    fun tonal_usesNoHardShadowAndGospelGeometry() {
         val tonal = TonalSpec.resolve(dark = true)
 
-        assertTrue(neo.elevations.useHardShadow)
-        assertEquals(EnclaveNeoTokens.cornerRadius, neo.shapes.mediumCorner)
-        assertEquals(EnclaveNeoTokens.borderWidth, neo.surfacePolicy.defaultBorderWidth)
-        assertEquals(EnclaveNeoTokens.borderWidth, neo.surfacePolicy.outlinedBorderWidth)
         assertFalse(tonal.elevations.useHardShadow)
         assertEquals(0.dp, tonal.elevations.buttonShadowOffset)
         assertEquals(12.dp, tonal.shapes.mediumCorner)
@@ -51,7 +44,7 @@ class EnclaveThemeSpecTest {
     }
 
     @Test
-    fun sheetShapes_tonalExtraLargeTopAndPillHandle_neoFourDpTopAndSquareHandle_bothModes() {
+    fun sheetShapes_tonalExtraLargeTopAndPillHandle_bothModes() {
         for (dark in listOf(true, false)) {
             val tonal = TonalSpec.resolve(dark = dark)
             assertEquals(
@@ -65,24 +58,11 @@ class EnclaveThemeSpecTest {
             )
             assertEquals(RoundedCornerShape(50), tonal.shapes.sheetHandleShape)
             assertEquals(tonal.shapes.extraLargeCorner, ShippopotamusShapeScale.extraLarge)
-
-            val neo = NeoBrutalistSpec.resolve(dark = dark)
-            assertEquals(
-                RoundedCornerShape(
-                    topStart = EnclaveNeoTokens.cornerRadius,
-                    topEnd = EnclaveNeoTokens.cornerRadius,
-                    bottomStart = 0.dp,
-                    bottomEnd = 0.dp,
-                ),
-                neo.shapes.sheetShape,
-            )
-            assertEquals(RoundedCornerShape(0.dp), neo.shapes.sheetHandleShape)
         }
     }
 
     @Test
-    fun neoDark_keepsPeachAccent_tonalUsesGospelTokens() {
-        assertEquals(PeachAccent, NeoBrutalistSpec.resolve(dark = true).colors.accent)
+    fun tonalUsesGospelTokens() {
         assertEquals(ShippopotamusPaletteLight.Accent, TonalSpec.resolve(dark = false).colors.accent)
         assertEquals(ShippopotamusPalette.Accent, TonalSpec.resolve(dark = true).colors.accent)
     }
@@ -139,22 +119,6 @@ class EnclaveThemeSpecTest {
             assertEquals(0.5f, glass.bottomBar.noiseFactor, "dark=$dark")
             assertEquals(1.dp, glass.hairlineWidth, "dark=$dark")
             assertEquals(colors.borderSubtle.copy(alpha = 0.40f), glass.hairlineColor, "dark=$dark")
-        }
-    }
-
-    @Test
-    fun glass_neoDisabledZeroedStyles_neoHairline_bothModes() {
-        for (dark in listOf(true, false)) {
-            val spec = NeoBrutalistSpec.resolve(dark = dark)
-            val glass = spec.glass
-
-            assertFalse(glass.enabled, "dark=$dark")
-            for (style in listOf(glass.topBar, glass.bottomBar)) {
-                assertEquals(0.dp, style.blurRadius, "dark=$dark")
-                assertEquals(0f, style.noiseFactor, "dark=$dark")
-            }
-            assertEquals(EnclaveNeoTokens.borderWidth, glass.hairlineWidth, "dark=$dark")
-            assertEquals(spec.colors.borderStrong, glass.hairlineColor, "dark=$dark")
         }
     }
 
@@ -392,24 +356,7 @@ class EnclaveThemeSpecTest {
     }
 
     @Test
-    fun colorSchemeResolver_neoMappingMatchesSpecAndTonalDelegates() {
-        val neoDarkSpec = NeoBrutalistSpec.resolve(dark = true)
-        val neoDark = ColorSchemeResolver.resolve(neoDarkSpec)
-        assertEquals(neoDarkSpec.colors.accent, neoDark.primary)
-        assertEquals(neoDarkSpec.colors.onAccent, neoDark.onPrimary)
-        assertEquals(neoDarkSpec.colors.surfaceSunken, neoDark.primaryContainer)
-        assertEquals(neoDarkSpec.colors.accentMuted, neoDark.tertiary)
-        assertEquals(neoDarkSpec.colors.textPrimary, neoDark.onTertiary)
-        assertEquals(neoDarkSpec.colors.borderSubtle, neoDark.outline)
-        assertEquals(neoDarkSpec.colors.borderStrong, neoDark.outlineVariant)
-        assertEquals(neoDarkSpec.colors.onError, neoDark.onError)
-
-        val neoLightSpec = NeoBrutalistSpec.resolve(dark = false)
-        val neoLight = ColorSchemeResolver.resolve(neoLightSpec)
-        assertEquals(neoLightSpec.colors.accent, neoLight.primary)
-        assertEquals(neoLightSpec.colors.textPrimary, neoLight.onTertiary)
-        assertEquals(neoLightSpec.colors.surfaceRaised, neoLight.surface)
-
+    fun colorSchemeResolver_delegatesToTonal() {
         val tonalSpec = TonalSpec.resolve(dark = true)
         assertEquals(
             TonalColorScheme.resolve(tonalSpec).primary,

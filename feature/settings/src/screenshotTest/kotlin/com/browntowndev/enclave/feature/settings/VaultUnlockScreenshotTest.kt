@@ -8,13 +8,12 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.settings.components.UnlockVaultScreen
 
 /**
  * ENC-439 goldens for the cold-start vault unlock gate: production
- * [UnlockVaultScreen] in the unauthenticated state, both families
- * (Tonal + NeoBrutalist) x Light/Dark. The gate is a trust surface with
+ * [UnlockVaultScreen] in the unauthenticated state, the Tonal family
+ * x Light/Dark. The gate is a trust surface with
  * no app-bar chrome and no glass (never haze over or behind the
  * credential field), so there is no glass pair — every render is the
  * solid spec `surfaceBase` screen under test.
@@ -28,7 +27,7 @@ import com.browntowndev.enclave.feature.settings.components.UnlockVaultScreen
 @Preview(name = "VaultUnlock Tonal Light", showBackground = true, widthDp = 360, heightDp = 1000)
 @Composable
 fun VaultUnlockTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         VaultUnlockSample()
     }
 }
@@ -37,25 +36,7 @@ fun VaultUnlockTonalLightPreview() {
 @Preview(name = "VaultUnlock Tonal Dark", showBackground = true, widthDp = 360, heightDp = 1000)
 @Composable
 fun VaultUnlockTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        VaultUnlockSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "VaultUnlock Neo Light", showBackground = true, widthDp = 360, heightDp = 1000)
-@Composable
-fun VaultUnlockNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        VaultUnlockSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "VaultUnlock Neo Dark", showBackground = true, widthDp = 360, heightDp = 1000)
-@Composable
-fun VaultUnlockNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         VaultUnlockSample()
     }
 }

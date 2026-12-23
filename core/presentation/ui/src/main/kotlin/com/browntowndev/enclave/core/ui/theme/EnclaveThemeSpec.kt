@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -29,21 +28,19 @@ data class EnclaveColors(
     val onError: Color,
     /**
      * Semantic success accent (ENC-436, UI_DESIGN_SPEC §1.4.1): the
-     * re-download Complete affordance in the local-models sheet. Tonal
-     * reads the Gospel palette Success roles; Neo carries the former
-     * `SuccessGreen` value verbatim.
+     * re-download Complete affordance in the local-models sheet, read
+     * from the Gospel palette Success roles.
      */
     val success: Color,
     /**
      * Fullscreen media stage (ENC-427, UI_DESIGN_SPEC §1.4.1 sanctioned
-     * media exception): true black in both families and both modes — the
-     * letterbox the media itself sits on, never a canvas color.
+     * media exception): true black in both modes — the letterbox the
+     * media itself sits on, never a canvas color.
      */
     val mediaStage: Color,
     /**
-     * Content over the media stage (ENC-427): white in both families and
-     * both modes, for text/icons that sit directly on media or its scrim
-     * gradient regardless of the family canvas polarity.
+     * Content over the media stage (ENC-427): white in both modes, for
+     * text/icons that sit directly on media or its scrim gradient.
      */
     val onMedia: Color,
 )
@@ -60,52 +57,48 @@ data class EnclaveShapes(
     val buttonPressMorph: EnclaveButtonPressMorph,
     /**
      * Locked chat user-bubble shape (ENC-419, UI_DESIGN_SPEC §2 preserve):
-     * 16.dp corners with the 3.dp bottom-end tail. Identical in both
-     * families — the former `EnclaveNeoTokens.userBubbleShape` value.
+     * 16.dp corners with the 3.dp bottom-end tail.
      */
     val userBubbleShape: Shape,
     /**
      * Locked chat input-bar shape (ENC-419, UI_DESIGN_SPEC §3 preserve):
-     * rounded top edge only (4.dp top, square bottom). Identical in both
-     * families — the former `EnclaveNeoTokens.inputBarShape` value.
+     * rounded top edge only (4.dp top, square bottom).
      */
     val inputBarShape: Shape,
     /**
      * Studio prompt-header shape (ENC-782): square top edge, bottom corners
-     * at the extra-small radius (4.dp in both families — the former literal
+     * at the extra-small radius (4.dp — the former literal
      * `RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart =
      * extraSmallCorner, bottomEnd = extraSmallCorner)` in PromptHeaderDivider).
      */
     val promptHeaderShape: Shape,
     /**
-     * Artifact document-thumbnail clip (ENC-419): 6.dp corner, identical
-     * in both families — the former literal `RoundedCornerShape(6.dp)`
+     * Artifact document-thumbnail clip (ENC-419): 6.dp corner — the
+     * former literal `RoundedCornerShape(6.dp)`
      * at the chat artifact-card thumbnail tile.
      */
     val thumbnailCorner: Shape,
     /**
-     * Progress-indicator pill clip (ENC-420): 50% corner, identical in
-     * both families — the former literal `RoundedCornerShape(50)` at the
+     * Progress-indicator pill clip (ENC-420): 50% corner — the former
+     * literal `RoundedCornerShape(50)` at the
      * download progress tracks.
      */
     val pillShape: Shape,
     /**
      * Modal bottom-sheet shape (ENC-443, UI_DESIGN_SPEC §1.4.1): top
-     * corners rounded, bottom square. Tonal uses the spec
-     * [extraLargeCorner] top radius (Gospel sheet treatment, §1.4.5);
-     * Neo carries the former `EnclaveNeoTokens.bottomSheetShape` value
-     * (4.dp top, square bottom) moved verbatim.
+     * corners rounded, bottom square, at the spec [extraLargeCorner]
+     * top radius (Gospel sheet treatment, §1.4.5).
      */
     val sheetShape: Shape,
     /**
-     * Modal bottom-sheet drag-handle shape (ENC-443): Tonal is the pill
-     * clip; Neo is square hard geometry. The handle color is the spec's
+     * Modal bottom-sheet drag-handle shape (ENC-443): the pill clip.
+     * The handle color is the spec's
      * `textMuted` role at both call sites.
      */
     val sheetHandleShape: Shape,
 )
 
-/** Locked §2 user-bubble shape (ENC-419): current values, both families. */
+/** Locked §2 user-bubble shape (ENC-419): current values. */
 private val LockedUserBubbleShape: Shape =
     RoundedCornerShape(
         topStart = 16.dp,
@@ -114,7 +107,7 @@ private val LockedUserBubbleShape: Shape =
         bottomStart = 16.dp,
     )
 
-/** Locked §3 input-bar shape (ENC-419): current values, both families. */
+/** Locked §3 input-bar shape (ENC-419): current values. */
 private val LockedInputBarShape: Shape =
     RoundedCornerShape(
         topStart = 4.dp,
@@ -123,7 +116,7 @@ private val LockedInputBarShape: Shape =
         bottomEnd = 0.dp,
     )
 
-/** Studio prompt-header shape (ENC-782): current values, both families. */
+/** Studio prompt-header shape (ENC-782): current values. */
 private val LockedPromptHeaderShape: Shape =
     RoundedCornerShape(
         topStart = 0.dp,
@@ -132,17 +125,16 @@ private val LockedPromptHeaderShape: Shape =
         bottomEnd = 4.dp,
     )
 
-/** Artifact document-thumbnail corner (ENC-419): current value, both families. */
+/** Artifact document-thumbnail corner (ENC-419): current value. */
 private val LockedThumbnailCornerShape: Shape = RoundedCornerShape(6.dp)
 
-/** Progress pill clip (ENC-420): 50% corner, both families. */
+/** Progress pill clip (ENC-420): 50% corner. */
 private val LockedPillShape: Shape = RoundedCornerShape(50)
 
 /**
  * Button press morph (ENC-137): resting corner, pressed corner, and press
- * scale travel together. Tonal currently rests square (medium corner, pill
- * pending ratification) and presses to 0.96 scale with corners unchanged.
- * Neo: [noMorph] — equal corners and 1.0f scale, so no morph renders.
+ * scale travel together. Rests square (medium corner, pill pending
+ * ratification) and presses to 0.96 scale with corners unchanged.
  */
 @Immutable
 data class EnclaveButtonPressMorph(
@@ -150,24 +142,14 @@ data class EnclaveButtonPressMorph(
     val pressedCorner: Dp,
     val pressScale: Float,
 ) {
-    companion object {
-        /** No-morph press: rest and pressed corners equal, scale 1.0f (Neo). */
-        fun noMorph(corner: Dp): EnclaveButtonPressMorph =
-            EnclaveButtonPressMorph(
-                restCorner = corner,
-                pressedCorner = corner,
-                pressScale = 1.0f,
-            )
-    }
 }
 
 /**
  * Surface border policy carried by the spec (ENC-39, UI_DESIGN_SPEC §1.4.4):
  * the default (filled) border width and the outlined-variant border width.
- * Tonal fills are borderless by default (0.dp) with a 1.dp outlined border;
- * Neo is bordered at [EnclaveNeoTokens.borderWidth] in both variants,
- * exactly as before. This policy is the sole source for border widths.
- * The outlined Tonal border color is the spec's `outlineVariant` tier
+ * Fills are borderless by default (0.dp) with a 1.dp outlined border.
+ * This policy is the sole source for border widths.
+ * The outlined border color is the spec's `outlineVariant` tier
  * (`colors.borderSubtle`), resolved at the call site.
  */
 @Immutable
@@ -180,7 +162,7 @@ data class EnclaveSurfacePolicy(
 data class EnclaveElevations(
     val cardShadowOffset: Dp,
     val buttonShadowOffset: Dp,
-    /** Locked user-bubble hard shadow offset (ENC-419): 6.dp in both families. */
+    /** Locked user-bubble hard shadow offset (ENC-419): 6.dp. */
     val userBubbleShadowOffset: Dp,
     val useHardShadow: Boolean,
     val hardShadowColor: Color,
@@ -197,8 +179,7 @@ data class EnclaveGlassStyle(
 /**
  * Per-role translucent blur-over-content treatments for bars floating over
  * scrolling media (ENC-138): top bar and bottom bar/dock, plus the
- * permanent glazed-bar hairline. Disabled specs (Neo) render those bars
- * solid/opaque instead; the per-role styles then carry zeroed values.
+ * permanent glazed-bar hairline.
  * Haze styles are built from this bundle in exactly one place
  * ([GlassStyleResolver]) — composables never build styles inline.
  */
@@ -212,7 +193,7 @@ data class EnclaveGlass(
 )
 
 /**
- * Family-shared scale parameters for one text role (ENC-38): size, leading,
+ * Scale parameters for one text role (ENC-38): size, leading,
  * weight, and letter spacing. The font family is not stored per role — the
  * bridge applies the spec's [EnclaveTypography.uiFontFamily] to every role.
  */
@@ -225,11 +206,10 @@ data class EnclaveTextStyleSpec(
 )
 
 /**
- * All fifteen M3 text roles (ENC-38, Chomp round 1): both families carry the
- * full scale in the spec bundle, and `TypographyResolver` reads every role
- * from here — no role bypasses the spec. Tonal fills display roles from
- * Gospel `ShippopotamusTypography`; Neo pins display roles to the former
- * M3-default values the global `Typography` singleton left in place.
+ * All fifteen M3 text roles (ENC-38, Chomp round 1): the spec bundle
+ * carries the full scale, and `TypographyResolver` reads every role
+ * from here — no role bypasses the spec. Display roles fill from
+ * Gospel `ShippopotamusTypography`.
  */
 @Immutable
 data class EnclaveTypeScale(
@@ -319,7 +299,7 @@ data class EnclaveTypography(
      * Chat status-indicator text (ENC-782 preserve-mode): the titleMedium
      * role at an off-scale 15.sp with SemiBold weight — the exact rendering
      * the chat loading/thinking indicators and ThoughtFor header shipped
-     * with as a raw literal. Identical derivation in both families.
+     * with as a raw literal.
      */
     val chatIndicator: TextStyle
         get() = titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -327,31 +307,30 @@ data class EnclaveTypography(
     /**
      * Artifact-card badge text (ENC-782 preserve-mode): the labelSmall role
      * at an off-scale 10.sp with Black weight — the exact rendering the
-     * artifact badge shipped with as a raw literal. Both families.
+     * artifact badge shipped with as a raw literal.
      */
     val artifactBadge: TextStyle
         get() = labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp)
 
-    /** Tool-call banner label letter-spacing (ENC-782 preserve-mode): 0.2.sp, both families. */
+    /** Tool-call banner label letter-spacing (ENC-782 preserve-mode): 0.2.sp. */
     val toolCallLetterSpacing: TextUnit
         get() = 0.2.sp
 
-    /** Onboarding uppercase heading letter-spacing (ENC-782 preserve-mode): 1.sp, both families. */
+    /** Onboarding uppercase heading letter-spacing (ENC-782 preserve-mode): 1.sp. */
     val onboardingHeadingLetterSpacing: TextUnit
         get() = 1.sp
 
-    /** Onboarding uppercase subheading letter-spacing (ENC-782 preserve-mode): 0.5.sp, both families. */
+    /** Onboarding uppercase subheading letter-spacing (ENC-782 preserve-mode): 0.5.sp. */
     val onboardingSubheadingLetterSpacing: TextUnit
         get() = 0.5.sp
 
-    /** Settings stat-row label letter-spacing (ENC-782 preserve-mode): 0.8.sp, both families. */
+    /** Settings stat-row label letter-spacing (ENC-782 preserve-mode): 0.8.sp. */
     val statLabelLetterSpacing: TextUnit
         get() = 0.8.sp
 }
 
 @Immutable
 data class EnclaveThemeSpec(
-    val id: EnclaveThemeId,
     val dark: Boolean,
     val colors: EnclaveColors,
     val shapes: EnclaveShapes,
@@ -359,12 +338,10 @@ data class EnclaveThemeSpec(
     val glass: EnclaveGlass,
     val typography: EnclaveTypography,
     val surfacePolicy: EnclaveSurfacePolicy,
-    // Single spec spacing role (ENC-418, UI_DESIGN_SPEC §1.4.1): 20.dp in
-    // both families, identical to the former EnclaveNeoTokens value.
+    // Single spec spacing role (ENC-418, UI_DESIGN_SPEC §1.4.1): 20.dp.
     val screenHorizontalPadding: Dp,
     // Spec metric role (ENC-420, UI_DESIGN_SPEC §1.4.1): 40.dp icon tile /
-    // secondary icon button size in both families, identical to the former
-    // EnclaveNeoTokens value.
+    // secondary icon button size.
     val iconTileSize: Dp,
 )
 
@@ -394,23 +371,6 @@ internal fun tonalGlass(colors: EnclaveColors): EnclaveGlass =
         hairlineWidth = 1.dp,
         hairlineColor = colors.borderSubtle.copy(alpha = 0.40f),
     )
-
-/** Neo glass: disabled (opaque), zeroed styles, today's neo hairline. */
-internal fun opaqueGlass(colors: EnclaveColors): EnclaveGlass {
-    val zeroed =
-        EnclaveGlassStyle(
-            blurRadius = 0.dp,
-            tint = Color.Transparent,
-            noiseFactor = 0f,
-        )
-    return EnclaveGlass(
-        enabled = false,
-        topBar = zeroed,
-        bottomBar = zeroed,
-        hairlineWidth = EnclaveNeoTokens.borderWidth,
-        hairlineColor = colors.borderStrong,
-    )
-}
 
 internal fun tonalShapes(): EnclaveShapes {
     val mediumCorner = ShippopotamusShapeScale.medium
@@ -443,56 +403,11 @@ internal fun tonalShapes(): EnclaveShapes {
     )
 }
 
-internal fun neoBrutalistShapes(): EnclaveShapes {
-    val mediumCorner = EnclaveNeoTokens.cornerRadius
-    return EnclaveShapes(
-        panel = RoundedCornerShape(mediumCorner),
-        extraSmallCorner = EnclaveNeoTokens.cornerRadius,
-        smallCorner = EnclaveNeoTokens.cornerRadius,
-        mediumCorner = mediumCorner,
-        largeCorner = EnclaveNeoTokens.cornerRadius,
-        extraLargeCorner = EnclaveNeoTokens.cornerRadius,
-        buttonPressMorph = EnclaveButtonPressMorph.noMorph(mediumCorner),
-        userBubbleShape = LockedUserBubbleShape,
-        inputBarShape = LockedInputBarShape,
-        promptHeaderShape = LockedPromptHeaderShape,
-        thumbnailCorner = LockedThumbnailCornerShape,
-        pillShape = LockedPillShape,
-        sheetShape =
-            RoundedCornerShape(
-                topStart = EnclaveNeoTokens.cornerRadius,
-                topEnd = EnclaveNeoTokens.cornerRadius,
-                bottomStart = 0.dp,
-                bottomEnd = 0.dp,
-            ),
-        sheetHandleShape = RoundedCornerShape(0.dp),
-    )
-}
-
 /** Tonal surface policy (ENC-39): filled surfaces borderless, outlined 1.dp. */
 internal fun tonalSurfacePolicy(): EnclaveSurfacePolicy =
     EnclaveSurfacePolicy(
         defaultBorderWidth = 0.dp,
         outlinedBorderWidth = 1.dp,
-    )
-
-/** Neo surface policy (ENC-39): always bordered at the neo border width, as today. */
-internal fun neoSurfacePolicy(): EnclaveSurfacePolicy =
-    EnclaveSurfacePolicy(
-        defaultBorderWidth = EnclaveNeoTokens.borderWidth,
-        outlinedBorderWidth = EnclaveNeoTokens.borderWidth,
-    )
-
-private fun typeStyleSpec(
-    size: Int,
-    lineHeight: Int,
-    weight: FontWeight,
-): EnclaveTextStyleSpec =
-    EnclaveTextStyleSpec(
-        fontSize = size.sp,
-        lineHeight = lineHeight.sp,
-        fontWeight = weight,
-        letterSpacing = 0.sp,
     )
 
 private fun styleSpecFrom(style: TextStyle): EnclaveTextStyleSpec =
@@ -504,47 +419,12 @@ private fun styleSpecFrom(style: TextStyle): EnclaveTextStyleSpec =
     )
 
 /**
- * Neo typography (ENC-38): IBM Plex Sans UI + Source Serif 4 reading, with
- * the twelve scale roles carried verbatim from the former global
- * `Typography` singleton in `Type.kt` (which this replaces in the theme
- * path) and display roles pinned to that singleton's M3 defaults (extracted
- * from a baseline `Typography()` so the pinned values cannot drift from
- * Material). The reading style is the canonical [LlmBodyTextStyle] from
- * `Type.kt` — the single definition both specs reference. Neo rendering
- * must not change — pinned by `EnclaveTypographySpecTest` and the Neo
- * screenshot goldens.
- */
-internal fun neoTypography(): EnclaveTypography =
-    EnclaveTypography(
-        uiFontFamily = EnclaveUiFontFamily,
-        readingTextStyle = LlmBodyTextStyle,
-        scale =
-            EnclaveTypeScale(
-                displayLarge = styleSpecFrom(Typography().displayLarge),
-                displayMedium = styleSpecFrom(Typography().displayMedium),
-                displaySmall = styleSpecFrom(Typography().displaySmall),
-                headlineLarge = typeStyleSpec(28, 36, FontWeight.Bold),
-                headlineMedium = typeStyleSpec(24, 32, FontWeight.Bold),
-                headlineSmall = typeStyleSpec(22, 30, FontWeight.Bold),
-                titleLarge = typeStyleSpec(20, 28, FontWeight.Bold),
-                titleMedium = typeStyleSpec(16, 24, FontWeight.Medium),
-                titleSmall = typeStyleSpec(14, 20, FontWeight.Medium),
-                bodyLarge = typeStyleSpec(16, 24, FontWeight.Normal),
-                bodyMedium = typeStyleSpec(14, 20, FontWeight.Normal),
-                bodySmall = typeStyleSpec(12, 16, FontWeight.Normal),
-                labelLarge = typeStyleSpec(14, 20, FontWeight.Bold),
-                labelMedium = typeStyleSpec(12, 16, FontWeight.Medium),
-                labelSmall = typeStyleSpec(11, 16, FontWeight.Medium),
-            ),
-    )
-
-/**
  * Tonal typography (ENC-38): system sans (`FontFamily.Default`) UI with the
  * bundled Source Serif 4 reading style (the canonical [LlmBodyTextStyle]
- * from `Type.kt`, shared with Neo). All fifteen scale roles — display
+ * from `Type.kt`). All fifteen scale roles — display
  * included — are extracted from Gospel `ShippopotamusTypography` so the
  * gospel token object stays the single source for the Material scale;
- * deltas vs the former Neo `Type.kt` values are recorded in the ENC-38
+ * deltas vs the former `Type.kt` values are recorded in the ENC-38
  * PR body.
  */
 internal fun tonalTypography(): EnclaveTypography =
@@ -572,9 +452,5 @@ internal fun tonalTypography(): EnclaveTypography =
     )
 
 object EnclaveThemeSpecFactory {
-    fun resolve(family: EnclaveThemeId, dark: Boolean): EnclaveThemeSpec =
-        when (family) {
-            EnclaveThemeId.Tonal -> TonalSpec.resolve(dark)
-            EnclaveThemeId.NeoBrutalist -> NeoBrutalistSpec.resolve(dark)
-        }
+    fun resolve(dark: Boolean): EnclaveThemeSpec = TonalSpec.resolve(dark)
 }

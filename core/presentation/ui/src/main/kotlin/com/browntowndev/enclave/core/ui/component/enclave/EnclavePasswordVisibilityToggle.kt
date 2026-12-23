@@ -4,12 +4,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 
 /**
  * Shared password-visibility trailing toggle for text fields: renders
  * [EnclaveIconButton] with the visibility icon for the current [visible]
- * state. The size is the canonical [EnclaveNeoTokens.trailingActionSize]
+ * state. The size is the canonical [EnclaveTokens.trailingActionSize]
  * token, so do not pass a literal size at call sites.
  */
 @Composable
@@ -24,6 +24,6 @@ fun EnclavePasswordVisibilityToggle(
         icon = if (visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
         contentDescription = contentDescription,
         enabled = enabled,
-        size = EnclaveNeoTokens.trailingActionSize,
+        size = EnclaveTokens.trailingActionSize,
     )
 }

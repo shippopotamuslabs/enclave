@@ -25,7 +25,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheetContent
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponseMenuContent
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageListEmptyState
@@ -269,222 +268,111 @@ private fun EmptyStateSample() {
 @Preview(name = "ShareSheet Tonal Light", showBackground = true)
 @Composable
 fun ShareSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ShareSheetSample() }
+    EnclaveTheme(darkTheme = false) { ShareSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "ShareSheet Tonal Dark", showBackground = true)
 @Composable
 fun ShareSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ShareSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "ShareSheet Neo Light", showBackground = true)
-@Composable
-fun ShareSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ShareSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "ShareSheet Neo Dark", showBackground = true)
-@Composable
-fun ShareSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ShareSheetSample() }
+    EnclaveTheme(darkTheme = true) { ShareSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "ChatStatsSheet Tonal Light", showBackground = true)
 @Composable
 fun ChatStatsSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ChatStatsSheetSample() }
+    EnclaveTheme(darkTheme = false) { ChatStatsSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "ChatStatsSheet Tonal Dark", showBackground = true)
 @Composable
 fun ChatStatsSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ChatStatsSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "ChatStatsSheet Neo Light", showBackground = true)
-@Composable
-fun ChatStatsSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ChatStatsSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "ChatStatsSheet Neo Dark", showBackground = true)
-@Composable
-fun ChatStatsSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ChatStatsSheetSample() }
+    EnclaveTheme(darkTheme = true) { ChatStatsSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "ResponseStatsSheet Tonal Light", showBackground = true)
 @Composable
 fun ResponseStatsSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ResponseStatsSheetSample() }
+    EnclaveTheme(darkTheme = false) { ResponseStatsSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "ResponseStatsSheet Tonal Dark", showBackground = true)
 @Composable
 fun ResponseStatsSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ResponseStatsSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "ResponseStatsSheet Neo Light", showBackground = true)
-@Composable
-fun ResponseStatsSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ResponseStatsSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "ResponseStatsSheet Neo Dark", showBackground = true)
-@Composable
-fun ResponseStatsSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ResponseStatsSheetSample() }
+    EnclaveTheme(darkTheme = true) { ResponseStatsSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "OverflowMenu Tonal Light", showBackground = true)
 @Composable
 fun OverflowMenuTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { OverflowMenuSample() }
+    EnclaveTheme(darkTheme = false) { OverflowMenuSample() }
 }
 
 @PreviewTest
 @Preview(name = "OverflowMenu Tonal Dark", showBackground = true)
 @Composable
 fun OverflowMenuTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { OverflowMenuSample() }
-}
-
-@PreviewTest
-@Preview(name = "OverflowMenu Neo Light", showBackground = true)
-@Composable
-fun OverflowMenuNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { OverflowMenuSample() }
-}
-
-@PreviewTest
-@Preview(name = "OverflowMenu Neo Dark", showBackground = true)
-@Composable
-fun OverflowMenuNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { OverflowMenuSample() }
+    EnclaveTheme(darkTheme = true) { OverflowMenuSample() }
 }
 
 @PreviewTest
 @Preview(name = "ChatTopBarOverflowMenu Tonal Light", showBackground = true)
 @Composable
 fun ChatTopBarOverflowMenuTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ChatTopBarOverflowMenuSample() }
+    EnclaveTheme(darkTheme = false) { ChatTopBarOverflowMenuSample() }
 }
 
 @PreviewTest
 @Preview(name = "ChatTopBarOverflowMenu Tonal Dark", showBackground = true)
 @Composable
 fun ChatTopBarOverflowMenuTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ChatTopBarOverflowMenuSample() }
-}
-
-@PreviewTest
-@Preview(name = "ChatTopBarOverflowMenu Neo Light", showBackground = true)
-@Composable
-fun ChatTopBarOverflowMenuNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ChatTopBarOverflowMenuSample() }
-}
-
-@PreviewTest
-@Preview(name = "ChatTopBarOverflowMenu Neo Dark", showBackground = true)
-@Composable
-fun ChatTopBarOverflowMenuNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ChatTopBarOverflowMenuSample() }
+    EnclaveTheme(darkTheme = true) { ChatTopBarOverflowMenuSample() }
 }
 
 @PreviewTest
 @Preview(name = "EmptyState Tonal Light", showBackground = true)
 @Composable
 fun EmptyStateTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { EmptyStateSample() }
+    EnclaveTheme(darkTheme = false) { EmptyStateSample() }
 }
 
 @PreviewTest
 @Preview(name = "EmptyState Tonal Dark", showBackground = true)
 @Composable
 fun EmptyStateTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { EmptyStateSample() }
-}
-
-@PreviewTest
-@Preview(name = "EmptyState Neo Light", showBackground = true)
-@Composable
-fun EmptyStateNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { EmptyStateSample() }
-}
-
-@PreviewTest
-@Preview(name = "EmptyState Neo Dark", showBackground = true)
-@Composable
-fun EmptyStateNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { EmptyStateSample() }
+    EnclaveTheme(darkTheme = true) { EmptyStateSample() }
 }
 
 @PreviewTest
 @Preview(name = "ModelOverrideWithProvided Tonal Light", showBackground = true)
 @Composable
 fun ModelOverrideWithProvidedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ModelOverrideSheetWithProvidedSample() }
+    EnclaveTheme(darkTheme = false) { ModelOverrideSheetWithProvidedSample() }
 }
 
 @PreviewTest
 @Preview(name = "ModelOverrideWithProvided Tonal Dark", showBackground = true)
 @Composable
 fun ModelOverrideWithProvidedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ModelOverrideSheetWithProvidedSample() }
-}
-
-@PreviewTest
-@Preview(name = "ModelOverrideWithProvided Neo Light", showBackground = true)
-@Composable
-fun ModelOverrideWithProvidedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelOverrideSheetWithProvidedSample() }
-}
-
-@PreviewTest
-@Preview(name = "ModelOverrideWithProvided Neo Dark", showBackground = true)
-@Composable
-fun ModelOverrideWithProvidedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelOverrideSheetWithProvidedSample() }
+    EnclaveTheme(darkTheme = true) { ModelOverrideSheetWithProvidedSample() }
 }
 
 @PreviewTest
 @Preview(name = "ModelOverrideWithoutProvided Tonal Light", showBackground = true)
 @Composable
 fun ModelOverrideWithoutProvidedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ModelOverrideSheetWithoutProvidedSample() }
+    EnclaveTheme(darkTheme = false) { ModelOverrideSheetWithoutProvidedSample() }
 }
 
 @PreviewTest
 @Preview(name = "ModelOverrideWithoutProvided Tonal Dark", showBackground = true)
 @Composable
 fun ModelOverrideWithoutProvidedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ModelOverrideSheetWithoutProvidedSample() }
+    EnclaveTheme(darkTheme = true) { ModelOverrideSheetWithoutProvidedSample() }
 }
 
-@PreviewTest
-@Preview(name = "ModelOverrideWithoutProvided Neo Light", showBackground = true)
-@Composable
-fun ModelOverrideWithoutProvidedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelOverrideSheetWithoutProvidedSample() }
-}
-
-@PreviewTest
-@Preview(name = "ModelOverrideWithoutProvided Neo Dark", showBackground = true)
-@Composable
-fun ModelOverrideWithoutProvidedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelOverrideSheetWithoutProvidedSample() }
-}

@@ -2,11 +2,9 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -58,7 +56,6 @@ fun SettingsScreen(
     onLogoutClick: () -> Unit,
     onOpenSubscription: () -> Unit = {},
     onThemeChange: (AppThemeUi) -> Unit,
-    onThemeFamilyChange: (ThemeFamilyUi) -> Unit = {},
     onHapticResponseChange: (Boolean) -> Unit,
     onBackgroundInferenceChange: (Boolean) -> Unit,
     onTranscriptionModeChange: (TranscriptionModeUi) -> Unit = {},
@@ -148,7 +145,7 @@ fun SettingsScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val accountCallbacks = SettingsAccountCallbacks(onLoginClick, onLogoutClick, onRetrySyncClick, onOpenSubscription)
-    val appearanceCallbacks = SettingsAppearanceCallbacks(onThemeFamilyChange, onThemeChange)
+    val appearanceCallbacks = SettingsAppearanceCallbacks(onThemeChange)
     val experienceCallbacks = SettingsExperienceCallbacks(onHapticResponseChange, onBackgroundInferenceChange)
     val dictationCallbacks = SettingsDictationCallbacks(onTranscriptionModeChange, onDictationStyleChange)
     val modelsCallbacks =
@@ -374,7 +371,6 @@ private class SettingsAccountCallbacks(
 )
 
 private class SettingsAppearanceCallbacks(
-    val onThemeFamilyChange: (ThemeFamilyUi) -> Unit,
     val onThemeChange: (AppThemeUi) -> Unit,
 )
 
@@ -535,11 +531,6 @@ private fun LazyListScope.settingsAppearanceItem(
 ) {
     item {
         EnclaveSectionHeader(text = "Appearance")
-        ThemeFamilySelection(
-            selectedFamily = uiState.home.themeFamily,
-            onThemeFamilyChange = appearance.onThemeFamilyChange,
-        )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
         ThemeSelection(
             selectedTheme = uiState.home.theme,
             onThemeChange = appearance.onThemeChange,

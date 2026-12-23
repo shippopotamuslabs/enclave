@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 
 // ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
@@ -53,7 +53,7 @@ fun EnclaveMediaActionButton(
         Box(
             modifier =
                 Modifier
-                    .size(EnclaveNeoTokens.iconButtonSize)
+                    .size(EnclaveTokens.iconButtonSize)
                     .enclaveSurface(
                         backgroundColor = background,
                         borderColor = borderColor,

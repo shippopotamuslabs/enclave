@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import kotlin.math.hypot
 
 /**
@@ -181,7 +180,7 @@ fun EnclaveSkeletonBox(
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSkeletonBoxTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveSkeletonBox(shimmer = rememberEnclaveShimmer())
     }
 }
@@ -189,23 +188,8 @@ private fun EnclaveSkeletonBoxTonalLightPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSkeletonBoxTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveSkeletonBox(shimmer = rememberEnclaveShimmer())
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveSkeletonBoxNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveSkeletonBox(shimmer = rememberEnclaveShimmer())
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveSkeletonBoxNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveSkeletonBox(shimmer = rememberEnclaveShimmer())
-    }
-}

@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.onboarding.steps.CompletionStep
 
 /** Seed goldens for :feature:onboarding — completion step leaf (ENC-447). */
@@ -17,7 +16,7 @@ import com.browntowndev.enclave.feature.onboarding.steps.CompletionStep
 @Preview(name = "OnboardingSeed Tonal Light", showBackground = true)
 @Composable
 fun OnboardingSeedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingSeedStep()
     }
 }
@@ -26,25 +25,7 @@ fun OnboardingSeedTonalLightPreview() {
 @Preview(name = "OnboardingSeed Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingSeedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingSeedStep()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingSeed Neo Light", showBackground = true)
-@Composable
-fun OnboardingSeedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingSeedStep()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingSeed Neo Dark", showBackground = true)
-@Composable
-fun OnboardingSeedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingSeedStep()
     }
 }

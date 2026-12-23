@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.chat.components.WebSearchSourceRow
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.ArtifactCard
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.CompletedStepRow
@@ -20,7 +19,7 @@ import com.browntowndev.enclave.feature.chat.components.assistantresponse.Comple
 @Preview(name = "ChatStepRow Tonal Light", showBackground = true)
 @Composable
 fun ChatStepRowTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatStepRowSample()
     }
 }
@@ -29,25 +28,7 @@ fun ChatStepRowTonalLightPreview() {
 @Preview(name = "ChatStepRow Tonal Dark", showBackground = true)
 @Composable
 fun ChatStepRowTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatStepRowSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatStepRow Neo Light", showBackground = true)
-@Composable
-fun ChatStepRowNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatStepRowSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatStepRow Neo Dark", showBackground = true)
-@Composable
-fun ChatStepRowNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ChatStepRowSample()
     }
 }
@@ -68,7 +49,7 @@ private fun ChatStepRowSample() {
 @Preview(name = "ChatArtifactCard Tonal Light", showBackground = true)
 @Composable
 fun ChatArtifactCardTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatArtifactCardSample()
     }
 }
@@ -77,25 +58,7 @@ fun ChatArtifactCardTonalLightPreview() {
 @Preview(name = "ChatArtifactCard Tonal Dark", showBackground = true)
 @Composable
 fun ChatArtifactCardTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatArtifactCardSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatArtifactCard Neo Light", showBackground = true)
-@Composable
-fun ChatArtifactCardNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatArtifactCardSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatArtifactCard Neo Dark", showBackground = true)
-@Composable
-fun ChatArtifactCardNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ChatArtifactCardSample()
     }
 }
@@ -122,7 +85,7 @@ private fun ChatArtifactCardSample() {
 @Preview(name = "ChatWebSearchRow Tonal Light", showBackground = true)
 @Composable
 fun ChatWebSearchRowTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatWebSearchRowSample()
     }
 }
@@ -131,25 +94,7 @@ fun ChatWebSearchRowTonalLightPreview() {
 @Preview(name = "ChatWebSearchRow Tonal Dark", showBackground = true)
 @Composable
 fun ChatWebSearchRowTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatWebSearchRowSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatWebSearchRow Neo Light", showBackground = true)
-@Composable
-fun ChatWebSearchRowNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatWebSearchRowSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatWebSearchRow Neo Dark", showBackground = true)
-@Composable
-fun ChatWebSearchRowNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ChatWebSearchRowSample()
     }
 }

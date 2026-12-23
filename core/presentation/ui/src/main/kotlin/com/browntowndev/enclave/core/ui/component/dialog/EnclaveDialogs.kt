@@ -11,7 +11,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Alert dialog on spec chrome (ENC-443, extracted ENC-446): the four
@@ -97,7 +96,7 @@ fun EnclaveConfirmDialog(
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveConfirmDialogTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveConfirmDialog(
             title = "Delete Chat?",
             message = "This chat will be permanently deleted. This action cannot be undone.",
@@ -110,7 +109,7 @@ private fun EnclaveConfirmDialogTonalLightPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveConfirmDialogTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveConfirmDialog(
             title = "Delete Chat?",
             message = "This chat will be permanently deleted. This action cannot be undone.",
@@ -120,28 +119,3 @@ private fun EnclaveConfirmDialogTonalDarkPreview() {
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveConfirmDialogNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveConfirmDialog(
-            title = "Delete Chat?",
-            message = "This chat will be permanently deleted. This action cannot be undone.",
-            onConfirm = {},
-            onDismiss = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveConfirmDialogNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveConfirmDialog(
-            title = "Delete Chat?",
-            message = "This chat will be permanently deleted. This action cannot be undone.",
-            onConfirm = {},
-            onDismiss = {},
-        )
-    }
-}

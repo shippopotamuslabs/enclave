@@ -9,7 +9,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Both-family goldens for the history delete-confirmation dialog (ENC-446):
@@ -33,7 +32,7 @@ private fun DeleteDialogPlate() {
 @Preview(name = "DeleteChat Tonal Light", showBackground = true)
 @Composable
 fun DeleteChatTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DeleteDialogPlate()
     }
 }
@@ -42,25 +41,8 @@ fun DeleteChatTonalLightPreview() {
 @Preview(name = "DeleteChat Tonal Dark", showBackground = true)
 @Composable
 fun DeleteChatTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         DeleteDialogPlate()
     }
 }
 
-@PreviewTest
-@Preview(name = "DeleteChat Neo Light", showBackground = true)
-@Composable
-fun DeleteChatNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DeleteDialogPlate()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DeleteChat Neo Dark", showBackground = true)
-@Composable
-fun DeleteChatNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DeleteDialogPlate()
-    }
-}

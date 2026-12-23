@@ -2,15 +2,12 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -534,7 +531,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val mediaProviderAssetUiMapper = MediaProviderAssetUiMapper()
     val reassignmentOptionUiMapper = ReassignmentOptionUiMapper()
     val deletionHelper = SettingsDeletionHelper(settingsUseCases.deletion, reassignmentOptionUiMapper, errorHandler)
-    val themePreferencesPort = FakeThemePreferencesPort()
 
     return SettingsViewModel(
         settingsUseCases = settingsUseCases,
@@ -606,8 +602,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 com.browntowndev.enclave.core.testing.download
                     .FakeDownloadWorkObserverPort(),
             ),
-        observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
-        setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
         byokState = ByokConfigureStateHolder(),
         ttsHolder = TtsConfigureStateHolder(),
         liveVoiceHolder = LiveVoiceConfigureStateHolder(),

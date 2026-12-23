@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Spec-shaped surface (replaces Material [androidx.compose.material3.Surface]).
@@ -48,7 +47,7 @@ fun EnclaveSurface(
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSurfaceTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveSurface { }
     }
 }
@@ -56,23 +55,8 @@ private fun EnclaveSurfaceTonalLightPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSurfaceTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveSurface { }
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveSurfaceNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveSurface { }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveSurfaceNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveSurface { }
-    }
-}

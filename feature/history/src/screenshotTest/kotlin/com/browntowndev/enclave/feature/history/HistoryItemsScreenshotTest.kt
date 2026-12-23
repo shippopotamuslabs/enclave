@@ -17,7 +17,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Both-family goldens for migrated history list surfaces (ENC-420): chat row
@@ -29,7 +28,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "HistoryItems Tonal Light", showBackground = true)
 @Composable
 fun HistoryItemsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         HistoryItemsSample()
     }
 }
@@ -38,25 +37,7 @@ fun HistoryItemsTonalLightPreview() {
 @Preview(name = "HistoryItems Tonal Dark", showBackground = true)
 @Composable
 fun HistoryItemsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        HistoryItemsSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "HistoryItems Neo Light", showBackground = true)
-@Composable
-fun HistoryItemsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        HistoryItemsSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "HistoryItems Neo Dark", showBackground = true)
-@Composable
-fun HistoryItemsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         HistoryItemsSample()
     }
 }

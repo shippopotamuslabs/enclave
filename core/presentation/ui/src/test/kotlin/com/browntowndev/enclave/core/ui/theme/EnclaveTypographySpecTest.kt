@@ -10,17 +10,6 @@ import org.junit.jupiter.api.Test
 
 class EnclaveTypographySpecTest {
     @Test
-    fun neoSpec_carriesPlexUiFamilyAndSerifReadingFamilyBothModes() {
-        val dark = NeoBrutalistSpec.resolve(dark = true)
-        val light = NeoBrutalistSpec.resolve(dark = false)
-
-        assertEquals(EnclaveUiFontFamily, dark.typography.uiFontFamily)
-        assertEquals(EnclaveUiFontFamily, light.typography.uiFontFamily)
-        assertEquals(EnclaveReadingFontFamily, dark.typography.readingTextStyle.fontFamily)
-        assertEquals(EnclaveReadingFontFamily, light.typography.readingTextStyle.fontFamily)
-    }
-
-    @Test
     fun tonalSpec_carriesSystemSansUiFamilyAndSerifReadingFamilyBothModes() {
         val dark = TonalSpec.resolve(dark = true)
         val light = TonalSpec.resolve(dark = false)
@@ -32,8 +21,8 @@ class EnclaveTypographySpecTest {
     }
 
     @Test
-    fun readingTextStyle_bothFamiliesMatchLlmBody16Over26() {
-        for (spec in listOf(NeoBrutalistSpec.resolve(dark = true), TonalSpec.resolve(dark = false))) {
+    fun readingTextStyle_matchesLlmBody16Over26BothModes() {
+        for (spec in listOf(TonalSpec.resolve(dark = true), TonalSpec.resolve(dark = false))) {
             val reading = spec.typography.readingTextStyle
             assertEquals(EnclaveReadingFontFamily, reading.fontFamily)
             assertEquals(FontWeight.Normal, reading.fontWeight)
@@ -48,10 +37,10 @@ class EnclaveTypographySpecTest {
     }
 
     @Test
-    fun preservedOffScaleTokens_bothFamiliesCarryEnc782Values() {
+    fun preservedOffScaleTokens_carryEnc782Values() {
         // ENC-782: the preserved feature values live in the theme layer as
-        // named tokens, identical in both families, so rendering is unchanged.
-        for (spec in listOf(NeoBrutalistSpec.resolve(dark = true), TonalSpec.resolve(dark = false))) {
+        // named tokens, so rendering is unchanged.
+        for (spec in listOf(TonalSpec.resolve(dark = true), TonalSpec.resolve(dark = false))) {
             val typography = spec.typography
             assertEquals(15.sp, typography.chatIndicator.fontSize)
             assertEquals(FontWeight.SemiBold, typography.chatIndicator.fontWeight)
@@ -68,52 +57,6 @@ class EnclaveTypographySpecTest {
         assertEquals(LlmBodyTextStyle.fontFamily, LlmAssistantBodyTextStyle.fontFamily)
         assertEquals(LlmBodyTextStyle.fontWeight, LlmAssistantBodyTextStyle.fontWeight)
         assertEquals(LlmBodyTextStyle.letterSpacing, LlmAssistantBodyTextStyle.letterSpacing)
-    }
-
-    @Test
-    fun neoBridgeTypography_matchesFormerTypeKtValuesVerbatim() {
-        val typography = TypographyResolver.resolve(NeoBrutalistSpec.resolve(dark = true))
-
-        fun assertStyle(
-            style: TextStyle,
-            weight: FontWeight,
-            size: Int,
-            lineHeight: Int,
-        ) {
-            assertEquals(EnclaveUiFontFamily, style.fontFamily)
-            assertEquals(weight, style.fontWeight)
-            assertEquals(size.sp, style.fontSize)
-            assertEquals(lineHeight.sp, style.lineHeight)
-            assertEquals(0.sp, style.letterSpacing)
-        }
-
-        // Display roles pinned to the former M3 defaults (baseline Typography()).
-        assertEquals(57.sp, typography.displayLarge.fontSize)
-        assertEquals(64.sp, typography.displayLarge.lineHeight)
-        assertEquals(FontWeight.Normal, typography.displayLarge.fontWeight)
-        assertEquals(45.sp, typography.displayMedium.fontSize)
-        assertEquals(52.sp, typography.displayMedium.lineHeight)
-        assertEquals(36.sp, typography.displaySmall.fontSize)
-        assertEquals(44.sp, typography.displaySmall.lineHeight)
-        val baseline = androidx.compose.material3.Typography()
-        assertEquals(baseline.displayLarge.fontSize, typography.displayLarge.fontSize)
-        assertEquals(baseline.displayLarge.lineHeight, typography.displayLarge.lineHeight)
-        assertEquals(baseline.displayLarge.fontWeight, typography.displayLarge.fontWeight)
-        assertEquals(baseline.displayLarge.letterSpacing, typography.displayLarge.letterSpacing)
-        assertEquals(baseline.displayMedium.fontSize, typography.displayMedium.fontSize)
-        assertEquals(baseline.displaySmall.fontSize, typography.displaySmall.fontSize)
-        assertStyle(typography.headlineLarge, FontWeight.Bold, 28, 36)
-        assertStyle(typography.headlineMedium, FontWeight.Bold, 24, 32)
-        assertStyle(typography.headlineSmall, FontWeight.Bold, 22, 30)
-        assertStyle(typography.titleLarge, FontWeight.Bold, 20, 28)
-        assertStyle(typography.titleMedium, FontWeight.Medium, 16, 24)
-        assertStyle(typography.titleSmall, FontWeight.Medium, 14, 20)
-        assertStyle(typography.bodyLarge, FontWeight.Normal, 16, 24)
-        assertStyle(typography.bodyMedium, FontWeight.Normal, 14, 20)
-        assertStyle(typography.bodySmall, FontWeight.Normal, 12, 16)
-        assertStyle(typography.labelLarge, FontWeight.Bold, 14, 20)
-        assertStyle(typography.labelMedium, FontWeight.Medium, 12, 16)
-        assertStyle(typography.labelSmall, FontWeight.Medium, 11, 16)
     }
 
     @Test
@@ -180,7 +123,7 @@ class EnclaveTypographySpecTest {
         val darkTheme = markdownTheme(darkSpec)
         assertEquals(FontFamily.Monospace, darkTheme.typography.text.fontFamily)
         assertEquals(FontFamily.Monospace, darkTheme.typography.h1.fontFamily)
-        // Heading sizes follow the spec-derived (Tonal/Gospel) scale, not Neo Type.kt.
+        // Heading sizes follow the spec-derived Gospel scale.
         assertEquals(32.sp, darkTheme.typography.h1.fontSize)
 
         val lightTheme = markdownTheme(lightSpec)
@@ -189,15 +132,4 @@ class EnclaveTypographySpecTest {
         assertEquals(32.sp, lightTheme.typography.h1.fontSize)
     }
 
-    @Test
-    fun markdownThemeFromNeoSpec_keepsFormerHeadingSizesAndSerifFamily() {
-        val darkTheme = markdownTheme(NeoBrutalistSpec.resolve(dark = true))
-        assertEquals(EnclaveReadingFontFamily, darkTheme.typography.text.fontFamily)
-        assertEquals(EnclaveReadingFontFamily, darkTheme.typography.h1.fontFamily)
-        assertEquals(28.sp, darkTheme.typography.h1.fontSize)
-
-        val lightTheme = markdownTheme(NeoBrutalistSpec.resolve(dark = false))
-        assertEquals(EnclaveReadingFontFamily, lightTheme.typography.text.fontFamily)
-        assertEquals(28.sp, lightTheme.typography.h1.fontSize)
-    }
 }

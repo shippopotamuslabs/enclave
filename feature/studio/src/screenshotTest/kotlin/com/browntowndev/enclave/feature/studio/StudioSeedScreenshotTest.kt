@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.studio.components.StudioOptionsSheetContent
 
 /** Seed goldens for :feature:studio — options sheet leaf, music state (ENC-447). */
@@ -14,7 +13,7 @@ import com.browntowndev.enclave.feature.studio.components.StudioOptionsSheetCont
 @Preview(name = "StudioSeed Tonal Light", showBackground = true)
 @Composable
 fun StudioSeedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         StudioSeedContent()
     }
 }
@@ -23,25 +22,7 @@ fun StudioSeedTonalLightPreview() {
 @Preview(name = "StudioSeed Tonal Dark", showBackground = true)
 @Composable
 fun StudioSeedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        StudioSeedContent()
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioSeed Neo Light", showBackground = true)
-@Composable
-fun StudioSeedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        StudioSeedContent()
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioSeed Neo Dark", showBackground = true)
-@Composable
-fun StudioSeedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         StudioSeedContent()
     }
 }

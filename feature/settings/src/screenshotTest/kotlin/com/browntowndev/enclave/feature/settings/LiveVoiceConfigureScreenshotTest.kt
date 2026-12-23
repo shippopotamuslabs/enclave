@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
@@ -38,7 +37,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 @Preview(name = "LiveVoiceConfigure Tonal Light", showBackground = true)
 @Composable
 fun LiveVoiceConfigureTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { LiveVoiceConfigureSample() }
     }
 }
@@ -47,25 +46,7 @@ fun LiveVoiceConfigureTonalLightPreview() {
 @Preview(name = "LiveVoiceConfigure Tonal Dark", showBackground = true)
 @Composable
 fun LiveVoiceConfigureTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { LiveVoiceConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "LiveVoiceConfigure Neo Light", showBackground = true)
-@Composable
-fun LiveVoiceConfigureNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { LiveVoiceConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "LiveVoiceConfigure Neo Dark", showBackground = true)
-@Composable
-fun LiveVoiceConfigureNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { LiveVoiceConfigureSample() }
     }
 }
@@ -74,7 +55,7 @@ fun LiveVoiceConfigureNeoDarkPreview() {
 @Preview(name = "LiveVoiceConfigure Tonal Solid Light", showBackground = true)
 @Composable
 fun LiveVoiceConfigureTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         LiveVoiceConfigureSample()
     }
 }
@@ -83,7 +64,7 @@ fun LiveVoiceConfigureTonalSolidLightPreview() {
 @Preview(name = "LiveVoiceConfigure Tonal Solid Dark", showBackground = true)
 @Composable
 fun LiveVoiceConfigureTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         LiveVoiceConfigureSample()
     }
 }
@@ -92,7 +73,7 @@ fun LiveVoiceConfigureTonalSolidDarkPreview() {
 @Preview(name = "LiveVoiceProvidersSheet Tonal Light", showBackground = true)
 @Composable
 fun LiveVoiceProvidersSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         LiveVoiceProvidersSheetSample()
     }
 }
@@ -101,25 +82,7 @@ fun LiveVoiceProvidersSheetTonalLightPreview() {
 @Preview(name = "LiveVoiceProvidersSheet Tonal Dark", showBackground = true)
 @Composable
 fun LiveVoiceProvidersSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        LiveVoiceProvidersSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "LiveVoiceProvidersSheet Neo Light", showBackground = true)
-@Composable
-fun LiveVoiceProvidersSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        LiveVoiceProvidersSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "LiveVoiceProvidersSheet Neo Dark", showBackground = true)
-@Composable
-fun LiveVoiceProvidersSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         LiveVoiceProvidersSheetSample()
     }
 }

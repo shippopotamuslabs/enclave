@@ -11,7 +11,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Both-family goldens for the shared [EnclaveAlertDialog] spec chrome
@@ -50,26 +49,13 @@ private fun AlertDialogSample() {
 @Preview(name = "AlertDialog Tonal Light", showBackground = true)
 @Composable
 fun AlertDialogTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { AlertDialogSample() }
+    ThemedSample(darkTheme = false) { AlertDialogSample() }
 }
 
 @PreviewTest
 @Preview(name = "AlertDialog Tonal Dark", showBackground = true)
 @Composable
 fun AlertDialogTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { AlertDialogSample() }
+    ThemedSample(darkTheme = true) { AlertDialogSample() }
 }
 
-@PreviewTest
-@Preview(name = "AlertDialog Neo Light", showBackground = true)
-@Composable
-fun AlertDialogNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { AlertDialogSample() }
-}
-
-@PreviewTest
-@Preview(name = "AlertDialog Neo Dark", showBackground = true)
-@Composable
-fun AlertDialogNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { AlertDialogSample() }
-}

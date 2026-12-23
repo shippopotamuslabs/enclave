@@ -10,7 +10,6 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 
@@ -39,7 +38,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelSource
 @Preview(name = "LocalModelConfigure Tonal Light", showBackground = true)
 @Composable
 fun LocalModelConfigureTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { LocalModelConfigureSample() }
     }
 }
@@ -48,25 +47,7 @@ fun LocalModelConfigureTonalLightPreview() {
 @Preview(name = "LocalModelConfigure Tonal Dark", showBackground = true)
 @Composable
 fun LocalModelConfigureTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { LocalModelConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "LocalModelConfigure Neo Light", showBackground = true)
-@Composable
-fun LocalModelConfigureNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { LocalModelConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "LocalModelConfigure Neo Dark", showBackground = true)
-@Composable
-fun LocalModelConfigureNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { LocalModelConfigureSample() }
     }
 }
@@ -75,7 +56,7 @@ fun LocalModelConfigureNeoDarkPreview() {
 @Preview(name = "LocalModelConfigure Tonal Solid Light", showBackground = true)
 @Composable
 fun LocalModelConfigureTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         LocalModelConfigureSample()
     }
 }
@@ -84,7 +65,7 @@ fun LocalModelConfigureTonalSolidLightPreview() {
 @Preview(name = "LocalModelConfigure Tonal Solid Dark", showBackground = true)
 @Composable
 fun LocalModelConfigureTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         LocalModelConfigureSample()
     }
 }
@@ -93,7 +74,7 @@ fun LocalModelConfigureTonalSolidDarkPreview() {
 @Preview(name = "LocalModelsSheet Tonal Light", showBackground = true)
 @Composable
 fun LocalModelsSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         LocalModelsSheetSample()
     }
 }
@@ -102,25 +83,7 @@ fun LocalModelsSheetTonalLightPreview() {
 @Preview(name = "LocalModelsSheet Tonal Dark", showBackground = true)
 @Composable
 fun LocalModelsSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        LocalModelsSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "LocalModelsSheet Neo Light", showBackground = true)
-@Composable
-fun LocalModelsSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        LocalModelsSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "LocalModelsSheet Neo Dark", showBackground = true)
-@Composable
-fun LocalModelsSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         LocalModelsSheetSample()
     }
 }
@@ -129,7 +92,7 @@ fun LocalModelsSheetNeoDarkPreview() {
 @Preview(name = "LocalModelConfigListSheet Tonal Light", showBackground = true)
 @Composable
 fun LocalModelConfigListSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         LocalModelConfigListSheetSample()
     }
 }
@@ -138,25 +101,7 @@ fun LocalModelConfigListSheetTonalLightPreview() {
 @Preview(name = "LocalModelConfigListSheet Tonal Dark", showBackground = true)
 @Composable
 fun LocalModelConfigListSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        LocalModelConfigListSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "LocalModelConfigListSheet Neo Light", showBackground = true)
-@Composable
-fun LocalModelConfigListSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        LocalModelConfigListSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "LocalModelConfigListSheet Neo Dark", showBackground = true)
-@Composable
-fun LocalModelConfigListSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         LocalModelConfigListSheetSample()
     }
 }
@@ -165,7 +110,7 @@ fun LocalModelConfigListSheetNeoDarkPreview() {
 @Preview(name = "Reassignment Tonal Light", showBackground = true)
 @Composable
 fun ReassignmentTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ReassignmentSample()
     }
 }
@@ -174,25 +119,7 @@ fun ReassignmentTonalLightPreview() {
 @Preview(name = "Reassignment Tonal Dark", showBackground = true)
 @Composable
 fun ReassignmentTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ReassignmentSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Reassignment Neo Light", showBackground = true)
-@Composable
-fun ReassignmentNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ReassignmentSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Reassignment Neo Dark", showBackground = true)
-@Composable
-fun ReassignmentNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ReassignmentSample()
     }
 }

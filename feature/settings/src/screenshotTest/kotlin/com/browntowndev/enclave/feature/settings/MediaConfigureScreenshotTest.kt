@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.MediaTask
@@ -39,7 +38,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 @Preview(name = "MediaConfigure Tonal Light", showBackground = true)
 @Composable
 fun MediaConfigureTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { MediaConfigureSample() }
     }
 }
@@ -48,25 +47,7 @@ fun MediaConfigureTonalLightPreview() {
 @Preview(name = "MediaConfigure Tonal Dark", showBackground = true)
 @Composable
 fun MediaConfigureTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { MediaConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "MediaConfigure Neo Light", showBackground = true)
-@Composable
-fun MediaConfigureNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { MediaConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "MediaConfigure Neo Dark", showBackground = true)
-@Composable
-fun MediaConfigureNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { MediaConfigureSample() }
     }
 }
@@ -75,7 +56,7 @@ fun MediaConfigureNeoDarkPreview() {
 @Preview(name = "MediaConfigure Tonal Solid Light", showBackground = true)
 @Composable
 fun MediaConfigureTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         MediaConfigureSample()
     }
 }
@@ -84,7 +65,7 @@ fun MediaConfigureTonalSolidLightPreview() {
 @Preview(name = "MediaConfigure Tonal Solid Dark", showBackground = true)
 @Composable
 fun MediaConfigureTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         MediaConfigureSample()
     }
 }
@@ -93,7 +74,7 @@ fun MediaConfigureTonalSolidDarkPreview() {
 @Preview(name = "MediaProvidersSheet Tonal Light", showBackground = true)
 @Composable
 fun MediaProvidersSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         MediaProvidersSheetSample()
     }
 }
@@ -102,25 +83,7 @@ fun MediaProvidersSheetTonalLightPreview() {
 @Preview(name = "MediaProvidersSheet Tonal Dark", showBackground = true)
 @Composable
 fun MediaProvidersSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        MediaProvidersSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "MediaProvidersSheet Neo Light", showBackground = true)
-@Composable
-fun MediaProvidersSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        MediaProvidersSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "MediaProvidersSheet Neo Dark", showBackground = true)
-@Composable
-fun MediaProvidersSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         MediaProvidersSheetSample()
     }
 }
@@ -129,7 +92,7 @@ fun MediaProvidersSheetNeoDarkPreview() {
 @Preview(name = "VisionSettingsSheet Tonal Light", showBackground = true)
 @Composable
 fun VisionSettingsSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         VisionSettingsSheetSample()
     }
 }
@@ -138,25 +101,7 @@ fun VisionSettingsSheetTonalLightPreview() {
 @Preview(name = "VisionSettingsSheet Tonal Dark", showBackground = true)
 @Composable
 fun VisionSettingsSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        VisionSettingsSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "VisionSettingsSheet Neo Light", showBackground = true)
-@Composable
-fun VisionSettingsSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        VisionSettingsSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "VisionSettingsSheet Neo Dark", showBackground = true)
-@Composable
-fun VisionSettingsSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         VisionSettingsSheetSample()
     }
 }

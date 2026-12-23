@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.app.theme.toUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,7 +19,6 @@ import javax.inject.Inject
 data class ThemeUiState(
     val darkTheme: Boolean? = null,
     val dynamicColor: Boolean = false,
-    val themeFamily: EnclaveThemeId = EnclaveThemeId.Tonal,
 )
 
 /**
@@ -50,7 +48,6 @@ class EnclaveAppViewModel
                                 com.browntowndev.enclave.core.ui.theme.EnclaveColorMode.Dark -> true
                             },
                         dynamicColor = false,
-                        themeFamily = ui.family,
                     )
                 }.stateIn(
                     scope = viewModelScope,

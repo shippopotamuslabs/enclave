@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.LlmBodyTextStyle
-import com.browntowndev.enclave.core.ui.theme.NeoBrutalistSpec
+import com.browntowndev.enclave.core.ui.theme.TonalSpec
 import com.browntowndev.enclave.core.ui.theme.markdownTheme
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
@@ -34,7 +34,7 @@ class StreamableMarkdownTextRecompositionTest {
     @Test
     fun `markdownTheme applies custom body style when provided`() {
         val custom = LlmBodyTextStyle.copy(fontSize = 18.sp, lineHeight = 29.sp)
-        val theme = markdownTheme(spec = NeoBrutalistSpec.resolve(dark = true), bodyStyle = custom)
+        val theme = markdownTheme(spec = TonalSpec.resolve(dark = true), bodyStyle = custom)
         assertEquals(18.sp, theme.typography.text.fontSize)
         assertEquals(29.sp, theme.typography.text.lineHeight)
     }
@@ -42,7 +42,7 @@ class StreamableMarkdownTextRecompositionTest {
     @Test
     fun `markdownTheme applies custom body style in light mode when provided`() {
         val custom = LlmBodyTextStyle.copy(fontSize = 18.sp, lineHeight = 29.sp)
-        val theme = markdownTheme(spec = NeoBrutalistSpec.resolve(dark = false), bodyStyle = custom)
+        val theme = markdownTheme(spec = TonalSpec.resolve(dark = false), bodyStyle = custom)
         assertEquals(18.sp, theme.typography.text.fontSize)
         assertEquals(29.sp, theme.typography.text.lineHeight)
     }
@@ -53,7 +53,7 @@ class StreamableMarkdownTextRecompositionTest {
         val countingFactory =
             MarkdownThemeFactory {
                 factoryCallCount++
-                markdownTheme(spec = NeoBrutalistSpec.resolve(dark = true))
+                markdownTheme(spec = TonalSpec.resolve(dark = true))
             }
         var isStreaming by mutableStateOf(false)
 

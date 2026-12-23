@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -39,7 +38,7 @@ import dev.chrisbanes.haze.hazeSource
 @Preview(name = "ChatGlass Tonal Light", showBackground = true)
 @Composable
 fun ChatGlassTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatGlassScene(useHost = false)
     }
 }
@@ -48,26 +47,8 @@ fun ChatGlassTonalLightPreview() {
 @Preview(name = "ChatGlass Tonal Dark", showBackground = true)
 @Composable
 fun ChatGlassTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         ChatGlassScene(useHost = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatGlass Neo Light", showBackground = true)
-@Composable
-fun ChatGlassNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatGlassScene(useHost = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatGlass Neo Dark", showBackground = true)
-@Composable
-fun ChatGlassNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatGlassScene(useHost = true)
     }
 }
 
@@ -75,7 +56,7 @@ fun ChatGlassNeoDarkPreview() {
 @Preview(name = "ChatGlass Tonal Glass Light", showBackground = true)
 @Composable
 fun ChatGlassTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatGlassScene(useHost = true)
     }
 }
@@ -84,7 +65,7 @@ fun ChatGlassTonalGlassLightPreview() {
 @Preview(name = "ChatGlass Tonal Glass Dark", showBackground = true)
 @Composable
 fun ChatGlassTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         ChatGlassScene(useHost = true)
     }
 }
@@ -93,7 +74,7 @@ fun ChatGlassTonalGlassDarkPreview() {
 @Preview(name = "ChatScreen Tonal Light", showBackground = true)
 @Composable
 fun ChatScreenHostedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatScreenSample(
             uiState =
                 chatScreenSampleState(
@@ -109,39 +90,7 @@ fun ChatScreenHostedTonalLightPreview() {
 @Preview(name = "ChatScreen Tonal Dark", showBackground = true)
 @Composable
 fun ChatScreenHostedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatScreenSample(
-            uiState =
-                chatScreenSampleState(
-                    isReadOnly = false,
-                    secondMessageText = "Show me the glass top bar",
-                ),
-            useHost = true,
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatScreen Neo Light", showBackground = true)
-@Composable
-fun ChatScreenHostedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatScreenSample(
-            uiState =
-                chatScreenSampleState(
-                    isReadOnly = false,
-                    secondMessageText = "Show me the glass top bar",
-                ),
-            useHost = true,
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatScreen Neo Dark", showBackground = true)
-@Composable
-fun ChatScreenHostedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ChatScreenSample(
             uiState =
                 chatScreenSampleState(

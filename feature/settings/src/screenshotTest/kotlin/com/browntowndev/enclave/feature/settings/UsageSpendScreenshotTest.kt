@@ -6,7 +6,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendSheetContent
 
 /**
@@ -103,82 +102,41 @@ private fun UsageSpendLocalOnlySample() {
 @Preview(name = "UsageSpendProvidedSuccess Tonal Light", showBackground = true)
 @Composable
 fun UsageSpendProvidedSuccessTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { UsageSpendProvidedSuccessSample() }
+    EnclaveTheme(darkTheme = false) { UsageSpendProvidedSuccessSample() }
 }
 
 @PreviewTest
 @Preview(name = "UsageSpendProvidedSuccess Tonal Dark", showBackground = true)
 @Composable
 fun UsageSpendProvidedSuccessTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { UsageSpendProvidedSuccessSample() }
-}
-
-@PreviewTest
-@Preview(name = "UsageSpendProvidedSuccess Neo Light", showBackground = true)
-@Composable
-fun UsageSpendProvidedSuccessNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { UsageSpendProvidedSuccessSample() }
-}
-
-@PreviewTest
-@Preview(name = "UsageSpendProvidedSuccess Neo Dark", showBackground = true)
-@Composable
-fun UsageSpendProvidedSuccessNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { UsageSpendProvidedSuccessSample() }
+    EnclaveTheme(darkTheme = true) { UsageSpendProvidedSuccessSample() }
 }
 
 @PreviewTest
 @Preview(name = "UsageSpendProvidedError Tonal Light", showBackground = true)
 @Composable
 fun UsageSpendProvidedErrorTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { UsageSpendProvidedErrorSample() }
+    EnclaveTheme(darkTheme = false) { UsageSpendProvidedErrorSample() }
 }
 
 @PreviewTest
 @Preview(name = "UsageSpendProvidedError Tonal Dark", showBackground = true)
 @Composable
 fun UsageSpendProvidedErrorTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { UsageSpendProvidedErrorSample() }
-}
-
-@PreviewTest
-@Preview(name = "UsageSpendProvidedError Neo Light", showBackground = true)
-@Composable
-fun UsageSpendProvidedErrorNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { UsageSpendProvidedErrorSample() }
-}
-
-@PreviewTest
-@Preview(name = "UsageSpendProvidedError Neo Dark", showBackground = true)
-@Composable
-fun UsageSpendProvidedErrorNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { UsageSpendProvidedErrorSample() }
+    EnclaveTheme(darkTheme = true) { UsageSpendProvidedErrorSample() }
 }
 
 @PreviewTest
 @Preview(name = "UsageSpendLocalOnly Tonal Light", showBackground = true)
 @Composable
 fun UsageSpendLocalOnlyTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { UsageSpendLocalOnlySample() }
+    EnclaveTheme(darkTheme = false) { UsageSpendLocalOnlySample() }
 }
 
 @PreviewTest
 @Preview(name = "UsageSpendLocalOnly Tonal Dark", showBackground = true)
 @Composable
 fun UsageSpendLocalOnlyTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { UsageSpendLocalOnlySample() }
+    EnclaveTheme(darkTheme = true) { UsageSpendLocalOnlySample() }
 }
 
-@PreviewTest
-@Preview(name = "UsageSpendLocalOnly Neo Light", showBackground = true)
-@Composable
-fun UsageSpendLocalOnlyNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { UsageSpendLocalOnlySample() }
-}
-
-@PreviewTest
-@Preview(name = "UsageSpendLocalOnly Neo Dark", showBackground = true)
-@Composable
-fun UsageSpendLocalOnlyNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { UsageSpendLocalOnlySample() }
-}

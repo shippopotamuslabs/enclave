@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
 import com.browntowndev.enclave.application.usecase.byok.*
 import com.browntowndev.enclave.application.usecase.media.*
 import com.browntowndev.enclave.application.usecase.modelconfig.*
@@ -9,7 +7,6 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.domain.model.config.*
@@ -26,7 +23,6 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(MainDispatcherRule::class)
 class SettingsViewModelEventTest {
     private lateinit var viewModel: SettingsViewModel
-    private val themePreferencesPort = FakeThemePreferencesPort()
     private val memoriesRepository =
         com.browntowndev.enclave.core.testing
             .FakeMemoriesPort()
@@ -185,8 +181,6 @@ class SettingsViewModelEventTest {
                         com.browntowndev.enclave.core.testing.download
                             .FakeDownloadWorkObserverPort(),
                     ),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
                 byokState = ByokConfigureStateHolder(),
                 ttsHolder = TtsConfigureStateHolder(),
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),

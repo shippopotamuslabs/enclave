@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.component.VideoThumbnail
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 
 // ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
@@ -80,7 +80,7 @@ private fun EnclaveAlbumThumbnail(
     modifier: Modifier = Modifier,
 ) {
     val thumbnailModifier =
-        modifier.size(EnclaveNeoTokens.albumThumbnailSize)
+        modifier.size(EnclaveTokens.albumThumbnailSize)
 
     if (coverUri != null) {
         Box(

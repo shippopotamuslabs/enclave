@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 @Composable
@@ -21,7 +21,7 @@ fun EnclaveSectionHeader(
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold,
-        letterSpacing = EnclaveNeoTokens.sectionHeaderLetterSpacing,
+        letterSpacing = EnclaveTokens.sectionHeaderLetterSpacing,
         modifier = modifier.padding(top = 12.dp, bottom = 8.dp),
     )
 }

@@ -10,7 +10,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Canonical horizontal divider (ENC-779): defaults match the Material
@@ -47,7 +46,7 @@ fun EnclaveGroupDivider(modifier: Modifier = Modifier) {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveDividerTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveDivider()
     }
 }
@@ -55,23 +54,8 @@ private fun EnclaveDividerTonalLightPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveDividerTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveDivider()
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveDividerNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveDivider()
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveDividerNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveDivider()
-    }
-}

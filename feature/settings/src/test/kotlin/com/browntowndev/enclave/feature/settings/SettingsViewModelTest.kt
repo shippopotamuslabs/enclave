@@ -1,11 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
-import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
@@ -16,7 +13,6 @@ import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
@@ -121,7 +117,6 @@ class SettingsViewModelTest {
     private val logoutUseCase = FakeLogoutUseCase()
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
-    private val themePreferencesPort = FakeThemePreferencesPort()
 
     @JvmField
     @RegisterExtension
@@ -396,8 +391,6 @@ class SettingsViewModelTest {
                         com.browntowndev.enclave.core.testing.download
                             .FakeDownloadWorkObserverPort(),
                     ),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
                 byokState = byokState,
                 ttsHolder = TtsConfigureStateHolder(),
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),
@@ -568,21 +561,6 @@ class SettingsViewModelTest {
         runTest {
             assertEquals(AppThemeUi.SYSTEM, viewModel.uiState.value.home.theme)
             assertTrue(viewModel.uiState.value.home.hapticResponse)
-        }
-
-    @Test
-    fun `theme family preference flows reactively into home state`() =
-        runTest {
-            viewModel.uiState.test {
-                val initial = awaitItem()
-                assertEquals(ThemeFamilyUi.Tonal, initial.home.themeFamily)
-
-                viewModel.onThemeFamilyChange(ThemeFamilyUi.NeoBrutalist)
-
-                val updated = awaitItem()
-                assertEquals(ThemeFamilyUi.NeoBrutalist, updated.home.themeFamily)
-                cancelAndIgnoreRemainingEvents()
-            }
         }
 
     @Test

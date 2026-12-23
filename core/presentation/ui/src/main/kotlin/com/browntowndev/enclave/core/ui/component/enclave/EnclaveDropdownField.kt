@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Read-only dropdown field (ENC-793): the repeated
@@ -99,7 +98,7 @@ fun <T> EnclaveDropdownField(
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveDropdownFieldTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DropdownFieldSample()
     }
 }
@@ -107,23 +106,7 @@ private fun EnclaveDropdownFieldTonalLightPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveDropdownFieldTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DropdownFieldSample()
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveDropdownFieldNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DropdownFieldSample()
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveDropdownFieldNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         DropdownFieldSample()
     }
 }

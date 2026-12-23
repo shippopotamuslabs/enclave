@@ -19,9 +19,9 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Behaviour proof for ENC-417: the live Material (Tonal) spec exposes Gospel
- * token values through [EnclaveThemeAccessor] inside [EnclaveTheme], and
- * recomposing with the Neo spec restores the Neo values. Single @Test with
- * sequential recompositions (multi-method Compose classes wedge the JVM).
+ * token values through [EnclaveThemeAccessor] inside [EnclaveTheme] in both
+ * modes. Single @Test with sequential recompositions (multi-method Compose
+ * classes wedge the JVM).
  * JUnit 5 via the post-ENC-456 Robolectric JUnit-platform extension plus the
  * rule-free v2 `runComposeUiTest` (no JUnit 4 rule/runner).
  */
@@ -31,14 +31,13 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class EnclaveThemeTokenActivationTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun tonalExposesGospelTokensAndNeoRestoresPeach(): TestResult =
+    fun tonalExposesGospelTokensInDarkAndLight(): TestResult =
         runComposeUiTest {
-            var family by mutableStateOf(EnclaveThemeId.Tonal)
             var dark by mutableStateOf(true)
             var captured: EnclaveColors? = null
 
             setContent {
-                EnclaveTheme(darkTheme = dark, themeFamily = family) {
+                EnclaveTheme(darkTheme = dark) {
                     val colors = EnclaveThemeAccessor.colors
                     SideEffect { captured = colors }
                     EnclavePrimaryButton(text = "Continue", onClick = {})
@@ -56,11 +55,5 @@ class EnclaveThemeTokenActivationTest {
             assertEquals(ShippopotamusPaletteLight.BgBase, captured?.surfaceBase)
             assertEquals(ShippopotamusPaletteLight.Surface1, captured?.surfaceRaised)
             onNodeWithText("Continue").assertIsDisplayed()
-
-            family = EnclaveThemeId.NeoBrutalist
-            waitForIdle()
-            assertEquals(PurpleLightPrimary, captured?.accent)
-            assertEquals(LightBackground, captured?.surfaceBase)
-            assertEquals(NeoBrutalistSpec.resolve(dark = false).colors, captured)
         }
 }

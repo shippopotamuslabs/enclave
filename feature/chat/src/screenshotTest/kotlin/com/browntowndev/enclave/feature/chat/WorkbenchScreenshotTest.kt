@@ -18,7 +18,6 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchEnvironmentListUiState
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchMessageUi
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchReviewUi
@@ -31,7 +30,7 @@ import com.browntowndev.enclave.feature.chat.workbench.WorkbenchUiState
  * approval prompt. Every step renders the production [WorkbenchScreen]
  * inside `EnclaveGlassHost`, matching the workbench NavGraph wiring
  * (Tonal glazes the header over the host; Neo stays opaque), across
- * Tonal + NeoBrutalist x Light + Dark. The prompt renders inside the
+ * Tonal Light + Dark. The prompt renders inside the
  * hosted production `ChatScreen` sample, above the input bar, as it
  * appears when a finished agent session leaves an environment pending
  * approval.
@@ -266,7 +265,7 @@ private fun ChatApprovalPromptSample() {
 @Preview(name = "WorkbenchSetupReady Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchSetupReadyTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(setupReadyState())
     }
 }
@@ -275,25 +274,7 @@ fun WorkbenchSetupReadyTonalLightPreview() {
 @Preview(name = "WorkbenchSetupReady Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchSetupReadyTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(setupReadyState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchSetupReady Neo Light", showBackground = true)
-@Composable
-fun WorkbenchSetupReadyNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(setupReadyState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchSetupReady Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchSetupReadyNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(setupReadyState())
     }
 }
@@ -302,7 +283,7 @@ fun WorkbenchSetupReadyNeoDarkPreview() {
 @Preview(name = "WorkbenchSetupDisconnected Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchSetupDisconnectedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(setupDisconnectedState())
     }
 }
@@ -311,25 +292,7 @@ fun WorkbenchSetupDisconnectedTonalLightPreview() {
 @Preview(name = "WorkbenchSetupDisconnected Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchSetupDisconnectedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(setupDisconnectedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchSetupDisconnected Neo Light", showBackground = true)
-@Composable
-fun WorkbenchSetupDisconnectedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(setupDisconnectedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchSetupDisconnected Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchSetupDisconnectedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(setupDisconnectedState())
     }
 }
@@ -338,7 +301,7 @@ fun WorkbenchSetupDisconnectedNeoDarkPreview() {
 @Preview(name = "WorkbenchManualFormPreset Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchManualFormPresetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(manualFormPresetState())
     }
 }
@@ -347,25 +310,7 @@ fun WorkbenchManualFormPresetTonalLightPreview() {
 @Preview(name = "WorkbenchManualFormPreset Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchManualFormPresetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(manualFormPresetState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchManualFormPreset Neo Light", showBackground = true)
-@Composable
-fun WorkbenchManualFormPresetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(manualFormPresetState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchManualFormPreset Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchManualFormPresetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(manualFormPresetState())
     }
 }
@@ -374,7 +319,7 @@ fun WorkbenchManualFormPresetNeoDarkPreview() {
 @Preview(name = "WorkbenchManualFormCustomError Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchManualFormCustomErrorTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(manualFormCustomErrorState())
     }
 }
@@ -383,25 +328,7 @@ fun WorkbenchManualFormCustomErrorTonalLightPreview() {
 @Preview(name = "WorkbenchManualFormCustomError Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchManualFormCustomErrorTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(manualFormCustomErrorState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchManualFormCustomError Neo Light", showBackground = true)
-@Composable
-fun WorkbenchManualFormCustomErrorNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(manualFormCustomErrorState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchManualFormCustomError Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchManualFormCustomErrorNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(manualFormCustomErrorState())
     }
 }
@@ -410,7 +337,7 @@ fun WorkbenchManualFormCustomErrorNeoDarkPreview() {
 @Preview(name = "WorkbenchReviewPending Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchReviewPendingTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(reviewPendingState())
     }
 }
@@ -419,25 +346,7 @@ fun WorkbenchReviewPendingTonalLightPreview() {
 @Preview(name = "WorkbenchReviewPending Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchReviewPendingTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(reviewPendingState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewPending Neo Light", showBackground = true)
-@Composable
-fun WorkbenchReviewPendingNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(reviewPendingState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewPending Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchReviewPendingNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(reviewPendingState())
     }
 }
@@ -446,7 +355,7 @@ fun WorkbenchReviewPendingNeoDarkPreview() {
 @Preview(name = "WorkbenchReviewChanged Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchReviewChangedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(reviewRevisionChangedState())
     }
 }
@@ -455,25 +364,7 @@ fun WorkbenchReviewChangedTonalLightPreview() {
 @Preview(name = "WorkbenchReviewChanged Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchReviewChangedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(reviewRevisionChangedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewChanged Neo Light", showBackground = true)
-@Composable
-fun WorkbenchReviewChangedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(reviewRevisionChangedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewChanged Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchReviewChangedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(reviewRevisionChangedState())
     }
 }
@@ -482,7 +373,7 @@ fun WorkbenchReviewChangedNeoDarkPreview() {
 @Preview(name = "WorkbenchReviewFailed Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchReviewFailedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(reviewFailedState())
     }
 }
@@ -491,25 +382,7 @@ fun WorkbenchReviewFailedTonalLightPreview() {
 @Preview(name = "WorkbenchReviewFailed Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchReviewFailedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(reviewFailedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewFailed Neo Light", showBackground = true)
-@Composable
-fun WorkbenchReviewFailedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(reviewFailedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewFailed Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchReviewFailedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(reviewFailedState())
     }
 }
@@ -518,7 +391,7 @@ fun WorkbenchReviewFailedNeoDarkPreview() {
 @Preview(name = "ChatApprovalPrompt Tonal Light", showBackground = true)
 @Composable
 fun ChatApprovalPromptTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatApprovalPromptSample()
     }
 }
@@ -527,25 +400,7 @@ fun ChatApprovalPromptTonalLightPreview() {
 @Preview(name = "ChatApprovalPrompt Tonal Dark", showBackground = true)
 @Composable
 fun ChatApprovalPromptTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatApprovalPromptSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatApprovalPrompt Neo Light", showBackground = true)
-@Composable
-fun ChatApprovalPromptNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatApprovalPromptSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatApprovalPrompt Neo Dark", showBackground = true)
-@Composable
-fun ChatApprovalPromptNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ChatApprovalPromptSample()
     }
 }
@@ -554,7 +409,7 @@ fun ChatApprovalPromptNeoDarkPreview() {
 @Preview(name = "WorkbenchSetupWithEnvironmentRows Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchSetupWithEnvironmentRowsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(setupWithEnvironmentRowsState())
     }
 }
@@ -563,25 +418,7 @@ fun WorkbenchSetupWithEnvironmentRowsTonalLightPreview() {
 @Preview(name = "WorkbenchSetupWithEnvironmentRows Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchSetupWithEnvironmentRowsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(setupWithEnvironmentRowsState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchSetupWithEnvironmentRows Neo Light", showBackground = true)
-@Composable
-fun WorkbenchSetupWithEnvironmentRowsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(setupWithEnvironmentRowsState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchSetupWithEnvironmentRows Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchSetupWithEnvironmentRowsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(setupWithEnvironmentRowsState())
     }
 }
@@ -590,7 +427,7 @@ fun WorkbenchSetupWithEnvironmentRowsNeoDarkPreview() {
 @Preview(name = "WorkbenchReviewApproved Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchReviewApprovedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(reviewApprovedState())
     }
 }
@@ -599,25 +436,7 @@ fun WorkbenchReviewApprovedTonalLightPreview() {
 @Preview(name = "WorkbenchReviewApproved Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchReviewApprovedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(reviewApprovedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewApproved Neo Light", showBackground = true)
-@Composable
-fun WorkbenchReviewApprovedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(reviewApprovedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewApproved Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchReviewApprovedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(reviewApprovedState())
     }
 }
@@ -626,7 +445,7 @@ fun WorkbenchReviewApprovedNeoDarkPreview() {
 @Preview(name = "WorkbenchReviewPublishing Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchReviewPublishingTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(reviewPublishingState())
     }
 }
@@ -635,25 +454,7 @@ fun WorkbenchReviewPublishingTonalLightPreview() {
 @Preview(name = "WorkbenchReviewPublishing Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchReviewPublishingTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(reviewPublishingState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewPublishing Neo Light", showBackground = true)
-@Composable
-fun WorkbenchReviewPublishingNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(reviewPublishingState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewPublishing Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchReviewPublishingNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(reviewPublishingState())
     }
 }
@@ -662,7 +463,7 @@ fun WorkbenchReviewPublishingNeoDarkPreview() {
 @Preview(name = "WorkbenchReviewPublished Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchReviewPublishedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(reviewPublishedState())
     }
 }
@@ -671,25 +472,7 @@ fun WorkbenchReviewPublishedTonalLightPreview() {
 @Preview(name = "WorkbenchReviewPublished Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchReviewPublishedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        WorkbenchScreenSample(reviewPublishedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewPublished Neo Light", showBackground = true)
-@Composable
-fun WorkbenchReviewPublishedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(reviewPublishedState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewPublished Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchReviewPublishedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(reviewPublishedState())
     }
 }
@@ -698,7 +481,7 @@ fun WorkbenchReviewPublishedNeoDarkPreview() {
 @Preview(name = "WorkbenchReviewLocalDraft Tonal Light", showBackground = true)
 @Composable
 fun WorkbenchReviewLocalDraftTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         WorkbenchScreenSample(reviewLocalDraftState())
     }
 }
@@ -707,25 +490,8 @@ fun WorkbenchReviewLocalDraftTonalLightPreview() {
 @Preview(name = "WorkbenchReviewLocalDraft Tonal Dark", showBackground = true)
 @Composable
 fun WorkbenchReviewLocalDraftTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         WorkbenchScreenSample(reviewLocalDraftState())
     }
 }
 
-@PreviewTest
-@Preview(name = "WorkbenchReviewLocalDraft Neo Light", showBackground = true)
-@Composable
-fun WorkbenchReviewLocalDraftNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(reviewLocalDraftState())
-    }
-}
-
-@PreviewTest
-@Preview(name = "WorkbenchReviewLocalDraft Neo Dark", showBackground = true)
-@Composable
-fun WorkbenchReviewLocalDraftNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchScreenSample(reviewLocalDraftState())
-    }
-}

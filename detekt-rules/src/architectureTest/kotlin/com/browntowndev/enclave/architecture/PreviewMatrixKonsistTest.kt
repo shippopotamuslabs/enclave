@@ -7,41 +7,30 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Four-way `@Preview` matrix invariant for Enclave design-system
- * composables in `:core:presentation:ui` (ENC-784 slice 2).
+ * Two-way `@Preview` matrix invariant for Enclave design-system
+ * composables in `:core:presentation:ui` (ENC-784 slice 2; Tonal-only
+ * since ENC-1050 deleted the Neo family).
  *
- * The sanctioned matrix shape, as already used by the components that
- * adopted it (ENC-779 canonical primitives, ENC-793 extractions), is
- * four private preview functions in the component's own file named
- * `<Component>TonalLightPreview`, `<Component>TonalDarkPreview`,
- * `<Component>NeoLightPreview`, and `<Component>NeoDarkPreview`. Each
- * one wraps the component in
- * `EnclaveTheme(darkTheme = false|true, themeFamily =
- * EnclaveThemeId.Tonal|EnclaveThemeId.NeoBrutalist)` matching its name,
- * and renders the component directly or through a same-file private
- * helper (e.g. `EnclaveSwitchStates` under the `EnclaveSwitch`
- * previews). There is no `@Multipreview` / `uiMode` representation in
- * this module.
+ * The sanctioned matrix shape is two private preview functions in the
+ * component's own file named `<Component>TonalLightPreview` and
+ * `<Component>TonalDarkPreview`. Each one wraps the component in
+ * `EnclaveTheme(darkTheme = false|true)` matching its name, and renders
+ * the component directly or through a same-file private helper (e.g.
+ * `EnclaveSwitchStates` under the `EnclaveSwitch` previews). There is
+ * no `@Multipreview` / `uiMode` representation in this module.
  *
  * Census at adoption time (55 distinct public `Enclave*` `@Composable`
- * declarations, 58 including overloads): exactly 8 carry the full
- * matrix (`EnclaveSkeletonBox`, `EnclaveConfirmDialog`,
- * `EnclaveDivider`, `EnclaveDropdownField`, `EnclaveSurface`,
- * `EnclaveSwipeToDeleteRow`, `EnclaveSwitch`, `EnclaveTextButton`);
- * 18 carry only a generic `<Component>Preview` under a bare
- * `EnclaveTheme {}` (Neo family, system dark: `EnclaveTheme` defaults
- * in `Theme.kt`); 29 carry no preview at all. Because the gap is
- * widespread (47 of 55), this slice does not encode the ticket's
- * "every public `Enclave*` composable" rule over the whole module and
- * does not grandfather 47 named exemptions. It encodes the invariant
- * over the matrix-adopting subset, defined structurally by shape —
- * a public component counts as adopting once its file declares at
- * least one matrix-named preview for it — so an adopting component
- * can never silently drop to a partial or mismatched matrix. The
- * non-adopting remainder (including special shapes such as
- * `EnclaveTheme` itself, scaffolds, and same-file sub-components) is
- * the open Sean decision reported in the PR body: migrate-all,
- * grandfather-with-ratchet, or a narrower subset definition.
+ * declarations, 58 including overloads): a minority carry the full
+ * matrix; the rest carry only a generic `<Component>Preview` or no
+ * preview at all. Because the gap is widespread, this test does not
+ * encode an "every public `Enclave*` composable" rule over the whole
+ * module. It encodes the invariant over the matrix-adopting subset,
+ * defined structurally by shape — a public component counts as
+ * adopting once its file declares at least one matrix-named preview
+ * for it — so an adopting component can never silently drop to a
+ * partial or mismatched matrix. The non-adopting remainder (including
+ * special shapes such as `EnclaveTheme` itself, scaffolds, and
+ * same-file sub-components) is out of scope for this test.
  *
  * Scope limits, stated plainly: previews are matched only in the
  * component's own file; overloads of one component name share a
@@ -74,19 +63,11 @@ class PreviewMatrixKonsistTest {
         val functionName: String,
     )
 
-    private enum class PreviewFamily(
-        val nameSuffix: String,
-        val themeIdName: String,
-    ) {
-        TONAL("Tonal", "Tonal"),
-        NEO("Neo", "NeoBrutalist"),
-    }
 
     private data class PreviewCombo(
-        val family: PreviewFamily,
         val dark: Boolean,
     ) {
-        override fun toString(): String = "${family.nameSuffix}${if (dark) "Dark" else "Light"}"
+        override fun toString(): String = "Tonal${if (dark) "Dark" else "Light"}"
     }
 
     private data class MatrixPreview(
@@ -113,7 +94,7 @@ class PreviewMatrixKonsistTest {
     }
 
     @Test
-    fun `matrix adopting composables keep the full four way matrix`() {
+    fun `matrix adopting composables keep the full two way matrix`() {
         val violations = mutableListOf<String>()
         matrixPreviewsByComponent.forEach { (component, previews) ->
             val present = previews.map { it.combo }.toSet()
@@ -142,8 +123,8 @@ class PreviewMatrixKonsistTest {
         }
         assertTrue(
             violations.isEmpty(),
-            "Matrix-adopting Enclave composables must keep all four previews " +
-                "(Tonal+Neo x Light+Dark) with matching EnclaveTheme arguments:\n" +
+            "Matrix-adopting Enclave composables must keep both previews " +
+                "(Tonal Light+Dark) with matching EnclaveTheme arguments:\n" +
                 violations.joinToString("\n"),
         )
     }
@@ -168,15 +149,16 @@ class PreviewMatrixKonsistTest {
     }
 
     @Test
-    fun `matrix preview names parse only the four way suffixes`() {
+    fun `matrix preview names parse only the two way suffixes`() {
         assertEquals(
-            "EnclaveSurface" to PreviewCombo(PreviewFamily.NEO, dark = true),
-            parseMatrixPreviewName("EnclaveSurfaceNeoDarkPreview"),
+            "EnclaveSurface" to PreviewCombo(dark = true),
+            parseMatrixPreviewName("EnclaveSurfaceTonalDarkPreview"),
         )
         assertEquals(
-            PreviewCombo(PreviewFamily.TONAL, dark = false),
+            PreviewCombo(dark = false),
             parseMatrixPreviewName("EnclaveDividerTonalLightPreview")?.second,
         )
+        assertEquals(null, parseMatrixPreviewName("EnclaveSurfaceNeoDarkPreview"))
         assertEquals(null, parseMatrixPreviewName("EnclavePrimaryButtonPreview"))
         assertEquals(null, parseMatrixPreviewName("EnclaveCheckboxDefaultCheckmarkPreview"))
         assertEquals(null, parseMatrixPreviewName("EnclaveSwitchStates"))
@@ -197,24 +179,18 @@ class PreviewMatrixKonsistTest {
             functionsOf(
                 "EnclaveSurfaceTonalLightPreview",
                 "fun EnclaveSurfaceTonalLightPreview() { " +
-                    "EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { EnclaveSurface { } } }",
+                    "EnclaveTheme(darkTheme = false) { EnclaveSurface { } } }",
             )
         assertTrue(
             rendersComponentInsideMatchingTheme(
                 tonalLight, "EnclaveSurfaceTonalLightPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.TONAL, dark = false),
+                PreviewCombo(dark = false),
             ),
         )
         assertFalse(
             rendersComponentInsideMatchingTheme(
                 tonalLight, "EnclaveSurfaceTonalLightPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.TONAL, dark = true),
-            ),
-        )
-        assertFalse(
-            rendersComponentInsideMatchingTheme(
-                tonalLight, "EnclaveSurfaceTonalLightPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.NEO, dark = false),
+                PreviewCombo(dark = true),
             ),
         )
 
@@ -224,13 +200,13 @@ class PreviewMatrixKonsistTest {
             functionsOf(
                 "EnclaveSurfaceTonalLightPreview",
                 "fun EnclaveSurfaceTonalLightPreview() { " +
-                    "EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { } " +
+                    "EnclaveTheme(darkTheme = false) { } " +
                     "EnclaveSurface { } }",
             )
         assertFalse(
             rendersComponentInsideMatchingTheme(
                 emptySibling, "EnclaveSurfaceTonalLightPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.TONAL, dark = false),
+                PreviewCombo(dark = false),
             ),
         )
 
@@ -240,13 +216,13 @@ class PreviewMatrixKonsistTest {
             functionsOf(
                 "EnclaveSurfaceTonalLightPreview",
                 "fun EnclaveSurfaceTonalLightPreview() { " +
-                    "EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { " +
-                    "EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { EnclaveSurface { } } } }",
+                    "EnclaveTheme(darkTheme = false) { " +
+                    "EnclaveTheme(darkTheme = true) { EnclaveSurface { } } } }",
             )
         assertFalse(
             rendersComponentInsideMatchingTheme(
                 nestedMismatch, "EnclaveSurfaceTonalLightPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.TONAL, dark = false),
+                PreviewCombo(dark = false),
             ),
         )
 
@@ -256,79 +232,66 @@ class PreviewMatrixKonsistTest {
             functionsOf(
                 "EnclaveSwitchTonalLightPreview",
                 "fun EnclaveSwitchTonalLightPreview() { " +
-                    "EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { EnclaveSwitchStates() } }",
+                    "EnclaveTheme(darkTheme = false) { EnclaveSwitchStates() } }",
                 "EnclaveSwitchStates" to "fun EnclaveSwitchStates() { EnclaveSwitch(checked = true) }",
             )
         assertTrue(
             rendersComponentInsideMatchingTheme(
                 helperInside, "EnclaveSwitchTonalLightPreview", "EnclaveSwitch",
-                PreviewCombo(PreviewFamily.TONAL, dark = false),
+                PreviewCombo(dark = false),
             ),
         )
         val helperOutside =
             functionsOf(
                 "EnclaveSwitchTonalLightPreview",
                 "fun EnclaveSwitchTonalLightPreview() { " +
-                    "EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { } EnclaveSwitchStates() }",
+                    "EnclaveTheme(darkTheme = false) { } EnclaveSwitchStates() }",
                 "EnclaveSwitchStates" to "fun EnclaveSwitchStates() { EnclaveSwitch(checked = true) }",
             )
         assertFalse(
             rendersComponentInsideMatchingTheme(
                 helperOutside, "EnclaveSwitchTonalLightPreview", "EnclaveSwitch",
-                PreviewCombo(PreviewFamily.TONAL, dark = false),
+                PreviewCombo(dark = false),
             ),
         )
 
-        // Bare EnclaveTheme {} and a theme with no family do not match.
+        // Bare EnclaveTheme {} carries no darkTheme and does not match.
         val bareTheme =
             functionsOf(
-                "EnclaveSurfaceNeoLightPreview",
-                "fun EnclaveSurfaceNeoLightPreview() { EnclaveTheme { EnclaveSurface { } } }",
+                "EnclaveSurfaceTonalLightPreview",
+                "fun EnclaveSurfaceTonalLightPreview() { EnclaveTheme { EnclaveSurface { } } }",
             )
         assertFalse(
             rendersComponentInsideMatchingTheme(
-                bareTheme, "EnclaveSurfaceNeoLightPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.NEO, dark = false),
-            ),
-        )
-        val noFamily =
-            functionsOf(
-                "EnclaveSurfaceNeoDarkPreview",
-                "fun EnclaveSurfaceNeoDarkPreview() { " +
-                    "EnclaveTheme(darkTheme = true) { EnclaveSurface { } } }",
-            )
-        assertFalse(
-            rendersComponentInsideMatchingTheme(
-                noFamily, "EnclaveSurfaceNeoDarkPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.NEO, dark = true),
+                bareTheme, "EnclaveSurfaceTonalLightPreview", "EnclaveSurface",
+                PreviewCombo(dark = false),
             ),
         )
 
-        // Positional darkTheme and a nested-parenthesis argument before
-        // themeFamily still match (balanced-paren argument parsing).
+        // Positional darkTheme and a nested-parenthesis argument still
+        // match (balanced-paren argument parsing).
         val positionalNested =
             functionsOf(
                 "EnclaveSurfaceTonalLightPreview",
                 "fun EnclaveSurfaceTonalLightPreview() { " +
-                    "EnclaveTheme(false, dynamicColor = isSystemInDarkTheme(), " +
-                    "themeFamily = EnclaveThemeId.Tonal) { EnclaveSurface { } } }",
+                    "EnclaveTheme(false, dynamicColor = isSystemInDarkTheme()) { EnclaveSurface { } } }",
             )
         assertTrue(
             rendersComponentInsideMatchingTheme(
                 positionalNested, "EnclaveSurfaceTonalLightPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.TONAL, dark = false),
+                PreviewCombo(dark = false),
             ),
         )
-        val positionalBoth =
+        val positionalDark =
             functionsOf(
-                "EnclaveSurfaceNeoDarkPreview",
-                "fun EnclaveSurfaceNeoDarkPreview() { " +
-                    "EnclaveTheme(true, false, EnclaveThemeId.NeoBrutalist) { EnclaveSurface { } } }",
+                "EnclaveSurfaceTonalDarkPreview",
+                "fun EnclaveSurfaceTonalDarkPreview() { " +
+                    "EnclaveTheme(true, false) { EnclaveSurface { } } }",
             )
         assertTrue(
             rendersComponentInsideMatchingTheme(
-                positionalBoth, "EnclaveSurfaceNeoDarkPreview", "EnclaveSurface",
-                PreviewCombo(PreviewFamily.NEO, dark = true),
+                positionalDark, "EnclaveSurfaceTonalDarkPreview", "EnclaveSurface",
+                PreviewCombo(dark = true),
             ),
         )
     }
@@ -447,12 +410,10 @@ class PreviewMatrixKonsistTest {
 
     private data class EnclaveThemeSite(
         val darkTheme: Boolean?,
-        val themeFamilyName: String?,
         val contentStart: Int,
         val contentEnd: Int,
     ) {
-        fun matches(combo: PreviewCombo): Boolean =
-            darkTheme == combo.dark && themeFamilyName == combo.family.themeIdName
+        fun matches(combo: PreviewCombo): Boolean = darkTheme == combo.dark
     }
 
     /**
@@ -533,8 +494,8 @@ class PreviewMatrixKonsistTest {
                     }
                 }
             }
-            val (darkTheme, themeFamily) = parseThemeArguments(arguments)
-            sites += EnclaveThemeSite(darkTheme, themeFamily, contentStart, contentEnd)
+            val darkTheme = parseThemeArguments(arguments)
+            sites += EnclaveThemeSite(darkTheme, contentStart, contentEnd)
         }
         return sites
     }
@@ -579,14 +540,12 @@ class PreviewMatrixKonsistTest {
     /**
      * Parses the balanced-paren argument list of an `EnclaveTheme` call.
      * `darkTheme` comes from the named form or the first positional
-     * boolean literal (its first parameter, per `Theme.kt`);
-     * `themeFamily` from the named form or the third positional
-     * argument. Nested parentheses (e.g. `dynamicColor =
+     * boolean literal (its first parameter, per `Theme.kt`).
+     * Nested parentheses (e.g. `dynamicColor =
      * isSystemInDarkTheme()`) are handled by [splitTopLevelArguments].
      */
-    private fun parseThemeArguments(arguments: String): Pair<Boolean?, String?> {
+    private fun parseThemeArguments(arguments: String): Boolean? {
         var darkTheme: Boolean? = null
-        var themeFamily: String? = null
         var positionalIndex = 0
         for (rawArgument in splitTopLevelArguments(arguments)) {
             val argument = rawArgument.trim()
@@ -594,42 +553,33 @@ class PreviewMatrixKonsistTest {
             val named = NAMED_ARGUMENT_REGEX.matchEntire(argument)
             if (named != null) {
                 val (name, value) = named.destructured
-                when (name) {
-                    "darkTheme" -> darkTheme = value.trim().toBooleanStrictOrNull() ?: darkTheme
-                    "themeFamily" ->
-                        themeFamily = THEME_FAMILY_VALUE_REGEX.find(value)?.groupValues?.get(1) ?: themeFamily
+                if (name == "darkTheme") {
+                    darkTheme = value.trim().toBooleanStrictOrNull() ?: darkTheme
                 }
             } else {
-                when (positionalIndex) {
-                    0 -> darkTheme = argument.toBooleanStrictOrNull() ?: darkTheme
-                    2 ->
-                        themeFamily =
-                            THEME_FAMILY_VALUE_REGEX.find(argument)?.groupValues?.get(1) ?: themeFamily
+                if (positionalIndex == 0) {
+                    darkTheme = argument.toBooleanStrictOrNull() ?: darkTheme
                 }
                 positionalIndex++
             }
         }
-        return darkTheme to themeFamily
+        return darkTheme
     }
 
     private fun parseMatrixPreviewName(previewName: String): Pair<String, PreviewCombo>? {
         val match = MATRIX_PREVIEW_NAME_REGEX.matchEntire(previewName) ?: return null
-        val (componentName, familySuffix, modeSuffix) = match.destructured
-        val family = PreviewFamily.entries.first { it.nameSuffix == familySuffix }
-        return componentName to PreviewCombo(family, dark = modeSuffix == "Dark")
+        val (componentName, modeSuffix) = match.destructured
+        return componentName to PreviewCombo(dark = modeSuffix == "Dark")
     }
 
     private companion object {
         val ALL_COMBOS: List<PreviewCombo> =
-            PreviewFamily.entries.flatMap { family ->
-                listOf(PreviewCombo(family, dark = false), PreviewCombo(family, dark = true))
-            }
+            listOf(PreviewCombo(dark = false), PreviewCombo(dark = true))
 
-        val MATRIX_PREVIEW_NAME_REGEX = Regex("^(.+?)(Tonal|Neo)(Light|Dark)Preview$")
+        val MATRIX_PREVIEW_NAME_REGEX = Regex("^(.+?)Tonal(Light|Dark)Preview$")
         val ENCLAVE_THEME_REGEX = Regex("""\bEnclaveTheme\b""")
         val NAMED_ARGUMENT_REGEX = Regex("""([A-Za-z_]\w*)\s*=\s*(.+)""", RegexOption.DOT_MATCHES_ALL)
         val CONTENT_LAMBDA_REGEX = Regex("""\bcontent\s*=\s*\{""")
-        val THEME_FAMILY_VALUE_REGEX = Regex("""(?:[\w]+\.)*(Tonal|NeoBrutalist)\b""")
         // A call is `Name(` or a trailing lambda `Name { ... }`
         // (e.g. `EnclaveSurface { }` in its own previews).
         val CALL_REGEX = Regex("""\b([A-Za-z_]\w*)\s*(?:\(|\{)""")

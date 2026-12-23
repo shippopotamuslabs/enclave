@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserContent
 
@@ -25,7 +24,7 @@ import com.browntowndev.enclave.feature.chat.components.CacSessionChooserContent
 @Preview(name = "CacBannerRunning Tonal Light", showBackground = true)
 @Composable
 fun CacBannerRunningTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacBannerRunningSample() }
     }
 }
@@ -34,25 +33,7 @@ fun CacBannerRunningTonalLightPreview() {
 @Preview(name = "CacBannerRunning Tonal Dark", showBackground = true)
 @Composable
 fun CacBannerRunningTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacBannerRunningSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacBannerRunning Neo Light", showBackground = true)
-@Composable
-fun CacBannerRunningNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacBannerRunningSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacBannerRunning Neo Dark", showBackground = true)
-@Composable
-fun CacBannerRunningNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacBannerRunningSample() }
     }
 }
@@ -61,7 +42,7 @@ fun CacBannerRunningNeoDarkPreview() {
 @Preview(name = "CacBannerComplete Tonal Light", showBackground = true)
 @Composable
 fun CacBannerCompleteTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacBannerCompleteSample() }
     }
 }
@@ -70,25 +51,7 @@ fun CacBannerCompleteTonalLightPreview() {
 @Preview(name = "CacBannerComplete Tonal Dark", showBackground = true)
 @Composable
 fun CacBannerCompleteTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacBannerCompleteSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacBannerComplete Neo Light", showBackground = true)
-@Composable
-fun CacBannerCompleteNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacBannerCompleteSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacBannerComplete Neo Dark", showBackground = true)
-@Composable
-fun CacBannerCompleteNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacBannerCompleteSample() }
     }
 }
@@ -97,7 +60,7 @@ fun CacBannerCompleteNeoDarkPreview() {
 @Preview(name = "CacChooserBrowse Tonal Light", showBackground = true)
 @Composable
 fun CacChooserBrowseTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacChooserBrowseSample() }
     }
 }
@@ -106,25 +69,7 @@ fun CacChooserBrowseTonalLightPreview() {
 @Preview(name = "CacChooserBrowse Tonal Dark", showBackground = true)
 @Composable
 fun CacChooserBrowseTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserBrowseSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserBrowse Neo Light", showBackground = true)
-@Composable
-fun CacChooserBrowseNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserBrowseSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserBrowse Neo Dark", showBackground = true)
-@Composable
-fun CacChooserBrowseNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserBrowseSample() }
     }
 }
@@ -133,7 +78,7 @@ fun CacChooserBrowseNeoDarkPreview() {
 @Preview(name = "CacChooserPicker Tonal Light", showBackground = true)
 @Composable
 fun CacChooserPickerTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacChooserPickerSample() }
     }
 }
@@ -142,25 +87,7 @@ fun CacChooserPickerTonalLightPreview() {
 @Preview(name = "CacChooserPicker Tonal Dark", showBackground = true)
 @Composable
 fun CacChooserPickerTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserPickerSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserPicker Neo Light", showBackground = true)
-@Composable
-fun CacChooserPickerNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserPickerSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserPicker Neo Dark", showBackground = true)
-@Composable
-fun CacChooserPickerNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserPickerSample() }
     }
 }
@@ -169,7 +96,7 @@ fun CacChooserPickerNeoDarkPreview() {
 @Preview(name = "CacChooserPickerSelected Tonal Light", showBackground = true)
 @Composable
 fun CacChooserPickerSelectedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacChooserPickerSelectedSample() }
     }
 }
@@ -178,25 +105,7 @@ fun CacChooserPickerSelectedTonalLightPreview() {
 @Preview(name = "CacChooserPickerSelected Tonal Dark", showBackground = true)
 @Composable
 fun CacChooserPickerSelectedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserPickerSelectedSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserPickerSelected Neo Light", showBackground = true)
-@Composable
-fun CacChooserPickerSelectedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserPickerSelectedSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserPickerSelected Neo Dark", showBackground = true)
-@Composable
-fun CacChooserPickerSelectedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserPickerSelectedSample() }
     }
 }
@@ -205,7 +114,7 @@ fun CacChooserPickerSelectedNeoDarkPreview() {
 @Preview(name = "CacChooserJustAdded Tonal Light", showBackground = true)
 @Composable
 fun CacChooserJustAddedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacChooserJustAddedSample() }
     }
 }
@@ -214,25 +123,7 @@ fun CacChooserJustAddedTonalLightPreview() {
 @Preview(name = "CacChooserJustAdded Tonal Dark", showBackground = true)
 @Composable
 fun CacChooserJustAddedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserJustAddedSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserJustAdded Neo Light", showBackground = true)
-@Composable
-fun CacChooserJustAddedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserJustAddedSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserJustAdded Neo Dark", showBackground = true)
-@Composable
-fun CacChooserJustAddedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserJustAddedSample() }
     }
 }
@@ -241,7 +132,7 @@ fun CacChooserJustAddedNeoDarkPreview() {
 @Preview(name = "CacChooserConnect Tonal Light", showBackground = true)
 @Composable
 fun CacChooserConnectTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacChooserConnectSample() }
     }
 }
@@ -250,25 +141,7 @@ fun CacChooserConnectTonalLightPreview() {
 @Preview(name = "CacChooserConnect Tonal Dark", showBackground = true)
 @Composable
 fun CacChooserConnectTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserConnectSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserConnect Neo Light", showBackground = true)
-@Composable
-fun CacChooserConnectNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserConnectSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserConnect Neo Dark", showBackground = true)
-@Composable
-fun CacChooserConnectNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserConnectSample() }
     }
 }
@@ -277,7 +150,7 @@ fun CacChooserConnectNeoDarkPreview() {
 @Preview(name = "CacChooserEnvLoadFailed Tonal Light", showBackground = true)
 @Composable
 fun CacChooserEnvLoadFailedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacChooserEnvLoadFailedSample() }
     }
 }
@@ -286,25 +159,7 @@ fun CacChooserEnvLoadFailedTonalLightPreview() {
 @Preview(name = "CacChooserEnvLoadFailed Tonal Dark", showBackground = true)
 @Composable
 fun CacChooserEnvLoadFailedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserEnvLoadFailedSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserEnvLoadFailed Neo Light", showBackground = true)
-@Composable
-fun CacChooserEnvLoadFailedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserEnvLoadFailedSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserEnvLoadFailed Neo Dark", showBackground = true)
-@Composable
-fun CacChooserEnvLoadFailedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserEnvLoadFailedSample() }
     }
 }
@@ -313,7 +168,7 @@ fun CacChooserEnvLoadFailedNeoDarkPreview() {
 @Preview(name = "CacChooserEnvLoadFailedNoDefault Tonal Light", showBackground = true)
 @Composable
 fun CacChooserEnvLoadFailedNoDefaultTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacChooserEnvLoadFailedNoDefaultSample() }
     }
 }
@@ -322,25 +177,7 @@ fun CacChooserEnvLoadFailedNoDefaultTonalLightPreview() {
 @Preview(name = "CacChooserEnvLoadFailedNoDefault Tonal Dark", showBackground = true)
 @Composable
 fun CacChooserEnvLoadFailedNoDefaultTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserEnvLoadFailedNoDefaultSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserEnvLoadFailedNoDefault Neo Light", showBackground = true)
-@Composable
-fun CacChooserEnvLoadFailedNoDefaultNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserEnvLoadFailedNoDefaultSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserEnvLoadFailedNoDefault Neo Dark", showBackground = true)
-@Composable
-fun CacChooserEnvLoadFailedNoDefaultNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserEnvLoadFailedNoDefaultSample() }
     }
 }
@@ -349,7 +186,7 @@ fun CacChooserEnvLoadFailedNoDefaultNeoDarkPreview() {
 @Preview(name = "CacChooserEmptyEnvironments Tonal Light", showBackground = true)
 @Composable
 fun CacChooserEmptyEnvironmentsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { CacChooserEmptyEnvironmentsSample() }
     }
 }
@@ -358,25 +195,7 @@ fun CacChooserEmptyEnvironmentsTonalLightPreview() {
 @Preview(name = "CacChooserEmptyEnvironments Tonal Dark", showBackground = true)
 @Composable
 fun CacChooserEmptyEnvironmentsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserEmptyEnvironmentsSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserEmptyEnvironments Neo Light", showBackground = true)
-@Composable
-fun CacChooserEmptyEnvironmentsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserEmptyEnvironmentsSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChooserEmptyEnvironments Neo Dark", showBackground = true)
-@Composable
-fun CacChooserEmptyEnvironmentsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserEmptyEnvironmentsSample() }
     }
 }

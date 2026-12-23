@@ -16,35 +16,20 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserGroup
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserIconSlot
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserInfoRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserRow
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family screenshot goldens for the chooser group standard (ENC-1146). */
 @PreviewTest
 @Preview(name = "ChooserGroup Tonal Light", showBackground = true)
 @Composable
 fun ChooserGroupTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ChooserGroupSample() }
+    ThemedSample(darkTheme = false) { ChooserGroupSample() }
 }
 
 @PreviewTest
 @Preview(name = "ChooserGroup Tonal Dark", showBackground = true)
 @Composable
 fun ChooserGroupTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ChooserGroupSample() }
-}
-
-@PreviewTest
-@Preview(name = "ChooserGroup Neo Light", showBackground = true)
-@Composable
-fun ChooserGroupNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ChooserGroupSample() }
-}
-
-@PreviewTest
-@Preview(name = "ChooserGroup Neo Dark", showBackground = true)
-@Composable
-fun ChooserGroupNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ChooserGroupSample() }
+    ThemedSample(darkTheme = true) { ChooserGroupSample() }
 }
 
 @Composable

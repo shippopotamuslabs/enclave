@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
@@ -36,7 +35,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 @Preview(name = "TtsConfigure Tonal Light", showBackground = true)
 @Composable
 fun TtsConfigureTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { TtsConfigureSample() }
     }
 }
@@ -45,25 +44,7 @@ fun TtsConfigureTonalLightPreview() {
 @Preview(name = "TtsConfigure Tonal Dark", showBackground = true)
 @Composable
 fun TtsConfigureTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { TtsConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "TtsConfigure Neo Light", showBackground = true)
-@Composable
-fun TtsConfigureNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { TtsConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "TtsConfigure Neo Dark", showBackground = true)
-@Composable
-fun TtsConfigureNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { TtsConfigureSample() }
     }
 }
@@ -72,7 +53,7 @@ fun TtsConfigureNeoDarkPreview() {
 @Preview(name = "TtsConfigure Tonal Solid Light", showBackground = true)
 @Composable
 fun TtsConfigureTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         TtsConfigureSample()
     }
 }
@@ -81,7 +62,7 @@ fun TtsConfigureTonalSolidLightPreview() {
 @Preview(name = "TtsConfigure Tonal Solid Dark", showBackground = true)
 @Composable
 fun TtsConfigureTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         TtsConfigureSample()
     }
 }
@@ -90,7 +71,7 @@ fun TtsConfigureTonalSolidDarkPreview() {
 @Preview(name = "TtsSheet Tonal Light", showBackground = true)
 @Composable
 fun TtsSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         TtsProvidersSheetSample()
     }
 }
@@ -99,25 +80,7 @@ fun TtsSheetTonalLightPreview() {
 @Preview(name = "TtsSheet Tonal Dark", showBackground = true)
 @Composable
 fun TtsSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        TtsProvidersSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "TtsSheet Neo Light", showBackground = true)
-@Composable
-fun TtsSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        TtsProvidersSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "TtsSheet Neo Dark", showBackground = true)
-@Composable
-fun TtsSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         TtsProvidersSheetSample()
     }
 }

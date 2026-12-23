@@ -135,7 +135,6 @@ private fun SettingsRouteContent(
         onDismissDataControlsConfirmation = viewModel::onDismissDataControlsConfirmation,
         onExaApiKeyChange = viewModel::onExaApiKeyChange,
         onStartCreateMediaProviderAsset = viewModel::onStartCreateMediaProviderAsset,
-        onThemeFamilyChange = viewModel::onThemeFamilyChange,
         onConfirmAdoptCloudFromSettings = viewModel::onConfirmAdoptCloudFromSettings,
         onShowMemoriesSheet = viewModel::onShowMemoriesSheet,
         onAutomaticErrorTrackingChange = viewModel::onAutomaticErrorTrackingChange,

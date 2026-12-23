@@ -37,12 +37,12 @@ import com.browntowndev.enclave.core.ui.R
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDisabledActionTooltip
 import com.browntowndev.enclave.core.ui.component.enclave.rememberEnclaveDisabledClick
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 
 @Composable
 internal fun VoiceTrailingProgressIndicator(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.size(EnclaveNeoTokens.trailingActionSize),
+        modifier = modifier.size(EnclaveTokens.trailingActionSize),
         contentAlignment = Alignment.Center,
     ) {
         EnclaveCircularProgressIndicator(modifier = Modifier.size(24.dp))

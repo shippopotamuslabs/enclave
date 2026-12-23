@@ -15,14 +15,13 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family screenshot goldens for the ENC-39 surface/border policy. */
 @PreviewTest
 @Preview(name = "SurfacePanel Tonal Light", showBackground = true)
 @Composable
 fun SurfacePanelTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SurfacePanelSample(outlined = false)
     }
 }
@@ -31,25 +30,7 @@ fun SurfacePanelTonalLightPreview() {
 @Preview(name = "SurfacePanel Tonal Dark", showBackground = true)
 @Composable
 fun SurfacePanelTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SurfacePanelSample(outlined = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "SurfacePanel Neo Light", showBackground = true)
-@Composable
-fun SurfacePanelNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SurfacePanelSample(outlined = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "SurfacePanel Neo Dark", showBackground = true)
-@Composable
-fun SurfacePanelNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SurfacePanelSample(outlined = false)
     }
 }
@@ -58,7 +39,7 @@ fun SurfacePanelNeoDarkPreview() {
 @Preview(name = "SurfacePanel Tonal Outlined Light", showBackground = true)
 @Composable
 fun SurfacePanelTonalOutlinedLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SurfacePanelSample(outlined = true)
     }
 }
@@ -67,7 +48,7 @@ fun SurfacePanelTonalOutlinedLightPreview() {
 @Preview(name = "SurfacePanel Tonal Outlined Dark", showBackground = true)
 @Composable
 fun SurfacePanelTonalOutlinedDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         SurfacePanelSample(outlined = true)
     }
 }
