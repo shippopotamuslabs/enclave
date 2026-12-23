@@ -25,24 +25,19 @@ import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
-import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import com.browntowndev.enclave.domain.util.InferencePromptContentBuilder
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
@@ -88,16 +83,16 @@ class RustLoopInferenceService(
     private val inferenceFactoryProvider: Provider<InferenceFactoryPort>,
     private val rollingSummarizer: RollingSummarizer,
     private val resolveCompactionSummaryModel: ResolveCompactionSummaryModelUseCase,
-    private val compactionSummarizer: CompactionSummarizerPort = CompactionSummarizerPort.Dummy,
-    private val deviceMemoryProbe: DeviceMemoryProbePort = DeviceMemoryProbePort.Permissive,
-    private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
-    private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
-    private val telemetryEventPort: TelemetryEventPort? = null,
-    private val deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
+    private val compactionSummarizer: CompactionSummarizerPort,
+    private val deviceMemoryProbe: DeviceMemoryProbePort,
+    private val committedInferencePrompts: CommittedInferencePromptPort,
+    private val committedInferenceTranscripts: CommittedInferenceTranscriptPort,
+    private val telemetryEventPort: TelemetryEventPort?,
+    private val deviceEnvironmentRepository: DeviceEnvironmentPort,
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
-    private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
-    private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
-    private val cacCodingGateWiring: CacCodingGateWiring = CacCodingGateWiring(),
+    private val monotonicToolActivation: MonotonicToolActivationPort,
+    private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
+    private val cacCodingGateWiring: CacCodingGateWiring,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
         get() = inner.baseUrl
