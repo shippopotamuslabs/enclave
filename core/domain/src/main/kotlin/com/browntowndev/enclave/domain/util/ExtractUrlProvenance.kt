@@ -19,19 +19,36 @@ object ExtractUrlProvenance {
     fun normalizeUrl(rawUrl: String): String? {
         val candidate = rawUrl.trim().takeIf { it.isNotEmpty() } ?: return null
         val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase(Locale.ROOT)?.takeIf { it == "http" || it == "https" }
-        val host = uri.host?.takeIf { it.isNotBlank() && uri.rawUserInfo == null }?.lowercase(Locale.ROOT)
+        val scheme = httpSchemeOrNull(uri)
+        val host = hostOrNull(uri)
         if (scheme == null || host == null) return null
 
         val port = uri.port
-        val includePort =
-            port != -1 &&
-                !((scheme == "http" && port == DEFAULT_HTTP_PORT) || (scheme == "https" && port == DEFAULT_HTTPS_PORT))
-        val authority = if (includePort) "$host:$port" else host
+        val authority = if (includePort(scheme = scheme, port = port)) "$host:$port" else host
         val rawPath = uri.rawPath.orEmpty().let { if (it == "/") "" else it }
         val query = uri.rawQuery?.let { "?$it" }.orEmpty()
         return "$scheme://$authority$rawPath$query"
     }
+
+    /** Lowercased scheme when the URI is HTTP/HTTPS, else null. */
+    private fun httpSchemeOrNull(uri: URI): String? =
+        uri.scheme
+            ?.lowercase(Locale.ROOT)
+            ?.takeIf { it == "http" || it == "https" }
+
+    /** Lowercased host for URIs with a non-blank host and no user-info, else null. */
+    private fun hostOrNull(uri: URI): String? =
+        uri.host
+            ?.takeIf { it.isNotBlank() && uri.rawUserInfo == null }
+            ?.lowercase(Locale.ROOT)
+
+    /** Whether an explicit non-default port must be preserved in the authority. */
+    private fun includePort(
+        scheme: String,
+        port: Int,
+    ): Boolean =
+        port != -1 &&
+            !((scheme == "http" && port == DEFAULT_HTTP_PORT) || (scheme == "https" && port == DEFAULT_HTTPS_PORT))
 
     /**
      * Extracts all valid normalized HTTP(S) URLs appearing inside arbitrary user-provided [text].

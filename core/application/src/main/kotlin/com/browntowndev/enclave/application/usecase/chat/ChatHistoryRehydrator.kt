@@ -43,20 +43,10 @@ class ChatHistoryRehydrator(
         val allMessages = historyMessages ?: messageRepository.getMessagesForChat(chatId)
 
         val relevantMessages =
-            if (summary != null) {
-                if (summary.lastSummarizedMessageId != null) {
-                    val lastSummarizedIndex = allMessages.indexOfFirst { it.id == summary.lastSummarizedMessageId }
-                    if (lastSummarizedIndex != -1) {
-                        allMessages.subList(lastSummarizedIndex + 1, allMessages.size)
-                    } else {
-                        allMessages
-                    }
-                } else {
-                    emptyList()
-                }
-            } else {
-                allMessages
-            }
+            relevantMessages(
+                summary = summary,
+                allMessages = allMessages,
+            )
 
         val filteredMessages =
             relevantMessages
@@ -78,29 +68,68 @@ class ChatHistoryRehydrator(
 
         val messagesWithMetadata =
             chatMessages.map { message ->
-                if (message.role == Role.USER) {
-                    val isCommittedPrompt = message.content in committedContents
-                    val original =
-                        if (isCommittedPrompt) {
-                            null
-                        } else {
-                            filteredMessages.firstOrNull {
-                                it.content.text == message.content.substringBefore("\n\n[Metadata:")
-                            }
-                        }
-                    val createdAt = original?.createdAt
-                    if (createdAt != null) {
-                        val formattedTime = formatSentAtTimestamp(createdAt)
-                        message.copy(content = "${message.content}\n\n[Metadata: Sent at $formattedTime]")
-                    } else {
-                        message
-                    }
-                } else {
-                    message
-                }
+                withSentAtMetadata(
+                    message = message,
+                    filteredMessages = filteredMessages,
+                    committedContents = committedContents,
+                )
             }
 
         service.setHistory(messagesWithMetadata)
+    }
+
+    /**
+     * Messages after the summary pointer: everything after the last summarized
+     * message, the full list when no summary was found for it, empty when a
+     * summary exists without a pointer, and the full list without a summary.
+     */
+    private fun relevantMessages(
+        summary: ChatSummary?,
+        allMessages: List<Message>,
+    ): List<Message> {
+        if (summary == null) {
+            return allMessages
+        }
+        val lastSummarizedMessageId = summary.lastSummarizedMessageId ?: return emptyList()
+        val lastSummarizedIndex = allMessages.indexOfFirst { it.id == lastSummarizedMessageId }
+        return if (lastSummarizedIndex != -1) {
+            allMessages.subList(lastSummarizedIndex + 1, allMessages.size)
+        } else {
+            allMessages
+        }
+    }
+
+    /** Appends the sent-at metadata line to USER messages whose original timestamp is known. */
+    private fun withSentAtMetadata(
+        message: ChatMessage,
+        filteredMessages: List<Message>,
+        committedContents: Set<String>,
+    ): ChatMessage {
+        if (message.role != Role.USER) {
+            return message
+        }
+        val original = originalMessageFor(
+            message = message,
+            filteredMessages = filteredMessages,
+            committedContents = committedContents,
+        )
+        val createdAt = original?.createdAt ?: return message
+        val formattedTime = formatSentAtTimestamp(createdAt)
+        return message.copy(content = "${message.content}\n\n[Metadata: Sent at $formattedTime]")
+    }
+
+    /** The stored message a chat message was built from; committed prompts have no stored original. */
+    private fun originalMessageFor(
+        message: ChatMessage,
+        filteredMessages: List<Message>,
+        committedContents: Set<String>,
+    ): Message? {
+        if (message.content in committedContents) {
+            return null
+        }
+        return filteredMessages.firstOrNull {
+            it.content.text == message.content.substringBefore("\n\n[Metadata:")
+        }
     }
 
     private fun buildChatMessages(

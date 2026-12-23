@@ -74,43 +74,70 @@ class DownloadModelFilesUseCase
                     uniqueSpecs
                         .map { spec ->
                             async {
-                                if (spec.sha256 in preservedFailures) {
-                                    return@async spec.sha256
-                                }
-                                try {
-                                    semaphore.withPermit {
-                                        downloadSpec(
-                                            spec = spec,
-                                            targetDirPath = targetDirPath,
-                                            artifactLocks = artifactLocks,
-                                            onProgressUpdate = onProgressUpdate,
-                                            onForceProgressUpdate = onForceProgressUpdate,
-                                        )
-                                    }
-                                    spec.sha256
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: FileDownloadException) {
-                                    failures[spec.sha256] = errorMessageFor(e)
-                                    delay(RETRY_DELAY_MS)
-                                    null
-                                } catch (e: SocketTimeoutException) {
-                                    failures[spec.sha256] = "$TIMED_OUT_MESSAGE_PREFIX: ${e.message}"
-                                    delay(RETRY_DELAY_MS)
-                                    null
-                                } catch (e: SocketException) {
-                                    failures[spec.sha256] = "$CONNECTION_RESET_MESSAGE_PREFIX: ${e.message}"
-                                    delay(RETRY_DELAY_MS)
-                                    null
-                                } catch (e: Exception) {
-                                    failures[spec.sha256] = e.message ?: "Download failed"
-                                    null
-                                }
+                                downloadOne(
+                                    spec = spec,
+                                    targetDirPath = targetDirPath,
+                                    preservedFailures = preservedFailures,
+                                    semaphore = semaphore,
+                                    artifactLocks = artifactLocks,
+                                    failures = failures,
+                                    onProgressUpdate = onProgressUpdate,
+                                    onForceProgressUpdate = onForceProgressUpdate,
+                                )
                             }
                         }.awaitAll()
                         .filterNotNull()
                 }
             return Outcome(downloadedShas = downloadedShas, failuresBySha = failures)
+        }
+
+        /**
+         * Downloads one spec under the shared semaphore and returns its sha on success
+         * (including preserved failures, which skip the download), or null after recording
+         * the failure. Retryable transport failures pause before the next attempt.
+         */
+        private suspend fun downloadOne(
+            spec: DownloadFileSpec,
+            targetDirPath: String,
+            preservedFailures: Map<String, String>,
+            semaphore: Semaphore,
+            artifactLocks: ConcurrentHashMap<String, Mutex>,
+            failures: ConcurrentHashMap<String, String>,
+            onProgressUpdate: (spec: DownloadFileSpec, status: FileStatus, bytesDownloaded: Long, totalBytes: Long) -> Unit,
+            onForceProgressUpdate: suspend () -> Unit,
+        ): String? {
+            if (spec.sha256 in preservedFailures) {
+                return spec.sha256
+            }
+            return try {
+                semaphore.withPermit {
+                    downloadSpec(
+                        spec = spec,
+                        targetDirPath = targetDirPath,
+                        artifactLocks = artifactLocks,
+                        onProgressUpdate = onProgressUpdate,
+                        onForceProgressUpdate = onForceProgressUpdate,
+                    )
+                }
+                spec.sha256
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FileDownloadException) {
+                failures[spec.sha256] = errorMessageFor(e)
+                delay(RETRY_DELAY_MS)
+                null
+            } catch (e: SocketTimeoutException) {
+                failures[spec.sha256] = "$TIMED_OUT_MESSAGE_PREFIX: ${e.message}"
+                delay(RETRY_DELAY_MS)
+                null
+            } catch (e: SocketException) {
+                failures[spec.sha256] = "$CONNECTION_RESET_MESSAGE_PREFIX: ${e.message}"
+                delay(RETRY_DELAY_MS)
+                null
+            } catch (e: Exception) {
+                failures[spec.sha256] = e.message ?: "Download failed"
+                null
+            }
         }
 
         private fun errorMessageFor(e: FileDownloadException): String =

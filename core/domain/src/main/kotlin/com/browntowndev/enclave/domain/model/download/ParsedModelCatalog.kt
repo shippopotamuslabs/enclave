@@ -71,64 +71,50 @@ fun filterForDownload(
 ): DownloadCatalogSlice {
     val imageGenPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_GENERATION)
     val imageEditPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_EDIT)
-    val suppressedPackIds =
+    val suppressedSlots =
         buildSet {
-            if (suppressImageGenerationSlot) {
-                catalog.packs
-                    .filter { it.slot == ModelType.IMAGE_GENERATION }
-                    .forEach { add(it.packId) }
-            }
-            if (suppressImageEditSlot) {
-                catalog.packs
-                    .filter { it.slot == ModelType.IMAGE_EDIT }
-                    .forEach { add(it.packId) }
-            }
+            if (suppressImageGenerationSlot) add(ModelType.IMAGE_GENERATION)
+            if (suppressImageEditSlot) add(ModelType.IMAGE_EDIT)
         }
+    val suppressedPackIds =
+        catalog.packs
+            .filter { it.slot in suppressedSlots }
+            .mapTo(mutableSetOf()) { it.packId }
 
     val slotAssignments = mutableMapOf<ModelType, LocalModelAsset>()
     val utilityAssets = mutableListOf<LocalModelAsset>()
 
     for (asset in catalog.assets) {
-        val sha = asset.metadata.sha256
-        val isImageGenPackMember = sha in imageGenPackMemberShas
-        val isImageEditPackMember = sha in imageEditPackMemberShas
         if (asset.metadata.utilityType != null) {
-            val includeUtility =
-                when {
-                    isImageGenPackMember -> !suppressImageGenerationSlot
-                    isImageEditPackMember -> !suppressImageEditSlot
-                    else -> true
-                }
-            if (includeUtility) {
+            if (
+                includeUtility(
+                    asset = asset,
+                    imageGenPackMemberShas = imageGenPackMemberShas,
+                    imageEditPackMemberShas = imageEditPackMemberShas,
+                    suppressedSlots = suppressedSlots,
+                )
+            ) {
                 utilityAssets += asset
             }
         } else {
-            for (config in asset.configurations) {
-                for (modelType in config.defaultAssignments) {
-                    val includeSlot =
-                        when (modelType) {
-                            ModelType.IMAGE_GENERATION -> !suppressImageGenerationSlot
-                            ModelType.IMAGE_EDIT -> !suppressImageEditSlot
-                            else -> true
-                        }
-                    if (includeSlot) {
-                        slotAssignments[modelType] = asset
-                    }
-                }
-            }
+            assignSlotConfigurations(
+                asset = asset,
+                slotAssignments = slotAssignments,
+                suppressedSlots = suppressedSlots,
+            )
         }
     }
 
     val selectedSlotShas = slotAssignments.values.mapTo(mutableSetOf()) { it.metadata.sha256 }
     val packMemberAssets =
         catalog.assets.filter { asset ->
-            val sha = asset.metadata.sha256
-            asset.metadata.utilityType == null &&
-                sha !in selectedSlotShas &&
-                (
-                    (sha in imageGenPackMemberShas && !suppressImageGenerationSlot) ||
-                        (sha in imageEditPackMemberShas && !suppressImageEditSlot)
-                )
+            isKeptPackMemberAsset(
+                asset = asset,
+                selectedSlotShas = selectedSlotShas,
+                imageGenPackMemberShas = imageGenPackMemberShas,
+                imageEditPackMemberShas = imageEditPackMemberShas,
+                suppressedSlots = suppressedSlots,
+            )
         }
 
     return DownloadCatalogSlice(
@@ -137,4 +123,74 @@ fun filterForDownload(
         suppressedPackIds = suppressedPackIds,
         packMemberAssets = packMemberAssets,
     )
+}
+
+/** Whether [slot] is among the suppressed image slots. */
+private fun Set<ModelType>.isSuppressed(slot: ModelType): Boolean = slot in this
+
+/** Whether a utility asset survives the suppressed image slots for its pack membership. */
+private fun includeUtility(
+    asset: LocalModelAsset,
+    imageGenPackMemberShas: Set<String>,
+    imageEditPackMemberShas: Set<String>,
+    suppressedSlots: Set<ModelType>,
+): Boolean {
+    val sha = asset.metadata.sha256
+    return when {
+        sha in imageGenPackMemberShas -> !suppressedSlots.isSuppressed(ModelType.IMAGE_GENERATION)
+        sha in imageEditPackMemberShas -> !suppressedSlots.isSuppressed(ModelType.IMAGE_EDIT)
+        else -> true
+    }
+}
+
+/** Records every unsuppressed default assignment of [asset] into [slotAssignments]. */
+private fun assignSlotConfigurations(
+    asset: LocalModelAsset,
+    slotAssignments: MutableMap<ModelType, LocalModelAsset>,
+    suppressedSlots: Set<ModelType>,
+) {
+    for (config in asset.configurations) {
+        for (modelType in config.defaultAssignments) {
+            if (
+                includeSlot(
+                    modelType = modelType,
+                    suppressedSlots = suppressedSlots,
+                )
+            ) {
+                slotAssignments[modelType] = asset
+            }
+        }
+    }
+}
+
+/** Whether a slot assignment for [modelType] survives the suppressed image slots. */
+private fun includeSlot(
+    modelType: ModelType,
+    suppressedSlots: Set<ModelType>,
+): Boolean =
+    when (modelType) {
+        ModelType.IMAGE_GENERATION -> !suppressedSlots.isSuppressed(ModelType.IMAGE_GENERATION)
+        ModelType.IMAGE_EDIT -> !suppressedSlots.isSuppressed(ModelType.IMAGE_EDIT)
+        else -> true
+    }
+
+/**
+ * Whether a non-utility pack member that lost the slot competition must still be
+ * scanned and downloaded: not already selected for a slot, and a member of an
+ * unsuppressed image pack.
+ */
+private fun isKeptPackMemberAsset(
+    asset: LocalModelAsset,
+    selectedSlotShas: Set<String>,
+    imageGenPackMemberShas: Set<String>,
+    imageEditPackMemberShas: Set<String>,
+    suppressedSlots: Set<ModelType>,
+): Boolean {
+    val sha = asset.metadata.sha256
+    return asset.metadata.utilityType == null &&
+        sha !in selectedSlotShas &&
+        (
+            (sha in imageGenPackMemberShas && !suppressedSlots.isSuppressed(ModelType.IMAGE_GENERATION)) ||
+                (sha in imageEditPackMemberShas && !suppressedSlots.isSuppressed(ModelType.IMAGE_EDIT))
+        )
 }

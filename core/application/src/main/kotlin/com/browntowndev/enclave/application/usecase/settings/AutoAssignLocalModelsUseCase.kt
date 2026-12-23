@@ -94,37 +94,91 @@ open class AutoAssignLocalModelsUseCase
             mediaProviders: List<MediaProviderAsset>,
             capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
         ): Boolean {
-            val localExists =
-                assignment.localConfigId?.let { id ->
-                    localAssets.any { asset -> asset.configurations.any { it.id == id } } &&
-                        isLocalImageConfigEligible(assignment.modelType, id, localAssets, capabilities)
-                } ?: false
-            val apiExists =
-                assignment.apiConfigId?.let { id ->
-                    apiAssets.any { asset -> asset.configurations.any { it.id == id } }
-                } ?: false
-            val ttsExists = assignment.ttsProviderId?.let { id -> ttsProviders.any { it.id == id } } ?: false
-            val mediaExists = assignment.mediaProviderId?.let { id -> mediaProviders.any { it.id == id } } ?: false
+            if (isLocalImageGenerationDisabled(assignment)) {
+                return false
+            }
             // No live-voice provider list is fetched here, so an existing
             // live-voice assignment cannot be proven dangling; leave it untouched.
             val liveVoiceExists = assignment.liveVoiceProviderId != null
-            // A valid Provided assignment (source=PROVIDED, catalog membership,
-            // Provided-eligible chat slot) is still-valid and stays untouched (F1);
-            // without this it was always invalid and got overwritten by the
-            // first local/API candidate.
-            val providedExists =
-                assignment.source == com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED &&
-                    assignment.modelType.isProvidedEligible &&
-                    ProvidedModelCatalog.findByModelId(assignment.providedModelId) != null
-            val localImageGenerationDisabled =
-                assignment.modelType == ModelType.IMAGE_GENERATION &&
-                    assignment.localConfigId != null &&
-                    !LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
-            if (localImageGenerationDisabled) {
-                return false
-            }
-            return localExists || apiExists || ttsExists || mediaExists || liveVoiceExists || providedExists
+            return hasLocalAssignment(
+                assignment = assignment,
+                localAssets = localAssets,
+                capabilities = capabilities,
+            ) ||
+                hasApiAssignment(
+                    assignment = assignment,
+                    apiAssets = apiAssets,
+                ) ||
+                hasTtsAssignment(
+                    assignment = assignment,
+                    ttsProviders = ttsProviders,
+                ) ||
+                hasMediaAssignment(
+                    assignment = assignment,
+                    mediaProviders = mediaProviders,
+                ) ||
+                liveVoiceExists ||
+                isProvidedAssignmentValid(assignment)
         }
+
+        /** Whether the assignment's local config still exists and is image-eligible. */
+        private fun hasLocalAssignment(
+            assignment: DefaultModelAssignment,
+            localAssets: List<LocalModelAsset>,
+            capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
+        ): Boolean {
+            val id = assignment.localConfigId ?: return false
+            return localAssets.any { asset -> asset.configurations.any { it.id == id } } &&
+                isLocalImageConfigEligible(
+                    modelType = assignment.modelType,
+                    configId = id,
+                    localAssets = localAssets,
+                    capabilities = capabilities,
+                )
+        }
+
+        /** Whether the assignment's API config still exists in the API assets. */
+        private fun hasApiAssignment(
+            assignment: DefaultModelAssignment,
+            apiAssets: List<ApiModelAsset>,
+        ): Boolean {
+            val id = assignment.apiConfigId ?: return false
+            return apiAssets.any { asset -> asset.configurations.any { it.id == id } }
+        }
+
+        /** Whether the assignment's TTS provider still exists. */
+        private fun hasTtsAssignment(
+            assignment: DefaultModelAssignment,
+            ttsProviders: List<TtsProviderAsset>,
+        ): Boolean {
+            val id = assignment.ttsProviderId ?: return false
+            return ttsProviders.any { it.id == id }
+        }
+
+        /** Whether the assignment's media provider still exists. */
+        private fun hasMediaAssignment(
+            assignment: DefaultModelAssignment,
+            mediaProviders: List<MediaProviderAsset>,
+        ): Boolean {
+            val id = assignment.mediaProviderId ?: return false
+            return mediaProviders.any { it.id == id }
+        }
+
+        /**
+         * Whether the assignment is a valid Provided assignment (source=PROVIDED,
+         * catalog membership, Provided-eligible chat slot); such assignments stay
+         * untouched (F1) instead of being overwritten by the first local/API candidate.
+         */
+        private fun isProvidedAssignmentValid(assignment: DefaultModelAssignment): Boolean =
+            assignment.source == com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED &&
+                assignment.modelType.isProvidedEligible &&
+                ProvidedModelCatalog.findByModelId(assignment.providedModelId) != null
+
+        /** Whether a local IMAGE_GENERATION assignment is invalidated by the feature being disabled. */
+        private fun isLocalImageGenerationDisabled(assignment: DefaultModelAssignment): Boolean =
+            assignment.modelType == ModelType.IMAGE_GENERATION &&
+                assignment.localConfigId != null &&
+                !LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 
         private fun pickCandidate(
             modelType: ModelType,
@@ -135,29 +189,60 @@ open class AutoAssignLocalModelsUseCase
             capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
          ): DefaultModelTarget? =
             when (modelType) {
-                ModelType.VISION -> firstMultimodalApi(apiAssets)?.let { DefaultModelTarget.Api(it) }
-                ModelType.TTS -> ttsProviders.firstOrNull()?.id?.let { DefaultModelTarget.Tts(it) }
+                ModelType.VISION -> pickVisionCandidate(apiAssets)
+                ModelType.TTS -> pickTtsCandidate(ttsProviders)
                 ModelType.IMAGE_GENERATION ->
-                    firstLocalImageGenerationConfig(localAssets, capabilities)?.let { DefaultModelTarget.Local(it) }
-                        ?: mediaProviders.firstOrNull { it.capability == MediaCapability.IMAGE }?.id?.let {
-                            DefaultModelTarget.Media(it)
-                        }
+                    pickImageSlotCandidate(
+                        localConfigId = firstLocalImageGenerationConfig(localAssets, capabilities),
+                        mediaProviders = mediaProviders,
+                    )
                 ModelType.IMAGE_EDIT ->
-                    firstLocalImageEditConfig(localAssets, capabilities)?.let { DefaultModelTarget.Local(it) }
-                        ?: mediaProviders.firstOrNull { it.capability == MediaCapability.IMAGE }?.id?.let {
-                            DefaultModelTarget.Media(it)
-                        }
+                    pickImageSlotCandidate(
+                        localConfigId = firstLocalImageEditConfig(localAssets, capabilities),
+                        mediaProviders = mediaProviders,
+                    )
                 ModelType.VIDEO_GENERATION, ModelType.IMAGE_TO_VIDEO ->
-                    mediaProviders.firstOrNull { it.capability == MediaCapability.VIDEO }?.id?.let {
-                        DefaultModelTarget.Media(it)
-                    }
+                    pickMediaCandidate(
+                        mediaProviders = mediaProviders,
+                        capability = MediaCapability.VIDEO,
+                    )
                 ModelType.MUSIC_GENERATION ->
-                    mediaProviders.firstOrNull { it.capability == MediaCapability.MUSIC }?.id?.let {
-                        DefaultModelTarget.Media(it)
-                    }
+                    pickMediaCandidate(
+                        mediaProviders = mediaProviders,
+                        capability = MediaCapability.MUSIC,
+                    )
                 ModelType.UNASSIGNED -> null
                 else -> firstTextCandidate(localAssets, apiAssets)
             }
+
+        /** VISION picks the first multimodal API configuration. */
+        private fun pickVisionCandidate(apiAssets: List<ApiModelAsset>): DefaultModelTarget? =
+            firstMultimodalApi(apiAssets)?.let { DefaultModelTarget.Api(it) }
+
+        /** TTS picks the first TTS provider. */
+        private fun pickTtsCandidate(ttsProviders: List<TtsProviderAsset>): DefaultModelTarget? =
+            ttsProviders.firstOrNull()?.id?.let { DefaultModelTarget.Tts(it) }
+
+        /** Image slots prefer the local config, falling back to the first IMAGE media provider. */
+        private fun pickImageSlotCandidate(
+            localConfigId: LocalModelConfigurationId?,
+            mediaProviders: List<MediaProviderAsset>,
+        ): DefaultModelTarget? =
+            localConfigId?.let { DefaultModelTarget.Local(it) }
+                ?: pickMediaCandidate(
+                    mediaProviders = mediaProviders,
+                    capability = MediaCapability.IMAGE,
+                )
+
+        /** Media slots pick the first provider offering [capability]. */
+        private fun pickMediaCandidate(
+            mediaProviders: List<MediaProviderAsset>,
+            capability: MediaCapability,
+        ): DefaultModelTarget? =
+            mediaProviders
+                .firstOrNull { it.capability == capability }
+                ?.id
+                ?.let { DefaultModelTarget.Media(it) }
 
         private fun firstTextCandidate(
             localAssets: List<LocalModelAsset>,

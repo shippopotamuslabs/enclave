@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlSto
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.util.ToolIntentActivationDecision
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
@@ -32,6 +33,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolFamily
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
+import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import kotlinx.coroutines.CancellationException
@@ -54,7 +56,6 @@ class ChatInferenceRequestPreparer(
     private val turnContextContributors: List<TurnContextContributor>,
 ) {
 
-    @Suppress("CyclomaticComplexMethod")
     suspend operator fun invoke(
         prompt: String,
         chatId: ChatId,
@@ -86,33 +87,26 @@ class ChatInferenceRequestPreparer(
         // rehydration. Standalone callers load here only when web-search URL
         // registration actually needs history (WEB_EXTRACT is unavailable
         // otherwise); on any other path they fall back to the repository reads.
-        val turnHistory: List<Message>? =
-            historyMessages
-                ?: if (webSearchConfigured) {
-                    try {
-                        turnContextDependencies.messageRepository.getMessagesForChat(chatId)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                } else {
-                    null
-                }
-        turnHistory
-            ?.asSequence()
-            ?.filter { it.role == Role.USER }
-            ?.forEach { message ->
-                allowedExtractUrlStore.registerUrlsFromText(chatId, message.content.text)
-            }
+        val turnHistory =
+            resolveTurnHistory(
+                historyMessages = historyMessages,
+                webSearchConfigured = webSearchConfigured,
+                chatId = chatId,
+            )
+        registerHistoryUrls(
+            chatId = chatId,
+            turnHistory = turnHistory,
+        )
         // Turn snapshot first for the current message; standalone callers
         // keep the repository read exactly as before.
         val userMessage =
-            historyMessages?.firstOrNull { it.id == userMessageId }
-                ?: turnContextDependencies.messageRepository.getMessageById(userMessageId)
+            resolveUserMessage(
+                historyMessages = historyMessages,
+                userMessageId = userMessageId,
+            )
         val reasoningBudget = resolveLocalReasoningBudget(config)
 
-        val embedding = if (prompt.isNotBlank()) embeddingEnginePort.getEmbedding(prompt) else null
+        val embedding = resolveEmbedding(prompt)
 
         val intentDecision =
             ToolIntentActivationPolicy.resolve(
@@ -139,130 +133,33 @@ class ChatInferenceRequestPreparer(
         // Local-lane contributors run first: their failures abort before
         // any external dispatch. Embedding computation above is
         // local-only work. Results merge in original list order.
-        val contributions =
-            coroutineScope {
-                val slots = arrayOfNulls<TurnContextContribution>(turnContextContributors.size)
-                turnContextContributors.forEachIndexed { index, contributor ->
-                    if (contributor.lane == TurnContextLane.LOCAL) {
-                        slots[index] = contributor.contribute(turnContext)
-                    }
-                }
-                val externalIndices =
-                    turnContextContributors.mapIndexedNotNull { index, contributor ->
-                        index.takeIf { contributor.lane == TurnContextLane.EXTERNAL }
-                    }
-                val externalResults =
-                    externalIndices.map { index -> async { turnContextContributors[index].contribute(turnContext) } }.awaitAll()
-                externalIndices.forEachIndexed { position, index -> slots[index] = externalResults[position] }
-                slots.requireNoNulls()
-            }
-        val coreMemories =
-            contributions
-                .filterIsInstance<TurnContextContribution.MemoryContribution>()
-                .flatMap { it.coreMemories }
-        val retrievedMemories =
-            contributions
-                .filterIsInstance<TurnContextContribution.MemoryContribution>()
-                .flatMap { it.retrievedMemories }
-        val retrievedSearchResults =
-            contributions.firstNotNullOfOrNull { contribution ->
-                (contribution as? TurnContextContribution.WebSearchContribution)?.resultJson
-            }
-        val retrievedXSearchResults =
-            contributions.firstNotNullOfOrNull { contribution ->
-                (contribution as? TurnContextContribution.XSearchContribution)?.resultJson
-            }
-        val preRetrievalSources =
-            contributions.flatMap { contribution ->
-                (contribution as? TurnContextContribution.WebSearchContribution)?.sources
-                    ?: (contribution as? TurnContextContribution.XSearchContribution)?.sources
-                    ?: emptyList()
-            }
-
-        val visionContribution =
-            contributions.firstNotNullOfOrNull { contribution ->
-                contribution as? VisionContribution
-            }
-        val resolvedImageTarget = visionContribution?.resolvedImageTarget
+        val contributions = runContributions(turnContext)
+        val resolved = resolveContributions(contributions)
+        val resolvedImageTarget = resolved.visionContribution?.resolvedImageTarget
         val hasImageContext = resolvedImageTarget != null
-        val imageHandling = visionContribution?.imageHandling ?: ChatImageHandling.NONE
-        val mediaContribution =
-            contributions.firstNotNullOfOrNull { contribution ->
-                contribution as? TurnContextContribution.MediaContribution
-            }
-        val imageTool = mediaContribution?.imageTool
-        val videoTool = mediaContribution?.videoTool
-        val musicTool = mediaContribution?.musicTool
+        val imageHandling = resolved.visionContribution?.imageHandling ?: ChatImageHandling.NONE
+        val imageTool = resolved.mediaContribution?.imageTool
+        val videoTool = resolved.mediaContribution?.videoTool
+        val musicTool = resolved.mediaContribution?.musicTool
 
-        val strategy =
-            when {
-                config?.isLocal == true ->
-                    when (config.localModelFormat) {
-                        ModelFileFormat.LITERTLM, ModelFileFormat.LITERT_ALIAS -> ToolCallStrategy.LITE_RT_NATIVE
-                        ModelFileFormat.GGUF -> ToolCallStrategy.JSON_XML_ENVELOPE
-                        ModelFileFormat.BIN,
-                        ModelFileFormat.ONNX,
-                        ModelFileFormat.SAFETENSORS,
-                        ModelFileFormat.TXT,
-                        -> ToolCallStrategy.JSON_XML_ENVELOPE
-                        null -> ToolCallStrategy.JSON_XML_ENVELOPE
-                    }
-                config?.isLocal == false -> ToolCallStrategy.SDK_NATIVE
-                else -> ToolCallStrategy.JSON_XML_ENVELOPE
-            }
+        val strategy = resolveStrategy(config)
 
         val toolingEnabled = true // Memory tools are always available
-        val rawIntentActivatedNames =
-            buildSet {
-                if (intentDecision.activateArtifactTools) {
-                    add(ToolDefinition.START_ARTIFACT.name)
-                    add(ToolDefinition.APPEND_BLOCKS.name)
-                    add(ToolDefinition.SEARCH_CURRENT_ARTIFACT.name)
-                }
-                if (intentDecision.activateCodingTools) {
-                    addAll(ToolDefinition.CODING_TOOL_NAMES)
-                }
-                if (intentDecision.activateSearchX) {
-                    add(ToolDefinition.X_SEARCH.name)
-                }
-            }
+        val rawIntentActivatedNames = rawIntentActivatedNames(intentDecision)
 
         monotonicToolActivation.recordActivation(chatId, rawIntentActivatedNames)
         val sessionActivatedNames = monotonicToolActivation.activatedNames(chatId)
 
         val eligibleTools =
-            buildList {
-                add(ToolDefinition.SEARCH_TOOLS)
-                add(ToolDefinition.READ_CONTEXT_REFERENCE)
-                if (webSearchConfigured) {
-                    add(ToolDefinition.WEB_SEARCH)
-                    add(ToolDefinition.WEB_EXTRACT)
-                }
-                if (imageHandling == ChatImageHandling.TOOL) add(ToolDefinition.ATTACHED_IMAGE_INSPECT)
-                add(ToolDefinition.SEARCH_CHAT_HISTORY)
-                add(ToolDefinition.SEARCH_CHAT)
-                add(ToolDefinition.GET_MESSAGE_CONTEXT)
-                add(ToolDefinition.MANAGE_MEMORIES)
-                add(ToolDefinition.START_ARTIFACT)
-                add(ToolDefinition.APPEND_BLOCKS)
-                add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
-                if (xSearchConfigured) {
-                    add(ToolDefinition.X_SEARCH)
-                    // X companions from the domain tool family anchor list (ENC-975);
-                    // X_SEARCH stays separate — it is deliberately not a hint anchor.
-                    ToolFamily.X_COMPANION.anchorToolNames.forEach { companionName ->
-                        ToolDefinition.fromName(companionName)?.let { add(it) }
-                    }
-                }
-                if (cacConfigured) {
-                    addAll(ToolDefinition.CODING_TOOLS)
-                }
-                // Media eligibility anchors from the domain tool family (ENC-975);
-                // the factory-built tools carry the GENERATE_* names.
-                imageTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
-                videoTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
-                musicTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
-            }
+            eligibleTools(
+                webSearchConfigured = webSearchConfigured,
+                xSearchConfigured = xSearchConfigured,
+                cacConfigured = cacConfigured,
+                imageHandling = imageHandling,
+                imageTool = imageTool,
+                videoTool = videoTool,
+                musicTool = musicTool,
+            )
 
         val toolCatalog =
             buildToolCatalog(
@@ -291,10 +188,10 @@ class ChatInferenceRequestPreparer(
                 activeTools = activeTools,
                 chatId = chatId.value,
                 strategy = strategy,
-                coreMemories = coreMemories,
-                retrievedMemories = retrievedMemories,
-                retrievedSearchResults = retrievedSearchResults,
-                retrievedXSearchResults = retrievedXSearchResults,
+                coreMemories = resolved.coreMemories,
+                retrievedMemories = resolved.retrievedMemories,
+                retrievedSearchResults = resolved.retrievedSearchResults,
+                retrievedXSearchResults = resolved.retrievedXSearchResults,
                 isLocal = config?.isLocal == true,
                 contextWindow = config?.contextWindow,
             )
@@ -307,8 +204,8 @@ class ChatInferenceRequestPreparer(
                     imageHandling = imageHandling,
                     fileAttachments = userMessage?.content?.fileAttachments ?: emptyList(),
                 ),
-            preRetrievalSources = preRetrievalSources,
-            preRetrievalXResultJson = retrievedXSearchResults,
+            preRetrievalSources = resolved.preRetrievalSources,
+            preRetrievalXResultJson = resolved.retrievedXSearchResults,
             options =
                 buildGenerationOptions(
                     reasoningBudget = reasoningBudget,
@@ -327,11 +224,207 @@ class ChatInferenceRequestPreparer(
                     assistantMessageId = assistantMessageId,
                 ).copy(
                     hasUntrustedContext =
-                        preRetrievalSources.isNotEmpty() ||
-                            userMessage?.content?.fileAttachments?.isNotEmpty() == true,
+                        hasUntrustedContext(
+                            preRetrievalSources = resolved.preRetrievalSources,
+                            userMessage = userMessage,
+                        ),
                 ),
         )
     }
+
+    /**
+     * Turn-local history snapshot when supplied; standalone callers load only when
+     * web-search URL registration actually needs history, degrading to null on failure.
+     */
+    private suspend fun resolveTurnHistory(
+        historyMessages: List<Message>?,
+        webSearchConfigured: Boolean,
+        chatId: ChatId,
+    ): List<Message>? =
+        historyMessages
+            ?: if (webSearchConfigured) {
+                try {
+                    turnContextDependencies.messageRepository.getMessagesForChat(chatId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+
+    /** Registers extractable URLs found in prior USER messages of the turn snapshot. */
+    private fun registerHistoryUrls(
+        chatId: ChatId,
+        turnHistory: List<Message>?,
+    ) {
+        turnHistory
+            ?.asSequence()
+            ?.filter { it.role == Role.USER }
+            ?.forEach { message ->
+                allowedExtractUrlStore.registerUrlsFromText(chatId, message.content.text)
+            }
+    }
+
+    /** The current user message from the turn snapshot, or the standalone repository read. */
+    private suspend fun resolveUserMessage(
+        historyMessages: List<Message>?,
+        userMessageId: MessageId,
+    ): Message? =
+        historyMessages?.firstOrNull { it.id == userMessageId }
+            ?: turnContextDependencies.messageRepository.getMessageById(userMessageId)
+
+    /** Prompt embedding for intent/memory retrieval; null for blank prompts. */
+    private suspend fun resolveEmbedding(prompt: String): FloatArray? =
+        if (prompt.isNotBlank()) embeddingEnginePort.getEmbedding(prompt) else null
+
+    /**
+     * Runs turn-context contributors: LOCAL lane first (failures abort before any
+     * external dispatch), then EXTERNAL lane concurrently; results merge in list order.
+     */
+    private suspend fun runContributions(turnContext: TurnContext): List<TurnContextContribution> =
+        coroutineScope {
+            val slots = arrayOfNulls<TurnContextContribution>(turnContextContributors.size)
+            turnContextContributors.forEachIndexed { index, contributor ->
+                if (contributor.lane == TurnContextLane.LOCAL) {
+                    slots[index] = contributor.contribute(turnContext)
+                }
+            }
+            val externalIndices =
+                turnContextContributors.mapIndexedNotNull { index, contributor ->
+                    index.takeIf { contributor.lane == TurnContextLane.EXTERNAL }
+                }
+            val externalResults =
+                externalIndices.map { index -> async { turnContextContributors[index].contribute(turnContext) } }.awaitAll()
+            externalIndices.forEachIndexed { position, index -> slots[index] = externalResults[position] }
+            slots.requireNoNulls().toList()
+        }
+
+    /** Contributions folded into the fields the request assembly consumes. */
+    private data class ResolvedContributions(
+        val coreMemories: List<Memory>,
+        val retrievedMemories: List<Memory>,
+        val retrievedSearchResults: String?,
+        val retrievedXSearchResults: String?,
+        val preRetrievalSources: List<WebSearchSource>,
+        val visionContribution: VisionContribution?,
+        val mediaContribution: TurnContextContribution.MediaContribution?,
+    )
+
+    /** Folds raw contributor outputs into memories, pre-retrieval results/sources, vision, and media. */
+    private fun resolveContributions(contributions: List<TurnContextContribution>): ResolvedContributions {
+        val memoryContributions =
+            contributions.filterIsInstance<TurnContextContribution.MemoryContribution>()
+        return ResolvedContributions(
+            coreMemories = memoryContributions.flatMap { it.coreMemories },
+            retrievedMemories = memoryContributions.flatMap { it.retrievedMemories },
+            retrievedSearchResults =
+                contributions.firstNotNullOfOrNull { contribution ->
+                    (contribution as? TurnContextContribution.WebSearchContribution)?.resultJson
+                },
+            retrievedXSearchResults =
+                contributions.firstNotNullOfOrNull { contribution ->
+                    (contribution as? TurnContextContribution.XSearchContribution)?.resultJson
+                },
+            preRetrievalSources =
+                contributions.flatMap { contribution ->
+                    (contribution as? TurnContextContribution.WebSearchContribution)?.sources
+                        ?: (contribution as? TurnContextContribution.XSearchContribution)?.sources
+                        ?: emptyList()
+                },
+            visionContribution =
+                contributions.firstNotNullOfOrNull { contribution ->
+                    contribution as? VisionContribution
+                },
+            mediaContribution =
+                contributions.firstNotNullOfOrNull { contribution ->
+                    contribution as? TurnContextContribution.MediaContribution
+                },
+        )
+    }
+
+    /** Tool-call wire strategy for the active configuration's source and local file format. */
+    private fun resolveStrategy(config: ActiveModelConfiguration?): ToolCallStrategy =
+        when {
+            config?.isLocal == true -> localToolCallStrategy(config.localModelFormat)
+            config?.isLocal == false -> ToolCallStrategy.SDK_NATIVE
+            else -> ToolCallStrategy.JSON_XML_ENVELOPE
+        }
+
+    /** Local tool-call strategy: LiteRT-native for LiteRT formats, envelope otherwise. */
+    private fun localToolCallStrategy(format: ModelFileFormat?): ToolCallStrategy =
+        when (format) {
+            ModelFileFormat.LITERTLM, ModelFileFormat.LITERT_ALIAS -> ToolCallStrategy.LITE_RT_NATIVE
+            else -> ToolCallStrategy.JSON_XML_ENVELOPE
+        }
+
+    /** Tool names the intent decision activates for this turn (before monotonic recording). */
+    private fun rawIntentActivatedNames(intentDecision: ToolIntentActivationDecision): Set<String> =
+        buildSet {
+            if (intentDecision.activateArtifactTools) {
+                add(ToolDefinition.START_ARTIFACT.name)
+                add(ToolDefinition.APPEND_BLOCKS.name)
+                add(ToolDefinition.SEARCH_CURRENT_ARTIFACT.name)
+            }
+            if (intentDecision.activateCodingTools) {
+                addAll(ToolDefinition.CODING_TOOL_NAMES)
+            }
+            if (intentDecision.activateSearchX) {
+                add(ToolDefinition.X_SEARCH.name)
+            }
+        }
+
+    /** Tools eligible for this turn given the configured skills, CAC access, and media tools. */
+    private fun eligibleTools(
+        webSearchConfigured: Boolean,
+        xSearchConfigured: Boolean,
+        cacConfigured: Boolean,
+        imageHandling: ChatImageHandling,
+        imageTool: ToolDefinition?,
+        videoTool: ToolDefinition?,
+        musicTool: ToolDefinition?,
+    ): List<ToolDefinition> =
+        buildList {
+            add(ToolDefinition.SEARCH_TOOLS)
+            add(ToolDefinition.READ_CONTEXT_REFERENCE)
+            if (webSearchConfigured) {
+                add(ToolDefinition.WEB_SEARCH)
+                add(ToolDefinition.WEB_EXTRACT)
+            }
+            if (imageHandling == ChatImageHandling.TOOL) add(ToolDefinition.ATTACHED_IMAGE_INSPECT)
+            add(ToolDefinition.SEARCH_CHAT_HISTORY)
+            add(ToolDefinition.SEARCH_CHAT)
+            add(ToolDefinition.GET_MESSAGE_CONTEXT)
+            add(ToolDefinition.MANAGE_MEMORIES)
+            add(ToolDefinition.START_ARTIFACT)
+            add(ToolDefinition.APPEND_BLOCKS)
+            add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
+            if (xSearchConfigured) {
+                add(ToolDefinition.X_SEARCH)
+                // X companions from the domain tool family anchor list (ENC-975);
+                // X_SEARCH stays separate — it is deliberately not a hint anchor.
+                ToolFamily.X_COMPANION.anchorToolNames.forEach { companionName ->
+                    ToolDefinition.fromName(companionName)?.let { add(it) }
+                }
+            }
+            if (cacConfigured) {
+                addAll(ToolDefinition.CODING_TOOLS)
+            }
+            // Media eligibility anchors from the domain tool family (ENC-975);
+            // the factory-built tools carry the GENERATE_* names.
+            imageTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+            videoTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+            musicTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+        }
+
+    /** Whether the turn carries untrusted context (pre-retrieved sources or file attachments). */
+    private fun hasUntrustedContext(
+        preRetrievalSources: List<WebSearchSource>,
+        userMessage: Message?,
+    ): Boolean =
+        preRetrievalSources.isNotEmpty() ||
+            userMessage?.content?.fileAttachments?.isNotEmpty() == true
 
     private fun buildGenerationOptions(
         reasoningBudget: Int,
