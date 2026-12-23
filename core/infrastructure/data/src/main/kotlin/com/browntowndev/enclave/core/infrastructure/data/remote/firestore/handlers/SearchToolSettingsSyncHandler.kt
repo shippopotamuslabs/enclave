@@ -4,7 +4,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.repository.SearchToolSettingsRecord
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.flow.first
 
@@ -26,6 +25,9 @@ import kotlinx.coroutines.flow.first
 internal class SearchToolSettingsSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<SearchToolSettingsRecord> {
+
+    private val delegate = SearchToolSettingsSyncHandlerDelegate()
+
     override val collectionPath: String = "search_tool_settings"
 
     override suspend fun claimPending() {
@@ -82,11 +84,11 @@ internal class SearchToolSettingsSyncHandler(
         val xSearchEnabled = doc.getBoolean("x_search_enabled")
         val searchProviderName = doc.getString("search_provider")
         val updatedAt = doc.getLong("updated_at")
-        if (anyRequiredFieldMissing(searchEnabled, xSearchEnabled, searchProviderName, updatedAt)) {
+        if (delegate.anyRequiredFieldMissing(searchEnabled, xSearchEnabled, searchProviderName, updatedAt)) {
             return null
         }
         // anyRequiredFieldMissing above guarantees all four fields are present.
-        val provider = parseProvider(requireNotNull(searchProviderName)) ?: return null
+        val provider = delegate.parseProvider(requireNotNull(searchProviderName)) ?: return null
         return SearchToolSettingsRecord(
             searchEnabled = requireNotNull(searchEnabled),
             xSearchEnabled = requireNotNull(xSearchEnabled),
@@ -94,24 +96,6 @@ internal class SearchToolSettingsSyncHandler(
             updatedAt = requireNotNull(updatedAt),
         )
     }
-
-    private fun anyRequiredFieldMissing(
-        searchEnabled: Boolean?,
-        xSearchEnabled: Boolean?,
-        searchProviderName: String?,
-        updatedAt: Long?,
-    ): Boolean =
-        searchEnabled == null ||
-            xSearchEnabled == null ||
-            searchProviderName == null ||
-            updatedAt == null
-
-    private fun parseProvider(name: String): SearchProvider? =
-        try {
-            SearchProvider.valueOf(name)
-        } catch (_: IllegalArgumentException) {
-            null
-        }
 
     override suspend fun upsertLocal(
         entity: SearchToolSettingsRecord,

@@ -10,20 +10,18 @@ import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.DocumentSnapshot
-import kotlinx.coroutines.tasks.await
 
 internal class LocalModelConfigSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<LocalModelConfigurationEntity> {
+
+    private val delegate = LocalModelConfigSyncHandlerDelegate(ctx)
+
     override suspend fun repairForSync(entity: LocalModelConfigurationEntity): LocalModelConfigurationEntity {
         val repaired = SensitiveEntityFieldEncryptors.encrypt(entity, ctx.sensitiveSelfHealer)
         if (repaired == entity) return entity
-        persistRepaired(repaired)
+        delegate.persistRepaired(repaired)
         return repaired
-    }
-
-    private suspend fun persistRepaired(entity: LocalModelConfigurationEntity) {
-        ctx.daos.localModelConfigurationsDao.upsert(entity)
     }
 
     override val collectionPath = "local_model_configs"
@@ -83,36 +81,12 @@ internal class LocalModelConfigSyncHandler(
         )
     }
 
-    private fun DocumentSnapshot.doubleOrDefault(
-        key: String,
-        defaultValue: Double,
-    ): Double = getDouble(key) ?: defaultValue
-
-    private fun DocumentSnapshot.intOrDefault(
-        key: String,
-        defaultValue: Int,
-    ): Int = getLong(key)?.toInt() ?: defaultValue
-
-    private fun DocumentSnapshot.longOrDefault(
-        key: String,
-        defaultValue: Long,
-    ): Long = getLong(key) ?: defaultValue
-
-    private fun DocumentSnapshot.booleanOrDefault(
-        key: String,
-        defaultValue: Boolean,
-    ): Boolean = getBoolean(key) ?: defaultValue
-
-    private fun DocumentSnapshot.reasoningBudgetOrDefault(contextWindow: Int): Int =
-        getLong("reasoning_budget")?.toInt()
-            ?: LocalModelConfiguration.defaultReasoningBudget(contextWindow)
-
     override suspend fun upsertLocal(
         entity: LocalModelConfigurationEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        val resolvedModelId = resolveLocalModelId(entity.localModelId)
+        val resolvedModelId = delegate.resolveLocalModelId(entity.localModelId)
         missingParentSkip(
             parentExists = ctx.daos.localModelsDao.existsByIdIncludingDeleted(resolvedModelId),
             entityKind = "LocalModelConfig",
@@ -145,29 +119,4 @@ internal class LocalModelConfigSyncHandler(
         ctx.daos.localModelConfigurationsDao.softDeleteById(LocalModelConfigurationId(id))
     }
 
-    /**
-     * After a data wipe this device may register a model under a new Room id (sha256 dedup)
-     * while Firestore configs still reference the cloud document id in [local_model_id].
-     */
-    private suspend fun resolveLocalModelId(cloudModelId: LocalModelId): LocalModelId {
-        if (cloudModelId.value.isBlank() || ctx.daos.localModelsDao.getById(cloudModelId) != null) {
-            return cloudModelId
-        }
-        val userId = ctx.userIdProvider() ?: return cloudModelId
-        val snapshot =
-            ctx.firestore
-                .document("users/$userId/local_models/${cloudModelId.value}")
-                .get()
-                .await()
-        val sha256 =
-            snapshot
-                .takeIf { it.exists() }
-                ?.getString("sha256")
-                ?.takeIf { it.isNotBlank() }
-        return sha256?.let {
-            ctx.daos.localModelsDao
-                .getBySha256(it)
-                ?.id
-        } ?: cloudModelId
-    }
 }

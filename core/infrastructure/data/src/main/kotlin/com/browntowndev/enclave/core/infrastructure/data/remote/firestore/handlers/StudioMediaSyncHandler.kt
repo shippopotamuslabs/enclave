@@ -14,15 +14,14 @@ import com.google.firebase.firestore.DocumentSnapshot
 internal class StudioMediaSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<StudioMediaEntity> {
+
+    private val delegate = StudioMediaSyncHandlerDelegate(ctx)
+
     override suspend fun repairForSync(entity: StudioMediaEntity): StudioMediaEntity {
         val repaired = SensitiveEntityFieldEncryptors.encrypt(entity, ctx.sensitiveSelfHealer)
         if (repaired == entity) return entity
-        persistRepaired(repaired)
+        delegate.persistRepaired(repaired)
         return repaired
-    }
-
-    private suspend fun persistRepaired(entity: StudioMediaEntity) {
-        ctx.daos.studioMediaDao.insertMedia(entity)
     }
 
     override val collectionPath = "studio_gallery"
@@ -76,12 +75,12 @@ internal class StudioMediaSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        albumParentSkip(entity)?.let { return it }
+        delegate.albumParentSkip(entity)?.let { return it }
         val existing = ctx.daos.studioMediaDao.getMediaById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
-            ctx.daos.studioMediaDao.insertMedia(mergedMedia(entity, existing))
+            ctx.daos.studioMediaDao.insertMedia(delegate.mergedMedia(entity, existing))
         } else if (entity.updatedAt == existing.updatedAt) {
-            applySameTimestamp(entity, existing)
+            delegate.applySameTimestamp(entity, existing)
         } else {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,
@@ -89,39 +88,6 @@ internal class StudioMediaSyncHandler(
             )
         }
         return UpsertLocalOutcome.Applied
-    }
-
-    private suspend fun albumParentSkip(entity: StudioMediaEntity): UpsertLocalOutcome.Skipped? {
-        val albumId = entity.albumId ?: return null
-        return missingParentSkip(
-            parentExists = ctx.daos.studioAlbumDao.existsByIdIncludingDeleted(albumId),
-            entityKind = "StudioMedia", entityId = entity.id,
-            parentKind = "StudioAlbum", parentId = albumId,
-        )
-    }
-
-    /** Preserves the local path when the remote does not have a URL yet. */
-    private fun mergedMedia(
-        entity: StudioMediaEntity,
-        existing: StudioMediaEntity?,
-    ): StudioMediaEntity {
-        val mediaUri =
-            if (entity.mediaUri.isBlank()) {
-                existing?.mediaUri ?: entity.mediaUri
-            } else {
-                entity.mediaUri
-            }
-        return entity.copy(mediaUri = mediaUri, pendingSync = 0)
-    }
-
-    private suspend fun applySameTimestamp(
-        entity: StudioMediaEntity,
-        existing: StudioMediaEntity,
-    ) {
-        val merged = mergedMedia(entity, existing)
-        if (merged != existing.copy(pendingSync = 0)) {
-            ctx.daos.studioMediaDao.insertMedia(merged)
-        }
     }
 
     override suspend fun deleteLocal(id: String) {

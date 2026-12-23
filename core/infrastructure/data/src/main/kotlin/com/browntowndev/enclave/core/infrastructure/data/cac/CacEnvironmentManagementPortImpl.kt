@@ -2,19 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.isValidEnvironmentName
-import kotlinx.coroutines.flow.first
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
@@ -44,19 +37,28 @@ class CacEnvironmentManagementPortImpl
     ) : CacEnvironmentManagementPort {
         private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver, baseUrl)
 
+        private val draftDelegate = CacEnvironmentManagementPortImplDraftDelegate(dataStore = dataStore, dashboardHttp = dashboardHttp)
+        private val delegate =
+            CacEnvironmentManagementPortImplDelegate(
+                endpointResolver = endpointResolver,
+                mcpClient = mcpClient,
+                dashboardHttp = dashboardHttp,
+                draftDelegate = draftDelegate,
+            )
+
         override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary {
             val normalized = draft.normalized()
             require(isValidEnvironmentName(normalized.name)) { "Invalid environment name" }
             // Phase 1: check daemon state before any caching try-block so locked
             // or repo-mismatched daemon environments never cache a conflicting draft.
-            val existing = fetchAndValidateForSetup(normalized)
+            val existing = delegate.fetchAndValidateForSetup(normalized)
             // Phase 2: submit to daemon; only failures before approval-request
             // completion cache the unsubmitted draft locally.
-            val approval = submitOrCacheLocalDraft(normalized, existing)
+            val approval = delegate.submitOrCacheLocalDraft(normalized, existing)
             // Phase 3: submission succeeded — clear local draft and never re-cache
             // even if the follow-up read fails.
-            clearLocalDraft(normalized.name)
-            return refetchOrFallback(normalized.name) {
+            draftDelegate.clearLocalDraft(normalized.name)
+            return delegate.refetchOrFallback(normalized.name) {
                 CacEnvironmentApprovalSummary.Daemon(
                     name = approval.environment,
                     repoSlug = normalized.repoSlug,
@@ -76,8 +78,8 @@ class CacEnvironmentManagementPortImpl
             val trimmedName = name.trim()
             val trimmedRepo = repoSlug.trim()
             require(isValidEnvironmentName(trimmedName)) { "Invalid environment name" }
-            postCreateEnvironment(trimmedName, trimmedRepo)
-            return refetchOrFallback(trimmedName) {
+            delegate.postCreateEnvironment(trimmedName, trimmedRepo)
+            return delegate.refetchOrFallback(trimmedName) {
                 CacEnvironmentApprovalSummary.Daemon(
                     name = trimmedName,
                     repoSlug = trimmedRepo,
@@ -93,9 +95,9 @@ class CacEnvironmentManagementPortImpl
             val trimmed = name.trim()
             if (!isValidEnvironmentName(trimmed)) return null
             return try {
-                fetchDaemonEnvironment(trimmed)?.toDomain() ?: readLocalDraft(trimmed)?.toDomain()
+                delegate.fetchDaemonEnvironment(trimmed)?.toDomain() ?: draftDelegate.readLocalDraft(trimmed)?.toDomain()
             } catch (error: CacRemoteException) {
-                readLocalDraft(trimmed)?.toDomain() ?: throw error
+                draftDelegate.readLocalDraft(trimmed)?.toDomain() ?: throw error
             }
         }
 
@@ -103,19 +105,19 @@ class CacEnvironmentManagementPortImpl
             name: String,
             expectedRevisionToken: String,
         ): CacEnvironmentApprovalSummary =
-            postRevisionBoundAction(name, expectedRevisionToken, "approve", CacEnvironmentStatus.APPROVED)
+            delegate.postRevisionBoundAction(name, expectedRevisionToken, "approve", CacEnvironmentStatus.APPROVED)
 
         override suspend fun publishEnvironment(
             name: String,
             expectedRevisionToken: String,
         ): CacEnvironmentApprovalSummary =
-            postRevisionBoundAction(name, expectedRevisionToken, "publish", CacEnvironmentStatus.PUBLISHING)
+            delegate.postRevisionBoundAction(name, expectedRevisionToken, "publish", CacEnvironmentStatus.PUBLISHING)
 
         override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> {
-            val localDrafts = readAllLocalDrafts().map { it.toDomain() }
+            val localDrafts = draftDelegate.readAllLocalDrafts().map { it.toDomain() }
             val daemonEnvs =
                 try {
-                    fetchDaemonEnvironmentList()
+                    draftDelegate.fetchDaemonEnvironmentList()
                         .filter { !it.curated && !it.archived }
                         .map { it.toDomain() }
                 } catch (error: CacRemoteException) {
@@ -126,167 +128,7 @@ class CacEnvironmentManagementPortImpl
             return daemonEnvs + localDrafts.filter { it.name !in daemonNames }
         }
 
-        private suspend fun fetchAndValidateForSetup(draft: CacEnvironmentDraft): DaemonEnvironmentDto? {
-            val existing = fetchDaemonEnvironment(draft.name) ?: return null
-            val status = CacEnvironmentStatus.fromWire(existing.status)
-            if (status in LOCKED_FOR_NEW_SETUP_STATUSES) {
-                throw CacRemoteException.DaemonError(
-                    "Environment '${draft.name}' is ${existing.status}; publish or reject it first",
-                )
-            }
-            if (!existing.repo.isNullOrBlank() && existing.repo != draft.repoSlug) {
-                throw CacRemoteException.DaemonError(
-                    "Environment '${draft.name}' is bound to ${existing.repo}, not ${draft.repoSlug}",
-                )
-            }
-            return existing
-        }
-
-        private suspend fun submitOrCacheLocalDraft(
-            draft: CacEnvironmentDraft,
-            existing: DaemonEnvironmentDto?,
-        ): DaemonApprovalRequestedDto =
-            try {
-                val sessionId = resolveSetupSessionId(draft, existing)
-                val endpoint = endpointResolver.resolveEndpoint()
-                submitScriptAndRequestApproval(endpoint, sessionId, draft.setupScript)
-            } catch (error: CacRemoteException) {
-                cacheLocalDraft(draft)
-                throw error
-            }
-
-        private suspend fun postCreateEnvironment(
-            name: String,
-            repoSlug: String?,
-        ): DaemonSetupStartedDto {
-            val payload =
-                buildJsonObject {
-                    put("environment", name)
-                    if (repoSlug != null) put("repo", repoSlug)
-                }.toString()
-            val body = dashboardHttp.postJson("/api/environments", payload).unwrapOrThrow(name)
-            return decodeCacPayload<DaemonSetupStartedDto>(body)
-        }
-
-        private suspend fun resolveSetupSessionId(
-            draft: CacEnvironmentDraft,
-            existing: DaemonEnvironmentDto?,
-        ): String {
-            val liveSessionId = existing?.setupSessionId?.takeIf { existing.setupSessionLive && it.isNotBlank() }
-            if (liveSessionId != null) return liveSessionId
-            val repo = draft.repoSlug.takeIf { existing == null || existing.repo == draft.repoSlug }
-            return postCreateEnvironment(draft.name, repo).sessionId
-        }
-
-        private suspend fun submitScriptAndRequestApproval(
-            endpoint: CacEndpoint,
-            sessionId: String,
-            setupScript: String,
-        ): DaemonApprovalRequestedDto {
-            mcpClient.callEnvironmentSetupTool(
-                endpoint = endpoint,
-                toolName = TOOL_ENV_SET_SCRIPT,
-                arguments =
-                    buildJsonObject {
-                        put("session_id", sessionId)
-                        put("script", setupScript)
-                    },
-            )
-            val approvalText =
-                mcpClient.callEnvironmentSetupTool(
-                    endpoint = endpoint,
-                    toolName = TOOL_ENV_REQUEST_APPROVAL,
-                    arguments = buildJsonObject { put("session_id", sessionId) },
-                )
-            return decodeCacPayload<DaemonApprovalRequestedDto>(approvalText)
-        }
-
-        private suspend fun postRevisionBoundAction(
-            name: String,
-            expectedRevisionToken: String,
-            action: String,
-            resultingStatus: CacEnvironmentStatus,
-        ): CacEnvironmentApprovalSummary {
-            val trimmed = name.trim()
-            require(isValidEnvironmentName(trimmed)) { "Invalid environment name" }
-            val (revision, sha256) =
-                parseDaemonRevisionToken(expectedRevisionToken)
-                    ?: throw IllegalStateException("Revision token mismatch for '$trimmed'")
-            val payload =
-                buildJsonObject {
-                    put("script_revision", revision)
-                    put("script_sha256", sha256)
-                }.toString()
-            val encodedName = encodeDashboardPathSegment(trimmed)
-            val call = dashboardHttp.postJson("/api/environments/$encodedName/$action", payload)
-            call.unwrapOrThrow(trimmed, conflictAsState = true)
-            return refetchOrFallback(trimmed) {
-                CacEnvironmentApprovalSummary.Daemon(
-                    name = trimmed,
-                    repoSlug = "",
-                    setupScript = "",
-                    status = resultingStatus,
-                    scriptHash = sha256,
-                    revisionToken = formatDaemonRevisionToken(revision, sha256),
-                    scriptRevision = revision,
-                )
-            }
-        }
-
-        private suspend fun refetchOrFallback(
-            name: String,
-            fallback: () -> CacEnvironmentApprovalSummary.Daemon,
-        ): CacEnvironmentApprovalSummary.Daemon =
-            try {
-                fetchDaemonEnvironment(name)?.toDomain() ?: fallback()
-            } catch (_: CacRemoteException) {
-                fallback()
-            }
-
-        private suspend fun fetchDaemonEnvironment(name: String): DaemonEnvironmentDto? {
-            val encodedName = encodeDashboardPathSegment(name)
-            val call = dashboardHttp.get("/api/environments/$encodedName")
-            if (call is CacDashboardCall.Http && call.code == HTTP_NOT_FOUND) return null
-            return decodeCacPayload<DaemonEnvironmentDto>(call.unwrapOrThrow(name))
-        }
-
-        private suspend fun fetchDaemonEnvironmentList(): List<DaemonEnvironmentDto> {
-            val body = dashboardHttp.get("/api/environments").unwrapOrThrow("environments")
-            return decodeCacPayload<List<DaemonEnvironmentDto>>(body)
-        }
-
-        private suspend fun cacheLocalDraft(draft: CacEnvironmentDraft) {
-            dataStore.edit { preferences ->
-                preferences[keyFor(draft.name)] = cacMcpJson.encodeToString(LocalEnvironmentDraftDto.from(draft))
-            }
-        }
-
-        private suspend fun clearLocalDraft(name: String) {
-            dataStore.edit { preferences -> preferences.remove(keyFor(name)) }
-        }
-
-        private suspend fun readLocalDraft(name: String): LocalEnvironmentDraftDto? {
-            val raw = dataStore.data.first()[keyFor(name)] ?: return null
-            return decodeLocalDraft(raw)
-        }
-
-        private suspend fun readAllLocalDrafts(): List<LocalEnvironmentDraftDto> {
-            val entries = dataStore.data.first().asMap()
-            return entries.entries
-                .filter { (key, value) -> key.name.startsWith(KEY_PREFIX) && value is String }
-                .mapNotNull { (_, value) -> decodeLocalDraft(value as String) }
-        }
-
-        private fun decodeLocalDraft(raw: String): LocalEnvironmentDraftDto? =
-            try {
-                cacMcpJson.decodeFromString<LocalEnvironmentDraftDto>(raw)
-            } catch (_: SerializationException) {
-                null
-            }
-
-        private fun keyFor(environmentName: String) = stringPreferencesKey(KEY_PREFIX + environmentName)
-
-        private companion object {
+        internal companion object {
             const val KEY_PREFIX = "cac_environment_draft_"
             const val TOOL_ENV_SET_SCRIPT = "env.set_script"
             const val TOOL_ENV_REQUEST_APPROVAL = "env.request_approval"

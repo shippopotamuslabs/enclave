@@ -1,22 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.infrastructure.data.local.FirestoreSyncPlaceholderDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
-import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageCommandDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageQueryDao
-import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingMessageCommittedInferencePromptDao
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomRepairSink
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,6 +15,7 @@ import dagger.hilt.components.SingletonComponent
 
 /**
  * Chat and message DAO providers. Moved unchanged from DataModule (ENC-797).
+ * ENC-938: split to stay under the TooManyFunctions threshold; bindings unchanged.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -52,33 +44,5 @@ object DataMessageDaoModule {
     fun provideChatSummaryDao(database: EnclaveDatabase): ChatSummaryDao = database.chatSummaryDao()
 
     @Provides
-    fun provideWebSearchSourceDao(database: EnclaveDatabase): WebSearchSourceDao = database.webSearchSourceDao()
-
-    @Provides
-    fun provideFirestoreSyncPlaceholderDao(database: EnclaveDatabase): FirestoreSyncPlaceholderDao = database.firestoreSyncPlaceholderDao()
-
-    @Provides
-    fun provideMessageVisionAnalysisDao(database: EnclaveDatabase): MessageVisionAnalysisDao = database.messageVisionAnalysisDao()
-
-    @Provides
-    fun provideMessageInferenceTelemetryDao(database: EnclaveDatabase): MessageInferenceTelemetryDao =
-        database.messageInferenceTelemetryDao()
-
-    @Provides
     fun provideTelemetryEventDao(database: EnclaveDatabase): TelemetryEventDao = database.telemetryEventDao()
-
-    @Provides
-    fun provideCacChatBindingDao(database: EnclaveDatabase): CacChatBindingDao = database.cacChatBindingDao()
-
-    @Provides
-    fun provideMessageCommittedInferencePromptDao(
-        database: EnclaveDatabase,
-        healer: SensitivePersistenceSelfHealer,
-        readRepairApplier: SensitiveRoomRepairSink,
-    ): MessageCommittedInferencePromptDao =
-        EncryptingMessageCommittedInferencePromptDao(
-            database.messageCommittedInferencePromptDao(),
-            healer,
-            readRepairApplier,
-        )
 }
