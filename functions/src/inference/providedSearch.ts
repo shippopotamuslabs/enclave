@@ -15,12 +15,10 @@ import {
 import {
     HttpProxyRequestLike,
     HttpProxyResponseLike,
-    rawBodyFromRequest,
-    runHttpProxyGate,
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
-import { KmsEnvelopeClient, openByokApiKey } from './byokKms';
+import { KmsEnvelopeClient } from './byokKms';
 import {
     BYOK_SEARCH_PROVIDER_MATRIX,
     ByokSearchProviderId,
@@ -31,7 +29,11 @@ import { ByokVaultStore } from './byokVaultStore';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 import { UsageLedgerRepository } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
-import { resolveUsagePeriod, USAGE_HOLD_TTL_MS } from './usageMeter';
+import {
+    handleProvidedRequest,
+    ProvidedUpstreamOutcome,
+    secretValue,
+} from './providedPipeline';
 
 /**
  * ENC-1156: Provided search/extract/X routes through the proxy.
@@ -125,25 +127,6 @@ interface ProvidedSearchOperation {
     secrets: [ReturnType<typeof defineSecret>];
     validate: (body: Record<string, unknown> | undefined) => ValidatedSearchParams | undefined;
     buildUpstream: (params: ValidatedSearchParams, secret: string) => UpstreamRequestSpec;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseRequestJson(
-    req: HttpProxyRequestLike,
-): Record<string, unknown> | undefined {
-    const raw = rawBodyFromRequest(req);
-    if (raw.byteLength === 0) {
-        return undefined;
-    }
-    try {
-        const parsed: unknown = JSON.parse(raw.toString('utf8'));
-        return isRecord(parsed) ? parsed : undefined;
-    } catch {
-        return undefined;
-    }
 }
 
 function validateQuery(
@@ -388,263 +371,89 @@ export interface ProvidedSearchDeps {
     byokKms?: KmsEnvelopeClient;
 }
 
-type ProvidedSearchReserveResult =
-    | { ok: true; reservationId: string; periodKey: string }
-    | { ok: false };
-
 export async function handleProvidedSearchRequest(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
     deps: ProvidedSearchDeps,
     operationId: ProvidedSearchOperationId,
 ): Promise<void> {
-    if (req.method !== 'POST') {
-        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
-        return;
-    }
     const operation: ProvidedSearchOperation = PROVIDED_SEARCH_OPERATIONS[operationId];
+    await handleProvidedRequest(req, res, deps, {
+        label: 'provided search',
+        operationId,
+        unauthenticatedMessage: 'User must be logged in to use search.',
+        rateLimitedMessage: 'Search rate limit exceeded. Please try again later.',
+        notConfiguredCode: 'search_not_configured',
+        notConfiguredMessage: 'Search is not configured.',
+        getSecret: (d) => d.secrets[operation.secretKind](),
+        validateProvided: (body) => operation.validate(body),
+        validateByok: (body) => operation.validate(body),
+        chargeMicroUsd: () => operation.costMicroUsd,
+        byokProviderIdFor: () => operation.byokProviderId,
+        runProvided: (d, uid, validated, secret) =>
+            runProvidedSearchOperation(d, uid, operationId, operation, validated, secret),
+        runByok: (d, res2, uid, validated, body, apiKey) =>
+            runByokSearchUpstream(d, res2, uid, operationId, operation, validated, body, apiKey),
+    });
+}
 
-    let uid: string;
-    try {
-        const gate = await runHttpProxyGate({
-            authorization: req.headers.authorization,
-            verifyIdToken: deps.verifyIdToken,
-            assertEntitled: deps.assertEntitled,
-            rateLimiter: deps.rateLimiter,
-            nowMs: deps.nowMs,
-        });
-        if (!gate.ok) {
-            if (gate.code === 'unauthenticated') {
-                sendError(res, 401, 'unauthenticated', 'User must be logged in to use search.');
-            } else if (gate.code === 'permission-denied') {
-                sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
-            } else {
-                sendError(
-                    res,
-                    429,
-                    'rate_limited',
-                    'Search rate limit exceeded. Please try again later.',
-                );
-            }
-            return;
-        }
-        uid = gate.uid;
-    } catch {
-        logger.error('provided search: gate failed', { operation: operationId });
-        sendError(res, 500, 'internal', 'Internal error.');
-        return;
-    }
-
-    const body = parseRequestJson(req);
-
-    // ENC-1162 discrimination, exactly like the chat BYOK proxy: a
-    // `credentialId` field in the body selects the vault branch. The
-    // shared gate above has already run, so 401/403/429 precede every
-    // branch decision. Absent `credentialId` is the Provided flow,
-    // unchanged byte-for-byte from here down.
-    if (body?.credentialId !== undefined) {
-        const credentialId = body.credentialId;
-        if (typeof credentialId !== 'string' || credentialId.length === 0) {
-            sendError(res, 400, 'invalid_request', 'Invalid request.');
-            return;
-        }
-        await runByokSearchBranch(
-            res,
-            deps,
-            operation,
-            operationId,
-            uid,
-            body,
-            credentialId,
-        );
-        return;
-    }
-
-    const params = operation.validate(body);
-    if (params === undefined) {
-        sendError(res, 400, 'invalid_request', 'Invalid request.');
-        return;
-    }
-
-    let secret: string | undefined;
-    try {
-        secret = deps.secrets[operation.secretKind]();
-    } catch {
-        secret = undefined;
-    }
-    if (secret === undefined || secret.trim().length === 0) {
-        // Distinct server-configuration failure: never crash, never
-        // charge, and never reach upstream without a provider key.
-        logger.error('provided search: provider secret not configured', {
-            operation: operationId,
-        });
-        sendError(res, 503, 'search_not_configured', 'Search is not configured.');
-        return;
-    }
-
-    const nowMs = deps.nowMs();
-    let reservation: ProvidedSearchReserveResult;
-    try {
-        const docs = await deps.getEntitlementDocs(uid);
-        const period = resolveUsagePeriod(docs, nowMs);
-        if (!period) {
-            // Entitled but no finite allowance period: fail closed
-            // like the proxy meter. Never serve unmetered.
-            logger.warn('provided search: allowance unresolved', { uid });
-            sendError(res, 500, 'internal', 'Internal error.');
-            return;
-        }
-        const reserveResult = await deps.repo.reserve({
-            uid,
-            period,
-            kind: 'compute',
-            model: operationId,
-            estimatedMicroUsd: operation.costMicroUsd,
-            nowMs,
-            holdTtlMs: USAGE_HOLD_TTL_MS,
-            reservationId: deps.newReservationId(),
-        });
-        reservation = reserveResult.ok
-            ? {
-                  ok: true,
-                  reservationId: reserveResult.reservationId,
-                  periodKey: reserveResult.periodKey,
-              }
-            : { ok: false };
-    } catch {
-        logger.error('provided search: usage reserve failed', { uid, operation: operationId });
-        sendError(res, 500, 'internal', 'Internal error.');
-        return;
-    }
-    if (!reservation.ok) {
-        sendError(res, 402, 'allowance_exhausted', 'Monthly allowance exhausted.');
-        return;
-    }
-    const reservationId = reservation.reservationId;
-    const periodKey = reservation.periodKey;
-
-    const releaseHold = async (reason: string): Promise<void> => {
-        try {
-            await deps.repo.release({
-                uid,
-                periodKey,
-                reservationId,
-                nowMs: deps.nowMs(),
-            });
-        } catch {
-            logger.warn('provided search: usage release failed', {
-                uid,
-                reservationId,
-                reason,
-            });
-        }
-    };
-
+async function runProvidedSearchOperation(
+    deps: ProvidedSearchDeps,
+    uid: string,
+    operationId: ProvidedSearchOperationId,
+    operation: ProvidedSearchOperation,
+    params: ValidatedSearchParams,
+    secret: string,
+): Promise<ProvidedUpstreamOutcome> {
     const upstream = operation.buildUpstream(params, secret);
     let upstreamResponse: Response;
     try {
         upstreamResponse = await deps.upstreamFetch(upstream.url, upstream.init);
     } catch {
-        await releaseHold('upstream_network_error');
         logger.warn('provided search: upstream fetch failed', { uid, operation: operationId });
-        sendError(res, 502, 'upstream_error', 'Upstream provider error.');
-        return;
+        return { kind: 'failure', releaseReason: 'upstream_network_error' };
     }
-
     if (upstreamResponse.status < 200 || upstreamResponse.status >= 300) {
-        await releaseHold('upstream_error');
         // Status only: the upstream body is never echoed or logged.
         logger.warn('provided search: upstream error', {
             uid,
             operation: operationId,
             status: upstreamResponse.status,
         });
-        sendError(res, 502, 'upstream_error', 'Upstream provider error.');
-        return;
+        return { kind: 'failure', releaseReason: 'upstream_error' };
     }
-
     let upstreamBody: unknown;
     try {
         upstreamBody = JSON.parse(await upstreamResponse.text()) as unknown;
     } catch {
-        await releaseHold('upstream_malformed');
         logger.warn('provided search: upstream malformed body', {
             uid,
             operation: operationId,
         });
-        sendError(res, 502, 'upstream_error', 'Upstream provider error.');
-        return;
+        return { kind: 'failure', releaseReason: 'upstream_malformed' };
     }
-
-    try {
-        await deps.repo.settle({
-            uid,
-            periodKey,
-            reservationId,
-            actualMicroUsd: operation.costMicroUsd,
-            outcome: 'completed',
-            nowMs: deps.nowMs(),
-        });
-    } catch {
-        // The reaper converts the orphaned hold at its estimate (the
-        // same fixed cost), so the client response must not fail
-        // because settlement failed after a successful upstream call.
-        logger.error('provided search: usage settle failed; reaper will convert hold', {
-            uid,
-            reservationId,
-        });
-    }
-    res.status(200).json(upstreamBody);
+    return { kind: 'success', body: upstreamBody };
 }
 
 /**
- * ENC-1162 BYOK branch: load the caller's vaulted credential for this
- * handler's provider (404 `credential_not_found` on missing or
- * provider-mismatch, mirroring `byokProxy`), decrypt it in-process,
- * and forward to the canonical provider endpoint with the vault key in
- * the provider's auth header. POST bodies forward byte-identical apart
- * from the stripped `credentialId` envelope field; the X search builds
- * the same recent-search URL the Provided branch builds. Upstream
- * status and body pass through untouched. No ledger reserve/settle:
- * type-level, this function never receives a reservation.
+ * ENC-1162 BYOK branch upstream: forward to the canonical provider
+ * endpoint with the vault key (the pipeline has already validated
+ * the params and decrypted the credential). POST bodies forward
+ * byte-identical apart from the stripped `credentialId` envelope
+ * field; the X search builds the same recent-search URL the
+ * Provided branch builds. Upstream status and body pass through
+ * untouched. No ledger reserve/settle happens on this branch.
  */
-async function runByokSearchBranch(
-    res: HttpProxyResponseLike,
+async function runByokSearchUpstream(
     deps: ProvidedSearchDeps,
-    operation: ProvidedSearchOperation,
-    operationId: ProvidedSearchOperationId,
+    res: HttpProxyResponseLike,
     uid: string,
+    operationId: ProvidedSearchOperationId,
+    operation: ProvidedSearchOperation,
+    params: ValidatedSearchParams,
     body: Record<string, unknown>,
-    credentialId: string,
+    apiKey: string,
 ): Promise<void> {
-    const params = operation.validate(body);
-    if (params === undefined) {
-        sendError(res, 400, 'invalid_request', 'Invalid request.');
-        return;
-    }
-    if (!deps.byokStore || !deps.byokKms) {
-        logger.error('provided search BYOK: vault not wired', { operation: operationId });
-        sendError(res, 500, 'internal', 'Internal error.');
-        return;
-    }
-
-    let apiKey: string;
-    try {
-        const record = await deps.byokStore.get(uid, credentialId);
-        if (!record || record.provider !== operation.byokProviderId) {
-            sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
-            return;
-        }
-        apiKey = await openByokApiKey(deps.byokKms, record);
-    } catch {
-        logger.error('provided search BYOK: credential load failed', {
-            uid,
-            operation: operationId,
-        });
-        sendError(res, 500, 'internal', 'Internal error.');
-        return;
-    }
-
     const spec = BYOK_SEARCH_PROVIDER_MATRIX[operation.byokProviderId];
     let upstreamUrl: string;
     let upstreamInit: RequestInit;
@@ -687,15 +496,6 @@ async function runByokSearchBranch(
     res.writeHead(upstreamResponse.status, headers);
     res.write(upstreamBody);
     res.end();
-}
-
-function secretValue(secret: ReturnType<typeof defineSecret>): string | undefined {
-    try {
-        const value = secret.value();
-        return value === undefined ? undefined : value;
-    } catch {
-        return undefined;
-    }
 }
 
 function defaultProvidedSearchDeps(): ProvidedSearchDeps {
