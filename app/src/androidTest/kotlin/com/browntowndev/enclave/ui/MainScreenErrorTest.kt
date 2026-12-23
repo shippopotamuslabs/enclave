@@ -5,14 +5,15 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.presentation.MainActivity
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.test.runTest
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import javax.inject.Inject
 
 /**
@@ -30,16 +31,20 @@ import javax.inject.Inject
  */
 @HiltAndroidTest
 class MainScreenErrorTest {
-    @get:Rule(order = 0)
+    // ENC-889: Jupiter has no @Rule. Hilt injection runs from @BeforeEach;
+    // the JUnit 4 compose rule is bridged by the shared ComposeRuleExtension,
+    // mirroring the Robolectric unit tests (StreamingResponseHapticEffectLifecycleTest).
     val hiltRule = HiltAndroidRule(this)
 
-    @get:Rule(order = 1)
-    val composeTestRule = createAndroidComposeRule<MainActivity>()
+    val androidComposeRule = createAndroidComposeRule<MainActivity>()
+
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension(androidComposeRule)
 
     @Inject
     lateinit var errorHandler: ViewModelErrorHandler
 
-    @Before
+    @BeforeEach
     fun setup() {
         hiltRule.inject()
     }
@@ -61,6 +66,6 @@ class MainScreenErrorTest {
             )
 
             // Then (expected failures append the correlation reference)
-            composeTestRule.onNodeWithText(errorMessage, substring = true).assertIsDisplayed()
+            composeExtension.onNodeWithText(errorMessage, substring = true).assertIsDisplayed()
         }
 }

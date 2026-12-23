@@ -15,6 +15,10 @@ internal object TestPathFilters {
     fun isUnitTestSource(path: String): Boolean =
         path.replace('\\', '/').contains("/src/test/", ignoreCase = true)
 
+    /** Instrumented-test sources under `src/androidTest/`; backslashes normalized. */
+    fun isAndroidTestSource(path: String): Boolean =
+        path.replace('\\', '/').contains("/src/androidTest/", ignoreCase = true)
+
     fun isViewModelTest(path: String): Boolean =
         isTestSource(path) && path.endsWith("ViewModelTest.kt", ignoreCase = true)
 }

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.titlegen
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
@@ -10,12 +9,10 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.fail
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 
 /**
  * Device/emulator harness for the on-device chat title generator.
@@ -34,9 +31,9 @@ import org.junit.runner.RunWith
  * `-e prompt "debug 500 errors in production"`
  */
 @HiltAndroidTest
-@RunWith(AndroidJUnit4::class)
 class ChatTitleGeneratorHarnessTest {
-    @get:Rule
+    // ENC-889: Jupiter has no @Rule; inject from @BeforeEach (the rule's
+    // only test-visible effect here) instead of @get:Rule + @Before.
     val hiltRule = HiltAndroidRule(this)
 
     @Inject
@@ -48,7 +45,7 @@ class ChatTitleGeneratorHarnessTest {
     @Inject
     lateinit var loggingPort: LoggingPort
 
-    @Before
+    @BeforeEach
     fun setup() {
         hiltRule.inject()
     }

@@ -13,7 +13,8 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * Enforces [contracts/UNIT_TESTING.md] — JUnit 5 (`org.junit.jupiter.api`)
  * in new tests; never JUnit 4 (`@Rule`, `@Test(expected=…)`).
  *
- * Flags JUnit 4 imports in unit-test sources (`src/test/`): the direct
+ * Flags JUnit 4 imports in unit-test (`src/test/`) and instrumented-test
+ * (`src/androidTest/`, ENC-889) sources: the direct
  * types in `org.junit` (`Test`, `Before`, `After`, `BeforeClass`,
  * `AfterClass`, `Rule`, `ClassRule`, `FixMethodOrder`, `Ignore`, `Assume`,
  * `AssumptionViolatedException`, and `Assert` incl. static member and
@@ -43,9 +44,9 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * Five `:feature:settings` Compose tests migrated to the shared
  * `ComposeRuleExtension` bridge in a later ENC-903 slice; three more
  * (`LocalModelConfigureScreenTest`, `SettingsMediaTasksRedTest`,
- * `SettingsScreenTest`) migrated in the following slice. The remaining
- * settings Compose-rule file (`UnlockVaultScreenTest`, v2 rule) stays
- * allowlisted.
+ * `SettingsScreenTest`) migrated in the following slice. The last
+ * settings Compose-rule file (`UnlockVaultScreenTest`, v2 rule) migrated
+ * to the shared bridge under ENC-889; its allowlist entry is removed.
  * Four `:feature:chat` Compose tests migrated to the bridged
  * JUnit 5 Compose extension in a later ENC-903 slice.
  * Five `:core:presentation:ui` Compose tests migrated to the shared
@@ -71,9 +72,16 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * while `org.junit.rules.*` and the rest of `org.junit.runners.*` (e.g.
  * `org.junit.runners.JUnit4`) are test-authoring APIs and are flagged.
  *
- * Scope is unit tests only. `src/androidTest/` (AndroidJUnit4 /
- * instrumentation — genuinely JUnit 4 bound) and `src/screenshotTest/`
- * are deliberately not covered yet; see ENC-903.
+ * ENC-889 extended the scope to `src/androidTest/`: both `:app`
+ * instrumented tests migrated to Jupiter (Hilt via `@BeforeEach`
+ * injection, Compose via the shared `ComposeRuleExtension` bridge) and
+ * run on the JUnit Platform through the mannodermaus android-junit
+ * plugin applied in `:app`. `src/screenshotTest/` stays uncovered
+ * (AGP screenshot suites generate their own JUnit 4 runner classes;
+ * the authored `@PreviewTest` files import no JUnit types), as do
+ * `src/testFixtures/` bridge machinery and `:macrobenchmark`
+ * `src/main` (the JUnit 4-only `benchmark-macro-junit4`
+ * `BaselineProfileRule` has no Jupiter variant).
  */
 class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
     override val issue =
@@ -81,7 +89,7 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
             id = RULE_ID,
             severity = Severity.CodeSmell,
             description =
-                "Do not import JUnit 4 in unit tests. Use JUnit 5 " +
+                "Do not import JUnit 4 in tests. Use JUnit 5 " +
                     "(org.junit.jupiter.api.Test, @BeforeEach/@AfterEach, extensions) instead.",
             debt = Debt.FIVE_MINS,
         )
@@ -90,7 +98,8 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
         super.visitImportDirective(importDirective)
 
         val path = importDirective.containingKtFile.virtualFilePath ?: return
-        if (!TestPathFilters.isUnitTestSource(path) ||
+        if (
+            !(TestPathFilters.isUnitTestSource(path) || TestPathFilters.isAndroidTestSource(path)) ||
             EnclavePathFilters.isAllowlistedFile(path, ALLOWLISTED_FILE_SUFFIXES)
         ) {
             return
@@ -106,7 +115,7 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
                 issue = issue,
                 entity = Entity.from(importDirective),
                 message =
-                    "Forbidden JUnit 4 import `${resolved.fqName}` in unit tests. " +
+                    "Forbidden JUnit 4 import `${resolved.fqName}` in tests. " +
                         "Use JUnit 5 (org.junit.jupiter.api) instead. See contracts/UNIT_TESTING.md.",
             ),
         )
@@ -158,12 +167,11 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
                 "org.junit.Assert",
             )
 
-        // Exact legacy unit-test paths still on JUnit 4 at introduction;
+        // Exact legacy test paths still on JUnit 4 at introduction;
         // entries only shrink. Remove an entry when its file migrates
-        // to JUnit 5; never add entries.
-        private val ALLOWLISTED_FILE_SUFFIXES: Set<String> =
-            setOf(
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/UnlockVaultScreenTest.kt",
-            )
+        // to JUnit 5; never add entries. Empty since ENC-889 migrated
+        // the last entry (UnlockVaultScreenTest) and both androidTest
+        // files; kept as the shrink-only record of that mechanism.
+        private val ALLOWLISTED_FILE_SUFFIXES: Set<String> = emptySet()
     }
 }

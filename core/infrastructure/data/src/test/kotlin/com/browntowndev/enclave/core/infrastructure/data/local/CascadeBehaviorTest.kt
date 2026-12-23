@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -123,7 +124,7 @@ class CascadeBehaviorTest : InMemoryEnclaveDatabaseTest() {
 
             database.localModelsDao().softDeleteById(modelId)
             val retrieved = database.localModelsDao().getById(modelId)
-            org.junit.Assert.assertNull(retrieved)
+            assertNull(retrieved)
         }
 
     @Test
@@ -156,6 +157,6 @@ class CascadeBehaviorTest : InMemoryEnclaveDatabaseTest() {
 
             database.apiCredentialsDao().softDeleteById(credId)
             val retrieved = database.apiCredentialsDao().getById(credId)
-            org.junit.Assert.assertNull(retrieved)
+            assertNull(retrieved)
         }
 }

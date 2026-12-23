@@ -129,10 +129,11 @@ enclave:
     # ForbiddenBlanketSuppression exemption.
     active: true
   ForbiddenJUnit4InTests:
-    # ENC-903: no JUnit 4 imports (org.junit.Test/Before/After/Rule/Assert)
-    # in unit tests (src/test/); use JUnit 5 (org.junit.jupiter.api). The
+    # ENC-903/ENC-889: no JUnit 4 imports (org.junit.Test/Before/After/
+    # Rule/Assert) in unit tests (src/test/) or instrumented tests
+    # (src/androidTest/); use JUnit 5 (org.junit.jupiter.api). The
     # shrinking allowlist of the exact legacy files censused at introduction
-    # lives inside the rule; entries only shrink.
+    # lives inside the rule; empty since ENC-889 (entries only shrink).
     # No site @Suppress and no ForbiddenBlanketSuppression exemption.
     active: true
 
