@@ -244,6 +244,14 @@ style:
     # Compose (androidx.compose.*), Hilt, and Kotlin standard library
 
 complexity:
+  # ENC-924 ratchet rationale (shared by the complexity rules below):
+  # these thresholds had been relaxed after a large volume of generated
+  # code landed, because enabling the rules at full strength would have
+  # forced a mass change. Instead, each module's baseline
+  # (<module>/config/detekt/baseline.xml) freezes today's violations and
+  # CI fails only on findings not in the baseline; burn-down tickets
+  # ENC-929..943 shrink the baselines over time. Each rule block below
+  # carries only its rule-specific threshold facts.
   active: true
   excludes:
     - '**/test/**'
@@ -254,8 +262,22 @@ complexity:
     # Navigation graphs are inherently long (EnclaveNavGraph is 705 lines)
     threshold: 350
   CyclomaticComplexMethod:
-    # Relaxed for complex UI branching
-    threshold: 30
+    # ENC-924 ratchet step 1 of 2: 30 -> 20 today; tighten 20 -> 15 (the
+    # Detekt default) in a follow-up once the baseline is thin.
+    threshold: 20
+  CognitiveComplexMethod:
+    # ENC-924: enabled at the Detekt default threshold (15). Inactive in
+    # Detekt's default config, so active: true is load-bearing here even
+    # with buildUponDefaultConfig.
+    active: true
+    threshold: 15
+  ComplexCondition:
+    # ENC-924: enabled at the Detekt default threshold (4). Already active
+    # via buildUponDefaultConfig; stated explicitly so the ratchet does not
+    # silently depend on the default config. No current violations, so no
+    # baseline entries.
+    active: true
+    threshold: 4
   LongParameterList:
     # Essential for Compose state hoisting and Hilt ViewModels
     functionThreshold: 15
@@ -272,7 +294,9 @@ complexity:
     thresholdInObjects: 20
     thresholdInEnums: 20
   NestedBlockDepth:
-    threshold: 6
+    # ENC-924 ratchet: 6 -> 4 today, already the Detekt default, so this
+    # tightening is final (no further step planned).
+    threshold: 4
 
 performance:
   active: true

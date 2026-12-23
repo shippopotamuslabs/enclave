@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues />
+  <CurrentIssues>
+    <ID>CognitiveComplexMethod:HistoryScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun HistoryScreen( uiState: HistoryUiState, searchQuery: String, onSearchQueryChange: (String) -&gt; Unit, onBackClick: () -&gt; Unit, onChatClick: (String) -&gt; Unit, onNewChatClick: () -&gt; Unit, onStudioClick: () -&gt; Unit, onGalleryClick: () -&gt; Unit, onDeleteChat: (String) -&gt; Unit, onRenameChat: (String, String) -&gt; Unit, onPinChat: (String) -&gt; Unit, onUnpinChat: (String) -&gt; Unit, onSettingsClick: () -&gt; Unit, )</ID>
+  </CurrentIssues>
+</SmellBaseline>

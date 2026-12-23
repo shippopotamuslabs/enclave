@@ -1,0 +1,54 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues />
+  <CurrentIssues>
+    <ID>CognitiveComplexMethod:AndroidMediaSaver.kt$AndroidMediaSaver$override suspend fun saveToGallery( localUri: String, mediaType: MediaCapability, ): Result&lt;String&gt;</ID>
+    <ID>CognitiveComplexMethod:ArtifactToolExecutor.kt$ArtifactToolExecutor$private suspend fun appendBlocks( params: AppendBlocksParams, assistantMessageId: MessageId?, ): ToolExecutionResult</ID>
+    <ID>CognitiveComplexMethod:DefaultModelRepositoryImpl.kt$DefaultModelRepositoryImpl$private suspend fun resolveAssignment(entity: DefaultModelEntity): DefaultModelAssignment</ID>
+    <ID>CognitiveComplexMethod:EmbeddingRegenerationWorker.kt$EmbeddingRegenerationWorker$@Suppress("ReturnCount") private suspend fun runPendingBatch( recorder: WorkerFailureRecorder, pending: PendingWork, ): WorkerRunResult?</ID>
+    <ID>CognitiveComplexMethod:ExtractToolExecutorImpl.kt$ExtractToolExecutorImpl$open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult</ID>
+    <ID>CognitiveComplexMethod:FirestoreDataSource.kt$FirestoreDataSource$private suspend fun replayRemoteChangesPage(userId: String): CloudSyncEventReplayResult</ID>
+    <ID>CognitiveComplexMethod:FirestoreListenerCoordinator.kt$FirestoreListenerCoordinator$private suspend fun drainContiguousEvents(userId: String)</ID>
+    <ID>CognitiveComplexMethod:FirestorePendingSyncEngine.kt$FirestorePendingSyncEngine$private suspend fun &lt;T&gt; syncAdapterPendingChanges( adapter: EntitySyncAdapter&lt;T&gt;, userId: String, )</ID>
+    <ID>CognitiveComplexMethod:FirestorePendingSyncEngine.kt$FirestorePendingSyncEngine$suspend fun syncEntitiesToCloud( userId: String, chats: List&lt;Chat&gt;, messages: List&lt;Message&gt;, ): Result&lt;Unit&gt;</ID>
+    <ID>CognitiveComplexMethod:FirestoreSyncDocumentCache.kt$FirestoreSyncDocumentCache$open suspend fun prefetch( userId: String, events: List&lt;FirestoreSyncEvent&gt;, )</ID>
+    <ID>CognitiveComplexMethod:FirestoreSyncProductionWiring.kt$FirestoreBackedSyncEventQueryGateway$override fun listen( queryShape: FirestoreSyncEventFeedClient.QueryShape, onEvents: suspend (List&lt;FirestoreSyncEvent&gt;) -&gt; Unit, ): FirestoreSyncEventListenerRegistration</ID>
+    <ID>CognitiveComplexMethod:HttpFileDownloader.kt$HttpFileDownloader$@Suppress("CyclomaticComplexMethod") private suspend fun downloadFileInternal( config: FileDownloaderPort.FileDownloadConfig, downloadUrl: String, targetDirPath: String, existingBytes: Long, progressCallback: FileDownloaderPort.ProgressCallback?, ): FileDownloaderPort.DownloadResult</ID>
+    <ID>CognitiveComplexMethod:HttpFileDownloader.kt$HttpFileDownloader$private fun executeWithTrustedRedirects(initialRequest: Request): Response</ID>
+    <ID>CognitiveComplexMethod:HttpFileDownloader.kt$HttpFileDownloader$private suspend fun downloadWithRetry( request: Request, config: FileDownloaderPort.FileDownloadConfig, targetDir: File, progressCallback: FileDownloaderPort.ProgressCallback?, ): FileDownloaderPort.DownloadResult</ID>
+    <ID>CognitiveComplexMethod:KotlinWordPieceTokenizer.kt$KotlinWordPieceTokenizer$fun tokenize( text: String, maxLength: Int = 256, ): TokenizationResult</ID>
+    <ID>CognitiveComplexMethod:MessageSyncHandler.kt$MessageSyncHandler$override suspend fun upsertLocal( entity: MessageWithFiles, doc: DocumentSnapshot, overwrite: Boolean, ): UpsertLocalOutcome</ID>
+    <ID>CognitiveComplexMethod:MiniLMEmbeddingEngine.kt$MiniLMEmbeddingEngine$override suspend fun getEmbedding(text: String): FloatArray</ID>
+    <ID>CognitiveComplexMethod:ModelDownloadWorker.kt$ModelDownloadWorker$override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult</ID>
+    <ID>CognitiveComplexMethod:ModelFileScanner.kt$ModelFileScanner$override suspend fun deleteModelFile(localModelId: LocalModelId)</ID>
+    <ID>CognitiveComplexMethod:ModelFileScanner.kt$ModelFileScanner$private fun scanAssetArtifacts( modelsDir: File, expectedAsset: LocalModelAsset, ): AssetScanOutcome</ID>
+    <ID>CognitiveComplexMethod:PendingDocumentRetryQueue.kt$PendingDocumentRetryQueue$suspend fun drain()</ID>
+    <ID>CognitiveComplexMethod:ProfileAgentLoop.kt$ProfileAgentLoop$suspend fun run(messages: MutableList&lt;AgentLoopMessage&gt;)</ID>
+    <ID>CognitiveComplexMethod:QnnPackManifestStore.kt$QnnPackManifestStore$private fun parseManifest(manifestFile: File): ParsedManifest?</ID>
+    <ID>CognitiveComplexMethod:SensitivePersistenceSelfHealer.kt$SensitivePersistenceSelfHealer$fun decryptForRead( ref: SensitiveFieldRef, entityId: String, value: String?, sourceSide: String = ref.boundary.name, readRepairs: MutableList&lt;SensitiveRoomReadRepair&gt;? = null, ): String?</ID>
+    <ID>CognitiveComplexMethod:StudioMediaSyncHandler.kt$StudioMediaSyncHandler$override suspend fun upsertLocal( entity: StudioMediaEntity, doc: DocumentSnapshot, overwrite: Boolean, ): UpsertLocalOutcome</ID>
+    <ID>CognitiveComplexMethod:UtilityModelFileResolver.kt$UtilityModelFileResolver$override suspend fun resolveUtilityModelPath(utilityType: UtilityType): String?</ID>
+    <ID>CognitiveComplexMethod:WorkProgressParser.kt$WorkProgressParser$private fun parseRunning( workInfo: ObservedDownloadWork, currentDownloads: List&lt;FileProgress&gt;, ): DownloadProgressUpdate</ID>
+    <ID>CognitiveComplexMethod:XSearchRepository.kt$XSearchRepository$private fun searchPaginatedInternal( query: String, sortOrder: String = "relevancy", maxPostsPerAuthor: Int = MAX_POSTS_PER_AUTHOR, maxTotalPosts: Int = MAX_TOTAL_POSTS, nextToken: String? = null, ordering: XPostOrdering = XPostOrdering.IMPACT, skipDiscoveryFilters: Boolean = false, ): XSearchPaginatedResult</ID>
+    <ID>CognitiveComplexMethod:XaiExportParser.kt$XaiExportParser$override fun parseReader( entryName: String, reader: Reader, ): Pair&lt;List&lt;ConversationRecord&gt;, ParseHealthReport&gt;</ID>
+    <ID>CyclomaticComplexMethod:ActiveModelProviderImpl.kt$ActiveModelProviderImpl$@Suppress("ReturnCount") override suspend fun getActiveConfiguration(modelType: ModelType): ActiveModelConfiguration?</ID>
+    <ID>CyclomaticComplexMethod:ApiModelConfigSyncHandler.kt$ApiModelConfigSyncHandler$override fun fromFirestore(doc: DocumentSnapshot)</ID>
+    <ID>CyclomaticComplexMethod:CompositeToolExecutor.kt$CompositeToolExecutor$private suspend fun routeToolExecution(request: ToolCallRequest): ToolExecutionResult</ID>
+    <ID>CyclomaticComplexMethod:DefaultModelRepositoryImpl.kt$DefaultModelRepositoryImpl$private fun DefaultModelAssignmentView.toDomain(): DefaultModelAssignment</ID>
+    <ID>CyclomaticComplexMethod:DownloadFinalizeWorker.kt$DownloadFinalizeWorker$override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult</ID>
+    <ID>CyclomaticComplexMethod:ExtractToolExecutorImpl.kt$ExtractToolExecutorImpl$open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult</ID>
+    <ID>CyclomaticComplexMethod:ModelDownloadWorker.kt$ModelDownloadWorker$override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult</ID>
+    <ID>CyclomaticComplexMethod:SensitiveRoomReadRepairApplier.kt$SensitiveRoomReadRepairApplier$override suspend fun apply(repairs: List&lt;SensitiveRoomReadRepair&gt;)</ID>
+    <ID>CyclomaticComplexMethod:SyncPermissionDenied.kt$internal fun Throwable?.syncOperationErrorType(): OperationErrorType</ID>
+    <ID>CyclomaticComplexMethod:XSearchRepository.kt$XSearchRepository$private fun searchPaginatedInternal( query: String, sortOrder: String = "relevancy", maxPostsPerAuthor: Int = MAX_POSTS_PER_AUTHOR, maxTotalPosts: Int = MAX_TOTAL_POSTS, nextToken: String? = null, ordering: XPostOrdering = XPostOrdering.IMPACT, skipDiscoveryFilters: Boolean = false, ): XSearchPaginatedResult</ID>
+    <ID>NestedBlockDepth:AndroidFileAttachmentPort.kt$AndroidFileAttachmentPort$private fun getFileName(uri: Uri): String?</ID>
+    <ID>NestedBlockDepth:FirestoreSyncDocumentCache.kt$FirestoreSyncDocumentCache$open suspend fun prefetch( userId: String, events: List&lt;FirestoreSyncEvent&gt;, )</ID>
+    <ID>NestedBlockDepth:KotlinWordPieceTokenizer.kt$KotlinWordPieceTokenizer$fun tokenize( text: String, maxLength: Int = 256, ): TokenizationResult</ID>
+    <ID>NestedBlockDepth:OtelTelemetryEmitter.kt$OtelTelemetryEmitter$override suspend fun emitBatch(events: List&lt;TelemetryEventEntity&gt;): Result&lt;Unit&gt;</ID>
+    <ID>NestedBlockDepth:PendingDocumentRetryQueue.kt$PendingDocumentRetryQueue$suspend fun drain()</ID>
+    <ID>NestedBlockDepth:ProfileAgentLoop.kt$ProfileAgentLoop$suspend fun run(messages: MutableList&lt;AgentLoopMessage&gt;)</ID>
+    <ID>NestedBlockDepth:ProfileExportIngestionService.kt$ProfileExportIngestionService$private suspend fun ingestSingleZip( uri: String, corpusRunId: String, ): List&lt;ParseHealthReport&gt;</ID>
+    <ID>NestedBlockDepth:SQLiteVecInstaller.kt$SQLiteVecInstaller$internal fun installSQLiteVecExtension( apkSourceFiles: List&lt;File&gt;, outputDirectory: File, supportedAbis: List&lt;String&gt;, ): String</ID>
+    <ID>NestedBlockDepth:SQLiteVecInstaller.kt$SQLiteVecInstaller$private fun findApkLibrary( apkSourceFiles: List&lt;File&gt;, supportedAbis: List&lt;String&gt;, ): ApkLibrary</ID>
+  </CurrentIssues>
+</SmellBaseline>
