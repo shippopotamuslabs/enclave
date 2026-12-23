@@ -39,7 +39,12 @@ PR titles follow the house format enforced by
   emulator soak (`nightly-soak`), and the quarantine sidecar.
 - **Weekly:** CodeQL (`codeql.yml`, Friday schedule) is the
   security-scanning signal. Findings surface as a failed scheduled
-  run for triage.
+  run for triage. Dependency vulnerability scanning
+  (`security-dependencies.yml`, ENC-951) runs in the same Friday
+  window (02:00 UTC) and on PRs that change dependency manifests —
+  never on unrelated PRs and never as a required gate. Scheduled
+  findings fail that run and update one tracking issue; PR findings
+  are advisory warnings in the run summaries.
 
 ## 3. Quarantine
 

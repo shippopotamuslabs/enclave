@@ -183,6 +183,19 @@ telephoto-zoomable-image-coil3 = { group = "me.saket.telephoto", name = "zoomabl
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 commonmark-ext-tables = { group = "org.commonmark", name = "commonmark-ext-gfm-tables", version.ref = "commonmark" }
 konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
+# ENC-951: migrated from inline literals in module build files
+# (declaration-site moves only; versions unchanged, so the weekly
+# catalog scan covers them). jna-android intentionally pins 5.18.1
+# (the @aar artifact the agent/docgen modules ship) and does NOT
+# reuse versions.jna (5.19.1, the JVM-only testRuntimeOnly pin);
+# @aar semantics are preserved at the usage sites via
+# `artifact { type = "aar" }`.
+jna-android = { group = "net.java.dev.jna", name = "jna", version = "5.18.1" }
+sqlite-android = { group = "com.github.requery", name = "sqlite-android", version = "3.49.0" }
+security-crypto = { group = "androidx.security", name = "security-crypto", version = "1.1.0" }
+detekt-api = { group = "io.gitlab.arturbosch.detekt", name = "detekt-api", version.ref = "detekt" }
+detekt-parser = { group = "io.gitlab.arturbosch.detekt", name = "detekt-parser", version.ref = "detekt" }
+robolectric-android-all-instrumented = { group = "org.robolectric", name = "android-all-instrumented", version = "14-robolectric-10818077-i7" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

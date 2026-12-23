@@ -178,7 +178,7 @@ val robolectricAndroidAll = configurations.register("robolectricAndroidAll") {
     isCanBeConsumed = false
 }
 dependencies {
-    add("robolectricAndroidAll", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    add("robolectricAndroidAll", libs.robolectric.android.all.instrumented)
 }
 val installRobolectricAndroidAll = tasks.register<Copy>("installRobolectricAndroidAll") {
     from(robolectricAndroidAll)

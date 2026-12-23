@@ -89,7 +89,7 @@ dependencies {
     implementation(libs.onnxruntime.android)
 
     // SQLite Android wrapper to bypass load_extension restrictions
-    implementation("com.github.requery:sqlite-android:3.49.0")
+    implementation(libs.sqlite.android)
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
@@ -117,7 +117,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
 
     // Security — EncryptedSharedPreferences for BYOK API key storage
-    implementation("androidx.security:security-crypto:1.1.0")
+    implementation(libs.security.crypto)
 
     // Markdown to HTML conversion
     implementation(libs.commonmark)
