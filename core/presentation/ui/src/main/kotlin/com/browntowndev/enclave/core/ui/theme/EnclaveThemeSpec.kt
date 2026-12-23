@@ -53,8 +53,15 @@ data class EnclaveShapes(
     val mediumCorner: Dp,
     val largeCorner: Dp,
     val extraLargeCorner: Dp,
-    /** Button press morph (ENC-137, Button Shape Gospel §8.6) as one coherent spec value. */
-    val buttonPressMorph: EnclaveButtonPressMorph,
+    /**
+     * Button press morph (ENC-137, Button Shape Gospel §8.6): resting and
+     * pressed corners plus press scale, carried as spec values. Rests square
+     * (medium corner, pill pending ratification) and presses to 0.96 scale
+     * with corners unchanged.
+     */
+    val buttonRestCorner: Dp,
+    val buttonPressedCorner: Dp,
+    val buttonPressScale: Float,
     /**
      * Locked chat user-bubble shape (ENC-419, UI_DESIGN_SPEC §2 preserve):
      * 16.dp corners with the 3.dp bottom-end tail.
@@ -130,19 +137,6 @@ private val LockedThumbnailCornerShape: Shape = RoundedCornerShape(6.dp)
 
 /** Progress pill clip (ENC-420): 50% corner. */
 private val LockedPillShape: Shape = RoundedCornerShape(50)
-
-/**
- * Button press morph (ENC-137): resting corner, pressed corner, and press
- * scale travel together. Rests square (medium corner, pill pending
- * ratification) and presses to 0.96 scale with corners unchanged.
- */
-@Immutable
-data class EnclaveButtonPressMorph(
-    val restCorner: Dp,
-    val pressedCorner: Dp,
-    val pressScale: Float,
-) {
-}
 
 /**
  * Surface border policy carried by the spec (ENC-39, UI_DESIGN_SPEC §1.4.4):
@@ -381,12 +375,9 @@ internal fun tonalShapes(): EnclaveShapes {
         mediumCorner = mediumCorner,
         largeCorner = ShippopotamusShapeScale.large,
         extraLargeCorner = ShippopotamusShapeScale.extraLarge,
-        buttonPressMorph =
-            EnclaveButtonPressMorph(
-                restCorner = mediumCorner,
-                pressedCorner = mediumCorner,
-                pressScale = ShippopotamusButtonPressedScale,
-            ),
+        buttonRestCorner = mediumCorner,
+        buttonPressedCorner = mediumCorner,
+        buttonPressScale = ShippopotamusButtonPressedScale,
         userBubbleShape = LockedUserBubbleShape,
         inputBarShape = LockedInputBarShape,
         promptHeaderShape = LockedPromptHeaderShape,

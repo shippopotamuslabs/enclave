@@ -28,11 +28,11 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * `animateDpAsState`/`animateFloatAsState` directly — corner is read via
  * `.value` in composition (subscribing the button scope) and scale inside the
  * `graphicsLayer` lambda, so every animation frame reaches the buttons.
- * Corners/scale come from the active spec's single press-morph value
- * (`EnclaveThemeAccessor.shapes.buttonPressMorph`): Tonal currently rests
- * square (medium corner, pill pending ratification) and presses to 0.96
- * scale with corners unchanged; Neo's [EnclaveButtonPressMorph.noMorph]
- * keeps equal corners and 1.0f scale, so Neo renders pixel-identical.
+ * Corners/scale come from the active spec's press-morph values
+ * (`EnclaveThemeAccessor.shapes.buttonRestCorner`,
+ * `buttonPressedCorner`, `buttonPressScale`): the buttons currently rest
+ * square (medium corner, pill pending ratification) and press to 0.96
+ * scale with corners unchanged.
  *
  * Reduced motion: when the platform animator duration scale is 0
  * (`Settings.Global.ANIMATOR_DURATION_SCALE`, the platform animations-off
@@ -49,7 +49,7 @@ internal class EnclaveButtonPressState(
 internal fun rememberEnclaveButtonPressState(): EnclaveButtonPressState {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val morph = EnclaveThemeAccessor.shapes.buttonPressMorph
+    val shapes = EnclaveThemeAccessor.shapes
     val context = LocalContext.current
     val reducedMotion =
         remember(context) {
@@ -73,13 +73,13 @@ internal fun rememberEnclaveButtonPressState(): EnclaveButtonPressState {
         }
     val corner =
         animateDpAsState(
-            targetValue = if (pressed) morph.pressedCorner else morph.restCorner,
+            targetValue = if (pressed) shapes.buttonPressedCorner else shapes.buttonRestCorner,
             animationSpec = cornerSpec,
             label = "enclaveButtonCorner",
         )
     val scale =
         animateFloatAsState(
-            targetValue = if (pressed) morph.pressScale else 1.0f,
+            targetValue = if (pressed) shapes.buttonPressScale else 1.0f,
             animationSpec = scaleSpec,
             label = "enclaveButtonPressScale",
         )

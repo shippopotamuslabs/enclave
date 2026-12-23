@@ -54,27 +54,21 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
-    fun tonalButtonPressMorph_squareRestPressedAndScaleMatchTokensBothModes() {
+    fun tonalButtonPress_squareRestPressedAndScaleMatchTokensBothModes() {
         // ENC-137: shipped square Tonal geometry retained pending Sean's
         // ratification of the pill default; pill token stays unwired.
         for (dark in listOf(true, false)) {
-            val morph = TonalSpec.resolve(dark = dark).shapes.buttonPressMorph
-            assertEquals(
-                EnclaveButtonPressMorph(
-                    restCorner = ShippopotamusShapeScale.medium,
-                    pressedCorner = ShippopotamusShapeScale.medium,
-                    pressScale = ShippopotamusButtonPressedScale,
-                ),
-                morph,
-            )
-            assertEquals(ShippopotamusShapeScale.medium, morph.restCorner)
-            assertEquals(12.dp, morph.restCorner)
-            assertEquals(12.dp, morph.pressedCorner)
+            val shapes = TonalSpec.resolve(dark = dark).shapes
+            assertEquals(ShippopotamusShapeScale.medium, shapes.buttonRestCorner)
+            assertEquals(ShippopotamusShapeScale.medium, shapes.buttonPressedCorner)
+            assertEquals(12.dp, shapes.buttonRestCorner)
+            assertEquals(12.dp, shapes.buttonPressedCorner)
             assertEquals(
                 RoundedCornerShape(ShippopotamusShapeScale.medium),
-                RoundedCornerShape(morph.pressedCorner),
+                RoundedCornerShape(shapes.buttonPressedCorner),
             )
-            assertEquals(0.96f, morph.pressScale, 0.001f)
+            assertEquals(ShippopotamusButtonPressedScale, shapes.buttonPressScale, 0.001f)
+            assertEquals(0.96f, shapes.buttonPressScale, 0.001f)
         }
     }
 
