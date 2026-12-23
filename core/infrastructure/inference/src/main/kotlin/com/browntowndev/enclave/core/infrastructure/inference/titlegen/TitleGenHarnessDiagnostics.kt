@@ -19,16 +19,19 @@ private data class HarnessAssetPaths(
     val tokenizerPath: String?,
     val encoderSize: Long?,
     val encoderShaPrefix: String?,
-)
-
-/** Non-null asset paths for a resolved harness run (ENC-936 grouping). */
-private data class ResolvedHarnessAssets(
-    val encoderPath: String,
-    val decoderPath: String,
-    val tokenizerPath: String,
-    val encoderSize: Long?,
-    val encoderShaPrefix: String?,
-)
+) {
+    /**
+     * Validates all three paths are non-null and returns this holder for the resolved stage.
+     * Applies the same three requireNotNull checks (encoder, decoder, tokenizer order) that
+     * previously built the resolved holder, at the same call point in run().
+     */
+    fun resolved(): HarnessAssetPaths {
+        requireNotNull(encoderPath)
+        requireNotNull(decoderPath)
+        requireNotNull(tokenizerPath)
+        return this
+    }
+}
 
 private data class HarnessFailure(
     val stage: String,
@@ -126,14 +129,7 @@ object TitleGenHarnessDiagnostics {
             )
         if (unresolved != null) return unresolved
 
-        val resolvedAssets =
-            ResolvedHarnessAssets(
-                encoderPath = requireNotNull(encoderPath),
-                decoderPath = requireNotNull(decoderPath),
-                tokenizerPath = requireNotNull(tokenizerPath),
-                encoderSize = encoderSize,
-                encoderShaPrefix = encoderShaPrefix,
-            )
+        val resolvedAssets = assetPaths.resolved()
 
         return try {
             runHarnessGeneration(
@@ -204,7 +200,7 @@ object TitleGenHarnessDiagnostics {
     private suspend fun runHarnessGeneration(
         context: Context,
         userPrompt: String,
-        assets: ResolvedHarnessAssets,
+        assets: HarnessAssetPaths,
         portGenerateTitle: suspend (String) -> String?,
         loggingPort: LoggingPort,
     ): Report {
@@ -215,7 +211,9 @@ object TitleGenHarnessDiagnostics {
                     .bufferedReader()
                     .use { it.readText() },
             )
-        val tokenizer = Lfm2BpeTokenizer.fromTokenizerJson(File(assets.tokenizerPath).readText())
+        val encoderPath = requireNotNull(assets.encoderPath)
+        val tokenizerPath = requireNotNull(assets.tokenizerPath)
+        val tokenizer = Lfm2BpeTokenizer.fromTokenizerJson(File(tokenizerPath).readText())
 
         val preflight =
             blankInstructionReport(
@@ -227,7 +225,7 @@ object TitleGenHarnessDiagnostics {
         if (preflight != null) return preflight
 
         val environment = OrtEnvironment.getEnvironment()
-        val session = createSession(environment = environment, modelPath = assets.encoderPath)
+        val session = createSession(environment = environment, modelPath = encoderPath)
         return session.use { openSession ->
             val generation =
                 runTitleGeneration(
@@ -268,7 +266,7 @@ object TitleGenHarnessDiagnostics {
 
     private fun generationReport(
         userPrompt: String,
-        assets: ResolvedHarnessAssets,
+        assets: HarnessAssetPaths,
         config: TitleGenAssetConfig,
         outcome: HarnessGenerationOutcome,
     ): Report =
@@ -293,7 +291,7 @@ object TitleGenHarnessDiagnostics {
 
     private suspend fun blankInstructionReport(
         userPrompt: String,
-        assets: ResolvedHarnessAssets,
+        assets: HarnessAssetPaths,
         config: TitleGenAssetConfig,
         portGenerateTitle: suspend (String) -> String?,
     ): Report? =
@@ -311,7 +309,7 @@ object TitleGenHarnessDiagnostics {
 
     private suspend fun exceptionReport(
         userPrompt: String,
-        assets: ResolvedHarnessAssets,
+        assets: HarnessAssetPaths,
         exception: Exception,
         portGenerateTitle: suspend (String) -> String?,
     ): Report =
@@ -361,7 +359,7 @@ object TitleGenHarnessDiagnostics {
 
     private suspend fun baseReport(
         userPrompt: String,
-        assets: ResolvedHarnessAssets,
+        assets: HarnessAssetPaths,
         config: TitleGenAssetConfig,
         portGenerateTitle: suspend (String) -> String?,
         failure: HarnessFailure,

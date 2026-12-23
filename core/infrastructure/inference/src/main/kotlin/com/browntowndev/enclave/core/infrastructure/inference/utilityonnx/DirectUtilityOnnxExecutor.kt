@@ -3,8 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.inference.utilityonnx
 import ai.onnxruntime.OrtEnvironment
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.Lfm2BpeTokenizer
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenAssetConfig
-import com.browntowndev.enclave.core.infrastructure.inference.titlegen.createSession
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenerationInputs
+import com.browntowndev.enclave.core.infrastructure.inference.titlegen.createSession
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.runTitleGeneration
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import java.io.File

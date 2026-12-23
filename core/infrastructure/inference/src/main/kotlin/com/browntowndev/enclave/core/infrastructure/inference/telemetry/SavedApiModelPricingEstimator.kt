@@ -7,7 +7,7 @@ import javax.inject.Inject
 class SavedApiModelPricingEstimator
     @Inject
     constructor() {
-        internal fun estimateCostUsd(
+        fun estimateCostUsd(
             pricing: ApiModelSavedPricing,
             tokens: TokenCounts,
             /**

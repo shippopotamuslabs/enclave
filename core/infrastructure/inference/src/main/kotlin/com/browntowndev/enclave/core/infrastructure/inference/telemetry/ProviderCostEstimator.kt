@@ -13,7 +13,7 @@ data class CostEstimate(
 )
 
 /** Token counts billed for one provider turn (ENC-936: grouped from cost-estimator parameter lists). */
-internal data class TokenCounts(
+data class TokenCounts(
     val inputTokens: Int? = null,
     val outputTokens: Int? = null,
     val reasoningTokens: Int? = null,
@@ -26,7 +26,7 @@ class ProviderCostEstimator
     constructor(
         private val savedPricingEstimator: SavedApiModelPricingEstimator,
     ) {
-        internal fun estimateAnthropic(
+        fun estimateAnthropic(
             tokens: TokenCounts,
             savedPricing: ApiModelSavedPricing? = null,
         ): CostEstimate =

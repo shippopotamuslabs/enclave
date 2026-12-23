@@ -134,7 +134,7 @@ open class InferenceTelemetrySupport
                 ),
             )
 
-        internal open fun localTurnTelemetry(
+        open fun localTurnTelemetry(
             context: CaptureContext,
             providerLabel: String,
             modelLabel: String,
