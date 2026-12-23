@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.BufferedSource
 
 internal class FalQueueStatusStream(
     private val okHttpClient: OkHttpClient,
@@ -23,23 +24,26 @@ internal class FalQueueStatusStream(
                 .header("Accept", "text/event-stream")
                 .get()
                 .build()
-        okHttpClient.newCall(request).execute().use { response ->
+        return okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IllegalStateException("fal queue status stream failed: ${response.code}")
             }
-            var lastStatus: JsonObject? = null
             response.body.source().use { rawSource ->
-                val source = rawSource.buffer()
-                while (!source.exhausted()) {
-                    val event = parseEventLine(source.readUtf8Line()) ?: continue
-                    lastStatus = event
-                    if (event.queueStatusValue()?.lowercase() in TERMINAL_QUEUE_STATUSES) {
-                        return event
-                    }
-                }
+                readTerminalStatus(rawSource.buffer())
             }
-            return lastStatus ?: throw IllegalStateException("fal queue status stream ended without status")
         }
+    }
+
+    private fun readTerminalStatus(source: BufferedSource): JsonObject {
+        var lastStatus: JsonObject? = null
+        while (!source.exhausted()) {
+            val event = parseEventLine(source.readUtf8Line()) ?: continue
+            lastStatus = event
+            if (event.queueStatusValue()?.lowercase() in TERMINAL_QUEUE_STATUSES) {
+                return event
+            }
+        }
+        return lastStatus ?: throw IllegalStateException("fal queue status stream ended without status")
     }
 
     private fun parseEventLine(line: String?): JsonObject? {

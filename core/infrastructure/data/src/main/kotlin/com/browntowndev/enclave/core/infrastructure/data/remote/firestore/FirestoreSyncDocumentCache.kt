@@ -47,7 +47,8 @@ internal open class FirestoreSyncDocumentCache(
         // Recursively resolve and fetch parents
         var currentSnapshots = rootSnapshots.values.filterNotNull()
         while (currentSnapshots.isNotEmpty()) {
-            val parentRefs = collectParentPaths(userId, currentSnapshots, fetchedPaths)
+            val parentRefs =
+                collectParentPaths(userId = userId, snapshots = currentSnapshots, fetchedPaths = fetchedPaths)
             if (parentRefs.isEmpty()) break
 
             val parentSnapshots = fetchDocumentsParallel(parentRefs)
@@ -77,7 +78,9 @@ internal open class FirestoreSyncDocumentCache(
     ): Set<String> {
         val parentRefs = mutableSetOf<String>()
         for (snapshot in snapshots) {
-            parentRefs.addAll(unfetchedParentPaths(userId, snapshot, fetchedPaths))
+            parentRefs.addAll(
+                unfetchedParentPaths(userId = userId, snapshot = snapshot, fetchedPaths = fetchedPaths),
+            )
         }
         return parentRefs
     }

@@ -159,17 +159,24 @@ internal object SQLiteVecInstaller {
         val apkLibrary = findApkLibrary(apkSourceFiles, supportedAbis)
         if (!extractedLibrary.exists() || extractedLibrary.length() != apkLibrary.size) {
             outputDirectory.mkdirs()
-            ZipFile(apkLibrary.apkSourceFile).use { zipFile ->
-                zipFile.getInputStream(zipFile.getEntry(apkLibrary.entryName)).use { input ->
-                    extractedLibrary.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-            }
+            extractLibrary(apkLibrary, extractedLibrary)
             extractedLibrary.setReadable(true, false)
             extractedLibrary.setExecutable(true, false)
         }
         return extractedLibrary.absolutePath.removeSuffix(".so")
+    }
+
+    private fun extractLibrary(
+        apkLibrary: ApkLibrary,
+        extractedLibrary: File,
+    ) {
+        ZipFile(apkLibrary.apkSourceFile).use { zipFile ->
+            zipFile.getInputStream(zipFile.getEntry(apkLibrary.entryName)).use { input ->
+                extractedLibrary.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+        }
     }
 
     private fun findApkLibrary(
@@ -177,23 +184,33 @@ internal object SQLiteVecInstaller {
         supportedAbis: List<String>,
     ): ApkLibrary {
         val candidateEntries = supportedAbis.map { abi -> "lib/$abi/$SQLITE_VEC_LIBRARY_FILE_NAME" }
-        apkSourceFiles
-            .filter(File::exists)
-            .forEach { apkSourceFile ->
-                ZipFile(apkSourceFile).use { zipFile ->
-                    candidateEntries.forEach { entryName ->
-                        val entry = zipFile.getEntry(entryName)
-                        if (entry != null) {
-                            return ApkLibrary(
-                                apkSourceFile = apkSourceFile,
-                                entryName = entryName,
-                                size = entry.size,
-                            )
-                        }
+        val found =
+            apkSourceFiles
+                .filter(File::exists)
+                .firstNotNullOfOrNull { apkSourceFile ->
+                    ZipFile(apkSourceFile).use { zipFile ->
+                        findLibraryInZip(zipFile, apkSourceFile, candidateEntries)
                     }
                 }
+        return found ?: throw IllegalStateException("Unable to find $SQLITE_VEC_LIBRARY_FILE_NAME in installed APK sources")
+    }
+
+    private fun findLibraryInZip(
+        zipFile: ZipFile,
+        apkSourceFile: File,
+        candidateEntries: List<String>,
+    ): ApkLibrary? {
+        for (entryName in candidateEntries) {
+            val entry = zipFile.getEntry(entryName)
+            if (entry != null) {
+                return ApkLibrary(
+                    apkSourceFile = apkSourceFile,
+                    entryName = entryName,
+                    size = entry.size,
+                )
             }
-        throw IllegalStateException("Unable to find $SQLITE_VEC_LIBRARY_FILE_NAME in installed APK sources")
+        }
+        return null
     }
 
     private data class ApkLibrary(

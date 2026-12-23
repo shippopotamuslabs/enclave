@@ -134,7 +134,13 @@ class OtelTelemetryEmitter(
         when (event) {
             is InferenceOutcome -> emitInferenceOutcome(entity, event, logger)
             is ToolOutcome -> emitToolOutcome(entity, event, logger)
-            is OperationOutcome -> emitOperationOutcome(entity, event, logger, instruments.operationCounter)
+            is OperationOutcome ->
+                emitOperationOutcome(
+                    entity = entity,
+                    outcome = event,
+                    logger = logger,
+                    counter = instruments.operationCounter,
+                )
             is ProviderMetric -> recordProviderMetric(event, instruments.histogram)
             else -> emitFallback(entity, logger, IllegalArgumentException("Unsupported telemetry event"))
         }

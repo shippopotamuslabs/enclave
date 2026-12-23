@@ -1,20 +1,21 @@
 package com.browntowndev.enclave.core.infrastructure.data.tokenizer
 
 import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
 /**
- * Characterization pins for [KotlinWordPieceTokenizer] (ENC-929): the tokenizer
- * had no direct tests, so these record its current WordPiece behavior before
- * the tokenize-extraction refactor — CLS/SEP placement, padding, greedy
- * longest-match subwords, the single UNK for an unmatched remainder, and
- * truncation to `maxLength - 2` tokens.
+ * Characterization pins for [KotlinWordPieceTokenizer] (ENC-929/ENC-940): the
+ * tokenizer had no direct tests, so these record its current WordPiece
+ * behavior — CLS/SEP placement, padding, greedy longest-match subwords, the
+ * single UNK for an unmatched remainder, and truncation to `maxLength - 2`
+ * tokens.
  *
  * Vocab ids follow line order: [PAD]=0, [UNK]=1, [CLS]=2, [SEP]=3, hello=4,
- * world=5, ##s=6, test=7.
+ * world=5, ##s=6, test=7, ##ing=8.
  */
 @Tag("characterization")
 class KotlinWordPieceTokenizerTest {
@@ -23,7 +24,7 @@ class KotlinWordPieceTokenizerTest {
 
     private fun tokenizer(): KotlinWordPieceTokenizer {
         val vocabFile = File(tempDir, "vocab.txt")
-        vocabFile.writeText("[PAD]\n[UNK]\n[CLS]\n[SEP]\nhello\nworld\n##s\ntest\n")
+        vocabFile.writeText("[PAD]\n[UNK]\n[CLS]\n[SEP]\nhello\nworld\n##s\ntest\n##ing\n")
         return KotlinWordPieceTokenizer(vocabFile)
     }
 
@@ -63,5 +64,39 @@ class KotlinWordPieceTokenizerTest {
 
         assertArrayEquals(longArrayOf(2, 4, 5, 3), result.inputIds)
         assertArrayEquals(longArrayOf(1, 1, 1, 1), result.attentionMask)
+    }
+
+    @Test
+    fun `known word emits cls word sep with attention mask`() {
+        val result = tokenizer().tokenize(text = "hello", maxLength = 8)
+
+        assertEquals(2L, result.inputIds[0])
+        assertEquals(4L, result.inputIds[1])
+        assertEquals(3L, result.inputIds[2])
+        assertEquals(0L, result.inputIds[3])
+        assertEquals(1L, result.attentionMask[0])
+        assertEquals(1L, result.attentionMask[1])
+        assertEquals(1L, result.attentionMask[2])
+        assertEquals(0L, result.attentionMask[3])
+        assertEquals(0L, result.tokenTypeIds[0])
+    }
+
+    @Test
+    fun `unknown word emits unk token`() {
+        val result = tokenizer().tokenize(text = "zzz", maxLength = 8)
+
+        assertEquals(2L, result.inputIds[0])
+        assertEquals(1L, result.inputIds[1])
+        assertEquals(3L, result.inputIds[2])
+    }
+
+    @Test
+    fun `continuation subword uses hash prefix`() {
+        val result = tokenizer().tokenize(text = "helloing", maxLength = 8)
+
+        assertEquals(2L, result.inputIds[0])
+        assertEquals(4L, result.inputIds[1])
+        assertEquals(8L, result.inputIds[2])
+        assertEquals(3L, result.inputIds[3])
     }
 }
