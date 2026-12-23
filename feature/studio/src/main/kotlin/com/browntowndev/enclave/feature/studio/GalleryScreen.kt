@@ -91,14 +91,18 @@ fun GalleryScreen(
     onMoveMedia: (Set<String>, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state = rememberGalleryScreenState()
-    val derived =
-        rememberGalleryDerived(
-            uiState = uiState,
-            selectedAlbumId = state.selectedAlbumId,
-            selectedAlbumIds = state.selectedAlbumIds,
-            selectedMediaItemIds = state.selectedMediaItemIds,
-        )
+    val isAddAlbumDialogOpenState = rememberSaveable { mutableStateOf(false) }
+    val isRenameAlbumDialogOpenState = rememberSaveable { mutableStateOf(false) }
+    val selectedAlbumIdState = rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedAlbumIdsState = rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val selectedMediaItemIdsState = rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val showMoveBottomSheetState = rememberSaveable { mutableStateOf(false) }
+    val showDeleteDialogState = rememberSaveable { mutableStateOf(false) }
+    val showDeleteAlbumsDialogState = rememberSaveable { mutableStateOf(false) }
+    val state = GalleryScreenState(
+        isAddAlbumDialogOpenState, isRenameAlbumDialogOpenState, selectedAlbumIdState, selectedAlbumIdsState,
+        selectedMediaItemIdsState, showMoveBottomSheetState, showDeleteDialogState, showDeleteAlbumsDialogState)
+    val derived = rememberGalleryDerived(uiState, state.selectedAlbumId, state.selectedAlbumIds, state.selectedMediaItemIds)
 
     // Overlay glass seam: see EnclaveTabScaffold KDoc; grids own chrome.top clearance.
     EnclaveTabScaffold(
@@ -166,6 +170,7 @@ private class GalleryScreenState(
 
     fun clearSelection() {
         selectedMediaItemIds = emptySet()
+        selectedAlbumIds = emptySet()
     }
 
     fun toggleAlbumSelection(albumId: String) {
@@ -174,30 +179,6 @@ private class GalleryScreenState(
 
     fun toggleMediaSelection(itemId: String) {
         selectedMediaItemIds = selectedMediaItemIds.toggledMembership(itemId)
-    }
-}
-
-@Composable
-private fun rememberGalleryScreenState(): GalleryScreenState {
-    val isAddAlbumDialogOpen = rememberSaveable { mutableStateOf(false) }
-    val isRenameAlbumDialogOpen = rememberSaveable { mutableStateOf(false) }
-    val selectedAlbumId = rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedAlbumIds = rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val selectedMediaItemIds = rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val showMoveBottomSheet = rememberSaveable { mutableStateOf(false) }
-    val showDeleteDialog = rememberSaveable { mutableStateOf(false) }
-    val showDeleteAlbumsDialog = rememberSaveable { mutableStateOf(false) }
-    return remember {
-        GalleryScreenState(
-            isAddAlbumDialogOpen,
-            isRenameAlbumDialogOpen,
-            selectedAlbumId,
-            selectedAlbumIds,
-            selectedMediaItemIds,
-            showMoveBottomSheet,
-            showDeleteDialog,
-            showDeleteAlbumsDialog,
-        )
     }
 }
 

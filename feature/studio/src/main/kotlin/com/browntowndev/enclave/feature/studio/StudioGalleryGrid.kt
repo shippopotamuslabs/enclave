@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -101,15 +103,15 @@ internal fun StudioGalleryList(
     onMediaLongClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val derived =
-        rememberStudioGalleryListDerived(
-            groupedGallery = groupedGallery,
-            isGenerating = isGenerating,
-            activeGenerationPrompt = activeGenerationPrompt,
-            generationPlaceholderCount = generationPlaceholderCount,
-            listState = listState,
-            topPadding = topPadding,
-        )
+    val promptHeaders = rememberStudioPromptHeaders(groupedGallery, isGenerating, activeGenerationPrompt, generationPlaceholderCount)
+    val galleryRowsByGroup =
+        rememberStudioGalleryRowsByGroup(groupedGallery, isGenerating, activeGenerationPrompt, generationPlaceholderCount)
+    val generationPlaceholderRows = rememberStudioGenerationPlaceholderRows(generationPlaceholderCount)
+    val stickyHeaderHeightState = remember { mutableIntStateOf(0) }
+    val expandedPromptHeaderKeysState = rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val derived = rememberStudioGalleryListDerived(
+        promptHeaders, galleryRowsByGroup, generationPlaceholderRows, stickyHeaderHeightState,
+        expandedPromptHeaderKeysState, listState, topPadding)
 
     LazyColumn(
         state = listState,
@@ -160,34 +162,16 @@ private class StudioGalleryListDerived(
 
 @Composable
 private fun rememberStudioGalleryListDerived(
-    groupedGallery: List<StudioGalleryGroup>,
-    isGenerating: Boolean,
-    activeGenerationPrompt: String?,
-    generationPlaceholderCount: Int,
+    promptHeaders: List<StudioPromptHeaderInfo>,
+    galleryRowsByGroup: List<Pair<List<StudioGalleryRow>, List<StudioGalleryRow>>>,
+    generationPlaceholderRows: List<List<Int>>,
+    stickyHeaderHeightState: MutableIntState,
+    expandedPromptHeaderKeysState: MutableState<List<String>>,
     listState: LazyListState,
     topPadding: Dp,
 ): StudioGalleryListDerived {
-    val promptHeaders =
-        rememberStudioPromptHeaders(
-            groupedGallery = groupedGallery,
-            isGenerating = isGenerating,
-            activeGenerationPrompt = activeGenerationPrompt,
-            generationPlaceholderCount = generationPlaceholderCount,
-        )
-    // Single derivation per group, partitioned once into visible rows and
-    // remaining placeholder rows; the LazyColumn body consumes these pairs
-    // instead of rebuilding the same rows inside the DSL.
-    val galleryRowsByGroup =
-        rememberStudioGalleryRowsByGroup(
-            groupedGallery = groupedGallery,
-            isGenerating = isGenerating,
-            activeGenerationPrompt = activeGenerationPrompt,
-            generationPlaceholderCount = generationPlaceholderCount,
-        )
-    val generationPlaceholderRows = rememberStudioGenerationPlaceholderRows(generationPlaceholderCount)
-    val stickyHeaderHeightState = remember { mutableIntStateOf(0) }
     var stickyHeaderHeightPx by stickyHeaderHeightState
-    var expandedPromptHeaderKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var expandedPromptHeaderKeys by expandedPromptHeaderKeysState
     LaunchedEffect(promptHeaders) {
         val activeHeaderKeys = promptHeaders.map { header -> header.key }
         expandedPromptHeaderKeys = expandedPromptHeaderKeys.filter { key -> key in activeHeaderKeys }
