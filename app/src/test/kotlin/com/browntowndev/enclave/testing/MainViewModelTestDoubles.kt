@@ -26,7 +26,6 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.application.port.security.BiometricCipherPort
 import com.browntowndev.enclave.application.usecase.download.CheckModelEligibilityUseCase
 import com.browntowndev.enclave.application.usecase.download.CheckModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
@@ -40,7 +39,6 @@ import com.browntowndev.enclave.application.usecase.security.DetectVaultReconcil
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
-import javax.crypto.Cipher
 import kotlinx.coroutines.delay
 
 /**
@@ -199,33 +197,8 @@ class FakeStartCloudSyncListeningUseCase(
     }
 }
 
-/** Recording [BiometricCipherPort] double; ciphers are opaque tokens in these tests. */
-class FakeBiometricCipherPort : BiometricCipherPort {
-    var encryptCipher: Cipher? = null
-    var decryptCipher: Cipher? = null
-    var storeResult: Result<Unit> = Result.success(Unit)
-    var decryptResult: ByteArray? = null
-    val storeBytesCalls = mutableListOf<Triple<String, ByteArray, Cipher>>()
-    val decryptCalls = mutableListOf<Pair<String, Cipher>>()
-
-    override fun getEncryptCipher(key: String): Cipher? = encryptCipher
-
-    override fun getDecryptCipher(key: String): Cipher? = decryptCipher
-
-    override suspend fun storeSecureBytesWithCipher(
-        key: String,
-        value: ByteArray,
-        cipher: Cipher,
-    ): Result<Unit> {
-        storeBytesCalls += Triple(key, value, cipher)
-        return storeResult
-    }
-
-    override fun decryptBytesWithCipher(key: String, cipher: Cipher): ByteArray? {
-        decryptCalls += key to cipher
-        return decryptResult
-    }
-}
+/** Recording biometric cipher double: the canonical :core:support:testing fake. */
+typealias FakeBiometricCipherPort = com.browntowndev.enclave.core.testing.FakeBiometricCipherPort
 
 /** Recording [ViewModelErrorHandler] double: the canonical :core:support:testing fake. */
 typealias FakeViewModelErrorHandler = com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler

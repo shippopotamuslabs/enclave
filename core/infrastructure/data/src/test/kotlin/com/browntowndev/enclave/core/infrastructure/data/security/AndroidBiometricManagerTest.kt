@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.security
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
 import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 @ExtendWith(RobolectricExtension::class)
@@ -85,7 +87,12 @@ class AndroidBiometricManagerTest {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16) { 3 }, "AES"))
 
-            val result = subject.storeSecureBytesWithCipher("test_store_key", secret.toByteArray(Charsets.UTF_8), cipher)
+            val result =
+                subject.storeSecureBytesWithCipher(
+                    "test_store_key",
+                    secret.toByteArray(Charsets.UTF_8),
+                    BiometricCipherHandle(cipher),
+                )
 
             assertTrue(result.isSuccess)
             // The encrypted payload and IV were persisted under the key.
@@ -98,4 +105,44 @@ class AndroidBiometricManagerTest {
             assertTrue(loggingPort.infoCalls.isNotEmpty())
             assertTrue(loggingPort.infoCalls.all { (_, message) -> !message.contains(secret) })
         }
+
+    // Characterization (ENC-1025): a blob written by an encrypt cipher decrypts
+    // through a decrypt cipher initialized with the persisted IV, using the same
+    // prefs keys (`<key>_data` / `<key>_iv`, Base64 NO_WRAP) production reads.
+    @Test
+    fun storeThenDecryptBytesWithCipher_roundTripsPlaintext(): Unit =
+        runTest {
+            val secret = "round-trip-secret-123".toByteArray(Charsets.UTF_8)
+            val keySpec = SecretKeySpec(ByteArray(16) { 3 }, "AES")
+            val encryptCipher = Cipher.getInstance("AES/GCM/NoPadding")
+            encryptCipher.init(Cipher.ENCRYPT_MODE, keySpec)
+
+            val stored =
+                subject.storeSecureBytesWithCipher("round_trip_key", secret, BiometricCipherHandle(encryptCipher))
+            assertTrue(stored.isSuccess)
+
+            val prefs = context.getSharedPreferences("biometric_prefs", Context.MODE_PRIVATE)
+            val iv =
+                android.util.Base64.decode(
+                    prefs.getString("round_trip_key_iv", null),
+                    android.util.Base64.NO_WRAP,
+                )
+            val decryptCipher = Cipher.getInstance("AES/GCM/NoPadding")
+            decryptCipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(128, iv))
+
+            val decrypted =
+                subject.decryptBytesWithCipher("round_trip_key", BiometricCipherHandle(decryptCipher))
+            assertNotNull(decrypted)
+            assertTrue(decrypted!!.contentEquals(secret))
+        }
+
+    // Characterization (ENC-1025): decrypting a key with no stored blob is null,
+    // not an exception.
+    @Test
+    fun decryptBytesWithCipher_absentKey_returnsNull() {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(ByteArray(16) { 3 }, "AES"), GCMParameterSpec(128, ByteArray(12)))
+
+        assertNull(subject.decryptBytesWithCipher("missing_key", BiometricCipherHandle(cipher)))
+    }
 }

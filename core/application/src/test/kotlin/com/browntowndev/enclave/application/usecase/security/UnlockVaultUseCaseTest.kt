@@ -239,6 +239,11 @@ class UnlockVaultUseCaseTest {
             key: ByteArray,
             iv: ByteArray,
         ): Result<ByteArray> = error("not used")
+
+        override fun hmacSha256(
+            key: ByteArray,
+            data: ByteArray,
+        ): Result<ByteArray> = Result.success(ByteArray(0))
     }
 
     private class FakeApiModelPort : ApiModelPort {

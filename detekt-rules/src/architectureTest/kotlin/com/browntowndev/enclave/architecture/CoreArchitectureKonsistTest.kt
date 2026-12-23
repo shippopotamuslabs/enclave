@@ -174,7 +174,7 @@ class CoreArchitectureKonsistTest {
     }
 
     @Test
-    fun `application contains no javax crypto outside biometric cipher boundary`() {
+    fun `application contains no javax crypto`() {
         val violations = forbiddenViolations(applicationScope, EXEMPT_APPLICATION_CRYPTO_PATHS, ForbiddenKind.CRYPTO)
         assertTrue(
             violations.isEmpty(),
@@ -299,14 +299,10 @@ class CoreArchitectureKonsistTest {
                 "core/application/src/main/kotlin/com/browntowndev/enclave/application/usecase/byok/SetDefaultModelUseCase.kt",
             )
 
-        private val EXEMPT_APPLICATION_CRYPTO_PATHS: Set<String> =
-            setOf(
-                // Hands a live Cipher to the UI layer (BiometricPrompt CryptoObject) by design; see file KDoc.
-                "core/application/src/main/kotlin/com/browntowndev/enclave/application/port/security/BiometricCipherPort.kt",
-                // Forwards Cipher between BiometricCipherPort and vault DEK enrol/unlock; same biometric boundary.
-                "core/application/src/main/kotlin/com/browntowndev/enclave/application/usecase/security/BiometricCipherUseCases.kt",
-                // Shared CryptoManagerPort HMAC-SHA256 for DEK-keyed signatures (ENC-356); see file KDoc.
-                "core/application/src/main/kotlin/com/browntowndev/enclave/application/port/security/CryptoManagerPortExtensions.kt",
-            )
+        // ENC-1025: zero exemptions. The biometric cipher crosses the
+        // application boundary only as an opaque BiometricCipherHandle, and
+        // HMAC-SHA256 is a CryptoManagerPort method implemented in
+        // infrastructure, so `:core:application` main uses no javax.crypto.
+        private val EXEMPT_APPLICATION_CRYPTO_PATHS: Set<String> = emptySet()
     }
 }

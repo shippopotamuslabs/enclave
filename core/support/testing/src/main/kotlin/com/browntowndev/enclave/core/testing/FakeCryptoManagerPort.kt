@@ -3,13 +3,15 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * In-memory [CryptoManagerPort] fake (ENC-28). Base64 and salt behavior match the
  * real manager; encryption is identity-shaped (results are test-controlled vars),
  * because these tests assert vault/session orchestration, not cryptography.
  */
-// ENC-943 (TooManyFunctions, 20 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 21 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 class FakeCryptoManagerPort : CryptoManagerPort {
     var hasCachedKeyValue: Boolean = false
@@ -129,4 +131,16 @@ class FakeCryptoManagerPort : CryptoManagerPort {
 
     override fun decryptWithKey(data: ByteArray, key: ByteArray, iv: ByteArray): Result<ByteArray> =
         Result.success(data)
+
+    override fun hmacSha256(
+        key: ByteArray,
+        data: ByteArray,
+    ): Result<ByteArray> =
+        try {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(key, "HmacSHA256"))
+            Result.success(mac.doFinal(data))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 }

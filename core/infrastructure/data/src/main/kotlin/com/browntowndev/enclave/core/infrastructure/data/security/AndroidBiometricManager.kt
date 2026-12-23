@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.biometric.BiometricManager
+import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import com.browntowndev.enclave.application.port.security.BiometricCipherPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -61,14 +62,14 @@ class AndroidBiometricManager
                 ),
             )
 
-        override fun getEncryptCipher(key: String): Cipher? {
+        override fun getEncryptCipher(key: String): BiometricCipherHandle? {
             loggingPort.debug(TAG, "getEncryptCipher: key=$key")
             return try {
                 deleteKey()
                 val secretKey = createKey(requireAuth = true)
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-                cipher
+                BiometricCipherHandle(cipher)
             } catch (e: Exception) {
                 loggingPort.error(TAG, "getEncryptCipher failed", e)
                 null
@@ -78,16 +79,17 @@ class AndroidBiometricManager
         suspend fun storeSecureValueWithCipher(
             key: String,
             value: String,
-            cipher: Cipher,
-        ): Result<Unit> = storeSecureBytesWithCipher(key, value.toByteArray(Charsets.UTF_8), cipher)
+            cipherHandle: BiometricCipherHandle,
+        ): Result<Unit> = storeSecureBytesWithCipher(key, value.toByteArray(Charsets.UTF_8), cipherHandle)
 
         override suspend fun storeSecureBytesWithCipher(
             key: String,
             value: ByteArray,
-            cipher: Cipher,
+            cipherHandle: BiometricCipherHandle,
         ): Result<Unit> {
             loggingPort.debug(TAG, "storeSecureBytesWithCipher: key=$key bytes=${value.size}")
             return try {
+                val cipher = cipherHandle.cipherToken as Cipher
                 val encryptedBytes = cipher.doFinal(value)
                 val iv = cipher.iv
 
@@ -156,7 +158,7 @@ class AndroidBiometricManager
         /**
          * [BiometricPort] implementation: cipher for decrypt flow after IV is loaded from prefs.
          */
-        override fun getDecryptCipher(key: String): Cipher? {
+        override fun getDecryptCipher(key: String): BiometricCipherHandle? {
             loggingPort.debug(TAG, "getDecryptCipher: key=$key")
             val ivBase64 = sharedPrefs.getString("${key}_iv", null) ?: return null
             val iv = Base64.decode(ivBase64, Base64.NO_WRAP)
@@ -170,7 +172,7 @@ class AndroidBiometricManager
             return try {
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
-                cipher
+                BiometricCipherHandle(cipher)
             } catch (e: Exception) {
                 loggingPort.error(TAG, "getDecryptCipher: Failed to initialize cipher", e)
                 null
@@ -179,16 +181,17 @@ class AndroidBiometricManager
 
         fun decryptWithCipher(
             key: String,
-            cipher: Cipher,
-        ): String? = decryptBytesWithCipher(key, cipher)?.let { String(it, Charsets.UTF_8) }
+            cipherHandle: BiometricCipherHandle,
+        ): String? = decryptBytesWithCipher(key, cipherHandle)?.let { String(it, Charsets.UTF_8) }
 
         override fun decryptBytesWithCipher(
             key: String,
-            cipher: Cipher,
+            cipherHandle: BiometricCipherHandle,
         ): ByteArray? {
             loggingPort.debug(TAG, "decryptBytesWithCipher: key=$key")
             return try {
                 val dataBase64 = sharedPrefs.getString("${key}_data", null) ?: return null
+                val cipher = cipherHandle.cipherToken as Cipher
                 val encryptedBytes = Base64.decode(dataBase64, Base64.NO_WRAP)
                 cipher.doFinal(encryptedBytes)
             } catch (e: Exception) {

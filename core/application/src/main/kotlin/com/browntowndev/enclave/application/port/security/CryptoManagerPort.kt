@@ -18,7 +18,7 @@ class ParsedVaultSalt(
     override fun hashCode(): Int = 31 * salt.contentHashCode() + iterations
 }
 
-// ENC-943 (TooManyFunctions, 19 functions): Port contract: the method set is the interface surface.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 20 functions): Port contract: the method set is the interface surface.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 interface CryptoManagerPort {
     /**
@@ -162,6 +162,15 @@ interface CryptoManagerPort {
         ciphertext: ByteArray,
         key: ByteArray,
         iv: ByteArray,
+    ): Result<ByteArray>
+
+    /**
+     * Computes HMAC-SHA256 of [data] under [key]. Used for DEK-keyed credential signatures.
+     * Implemented in infrastructure so the MAC primitive never appears in `:core:application`.
+     */
+    fun hmacSha256(
+        key: ByteArray,
+        data: ByteArray,
     ): Result<ByteArray>
 
     companion object {
