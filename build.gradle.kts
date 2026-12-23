@@ -671,8 +671,17 @@ subprojects {
             }
         }
 
+        // ENC-924: one shared detekt baseline for every detekt-applying
+        // module. The extension value feeds each module's detektBaseline
+        // task (which writes this file); the Detekt task convention below
+        // makes normal runs read it too. A missing baseline file is
+        // tolerated by both Gradle (@Optional @InputFile) and detekt core
+        // (no filtering), so this is safe before the baseline is generated.
+        val detektBaselineFile = file("$rootDir/config/detekt/baseline.xml")
+
         configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
             config.setFrom("$rootDir/config/detekt/detekt.yml")
+            baseline = detektBaselineFile
             buildUponDefaultConfig = true
             allRules = false
             ignoreFailures = false
@@ -684,6 +693,14 @@ subprojects {
 
         tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
             generatedBindings.forEach { exclude(it) }
+            // ENC-924: point every detekt task (plain and type-resolution
+            // variants) at the shared baseline. Set here, not only on the
+            // extension, because the plugin captures extension.baseline
+            // into task conventions at registration time (plain tasks only
+            // when the file already exists, type-resolution tasks preferring
+            // per-variant baseline-<variant>.xml files); this convention,
+            // registered after apply, wins for all of them.
+            baseline.convention(layout.file(detektBaselineFile))
         }
 
         tasks.matching { it.name.startsWith("assemble") }.configureEach {
