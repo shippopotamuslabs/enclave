@@ -151,7 +151,7 @@ private fun cellAlpha(
         label = "neoMatrixCell$cellIndex",
     )
 
-@Preview(showBackground = true, backgroundColor = 0xFF18181B, name = "Neo thinking matrix")
+@Preview(showBackground = true, backgroundColor = 0xFF18181B, name = "Thinking matrix")
 @Composable
 private fun PreviewDynamicThinkingAnimation() {
     EnclaveTheme(darkTheme = true) {

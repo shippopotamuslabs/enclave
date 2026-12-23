@@ -117,7 +117,7 @@ class PreviewMatrixKonsistTest {
                     violations +=
                         "${component.relativePath}:${preview.functionName} does not wrap the " +
                             "component in EnclaveTheme matching ${preview.combo} " +
-                            "(darkTheme/family arguments must mirror the preview name)"
+                            "(darkTheme argument must mirror the preview name)"
                 }
             }
         }
