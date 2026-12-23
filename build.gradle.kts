@@ -208,7 +208,10 @@ val verifyModuleGraph =
 
         val settingsFile = file("settings.gradle.kts")
         val moduleBuildFiles =
-            listOf(file("app"), file("core"), file("feature"), file("llama-android"), file("local-image-gen-android"), file("detekt-rules"))
+            listOf(
+                file("app"), file("core"), file("feature"), file("llama-android"),
+                file("local-image-gen-android"), file("detekt-rules"), file("macrobenchmark"),
+            )
                 .flatMap { dir -> dir.walkTopDown().filter { it.name == "build.gradle.kts" && !it.path.contains("/build/") }.toList() }
 
         inputs.file(settingsFile)
@@ -655,6 +658,18 @@ subprojects {
         extensions.configure<com.android.build.api.variant.ApplicationAndroidComponentsExtension> {
             onVariants { variant ->
                 registerJacocoReport(variant.name)
+            }
+        }
+    }
+
+    plugins.withId("com.android.test") {
+        extensions.configure<com.android.build.api.dsl.TestExtension> {
+            // ENC-1085: the one Java version pin (enclave.javaVersion), so
+            // :macrobenchmark (ENC-1115) compiles at Java 21 like every
+            // other Android module.
+            compileOptions {
+                sourceCompatibility = enclaveJavaVersion.get()
+                targetCompatibility = enclaveJavaVersion.get()
             }
         }
     }

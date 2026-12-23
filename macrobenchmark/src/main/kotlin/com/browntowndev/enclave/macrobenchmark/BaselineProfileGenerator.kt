@@ -37,7 +37,7 @@ import org.junit.runner.RunWith
  *   generation profiles only that screen. Onboarding must be complete
  *   and models initialized, or startup lands on onboarding/download.
  * - At least one conversation exists in History and its first row under
- *   the RECENT (or PINNED) header is that conversation; ideally the most
+ *   the PINNED (or RECENT) header is that conversation; ideally the most
  *   recent chat has ~20+ messages so the message list actually scrolls
  *   (an empty chat renders the empty state and the swipes are no-ops).
  * - The plugin installs its synthetic nonMinifiedRelease build of the
@@ -72,63 +72,65 @@ class BaselineProfileGenerator {
             pressHome()
             startActivityAndWait()
 
-            // Chat top bar -> History route.
-            val historyButton = device.wait(Until.findObject(By.desc(OPEN_HISTORY_DESC)), WAIT_TIMEOUT_MS)
-            historyButton?.click()
+            // Chat top bar -> History route. Fail loudly if the chat
+            // screen never appeared (vault locked, onboarding, or an
+            // unseeded device would otherwise profile the wrong screen).
+            val historyButton =
+                checkNotNull(device.wait(Until.findObject(By.desc(OPEN_HISTORY_DESC)), WAIT_TIMEOUT_MS)) {
+                    "Chat top bar '$OPEN_HISTORY_DESC' not found; vault unlocked and onboarding complete?"
+                }
+            historyButton.click()
             device.waitForIdle()
 
-            // First seeded conversation under the RECENT/PINNED header.
+            // First seeded conversation under the PINNED/RECENT header.
             device.click(device.displayWidth / 2, firstChatRowClickY())
-            device.wait(Until.hasObject(By.desc(OPEN_HISTORY_DESC)), WAIT_TIMEOUT_MS)
+            check(device.wait(Until.hasObject(By.desc(OPEN_HISTORY_DESC)), WAIT_TIMEOUT_MS)) {
+                "Chat screen did not reappear after opening a conversation; seeded chat row missed?"
+            }
             device.waitForIdle()
 
-            // Scroll the message list up through history, then back down.
-            repeat(SCROLL_UP_SWIPES) {
-                swipeUp()
+            // MessageList is a non-reversed LazyColumn that starts
+            // scrolled to the latest message, so traveling into older
+            // history is a finger swipe DOWN (top -> bottom of screen),
+            // and returning to the latest message is a swipe UP.
+            repeat(SCROLL_INTO_HISTORY_SWIPES) {
+                swipeVertically(SWIPE_TOP_FRACTION, SWIPE_BOTTOM_FRACTION)
                 device.waitForIdle()
             }
-            repeat(SCROLL_DOWN_SWIPES) {
-                swipeDown()
+            repeat(SCROLL_BACK_SWIPES) {
+                swipeVertically(SWIPE_BOTTOM_FRACTION, SWIPE_TOP_FRACTION)
                 device.waitForIdle()
             }
         }
 
     /**
-     * Y of the first chat row: just below its RECENT/PINNED section
-     * header (`EnclaveSectionHeader` renders the header uppercased).
-     * Falls back to a fixed fraction of the screen height if no header
-     * is found (adjust there if the history layout moves the first row).
+     * Y of the first chat row: just below its PINNED/RECENT section
+     * header (`EnclaveSectionHeader` renders the header uppercased, and
+     * History renders PINNED before RECENT — wait PINNED first so a
+     * pinned-only seed does not burn the full timeout on RECENT). Fails
+     * loudly when neither header exists (no seeded conversations)
+     * rather than tapping a blind coordinate.
      */
     private fun MacrobenchmarkScope.firstChatRowClickY(): Int {
         val density = instrumentation.targetContext.resources.displayMetrics.density
         val header =
-            device.wait(Until.findObject(By.text(RECENT_HEADER)), WAIT_TIMEOUT_MS)
-                ?: device.wait(Until.findObject(By.text(PINNED_HEADER)), WAIT_TIMEOUT_MS)
-        return if (header != null) {
-            header.visibleBounds.bottom + (CHAT_ROW_HEIGHT_DP * density / 2).toInt()
-        } else {
-            (device.displayHeight * FALLBACK_ROW_Y_FRACTION).toInt()
-        }
+            device.wait(Until.findObject(By.text(PINNED_HEADER)), WAIT_TIMEOUT_MS)
+                ?: device.wait(Until.findObject(By.text(RECENT_HEADER)), WAIT_TIMEOUT_MS)
+                ?: error("No $PINNED_HEADER or $RECENT_HEADER section in History; seed at least one conversation")
+        return header.visibleBounds.bottom + (CHAT_ROW_HEIGHT_DP * density / 2).toInt()
     }
 
-    private fun MacrobenchmarkScope.swipeUp() {
+    /** Vertical finger swipe at screen center between two height fractions. */
+    private fun MacrobenchmarkScope.swipeVertically(
+        fromFraction: Double,
+        toFraction: Double,
+    ) {
         val centerX = device.displayWidth / 2
         device.swipe(
             centerX,
-            (device.displayHeight * SWIPE_START_Y_FRACTION).toInt(),
+            (device.displayHeight * fromFraction).toInt(),
             centerX,
-            (device.displayHeight * SWIPE_END_Y_FRACTION).toInt(),
-            SWIPE_STEPS,
-        )
-    }
-
-    private fun MacrobenchmarkScope.swipeDown() {
-        val centerX = device.displayWidth / 2
-        device.swipe(
-            centerX,
-            (device.displayHeight * SWIPE_END_Y_FRACTION).toInt(),
-            centerX,
-            (device.displayHeight * SWIPE_START_Y_FRACTION).toInt(),
+            (device.displayHeight * toFraction).toInt(),
             SWIPE_STEPS,
         )
     }
@@ -139,12 +141,11 @@ class BaselineProfileGenerator {
         const val RECENT_HEADER = "RECENT"
         const val PINNED_HEADER = "PINNED"
         const val WAIT_TIMEOUT_MS = 10_000L
-        const val SCROLL_UP_SWIPES = 5
-        const val SCROLL_DOWN_SWIPES = 3
+        const val SCROLL_INTO_HISTORY_SWIPES = 5
+        const val SCROLL_BACK_SWIPES = 3
         const val SWIPE_STEPS = 20
         const val CHAT_ROW_HEIGHT_DP = 72f
-        const val FALLBACK_ROW_Y_FRACTION = 0.40
-        const val SWIPE_START_Y_FRACTION = 0.75
-        const val SWIPE_END_Y_FRACTION = 0.35
+        const val SWIPE_TOP_FRACTION = 0.35
+        const val SWIPE_BOTTOM_FRACTION = 0.75
     }
 }
