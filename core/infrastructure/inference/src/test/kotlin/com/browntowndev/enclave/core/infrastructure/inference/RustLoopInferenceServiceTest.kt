@@ -85,6 +85,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Provider
@@ -1260,6 +1261,53 @@ class RustLoopInferenceServiceTest {
         }
 
     @Test
+    @Tag("characterization")
+    fun completeModelTurn_propagatesInnerFailureWithoutAdvancingTelemetrySequence() =
+        runTest {
+            val streamedTokens = mutableListOf<String>()
+            var caughtFailure: IllegalStateException? = null
+            val inner =
+                RecordingRustCompatibleService(
+                    beforeReturn = { callNumber, onTextToken ->
+                        if (callNumber == 1) {
+                            onTextToken("partial")
+                            throw IllegalStateException("provider exploded")
+                        }
+                    },
+                )
+            val port =
+                CapturingAgentLoopPort { host ->
+                    try {
+                        host.completeModelTurn(
+                            sessionMessages = emptyList(),
+                            systemPrompt = "system",
+                            activeToolNames = emptyList(),
+                            allowToolCall = false,
+                            onTextToken = { streamedTokens.add(it) },
+                        )
+                    } catch (e: IllegalStateException) {
+                        caughtFailure = e
+                    }
+                    host.completeModelTurn(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "system",
+                        activeToolNames = emptyList(),
+                        allowToolCall = false,
+                        onTextToken = { streamedTokens.add(it) },
+                    )
+                    send(AgentLoopEvent.Finished)
+                }
+            val service = createService(agentLoopPort = port, inner = inner)
+
+            val events = service.sendPrompt("stream").toList()
+
+            assertTrue(events.none { it is InferenceEvent.Error }, "sendPrompt failed instead of recovering: " + events)
+            assertEquals("provider exploded", caughtFailure?.message)
+            assertEquals(listOf("partial"), streamedTokens)
+            assertEquals(listOf(0, 0), inner.telemetrySequenceIndices)
+        }
+
+    @Test
     fun sendPrompt_preservesLeadingSpacesInStreamedPartialResponses() =
         runTest {
             val port =
@@ -2237,6 +2285,7 @@ class RustLoopInferenceServiceTest {
 
     private class RecordingRustCompatibleService(
         private val responses: List<AgentModelTurnResult> = emptyList(),
+        private val beforeReturn: (suspend (callNumber: Int, onTextToken: suspend (String) -> Unit) -> Unit)? = null,
     ) : RustCompatibleInferenceService {
         var lastSystemPrompt: String? = null
         var lastContextSidecars: String? = null
@@ -2279,6 +2328,7 @@ class RustLoopInferenceServiceTest {
             lastContextSidecars = contextSidecars
             lastAvailableTools = availableTools
             telemetrySequenceIndices.add(options.telemetrySequenceIndex)
+            beforeReturn?.invoke(completeSingleTurnCallCount, onTextToken)
             responses.getOrNull(completeSingleTurnCallCount - 1)?.let { return it }
             return AgentModelTurnResult(
                 assistantText = "done",
