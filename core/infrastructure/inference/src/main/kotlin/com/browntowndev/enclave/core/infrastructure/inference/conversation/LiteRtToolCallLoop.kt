@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultDecision
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultPolicy
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -59,85 +60,10 @@ internal class LiteRtToolCallLoop(
             }
 
         return try {
-            loggingPort.debug(
-                TAG,
-                "executeToolSafely entered tool=${effectiveRequest.toolName} provider=${effectiveRequest.provider} " +
-                    "modelType=${effectiveRequest.modelType}",
+            executeToolRequest(
+                effectiveRequest = effectiveRequest,
+                turnContext = turnContext,
             )
-
-            if (
-                !agentPolicyPort.shouldAllowTool(
-                    consecutiveSoftFailures.get().toUInt(),
-                    ConversationSignatureCache.MAX_SOFT_FAILURE_STREAK,
-                )
-            ) {
-                loggingPort.warning(
-                    TAG,
-                    "soft-failure streak reached limit; refusing tool dispatch tool=${effectiveRequest.toolName}",
-                )
-                return LocalToolResultPolicy.buildContextWindowExceededToolError(effectiveRequest.toolName)
-            }
-
-            if (taintTracker.requiresOutboundConfirmation(effectiveRequest.toolName)) {
-                val approved = outboundToolConfirmationPort.requestConfirmation(effectiveRequest.chatId, effectiveRequest.toolName)
-                if (!approved) {
-                    loggingPort.warning(TAG, "Blocked tainted LiteRT outbound tool call tool=${effectiveRequest.toolName}")
-                    return OUTBOUND_TOOL_BLOCKED_JSON
-                }
-            }
-
-            val rawResultJson = toolExecutor.execute(effectiveRequest).resultJson
-            taintTracker.recordToolCompleted(effectiveRequest.toolName)
-            val turn = turnContext.turn
-            val modelId = turn.modelPath?.substringAfterLast('/')
-            val decision =
-                LocalToolResultPolicy.evaluate(
-                    rawResultJson = rawResultJson,
-                    contextWindowTokens = turn.contextWindow,
-                    currentSystemPrompt = turn.systemPrompt,
-                    history = turn.history,
-                    transientToolResultTokens = turnContext.turnTransientToolResultTokens.get(),
-                    modelId = modelId,
-                    resultJsonLooksSoftFailure = agentPolicyPort::resultJsonLooksSoftFailure,
-                )
-            updateSoftFailureStreak(decision.hasErrorPayload)
-
-            loggingPort.debug(
-                TAG,
-                "Native tool call completed tool=${effectiveRequest.toolName} finalPayload=${decision.finalResult.take(
-                    ConversationSignatureCache.TOOL_RESULT_TRUNCATE_LENGTH,
-                )}",
-            )
-
-            if (decision.shouldTrackTransientToolResult) {
-                cache.hasTransientToolResults = true
-                turnContext.turnTransientToolResultTokens.addAndGet(
-                    JTokkitTokenCounter.countTokens(decision.finalResult, modelId) + TRANSIENT_TOOL_BUFFER_TOKENS,
-                )
-            }
-
-            if (decision.contextFull) {
-                loggingPort.warning(
-                    TAG,
-                    "Context nearly full after tool result. Truncating via Rust bridge and scheduling context recreation. " +
-                        "tool=${effectiveRequest.toolName} usedTokens=${decision.totalTokens} window=${turn.contextWindow}",
-                )
-                cache.hasTransientToolResults = true
-                return agentPolicyPort.truncateResult(
-                    decision.finalResult,
-                    ConversationSignatureCache.CONTEXT_FULL_RESULT_BUDGET_BYTES,
-                )
-            }
-
-            if (decision.hasErrorPayload) {
-                loggingPort.error(
-                    TAG,
-                    "Native tool call returned error payload tool=${effectiveRequest.toolName} " +
-                        "provider=${effectiveRequest.provider} modelType=${effectiveRequest.modelType} " +
-                        "payload=${decision.finalResult.take(ConversationSignatureCache.TOOL_RESULT_TRUNCATE_LENGTH)}",
-                )
-            }
-            decision.finalResult
         } catch (e: CancellationException) {
             cache.markConversationDirtyForDanglingToolCall()
             throw e
@@ -152,6 +78,113 @@ internal class LiteRtToolCallLoop(
             updateSoftFailureStreak(softFailure = true)
             ConversationErrorMapper.executionFailed(effectiveRequest.toolName, rootCause)
         }
+    }
+
+    private suspend fun executeToolRequest(
+        effectiveRequest: ToolCallRequest,
+        turnContext: LiteRtToolContext,
+    ): String {
+        loggingPort.debug(
+            TAG,
+            "executeToolSafely entered tool=${effectiveRequest.toolName} provider=${effectiveRequest.provider} " +
+                "modelType=${effectiveRequest.modelType}",
+        )
+
+        val rejection = toolDispatchRejection(effectiveRequest)
+        if (rejection != null) return rejection
+
+        val rawResultJson = toolExecutor.execute(effectiveRequest).resultJson
+        taintTracker.recordToolCompleted(effectiveRequest.toolName)
+        val turn = turnContext.turn
+        val modelId = turn.modelPath?.substringAfterLast('/')
+        val decision =
+            LocalToolResultPolicy.evaluate(
+                rawResultJson = rawResultJson,
+                contextWindowTokens = turn.contextWindow,
+                currentSystemPrompt = turn.systemPrompt,
+                history = turn.history,
+                transientToolResultTokens = turnContext.turnTransientToolResultTokens.get(),
+                modelId = modelId,
+                resultJsonLooksSoftFailure = agentPolicyPort::resultJsonLooksSoftFailure,
+            )
+        return processExecutedToolResult(
+            effectiveRequest = effectiveRequest,
+            turnContext = turnContext,
+            turn = turn,
+            modelId = modelId,
+            decision = decision,
+        )
+    }
+
+    private suspend fun toolDispatchRejection(effectiveRequest: ToolCallRequest): String? {
+        if (
+            !agentPolicyPort.shouldAllowTool(
+                consecutiveSoftFailures.get().toUInt(),
+                ConversationSignatureCache.MAX_SOFT_FAILURE_STREAK,
+            )
+        ) {
+            loggingPort.warning(
+                TAG,
+                "soft-failure streak reached limit; refusing tool dispatch tool=${effectiveRequest.toolName}",
+            )
+            return LocalToolResultPolicy.buildContextWindowExceededToolError(effectiveRequest.toolName)
+        }
+
+        if (taintTracker.requiresOutboundConfirmation(effectiveRequest.toolName)) {
+            val approved = outboundToolConfirmationPort.requestConfirmation(effectiveRequest.chatId, effectiveRequest.toolName)
+            if (!approved) {
+                loggingPort.warning(TAG, "Blocked tainted LiteRT outbound tool call tool=${effectiveRequest.toolName}")
+                return OUTBOUND_TOOL_BLOCKED_JSON
+            }
+        }
+        return null
+    }
+
+    private fun processExecutedToolResult(
+        effectiveRequest: ToolCallRequest,
+        turnContext: LiteRtToolContext,
+        turn: LiteRtTurnSnapshot,
+        modelId: String?,
+        decision: LocalToolResultDecision,
+    ): String {
+        updateSoftFailureStreak(decision.hasErrorPayload)
+
+        loggingPort.debug(
+            TAG,
+            "Native tool call completed tool=${effectiveRequest.toolName} finalPayload=${decision.finalResult.take(
+                ConversationSignatureCache.TOOL_RESULT_TRUNCATE_LENGTH,
+            )}",
+        )
+
+        if (decision.shouldTrackTransientToolResult) {
+            cache.hasTransientToolResults = true
+            turnContext.turnTransientToolResultTokens.addAndGet(
+                JTokkitTokenCounter.countTokens(decision.finalResult, modelId) + TRANSIENT_TOOL_BUFFER_TOKENS,
+            )
+        }
+
+        if (decision.contextFull) {
+            loggingPort.warning(
+                TAG,
+                "Context nearly full after tool result. Truncating via Rust bridge and scheduling context recreation. " +
+                    "tool=${effectiveRequest.toolName} usedTokens=${decision.totalTokens} window=${turn.contextWindow}",
+            )
+            cache.hasTransientToolResults = true
+            return agentPolicyPort.truncateResult(
+                decision.finalResult,
+                ConversationSignatureCache.CONTEXT_FULL_RESULT_BUDGET_BYTES,
+            )
+        }
+
+        if (decision.hasErrorPayload) {
+            loggingPort.error(
+                TAG,
+                "Native tool call returned error payload tool=${effectiveRequest.toolName} " +
+                    "provider=${effectiveRequest.provider} modelType=${effectiveRequest.modelType} " +
+                    "payload=${decision.finalResult.take(ConversationSignatureCache.TOOL_RESULT_TRUNCATE_LENGTH)}",
+            )
+        }
+        return decision.finalResult
     }
 
     /**

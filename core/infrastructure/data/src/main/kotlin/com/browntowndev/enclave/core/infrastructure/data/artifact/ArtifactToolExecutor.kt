@@ -81,50 +81,21 @@ open class ArtifactToolExecutor
 
             val artifactId = newArtifactDocumentId()
 
-            // Initial empty document structure
-            val initialDocJson =
-                buildJsonObject {
-                    put("version", JsonPrimitive("1.0"))
-                    put(
-                        "metadata",
-                        buildJsonObject {
-                            put("title", JsonPrimitive(params.title))
-                            params.author?.let { put("author", JsonPrimitive(it)) }
-                        },
+            val rawJson =
+                validatedInitialDocumentJson(params).getOrElse { cause ->
+                    return documentSchemaViolationResult(
+                        toolName = ToolDefinition.START_ARTIFACT.name,
+                        phase = "initial_empty_document",
+                        cause = cause,
                     )
-                    put("blocks", JsonArray(emptyList()))
                 }
 
-            val rawJson = initialDocJson.toString()
-            documentValidation.validate(rawJson).onFailure { cause ->
-                return documentSchemaViolationResult(
-                    toolName = ToolDefinition.START_ARTIFACT.name,
-                    phase = "initial_empty_document",
-                    cause = cause,
-                )
-            }
-
             val entity =
-                DocumentEntity(
-                    id = artifactId,
+                buildDocumentEntity(
+                    params = params,
                     messageId = messageId,
-                    title =
-                        localEncryption.encryptString(
-                            params.title,
-                            AadContext("DocumentEntity", "title", artifactId).toBytes(),
-                        ),
-                    author =
-                        localEncryption.encryptNullable(
-                            params.author,
-                            AadContext("DocumentEntity", "author", artifactId).toBytes(),
-                        ),
-                    targetFormat = null,
-                    json =
-                        localEncryption.encryptString(
-                            rawJson,
-                            AadContext("DocumentEntity", "json", artifactId).toBytes(),
-                        ),
-                    pendingSync = 0,
+                    artifactId = artifactId,
+                    rawJson = rawJson,
                 )
 
             documentDao.insertDocument(entity)
@@ -146,6 +117,53 @@ open class ArtifactToolExecutor
                         )
                     }.toString(),
             )
+        }
+
+        private fun buildDocumentEntity(
+            params: StartArtifactParams,
+            messageId: MessageId,
+            artifactId: String,
+            rawJson: String,
+        ): DocumentEntity =
+            DocumentEntity(
+                id = artifactId,
+                messageId = messageId,
+                title =
+                    localEncryption.encryptString(
+                        params.title,
+                        AadContext("DocumentEntity", "title", artifactId).toBytes(),
+                    ),
+                author =
+                    localEncryption.encryptNullable(
+                        params.author,
+                        AadContext("DocumentEntity", "author", artifactId).toBytes(),
+                    ),
+                targetFormat = null,
+                json =
+                    localEncryption.encryptString(
+                        rawJson,
+                        AadContext("DocumentEntity", "json", artifactId).toBytes(),
+                    ),
+                pendingSync = 0,
+            )
+
+        private fun validatedInitialDocumentJson(params: StartArtifactParams): Result<String> {
+            // Initial empty document structure
+            val initialDocJson =
+                buildJsonObject {
+                    put("version", JsonPrimitive("1.0"))
+                    put(
+                        "metadata",
+                        buildJsonObject {
+                            put("title", JsonPrimitive(params.title))
+                            params.author?.let { put("author", JsonPrimitive(it)) }
+                        },
+                    )
+                    put("blocks", JsonArray(emptyList()))
+                }
+
+            val rawJson = initialDocJson.toString()
+            return documentValidation.validate(rawJson).map { rawJson }
         }
 
         private suspend fun appendBlocks(

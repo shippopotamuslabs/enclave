@@ -193,20 +193,7 @@ internal object PromptCacheSidecarDiagnostics {
                     placement.kind != "stable_system" &&
                         prevKindsByHash[placement.textHash].isNullOrEmpty()
                 }.map { "${it.wireIndex}:${it.kind}" }
-        val wireSystemIndexShifts =
-            previous.wirePlacements
-                .filter { it.kind != "stable_system" }
-                .mapNotNull { prevPlacement ->
-                    val curr =
-                        current.wirePlacements.firstOrNull {
-                            it.textHash == prevPlacement.textHash && it.kind == prevPlacement.kind
-                        }
-                    if (curr == null || curr.wireIndex == prevPlacement.wireIndex) {
-                        null
-                    } else {
-                        "${prevPlacement.kind}@${prevPlacement.wireIndex}->${curr.wireIndex}"
-                    }
-                }
+        val wireSystemIndexShifts = computeWireSystemIndexShifts(previous = previous, current = current)
         val prevSpansByKey = previous.userContentSpans.associateBy { it.markerId }
         val currSpansByKey = current.userContentSpans.associateBy { it.markerId }
         val newSpans = current.userContentSpans.filter { it.markerId !in prevSpansByKey }
@@ -231,6 +218,24 @@ internal object PromptCacheSidecarDiagnostics {
             ),
         )
     }
+
+    private fun computeWireSystemIndexShifts(
+        previous: SidecarManifest,
+        current: SidecarManifest,
+    ): List<String> =
+        previous.wirePlacements
+            .filter { it.kind != "stable_system" }
+            .mapNotNull { prevPlacement ->
+                val curr =
+                    current.wirePlacements.firstOrNull {
+                        it.textHash == prevPlacement.textHash && it.kind == prevPlacement.kind
+                    }
+                if (curr == null || curr.wireIndex == prevPlacement.wireIndex) {
+                    null
+                } else {
+                    "${prevPlacement.kind}@${prevPlacement.wireIndex}->${curr.wireIndex}"
+                }
+            }
 
     fun extractSystemJsonSpans(wireJsonBody: String): List<SystemJsonSpan> {
         val spans = mutableListOf<SystemJsonSpan>()

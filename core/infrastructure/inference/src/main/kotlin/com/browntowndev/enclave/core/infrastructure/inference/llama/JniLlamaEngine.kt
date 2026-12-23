@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.inference.LlamaEnginePort
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -246,74 +247,18 @@ open class JniLlamaEngine
                 loggingPort.info(TAG, "Penalties: freq=${params.penaltyFreq}, present=${params.penaltyPresent}")
                 loggingPort.info(TAG, "Generation timeout: ${params.timeoutSeconds} seconds")
 
-                val callback =
-                    LlamaGenerationSession.createTokenCallback(
-                        loggingPort = loggingPort,
-                        emit = { event ->
-                            trySend(event).also { result ->
-                                if (result.isFailure) {
-                                    loggingPort.warning(TAG, "Dropped generation event (${event::class.simpleName}): $result")
-                                }
-                            }
-                        },
-                        onGenerationComplete = { promptTokens, generatedTokens, fullText ->
-                            modelLifecycle.recordGenerationComplete(promptTokens, generatedTokens)
-                            modelLifecycle.checkAndCompressContext()
-                            appendHistory(ChatMessage(ChatRole.ASSISTANT, fullText))
-                        },
-                        onTerminal = {
-                            close()
-                        },
-                    )
+                val callback = createEngineTokenCallback()
 
-                try {
-                    val future =
-                        llamaExecutor.submit<Unit> {
-                            try {
-                                startCompletion(
-                                    roles = roles,
-                                    contents = contents,
-                                    imagePaths = emptyArray(),
-                                    temperature = params.temperature,
-                                    topK = params.topK,
-                                    topP = params.topP,
-                                    minP = params.minP,
-                                    maxTokens = params.maxTokens,
-                                    repeatPenalty = cfg.sampling.repeatPenalty,
-                                    penaltyFreq = params.penaltyFreq,
-                                    penaltyPresent = params.penaltyPresent,
-                                    reasoningBudget = params.reasoningBudget,
-                                    continuation = false,
-                                    prevMessageCount = 0,
-                                    callback = callback,
-                                )
-                            } finally {
-                                generating.set(false)
-                            }
-                        }
-                    future.get(params.timeoutSeconds, TimeUnit.SECONDS)
-                } catch (e: TimeoutException) {
-                    signalStopSafely("generate timeout/error")
-                    loggingPort.warning(
-                        TAG,
-                        "Generation timed out; native task may still be unwinding and " +
-                            "will clear generating in its finally block when it ends",
-                    )
-                    loggingPort.error(TAG, "Error during generation", e)
-                    trySend(GenerationEvent.Error(e))
-                    close(e)
-                } catch (e: RejectedExecutionException) {
-                    signalStopSafely("generate timeout/error")
-                    generating.set(false)
-                    loggingPort.error(TAG, "Error during generation", e)
-                    trySend(GenerationEvent.Error(e))
-                    close(e)
-                } catch (e: Exception) {
-                    signalStopSafely("generate timeout/error")
-                    loggingPort.error(TAG, "Error during generation", e)
-                    trySend(GenerationEvent.Error(e))
-                    close(e)
-                }
+                submitAndAwaitGeneration(
+                    roles = roles,
+                    contents = contents,
+                    imagePaths = emptyArray(),
+                    params = params,
+                    repeatPenalty = cfg.sampling.repeatPenalty,
+                    callback = callback,
+                    continuation = false,
+                    prevMessageCount = 0,
+                )
 
                 awaitClose {
                     signalStopSafely("generate awaitClose")
@@ -345,79 +290,103 @@ open class JniLlamaEngine
                     "Generation with options: reasoningBudget=${params.reasoningBudget}, penaltyFreq=${params.penaltyFreq}, penaltyPresent=${params.penaltyPresent}, timeout=${params.timeoutSeconds}, temp=${params.temperature}",
                 )
 
-                val callback =
-                    LlamaGenerationSession.createTokenCallback(
-                        loggingPort = loggingPort,
-                        emit = { event ->
-                            trySend(event).also { result ->
-                                if (result.isFailure) {
-                                    loggingPort.warning(TAG, "Dropped generation event (${event::class.simpleName}): $result")
-                                }
-                            }
-                        },
-                        onGenerationComplete = { promptTokens, generatedTokens, fullText ->
-                            modelLifecycle.recordGenerationComplete(promptTokens, generatedTokens)
-                            modelLifecycle.checkAndCompressContext()
-                            appendHistory(ChatMessage(ChatRole.ASSISTANT, fullText))
-                        },
-                        onTerminal = {
-                            close()
-                        },
-                    )
+                val callback = createEngineTokenCallback()
 
-                try {
-                    val future =
-                        llamaExecutor.submit<Unit> {
-                            try {
-                                startCompletion(
-                                    roles = roles,
-                                    contents = contents,
-                                    imagePaths = options.imageUris.toTypedArray(),
-                                    temperature = params.temperature,
-                                    topK = params.topK,
-                                    topP = params.topP,
-                                    minP = params.minP,
-                                    maxTokens = params.maxTokens,
-                                    repeatPenalty = cfg.sampling.repeatPenalty,
-                                    penaltyFreq = params.penaltyFreq,
-                                    penaltyPresent = params.penaltyPresent,
-                                    reasoningBudget = params.reasoningBudget,
-                                    continuation = continuation,
-                                    prevMessageCount = prevMessageCount,
-                                    callback = callback,
-                                )
-                            } finally {
-                                generating.set(false)
-                            }
-                        }
-                    future.get(params.timeoutSeconds, TimeUnit.SECONDS)
-                } catch (e: TimeoutException) {
-                    signalStopSafely("generate timeout/error")
-                    loggingPort.warning(
-                        TAG,
-                        "Generation timed out; native task may still be unwinding and " +
-                            "will clear generating in its finally block when it ends",
-                    )
-                    loggingPort.error(TAG, "Error during generation", e)
-                    trySend(GenerationEvent.Error(e))
-                    close(e)
-                } catch (e: RejectedExecutionException) {
-                    signalStopSafely("generate timeout/error")
-                    generating.set(false)
-                    loggingPort.error(TAG, "Error during generation", e)
-                    trySend(GenerationEvent.Error(e))
-                    close(e)
-                } catch (e: Exception) {
-                    signalStopSafely("generate timeout/error")
-                    loggingPort.error(TAG, "Error during generation", e)
-                    trySend(GenerationEvent.Error(e))
-                    close(e)
-                }
+                submitAndAwaitGeneration(
+                    roles = roles,
+                    contents = contents,
+                    imagePaths = options.imageUris.toTypedArray(),
+                    params = params,
+                    repeatPenalty = cfg.sampling.repeatPenalty,
+                    callback = callback,
+                    continuation = continuation,
+                    prevMessageCount = prevMessageCount,
+                )
 
                 awaitClose {
                     signalStopSafely("generate awaitClose")
                 }
             }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
+
+        private fun ProducerScope<GenerationEvent>.createEngineTokenCallback(): NativeTokenCallback =
+            LlamaGenerationSession.createTokenCallback(
+                loggingPort = loggingPort,
+                emit = { event ->
+                    trySend(event).also { result ->
+                        if (result.isFailure) {
+                            loggingPort.warning(TAG, "Dropped generation event (${event::class.simpleName}): $result")
+                        }
+                    }
+                },
+                onGenerationComplete = { promptTokens, generatedTokens, fullText ->
+                    modelLifecycle.recordGenerationComplete(promptTokens, generatedTokens)
+                    modelLifecycle.checkAndCompressContext()
+                    appendHistory(ChatMessage(ChatRole.ASSISTANT, fullText))
+                },
+                onTerminal = {
+                    close()
+                },
+            )
+
+        private fun ProducerScope<GenerationEvent>.submitAndAwaitGeneration(
+            roles: Array<String>,
+            contents: Array<String>,
+            imagePaths: Array<String>,
+            params: LlamaGenerationOptionsMapper.ResolvedCompletionParams,
+            repeatPenalty: Float,
+            callback: NativeTokenCallback,
+            continuation: Boolean,
+            prevMessageCount: Int,
+        ) {
+            try {
+                val future =
+                    llamaExecutor.submit<Unit> {
+                        try {
+                            startCompletion(
+                                roles = roles,
+                                contents = contents,
+                                imagePaths = imagePaths,
+                                temperature = params.temperature,
+                                topK = params.topK,
+                                topP = params.topP,
+                                minP = params.minP,
+                                maxTokens = params.maxTokens,
+                                repeatPenalty = repeatPenalty,
+                                penaltyFreq = params.penaltyFreq,
+                                penaltyPresent = params.penaltyPresent,
+                                reasoningBudget = params.reasoningBudget,
+                                continuation = continuation,
+                                prevMessageCount = prevMessageCount,
+                                callback = callback,
+                            )
+                        } finally {
+                            generating.set(false)
+                        }
+                    }
+                future.get(params.timeoutSeconds, TimeUnit.SECONDS)
+            } catch (e: TimeoutException) {
+                signalStopSafely("generate timeout/error")
+                loggingPort.warning(
+                    TAG,
+                    "Generation timed out; native task may still be unwinding and " +
+                        "will clear generating in its finally block when it ends",
+                )
+                loggingPort.error(TAG, "Error during generation", e)
+                trySend(GenerationEvent.Error(e))
+                close(e)
+            } catch (e: RejectedExecutionException) {
+                signalStopSafely("generate timeout/error")
+                generating.set(false)
+                loggingPort.error(TAG, "Error during generation", e)
+                trySend(GenerationEvent.Error(e))
+                close(e)
+            } catch (e: Exception) {
+                signalStopSafely("generate timeout/error")
+                loggingPort.error(TAG, "Error during generation", e)
+                trySend(GenerationEvent.Error(e))
+                close(e)
+            }
+        }
 
         override suspend fun stopGeneration() =
             withContext(ioDispatcher) {

@@ -643,6 +643,45 @@ class FirestoreSyncDependenciesFacade
                     FirestoreSyncAdapterRegistry(syncContext)
                         .adapters
                         .associateBy { it.collectionPath }
+                val (localStore, entityReconciler) =
+                    buildReconcilerStores(
+                        syncContext = syncContext,
+                        database = database,
+                        firestoreProvider = firestoreProvider,
+                        userIdProvider = userIdProvider,
+                        adapterLookup = adapterLookup,
+                        repairer = repairer,
+                        embeddingCoordinator = embeddingCoordinator,
+                        loggingPort = loggingPort,
+                        stateStore = stateStore,
+                        cache = cache,
+                        mediaDownloadTrigger = mediaDownloadTrigger,
+                    )
+                return FirestoreSyncFeedIntegrityRecovery(
+                    metaClient = FirestoreSyncFeedMetaClient(firestoreProvider),
+                    callableClient = FirestoreSyncFeedCallableClient(firebaseFunctions, loggingPort),
+                    entityReconciler = entityReconciler,
+                    syncStateStore = stateStore,
+                    loggingPort = loggingPort,
+                )
+            }
+
+            private fun buildReconcilerStores(
+                syncContext: FirestoreSyncContext,
+                database: com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase,
+                firestoreProvider: () -> FirebaseFirestore,
+                userIdProvider: () -> String?,
+                adapterLookup: Map<String, EntitySyncAdapter<*>>,
+                repairer: FirestoreSensitiveFieldRepairer,
+                embeddingCoordinator: EmbeddingRegenerationCoordinator,
+                loggingPort: LoggingPort,
+                stateStore: FirestoreSyncStateStore,
+                cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
+                mediaDownloadTrigger: () -> Unit,
+            ): Pair<
+                com.browntowndev.enclave.core.infrastructure.data.remote.firestore.RoomFirestoreSyncLocalStore,
+                FirestoreSyncEntityReconciler,
+            > {
                 val localStore =
                     com.browntowndev.enclave.core.infrastructure.data.remote.firestore
                         .RoomFirestoreSyncLocalStore(
@@ -671,13 +710,7 @@ class FirestoreSyncDependenciesFacade
                                 .FirestoreSyncPendingSyncLookup(database),
                         loggingPort = loggingPort,
                     )
-                return FirestoreSyncFeedIntegrityRecovery(
-                    metaClient = FirestoreSyncFeedMetaClient(firestoreProvider),
-                    callableClient = FirestoreSyncFeedCallableClient(firebaseFunctions, loggingPort),
-                    entityReconciler = entityReconciler,
-                    syncStateStore = stateStore,
-                    loggingPort = loggingPort,
-                )
+                return localStore to entityReconciler
             }
 
             @Suppress("LongParameterList")

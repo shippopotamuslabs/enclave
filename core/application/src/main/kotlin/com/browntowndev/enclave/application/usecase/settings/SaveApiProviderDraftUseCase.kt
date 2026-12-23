@@ -5,6 +5,8 @@ import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCas
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -29,22 +31,12 @@ open class SaveApiProviderDraftUseCase
                 val hasVaultMarkerAlias =
                     ByokVaultCredentialMarker.vaultCredentialIdFromAlias(draft.credentialAlias) != null
                 val linkedExistingAsset =
-                    if (isNewAsset && !hasVaultMarkerAlias) {
-                        apiModelRepository
-                            .findMatchingCredentials(
-                                provider = draft.provider,
-                                baseUrl = draft.baseUrl,
-                                apiKey = draft.apiKey,
-                                sourceCredentialAlias = draft.sourceCredentialAlias,
-                            )?.let { matchedCredentials ->
-                                existingAssets.firstOrNull { it.credentials.id == matchedCredentials.id }
-                                    ?: getApiModelAssetsUseCase()
-                                        .first { assets -> assets.any { it.credentials.id == matchedCredentials.id } }
-                                        .first { it.credentials.id == matchedCredentials.id }
-                            }
-                    } else {
-                        null
-                    }
+                    findLinkedExistingAsset(
+                        draft = draft,
+                        existingAssets = existingAssets,
+                        isNewAsset = isNewAsset,
+                        hasVaultMarkerAlias = hasVaultMarkerAlias,
+                    )
                 val finalAlias =
                     if (isNewAsset && linkedExistingAsset == null && !hasVaultMarkerAlias) {
                         generateUniqueAlias(
@@ -56,17 +48,10 @@ open class SaveApiProviderDraftUseCase
                     }
 
                 val savedId =
-                    linkedExistingAsset?.credentials?.id ?: saveApiCredentialsUseCase(
-                        credentials =
-                            ApiCredentials(
-                                id = draft.id,
-                                displayName = draft.displayName,
-                                provider = draft.provider,
-                                baseUrl = draft.baseUrl.takeIf { !it.isNullOrBlank() } ?: draft.provider.defaultBaseUrl(),
-                                credentialAlias = finalAlias,
-                            ),
-                        apiKey = draft.apiKey,
-                        sourceCredentialAlias = draft.sourceCredentialAlias,
+                    saveDraftCredentials(
+                        draft = draft,
+                        finalAlias = finalAlias,
+                        linkedExistingAsset = linkedExistingAsset,
                     )
 
                 var persistedAsset =
@@ -75,39 +60,95 @@ open class SaveApiProviderDraftUseCase
                             .first { assets -> assets.any { it.credentials.id == savedId } }
                             .first { it.credentials.id == savedId }
 
-                val createdPreset =
-                    if (isNewAsset) {
-                        val configId =
-                            saveApiModelConfigurationUseCase(
-                                ApiModelConfiguration(
-                                    apiCredentialsId = savedId,
-                                    modelId = "",
-                                    isMultimodal = false,
-                                    displayName =
-                                        generateUniquePresetName(
-                                            persistedAsset.configurations.map(ApiModelConfiguration::displayName),
-                                        ),
-                                    temperature = draft.provider.defaultPresetTemperature(),
-                                    reasoningEffort = draft.defaultReasoningEffort,
-                                ),
-                            ).getOrThrow()
-                        persistedAsset =
-                            getApiModelAssetsUseCase()
-                                .first { assets ->
-                                    assets.any { asset ->
-                                        asset.credentials.id == savedId && asset.configurations.any { it.id == configId }
-                                    }
-                                }.first { it.credentials.id == savedId }
-                        persistedAsset.configurations.firstOrNull { it.id == configId }
-                    } else {
-                        null
-                    }
+                val presetResult =
+                    createDefaultPreset(
+                        draft = draft,
+                        isNewAsset = isNewAsset,
+                        savedId = savedId,
+                        persistedAsset = persistedAsset,
+                    )
+                persistedAsset = presetResult.first
+                val createdPreset = presetResult.second
 
                 ApiProviderDraftSaveResult(
                     persistedAsset = persistedAsset,
                     createdPreset = createdPreset,
                     linkedExistingAssetDisplayName = linkedExistingAsset?.credentials?.displayName,
                 )
+            }
+
+        private suspend fun findLinkedExistingAsset(
+            draft: ApiProviderDraft,
+            existingAssets: List<ApiModelAsset>,
+            isNewAsset: Boolean,
+            hasVaultMarkerAlias: Boolean,
+        ): ApiModelAsset? =
+            if (isNewAsset && !hasVaultMarkerAlias) {
+                apiModelRepository
+                    .findMatchingCredentials(
+                        provider = draft.provider,
+                        baseUrl = draft.baseUrl,
+                        apiKey = draft.apiKey,
+                        sourceCredentialAlias = draft.sourceCredentialAlias,
+                    )?.let { matchedCredentials ->
+                        existingAssets.firstOrNull { it.credentials.id == matchedCredentials.id }
+                            ?: getApiModelAssetsUseCase()
+                                .first { assets -> assets.any { it.credentials.id == matchedCredentials.id } }
+                                .first { it.credentials.id == matchedCredentials.id }
+                    }
+            } else {
+                null
+            }
+
+        private suspend fun saveDraftCredentials(
+            draft: ApiProviderDraft,
+            finalAlias: String,
+            linkedExistingAsset: ApiModelAsset?,
+        ): ApiCredentialsId =
+            linkedExistingAsset?.credentials?.id ?: saveApiCredentialsUseCase(
+                credentials =
+                    ApiCredentials(
+                        id = draft.id,
+                        displayName = draft.displayName,
+                        provider = draft.provider,
+                        baseUrl = draft.baseUrl.takeIf { !it.isNullOrBlank() } ?: draft.provider.defaultBaseUrl(),
+                        credentialAlias = finalAlias,
+                    ),
+                apiKey = draft.apiKey,
+                sourceCredentialAlias = draft.sourceCredentialAlias,
+            )
+
+        private suspend fun createDefaultPreset(
+            draft: ApiProviderDraft,
+            isNewAsset: Boolean,
+            savedId: ApiCredentialsId,
+            persistedAsset: ApiModelAsset,
+        ): Pair<ApiModelAsset, ApiModelConfiguration?> =
+            if (isNewAsset) {
+                val configId =
+                    saveApiModelConfigurationUseCase(
+                        ApiModelConfiguration(
+                            apiCredentialsId = savedId,
+                            modelId = "",
+                            isMultimodal = false,
+                            displayName =
+                                generateUniquePresetName(
+                                    persistedAsset.configurations.map(ApiModelConfiguration::displayName),
+                                ),
+                            temperature = draft.provider.defaultPresetTemperature(),
+                            reasoningEffort = draft.defaultReasoningEffort,
+                        ),
+                    ).getOrThrow()
+                val refreshedAsset =
+                    getApiModelAssetsUseCase()
+                        .first { assets ->
+                            assets.any { asset ->
+                                asset.credentials.id == savedId && asset.configurations.any { it.id == configId }
+                            }
+                        }.first { it.credentials.id == savedId }
+                refreshedAsset to refreshedAsset.configurations.firstOrNull { it.id == configId }
+            } else {
+                persistedAsset to null
             }
 
         private fun generateUniqueAlias(

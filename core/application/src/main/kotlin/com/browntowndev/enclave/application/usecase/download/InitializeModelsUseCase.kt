@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPoli
 import com.browntowndev.enclave.domain.model.download.LocalImagePackMemberFilter
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.download.filterForDownload
 import com.browntowndev.enclave.domain.model.download.resolveOptionalPackId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -92,18 +93,9 @@ open class InitializeModelsUseCase
             val mainIsApi =
                 activeModelProvider.getActiveConfiguration(ModelType.MAIN)?.isLocal == false
 
-            val catalogResult = modelConfigFetcher.fetchParsedCatalog()
-            val catalog =
-                catalogResult.getOrElse {
-                    val currentModels = currentLocalModels()
-
-                    if (currentModels.isEmpty()) throw it
-
-                    return handleCatalogFetchFailure(
-                        currentModels = currentModels,
-                        localImageGenerationSupported = localImageGenerationSupported,
-                    )
-                }
+            val catalogResolution = resolveCatalogWithFallback(localImageGenerationSupported)
+            catalogResolution.earlyResult?.let { return it }
+            val catalog = checkNotNull(catalogResolution.catalog)
 
             val remoteAssets = catalog.assets
 
@@ -111,6 +103,61 @@ open class InitializeModelsUseCase
             // unlock coroutine, so it must stay cheap (stat-level checks only). A pack whose zip
             // is on disk but not yet extracted scans as missing, flows into modelsToDownload, and
             // DownloadFinalizeWorker performs the hash + extraction with visible progress.
+            val slotPlan =
+                planDownloadSlots(
+                    catalog = catalog,
+                    localImageGenerationSupported = localImageGenerationSupported,
+                    mainIsApi = mainIsApi,
+                )
+
+            val filteredAssets =
+                filterDownloadAssets(
+                    catalog = catalog,
+                    slotPlan = slotPlan,
+                    mainIsApi = mainIsApi,
+                    remoteAssets = remoteAssets,
+                )
+
+            val tierAwareAssets =
+                applyTierAwareDownloadFilter(
+                    catalog = catalog,
+                    slotPlan = slotPlan,
+                    filteredAssets = filteredAssets,
+                    capabilities = capabilityPort.getCapabilities(),
+                )
+
+            return completeCheckModelsResult(
+                slotPlan = slotPlan,
+                filteredAssets = filteredAssets,
+                tierAwareAssets = tierAwareAssets,
+                remoteAssets = remoteAssets,
+            )
+        }
+
+        private suspend fun resolveCatalogWithFallback(localImageGenerationSupported: Boolean): CatalogResolution {
+            val catalogResult = modelConfigFetcher.fetchParsedCatalog()
+            var earlyResult: DownloadModelsResult? = null
+            val catalog =
+                catalogResult.getOrElse {
+                    val currentModels = currentLocalModels()
+
+                    if (currentModels.isEmpty()) throw it
+
+                    earlyResult =
+                        handleCatalogFetchFailure(
+                            currentModels = currentModels,
+                            localImageGenerationSupported = localImageGenerationSupported,
+                        )
+                    null
+                }
+            return CatalogResolution(catalog = catalog, earlyResult = earlyResult)
+        }
+
+        private suspend fun planDownloadSlots(
+            catalog: ParsedModelCatalog,
+            localImageGenerationSupported: Boolean,
+            mainIsApi: Boolean,
+        ): DownloadSlotPlan {
             val suppressImageGenerationSlot =
                 isImageSlotSuppressed(
                     ModelType.IMAGE_GENERATION,
@@ -129,79 +176,87 @@ open class InitializeModelsUseCase
                     suppressImageGenerationSlot = suppressImageGenerationSlot,
                     suppressImageEditSlot = suppressImageEditSlot,
                 )
-            val slotAssignments = downloadSlice.slotAssignments
             val utilityAssets =
                 augmentSd15QnnPackUtilities(
                     utilities = downloadSlice.utilityAssets,
                     suppressImageGenerationDownloads = suppressImageGenerationSlot,
                     hasLocalImageGenerationSlot = ModelType.IMAGE_GENERATION in downloadSlice.slotAssignments,
                 )
+            return DownloadSlotPlan(
+                suppressImageGenerationSlot = suppressImageGenerationSlot,
+                suppressImageEditSlot = suppressImageEditSlot,
+                slotAssignments = downloadSlice.slotAssignments,
+                utilityAssets = utilityAssets,
+                packMemberAssets = downloadSlice.packMemberAssets,
+            )
+        }
 
+        private suspend fun filterDownloadAssets(
+            catalog: ParsedModelCatalog,
+            slotPlan: DownloadSlotPlan,
+            mainIsApi: Boolean,
+            remoteAssets: List<LocalModelAsset>,
+        ): FilteredDownloadAssets {
             val softDeletedAssets = localModelRepository.getSoftDeletedModels()
 
             val softDeletedShaSet = softDeletedAssets.mapTo(mutableSetOf()) { it.metadata.sha256 }
             val declinedAssetShas =
                 resolveDeclinedAssetShas(
                     catalog = catalog,
-                    candidateAssets = slotAssignments.values + utilityAssets + remoteAssets + downloadSlice.packMemberAssets,
+                    candidateAssets = slotPlan.slotAssignments.values + slotPlan.utilityAssets + remoteAssets + slotPlan.packMemberAssets,
                 )
             val excludedShaSet = softDeletedShaSet + declinedAssetShas
             val imageGenPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_GENERATION)
             val imageEditPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_EDIT)
             val filteredSlotAssignments =
                 filterSlotAssignments(
-                    slotAssignments = slotAssignments,
+                    slotAssignments = slotPlan.slotAssignments,
                     excludedShaSet = excludedShaSet,
                     mainIsApi = mainIsApi,
                 )
             val filteredUtilityAssets =
                 filterUtilityAssets(
-                    utilityAssets = utilityAssets,
+                    utilityAssets = slotPlan.utilityAssets,
                     excludedShaSet = excludedShaSet,
-                    suppressImageGenerationSlot = suppressImageGenerationSlot,
-                    suppressImageEditSlot = suppressImageEditSlot,
+                    suppressImageGenerationSlot = slotPlan.suppressImageGenerationSlot,
+                    suppressImageEditSlot = slotPlan.suppressImageEditSlot,
                     remoteAssets = remoteAssets,
                     imageGenPackMemberShas = imageGenPackMemberShas,
                     imageEditPackMemberShas = imageEditPackMemberShas,
                 )
+            return FilteredDownloadAssets(
+                filteredSlotAssignments = filteredSlotAssignments,
+                filteredUtilityAssets = filteredUtilityAssets,
+                imageGenPackMemberShas = imageGenPackMemberShas,
+                imageEditPackMemberShas = imageEditPackMemberShas,
+                excludedShaSet = excludedShaSet,
+                softDeletedAssets = softDeletedAssets,
+            )
+        }
 
-            val capabilities = capabilityPort.getCapabilities()
-            val (tierAwareSlotAssignments, tierAwareUtilityAssets) =
-                LocalImagePackDownloadPolicy.applyTierAwareFilter(
-                    catalog = catalog,
-                    capabilities = capabilities,
-                    slotAssignments = filteredSlotAssignments,
-                    utilityAssets = filteredUtilityAssets,
-                )
-
-            // Non-utility pack members that lost the single-asset-per-slot competition
-            // (e.g. the SD 1.5 diffusion GGUF when SDXL occupies IMAGE_GENERATION) must
-            // still be scanned and downloaded, or their pack stays permanently incomplete.
-            val blockedPackMemberShas =
-                LocalImagePackDownloadPolicy.blockedPackMemberSha256s(catalog, capabilities)
-            val tierAwarePackMemberAssets =
-                downloadSlice.packMemberAssets.filter { asset ->
-                    asset.metadata.sha256 !in excludedShaSet &&
-                        asset.metadata.sha256 !in blockedPackMemberShas
-                }
-
+        private suspend fun completeCheckModelsResult(
+            slotPlan: DownloadSlotPlan,
+            filteredAssets: FilteredDownloadAssets,
+            tierAwareAssets: TierAwareDownloadAssets,
+            remoteAssets: List<LocalModelAsset>,
+        ): DownloadModelsResult {
             val modelsResult =
                 checkModelsUseCase(
-                    expectedModels = tierAwareSlotAssignments,
-                    utilityAssets = tierAwareUtilityAssets + tierAwarePackMemberAssets,
+                    expectedModels = tierAwareAssets.tierAwareSlotAssignments,
+                    utilityAssets = tierAwareAssets.tierAwareUtilityAssets + tierAwareAssets.tierAwarePackMemberAssets,
                 )
 
             if (modelsResult.scanResult.directoryError) {
                 return finalizeStartupResult(
                     result = modelsResult,
-                    suppressImageGenerationSlot = suppressImageGenerationSlot,
-                    suppressImageEditSlot = suppressImageEditSlot,
+                    suppressImageGenerationSlot = slotPlan.suppressImageGenerationSlot,
+                    suppressImageEditSlot = slotPlan.suppressImageEditSlot,
                 )
             }
 
             val availableSoftDeleted =
                 availableSoftDeletedAssets(
-                    softDeletedAssets = softDeletedAssets,
+                    softDeletedAssets = filteredAssets.softDeletedAssets,
                     remoteAssets = remoteAssets,
                 )
             val availableToRedownload =
@@ -212,21 +267,21 @@ open class InitializeModelsUseCase
 
             syncAvailableAssets(
                 modelsToDownloadShaSet = modelsToDownloadShaSet,
-                tierAwareSlotAssignments = tierAwareSlotAssignments,
-                tierAwareUtilityAssets = tierAwareUtilityAssets,
-                tierAwarePackMemberAssets = tierAwarePackMemberAssets,
+                tierAwareSlotAssignments = tierAwareAssets.tierAwareSlotAssignments,
+                tierAwareUtilityAssets = tierAwareAssets.tierAwareUtilityAssets,
+                tierAwarePackMemberAssets = tierAwareAssets.tierAwarePackMemberAssets,
             )
 
             val startupResultWithAvailableModels =
                 modelsResult.copy(
                     availableToRedownload = availableToRedownload,
-                    imageGenerationPackMemberSha256s = imageGenPackMemberShas,
-                    imageEditPackMemberSha256s = imageEditPackMemberShas,
+                    imageGenerationPackMemberSha256s = filteredAssets.imageGenPackMemberShas,
+                    imageEditPackMemberSha256s = filteredAssets.imageEditPackMemberShas,
                 )
             return finalizeStartupResult(
                 result = startupResultWithAvailableModels,
-                suppressImageGenerationSlot = suppressImageGenerationSlot,
-                suppressImageEditSlot = suppressImageEditSlot,
+                suppressImageGenerationSlot = slotPlan.suppressImageGenerationSlot,
+                suppressImageEditSlot = slotPlan.suppressImageEditSlot,
             )
         }
 
@@ -523,3 +578,62 @@ open class InitializeModelsUseCase
             return resolved + resolveSd15QnnPackCatalogAssetUseCase.syntheticAsset()
         }
     }
+
+private class CatalogResolution(
+    val catalog: ParsedModelCatalog?,
+    val earlyResult: DownloadModelsResult?,
+)
+
+private class DownloadSlotPlan(
+    val suppressImageGenerationSlot: Boolean,
+    val suppressImageEditSlot: Boolean,
+    val slotAssignments: Map<ModelType, LocalModelAsset>,
+    val utilityAssets: List<LocalModelAsset>,
+    val packMemberAssets: List<LocalModelAsset>,
+)
+
+private class FilteredDownloadAssets(
+    val filteredSlotAssignments: Map<ModelType, LocalModelAsset>,
+    val filteredUtilityAssets: List<LocalModelAsset>,
+    val imageGenPackMemberShas: Set<String>,
+    val imageEditPackMemberShas: Set<String>,
+    val excludedShaSet: Set<String>,
+    val softDeletedAssets: List<LocalModelAsset>,
+)
+
+private class TierAwareDownloadAssets(
+    val tierAwareSlotAssignments: Map<ModelType, LocalModelAsset>,
+    val tierAwareUtilityAssets: List<LocalModelAsset>,
+    val tierAwarePackMemberAssets: List<LocalModelAsset>,
+)
+
+private fun applyTierAwareDownloadFilter(
+    catalog: ParsedModelCatalog,
+    slotPlan: DownloadSlotPlan,
+    filteredAssets: FilteredDownloadAssets,
+    capabilities: LocalImageGenerationCapabilities,
+): TierAwareDownloadAssets {
+    val (tierAwareSlotAssignments, tierAwareUtilityAssets) =
+        LocalImagePackDownloadPolicy.applyTierAwareFilter(
+            catalog = catalog,
+            capabilities = capabilities,
+            slotAssignments = filteredAssets.filteredSlotAssignments,
+            utilityAssets = filteredAssets.filteredUtilityAssets,
+        )
+
+    // Non-utility pack members that lost the single-asset-per-slot competition
+    // (e.g. the SD 1.5 diffusion GGUF when SDXL occupies IMAGE_GENERATION) must
+    // still be scanned and downloaded, or their pack stays permanently incomplete.
+    val blockedPackMemberShas =
+        LocalImagePackDownloadPolicy.blockedPackMemberSha256s(catalog, capabilities)
+    val tierAwarePackMemberAssets =
+        slotPlan.packMemberAssets.filter { asset ->
+            asset.metadata.sha256 !in filteredAssets.excludedShaSet &&
+                asset.metadata.sha256 !in blockedPackMemberShas
+        }
+    return TierAwareDownloadAssets(
+        tierAwareSlotAssignments = tierAwareSlotAssignments,
+        tierAwareUtilityAssets = tierAwareUtilityAssets,
+        tierAwarePackMemberAssets = tierAwarePackMemberAssets,
+    )
+}

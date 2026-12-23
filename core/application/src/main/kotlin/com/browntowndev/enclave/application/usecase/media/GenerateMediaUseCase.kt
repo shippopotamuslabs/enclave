@@ -79,7 +79,19 @@ open class GenerateMediaUseCase
                     }
                 }
 
-            return bytesResult.fold(
+            return persistGeneratedBytes(
+                bytesResult = bytesResult,
+                request = request,
+                mediaType = mediaType,
+            )
+        }
+
+        private suspend fun persistGeneratedBytes(
+            bytesResult: Result<List<ByteArray>>,
+            request: MediaGenerationRequest,
+            mediaType: String,
+        ): Result<List<GeneratedMediaAsset>> =
+            bytesResult.fold(
                 onFailure = { Result.failure(it) },
                 onSuccess = { bytesList ->
                     Result.success(
@@ -91,7 +103,6 @@ open class GenerateMediaUseCase
                     )
                 },
             )
-        }
 
         private suspend fun shouldGenerateStudioImagesIncrementally(
             request: MediaGenerationRequest,

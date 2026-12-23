@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatModelConfigurationPolicy
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -101,21 +102,79 @@ class ChatSessionInteractor
             debugLog: (tag: String, message: String) -> Unit = { _, _ -> },
         ): ChatSessionFlows {
             val defaultModels = settingsUseCases.assignments.getDefaultModels()
+            val assignmentFlows =
+                buildModelAssignmentFlows(
+                    scope = scope,
+                    defaultModels = defaultModels,
+                )
+
+            val messageFlows =
+                buildMessageFlows(
+                    scope = scope,
+                    navigationChatId = navigationChatId,
+                    sessionChatId = sessionChatId,
+                    optimisticUserMessage = optimisticUserMessage,
+                )
+
+            val activeTurnKey =
+                activeTurnKeyFlow(
+                    scope = scope,
+                    activeChatId = messageFlows.activeChatId,
+                    mergedDbMessages = messageFlows.mergedDbMessages,
+                    requestedTurnKey = requestedTurnKey,
+                    acknowledgedTurnKeys = acknowledgedTurnKeys,
+                )
+
+            val snapshotObserveKey =
+                snapshotObserveKeyFlow(
+                    scope = scope,
+                    mergedDbMessages = messageFlows.mergedDbMessages,
+                    activeChatId = messageFlows.activeChatId,
+                    requestedTurnKey = requestedTurnKey,
+                    acknowledgedTurnKeys = acknowledgedTurnKeys,
+                    activeTurnKey = activeTurnKey,
+                    debugLog = debugLog,
+                )
+
+            val snapshotStates = observeSnapshotStates(scope, snapshotObserveKey, debugLog)
+
+            return ChatSessionFlows(
+                settings = settingsUseCases.getSettings(),
+                activeChatId = messageFlows.activeChatId,
+                dbMessages = messageFlows.dbMessages,
+                mergedDbMessages = messageFlows.mergedDbMessages,
+                activeTurnKey = activeTurnKey,
+                snapshotObserveKey = snapshotObserveKey,
+                snapshotStates = snapshotStates,
+                modelDisplayNames = assignmentFlows.modelDisplayNames,
+                hasConfiguredChatModel = assignmentFlows.hasConfiguredChatModel,
+                hasTtsProviderAssigned = assignmentFlows.hasTtsProviderAssigned,
+                hasLiveVoiceProviderAssigned = assignmentFlows.hasLiveVoiceProviderAssigned,
+            )
+        }
+
+        private class ModelAssignmentFlows(
+            val modelDisplayNames: StateFlow<Map<ModelType, ModelDisplayNameResult>>,
+            val hasConfiguredChatModel: Flow<Boolean>,
+            val hasTtsProviderAssigned: Flow<Boolean>,
+            val hasLiveVoiceProviderAssigned: Flow<Boolean>,
+        )
+
+        private class MessageFlows(
+            val activeChatId: Flow<ChatId?>,
+            val dbMessages: SharedFlow<List<Message>>,
+            val mergedDbMessages: SharedFlow<List<Message>>,
+        )
+
+        private fun buildModelAssignmentFlows(
+            scope: CoroutineScope,
+            defaultModels: Flow<List<DefaultModelAssignment>>,
+        ): ModelAssignmentFlows {
             val modelDisplayNames =
-                defaultModels
-                    .mapLatest {
-                        ModelType.entries.associateWith { type ->
-                            runCatching { getModelDisplayNameUseCase(type) }
-                                .getOrElse { error ->
-                                    if (error is CancellationException) throw error
-                                    ModelDisplayNameResult.DecryptFailed
-                                }
-                        }
-                    }.stateIn(
-                        scope = scope,
-                        started = SharingStarted.Eagerly,
-                        initialValue = emptyMap(),
-                    )
+                modelDisplayNamesFlow(
+                    scope = scope,
+                    defaultModels = defaultModels,
+                )
             val hasConfiguredChatModel =
                 defaultModels
                     .map(ChatModelConfigurationPolicy::hasConfiguredChatModel)
@@ -125,45 +184,110 @@ class ChatSessionInteractor
                 providerAssignedFlow(ModelType.TTS)
             val hasLiveVoiceProviderAssigned =
                 providerAssignedFlow(ModelType.LIVE_VOICE)
+            return ModelAssignmentFlows(
+                modelDisplayNames = modelDisplayNames,
+                hasConfiguredChatModel = hasConfiguredChatModel,
+                hasTtsProviderAssigned = hasTtsProviderAssigned,
+                hasLiveVoiceProviderAssigned = hasLiveVoiceProviderAssigned,
+            )
+        }
 
+        private fun buildMessageFlows(
+            scope: CoroutineScope,
+            navigationChatId: Flow<ChatId?>,
+            sessionChatId: Flow<ChatId?>,
+            optimisticUserMessage: Flow<Message?>,
+        ): MessageFlows {
             val activeChatId =
                 combine(navigationChatId, sessionChatId) { navigationId, sessionId ->
                     navigationId ?: sessionId
                 }.distinctUntilChanged()
 
             val dbMessages =
-                activeChatId
-                    .flatMapLatest { id: ChatId? ->
-                        if (id == null) {
-                            flowOf(emptyList())
-                        } else {
-                            chatUseCases.getChat(id)
-                        }
-                    }.distinctUntilChangedBy { messages -> messages.dbMessagesFingerprint() }
-                    .shareIn(
-                        scope = scope,
-                        started = SharingStarted.Eagerly,
-                        replay = 1,
-                    )
+                dbMessagesFlow(
+                    scope = scope,
+                    activeChatId = activeChatId,
+                )
 
             val mergedDbMessages =
-                combine(dbMessages, optimisticUserMessage) { dbMessagesList, optimistic ->
-                    when {
-                        optimistic == null -> dbMessagesList
-                        dbMessagesList.any { it.id == optimistic.id } -> dbMessagesList
-                        else ->
-                            mergeDbMessagesWithOptimisticUseCase(
-                                dbMessages = dbMessagesList,
-                                optimisticUserMessage = optimistic,
-                            )
+                mergedDbMessagesFlow(
+                    scope = scope,
+                    dbMessages = dbMessages,
+                    optimisticUserMessage = optimisticUserMessage,
+                )
+            return MessageFlows(
+                activeChatId = activeChatId,
+                dbMessages = dbMessages,
+                mergedDbMessages = mergedDbMessages,
+            )
+        }
+
+        private fun modelDisplayNamesFlow(
+            scope: CoroutineScope,
+            defaultModels: Flow<List<DefaultModelAssignment>>,
+        ): StateFlow<Map<ModelType, ModelDisplayNameResult>> =
+            defaultModels
+                .mapLatest {
+                    ModelType.entries.associateWith { type ->
+                        runCatching { getModelDisplayNameUseCase(type) }
+                            .getOrElse { error ->
+                                if (error is CancellationException) throw error
+                                ModelDisplayNameResult.DecryptFailed
+                            }
+                    }
+                }.stateIn(
+                    scope = scope,
+                    started = SharingStarted.Eagerly,
+                    initialValue = emptyMap(),
+                )
+
+        private fun dbMessagesFlow(
+            scope: CoroutineScope,
+            activeChatId: Flow<ChatId?>,
+        ): SharedFlow<List<Message>> =
+            activeChatId
+                .flatMapLatest { id: ChatId? ->
+                    if (id == null) {
+                        flowOf(emptyList())
+                    } else {
+                        chatUseCases.getChat(id)
                     }
                 }.distinctUntilChangedBy { messages -> messages.dbMessagesFingerprint() }
-                    .shareIn(
-                        scope = scope,
-                        started = SharingStarted.Eagerly,
-                        replay = 1,
-                    )
+                .shareIn(
+                    scope = scope,
+                    started = SharingStarted.Eagerly,
+                    replay = 1,
+                )
 
+        private fun mergedDbMessagesFlow(
+            scope: CoroutineScope,
+            dbMessages: SharedFlow<List<Message>>,
+            optimisticUserMessage: Flow<Message?>,
+        ): SharedFlow<List<Message>> =
+            combine(dbMessages, optimisticUserMessage) { dbMessagesList, optimistic ->
+                when {
+                    optimistic == null -> dbMessagesList
+                    dbMessagesList.any { it.id == optimistic.id } -> dbMessagesList
+                    else ->
+                        mergeDbMessagesWithOptimisticUseCase(
+                            dbMessages = dbMessagesList,
+                            optimisticUserMessage = optimistic,
+                        )
+                }
+            }.distinctUntilChangedBy { messages -> messages.dbMessagesFingerprint() }
+                .shareIn(
+                    scope = scope,
+                    started = SharingStarted.Eagerly,
+                    replay = 1,
+                )
+
+        private fun activeTurnKeyFlow(
+            scope: CoroutineScope,
+            activeChatId: Flow<ChatId?>,
+            mergedDbMessages: SharedFlow<List<Message>>,
+            requestedTurnKey: Flow<ActiveChatTurnKey?>,
+            acknowledgedTurnKeys: Flow<Set<ActiveChatTurnKey>>,
+        ): StateFlow<ActiveChatTurnKey?> {
             val activeTurnCandidate =
                 combine(activeChatId, mergedDbMessages, requestedTurnKey) { chatId, messages, requested ->
                     ActiveTurnCandidate(
@@ -173,69 +297,60 @@ class ChatSessionInteractor
                     )
                 }
 
-            val activeTurnKey =
-                combine(activeTurnCandidate, acknowledgedTurnKeys) { candidate, acknowledgedKeys ->
-                    candidate to acknowledgedKeys
-                }.scan(null as ActiveChatTurnKey?) { currentKey, (candidate, acknowledgedKeys) ->
-                    advanceRetainedTurnKey(
-                        currentKey,
-                        RetainedTurnCandidate(candidate.chatId, candidate.messages, candidate.key),
-                        acknowledgedKeys,
-                    )
-                }.distinctUntilChanged()
-                    .stateIn(
-                        scope = scope,
-                        started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                        initialValue = null,
-                    )
-
-            val snapshotObserveKey =
-                combine(
-                    mergedDbMessages,
-                    activeChatId,
-                    requestedTurnKey,
-                    acknowledgedTurnKeys,
-                    activeTurnKey,
-                ) { messages, chatId, requested, acknowledgedKeys, retainedKey ->
-                    val resultKey =
-                        resolveActiveTurnSnapshotObserveKey(
-                            requestedKey = requested?.takeIf { key -> key.chatId == chatId },
-                            incompleteKey = incompleteAssistantTurnKey(chatId, messages),
-                            acknowledgedKeys = acknowledgedKeys,
-                            retainedKey = retainedKey,
-                        )
-                    debugLog(
-                        "ObserveKeyCompute",
-                        "chatId=${chatId?.value} dbMsgs=${messages.size} " +
-                            "req=${requested?.assistantMessageId?.value?.take(4)}@${requested?.chatId?.value} " +
-                            "ack=${acknowledgedKeys.map { it.assistantMessageId.value.take(4) }} " +
-                            "retained=${retainedKey?.assistantMessageId?.value?.take(4)} " +
-                            "result=${resultKey?.assistantMessageId?.value?.take(4)}",
-                    )
-                    resultKey
-                }.distinctUntilChanged()
-                    .shareIn(
-                        scope = scope,
-                        started = SharingStarted.Eagerly,
-                        replay = 1,
-                    )
-
-            val snapshotStates = observeSnapshotStates(scope, snapshotObserveKey, debugLog)
-
-            return ChatSessionFlows(
-                settings = settingsUseCases.getSettings(),
-                activeChatId = activeChatId,
-                dbMessages = dbMessages,
-                mergedDbMessages = mergedDbMessages,
-                activeTurnKey = activeTurnKey,
-                snapshotObserveKey = snapshotObserveKey,
-                snapshotStates = snapshotStates,
-                modelDisplayNames = modelDisplayNames,
-                hasConfiguredChatModel = hasConfiguredChatModel,
-                hasTtsProviderAssigned = hasTtsProviderAssigned,
-                hasLiveVoiceProviderAssigned = hasLiveVoiceProviderAssigned,
-            )
+            return combine(activeTurnCandidate, acknowledgedTurnKeys) { candidate, acknowledgedKeys ->
+                candidate to acknowledgedKeys
+            }.scan(null as ActiveChatTurnKey?) { currentKey, (candidate, acknowledgedKeys) ->
+                advanceRetainedTurnKey(
+                    currentKey,
+                    RetainedTurnCandidate(candidate.chatId, candidate.messages, candidate.key),
+                    acknowledgedKeys,
+                )
+            }.distinctUntilChanged()
+                .stateIn(
+                    scope = scope,
+                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
+                    initialValue = null,
+                )
         }
+
+        private fun snapshotObserveKeyFlow(
+            scope: CoroutineScope,
+            mergedDbMessages: SharedFlow<List<Message>>,
+            activeChatId: Flow<ChatId?>,
+            requestedTurnKey: Flow<ActiveChatTurnKey?>,
+            acknowledgedTurnKeys: Flow<Set<ActiveChatTurnKey>>,
+            activeTurnKey: StateFlow<ActiveChatTurnKey?>,
+            debugLog: (tag: String, message: String) -> Unit,
+        ): SharedFlow<ActiveChatTurnKey?> =
+            combine(
+                mergedDbMessages,
+                activeChatId,
+                requestedTurnKey,
+                acknowledgedTurnKeys,
+                activeTurnKey,
+            ) { messages, chatId, requested, acknowledgedKeys, retainedKey ->
+                val resultKey =
+                    resolveActiveTurnSnapshotObserveKey(
+                        requestedKey = requested?.takeIf { key -> key.chatId == chatId },
+                        incompleteKey = incompleteAssistantTurnKey(chatId, messages),
+                        acknowledgedKeys = acknowledgedKeys,
+                        retainedKey = retainedKey,
+                    )
+                debugLog(
+                    "ObserveKeyCompute",
+                    "chatId=${chatId?.value} dbMsgs=${messages.size} " +
+                        "req=${requested?.assistantMessageId?.value?.take(4)}@${requested?.chatId?.value} " +
+                        "ack=${acknowledgedKeys.map { it.assistantMessageId.value.take(4) }} " +
+                        "retained=${retainedKey?.assistantMessageId?.value?.take(4)} " +
+                        "result=${resultKey?.assistantMessageId?.value?.take(4)}",
+                )
+                resultKey
+            }.distinctUntilChanged()
+                .shareIn(
+                    scope = scope,
+                    started = SharingStarted.Eagerly,
+                    replay = 1,
+                )
 
         private fun providerAssignedFlow(modelType: ModelType): Flow<Boolean> =
             settingsUseCases.assignments

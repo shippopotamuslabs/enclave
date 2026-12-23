@@ -36,85 +36,112 @@ class ApiModelCatalogRepositoryImpl
                 }
                 val resolvedBaseUrl = baseUrl?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl()
 
-                when (provider) {
-                    ApiProvider.ANTHROPIC ->
-                        ApiModelCatalogResult(
-                            AnthropicModelCatalogSupport.fetchModels(
-                                httpClient = httpClient,
-                                apiKey = apiKey,
-                                baseUrl = resolvedBaseUrl,
-                            ),
-                        )
-
-                    ApiProvider.GOOGLE ->
-                        ApiModelCatalogResult(
-                            googleGenAiClientProvider
-                                .listModels(apiKey = apiKey, baseUrl = resolvedBaseUrl)
-                                .asSequence()
-                                .mapNotNull { toGoogleDiscoveredModel(it) }
-                                .filter { it.id.isNotBlank() }
-                                .distinctBy(DiscoveredApiModel::id)
-                                .sortedBy(DiscoveredApiModel::id)
-                                .toList(),
-                        )
-
-                    ApiProvider.OPENROUTER ->
-                        ApiModelCatalogResult(
-                            OpenRouterModelCatalogSupport.fetchModels(
-                                httpClient = httpClient,
-                                apiKey = apiKey,
-                                baseUrl = checkNotNull(resolvedBaseUrl),
-                            ),
-                        )
-
-                    ApiProvider.XAI ->
-                        ApiModelCatalogResult(
-                            XaiModelCatalogSupport.fetchModels(
-                                httpClient = httpClient,
-                                apiKey = apiKey,
-                                baseUrl = checkNotNull(resolvedBaseUrl),
-                                loggingPort = loggingPort,
-                            ),
-                        )
-
-                    ApiProvider.FAL -> {
-                        val (models, isTruncated) =
-                            FalModelCatalogSupport.fetchModels(
-                                httpClient = httpClient,
-                                apiKey = apiKey,
-                                baseUrl = resolvedBaseUrl,
-                                loggingPort = loggingPort,
-                            )
-                        ApiModelCatalogResult(models = models, isTruncated = isTruncated)
-                    }
-
-                    ApiProvider.DEEPSEEK, ApiProvider.ZAI ->
-                        ApiModelCatalogResult(
-                            OpenAiCompatibleModelCatalogSupport.fetchModels(
-                                httpClient = httpClient,
-                                apiKey = apiKey,
-                                baseUrl = checkNotNull(resolvedBaseUrl),
-                                provider = provider,
-                            ),
-                        )
-
-                    else ->
-                        ApiModelCatalogResult(
-                            openAiClientProvider
-                                .getClient(apiKey = apiKey, baseUrl = resolvedBaseUrl)
-                                .models()
-                                .list()
-                                .dataOrThrow()
-                                .mapNotNull {
-                                    DiscoveredApiModel(
-                                        id = it.idOrThrow(),
-                                        created = it.createdOrThrow(),
-                                    ).applyCatalogCapabilities(provider)
-                                }.distinctBy(DiscoveredApiModel::id)
-                                .sortedBy(DiscoveredApiModel::id),
-                        )
-                }
+                fetchModelsByProvider(
+                    provider = provider,
+                    apiKey = apiKey,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                )
             }
+
+        private suspend fun fetchModelsByProvider(
+            provider: ApiProvider,
+            apiKey: String,
+            resolvedBaseUrl: String?,
+        ): ApiModelCatalogResult =
+            when (provider) {
+                ApiProvider.ANTHROPIC ->
+                    ApiModelCatalogResult(
+                        AnthropicModelCatalogSupport.fetchModels(
+                            httpClient = httpClient,
+                            apiKey = apiKey,
+                            baseUrl = resolvedBaseUrl,
+                        ),
+                    )
+
+                ApiProvider.GOOGLE -> fetchGoogleModels(apiKey = apiKey, resolvedBaseUrl = resolvedBaseUrl)
+
+                ApiProvider.OPENROUTER ->
+                    ApiModelCatalogResult(
+                        OpenRouterModelCatalogSupport.fetchModels(
+                            httpClient = httpClient,
+                            apiKey = apiKey,
+                            baseUrl = checkNotNull(resolvedBaseUrl),
+                        ),
+                    )
+
+                ApiProvider.XAI ->
+                    ApiModelCatalogResult(
+                        XaiModelCatalogSupport.fetchModels(
+                            httpClient = httpClient,
+                            apiKey = apiKey,
+                            baseUrl = checkNotNull(resolvedBaseUrl),
+                            loggingPort = loggingPort,
+                        ),
+                    )
+
+                ApiProvider.FAL -> fetchFalModels(apiKey = apiKey, resolvedBaseUrl = resolvedBaseUrl)
+
+                ApiProvider.DEEPSEEK, ApiProvider.ZAI ->
+                    ApiModelCatalogResult(
+                        OpenAiCompatibleModelCatalogSupport.fetchModels(
+                            httpClient = httpClient,
+                            apiKey = apiKey,
+                            baseUrl = checkNotNull(resolvedBaseUrl),
+                            provider = provider,
+                        ),
+                    )
+
+                else -> fetchOpenAiModels(provider = provider, apiKey = apiKey, resolvedBaseUrl = resolvedBaseUrl)
+            }
+
+        private suspend fun fetchGoogleModels(
+            apiKey: String,
+            resolvedBaseUrl: String?,
+        ): ApiModelCatalogResult =
+            ApiModelCatalogResult(
+                googleGenAiClientProvider
+                    .listModels(apiKey = apiKey, baseUrl = resolvedBaseUrl)
+                    .asSequence()
+                    .mapNotNull { toGoogleDiscoveredModel(it) }
+                    .filter { it.id.isNotBlank() }
+                    .distinctBy(DiscoveredApiModel::id)
+                    .sortedBy(DiscoveredApiModel::id)
+                    .toList(),
+            )
+
+        private suspend fun fetchFalModels(
+            apiKey: String,
+            resolvedBaseUrl: String?,
+        ): ApiModelCatalogResult {
+            val (models, isTruncated) =
+                FalModelCatalogSupport.fetchModels(
+                    httpClient = httpClient,
+                    apiKey = apiKey,
+                    baseUrl = resolvedBaseUrl,
+                    loggingPort = loggingPort,
+                )
+            return ApiModelCatalogResult(models = models, isTruncated = isTruncated)
+        }
+
+        private suspend fun fetchOpenAiModels(
+            provider: ApiProvider,
+            apiKey: String,
+            resolvedBaseUrl: String?,
+        ): ApiModelCatalogResult =
+            ApiModelCatalogResult(
+                openAiClientProvider
+                    .getClient(apiKey = apiKey, baseUrl = resolvedBaseUrl)
+                    .models()
+                    .list()
+                    .dataOrThrow()
+                    .mapNotNull {
+                        DiscoveredApiModel(
+                            id = it.idOrThrow(),
+                            created = it.createdOrThrow(),
+                        ).applyCatalogCapabilities(provider)
+                    }.distinctBy(DiscoveredApiModel::id)
+                    .sortedBy(DiscoveredApiModel::id),
+            )
 
         override suspend fun fetchModel(
             provider: ApiProvider,

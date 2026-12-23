@@ -210,45 +210,14 @@ class LiteRtInferenceServiceImpl
         ) {
             val captureContext = telemetrySupport?.captureContext(options)
             try {
-                val conversation =
-                    conversationManager.getConversation(targetModelType, options) {
-                        scope.send(InferenceEvent.EngineLoading(targetModelType))
-                    }
-                scope.send(InferenceEvent.Processing(targetModelType))
-
-                if (BuildConfig.DEBUG) {
-                    loggingPort.debug(
-                        TAG,
-                        "Sending prompt promptChars=${prompt.length} modelType=$targetModelType",
-                    )
-                }
-
-                val timing = telemetrySupport?.let { InferenceTurnTiming() }
-                conversation.sendMessageAsync(prompt, options).collect { response ->
-                    handleConversationResponse(
-                        scope = scope,
-                        response = response,
-                        state = state,
-                        timing = timing,
-                        targetModelType = targetModelType,
-                    )
-                }
-                flushRemainingBuffer(
+                runLiteRtConversationTurn(
                     scope = scope,
-                    state = state,
-                    targetModelType = targetModelType,
-                )
-                emitLiteRtTurnTelemetry(
-                    scope = scope,
-                    conversation = conversation,
-                    state = state,
                     prompt = prompt,
                     options = options,
-                    timing = timing,
-                    captureContext = captureContext,
                     targetModelType = targetModelType,
+                    state = state,
+                    captureContext = captureContext,
                 )
-                scope.send(InferenceEvent.Finished(targetModelType))
             } catch (e: CancellationException) {
                 // Native cancelProcess() and coroutine cancellation both surface as
                 // CancellationException on JVM. Emit Finished for UI cleanup; rethrow
@@ -277,6 +246,55 @@ class LiteRtInferenceServiceImpl
                     scope.send(InferenceEvent.Error(e, targetModelType))
                 }
             }
+        }
+
+        private suspend fun runLiteRtConversationTurn(
+            scope: ProducerScope<InferenceEvent>,
+            prompt: String,
+            options: GenerationOptions,
+            targetModelType: ModelType,
+            state: LiteRtTurnState,
+            captureContext: InferenceTelemetrySupport.CaptureContext?,
+        ) {
+            val conversation =
+                conversationManager.getConversation(targetModelType, options) {
+                    scope.send(InferenceEvent.EngineLoading(targetModelType))
+                }
+            scope.send(InferenceEvent.Processing(targetModelType))
+
+            if (BuildConfig.DEBUG) {
+                loggingPort.debug(
+                    TAG,
+                    "Sending prompt promptChars=${prompt.length} modelType=$targetModelType",
+                )
+            }
+
+            val timing = telemetrySupport?.let { InferenceTurnTiming() }
+            conversation.sendMessageAsync(prompt, options).collect { response ->
+                handleConversationResponse(
+                    scope = scope,
+                    response = response,
+                    state = state,
+                    timing = timing,
+                    targetModelType = targetModelType,
+                )
+            }
+            flushRemainingBuffer(
+                scope = scope,
+                state = state,
+                targetModelType = targetModelType,
+            )
+            emitLiteRtTurnTelemetry(
+                scope = scope,
+                conversation = conversation,
+                state = state,
+                prompt = prompt,
+                options = options,
+                timing = timing,
+                captureContext = captureContext,
+                targetModelType = targetModelType,
+            )
+            scope.send(InferenceEvent.Finished(targetModelType))
         }
 
         private suspend fun resetLiteRtEngineForRetry() {

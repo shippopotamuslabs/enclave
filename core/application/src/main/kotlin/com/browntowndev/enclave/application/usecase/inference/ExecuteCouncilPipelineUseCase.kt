@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.inference
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -37,6 +38,24 @@ class ExecuteCouncilPipelineUseCase
                 hasMoreSteps: Boolean,
             ) -> Unit = { _, _ -> },
             onThermalCheck: suspend () -> Unit = {},
+        ): PipelineState =
+            runCouncilPipelineLoop(
+                chatId = chatId,
+                initialState = initialState,
+                persistenceSession = persistenceSession,
+                onStepProgress = onStepProgress,
+                onThermalCheck = onThermalCheck,
+            )
+
+        private suspend fun runCouncilPipelineLoop(
+            chatId: String,
+            initialState: PipelineState,
+            persistenceSession: ChatGenerationProgressSession?,
+            onStepProgress: suspend (
+                step: PipelineStep,
+                hasMoreSteps: Boolean,
+            ) -> Unit,
+            onThermalCheck: suspend () -> Unit,
         ): PipelineState {
             var currentState = initialState
             var currentStep = currentState.currentStep
@@ -55,48 +74,25 @@ class ExecuteCouncilPipelineUseCase
                 val maxTokensOverride =
                     CouncilPipelinePromptBuilder.calculateMaxTokensForStep(currentStep, activeModelProvider)
                 val result =
-                    try {
-                        executeStepForPipeline(
-                            chatId = chatId,
-                            prompt = prompt,
-                            step = currentStep,
-                            toolingEnabled = currentState.toolingEnabled,
-                            maxTokensOverride = maxTokensOverride,
-                            onThermalCheck = onThermalCheck,
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // The factory fails explicitly when a slot has no
-                        // resolvable model (ENC-790) instead of returning a
-                        // NoOp service: degrade through the same Failed
-                        // envelope as other inference failures, clear the
-                        // persisted pipeline state, and stop the run.
-                        emitPipelineState(
-                            chatId = chatId,
-                            state = MessageGenerationState.Failed(e, modelType),
-                            persistenceSession = persistenceSession,
-                        )
-                        clearPipelineStateUseCase(chatId)
-                        return currentState
-                    }
+                    executePipelineStepSafely(
+                        chatId = chatId,
+                        prompt = prompt,
+                        step = currentStep,
+                        modelType = modelType,
+                        toolingEnabled = currentState.toolingEnabled,
+                        maxTokensOverride = maxTokensOverride,
+                        persistenceSession = persistenceSession,
+                        onThermalCheck = onThermalCheck,
+                    ) ?: return currentState
 
                 currentState = currentState.withStepOutput(currentStep, result)
                 recordPipelineStateUseCase(chatId, currentState)
 
-                emitPipelineState(
+                emitStepCompleted(
                     chatId = chatId,
-                    state =
-                        MessageGenerationState.StepCompleted(
-                            stepOutput = result,
-                            modelDisplayName =
-                                CouncilPipelineStepSupport.getModelDisplayNameForStep(
-                                    currentStep,
-                                    activeModelProvider,
-                                ),
-                            modelType = modelType,
-                            stepType = currentStep,
-                        ),
+                    result = result,
+                    currentStep = currentStep,
+                    modelType = modelType,
                     persistenceSession = persistenceSession,
                 )
 
@@ -115,6 +111,66 @@ class ExecuteCouncilPipelineUseCase
                 onStepProgress(currentStep, currentStep.next() != null)
             }
         }
+
+        private suspend fun emitStepCompleted(
+            chatId: String,
+            result: String,
+            currentStep: PipelineStep,
+            modelType: ModelType,
+            persistenceSession: ChatGenerationProgressSession?,
+        ) {
+            emitPipelineState(
+                chatId = chatId,
+                state =
+                    MessageGenerationState.StepCompleted(
+                        stepOutput = result,
+                        modelDisplayName =
+                            CouncilPipelineStepSupport.getModelDisplayNameForStep(
+                                currentStep,
+                                activeModelProvider,
+                            ),
+                        modelType = modelType,
+                        stepType = currentStep,
+                    ),
+                persistenceSession = persistenceSession,
+            )
+        }
+
+        private suspend fun executePipelineStepSafely(
+            chatId: String,
+            prompt: String,
+            step: PipelineStep,
+            modelType: ModelType,
+            toolingEnabled: Boolean,
+            maxTokensOverride: Int?,
+            persistenceSession: ChatGenerationProgressSession?,
+            onThermalCheck: suspend () -> Unit,
+        ): String? =
+            try {
+                executeStepForPipeline(
+                    chatId = chatId,
+                    prompt = prompt,
+                    step = step,
+                    toolingEnabled = toolingEnabled,
+                    maxTokensOverride = maxTokensOverride,
+                    onThermalCheck = onThermalCheck,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The factory fails explicitly when a slot has no
+                // resolvable model (ENC-790) instead of returning a
+                // NoOp service: degrade through the same Failed
+                // envelope as other inference failures, clear the
+                // persisted pipeline state, and stop the run.
+                emitPipelineState(
+                    chatId = chatId,
+                    state = MessageGenerationState.Failed(e, modelType),
+                    persistenceSession = persistenceSession,
+                )
+                clearPipelineStateUseCase(chatId)
+                null
+            }
 
         private suspend fun emitPipelineState(
             chatId: String,

@@ -66,34 +66,63 @@ open class SearchToolExecutorImpl
             val byokCredentialId = inputs.byokCredentialId
 
             val outcome =
-                executeProvidedSearchCall(
-                    toolName = request.toolName,
-                    tag = TAG,
-                    loggingPort = loggingPort,
-                    proxyLogPrefix = "Provided search",
-                    networkLogPrefix = "Search",
-                    onFailure = { errorMessage ->
-                        telemetryEventPort?.emitToolExecutionOutcome(
-                            startedAtMs = startedAtMs,
-                            toolName = request.toolName,
-                            success = false,
-                            severity = TelemetrySeverity.WARNING,
-                            errorMessage = errorMessage,
-                            loggingPort = loggingPort,
-                        )
-                    },
-                ) {
-                    when (settings.searchProvider) {
-                        SearchProvider.TAVILY -> inputs.repository.tavilySearch(query, byokCredentialId)
-                        SearchProvider.EXA -> inputs.repository.exaSearch(query, byokCredentialId)
-                    }
-                }
+                executeSearchOutcome(
+                    request = request,
+                    settings = settings,
+                    inputs = inputs,
+                    query = query,
+                    byokCredentialId = byokCredentialId,
+                    startedAtMs = startedAtMs,
+                )
             val resultJson =
                 when (outcome) {
                     is ProvidedSearchCallOutcome.Success -> outcome.resultJson
                     is ProvidedSearchCallOutcome.Failure -> return outcome.result
                 }
 
+            return searchSuccessResult(
+                request = request,
+                resultJson = resultJson,
+                startedAtMs = startedAtMs,
+            )
+        }
+
+        private suspend fun executeSearchOutcome(
+            request: ToolCallRequest,
+            settings: SettingsData,
+            inputs: ProvidedSearchInputs,
+            query: String,
+            byokCredentialId: String?,
+            startedAtMs: Long,
+        ): ProvidedSearchCallOutcome =
+            executeProvidedSearchCall(
+                toolName = request.toolName,
+                tag = TAG,
+                loggingPort = loggingPort,
+                proxyLogPrefix = "Provided search",
+                networkLogPrefix = "Search",
+                onFailure = { errorMessage ->
+                    telemetryEventPort?.emitToolExecutionOutcome(
+                        startedAtMs = startedAtMs,
+                        toolName = request.toolName,
+                        success = false,
+                        severity = TelemetrySeverity.WARNING,
+                        errorMessage = errorMessage,
+                        loggingPort = loggingPort,
+                    )
+                },
+            ) {
+                when (settings.searchProvider) {
+                    SearchProvider.TAVILY -> inputs.repository.tavilySearch(query, byokCredentialId)
+                    SearchProvider.EXA -> inputs.repository.exaSearch(query, byokCredentialId)
+                }
+            }
+
+        private suspend fun searchSuccessResult(
+            request: ToolCallRequest,
+            resultJson: String,
+            startedAtMs: Long,
+        ): ToolExecutionResult {
             registerResultUrls(request = request, resultJson = resultJson)
 
             loggingPort.info(

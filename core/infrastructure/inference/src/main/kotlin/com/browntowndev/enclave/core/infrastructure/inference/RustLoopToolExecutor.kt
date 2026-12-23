@@ -262,33 +262,7 @@ internal class RustLoopToolExecutor(
         }
         codingGateResult(call, options)?.let { return it }
         return try {
-            val request =
-                ToolCallRequest(
-                    toolName = call.name,
-                    argumentsJson = call.argumentsJson,
-                    provider = provider,
-                    modelType = modelType,
-                    modelId = options.modelId ?: modelType.name,
-                    chatId = options.chatId,
-                    userMessageId = options.userMessageId,
-                    assistantMessageId = options.assistantMessageId,
-                )
-            loggingPort.info(
-                TAG,
-                "Executing tool call: name=${call.name} callId=${call.callId} argsChars=${call.argumentsJson.length}",
-            )
-            val result = toolExecutor.execute(request)
-            loggingPort.info(
-                TAG,
-                "Tool call completed: name=${call.name} callId=${call.callId} resultChars=${result.resultJson.length}",
-            )
-            AgentToolResult(
-                callId = call.callId,
-                resultJson = result.resultJson,
-                truncated = false,
-                softFailure = false,
-                activatedToolNames = artifactCompanionActivations(call.name, result.resultJson),
-            )
+            runToolExecution(call = call, options = options)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -300,6 +274,39 @@ internal class RustLoopToolExecutor(
                 softFailure = true,
             )
         }
+    }
+
+    private suspend fun runToolExecution(
+        call: AgentToolCall,
+        options: GenerationOptions,
+    ): AgentToolResult {
+        val request =
+            ToolCallRequest(
+                toolName = call.name,
+                argumentsJson = call.argumentsJson,
+                provider = provider,
+                modelType = modelType,
+                modelId = options.modelId ?: modelType.name,
+                chatId = options.chatId,
+                userMessageId = options.userMessageId,
+                assistantMessageId = options.assistantMessageId,
+            )
+        loggingPort.info(
+            TAG,
+            "Executing tool call: name=${call.name} callId=${call.callId} argsChars=${call.argumentsJson.length}",
+        )
+        val result = toolExecutor.execute(request)
+        loggingPort.info(
+            TAG,
+            "Tool call completed: name=${call.name} callId=${call.callId} resultChars=${result.resultJson.length}",
+        )
+        return AgentToolResult(
+            callId = call.callId,
+            resultJson = result.resultJson,
+            truncated = false,
+            softFailure = false,
+            activatedToolNames = artifactCompanionActivations(call.name, result.resultJson),
+        )
     }
 
     /**

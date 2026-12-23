@@ -131,15 +131,29 @@ class ModelDownloadWorker
 
             val preservedFailures = preservedFailures()
 
-            return coroutineScope {
+            return runDownloadWithProgress(
+                recorder = recorder,
+                runContext = runContext,
+                targetDir = targetDir,
+                preservedFailures = preservedFailures,
+            )
+        }
+
+        private suspend fun runDownloadWithProgress(
+            recorder: WorkerFailureRecorder,
+            runContext: DownloadRunContext,
+            targetDir: File,
+            preservedFailures: Map<String, String>,
+        ): WorkerRunResult =
+            coroutineScope {
                 val progressChannel = Channel<Unit>(Channel.CONFLATED)
                 val progressCollector = launch { collectProgressUpdates(progressChannel) }
 
                 try {
                     val outcome =
                         executeDownload(
-                            sessionId = sessionId,
-                            uniqueSpecs = uniqueSpecs,
+                            sessionId = runContext.sessionId,
+                            uniqueSpecs = runContext.uniqueSpecs,
                             targetDirPath = targetDir.absolutePath,
                             preservedFailures = preservedFailures,
                             progressChannel = progressChannel,
@@ -156,16 +170,15 @@ class ModelDownloadWorker
                     handleDownloadException(
                         e = e,
                         recorder = recorder,
-                        sessionId = sessionId,
-                        requestKind = requestKind,
-                        targetModelId = targetModelId,
+                        sessionId = runContext.sessionId,
+                        requestKind = runContext.requestKind,
+                        targetModelId = runContext.targetModelId,
                     )
                 } finally {
                     progressChannel.close()
                     progressCollector.join()
                 }
             }
-        }
 
         private fun parseDownloadSpecs(): List<DownloadFileSpec>? {
             val filesJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOAD_FILES) ?: return null

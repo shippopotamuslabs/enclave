@@ -87,54 +87,18 @@ data class AgentLoopToolSemanticsConfig(
             )
 
         fun enclaveDefault(): AgentLoopToolSemanticsConfig {
-            // Literal AppendBlocksParams/SearchToolsParams field names, verified
-            // against the generated schemas so a rename fails here naming the
-            // tool+field instead of silently rebinding semantics by position.
-            val appendProps = ToolDefinition.APPEND_BLOCKS.schema.properties.keys
-            listOf("artifactId", "blocks", "isComplete").forEach { field ->
-                require(field in appendProps) {
-                    "Tool '${ToolDefinition.APPEND_BLOCKS.name}' artifact field '$field' " +
-                        "is not a schema property (properties: ${appendProps.joinToString()})"
-                }
-            }
             val idField = "artifactId"
             val appendBlocksField = "blocks"
             val completionField = "isComplete"
             val discoveryRequestField = "capability"
-            require(discoveryRequestField in ToolDefinition.SEARCH_TOOLS.schema.properties) {
-                "Tool '${ToolDefinition.SEARCH_TOOLS.name}' discovery request field " +
-                    "'$discoveryRequestField' is not a schema property"
-            }
+            requireDefaultSchemaFields(discoveryRequestField = discoveryRequestField)
             return AgentLoopToolSemanticsConfig(
-                discovery =
-                    AgentLoopToolDiscoverySemantics(
-                        toolName = ToolDefinition.SEARCH_TOOLS.name,
-                        requestFieldName = discoveryRequestField,
-                        gateExemptions =
-                            listOf(
-                                AgentLoopDiscoveryGateExemption(
-                                    toolName = ToolDefinition.SEARCH_TOOLS.name,
-                                    activates = false,
-                                    reason = "Discovery entry point: callable without activation so it can activate tools",
-                                ),
-                                AgentLoopDiscoveryGateExemption(
-                                    toolName = ToolDefinition.READ_CONTEXT_REFERENCE.name,
-                                    activates = true,
-                                    reason = "Companion callable with discovery: context retrieval before tool activation",
-                                ),
-                            ),
-                    ),
+                discovery = defaultDiscoverySemantics(discoveryRequestField = discoveryRequestField),
                 artifact =
-                    AgentLoopArtifactToolSemantics(
-                        startToolName = ToolDefinition.START_ARTIFACT.name,
-                        appendToolName = ToolDefinition.APPEND_BLOCKS.name,
+                    defaultArtifactSemantics(
                         idField = idField,
                         appendBlocksField = appendBlocksField,
                         completionField = completionField,
-                        statusField = "status",
-                        successStatusValue = "success",
-                        syntheticCallIdPrefix = "auto-finalize-",
-                        emptyAppendPayload = ToolDefaultValue.EmptyList,
                     ),
                 greedyExtensionTools =
                     ToolDefinition.ALL_TOOLS.mapNotNull { def ->
@@ -146,24 +110,86 @@ data class AgentLoopToolSemanticsConfig(
                         }
                     },
                 compaction =
-                    AgentLoopCompactionSemantics(
-                        artifactSquash =
-                            AgentLoopArtifactSquashSemantics(
-                                appendToolName = ToolDefinition.APPEND_BLOCKS.name,
-                                idField = idField,
-                                blocksField = appendBlocksField,
-                                totalBlocksResultField = "totalBlocks",
-                                statusField = "status",
-                                successStatusValue = "success",
-                                summaryTemplate =
-                                    "Artifact generation in progress. {total} blocks written so far. " +
-                                        "Last block: `{snippet}`. Continue appending.",
-                                continuationInstruction = "Continue appending.",
-                                snippetMaxChars = 200u,
-                            ),
+                    defaultCompactionSemantics(
+                        idField = idField,
+                        appendBlocksField = appendBlocksField,
                     ),
             )
         }
+
+        private fun requireDefaultSchemaFields(discoveryRequestField: String) {
+            // Literal AppendBlocksParams/SearchToolsParams field names, verified
+            // against the generated schemas so a rename fails here naming the
+            // tool+field instead of silently rebinding semantics by position.
+            val appendProps = ToolDefinition.APPEND_BLOCKS.schema.properties.keys
+            listOf("artifactId", "blocks", "isComplete").forEach { field ->
+                require(field in appendProps) {
+                    "Tool '${ToolDefinition.APPEND_BLOCKS.name}' artifact field '$field' " +
+                        "is not a schema property (properties: ${appendProps.joinToString()})"
+                }
+            }
+            require(discoveryRequestField in ToolDefinition.SEARCH_TOOLS.schema.properties) {
+                "Tool '${ToolDefinition.SEARCH_TOOLS.name}' discovery request field " +
+                    "'$discoveryRequestField' is not a schema property"
+            }
+        }
+
+        private fun defaultDiscoverySemantics(discoveryRequestField: String): AgentLoopToolDiscoverySemantics =
+            AgentLoopToolDiscoverySemantics(
+                toolName = ToolDefinition.SEARCH_TOOLS.name,
+                requestFieldName = discoveryRequestField,
+                gateExemptions =
+                    listOf(
+                        AgentLoopDiscoveryGateExemption(
+                            toolName = ToolDefinition.SEARCH_TOOLS.name,
+                            activates = false,
+                            reason = "Discovery entry point: callable without activation so it can activate tools",
+                        ),
+                        AgentLoopDiscoveryGateExemption(
+                            toolName = ToolDefinition.READ_CONTEXT_REFERENCE.name,
+                            activates = true,
+                            reason = "Companion callable with discovery: context retrieval before tool activation",
+                        ),
+                    ),
+            )
+
+        private fun defaultArtifactSemantics(
+            idField: String,
+            appendBlocksField: String,
+            completionField: String,
+        ): AgentLoopArtifactToolSemantics =
+            AgentLoopArtifactToolSemantics(
+                startToolName = ToolDefinition.START_ARTIFACT.name,
+                appendToolName = ToolDefinition.APPEND_BLOCKS.name,
+                idField = idField,
+                appendBlocksField = appendBlocksField,
+                completionField = completionField,
+                statusField = "status",
+                successStatusValue = "success",
+                syntheticCallIdPrefix = "auto-finalize-",
+                emptyAppendPayload = ToolDefaultValue.EmptyList,
+            )
+
+        private fun defaultCompactionSemantics(
+            idField: String,
+            appendBlocksField: String,
+        ): AgentLoopCompactionSemantics =
+            AgentLoopCompactionSemantics(
+                artifactSquash =
+                    AgentLoopArtifactSquashSemantics(
+                        appendToolName = ToolDefinition.APPEND_BLOCKS.name,
+                        idField = idField,
+                        blocksField = appendBlocksField,
+                        totalBlocksResultField = "totalBlocks",
+                        statusField = "status",
+                        successStatusValue = "success",
+                        summaryTemplate =
+                            "Artifact generation in progress. {total} blocks written so far. " +
+                                "Last block: `{snippet}`. Continue appending.",
+                        continuationInstruction = "Continue appending.",
+                        snippetMaxChars = 200u,
+                    ),
+            )
     }
 }
 

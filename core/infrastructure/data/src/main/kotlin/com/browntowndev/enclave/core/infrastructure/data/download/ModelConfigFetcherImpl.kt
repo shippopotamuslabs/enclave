@@ -362,74 +362,86 @@ class ModelConfigFetcherImpl
                     )
                 }
             return assets.map { asset ->
-                loggingPort.debug(TAG, "Model Asset File: ${asset.fileName}, configs: ${asset.configurations.size}")
-
-                validateAsset(asset)
-
-                val assetDisplayName = asset.effectiveDisplayName()
-                val localFileName =
-                    LocalFileNameDisambiguator.resolveLocalFileName(
-                        identity =
-                            CatalogFileIdentity(
-                                fileName = asset.fileName,
-                                sha256 = asset.sha256,
-                                huggingFacePath = asset.huggingFacePath,
-                                utilityType = asset.utilityType,
-                            ),
-                        catalog = catalogIdentities,
-                    )
-
-                val metadata =
-                    LocalModelMetadata(
-                        id = LocalModelId(""),
-                        displayName = assetDisplayName,
-                        huggingFaceModelName = asset.huggingFaceModelName,
-                        huggingFacePath = asset.huggingFacePath,
-                        huggingFaceRevision = asset.huggingFaceRevision,
-                        remoteFileName = asset.fileName,
-                        localFileName = localFileName,
-                        sha256 = asset.sha256,
-                        sizeInBytes = asset.sizeInBytes,
-                        modelFileFormat = asset.resolvedModelFileFormat(),
-                        source = asset.source,
-                        utilityType = asset.utilityType,
-                        isMultimodal = asset.isMultimodal,
-                        mmprojRemoteFileName = asset.mmprojFileName,
-                        mmprojLocalFileName = asset.mmprojFileName,
-                        mmprojSha256 = asset.mmprojSha256,
-                        mmprojSizeInBytes = asset.mmprojSizeInBytes,
-                        requirement = asset.requirement,
-                    )
-
-                val configurations =
-                    asset.configurations.map { config ->
-                        LocalModelConfiguration(
-                            id = config.configId,
-                            localModelId = LocalModelId(""),
-                            displayName = config.displayName,
-                            maxTokens = config.maxTokens,
-                            contextWindow = config.contextWindow,
-                            temperature = config.temperature,
-                            topP = config.topP,
-                            topK = config.topK,
-                            minP = config.minP,
-                            repetitionPenalty = config.repetitionPenalty,
-                            thinkingEnabled = config.thinkingEnabled,
-                            reasoningBudget =
-                                config.reasoningBudget
-                                    ?: LocalModelConfiguration.defaultReasoningBudget(config.contextWindow),
-                            systemPrompt = config.systemPrompt,
-                            isSystemPreset = true,
-                            defaultAssignments = config.defaultAssignments,
-                        )
-                    }
-
-                LocalModelAsset(
-                    metadata = metadata,
-                    configurations = configurations,
+                toLocalModelAsset(
+                    asset = asset,
+                    catalogIdentities = catalogIdentities,
                 )
             }
         }
+
+        private fun toLocalModelAsset(
+            asset: RemoteModelAsset,
+            catalogIdentities: List<CatalogFileIdentity>,
+        ): LocalModelAsset {
+            loggingPort.debug(TAG, "Model Asset File: ${asset.fileName}, configs: ${asset.configurations.size}")
+
+            validateAsset(asset)
+
+            val assetDisplayName = asset.effectiveDisplayName()
+            val localFileName =
+                LocalFileNameDisambiguator.resolveLocalFileName(
+                    identity =
+                        CatalogFileIdentity(
+                            fileName = asset.fileName,
+                            sha256 = asset.sha256,
+                            huggingFacePath = asset.huggingFacePath,
+                            utilityType = asset.utilityType,
+                        ),
+                    catalog = catalogIdentities,
+                )
+
+            val metadata =
+                LocalModelMetadata(
+                    id = LocalModelId(""),
+                    displayName = assetDisplayName,
+                    huggingFaceModelName = asset.huggingFaceModelName,
+                    huggingFacePath = asset.huggingFacePath,
+                    huggingFaceRevision = asset.huggingFaceRevision,
+                    remoteFileName = asset.fileName,
+                    localFileName = localFileName,
+                    sha256 = asset.sha256,
+                    sizeInBytes = asset.sizeInBytes,
+                    modelFileFormat = asset.resolvedModelFileFormat(),
+                    source = asset.source,
+                    utilityType = asset.utilityType,
+                    isMultimodal = asset.isMultimodal,
+                    mmprojRemoteFileName = asset.mmprojFileName,
+                    mmprojLocalFileName = asset.mmprojFileName,
+                    mmprojSha256 = asset.mmprojSha256,
+                    mmprojSizeInBytes = asset.mmprojSizeInBytes,
+                    requirement = asset.requirement,
+                )
+
+            val configurations = toLocalConfigurations(asset)
+
+            return LocalModelAsset(
+                metadata = metadata,
+                configurations = configurations,
+            )
+        }
+
+        private fun toLocalConfigurations(asset: RemoteModelAsset): List<LocalModelConfiguration> =
+            asset.configurations.map { config ->
+                LocalModelConfiguration(
+                    id = config.configId,
+                    localModelId = LocalModelId(""),
+                    displayName = config.displayName,
+                    maxTokens = config.maxTokens,
+                    contextWindow = config.contextWindow,
+                    temperature = config.temperature,
+                    topP = config.topP,
+                    topK = config.topK,
+                    minP = config.minP,
+                    repetitionPenalty = config.repetitionPenalty,
+                    thinkingEnabled = config.thinkingEnabled,
+                    reasoningBudget =
+                        config.reasoningBudget
+                            ?: LocalModelConfiguration.defaultReasoningBudget(config.contextWindow),
+                    systemPrompt = config.systemPrompt,
+                    isSystemPreset = true,
+                    defaultAssignments = config.defaultAssignments,
+                )
+            }
 
         private fun validateAsset(asset: RemoteModelAsset) {
             if (asset.utilityType != null) {

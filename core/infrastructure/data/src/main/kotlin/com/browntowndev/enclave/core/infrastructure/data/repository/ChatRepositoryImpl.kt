@@ -343,84 +343,31 @@ class ChatRepositoryImpl
             transcriptSegments: List<MessageTranscriptSegment>,
             telemetry: List<com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry>,
         ) {
-            val mediaUrisJson =
-                if (generatedMediaUris.isNotEmpty()) {
-                    Json.encodeToString(generatedMediaUris)
-                } else {
-                    null
-                }
+            val mediaUrisJson = encodeMediaListJson(generatedMediaUris)
 
-            val mediaAssetIdsJson =
-                if (generatedMediaAssetIds.isNotEmpty()) {
-                    Json.encodeToString(generatedMediaAssetIds)
-                } else {
-                    null
-                }
+            val mediaAssetIdsJson = encodeMediaListJson(generatedMediaAssetIds)
 
-            val mediaTypesJson =
-                if (generatedMediaTypes.isNotEmpty()) {
-                    Json.encodeToString(generatedMediaTypes)
-                } else {
-                    null
-                }
+            val mediaTypesJson = encodeMediaListJson(generatedMediaTypes)
 
-            val mediaPromptsJson =
-                if (generatedMediaPrompts.isNotEmpty()) {
-                    Json.encodeToString(generatedMediaPrompts)
-                } else {
-                    null
-                }
+            val mediaPromptsJson = encodeMediaListJson(generatedMediaPrompts)
 
             transactionProvider.runInTransaction {
                 messageDao.persistAllMessageData(
-                    MessagePersistPayload(
+                    buildMessagePersistPayload(
                         messageId = messageId,
                         modelType = modelType,
                         thinkingStartTime = thinkingStartTime,
                         thinkingEndTime = thinkingEndTime,
                         thinkingDuration = thinkingDuration,
-                        thinkingRaw =
-                            thinkingRaw?.let { raw ->
-                                healer.requireEncrypted(
-                                    SensitiveFieldRef("MessageEntity", "thinkingRaw", PersistenceBoundary.ROOM),
-                                    messageId.value,
-                                    raw,
-                                )
-                            },
-                        content =
-                            healer.requireEncrypted(
-                                SensitiveFieldRef("MessageEntity", "content", PersistenceBoundary.ROOM),
-                                messageId.value,
-                                content,
-                            ) ?: content,
+                        thinkingRaw = thinkingRaw,
+                        content = content,
                         messageState = messageState,
                         pipelineStep = pipelineStep,
-                        webSearchSources = webSearchSources.map { SensitiveEntityFieldEncryptors.encrypt(it.toEntity(), healer) },
-                        mediaUrisJson =
-                            mediaUrisJson?.let { json ->
-                                healer.requireEncrypted(
-                                    SensitiveFieldRef("MessageEntity", "generatedMediaUrisJson", PersistenceBoundary.ROOM),
-                                    messageId.value,
-                                    json,
-                                )
-                            },
-                        mediaAssetIdsJson =
-                            mediaAssetIdsJson?.let { json ->
-                                healer.requireEncrypted(
-                                    SensitiveFieldRef("MessageEntity", "generatedMediaAssetIdsJson", PersistenceBoundary.ROOM),
-                                    messageId.value,
-                                    json,
-                                )
-                            },
+                        webSearchSources = webSearchSources,
+                        mediaUrisJson = mediaUrisJson,
+                        mediaAssetIdsJson = mediaAssetIdsJson,
                         mediaTypesJson = mediaTypesJson,
-                        mediaPromptsJson =
-                            mediaPromptsJson?.let { json ->
-                                healer.requireEncrypted(
-                                    SensitiveFieldRef("MessageEntity", "generatedMediaPromptsJson", PersistenceBoundary.ROOM),
-                                    messageId.value,
-                                    json,
-                                )
-                            },
+                        mediaPromptsJson = mediaPromptsJson,
                     ),
                 )
 
@@ -447,6 +394,72 @@ class ChatRepositoryImpl
             }
             triggerSync()
         }
+
+        private fun buildMessagePersistPayload(
+            messageId: MessageId,
+            modelType: ModelType,
+            thinkingStartTime: Long,
+            thinkingEndTime: Long,
+            thinkingDuration: Int?,
+            thinkingRaw: String?,
+            content: String,
+            messageState: MessageState,
+            pipelineStep: PipelineStep?,
+            webSearchSources: List<WebSearchSource>,
+            mediaUrisJson: String?,
+            mediaAssetIdsJson: String?,
+            mediaTypesJson: String?,
+            mediaPromptsJson: String?,
+        ): MessagePersistPayload =
+            MessagePersistPayload(
+                messageId = messageId,
+                modelType = modelType,
+                thinkingStartTime = thinkingStartTime,
+                thinkingEndTime = thinkingEndTime,
+                thinkingDuration = thinkingDuration,
+                thinkingRaw =
+                    thinkingRaw?.let { raw ->
+                        healer.requireEncrypted(
+                            SensitiveFieldRef("MessageEntity", "thinkingRaw", PersistenceBoundary.ROOM),
+                            messageId.value,
+                            raw,
+                        )
+                    },
+                content =
+                    healer.requireEncrypted(
+                        SensitiveFieldRef("MessageEntity", "content", PersistenceBoundary.ROOM),
+                        messageId.value,
+                        content,
+                    ) ?: content,
+                messageState = messageState,
+                pipelineStep = pipelineStep,
+                webSearchSources = webSearchSources.map { SensitiveEntityFieldEncryptors.encrypt(it.toEntity(), healer) },
+                mediaUrisJson =
+                    mediaUrisJson?.let { json ->
+                        healer.requireEncrypted(
+                            SensitiveFieldRef("MessageEntity", "generatedMediaUrisJson", PersistenceBoundary.ROOM),
+                            messageId.value,
+                            json,
+                        )
+                    },
+                mediaAssetIdsJson =
+                    mediaAssetIdsJson?.let { json ->
+                        healer.requireEncrypted(
+                            SensitiveFieldRef("MessageEntity", "generatedMediaAssetIdsJson", PersistenceBoundary.ROOM),
+                            messageId.value,
+                            json,
+                        )
+                    },
+                mediaTypesJson = mediaTypesJson,
+                mediaPromptsJson =
+                    mediaPromptsJson?.let { json ->
+                        healer.requireEncrypted(
+                            SensitiveFieldRef("MessageEntity", "generatedMediaPromptsJson", PersistenceBoundary.ROOM),
+                            messageId.value,
+                            json,
+                        )
+                    },
+            )
 
         private suspend fun documentEntityForPersist(
             messageId: MessageId,
@@ -589,4 +602,11 @@ class ChatRepositoryImpl
         private companion object {
             const val PRESERVED_BLANK_ARTIFACT_REINSERT_MAX_CHARS = 50
         }
+    }
+
+private fun encodeMediaListJson(values: List<String>): String? =
+    if (values.isNotEmpty()) {
+        Json.encodeToString(values)
+    } else {
+        null
     }

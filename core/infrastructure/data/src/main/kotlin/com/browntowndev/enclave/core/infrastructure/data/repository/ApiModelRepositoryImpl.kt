@@ -85,13 +85,7 @@ class ApiModelRepositoryImpl
             apiKey: String,
             sourceCredentialAlias: String?,
         ): ApiCredentialsId {
-            val existingEntity =
-                if (credentials.id.value.isNotEmpty()) {
-                    apiCredentialsDao.getById(credentials.id)
-                        ?: throw IllegalArgumentException("API credentials not found: ${credentials.id}")
-                } else {
-                    null
-                }
+            val existingEntity = loadExistingCredentialEntity(credentials.id)
 
             val storedBaseUrl =
                 credentials.baseUrl?.trim()?.takeIf { it.isNotBlank() }
@@ -113,89 +107,174 @@ class ApiModelRepositoryImpl
                 }
 
             val encryptedKeyPayload =
-                if (sourceApiKey != null) {
-                    check(cryptoManager.hasCachedKey()) { "Encryption session locked" }
-                    // AAD-bound per credential; readers dual-read legacy null-AAD blobs.
-                    cryptoManager
-                        .encrypt(
-                            sourceApiKey,
-                            AadContext("ApiCredentialsEntity", "encryptedApiKey", persistedId.value).toBytes(),
-                        ).getOrThrow()
-                } else {
-                    existingEntity?.encryptedApiKey
-                }
+                encryptApiKeyPayload(
+                    sourceApiKey = sourceApiKey,
+                    persistedId = persistedId,
+                    existingEntity = existingEntity,
+                )
 
             val apiKeySignature =
-                when {
-                    sourceApiKey != null -> {
-                        // DEK-keyed HMAC; the check above guarantees an unlocked vault, and
-                        // a locked save with a fresh key fails closed with no row written.
-                        val dek = checkNotNull(cryptoManager.getCachedDek()) { "Encryption session locked" }
-                        buildApiCredentialsIdentityHmacSignature(
-                            provider = credentials.provider,
-                            baseUrl = storedBaseUrl,
-                            apiKey = sourceApiKey,
-                            dek = dek,
-                        )
-                    }
-                    isLegacyApiCredentialsSignature(existingEntity?.apiKeySignature) -> {
-                        // Opportunistic migration: a legacy unsalted signature on an existing
-                        // row is recomputed as HMAC whenever the key is readable under the
-                        // unlocked DEK, and persisted with pendingSync so the HMAC value also
-                        // replaces the unsalted one remotely. No plaintext key available
-                        // (locked or corrupt blob) keeps the existing value untouched.
-                        migrateLegacySignature(existingEntity, credentials.provider, storedBaseUrl)
-                            ?: existingEntity?.apiKeySignature
-                    }
-                    else -> existingEntity?.apiKeySignature
-                }
+                resolveApiKeySignature(
+                    sourceApiKey = sourceApiKey,
+                    existingEntity = existingEntity,
+                    provider = credentials.provider,
+                    storedBaseUrl = storedBaseUrl,
+                )
             val credentialAlias = credentials.credentialAlias.trim().ifBlank { "api-${persistedId.value}" }
+            persistCredentialEntity(
+                credentials = credentials,
+                persistedId = persistedId,
+                existingEntity = existingEntity,
+                storedBaseUrl = storedBaseUrl,
+                credentialAlias = credentialAlias,
+                encryptedKeyPayload = encryptedKeyPayload,
+                apiKeySignature = apiKeySignature,
+                now = now,
+            )
+            val persistedCredentials =
+                requireNotNull(apiCredentialsDao.getById(persistedId)) {
+                    "Failed to resolve persisted API credentials for id $persistedId"
+                }
+
+            saveApiKeyToManager(
+                credentialAlias = credentialAlias,
+                apiKey = apiKey,
+                sourceApiKey = sourceApiKey,
+            )
+
+            triggerSync()
+            return persistedCredentials.id
+        }
+
+        private suspend fun loadExistingCredentialEntity(id: ApiCredentialsId): ApiCredentialsEntity? =
+            if (id.value.isNotEmpty()) {
+                apiCredentialsDao.getById(id)
+                    ?: throw IllegalArgumentException("API credentials not found: $id")
+            } else {
+                null
+            }
+
+        private fun encryptApiKeyPayload(
+            sourceApiKey: String?,
+            persistedId: ApiCredentialsId,
+            existingEntity: ApiCredentialsEntity?,
+        ): ByteArray? =
+            if (sourceApiKey != null) {
+                check(cryptoManager.hasCachedKey()) { "Encryption session locked" }
+                // AAD-bound per credential; readers dual-read legacy null-AAD blobs.
+                cryptoManager
+                    .encrypt(
+                        sourceApiKey,
+                        AadContext("ApiCredentialsEntity", "encryptedApiKey", persistedId.value).toBytes(),
+                    ).getOrThrow()
+            } else {
+                existingEntity?.encryptedApiKey
+            }
+
+        private fun resolveApiKeySignature(
+            sourceApiKey: String?,
+            existingEntity: ApiCredentialsEntity?,
+            provider: ApiProvider,
+            storedBaseUrl: String,
+        ): String? =
+            when {
+                sourceApiKey != null -> {
+                    // DEK-keyed HMAC; the check above guarantees an unlocked vault, and
+                    // a locked save with a fresh key fails closed with no row written.
+                    val dek = checkNotNull(cryptoManager.getCachedDek()) { "Encryption session locked" }
+                    buildApiCredentialsIdentityHmacSignature(
+                        provider = provider,
+                        baseUrl = storedBaseUrl,
+                        apiKey = sourceApiKey,
+                        dek = dek,
+                    )
+                }
+                isLegacyApiCredentialsSignature(existingEntity?.apiKeySignature) -> {
+                    // Opportunistic migration: a legacy unsalted signature on an existing
+                    // row is recomputed as HMAC whenever the key is readable under the
+                    // unlocked DEK, and persisted with pendingSync so the HMAC value also
+                    // replaces the unsalted one remotely. No plaintext key available
+                    // (locked or corrupt blob) keeps the existing value untouched.
+                    migrateLegacySignature(existingEntity, provider, storedBaseUrl)
+                        ?: existingEntity?.apiKeySignature
+                }
+                else -> existingEntity?.apiKeySignature
+            }
+
+        private suspend fun persistCredentialEntity(
+            credentials: ApiCredentials,
+            persistedId: ApiCredentialsId,
+            existingEntity: ApiCredentialsEntity?,
+            storedBaseUrl: String,
+            credentialAlias: String,
+            encryptedKeyPayload: ByteArray?,
+            apiKeySignature: String?,
+            now: Long,
+        ) {
             if (credentials.id.value.isEmpty()) {
                 apiCredentialsDao.releaseDeletedIdentityLocks(
                     credentialAlias = credentialAlias,
                     apiKeySignature = apiKeySignature,
                 )
                 val entity =
-                    SensitiveEntityFieldEncryptors.encrypt(
-                        ApiCredentialsEntity(
-                            id = persistedId,
-                            displayName = credentials.displayName,
-                            provider = credentials.provider,
-                            baseUrl = storedBaseUrl,
-                            credentialAlias = credentialAlias,
-                            encryptedApiKey = encryptedKeyPayload,
-                            apiKeySignature = apiKeySignature,
-                            createdAt = now,
-                            updatedAt = now,
-                            pendingSync = 1,
-                        ),
-                        healer,
+                    buildCredentialEntity(
+                        credentials = credentials,
+                        entityId = persistedId,
+                        storedBaseUrl = storedBaseUrl,
+                        credentialAlias = credentialAlias,
+                        encryptedKeyPayload = encryptedKeyPayload,
+                        apiKeySignature = apiKeySignature,
+                        createdAt = now,
+                        now = now,
                     )
                 apiCredentialsDao.insert(entity)
             } else {
                 val entity =
-                    SensitiveEntityFieldEncryptors.encrypt(
-                        ApiCredentialsEntity(
-                            id = credentials.id,
-                            displayName = credentials.displayName,
-                            provider = credentials.provider,
-                            baseUrl = storedBaseUrl,
-                            credentialAlias = credentialAlias,
-                            encryptedApiKey = encryptedKeyPayload,
-                            apiKeySignature = apiKeySignature,
-                            createdAt = existingEntity?.createdAt ?: now,
-                            updatedAt = now,
-                            pendingSync = 1,
-                        ),
-                        healer,
+                    buildCredentialEntity(
+                        credentials = credentials,
+                        entityId = credentials.id,
+                        storedBaseUrl = storedBaseUrl,
+                        credentialAlias = credentialAlias,
+                        encryptedKeyPayload = encryptedKeyPayload,
+                        apiKeySignature = apiKeySignature,
+                        createdAt = existingEntity?.createdAt ?: now,
+                        now = now,
                     )
                 apiCredentialsDao.update(entity)
             }
-            val persistedCredentials =
-                requireNotNull(apiCredentialsDao.getById(persistedId)) {
-                    "Failed to resolve persisted API credentials for id $persistedId"
-                }
+        }
 
+        private fun buildCredentialEntity(
+            credentials: ApiCredentials,
+            entityId: ApiCredentialsId,
+            storedBaseUrl: String,
+            credentialAlias: String,
+            encryptedKeyPayload: ByteArray?,
+            apiKeySignature: String?,
+            createdAt: Long,
+            now: Long,
+        ): ApiCredentialsEntity =
+            SensitiveEntityFieldEncryptors.encrypt(
+                ApiCredentialsEntity(
+                    id = entityId,
+                    displayName = credentials.displayName,
+                    provider = credentials.provider,
+                    baseUrl = storedBaseUrl,
+                    credentialAlias = credentialAlias,
+                    encryptedApiKey = encryptedKeyPayload,
+                    apiKeySignature = apiKeySignature,
+                    createdAt = createdAt,
+                    updatedAt = now,
+                    pendingSync = 1,
+                ),
+                healer,
+            )
+
+        private suspend fun saveApiKeyToManager(
+            credentialAlias: String,
+            apiKey: String,
+            sourceApiKey: String?,
+        ) {
             when {
                 apiKey.isNotBlank() -> {
                     apiKeyManager.save(credentialAlias, apiKey)
@@ -204,9 +283,6 @@ class ApiModelRepositoryImpl
                     apiKeyManager.save(credentialAlias, sourceApiKey)
                 }
             }
-
-            triggerSync()
-            return persistedCredentials.id
         }
 
         private fun migrateLegacySignature(

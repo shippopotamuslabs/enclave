@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.util.ToolIntentActivationDecision
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
@@ -18,6 +19,7 @@ import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -65,6 +67,62 @@ class ChatInferenceRequestPreparer(
         explicitConfiguration: ActiveModelConfiguration? = null,
         historyMessages: List<Message>? = null,
     ): PreparedChatInferenceRequest {
+        val searchConfig =
+            resolveSearchConfiguration(
+                prompt = prompt,
+                chatId = chatId,
+                userMessageId = userMessageId,
+                modelType = modelType,
+                explicitConfiguration = explicitConfiguration,
+                historyMessages = historyMessages,
+            )
+        val turnResolution =
+            resolveTurnContributions(
+                prompt = prompt,
+                chatId = chatId,
+                userMessageId = userMessageId,
+                assistantMessageId = assistantMessageId,
+                modelType = modelType,
+                historyMessages = historyMessages,
+                searchConfig = searchConfig,
+            )
+        val toolPlan =
+            resolveToolActivationPlan(
+                chatId = chatId,
+                searchConfig = searchConfig,
+                turnResolution = turnResolution,
+            )
+        return buildPreparedChatRequest(
+            prompt = prompt,
+            chatId = chatId,
+            userMessageId = userMessageId,
+            assistantMessageId = assistantMessageId,
+            modelType = modelType,
+            searchConfig = searchConfig,
+            turnResolution = turnResolution,
+            toolPlan = toolPlan,
+        )
+    }
+
+    private class TurnResolution(
+        val intentDecision: ToolIntentActivationDecision,
+        val resolved: ResolvedContributions,
+        val resolvedImageTarget: ResolvedImageTarget?,
+        val hasImageContext: Boolean,
+        val imageHandling: ChatImageHandling,
+        val imageTool: ToolDefinition?,
+        val videoTool: ToolDefinition?,
+        val musicTool: ToolDefinition?,
+    )
+
+    private suspend fun resolveSearchConfiguration(
+        prompt: String,
+        chatId: ChatId,
+        userMessageId: MessageId,
+        modelType: ModelType,
+        explicitConfiguration: ActiveModelConfiguration?,
+        historyMessages: List<Message>?,
+    ): SearchConfiguration {
         val settings = settingsRepository.settingsFlow.first()
         val config = explicitConfiguration ?: turnContextDependencies.activeModelProvider.getActiveConfiguration(modelType)
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
@@ -105,16 +163,36 @@ class ChatInferenceRequestPreparer(
                 userMessageId = userMessageId,
             )
         val reasoningBudget = resolveLocalReasoningBudget(config)
+        return SearchConfiguration(
+            settings = settings,
+            config = config,
+            webSearchConfigured = webSearchConfigured,
+            xSearchConfigured = xSearchConfigured,
+            cacAccess = cacAccess,
+            cacConfigured = cacConfigured,
+            userMessage = userMessage,
+            reasoningBudget = reasoningBudget,
+        )
+    }
 
+    private suspend fun resolveTurnContributions(
+        prompt: String,
+        chatId: ChatId,
+        userMessageId: MessageId,
+        assistantMessageId: MessageId,
+        modelType: ModelType,
+        historyMessages: List<Message>?,
+        searchConfig: SearchConfiguration,
+    ): TurnResolution {
         val embedding = resolveEmbedding(prompt)
 
         val intentDecision =
             ToolIntentActivationPolicy.resolve(
                 prompt = prompt,
                 embedding = embedding,
-                settings = settings,
+                settings = searchConfig.settings,
                 classifier = searchIntentClassifier,
-                cacAccess = cacAccess,
+                cacAccess = searchConfig.cacAccess,
             )
 
         val turnContext =
@@ -124,10 +202,10 @@ class ChatInferenceRequestPreparer(
                 userMessageId = userMessageId,
                 assistantMessageId = assistantMessageId,
                 modelType = modelType,
-                config = config,
+                config = searchConfig.config,
                 embedding = embedding,
                 intentDecision = intentDecision,
-                xSearchConfigured = xSearchConfigured,
+                xSearchConfigured = searchConfig.xSearchConfigured,
                 historyMessages = historyMessages,
             )
         // Local-lane contributors run first: their failures abort before
@@ -141,24 +219,40 @@ class ChatInferenceRequestPreparer(
         val imageTool = resolved.mediaContribution?.imageTool
         val videoTool = resolved.mediaContribution?.videoTool
         val musicTool = resolved.mediaContribution?.musicTool
+        return TurnResolution(
+            intentDecision = intentDecision,
+            resolved = resolved,
+            resolvedImageTarget = resolvedImageTarget,
+            hasImageContext = hasImageContext,
+            imageHandling = imageHandling,
+            imageTool = imageTool,
+            videoTool = videoTool,
+            musicTool = musicTool,
+        )
+    }
 
-        val strategy = resolveStrategy(config)
+    private suspend fun resolveToolActivationPlan(
+        chatId: ChatId,
+        searchConfig: SearchConfiguration,
+        turnResolution: TurnResolution,
+    ): ToolActivationPlan {
+        val strategy = resolveStrategy(searchConfig.config)
 
         val toolingEnabled = true // Memory tools are always available
-        val rawIntentActivatedNames = rawIntentActivatedNames(intentDecision)
+        val rawIntentActivatedNames = rawIntentActivatedNames(turnResolution.intentDecision)
 
         monotonicToolActivation.recordActivation(chatId, rawIntentActivatedNames)
         val sessionActivatedNames = monotonicToolActivation.activatedNames(chatId)
 
         val eligibleTools =
             eligibleTools(
-                webSearchConfigured = webSearchConfigured,
-                xSearchConfigured = xSearchConfigured,
-                cacConfigured = cacConfigured,
-                imageHandling = imageHandling,
-                imageTool = imageTool,
-                videoTool = videoTool,
-                musicTool = musicTool,
+                webSearchConfigured = searchConfig.webSearchConfigured,
+                xSearchConfigured = searchConfig.xSearchConfigured,
+                cacConfigured = searchConfig.cacConfigured,
+                imageHandling = turnResolution.imageHandling,
+                imageTool = turnResolution.imageTool,
+                videoTool = turnResolution.videoTool,
+                musicTool = turnResolution.musicTool,
             )
 
         val toolCatalog =
@@ -169,9 +263,9 @@ class ChatInferenceRequestPreparer(
 
         val activeToolNames =
             resolvePreloadedActiveToolNames(
-                webSearchConfigured = webSearchConfigured,
-                xSearchConfigured = xSearchConfigured,
-                imageHandling = imageHandling,
+                webSearchConfigured = searchConfig.webSearchConfigured,
+                xSearchConfigured = searchConfig.xSearchConfigured,
+                imageHandling = turnResolution.imageHandling,
                 sessionActivatedNames = sessionActivatedNames,
             )
         val activeTools =
@@ -179,15 +273,35 @@ class ChatInferenceRequestPreparer(
                 tool.name in activeToolNames
             }
         val toolSearchIndex = resolveToolSearchIndex(toolingEnabled = toolingEnabled, toolCatalog = toolCatalog)
+        return ToolActivationPlan(
+            strategy = strategy,
+            toolingEnabled = toolingEnabled,
+            toolCatalog = toolCatalog,
+            activeTools = activeTools,
+            toolSearchIndex = toolSearchIndex,
+        )
+    }
 
+    private fun buildPreparedChatRequest(
+        prompt: String,
+        chatId: ChatId,
+        userMessageId: MessageId,
+        assistantMessageId: MessageId,
+        modelType: ModelType,
+        searchConfig: SearchConfiguration,
+        turnResolution: TurnResolution,
+        toolPlan: ToolActivationPlan,
+    ): PreparedChatInferenceRequest {
+        val resolved = turnResolution.resolved
+        val config = searchConfig.config
         val composedPrompts =
             composeInferencePrompts(
-                toolingEnabled = toolingEnabled,
+                toolingEnabled = toolPlan.toolingEnabled,
                 configSystemPrompt = config?.systemPrompt,
-                toolCatalog = toolCatalog,
-                activeTools = activeTools,
+                toolCatalog = toolPlan.toolCatalog,
+                activeTools = toolPlan.activeTools,
                 chatId = chatId.value,
-                strategy = strategy,
+                strategy = toolPlan.strategy,
                 coreMemories = resolved.coreMemories,
                 retrievedMemories = resolved.retrievedMemories,
                 retrievedSearchResults = resolved.retrievedSearchResults,
@@ -200,25 +314,25 @@ class ChatInferenceRequestPreparer(
             prompt =
                 prepareChatPrompt(
                     prompt = promptWithTemporalMetadata(prompt),
-                    hasImageContext = hasImageContext,
-                    imageHandling = imageHandling,
-                    fileAttachments = userMessage?.content?.fileAttachments ?: emptyList(),
+                    hasImageContext = turnResolution.hasImageContext,
+                    imageHandling = turnResolution.imageHandling,
+                    fileAttachments = searchConfig.userMessage?.content?.fileAttachments ?: emptyList(),
                 ),
             preRetrievalSources = resolved.preRetrievalSources,
             preRetrievalXResultJson = resolved.retrievedXSearchResults,
             options =
                 buildGenerationOptions(
-                    reasoningBudget = reasoningBudget,
+                    reasoningBudget = searchConfig.reasoningBudget,
                     modelType = modelType,
                     config = config,
                     composedPrompts = composedPrompts,
-                    imageHandling = imageHandling,
-                    resolvedImageUris = resolvedImageTarget?.imageUris.orEmpty(),
-                    toolingEnabled = toolingEnabled,
-                    toolCatalog = toolCatalog,
-                    activeTools = activeTools,
-                    toolSearchIndex = toolSearchIndex,
-                    strategy = strategy,
+                    imageHandling = turnResolution.imageHandling,
+                    resolvedImageUris = turnResolution.resolvedImageTarget?.imageUris.orEmpty(),
+                    toolingEnabled = toolPlan.toolingEnabled,
+                    toolCatalog = toolPlan.toolCatalog,
+                    activeTools = toolPlan.activeTools,
+                    toolSearchIndex = toolPlan.toolSearchIndex,
+                    strategy = toolPlan.strategy,
                     chatId = chatId,
                     userMessageId = userMessageId,
                     assistantMessageId = assistantMessageId,
@@ -226,7 +340,7 @@ class ChatInferenceRequestPreparer(
                     hasUntrustedContext =
                         hasUntrustedContext(
                             preRetrievalSources = resolved.preRetrievalSources,
-                            userMessage = userMessage,
+                            userMessage = searchConfig.userMessage,
                         ),
                 ),
         )
@@ -699,3 +813,23 @@ object DummySearchIntentClassifier : SearchIntentClassifierPort {
 object DummyToolExecutor : ToolExecutorPort {
     override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = ToolExecutionResult(request.toolName, "{}")
 }
+
+private class SearchConfiguration(
+    val settings: SettingsData,
+    val config: ActiveModelConfiguration?,
+    val webSearchConfigured: Boolean,
+    val xSearchConfigured: Boolean,
+    val cacAccess: CacAccess,
+    val cacConfigured: Boolean,
+    val userMessage: Message?,
+    val reasoningBudget: Int,
+)
+
+private class ToolActivationPlan(
+    val strategy: ToolCallStrategy,
+    val toolingEnabled: Boolean,
+    val toolCatalog: List<ToolCatalogEntry>,
+    val activeTools: List<ToolDefinition>,
+    val toolSearchIndex: ToolSearchIndexSnapshot?,
+)
+

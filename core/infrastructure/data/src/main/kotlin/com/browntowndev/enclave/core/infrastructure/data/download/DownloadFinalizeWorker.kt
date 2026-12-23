@@ -204,6 +204,18 @@ class DownloadFinalizeWorker
                         )
                 }
 
+            return buildReadyFinalizeInputs(
+                sessionId = sessionId,
+                requestKindStr = requestKindStr,
+                requestKind = requestKind,
+            )
+        }
+
+        private fun buildReadyFinalizeInputs(
+            sessionId: String,
+            requestKindStr: String,
+            requestKind: FinalizeDownloadUseCase.RequestKind,
+        ): FinalizeInputParse.Ready {
             val downloadedShasJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOADED_SHAS) ?: "[]"
             val localInstallShasJson = inputData.getString(DownloadWorkKeys.KEY_LOCAL_INSTALL_SHAS) ?: "[]"
             val downloadedShas = (parseShas(downloadedShasJson) + parseShas(localInstallShasJson)).distinct()

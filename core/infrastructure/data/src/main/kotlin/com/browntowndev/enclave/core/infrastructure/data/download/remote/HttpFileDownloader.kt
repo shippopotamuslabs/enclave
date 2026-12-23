@@ -66,118 +66,55 @@ class HttpFileDownloader
             progressCallback: FileDownloaderPort.ProgressCallback?,
         ): FileDownloaderPort.DownloadResult =
             withContext(Dispatchers.IO) {
-                val targetDir = File(targetDirPath)
-                // Log model info for debugging
-                logger.info(
-                    TAG,
-                    "[DOWNLOAD_START] url=$downloadUrl, sizeBytes=${config.expectedSizeBytes}, " +
-                        "existingBytes=$existingBytes filename=${config.filename}",
-                )
-
-                val requestUrl = DownloadSecurity.requireTrustedDownloadUrl(downloadUrl)
-                val filename = DownloadSecurity.requireSafeFileName(config.filename)
-                val downloadPaths = DownloadSecurity.resolveDownloadPaths(targetDir, filename)
-                val targetFile = downloadPaths.targetFile
-                val tempFile = downloadPaths.tempFile
-                val metaFile = downloadPaths.metaFile
-
-                DownloadMetaFile.write(
-                    metaFile = metaFile,
-                    expectedSizeBytes = config.expectedSizeBytes,
-                    expectedSha256 = config.expectedSha256,
-                    committedOffset = existingBytes,
-                )
-
-                val request = buildDownloadRequest(requestUrl, existingBytes)
-
-                val initialResponse = executeWithTrustedRedirects(request)
-                restartResultIfResumeInvalid(
-                    initialResponse = initialResponse,
-                    existingBytes = existingBytes,
-                    config = config,
-                    requestUrl = requestUrl,
-                    paths = downloadPaths,
-                    filename = filename,
-                    progressCallback = progressCallback,
-                )?.let { return@withContext it }
-
-                initialResponse.use { response ->
-                    requireTrustedFinalResponse(request, response)
-                    requireSuccessfulResponse(response, filename, "Download failed")
-
-                    val isResuming = response.code == HTTP_PARTIAL_CONTENT
-                    val actualExistingBytes =
-                        actualExistingBytesAfterRangeCheck(
-                            isResuming = isResuming,
-                            existingBytes = existingBytes,
-                            tempFile = tempFile,
-                            metaFile = metaFile,
-                            filename = filename,
-                        )
-
-                    val body =
-                        response.body ?: run {
-                            logger.error(TAG, "Download failed for $filename: Empty response body")
-                            throw FileDownloadException("Empty response body")
-                        }
-
-                    // Use Content-Length when no resume (existingBytes == 0)
-                    // Use Content-Range total when resuming (existingBytes > 0)
-                    val serverContentLength = response.header("Content-Length")?.toLongOrNull()
-                    val contentRangeTotal = parseContentRange(response.header("Content-Range"))?.total
-
-                    val actualTotalSize = contentRangeTotal ?: serverContentLength ?: config.expectedSizeBytes
-                    logger.info(TAG, "[SIZE] Server Content-Length: $serverContentLength bytes")
-                    logger.info(TAG, "[SIZE] Using $actualTotalSize bytes for progress")
-
-                    var totalBytesRead = actualExistingBytes
-
-                    val digest = MessageDigest.getInstance("SHA-256")
-
-                    // If resuming, seed the digest with existing bytes from the temp file
-                    seedDigestForResume(
-                        tempFile = tempFile,
-                        isResuming = isResuming,
-                        resumeBytes = actualExistingBytes,
-                        digest = digest,
-                    )
-
-                    val channel = openWriteChannel(tempFile, isResuming)
-
-                    totalBytesRead =
-                        streamBodyToTempFile(
-                            body = body,
-                            digest = digest,
-                            channel = channel,
-                            metaFile = metaFile,
-                            startingBytes = actualExistingBytes,
-                            progressTotal = actualTotalSize.coerceAtLeast(config.expectedSizeBytes),
-                            progressCallback = progressCallback,
-                        )
-
-                    // Ensure we don't proceed to hash verification or rename if cancelled
-                    ensureActive()
-
-                    verifyDownloadedFile(
-                        digest = digest,
+                val prepared =
+                    prepareDownloadResponse(
                         config = config,
-                        tempFile = tempFile,
-                        metaFile = metaFile,
-                        totalBytesRead = totalBytesRead,
-                        sizeMismatchSubject = "Download failed",
+                        downloadUrl = downloadUrl,
+                        targetDirPath = targetDirPath,
+                        existingBytes = existingBytes,
+                        progressCallback = progressCallback,
+                        loggingPort = logger,
+                        tag = TAG,
+                        buildRequest = ::buildDownloadRequest,
+                        executeRequest = ::executeWithTrustedRedirects,
+                        restartIfInvalid = ::restartResultIfResumeInvalid,
                     )
-                    renameTempToTarget(
-                        tempFile = tempFile,
-                        targetFile = targetFile,
-                        metaFile = metaFile,
-                        configFileName = config.filename,
-                    )
+                prepared.earlyResult?.let { return@withContext it }
 
-                    FileDownloaderPort.DownloadResult(
-                        filePath = targetFile.absolutePath,
-                        bytesDownloaded = totalBytesRead,
-                        totalBytes = actualTotalSize.coerceAtLeast(config.expectedSizeBytes),
-                        isResumed = isResuming,
+                checkNotNull(prepared.response).use { response ->
+                    consumeDownloadResponse(
+                        request = prepared.request,
+                        response = response,
+                        config = config,
+                        downloadPaths = prepared.downloadPaths,
+                        filename = prepared.filename,
+                        existingBytes = existingBytes,
+                        isResuming = response.code == HTTP_PARTIAL_CONTENT,
+                        progressCallback = progressCallback,
+                        loggingPort = logger,
+                        tag = TAG,
+                        operations =
+                            DownloadIoOperations(
+                                requireTrusted = ::requireTrustedFinalResponse,
+                                requireSuccessful = ::requireSuccessfulResponse,
+                                actualExisting = ::actualExistingBytesAfterRangeCheck,
+                                seedDigest = ::seedDigestForResume,
+                                openChannel = ::openWriteChannel,
+                                streamBody = { body, digest, channel, metaFile, startingBytes, progressTotal, progressCallback ->
+                                    streamBodyToTempFile(
+                                        body,
+                                        digest,
+                                        channel,
+                                        metaFile,
+                                        startingBytes,
+                                        progressTotal,
+                                        progressCallback,
+                                    )
+                                },
+                                parseTotal = { header -> parseContentRange(header)?.total },
+                                verify = ::verifyDownloadedFile,
+                                rename = ::renameTempToTarget,
+                            ),
                     )
                 }
             }
@@ -670,3 +607,209 @@ class HttpFileDownloader
                 }
             }
     }
+
+private class PreparedDownload(
+    val earlyResult: FileDownloaderPort.DownloadResult?,
+    val response: Response?,
+    val request: Request,
+    val downloadPaths: DownloadSecurity.DownloadPaths,
+    val filename: String,
+)
+
+private class DownloadIoOperations(
+    val requireTrusted: (Request, Response) -> Unit,
+    val requireSuccessful: (Response, String, String) -> Unit,
+    val actualExisting: (Boolean, Long, File, File, String) -> Long,
+    val seedDigest: (File, Boolean, Long, MessageDigest) -> Unit,
+    val openChannel: (File, Boolean) -> FileChannel,
+    val streamBody: suspend (
+        ResponseBody,
+        MessageDigest,
+        FileChannel,
+        File,
+        Long,
+        Long,
+        FileDownloaderPort.ProgressCallback?,
+    ) -> Long,
+    val parseTotal: (String?) -> Long?,
+    val verify: (MessageDigest, FileDownloaderPort.FileDownloadConfig, File, File, Long, String) -> Unit,
+    val rename: (File, File, File, String) -> Unit,
+)
+
+private suspend fun prepareDownloadResponse(
+    config: FileDownloaderPort.FileDownloadConfig,
+    downloadUrl: String,
+    targetDirPath: String,
+    existingBytes: Long,
+    progressCallback: FileDownloaderPort.ProgressCallback?,
+    loggingPort: LoggingPort,
+    tag: String,
+    buildRequest: (HttpUrl, Long) -> Request,
+    executeRequest: (Request) -> Response,
+    restartIfInvalid: suspend (
+        Response,
+        Long,
+        FileDownloaderPort.FileDownloadConfig,
+        HttpUrl,
+        DownloadSecurity.DownloadPaths,
+        String,
+        FileDownloaderPort.ProgressCallback?,
+    ) -> FileDownloaderPort.DownloadResult?,
+): PreparedDownload {
+    val targetDir = File(targetDirPath)
+    // Log model info for debugging
+    loggingPort.info(
+        tag,
+        "[DOWNLOAD_START] url=$downloadUrl, sizeBytes=${config.expectedSizeBytes}, " +
+            "existingBytes=$existingBytes filename=${config.filename}",
+    )
+
+    val requestUrl = DownloadSecurity.requireTrustedDownloadUrl(downloadUrl)
+    val filename = DownloadSecurity.requireSafeFileName(config.filename)
+    val downloadPaths = DownloadSecurity.resolveDownloadPaths(targetDir, filename)
+    val metaFile = downloadPaths.metaFile
+
+    DownloadMetaFile.write(
+        metaFile = metaFile,
+        expectedSizeBytes = config.expectedSizeBytes,
+        expectedSha256 = config.expectedSha256,
+        committedOffset = existingBytes,
+    )
+
+    val request = buildRequest(requestUrl, existingBytes)
+
+    val initialResponse = executeRequest(request)
+    val earlyResult =
+        restartIfInvalid(
+            initialResponse,
+            existingBytes,
+            config,
+            requestUrl,
+            downloadPaths,
+            filename,
+            progressCallback,
+        )
+    return PreparedDownload(
+        earlyResult = earlyResult,
+        response = if (earlyResult == null) initialResponse else null,
+        request = request,
+        downloadPaths = downloadPaths,
+        filename = filename,
+    )
+}
+
+private suspend fun kotlinx.coroutines.CoroutineScope.consumeDownloadResponse(
+    request: Request,
+    response: Response,
+    config: FileDownloaderPort.FileDownloadConfig,
+    downloadPaths: DownloadSecurity.DownloadPaths,
+    filename: String,
+    existingBytes: Long,
+    isResuming: Boolean,
+    progressCallback: FileDownloaderPort.ProgressCallback?,
+    loggingPort: LoggingPort,
+    tag: String,
+    operations: DownloadIoOperations,
+): FileDownloaderPort.DownloadResult {
+    val targetFile = downloadPaths.targetFile
+    val tempFile = downloadPaths.tempFile
+    val metaFile = downloadPaths.metaFile
+
+    operations.requireTrusted(request, response)
+    operations.requireSuccessful(response, filename, "Download failed")
+
+    val actualExistingBytes =
+        operations.actualExisting(isResuming, existingBytes, tempFile, metaFile, filename)
+
+    val (body, actualTotalSize) =
+        resolveDownloadBodyAndSize(
+            response = response,
+            filename = filename,
+            config = config,
+            loggingPort = loggingPort,
+            tag = tag,
+            parseTotal = operations.parseTotal,
+        )
+
+    var totalBytesRead = actualExistingBytes
+
+    val digest = MessageDigest.getInstance("SHA-256")
+
+    // If resuming, seed the digest with existing bytes from the temp file
+    operations.seedDigest(tempFile, isResuming, actualExistingBytes, digest)
+
+    val channel = operations.openChannel(tempFile, isResuming)
+
+    totalBytesRead =
+        operations.streamBody(
+            body,
+            digest,
+            channel,
+            metaFile,
+            actualExistingBytes,
+            actualTotalSize.coerceAtLeast(config.expectedSizeBytes),
+            progressCallback,
+        )
+
+    // Ensure we don't proceed to hash verification or rename if cancelled
+    ensureActive()
+
+    return finalizeDownloadedFile(
+        digest = digest,
+        config = config,
+        tempFile = tempFile,
+        targetFile = targetFile,
+        metaFile = metaFile,
+        totalBytesRead = totalBytesRead,
+        actualTotalSize = actualTotalSize,
+        isResuming = isResuming,
+        operations = operations,
+    )
+}
+
+private fun finalizeDownloadedFile(
+    digest: MessageDigest,
+    config: FileDownloaderPort.FileDownloadConfig,
+    tempFile: File,
+    targetFile: File,
+    metaFile: File,
+    totalBytesRead: Long,
+    actualTotalSize: Long,
+    isResuming: Boolean,
+    operations: DownloadIoOperations,
+): FileDownloaderPort.DownloadResult {
+    operations.verify(digest, config, tempFile, metaFile, totalBytesRead, "Download failed")
+    operations.rename(tempFile, targetFile, metaFile, config.filename)
+
+    return FileDownloaderPort.DownloadResult(
+        filePath = targetFile.absolutePath,
+        bytesDownloaded = totalBytesRead,
+        totalBytes = actualTotalSize.coerceAtLeast(config.expectedSizeBytes),
+        isResumed = isResuming,
+    )
+}
+
+private fun resolveDownloadBodyAndSize(
+    response: Response,
+    filename: String,
+    config: FileDownloaderPort.FileDownloadConfig,
+    loggingPort: LoggingPort,
+    tag: String,
+    parseTotal: (String?) -> Long?,
+): Pair<ResponseBody, Long> {
+    val body =
+        response.body ?: run {
+            loggingPort.error(tag, "Download failed for $filename: Empty response body")
+            throw FileDownloadException("Empty response body")
+        }
+
+    // Use Content-Length when no resume (existingBytes == 0)
+    // Use Content-Range total when resuming (existingBytes > 0)
+    val serverContentLength = response.header("Content-Length")?.toLongOrNull()
+    val contentRangeTotal = parseTotal(response.header("Content-Range"))
+
+    val actualTotalSize = contentRangeTotal ?: serverContentLength ?: config.expectedSizeBytes
+    loggingPort.info(tag, "[SIZE] Server Content-Length: $serverContentLength bytes")
+    loggingPort.info(tag, "[SIZE] Using $actualTotalSize bytes for progress")
+    return body to actualTotalSize
+}

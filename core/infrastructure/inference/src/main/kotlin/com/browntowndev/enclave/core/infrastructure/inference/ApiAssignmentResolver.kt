@@ -59,31 +59,14 @@ internal class ApiAssignmentResolver(
         // through the BYOK proxy (vaulted rows). A device-key row is a
         // dedicated mismatch below — the client never calls a provider
         // API directly, so a key stored on device cannot drive chat.
-        if (apiConfig != null && apiCreds != null && apiCreds.isByokVaulted) {
-            val vaultCredentialId =
-                requireNotNull(apiCreds.byokVaultCredentialId) {
-                    "Vaulted credential must carry a vault credential id"
-                }
-            if (apiCreds.isByokVaultProxyEligible) {
-                return ApiAssignmentResolution.Vaulted(
-                    apiConfig = apiConfig,
-                    apiCreds = apiCreds,
-                    vaultCredentialId = vaultCredentialId,
-                )
-            }
-            // Vaulted but the provider cannot be driven through the
-            // proxy yet (Anthropic/Google native formats, fal media):
-            // a dedicated mismatch, not the generic missing-key one.
-            val detail =
-                "modelType=$modelType apiConfigId=${apiConfigId.value} " +
-                    "provider=${apiCreds.provider.name}"
-            return ApiAssignmentResolution.Mismatch(
-                errorType = OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
-                logMessage = "Assignment mismatch: BYOK vault provider unsupported ($detail)",
-                userMessage =
-                    "${apiCreds.provider.displayName} credentials in the BYOK vault cannot be used for chat yet.",
+        val vaulted =
+            resolveVaultedAssignment(
+                modelType = modelType,
+                apiConfigId = apiConfigId,
+                apiConfig = apiConfig,
+                apiCreds = apiCreds,
             )
-        }
+        if (vaulted != null) return vaulted
 
         if (apiConfig != null && apiCreds != null) {
             val detail =
@@ -124,6 +107,40 @@ internal class ApiAssignmentResolver(
                             "Add the credential in Settings with vault storage.",
                 )
         }
+    }
+
+    private fun resolveVaultedAssignment(
+        modelType: ModelType,
+        apiConfigId: ApiModelConfigurationId,
+        apiConfig: ApiModelConfiguration?,
+        apiCreds: ApiCredentials?,
+    ): ApiAssignmentResolution? {
+        if (apiConfig == null || apiCreds == null || !apiCreds.isByokVaulted) {
+            return null
+        }
+        val vaultCredentialId =
+            requireNotNull(apiCreds.byokVaultCredentialId) {
+                "Vaulted credential must carry a vault credential id"
+            }
+        if (apiCreds.isByokVaultProxyEligible) {
+            return ApiAssignmentResolution.Vaulted(
+                apiConfig = apiConfig,
+                apiCreds = apiCreds,
+                vaultCredentialId = vaultCredentialId,
+            )
+        }
+        // Vaulted but the provider cannot be driven through the
+        // proxy yet (Anthropic/Google native formats, fal media):
+        // a dedicated mismatch, not the generic missing-key one.
+        val detail =
+            "modelType=$modelType apiConfigId=${apiConfigId.value} " +
+                "provider=${apiCreds.provider.name}"
+        return ApiAssignmentResolution.Mismatch(
+            errorType = OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
+            logMessage = "Assignment mismatch: BYOK vault provider unsupported ($detail)",
+            userMessage =
+                "${apiCreds.provider.displayName} credentials in the BYOK vault cannot be used for chat yet.",
+        )
     }
 
     suspend fun reportMismatch(

@@ -256,113 +256,41 @@ class LlamaInferenceServiceImpl
             options: GenerationOptions,
             onLifecycleEvent: suspend (InferenceEvent) -> Unit,
         ): AgentModelTurnResult {
-            val targetModelType = options.modelType ?: modelType
-            if (options.imageUris.isNotEmpty()) {
-                loggingPort.warning(TAG, "Images are not supported in Llama agent loop turns; imageUris will be ignored")
-            }
-            val revision = options.transcriptRevision
-            // Ids and metadata are session-local; only role+content affect the rendered prompt.
-            val prefixMismatchIndex =
-                findPrefixMismatchIndex(
+            val plan =
+                planCompleteSingleTurn(
                     sessionMessages = sessionMessages,
-                    storedTranscript = kvRawTranscript,
-                )
-            val continuation =
-                isKvContinuationValid(
-                    revision = revision,
                     systemPrompt = systemPrompt,
-                    sessionMessages = sessionMessages,
-                    prefixMismatchIndex = prefixMismatchIndex,
-                    continuationValid = kvContinuationValid,
-                    storedRevision = kvTranscriptRevision,
-                    storedSystemPrompt = kvSystemPrompt,
-                    storedTranscriptSize = kvRawTranscript.size,
-                )
-            if (!continuation) {
-                logKvContinuationDecision(
-                    revision = revision,
-                    systemPrompt = systemPrompt,
-                    sessionMessages = sessionMessages,
-                    prefixMismatchIndex = prefixMismatchIndex,
-                )
-            }
-            val newMessages =
-                if (continuation) {
-                    sessionMessages.drop(kvRawTranscript.size).map(::toLlamaDomainMessage)
-                } else {
-                    sessionMessages.map(::toLlamaDomainMessage)
-                }
-            val newMessagesAsSent = injectSidecarIntoLastUserMessage(newMessages, contextSidecars)
-            val historyPlan =
-                resolveTurnHistoryPlan(
-                    continuation = continuation,
-                    newMessagesAsSent = newMessagesAsSent,
-                    priorTranscriptAsSent = kvTranscriptAsSent,
-                )
-            val domainHistory = historyPlan.domainHistory
-            val prevMessageCount = historyPlan.prevMessageCount
-            val turnOptions =
-                options.copy(
-                    toolingEnabled = allowToolCall && availableTools.isNotEmpty(),
-                    activeTools = availableTools,
-                    systemPrompt = systemPrompt.ifBlank { options.systemPrompt },
+                    contextSidecars = contextSidecars,
+                    availableTools = availableTools,
+                    allowToolCall = allowToolCall,
+                    options = options,
+                    modelType = modelType,
+                    loggingPort = loggingPort,
+                    tag = TAG,
+                    kvState =
+                        KvContinuationState(
+                            rawTranscript = kvRawTranscript,
+                            transcriptAsSent = kvTranscriptAsSent,
+                            systemPrompt = kvSystemPrompt,
+                            revision = kvTranscriptRevision,
+                            continuationValid = kvContinuationValid,
+                        ),
+                    toDomainMessage = ::toLlamaDomainMessage,
+                    injectSidecar = ::injectSidecarIntoLastUserMessage,
+                    logDecision = ::logKvContinuationDecision,
                 )
 
             mutex.withLock {
-                history = domainHistory
+                history = plan.domainHistory
             }
             try {
-                ensureModelLoaded(targetModelType, turnOptions) {
-                    onLifecycleEvent(InferenceEvent.EngineLoading(targetModelType))
-                }
-                val nativeContinuation = continuation && kvContinuationValid
-                val nativePrevMessageCount = if (nativeContinuation) prevMessageCount else 0
-                onLifecycleEvent(InferenceEvent.Processing(targetModelType))
-                sessionManager.setHistory(domainHistory)
-
-                val timing = telemetrySupport?.let { InferenceTurnTiming() }
-                val captureContext = telemetrySupport?.captureContext(turnOptions)
-                val buffered =
-                    streamBufferedGeneration(
-                        events =
-                            sessionManager.streamAssistantResponseWithOptions(
-                                options = turnOptions,
-                                continuation = nativeContinuation,
-                                prevMessageCount = nativePrevMessageCount,
-                            ),
-                        targetModelType = targetModelType,
-                        emitVisible = true,
-                        timing = timing,
-                        emitEvent = { event ->
-                            forwardBufferedLlamaEvent(
-                                event = event,
-                                onTextToken = onTextToken,
-                                onThinkingToken = onThinkingToken,
-                            )
-                        },
-                    )
-                val rawText = buffered.fullText
-                val telemetry =
-                    buildLlamaTurnTelemetry(
-                        buffered = buffered,
-                        rawText = rawText,
-                        turnOptions = turnOptions,
-                        timing = timing,
-                        captureContext = captureContext,
-                        telemetrySupport = telemetrySupport,
-                    )
-                mutex.withLock {
-                    kvRawTranscript = sessionMessages.toList()
-                    kvTranscriptAsSent = domainHistory.toList()
-                    kvSystemPrompt = systemPrompt
-                    kvTranscriptRevision = revision
-                    kvContinuationValid = true
-                }
-                return AgentModelTurnResult(
-                    assistantText = rawText.takeIf { it.isNotBlank() },
-                    toolCalls = emptyList(),
-                    finishReason = AgentFinishReason.Stop,
-                    telemetry = telemetry,
+                return executeCompleteSingleTurn(
+                    plan = plan,
+                    sessionMessages = sessionMessages,
+                    systemPrompt = systemPrompt,
+                    onTextToken = onTextToken,
+                    onThinkingToken = onThinkingToken,
+                    onLifecycleEvent = onLifecycleEvent,
                 )
             } catch (e: CancellationException) {
                 invalidateKvContinuation()
@@ -374,6 +302,70 @@ class LlamaInferenceServiceImpl
                 invalidateKvContinuation()
                 throw e
             }
+        }
+
+        private suspend fun executeCompleteSingleTurn(
+            plan: SingleTurnPlan,
+            sessionMessages: List<AgentLoopMessage>,
+            systemPrompt: String,
+            onTextToken: suspend (String) -> Unit,
+            onThinkingToken: suspend (String) -> Unit,
+            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
+        ): AgentModelTurnResult {
+            val targetModelType = plan.targetModelType
+            val domainHistory = plan.domainHistory
+            ensureModelLoaded(targetModelType, plan.turnOptions) {
+                onLifecycleEvent(InferenceEvent.EngineLoading(targetModelType))
+            }
+            val nativeContinuation = plan.continuation && kvContinuationValid
+            val nativePrevMessageCount = if (nativeContinuation) plan.prevMessageCount else 0
+            onLifecycleEvent(InferenceEvent.Processing(targetModelType))
+            sessionManager.setHistory(domainHistory)
+
+            val timing = telemetrySupport?.let { InferenceTurnTiming() }
+            val captureContext = telemetrySupport?.captureContext(plan.turnOptions)
+            val buffered =
+                streamBufferedGeneration(
+                    events =
+                        sessionManager.streamAssistantResponseWithOptions(
+                            options = plan.turnOptions,
+                            continuation = nativeContinuation,
+                            prevMessageCount = nativePrevMessageCount,
+                        ),
+                    targetModelType = targetModelType,
+                    emitVisible = true,
+                    timing = timing,
+                    emitEvent = { event ->
+                        forwardBufferedLlamaEvent(
+                            event = event,
+                            onTextToken = onTextToken,
+                            onThinkingToken = onThinkingToken,
+                        )
+                    },
+                )
+            val rawText = buffered.fullText
+            val telemetry =
+                buildLlamaTurnTelemetry(
+                    buffered = buffered,
+                    rawText = rawText,
+                    turnOptions = plan.turnOptions,
+                    timing = timing,
+                    captureContext = captureContext,
+                    telemetrySupport = telemetrySupport,
+                )
+            mutex.withLock {
+                kvRawTranscript = sessionMessages.toList()
+                kvTranscriptAsSent = domainHistory.toList()
+                kvSystemPrompt = systemPrompt
+                kvTranscriptRevision = plan.revision
+                kvContinuationValid = true
+            }
+            return AgentModelTurnResult(
+                assistantText = rawText.takeIf { it.isNotBlank() },
+                toolCalls = emptyList(),
+                finishReason = AgentFinishReason.Stop,
+                telemetry = telemetry,
+            )
         }
 
         private fun logKvContinuationDecision(
@@ -412,84 +404,83 @@ class LlamaInferenceServiceImpl
             closeConversation: Boolean,
         ): Flow<InferenceEvent> =
             channelFlow {
-                // Get model type from options (we'll need to add it to GenerationOptions)
-                val targetModelType = options.modelType ?: ModelType.FAST
-                val imageUrisToProcess =
-                    truncateLlamaImageUris(
+                val producerScope: ProducerScope<InferenceEvent> = this
+                val prepared =
+                    prepareLlamaPrompt(
+                        scope = producerScope,
                         options = options,
                         loggingPort = loggingPort,
                         tag = TAG,
-                    )
+                        downscaleImages = ::downscaleLlamaImages,
+                        prepareEngine = ::prepareLlamaEngine,
+                        cleanupTempImages = ::cleanupLlamaTempImages,
+                    ) ?: return@channelFlow
+                runLlamaPromptStream(
+                    scope = producerScope,
+                    prompt = prompt,
+                    options = options,
+                    processedOptions = prepared.processedOptions,
+                    targetModelType = prepared.targetModelType,
+                    closeConversation = closeConversation,
+                )
+            }.flowOn(Dispatchers.Default)
 
-                // Downscale images and save them to temporary files for the JNI engine
-                val processedOptions =
-                    downscaleLlamaImages(
-                        options = options,
-                        imageUrisToProcess = imageUrisToProcess,
-                    )
-                val producerScope: ProducerScope<InferenceEvent> = this
-                if (
-                    !prepareLlamaEngine(
-                        scope = producerScope,
-                        targetModelType = targetModelType,
-                        processedOptions = processedOptions,
-                    )
-                ) {
-                    cleanupLlamaTempImages(
-                        options = options,
-                        processedOptions = processedOptions,
-                    )
-                    return@channelFlow
-                }
+        private suspend fun runLlamaPromptStream(
+            scope: ProducerScope<InferenceEvent>,
+            prompt: String,
+            options: GenerationOptions,
+            processedOptions: GenerationOptions,
+            targetModelType: ModelType,
+            closeConversation: Boolean,
+        ) {
+            val streamState = LlamaPromptStreamState()
 
-                val streamState = LlamaPromptStreamState()
+            try {
+                sessionManager.sendUserMessage(prompt)
 
-                try {
-                    sessionManager.sendUserMessage(prompt)
-
-                    // Use options-aware streaming instead of mutating samplingConfig
-                    sessionManager.streamAssistantResponseWithOptions(processedOptions).collect { event ->
-                        when (event) {
-                            is GenerationEvent.Token ->
-                                handleLlamaTokenEvent(
-                                    scope = producerScope,
-                                    event = event,
-                                    state = streamState,
-                                    targetModelType = targetModelType,
-                                )
-                            is GenerationEvent.Completed ->
-                                handleLlamaCompletedEvent(
-                                    scope = producerScope,
-                                    state = streamState,
-                                    targetModelType = targetModelType,
-                                )
-                            is GenerationEvent.Error -> {
-                                producerScope.send(InferenceEvent.Error(event.throwable, targetModelType))
-                            }
+                // Use options-aware streaming instead of mutating samplingConfig
+                sessionManager.streamAssistantResponseWithOptions(processedOptions).collect { event ->
+                    when (event) {
+                        is GenerationEvent.Token ->
+                            handleLlamaTokenEvent(
+                                scope = scope,
+                                event = event,
+                                state = streamState,
+                                targetModelType = targetModelType,
+                            )
+                        is GenerationEvent.Completed ->
+                            handleLlamaCompletedEvent(
+                                scope = scope,
+                                state = streamState,
+                                targetModelType = targetModelType,
+                            )
+                        is GenerationEvent.Error -> {
+                            scope.send(InferenceEvent.Error(event.throwable, targetModelType))
                         }
                     }
-
-                    if (closeConversation) {
-                        sessionManager.clearConversation()
-                    }
-                } catch (e: CancellationException) {
-                    loggingPort.debug(TAG, "sendPrompt cancelled targetModelType=$targetModelType")
-                    producerScope.send(InferenceEvent.Finished(targetModelType))
-                    throw e
-                } catch (e: Exception) {
-                    producerScope.send(InferenceEvent.Error(e, targetModelType))
-                } finally {
-                    stopLlamaGenerationQuietly(
-                        sessionManager = sessionManager,
-                        loggingPort = loggingPort,
-                        tag = TAG,
-                    )
-                    cleanupLlamaTempImages(
-                        options = options,
-                        processedOptions = processedOptions,
-                    )
                 }
-            }.flowOn(Dispatchers.Default)
+
+                if (closeConversation) {
+                    sessionManager.clearConversation()
+                }
+            } catch (e: CancellationException) {
+                loggingPort.debug(TAG, "sendPrompt cancelled targetModelType=$targetModelType")
+                scope.send(InferenceEvent.Finished(targetModelType))
+                throw e
+            } catch (e: Exception) {
+                scope.send(InferenceEvent.Error(e, targetModelType))
+            } finally {
+                stopLlamaGenerationQuietly(
+                    sessionManager = sessionManager,
+                    loggingPort = loggingPort,
+                    tag = TAG,
+                )
+                cleanupLlamaTempImages(
+                    options = options,
+                    processedOptions = processedOptions,
+                )
+            }
+        }
 
         private class LlamaPromptStreamState {
             var isThinking = false
@@ -715,3 +706,157 @@ class LlamaInferenceServiceImpl
         }
 
     }
+
+private class KvContinuationState(
+    val rawTranscript: List<AgentLoopMessage>,
+    val transcriptAsSent: List<DomainChatMessage>,
+    val systemPrompt: String?,
+    val revision: Long?,
+    val continuationValid: Boolean,
+)
+
+private data class SingleTurnPlan(
+    val targetModelType: ModelType,
+    val revision: Long?,
+    val continuation: Boolean,
+    val domainHistory: List<DomainChatMessage>,
+    val prevMessageCount: Int,
+    val turnOptions: GenerationOptions,
+)
+
+private fun planCompleteSingleTurn(
+    sessionMessages: List<AgentLoopMessage>,
+    systemPrompt: String,
+    contextSidecars: String?,
+    availableTools: List<ToolDefinition>,
+    allowToolCall: Boolean,
+    options: GenerationOptions,
+    modelType: ModelType,
+    loggingPort: LoggingPort,
+    tag: String,
+    kvState: KvContinuationState,
+    toDomainMessage: (AgentLoopMessage) -> DomainChatMessage,
+    injectSidecar: (List<DomainChatMessage>, String?) -> List<DomainChatMessage>,
+    logDecision: (Long?, String, List<AgentLoopMessage>, Int) -> Unit,
+): SingleTurnPlan {
+    val targetModelType = options.modelType ?: modelType
+    if (options.imageUris.isNotEmpty()) {
+        loggingPort.warning(tag, "Images are not supported in Llama agent loop turns; imageUris will be ignored")
+    }
+    val revision = options.transcriptRevision
+    // Ids and metadata are session-local; only role+content affect the rendered prompt.
+    val prefixMismatchIndex =
+        findPrefixMismatchIndex(
+            sessionMessages = sessionMessages,
+            storedTranscript = kvState.rawTranscript,
+        )
+    val continuation =
+        resolveKvContinuation(
+            revision = revision,
+            systemPrompt = systemPrompt,
+            sessionMessages = sessionMessages,
+            prefixMismatchIndex = prefixMismatchIndex,
+            kvState = kvState,
+            logDecision = logDecision,
+        )
+    val newMessages =
+        if (continuation) {
+            sessionMessages.drop(kvState.rawTranscript.size).map(toDomainMessage)
+        } else {
+            sessionMessages.map(toDomainMessage)
+        }
+    val newMessagesAsSent = injectSidecar(newMessages, contextSidecars)
+    val historyPlan =
+        resolveTurnHistoryPlan(
+            continuation = continuation,
+            newMessagesAsSent = newMessagesAsSent,
+            priorTranscriptAsSent = kvState.transcriptAsSent,
+        )
+    val turnOptions =
+        options.copy(
+            toolingEnabled = allowToolCall && availableTools.isNotEmpty(),
+            activeTools = availableTools,
+            systemPrompt = systemPrompt.ifBlank { options.systemPrompt },
+        )
+    return SingleTurnPlan(
+        targetModelType = targetModelType,
+        revision = revision,
+        continuation = continuation,
+        domainHistory = historyPlan.domainHistory,
+        prevMessageCount = historyPlan.prevMessageCount,
+        turnOptions = turnOptions,
+    )
+}
+
+private fun resolveKvContinuation(
+    revision: Long?,
+    systemPrompt: String,
+    sessionMessages: List<AgentLoopMessage>,
+    prefixMismatchIndex: Int,
+    kvState: KvContinuationState,
+    logDecision: (Long?, String, List<AgentLoopMessage>, Int) -> Unit,
+): Boolean {
+    val continuation =
+        isKvContinuationValid(
+            revision = revision,
+            systemPrompt = systemPrompt,
+            sessionMessages = sessionMessages,
+            prefixMismatchIndex = prefixMismatchIndex,
+            continuationValid = kvState.continuationValid,
+            storedRevision = kvState.revision,
+            storedSystemPrompt = kvState.systemPrompt,
+            storedTranscriptSize = kvState.rawTranscript.size,
+        )
+    if (!continuation) {
+        logDecision(revision, systemPrompt, sessionMessages, prefixMismatchIndex)
+    }
+    return continuation
+}
+
+private class PreparedLlamaPrompt(
+    val targetModelType: ModelType,
+    val processedOptions: GenerationOptions,
+)
+
+private suspend fun prepareLlamaPrompt(
+    scope: ProducerScope<InferenceEvent>,
+    options: GenerationOptions,
+    loggingPort: LoggingPort,
+    tag: String,
+    downscaleImages: suspend (GenerationOptions, List<String>) -> GenerationOptions,
+    prepareEngine: suspend (ProducerScope<InferenceEvent>, ModelType, GenerationOptions) -> Boolean,
+    cleanupTempImages: (GenerationOptions, GenerationOptions) -> Unit,
+): PreparedLlamaPrompt? {
+    // Get model type from options (we'll need to add it to GenerationOptions)
+    val targetModelType = options.modelType ?: ModelType.FAST
+    val imageUrisToProcess =
+        truncateLlamaImageUris(
+            options = options,
+            loggingPort = loggingPort,
+            tag = tag,
+        )
+
+    // Downscale images and save them to temporary files for the JNI engine
+    val processedOptions =
+        downscaleImages(
+            options,
+            imageUrisToProcess,
+        )
+    if (
+        !prepareEngine(
+            scope,
+            targetModelType,
+            processedOptions,
+        )
+    ) {
+        cleanupTempImages(
+            options,
+            processedOptions,
+        )
+        return null
+    }
+    return PreparedLlamaPrompt(
+        targetModelType = targetModelType,
+        processedOptions = processedOptions,
+    )
+}

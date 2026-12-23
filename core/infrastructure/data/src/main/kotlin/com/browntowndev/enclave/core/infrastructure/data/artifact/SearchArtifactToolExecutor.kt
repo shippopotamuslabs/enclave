@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.artifact
 
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
@@ -69,33 +70,12 @@ open class SearchArtifactToolExecutor
                         resultJson = """{"status":"error","message":"Artifact not found: ${params.artifactId}"}""",
                     )
 
-            val docId = params.artifactId
-            val doc: JsonObject =
-                json.parseToJsonElement(
-                    localEncryption.decryptString(
-                        entity.json,
-                        AadContext("DocumentEntity", "json", docId).toBytes(),
-                    ),
-                ) as JsonObject
-            val blocks = doc["blocks"] as JsonArray
-
             val results =
-                matchingIds.mapNotNull { id ->
-                    try {
-                        val blockIndex = id.substringAfterLast("_").toInt()
-                        if (blockIndex < blocks.size) {
-                            val block = blocks[blockIndex]
-                            buildJsonObject {
-                                put("blockIndex", JsonPrimitive(blockIndex))
-                                put("content", block)
-                            }
-                        } else {
-                            null
-                        }
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
+                matchingBlockResults(
+                    entity = entity,
+                    artifactId = params.artifactId,
+                    matchingIds = matchingIds,
+                )
 
             return ToolExecutionResult(
                 toolName = ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
@@ -106,6 +86,38 @@ open class SearchArtifactToolExecutor
                         put("message", JsonPrimitive("Found ${results.size} relevant blocks."))
                     }.toString(),
             )
+        }
+
+        private fun matchingBlockResults(
+            entity: DocumentEntity,
+            artifactId: String,
+            matchingIds: List<String>,
+        ): List<JsonObject> {
+            val doc: JsonObject =
+                json.parseToJsonElement(
+                    localEncryption.decryptString(
+                        entity.json,
+                        AadContext("DocumentEntity", "json", artifactId).toBytes(),
+                    ),
+                ) as JsonObject
+            val blocks = doc["blocks"] as JsonArray
+
+            return matchingIds.mapNotNull { id ->
+                try {
+                    val blockIndex = id.substringAfterLast("_").toInt()
+                    if (blockIndex < blocks.size) {
+                        val block = blocks[blockIndex]
+                        buildJsonObject {
+                            put("blockIndex", JsonPrimitive(blockIndex))
+                            put("content", block)
+                        }
+                    } else {
+                        null
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
         }
 
         private fun isSafeArtifactId(artifactId: String): Boolean =
