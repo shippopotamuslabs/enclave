@@ -26,7 +26,7 @@ class TtsProviderPolicyCharacterizationTest {
             TtsProviderPolicy.defaultModelId(ApiProvider.GOOGLE),
         )
         assertEquals(
-            "fal-ai/minimax/speech-02-hd",
+            null,
             TtsProviderPolicy.defaultModelId(ApiProvider.FAL),
         )
     }
@@ -46,9 +46,9 @@ class TtsProviderPolicyCharacterizationTest {
     }
 
     @Test
-    fun `only google and fal support model discovery`() {
+    fun `only google supports model discovery`() {
         assertTrue(TtsProviderPolicy.supportsModelDiscovery(ApiProvider.GOOGLE))
-        assertTrue(TtsProviderPolicy.supportsModelDiscovery(ApiProvider.FAL))
+        assertFalse(TtsProviderPolicy.supportsModelDiscovery(ApiProvider.FAL))
         listOf(
             ApiProvider.ANTHROPIC,
             ApiProvider.OPENAI,
@@ -62,9 +62,9 @@ class TtsProviderPolicyCharacterizationTest {
     }
 
     @Test
-    fun `only openai and fal support a custom base url`() {
+    fun `only openai supports a custom base url`() {
         assertTrue(TtsProviderPolicy.supportsCustomBaseUrl(ApiProvider.OPENAI))
-        assertTrue(TtsProviderPolicy.supportsCustomBaseUrl(ApiProvider.FAL))
+        assertFalse(TtsProviderPolicy.supportsCustomBaseUrl(ApiProvider.FAL))
         listOf(
             ApiProvider.ANTHROPIC,
             ApiProvider.OPENROUTER,
@@ -87,8 +87,8 @@ class TtsProviderPolicyCharacterizationTest {
                 ApiProvider.XAI to Triple<String?, Boolean, Boolean>(null, false, false),
                 ApiProvider.GOOGLE to
                     Triple<String?, Boolean, Boolean>("gemini-3.1-flash-tts-preview", true, false),
-                ApiProvider.FAL to
-                    Triple<String?, Boolean, Boolean>("fal-ai/minimax/speech-02-hd", true, true),
+                // ENC-1168: fal TTS deleted; no policy row values remain.
+                ApiProvider.FAL to Triple<String?, Boolean, Boolean>(null, false, false),
                 ApiProvider.ZAI to Triple<String?, Boolean, Boolean>(null, false, false),
                 ApiProvider.DEEPSEEK to Triple<String?, Boolean, Boolean>(null, false, false),
                 // ENC-1158: Provided has no BYOK TTS policy row (no discovery,

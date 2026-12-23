@@ -31,22 +31,6 @@ class FalServiceTest {
     private val service = FalService(okHttpClient)
 
     @Test
-    fun runSync_usesFalKeyAuthorizationAndSyncEndpoint() =
-        runTest {
-            val requests = mutableListOf<Request>()
-            everyResponses(
-                requests = requests,
-                jsonResponse("""{"images":[{"url":"https://cdn.test/image.png"}]}"""),
-            )
-
-            val response = service.runSync(" fal-key ", "fal-ai/test-model", kotlinx.serialization.json.buildJsonObject {}, null)
-
-            assertEquals("https://fal.run/fal-ai/test-model", requests.single().url.toString())
-            assertEquals("Key fal-key", requests.single().header("Authorization"))
-            assertEquals(listOf("https://cdn.test/image.png"), service.mediaUrls(response))
-        }
-
-    @Test
     fun downloadBytes_returnsResponseBytes() =
         runTest {
             everyResponses(requests = mutableListOf(), bytesResponse("media".toByteArray()))
@@ -61,22 +45,6 @@ class FalServiceTest {
             val dataUri = "data:audio/mpeg;base64,${Base64.getEncoder().encodeToString(bytes)}"
 
             assertEquals("media", service.resolveMediaBytes(dataUri).decodeToString())
-        }
-
-    @Test
-    fun runSync_httpErrorIncludesStatusAndBody() =
-        runTest {
-            everyResponses(
-                requests = mutableListOf(),
-                jsonResponse("""{"error":"bad key"}""", code = 401),
-            )
-
-            val thrown =
-                assertSuspendThrows<IllegalStateException> {
-                    service.runSync("key", "fal-ai/test-model", kotlinx.serialization.json.buildJsonObject {}, null)
-                }
-
-            assertEquals("fal sync request failed: 401 bad key", thrown.message)
         }
 
     @Test
@@ -257,57 +225,30 @@ class FalServiceTest {
         }
 
     @Test
-    fun downloadBytes_withApiKey_omitsAuthorizationHeader() =
+    fun downloadBytes_omitsAuthorizationHeader() =
         runTest {
             val requests = mutableListOf<Request>()
             everyResponses(requests = requests, bytesResponse("media".toByteArray()))
 
-            service.downloadBytes("https://cdn.test/media.mp3", apiKey = "my-key")
+            service.downloadBytes("https://cdn.test/media.mp3")
 
             assertEquals("https://cdn.test/media.mp3", requests.single().url.toString())
             assertNull(requests.single().header("Authorization"))
         }
 
     @Test
-    fun resolveMediaBytes_withApiKey_omitsAuthorizationHeaderAndRejectsHttp() =
+    fun resolveMediaBytes_omitsAuthorizationHeaderAndRejectsHttp() =
         runTest {
             val requests = mutableListOf<Request>()
             everyResponses(requests = requests, bytesResponse("media".toByteArray()))
 
-            service.resolveMediaBytes("//cdn.test/media.png", apiKey = "my-key")
+            service.resolveMediaBytes("//cdn.test/media.png")
 
             assertEquals("https://cdn.test/media.png", requests.single().url.toString())
             assertNull(requests.single().header("Authorization"))
             assertSuspendThrows<IllegalArgumentException> {
-                service.resolveMediaBytes("http://cdn.test/media.png", apiKey = "my-key")
+                service.resolveMediaBytes("http://cdn.test/media.png")
             }
-        }
-
-    @Test
-    fun runSync_malformedJsonResponse_includesFailurePrefixInException() =
-        runTest {
-            everyResponses(
-                requests = mutableListOf(),
-                jsonResponse("not-json-at-all"),
-            )
-
-            val thrown =
-                assertSuspendThrows<IllegalStateException> {
-                    service.runSync("key", "fal-ai/test-model", kotlinx.serialization.json.buildJsonObject {}, null)
-                }
-
-            assertTrue(thrown.message?.contains("fal sync request failed") == true)
-        }
-
-    @Test
-    fun syncBaseUrl_falRunInput_usedDirectlyForSync() =
-        runTest {
-            val requests = mutableListOf<Request>()
-            everyResponses(requests = requests, jsonResponse("""{"images":[]}"""))
-
-            service.runSync("key", "fal-ai/test", kotlinx.serialization.json.buildJsonObject {}, "https://fal.run")
-
-            assertEquals("https://fal.run/fal-ai/test", requests.single().url.toString())
         }
 
     @Test

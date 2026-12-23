@@ -125,7 +125,7 @@ internal fun ByokConfigureRoute(
         onToggleModelProviderFilter = viewModel::onToggleModelProviderFilter,
         onClearModelProviderFilters = viewModel::onClearModelProviderFilters,
         onUpdateModelSortOption = viewModel::onUpdateModelSortOption,
-        onShowOpenRouterProvidersSheet = byokShowOpenRouterSheet(viewModel) { uiState.currentApiKey },
+        onShowOpenRouterProvidersSheet = byokShowOpenRouterSheet(viewModel),
         onDismissOpenRouterProvidersSheet = {
             viewModel.onShowOpenRouterProvidersSheet(show = false)
         },
@@ -148,17 +148,10 @@ private fun byokHandleBack(
     onNavigateBack()
 }
 
-private fun byokShowOpenRouterSheet(
-    viewModel: SettingsViewModel,
-    getCurrentApiKey: () -> String,
-): (modelId: String, credentialAlias: String?, baseUrl: String?) -> Unit = { modelId, credentialAlias, baseUrl ->
-    viewModel.onShowOpenRouterProvidersSheet(
-        show = true,
-        modelId = modelId,
-        currentApiKey = getCurrentApiKey(),
-        credentialAlias = credentialAlias,
-        baseUrl = baseUrl,
-    )
+// ENC-1168: the endpoints leg is deleted, so the sheet action only
+// carries the model id through the (show=true) open call.
+private fun byokShowOpenRouterSheet(viewModel: SettingsViewModel): (modelId: String) -> Unit = { modelId ->
+    viewModel.onShowOpenRouterProvidersSheet(show = true, modelId = modelId)
 }
 
 private fun byokSaveCredentialsAction(
@@ -229,7 +222,7 @@ fun ByokConfigureScreen(
     onToggleModelProviderFilter: (String) -> Unit,
     onClearModelProviderFilters: () -> Unit,
     onUpdateModelSortOption: (ModelSortOption) -> Unit,
-    onShowOpenRouterProvidersSheet: (modelId: String, credentialAlias: String?, baseUrl: String?) -> Unit = { _, _, _ -> },
+    onShowOpenRouterProvidersSheet: (modelId: String) -> Unit = {},
     onDismissOpenRouterProvidersSheet: () -> Unit = {},
     onSaveApiCredentials: () -> Unit,
     onSaveApiModelConfig: () -> Unit,
@@ -325,7 +318,7 @@ private class ByokConfigureCallbacks(
     val onToggleModelProviderFilter: (String) -> Unit,
     val onClearModelProviderFilters: () -> Unit,
     val onUpdateModelSortOption: (ModelSortOption) -> Unit,
-    val onShowOpenRouterProvidersSheet: (modelId: String, credentialAlias: String?, baseUrl: String?) -> Unit,
+    val onShowOpenRouterProvidersSheet: (modelId: String) -> Unit,
     val onSaveSearchSettings: () -> Unit,
     val onSaveApiModelConfig: () -> Unit,
     val onSaveApiCredentials: () -> Unit,
@@ -542,7 +535,7 @@ private fun ByokPresetSection(
     onToggleModelProviderFilter: (String) -> Unit,
     onClearModelProviderFilters: () -> Unit,
     onUpdateModelSortOption: (ModelSortOption) -> Unit,
-    onShowOpenRouterProvidersSheet: (modelId: String, credentialAlias: String?, baseUrl: String?) -> Unit,
+    onShowOpenRouterProvidersSheet: (modelId: String) -> Unit,
 ) {
     PresetConfigurationForm(
         provider = draftAsset.provider,
@@ -566,7 +559,7 @@ private fun ByokPresetSection(
             ),
         onShowOpenRouterProvidersSheet = {
             openRouterRequestFor(uiState, draftAsset, selectedConfig)?.let { request ->
-                onShowOpenRouterProvidersSheet(request.first, request.second, request.third)
+                onShowOpenRouterProvidersSheet(request.first)
             }
         },
     )

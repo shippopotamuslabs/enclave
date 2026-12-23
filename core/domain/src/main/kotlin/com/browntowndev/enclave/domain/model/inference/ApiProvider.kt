@@ -15,6 +15,7 @@ enum class ApiProvider(
     ZAI("Z.ai"),
     DEEPSEEK("DeepSeek"),
 
+
     /**
      * Enclave Provided pool (ENC-1158): not a BYOK provider — no user key,
      * no custom base URL, never offered in BYOK editors. [supportsMediaGeneration]
@@ -60,12 +61,15 @@ enum class ApiProvider(
                 ANTHROPIC, OPENROUTER, ZAI, DEEPSEEK, PROVIDED -> false
             }
 
+    /**
+     * Realtime-voice eligibility. Always false since ENC-1168: the
+     * direct provider realtime sessions were deleted (the client calls
+     * no provider APIs directly) and no relayed/on-device live-voice
+     * lane exists yet, so no picker may offer a Live Voice provider.
+     * Session opens fail closed in `LiveVoicePortImpl`.
+     */
     val supportsRealtimeVoice: Boolean
-        get() =
-            when (this) {
-                OPENAI, GOOGLE, XAI -> true
-                ANTHROPIC, OPENROUTER, FAL, ZAI, DEEPSEEK, PROVIDED -> false
-            }
+        get() = false
 
     /** Default sampling temperature for a newly created BYOK preset. */
     fun defaultPresetTemperature(): Double =

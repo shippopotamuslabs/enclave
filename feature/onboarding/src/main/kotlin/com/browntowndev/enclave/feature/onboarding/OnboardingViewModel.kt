@@ -44,7 +44,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscov
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
-import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
@@ -66,7 +65,6 @@ class OnboardingViewModel
         private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
         private val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase,
         private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
-        private val fetchOpenRouterModelEndpointsUseCase: FetchOpenRouterModelEndpointsUseCase,
         fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
@@ -349,41 +347,13 @@ class OnboardingViewModel
             val state = _uiState.value
             val modelId = state.apiModelPresetDraft.modelId
             if (modelId.isBlank()) return
+            // ENC-1168 (F7): the OpenRouter endpoints leg was deleted with
+            // the direct catalog fetches; the sheet shows the empty state.
             _uiState.update {
                 it.copy(
                     isOpenRouterProvidersSheetOpen = true,
-                    openRouterEndpointsState = OpenRouterEndpointsUiState(isLoading = true),
+                    openRouterEndpointsState = OpenRouterEndpointsUiState(endpoints = emptyList()),
                 )
-            }
-            viewModelScope.launch {
-                try {
-                    val endpoints =
-                        fetchOpenRouterModelEndpointsUseCase(
-                            modelId = modelId,
-                            currentApiKey = state.apiKey,
-                            credentialAlias = state.apiModelAssetDraft.credentialAlias.takeIf { it.isNotBlank() },
-                            baseUrl = state.apiModelAssetDraft.baseUrl,
-                        )
-                    _uiState.update {
-                        it.copy(
-                            openRouterEndpointsState =
-                                OpenRouterEndpointsUiState(endpoints = endpoints.map { it.toUi() }),
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorHandler.handleExpected(
-                        operationName = "onboarding.model.openrouterEndpoints",
-                        userMessage = "",
-                        cause = e,
-                    )
-                    _uiState.update {
-                        it.copy(
-                            openRouterEndpointsState = OpenRouterEndpointsUiState(hasError = true),
-                        )
-                    }
-                }
             }
         }
 

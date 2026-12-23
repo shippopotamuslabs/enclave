@@ -25,8 +25,6 @@ export {
     providedExaContents,
     providedXSearch,
 } from './inference/providedSearch';
-export { providedTranscription } from './inference/providedTranscription';
-export { providedTts } from './inference/providedTts';
 export { providedImageGeneration, providedVideoGeneration } from './inference/providedMedia';
 export { byokCredentialEnroll, byokCredentialDelete } from './inference/byokVault';
 
