@@ -425,7 +425,7 @@ jobs:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: cpd (advisory, ENC-783)
-        run: ./gradlew cpdCheck
+        run: ./gradlew --continue cpdCheck cpdLowFloorReport
       - name: Upload CPD reports
         if: always()
         uses: actions/upload-artifact@v4
