@@ -104,20 +104,30 @@ class QnnPackManifestStore internal constructor(
         private fun parseManifest(manifestFile: File): ParsedManifest? =
             runCatching {
                 val lines = manifestFile.readLines().filter { it.isNotBlank() }
-                if (lines.size < 2 || !lines.first().startsWith(PACK_HASH_PREFIX)) return@runCatching null
-                val packHash = lines.first().removePrefix(PACK_HASH_PREFIX).trim()
-                if (packHash.isEmpty()) return@runCatching null
-                val entries = LinkedHashMap<String, ManifestEntry>(lines.size - 1)
-                for (line in lines.drop(1)) {
-                    val parts = line.split('\t')
-                    if (parts.size != 3) return@runCatching null
-                    val size = parts[1].toLongOrNull() ?: return@runCatching null
-                    val sha = parts[2].trim()
-                    if (parts[0].isBlank() || sha.isEmpty()) return@runCatching null
-                    entries[parts[0]] = ManifestEntry(sizeBytes = size, sha256 = sha)
-                }
+                val packHash = parsePackHash(lines) ?: return@runCatching null
+                val entries = parseManifestEntries(lines) ?: return@runCatching null
                 ParsedManifest(packSha256 = packHash, entries = entries)
             }.getOrNull()
+
+        private fun parsePackHash(lines: List<String>): String? {
+            if (lines.size < 2 || !lines.first().startsWith(PACK_HASH_PREFIX)) return null
+            val packHash = lines.first().removePrefix(PACK_HASH_PREFIX).trim()
+            if (packHash.isEmpty()) return null
+            return packHash
+        }
+
+        private fun parseManifestEntries(lines: List<String>): LinkedHashMap<String, ManifestEntry>? {
+            val entries = LinkedHashMap<String, ManifestEntry>(lines.size - 1)
+            for (line in lines.drop(1)) {
+                val parts = line.split('\t')
+                if (parts.size != 3) return null
+                val size = parts[1].toLongOrNull() ?: return null
+                val sha = parts[2].trim()
+                if (parts[0].isBlank() || sha.isEmpty()) return null
+                entries[parts[0]] = ManifestEntry(sizeBytes = size, sha256 = sha)
+            }
+            return entries
+        }
 
         private fun manifestFileFor(packSubdir: String): File {
             val safeName = packSubdir.replace(Regex("[^A-Za-z0-9_-]"), "_")

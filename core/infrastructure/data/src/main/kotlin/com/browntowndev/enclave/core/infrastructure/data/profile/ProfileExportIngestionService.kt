@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStreamReader
 import java.io.Reader
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -78,23 +79,29 @@ class ProfileExportIngestionService
             ZipInputStream(stream.buffered()).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val entryName = entry.name.substringAfterLast('/')
-                        val entryReader = InputStreamReader(zip, Charsets.UTF_8)
-                        val preview = readPreview(entryReader)
-                        val parser = detector.detect(entryName, preview)
-                        if (parser != null) {
-                            val fullReader = PrependedReader(preview, entryReader)
-                            val (records, report) = parser.parseReader(entryName, fullReader)
-                            persistRecords(records, corpusRunId)
-                            reports.add(report)
-                        }
-                    }
+                    processZipEntry(zip = zip, entry = entry, corpusRunId = corpusRunId, reports = reports)
                     zip.closeEntry()
                     entry = zip.nextEntry
                 }
             }
             return reports
+        }
+
+        private suspend fun processZipEntry(
+            zip: ZipInputStream,
+            entry: ZipEntry,
+            corpusRunId: String,
+            reports: MutableList<ParseHealthReport>,
+        ) {
+            if (entry.isDirectory) return
+            val entryName = entry.name.substringAfterLast('/')
+            val entryReader = InputStreamReader(zip, Charsets.UTF_8)
+            val preview = readPreview(entryReader)
+            val parser = detector.detect(entryName, preview) ?: return
+            val fullReader = PrependedReader(preview, entryReader)
+            val (records, report) = parser.parseReader(entryName, fullReader)
+            persistRecords(records, corpusRunId)
+            reports.add(report)
         }
 
         private fun readPreview(reader: Reader): String {

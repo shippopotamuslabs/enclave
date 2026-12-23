@@ -67,6 +67,55 @@ class DownloadFinalizeWorker
         private var lastNotificationUpdateMs = 0L
 
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
+            promoteToForeground(recorder)?.let { return it }
+
+            return try {
+                suspendRunCatching {
+                    setProgress(
+                        workDataOf(
+                            DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,
+                        ),
+                    )
+                }
+
+                val inputs =
+                    when (val parsed = parseFinalizeInputs(recorder)) {
+                        is FinalizeInputParse.Ready -> parsed.inputs
+                        is FinalizeInputParse.Failed -> return parsed.result
+                    }
+
+                logger.info(
+                    TAG,
+                    "Finalizing download: sessionId=${inputs.sessionId}, requestKind=${inputs.requestKindStr}, " +
+                        "shas=${inputs.downloadedShas.size}, localOnly=${inputs.localOnly}",
+                )
+
+                val outcome =
+                    finalizeDownloadUseCase(
+                        requestKind = inputs.requestKind,
+                        downloadedShas = inputs.downloadedShas,
+                        targetModelId = inputs.targetModelId,
+                        modelsDirPath = inputs.modelsDirPath,
+                        runAttemptCount = runAttemptCount,
+                        catalogSource = inputs.catalogSource,
+                        onInstallProgress = { displayName, bytesExtracted, totalBytes ->
+                            updateInstallProgress(displayName, bytesExtracted, totalBytes)
+                        },
+                    )
+                handleFinalizeOutcome(
+                    outcome = outcome,
+                    recorder = recorder,
+                    sessionId = inputs.sessionId,
+                    requestKindStr = inputs.requestKindStr,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFinalizeException(e, recorder)
+            }
+        }
+
+        private suspend fun promoteToForeground(recorder: WorkerFailureRecorder): WorkerRunResult? =
             try {
                 notificationManager.createNotificationChannel()
                 val cancelIntent =
@@ -79,49 +128,69 @@ class DownloadFinalizeWorker
                         title = NOTIFICATION_TITLE,
                     ),
                 )
+                null
             } catch (e: ForegroundServiceStartNotAllowedException) {
                 logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
                 recorder.recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
-                return WorkerRunResult.retry()
+                WorkerRunResult.retry()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logger.warning(TAG, "Failed to promote finalize worker to foreground: ${e.message}")
+                null
             }
 
-            return try {
-                suspendRunCatching {
-                    setProgress(
-                        workDataOf(
-                            DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,
-                        ),
-                    )
-                }
+        private data class FinalizeInputs(
+            val sessionId: String,
+            val requestKindStr: String,
+            val requestKind: FinalizeDownloadUseCase.RequestKind,
+            val downloadedShas: List<String>,
+            val targetModelId: LocalModelId?,
+            val localOnly: Boolean,
+            val catalogSource: FinalizeDownloadUseCase.CatalogSource,
+            val modelsDirPath: String,
+        )
 
-                val sessionId =
-                    inputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
-                        ?: return failWithError(
+        private sealed interface FinalizeInputParse {
+            data class Ready(
+                val inputs: FinalizeInputs,
+            ) : FinalizeInputParse
+
+            data class Failed(
+                val result: WorkerRunResult,
+            ) : FinalizeInputParse
+        }
+
+        private fun parseFinalizeInputs(recorder: WorkerFailureRecorder): FinalizeInputParse {
+            val sessionId =
+                inputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
+                    ?: return FinalizeInputParse.Failed(
+                        failWithError(
                             recorder,
                             "Missing required input: ${DownloadWorkKeys.KEY_SESSION_ID}",
                             failure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_session_id"),
-                        )
+                        ),
+                    )
 
-                val requestKindStr =
-                    inputData.getString(DownloadWorkKeys.KEY_REQUEST_KIND)
-                        ?: return failWithError(
+            val requestKindStr =
+                inputData.getString(DownloadWorkKeys.KEY_REQUEST_KIND)
+                    ?: return FinalizeInputParse.Failed(
+                        failWithError(
                             recorder,
                             "Missing required input: ${DownloadWorkKeys.KEY_REQUEST_KIND}",
                             sessionId,
                             "",
                             failure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_request_kind"),
-                        )
+                        ),
+                    )
 
-                val requestKind =
-                    when (requestKindStr) {
-                        REQUEST_INITIALIZE -> FinalizeDownloadUseCase.RequestKind.INITIALIZE
-                        REQUEST_RESTORE -> FinalizeDownloadUseCase.RequestKind.RESTORE
-                        else ->
-                            return failWithError(
+            val requestKind =
+                when (requestKindStr) {
+                    REQUEST_INITIALIZE -> FinalizeDownloadUseCase.RequestKind.INITIALIZE
+                    REQUEST_RESTORE -> FinalizeDownloadUseCase.RequestKind.RESTORE
+                    else ->
+                        return FinalizeInputParse.Failed(
+                            failWithError(
                                 recorder,
                                 "Unknown request kind: $requestKindStr",
                                 sessionId,
@@ -131,85 +200,89 @@ class DownloadFinalizeWorker
                                         OperationErrorType.VALIDATION_FAILED,
                                         "unknown_request_kind",
                                     ),
-                            )
-                    }
-
-                val downloadedShasJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOADED_SHAS) ?: "[]"
-                val localInstallShasJson = inputData.getString(DownloadWorkKeys.KEY_LOCAL_INSTALL_SHAS) ?: "[]"
-                val downloadedShas = (parseShas(downloadedShasJson) + parseShas(localInstallShasJson)).distinct()
-                val targetModelId =
-                    inputData.getString(DownloadWorkKeys.KEY_TARGET_MODEL_ID)?.let { LocalModelId(it) }
-                val localOnly = inputData.getBoolean(DownloadWorkKeys.KEY_LOCAL_ONLY, false)
-                val catalogSource =
-                    if (localOnly) {
-                        FinalizeDownloadUseCase.CatalogSource.PERSISTED_LOCAL_ONLY
-                    } else {
-                        FinalizeDownloadUseCase.CatalogSource.REMOTE_WITH_RETRY
-                    }
-
-                logger.info(
-                    TAG,
-                    "Finalizing download: sessionId=$sessionId, requestKind=$requestKindStr, " +
-                        "shas=${downloadedShas.size}, localOnly=$localOnly",
-                )
-
-                val modelsDirPath =
-                    File(applicationContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR).absolutePath
-
-                when (
-                    val outcome =
-                        finalizeDownloadUseCase(
-                            requestKind = requestKind,
-                            downloadedShas = downloadedShas,
-                            targetModelId = targetModelId,
-                            modelsDirPath = modelsDirPath,
-                            runAttemptCount = runAttemptCount,
-                            catalogSource = catalogSource,
-                            onInstallProgress = { displayName, bytesExtracted, totalBytes ->
-                                updateInstallProgress(displayName, bytesExtracted, totalBytes)
-                            },
+                            ),
                         )
-                ) {
-                    FinalizeDownloadUseCase.Outcome.Success -> successResult(sessionId, requestKindStr)
-                    is FinalizeDownloadUseCase.Outcome.Retry -> {
-                        // Classify by the carried fetch cause (message
-                        // fallback) instead of a blanket UNKNOWN, so retry
-                        // telemetry distinguishes 5xx/timeout/offline (ENC-834).
-                        val errorType =
-                            outcome.cause?.let { DownloadHttpErrors.operationErrorType(it) }
-                                ?: DownloadHttpErrors.operationErrorType(outcome.message)
-                        recorder.recordFailure(WorkerFailureContext(errorType, errorType.code, outcome.cause))
-                        WorkerRunResult.retry()
-                    }
-                    is FinalizeDownloadUseCase.Outcome.Failure -> {
-                        val errorType =
-                            outcome.cause?.let { DownloadHttpErrors.operationErrorType(it) }
-                                ?: DownloadHttpErrors.operationErrorType(outcome.message)
-                        failWithError(
-                            recorder,
-                            outcome.message,
-                            sessionId,
-                            requestKindStr,
-                            failure = WorkerFailureContext(errorType, errorType.code, outcome.cause),
-                        )
-                    }
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.error(TAG, "Finalization error: ${e.message}", e)
-                val errorType = DownloadHttpErrors.operationErrorType(e)
-                val failure = WorkerFailureContext.forAttempt(errorType, runAttemptCount, e)
-                if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
-                    failWithError(
-                        recorder,
-                        "Finalization failed after ${runAttemptCount + 1} attempts: ${e.message}",
-                        failure = failure,
-                    )
+
+            val downloadedShasJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOADED_SHAS) ?: "[]"
+            val localInstallShasJson = inputData.getString(DownloadWorkKeys.KEY_LOCAL_INSTALL_SHAS) ?: "[]"
+            val downloadedShas = (parseShas(downloadedShasJson) + parseShas(localInstallShasJson)).distinct()
+            val targetModelId =
+                inputData.getString(DownloadWorkKeys.KEY_TARGET_MODEL_ID)?.let { LocalModelId(it) }
+            val localOnly = inputData.getBoolean(DownloadWorkKeys.KEY_LOCAL_ONLY, false)
+            val catalogSource =
+                if (localOnly) {
+                    FinalizeDownloadUseCase.CatalogSource.PERSISTED_LOCAL_ONLY
                 } else {
-                    recorder.recordFailure(failure)
+                    FinalizeDownloadUseCase.CatalogSource.REMOTE_WITH_RETRY
+                }
+            val modelsDirPath =
+                File(applicationContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR).absolutePath
+            return FinalizeInputParse.Ready(
+                FinalizeInputs(
+                    sessionId = sessionId,
+                    requestKindStr = requestKindStr,
+                    requestKind = requestKind,
+                    downloadedShas = downloadedShas,
+                    targetModelId = targetModelId,
+                    localOnly = localOnly,
+                    catalogSource = catalogSource,
+                    modelsDirPath = modelsDirPath,
+                ),
+            )
+        }
+
+        private fun handleFinalizeOutcome(
+            outcome: FinalizeDownloadUseCase.Outcome,
+            recorder: WorkerFailureRecorder,
+            sessionId: String,
+            requestKindStr: String,
+        ): WorkerRunResult =
+            when (outcome) {
+                FinalizeDownloadUseCase.Outcome.Success -> successResult(sessionId, requestKindStr)
+                is FinalizeDownloadUseCase.Outcome.Retry -> {
+                    // Classify by the carried fetch cause (message
+                    // fallback) instead of a blanket UNKNOWN, so retry
+                    // telemetry distinguishes 5xx/timeout/offline (ENC-834).
+                    val errorType = outcomeErrorType(outcome.cause, outcome.message)
+                    recorder.recordFailure(WorkerFailureContext(errorType, errorType.code, outcome.cause))
                     WorkerRunResult.retry()
                 }
+                is FinalizeDownloadUseCase.Outcome.Failure -> {
+                    val errorType = outcomeErrorType(outcome.cause, outcome.message)
+                    failWithError(
+                        recorder,
+                        outcome.message,
+                        sessionId,
+                        requestKindStr,
+                        failure = WorkerFailureContext(errorType, errorType.code, outcome.cause),
+                    )
+                }
+            }
+
+        private fun outcomeErrorType(
+            cause: Throwable?,
+            message: String,
+        ): OperationErrorType =
+            cause?.let { DownloadHttpErrors.operationErrorType(it) }
+                ?: DownloadHttpErrors.operationErrorType(message)
+
+        private fun handleFinalizeException(
+            e: Exception,
+            recorder: WorkerFailureRecorder,
+        ): WorkerRunResult {
+            logger.error(TAG, "Finalization error: ${e.message}", e)
+            val errorType = DownloadHttpErrors.operationErrorType(e)
+            val failure = WorkerFailureContext.forAttempt(errorType, runAttemptCount, e)
+            return if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
+                failWithError(
+                    recorder,
+                    "Finalization failed after ${runAttemptCount + 1} attempts: ${e.message}",
+                    failure = failure,
+                )
+            } else {
+                recorder.recordFailure(failure)
+                WorkerRunResult.retry()
             }
         }
 

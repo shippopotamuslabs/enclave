@@ -57,23 +57,15 @@ open class ProcessThinkingTokensUseCase
                 // opposite-family tokens no-ops (dropped without state change).
                 val match = earliestToken(buffer, ALL_TOKENS)
                 if (match != null) {
-                    if (match.first > 0) {
-                        val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
-                        emitted += EmittedSegment(kind = kind, text = buffer.substring(0, match.first))
-                    }
-                    thinking = match.second in START_TOKENS
-                    buffer = buffer.substring(match.first + match.second.length)
+                    val (newThinking, newBuffer) =
+                        consumeToken(match = match, buffer = buffer, thinking = thinking, emitted = emitted)
+                    thinking = newThinking
+                    buffer = newBuffer
                 } else {
-                    val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
-                    val suffixToKeep = longestPossibleTokenPrefixSuffix(buffer)
-                    val safeEmitLength = buffer.length - suffixToKeep.length
-                    if (safeEmitLength > 0) {
-                        emitted += EmittedSegment(kind = kind, text = buffer.substring(0, safeEmitLength))
-                        buffer = buffer.substring(safeEmitLength)
-                    } else {
-                        // Entire buffer could still become a token prefix, so hold it.
-                        break
-                    }
+                    val newBuffer = consumePlainText(buffer = buffer, thinking = thinking, emitted = emitted)
+                    // Entire buffer could still become a token prefix, so hold it.
+                    if (newBuffer == null) break
+                    buffer = newBuffer
                 }
             }
 
@@ -100,6 +92,33 @@ open class ProcessThinkingTokensUseCase
                 accumulatedThinkingText = newAccumulatedThinking,
                 accumulatedVisibleText = newAccumulatedVisible,
             )
+        }
+
+        private fun consumeToken(
+            match: Pair<Int, String>,
+            buffer: String,
+            thinking: Boolean,
+            emitted: MutableList<EmittedSegment>,
+        ): Pair<Boolean, String> {
+            if (match.first > 0) {
+                val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
+                emitted += EmittedSegment(kind = kind, text = buffer.substring(0, match.first))
+            }
+            val newThinking = match.second in START_TOKENS
+            return newThinking to buffer.substring(match.first + match.second.length)
+        }
+
+        private fun consumePlainText(
+            buffer: String,
+            thinking: Boolean,
+            emitted: MutableList<EmittedSegment>,
+        ): String? {
+            val suffixToKeep = longestPossibleTokenPrefixSuffix(buffer)
+            val safeEmitLength = buffer.length - suffixToKeep.length
+            if (safeEmitLength <= 0) return null
+            val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
+            emitted += EmittedSegment(kind = kind, text = buffer.substring(0, safeEmitLength))
+            return buffer.substring(safeEmitLength)
         }
 
         private fun earliestToken(text: String, tokens: List<String>): Pair<Int, String>? {

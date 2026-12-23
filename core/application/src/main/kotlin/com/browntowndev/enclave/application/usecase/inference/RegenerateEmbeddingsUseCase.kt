@@ -42,6 +42,47 @@ class RegenerateEmbeddingsUseCase
             ) -> Unit = { _, _, _ -> },
             onDocumentParseFailed: (documentId: String, error: Throwable) -> Unit = { _, _ -> },
         ) {
+            val tasks =
+                buildTasks(
+                    fullScanPending = fullScanPending,
+                    messageIds = messageIds,
+                    memoryIds = memoryIds,
+                    documentIds = documentIds,
+                    onDocumentParseFailed = onDocumentParseFailed,
+                )
+
+            val actualTotal = tasks.size
+            if (actualTotal == 0) {
+                onProgress(0, 0, 0f)
+                return
+            }
+            onProgress(0, actualTotal, 0f)
+
+            val maxConcurrency = embeddingEngine.maxConcurrentEmbeddings
+            if (maxConcurrency > 1) {
+                runConcurrently(
+                    tasks = tasks,
+                    maxConcurrency = maxConcurrency,
+                    total = actualTotal,
+                    onProgress = onProgress,
+                )
+            } else {
+                runSequentially(
+                    tasks = tasks,
+                    total = actualTotal,
+                    onProgress = onProgress,
+                )
+            }
+        }
+
+        /** Builds the per-entity embedding tasks from either the full scan or the caller-supplied ids. */
+        private suspend fun buildTasks(
+            fullScanPending: Boolean,
+            messageIds: List<String>,
+            memoryIds: List<String>,
+            documentIds: List<String>,
+            onDocumentParseFailed: (documentId: String, error: Throwable) -> Unit,
+        ): List<suspend () -> Unit> {
             val tasks = mutableListOf<suspend () -> Unit>()
             if (fullScanPending) {
                 storePort.allMessageIds().forEach { id -> tasks.add { processMessage(id) } }
@@ -52,48 +93,55 @@ class RegenerateEmbeddingsUseCase
                 memoryIds.forEach { id -> tasks.add { processMemory(id) } }
                 documentIds.forEach { id -> tasks.add { processDocument(id, onDocumentParseFailed) } }
             }
+            return tasks
+        }
 
-            val actualTotal = tasks.size
-            if (actualTotal == 0) {
-                onProgress(0, 0, 0f)
-                return
-            }
-            onProgress(0, actualTotal, 0f)
-
+        /** Runs tasks with bounded concurrency; per-item failures are isolated between tasks. */
+        private suspend fun runConcurrently(
+            tasks: List<suspend () -> Unit>,
+            maxConcurrency: Int,
+            total: Int,
+            onProgress: suspend (current: Int, total: Int, fraction: Float) -> Unit,
+        ) {
             var actualProcessed = 0
-            val maxConcurrency = embeddingEngine.maxConcurrentEmbeddings
-            if (maxConcurrency > 1) {
-                val semaphore = Semaphore(maxConcurrency)
-                val mutex = Mutex()
-                coroutineScope {
-                    tasks
-                        .map { task ->
-                            async {
-                                semaphore.withPermit {
-                                    try {
-                                        task()
-                                    } catch (c: CancellationException) {
-                                        throw c
-                                    } catch (ignored: Exception) {
-                                        // Per-item failures are isolated between tasks.
-                                    } finally {
-                                        mutex.withLock {
-                                            actualProcessed++
-                                            onProgress(actualProcessed, actualTotal, actualProcessed.toFloat() / actualTotal)
-                                        }
+            val semaphore = Semaphore(maxConcurrency)
+            val mutex = Mutex()
+            coroutineScope {
+                tasks
+                    .map { task ->
+                        async {
+                            semaphore.withPermit {
+                                try {
+                                    task()
+                                } catch (c: CancellationException) {
+                                    throw c
+                                } catch (ignored: Exception) {
+                                    // Per-item failures are isolated between tasks.
+                                } finally {
+                                    mutex.withLock {
+                                        actualProcessed++
+                                        onProgress(actualProcessed, total, actualProcessed.toFloat() / total)
                                     }
                                 }
                             }
-                        }.awaitAll()
-                }
-            } else {
-                tasks.forEach { task ->
-                    try {
-                        task()
-                    } finally {
-                        actualProcessed++
-                        onProgress(actualProcessed, actualTotal, actualProcessed.toFloat() / actualTotal)
-                    }
+                        }
+                    }.awaitAll()
+            }
+        }
+
+        /** Runs tasks one at a time, reporting progress after each; failures propagate. */
+        private suspend fun runSequentially(
+            tasks: List<suspend () -> Unit>,
+            total: Int,
+            onProgress: suspend (current: Int, total: Int, fraction: Float) -> Unit,
+        ) {
+            var actualProcessed = 0
+            tasks.forEach { task ->
+                try {
+                    task()
+                } finally {
+                    actualProcessed++
+                    onProgress(actualProcessed, total, actualProcessed.toFloat() / total)
                 }
             }
         }

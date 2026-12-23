@@ -98,49 +98,56 @@ internal fun runTitleGeneration(
         )
     val numLogitsToKeepTensor = createNumLogitsToKeepTensor(environment)
 
-    val decodeState =
-        runGreedyDecodeLoop(
-            session = session,
+    val decoderContext =
+        DecoderContext(
             environment = environment,
-            inputInfo = inputInfo,
-            promptIds = promptIds,
+            session = session,
             config = config,
+            inputInfo = inputInfo,
+            loggingPort = loggingPort,
             numLogitsToKeepTensor = numLogitsToKeepTensor,
             initialConvCaches = initialConvCaches,
             initialKvCaches = initialKvCaches,
-            loggingPort = loggingPort,
+        )
+    val (generatedIds, outputShape) =
+        runGreedyDecoding(
+            context = decoderContext,
+            promptIds = promptIds,
             isCancelled = isCancelled,
         )
-    val generatedIds = decodeState.generatedIds
 
     if (generatedIds.isEmpty()) {
         loggingPort.warning(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
     }
 
-    val rawDecode =
-        decodeRawTitleText(
-            tokenizer = tokenizer,
-            generatedIds = generatedIds,
-        )
+    val rawDecode: String? =
+        if (generatedIds.isEmpty()) {
+            null
+        } else {
+            tokenizer.decode(generatedIds)
+        }
+
+    val stage: String? =
+        when {
+            generatedIds.isEmpty() -> "decode"
+            rawDecode.isNullOrBlank() -> "decode"
+            else -> null
+        }
+    val detail: String? =
+        when {
+            generatedIds.isEmpty() -> "No tokens generated before EOS or max steps"
+            rawDecode.isNullOrBlank() -> "Decoded output blank after ${generatedIds.size} tokens"
+            else -> null
+        }
 
     return GenerationDebug(
         tokenIds = generatedIds,
         rawDecode = rawDecode,
-        outputShape = decodeState.outputShape,
-        failureStage = decodeFailureStage(generatedIds = generatedIds, rawDecode = rawDecode),
-        failureDetail = decodeFailureDetail(generatedIds = generatedIds, rawDecode = rawDecode),
+        outputShape = outputShape,
+        failureStage = stage,
+        failureDetail = detail,
     )
 }
-
-private class TitleDecodeState(
-    val generatedIds: ArrayList<Int> = ArrayList(),
-    var outputShape: String? = null,
-    var currentIds: LongArray,
-    var totalSeqLen: Int,
-    var convCaches: Map<String, ai.onnxruntime.OnnxTensor>,
-    var kvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
-    var previousResult: ai.onnxruntime.OrtSession.Result? = null,
-)
 
 private fun buildTitlePromptIds(
     tokenizer: Lfm2BpeTokenizer,
@@ -206,100 +213,79 @@ private fun createNumLogitsToKeepTensor(
         longArrayOf(),
     )
 
-private fun runGreedyDecodeLoop(
-    session: ai.onnxruntime.OrtSession,
-    environment: ai.onnxruntime.OrtEnvironment,
-    inputInfo: Map<String, ai.onnxruntime.NodeInfo>,
+private class DecoderContext(
+    val environment: ai.onnxruntime.OrtEnvironment,
+    val session: ai.onnxruntime.OrtSession,
+    val config: TitleGenAssetConfig,
+    val inputInfo: Map<String, ai.onnxruntime.NodeInfo>,
+    val loggingPort: LocalLoggingPort,
+    val numLogitsToKeepTensor: ai.onnxruntime.OnnxTensor,
+    val initialConvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
+    val initialKvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
+)
+
+private class DecodingState(
+    val context: DecoderContext,
+    var currentIds: LongArray,
+    var totalSeqLen: Int,
+    var convCaches: Map<String, ai.onnxruntime.OnnxTensor>,
+    var kvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
+) {
+    val generatedIds = ArrayList<Int>()
+    var outputShape: String? = null
+    var previousResult: ai.onnxruntime.OrtSession.Result? = null
+}
+
+private fun runGreedyDecoding(
+    context: DecoderContext,
     promptIds: LongArray,
-    config: TitleGenAssetConfig,
-    numLogitsToKeepTensor: ai.onnxruntime.OnnxTensor,
-    initialConvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
-    initialKvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
-    loggingPort: LocalLoggingPort,
     isCancelled: () -> Boolean,
-): TitleDecodeState {
+): Pair<List<Int>, String?> {
     val state =
-        TitleDecodeState(
+        DecodingState(
+            context = context,
             currentIds = promptIds,
             totalSeqLen = promptIds.size,
-            convCaches = initialConvCaches,
-            kvCaches = initialKvCaches,
+            convCaches = context.initialConvCaches,
+            kvCaches = context.initialKvCaches,
         )
+    var step = 0
+    var decoding = true
+
     try {
-        var step = 0
-        var decoding = true
-        while (decoding && step < config.maxOutputTokens && !isCancelled()) {
-            if (
-                !runDecodeStepOnce(
-                    session = session,
-                    environment = environment,
-                    inputInfo = inputInfo,
-                    config = config,
-                    numLogitsToKeepTensor = numLogitsToKeepTensor,
+        while (decoding && step < context.config.maxOutputTokens && !isCancelled()) {
+            val stepResult: ai.onnxruntime.OrtSession.Result? =
+                runDecoderStep(state = state, step = step)
+            decoding =
+                advanceDecoding(
                     state = state,
+                    stepResult = stepResult,
                     step = step,
-                    loggingPort = loggingPort,
                 )
-            ) {
-                decoding = false
-            }
             step += 1
         }
     } finally {
         state.previousResult?.close()
-        initialConvCaches.values.forEach(ai.onnxruntime.OnnxTensor::close)
-        initialKvCaches.values.forEach(ai.onnxruntime.OnnxTensor::close)
-        numLogitsToKeepTensor.close()
+        context.initialConvCaches.values.forEach(ai.onnxruntime.OnnxTensor::close)
+        context.initialKvCaches.values.forEach(ai.onnxruntime.OnnxTensor::close)
+        context.numLogitsToKeepTensor.close()
     }
-    return state
+    return state.generatedIds to state.outputShape
 }
 
-private fun runDecodeStepOnce(
-    session: ai.onnxruntime.OrtSession,
-    environment: ai.onnxruntime.OrtEnvironment,
-    inputInfo: Map<String, ai.onnxruntime.NodeInfo>,
-    config: TitleGenAssetConfig,
-    numLogitsToKeepTensor: ai.onnxruntime.OnnxTensor,
-    state: TitleDecodeState,
+private fun advanceDecoding(
+    state: DecodingState,
+    stepResult: ai.onnxruntime.OrtSession.Result?,
     step: Int,
-    loggingPort: LocalLoggingPort,
 ): Boolean {
-    val stepResult =
-        runDecoderStep(
-            environment = environment,
-            session = session,
-            currentIds = state.currentIds,
-            totalSeqLen = state.totalSeqLen,
-            numLogitsToKeepTensor = numLogitsToKeepTensor,
-            convCaches = state.convCaches,
-            kvCaches = state.kvCaches,
-            step = step,
-            loggingPort = loggingPort,
-        ) ?: return false
+    if (stepResult == null) return false
     state.previousResult?.close()
     state.previousResult = stepResult
-    return acceptDecodedStep(
-        stepResult = stepResult,
-        step = step,
-        config = config,
-        inputInfo = inputInfo,
-        state = state,
-        loggingPort = loggingPort,
-    )
-}
 
-private fun acceptDecodedStep(
-    stepResult: ai.onnxruntime.OrtSession.Result,
-    step: Int,
-    config: TitleGenAssetConfig,
-    inputInfo: Map<String, ai.onnxruntime.NodeInfo>,
-    state: TitleDecodeState,
-    loggingPort: LocalLoggingPort,
-): Boolean {
     val logitsValue: Any? = stepResult.get("logits")?.orElse(null)?.value ?: stepResult[0].value
     val logits: FloatArray? = lastStepLogits(logitsValue)
     if (logits == null) {
-        loggingPort.warning(
+        state.context.loggingPort.warning(
             GENERATION_TAG,
             "Decoder output not [1, seq, vocab] float logits: ${describeLogitsShape(logitsValue)}",
         )
@@ -307,47 +293,29 @@ private fun acceptDecodedStep(
     }
     state.outputShape = "[1, 1, ${logits.size}]"
     if (step == 0) {
-        loggingPort.debug(GENERATION_TAG, "First-step logits: ${describeLogitsHealth(logits)}")
+        state.context.loggingPort.debug(GENERATION_TAG, "First-step logits: ${describeLogitsHealth(logits)}")
     }
     val nextToken = argmax(logits)
-    if (nextToken == config.eosTokenId) return false
+    if (nextToken == state.context.config.eosTokenId) return false
     state.generatedIds += nextToken
     state.currentIds = longArrayOf(nextToken.toLong())
     state.totalSeqLen += 1
-    state.convCaches = extractCaches(inputInfo, stepResult, "past_conv.", "present_conv.")
-    state.kvCaches = extractCaches(inputInfo, stepResult, "past_key_values.", "present.")
+    state.convCaches =
+        extractCaches(
+            inputInfo = state.context.inputInfo,
+            result = stepResult,
+            pastPrefix = "past_conv.",
+            presentPrefix = "present_conv.",
+        )
+    state.kvCaches =
+        extractCaches(
+            inputInfo = state.context.inputInfo,
+            result = stepResult,
+            pastPrefix = "past_key_values.",
+            presentPrefix = "present.",
+        )
     return true
 }
-
-private fun decodeRawTitleText(
-    tokenizer: Lfm2BpeTokenizer,
-    generatedIds: List<Int>,
-): String? =
-    if (generatedIds.isEmpty()) {
-        null
-    } else {
-        tokenizer.decode(generatedIds)
-    }
-
-private fun decodeFailureStage(
-    generatedIds: List<Int>,
-    rawDecode: String?,
-): String? =
-    when {
-        generatedIds.isEmpty() -> "decode"
-        rawDecode.isNullOrBlank() -> "decode"
-        else -> null
-    }
-
-private fun decodeFailureDetail(
-    generatedIds: List<Int>,
-    rawDecode: String?,
-): String? =
-    when {
-        generatedIds.isEmpty() -> "No tokens generated before EOS or max steps"
-        rawDecode.isNullOrBlank() -> "Decoded output blank after ${generatedIds.size} tokens"
-        else -> null
-    }
 
 internal fun createSession(
     environment: ai.onnxruntime.OrtEnvironment,
@@ -365,42 +333,34 @@ private const val CONV_WINDOW_FALLBACK = 3L
 private const val KV_HEADS_FALLBACK = 8L
 private const val KV_HEAD_DIM_FALLBACK = 64L
 
-@Suppress("LongParameterList")
 private fun runDecoderStep(
-    environment: ai.onnxruntime.OrtEnvironment,
-    session: ai.onnxruntime.OrtSession,
-    currentIds: LongArray,
-    totalSeqLen: Int,
-    numLogitsToKeepTensor: ai.onnxruntime.OnnxTensor,
-    convCaches: Map<String, ai.onnxruntime.OnnxTensor>,
-    kvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
+    state: DecodingState,
     step: Int,
-    loggingPort: LocalLoggingPort,
 ): ai.onnxruntime.OrtSession.Result? {
     val inputIdsTensor =
         ai.onnxruntime.OnnxTensor.createTensor(
-            environment,
-            java.nio.LongBuffer.wrap(currentIds),
-            longArrayOf(1L, currentIds.size.toLong()),
+            state.context.environment,
+            java.nio.LongBuffer.wrap(state.currentIds),
+            longArrayOf(1L, state.currentIds.size.toLong()),
         )
     val attentionTensor =
         ai.onnxruntime.OnnxTensor.createTensor(
-            environment,
-            java.nio.LongBuffer.wrap(LongArray(totalSeqLen) { 1L }),
-            longArrayOf(1L, totalSeqLen.toLong()),
+            state.context.environment,
+            java.nio.LongBuffer.wrap(LongArray(state.totalSeqLen) { 1L }),
+            longArrayOf(1L, state.totalSeqLen.toLong()),
         )
     val stepInputs =
         mutableMapOf<String, ai.onnxruntime.OnnxTensor>().also { map ->
             map["input_ids"] = inputIdsTensor
             map["attention_mask"] = attentionTensor
-            map["num_logits_to_keep"] = numLogitsToKeepTensor
-            map.putAll(convCaches)
-            map.putAll(kvCaches)
+            map["num_logits_to_keep"] = state.context.numLogitsToKeepTensor
+            map.putAll(state.convCaches)
+            map.putAll(state.kvCaches)
         }
     return try {
-        session.run(stepInputs)
+        state.context.session.run(stepInputs)
     } catch (e: Exception) {
-        loggingPort.warning(GENERATION_TAG, "Decoder step failed (step=$step)", e)
+        state.context.loggingPort.warning(GENERATION_TAG, "Decoder step failed (step=$step)", e)
         null
     } finally {
         inputIdsTensor.close()

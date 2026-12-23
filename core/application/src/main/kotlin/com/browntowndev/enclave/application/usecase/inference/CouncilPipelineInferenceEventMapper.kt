@@ -14,9 +14,9 @@ object CouncilPipelineInferenceEventMapper {
         inferenceEventBus: InferenceEventBus,
         onPartialChunk: (String) -> Unit,
     ) {
+        // Only streamed-text lifecycle events are surfaced; engine/compaction/
+        // tool-attachment/result events are intentionally ignored here.
         when (event) {
-            is InferenceEvent.EngineLoading -> Unit
-            is InferenceEvent.Processing -> Unit
             is InferenceEvent.Thinking -> {
                 inferenceEventBus.tryEmitPipelineState(
                     chatId,
@@ -43,13 +43,6 @@ object CouncilPipelineInferenceEventMapper {
                         CouncilPipelineStepSupport.getModelTypeForStep(step),
                     ),
                 )
-            is InferenceEvent.WebSearchResults -> Unit
-            is InferenceEvent.Artifacts -> Unit
-            is InferenceEvent.Media -> Unit
-            is InferenceEvent.CompactionApplied -> Unit
-            is InferenceEvent.PreCompact -> Unit
-            is InferenceEvent.PostCompact -> Unit
-            is InferenceEvent.ToolRepaired -> Unit
             is InferenceEvent.ModelApiRetryScheduled ->
                 inferenceEventBus.tryEmitPipelineState(
                     chatId,
@@ -60,8 +53,6 @@ object CouncilPipelineInferenceEventMapper {
                         modelType = CouncilPipelineStepSupport.getModelTypeForStep(step),
                     ),
                 )
-            is InferenceEvent.TelemetryCaptured -> Unit
-            is InferenceEvent.Finished -> Unit
             is InferenceEvent.SafetyBlocked -> {
                 inferenceEventBus.tryEmitPipelineState(
                     chatId,
@@ -75,6 +66,7 @@ object CouncilPipelineInferenceEventMapper {
             is InferenceEvent.Error -> {
                 throw event.cause
             }
+            else -> Unit
         }
     }
 }

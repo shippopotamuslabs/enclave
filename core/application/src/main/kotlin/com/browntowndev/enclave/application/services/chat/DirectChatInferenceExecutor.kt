@@ -30,6 +30,7 @@ import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
 import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
+import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -257,14 +258,7 @@ open class DirectChatInferenceExecutor
                 // Load the conversation once per turn and share the snapshot with
                 // preparation and rehydration (ENC-641). On failure the consumers
                 // fall back to their standalone loads, preserving prior behavior.
-                val historySnapshot =
-                    try {
-                        messageRepository.getMessagesForChat(chatId)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
+                val historySnapshot = loadHistorySnapshot(chatId)
                 val preparedRequest =
                     inferenceRequestPreparer(
                         prompt = prompt,
@@ -276,29 +270,18 @@ open class DirectChatInferenceExecutor
                         historyMessages = historySnapshot,
                     )
 
-                if (preparedRequest.preRetrievalSources.isNotEmpty()) {
-                    emit(
-                        MessageGenerationState.WebSearchSourcesAttached(
-                            preparedRequest.preRetrievalSources,
-                            modelType,
-                        ),
-                    )
-                }
+                emitPreRetrievalSources(
+                    sources = preparedRequest.preRetrievalSources,
+                    modelType = modelType,
+                )
 
-                try {
-                    historyRehydrator(
-                        chatId = chatId,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        service = service,
-                        historyMessages = historySnapshot,
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Degraded: proceed without rehydrated history (canon section 10;
-                    // the failure surfaces as the turn's own outcome downstream).
-                }
+                rehydrateOrDegrade(
+                    chatId = chatId,
+                    userMessageId = userMessageId,
+                    assistantMessageId = assistantMessageId,
+                    service = service,
+                    historySnapshot = historySnapshot,
+                )
 
                 service
                     .sendPrompt(
@@ -306,87 +289,148 @@ open class DirectChatInferenceExecutor
                         preparedRequest.options,
                         closeConversation = false,
                     ).collect { event ->
-                        when (event) {
-                            is InferenceEvent.EngineLoading -> {
-                                emit(MessageGenerationState.EngineLoading(event.modelType))
-                            }
-
-                            is InferenceEvent.Processing -> {
-                                emit(MessageGenerationState.Processing(event.modelType))
-                            }
-
-                            is InferenceEvent.Thinking -> {
-                                emit(MessageGenerationState.ThinkingLive(event.chunk, modelType))
-                            }
-
-                            is InferenceEvent.PartialResponse -> {
-                                emit(MessageGenerationState.GeneratingText(event.chunk, event.modelType))
-                            }
-
-                            is InferenceEvent.AnswerStreamBoundary -> {
-                                emit(MessageGenerationState.AnswerStreamBoundary(event.modelType))
-                            }
-
-                            is InferenceEvent.WebSearchResults -> {
-                                emit(MessageGenerationState.WebSearchSourcesAttached(event.sources, event.modelType))
-                            }
-
-                            is InferenceEvent.Artifacts -> {
-                                emit(MessageGenerationState.ArtifactsAttached(event.artifacts, event.modelType))
-                            }
-
-                            is InferenceEvent.Media -> {
-                                emit(
-                                    MessageGenerationState.MediaAttached(
-                                        mediaUris = event.mediaUris,
-                                        mediaIds = event.mediaIds,
-                                        mediaTypes = event.mediaTypes,
-                                        prompts = event.prompts,
-                                        modelType = event.modelType,
-                                    ),
-                                )
-                            }
-
-                            is InferenceEvent.CompactionApplied -> Unit
-
-                            is InferenceEvent.PreCompact -> Unit
-
-                            is InferenceEvent.PostCompact -> Unit
-
-                            is InferenceEvent.ToolRepaired -> Unit
-
-                            is InferenceEvent.ModelApiRetryScheduled ->
-                                emit(
-                                    MessageGenerationState.ModelApiRetryScheduled(
-                                        attempt = event.attempt,
-                                        maxAttempts = event.maxAttempts,
-                                        delayMs = event.delayMs,
-                                        modelType = event.modelType,
-                                    ),
-                                )
-
-                            is InferenceEvent.TelemetryCaptured -> {
-                                emit(
-                                    MessageGenerationState.TelemetryCaptured(
-                                        telemetry = event.telemetry,
-                                        modelType = event.modelType,
-                                    ),
-                                )
-                            }
-
-                            is InferenceEvent.Finished -> {
-                                emit(MessageGenerationState.Finished(event.modelType))
-                            }
-
-                            is InferenceEvent.SafetyBlocked -> {
-                                emit(MessageGenerationState.Blocked(event.reason, event.modelType))
-                            }
-
-                            is InferenceEvent.Error -> {
-                                emit(MessageGenerationState.Failed(event.cause, event.modelType))
-                            }
-                        }
+                        mapEvent(
+                            event = event,
+                            modelType = modelType,
+                        )?.let { emit(it) }
                     }
+            }
+
+        /** Loads the turn's conversation once; null on failure so consumers fall back to standalone loads. */
+        private suspend fun loadHistorySnapshot(chatId: ChatId): List<Message>? =
+            try {
+                messageRepository.getMessagesForChat(chatId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+
+        /** Emits pre-retrieved web sources before the turn streams, when any were gathered. */
+        private suspend fun FlowCollector<MessageGenerationState>.emitPreRetrievalSources(
+            sources: List<com.browntowndev.enclave.domain.model.chat.WebSearchSource>,
+            modelType: ModelType,
+        ) {
+            if (sources.isNotEmpty()) {
+                emit(
+                    MessageGenerationState.WebSearchSourcesAttached(
+                        sources,
+                        modelType,
+                    ),
+                )
+            }
+        }
+
+        /** Rehydrates history into the service; ordinary failures degrade to no-history execution. */
+        private suspend fun rehydrateOrDegrade(
+            chatId: ChatId,
+            userMessageId: MessageId,
+            assistantMessageId: MessageId,
+            service: LlmInferencePort,
+            historySnapshot: List<Message>?,
+        ) {
+            try {
+                historyRehydrator(
+                    chatId = chatId,
+                    userMessageId = userMessageId,
+                    assistantMessageId = assistantMessageId,
+                    service = service,
+                    historyMessages = historySnapshot,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Degraded: proceed without rehydrated history (canon section 10;
+                // the failure surfaces as the turn's own outcome downstream).
+            }
+        }
+
+        /**
+         * Maps one inference event to its generation state (null for internal-only events:
+         * compaction lifecycle and tool repair are not surfaced downstream). Thinking
+         * chunks carry the turn's [modelType], matching the streamed-turn contract.
+         */
+        private fun mapEvent(
+            event: InferenceEvent,
+            modelType: ModelType,
+        ): MessageGenerationState? =
+            mapLifecycleEvent(
+                event = event,
+                modelType = modelType,
+            ) ?: mapContentEvent(event) ?: mapTerminalEvent(event)
+
+        /** Lifecycle/stream-start events; null when [event] is not one. */
+        private fun mapLifecycleEvent(
+            event: InferenceEvent,
+            modelType: ModelType,
+        ): MessageGenerationState? =
+            when (event) {
+                is InferenceEvent.EngineLoading ->
+                    MessageGenerationState.EngineLoading(event.modelType)
+
+                is InferenceEvent.Processing ->
+                    MessageGenerationState.Processing(event.modelType)
+
+                is InferenceEvent.Thinking ->
+                    MessageGenerationState.ThinkingLive(event.chunk, modelType)
+
+                is InferenceEvent.PartialResponse ->
+                    MessageGenerationState.GeneratingText(event.chunk, event.modelType)
+
+                is InferenceEvent.AnswerStreamBoundary ->
+                    MessageGenerationState.AnswerStreamBoundary(event.modelType)
+
+                else -> null
+            }
+
+        /** Attached-content events (sources, artifacts, media, retry, telemetry); null otherwise. */
+        private fun mapContentEvent(event: InferenceEvent): MessageGenerationState? =
+            when (event) {
+                is InferenceEvent.WebSearchResults ->
+                    MessageGenerationState.WebSearchSourcesAttached(event.sources, event.modelType)
+
+                is InferenceEvent.Artifacts ->
+                    MessageGenerationState.ArtifactsAttached(event.artifacts, event.modelType)
+
+                is InferenceEvent.Media ->
+                    MessageGenerationState.MediaAttached(
+                        mediaUris = event.mediaUris,
+                        mediaIds = event.mediaIds,
+                        mediaTypes = event.mediaTypes,
+                        prompts = event.prompts,
+                        modelType = event.modelType,
+                    )
+
+                is InferenceEvent.ModelApiRetryScheduled ->
+                    MessageGenerationState.ModelApiRetryScheduled(
+                        attempt = event.attempt,
+                        maxAttempts = event.maxAttempts,
+                        delayMs = event.delayMs,
+                        modelType = event.modelType,
+                    )
+
+                is InferenceEvent.TelemetryCaptured ->
+                    MessageGenerationState.TelemetryCaptured(
+                        telemetry = event.telemetry,
+                        modelType = event.modelType,
+                    )
+
+                else -> null
+            }
+
+        /** Terminal events (finished, blocked, failed); null otherwise. */
+        private fun mapTerminalEvent(event: InferenceEvent): MessageGenerationState? =
+            when (event) {
+                is InferenceEvent.Finished ->
+                    MessageGenerationState.Finished(event.modelType)
+
+                is InferenceEvent.SafetyBlocked ->
+                    MessageGenerationState.Blocked(event.reason, event.modelType)
+
+                is InferenceEvent.Error ->
+                    MessageGenerationState.Failed(event.cause, event.modelType)
+
+                else -> null
             }
     }
 

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 class ParsedModelCatalogTest {
@@ -101,5 +102,17 @@ class ParsedModelCatalogTest {
         val juggernautPack = catalog.packById(ModelPackTestFixtures.JUGGERNAUT_PACK_ID)!!
 
         assertEquals(ModelType.IMAGE_EDIT, juggernautPack.slot)
+    }
+
+    @Test
+    @Tag("characterization")
+    @DisplayName("DL-017 Suppressed IMAGE_EDIT slot excludes its diffusion members from pack member assets")
+    fun dl017_suppressedEditSlotExcludesPackMemberAssets() {
+        val catalog = ModelPackTestFixtures.parsedCatalogWithAllThreeImagePacks()
+        val slice = filterForDownload(catalog, suppressImageGenerationSlot = false, suppressImageEditSlot = true)
+
+        assertFalse(slice.packMemberAssets.any { it.metadata.sha256 == ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_SHA })
+        // IMAGE_GENERATION is not suppressed, so the losing SD15 diffusion member still surfaces.
+        assertTrue(slice.packMemberAssets.any { it.metadata.sha256 == ModelPackTestFixtures.DIFFUSION_SHA })
     }
 }

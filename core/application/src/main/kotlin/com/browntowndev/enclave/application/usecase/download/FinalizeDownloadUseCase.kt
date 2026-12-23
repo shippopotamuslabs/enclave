@@ -293,34 +293,23 @@ class FinalizeDownloadUseCase
             onInstallProgress: suspend (String, Long, Long) -> Unit,
         ) {
             try {
-                when (asset.metadata.utilityType) {
-                    UtilityType.SD15_QNN_PACK,
-                    UtilityType.SDXL_QNN_PACK,
-                    UtilityType.JUGGERNAUT_XL_QNN_PACK,
-                    -> {
-                        val requiresInstall = asset.metadata.sha256 in downloadedShas
-                        val installed =
-                            qnnPackInstaller.installIfNeeded(
-                                asset.metadata,
-                                progressListener = { bytesExtracted, totalBytes ->
-                                    onInstallProgress(asset.metadata.displayName, bytesExtracted, totalBytes)
-                                },
+                val shouldPersist =
+                    when (asset.metadata.utilityType) {
+                        UtilityType.SD15_QNN_PACK,
+                        UtilityType.SDXL_QNN_PACK,
+                        UtilityType.JUGGERNAUT_XL_QNN_PACK,
+                        ->
+                            installQnnPackIfNeeded(
+                                asset = asset,
+                                downloadedShas = downloadedShas,
+                                modelsDirPath = modelsDirPath,
+                                onInstallProgress = onInstallProgress,
                             )
-                        if (requiresInstall && !installed) {
-                            val zipOnDisk =
-                                fileDownloader.downloadedFileExists(modelsDirPath, asset.metadata.localFileName)
-                            if (!zipOnDisk) {
-                                return
-                            }
-                            error("QNN pack install failed for ${asset.metadata.localFileName}")
-                        }
-                        if (!installed) {
-                            return
-                        }
+                        else -> true
                     }
-                    else -> Unit
+                if (shouldPersist) {
+                    persistUtilityAsset(asset)
                 }
-                persistUtilityAsset(asset)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -338,30 +327,62 @@ class FinalizeDownloadUseCase
             }
         }
 
+        private suspend fun installQnnPackIfNeeded(
+            asset: LocalModelAsset,
+            downloadedShas: List<String>,
+            modelsDirPath: String,
+            onInstallProgress: suspend (String, Long, Long) -> Unit,
+        ): Boolean {
+            val requiresInstall = asset.metadata.sha256 in downloadedShas
+            val installed =
+                qnnPackInstaller.installIfNeeded(
+                    asset.metadata,
+                    progressListener = { bytesExtracted, totalBytes ->
+                        onInstallProgress(asset.metadata.displayName, bytesExtracted, totalBytes)
+                    },
+                )
+            if (requiresInstall && !installed) {
+                val zipOnDisk =
+                    fileDownloader.downloadedFileExists(modelsDirPath, asset.metadata.localFileName)
+                if (!zipOnDisk) {
+                    return false
+                }
+                error("QNN pack install failed for ${asset.metadata.localFileName}")
+            }
+            return installed
+        }
+
         private suspend fun syncSlotAsset(asset: LocalModelAsset) {
             for (config in asset.configurations) {
                 for (modelType in config.defaultAssignments) {
-                    try {
-                        val resolved =
-                            syncLocalModelRegistryUseCase.invoke(
-                                modelType,
-                                asset,
-                                assignAsDefault = false,
-                            )
-                        if (shouldAssignDefaultForSlot(modelType, asset)) {
-                            // Per-slot outcome is intentionally not surfaced here;
-                            // a rejected assignment leaves the slot unchanged.
-                            setDefaultModelUseCase(
-                                modelType = modelType,
-                                target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(resolved.selectedConfig.id),
-                            )
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Per-slot failures are isolated between slots.
-                    }
+                    syncSlotAssignment(modelType = modelType, asset = asset)
                 }
+            }
+        }
+
+        private suspend fun syncSlotAssignment(
+            modelType: ModelType,
+            asset: LocalModelAsset,
+        ) {
+            try {
+                val resolved =
+                    syncLocalModelRegistryUseCase.invoke(
+                        modelType,
+                        asset,
+                        assignAsDefault = false,
+                    )
+                if (shouldAssignDefaultForSlot(modelType, asset)) {
+                    // Per-slot outcome is intentionally not surfaced here;
+                    // a rejected assignment leaves the slot unchanged.
+                    setDefaultModelUseCase(
+                        modelType = modelType,
+                        target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(resolved.selectedConfig.id),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Per-slot failures are isolated between slots.
             }
         }
 

@@ -95,19 +95,7 @@ open class InitializeModelsUseCase
             val catalogResult = modelConfigFetcher.fetchParsedCatalog()
             val catalog =
                 catalogResult.getOrElse {
-                    val currentModels =
-                        ModelType.entries
-                            .associateWith { modelType ->
-                                val config = activeModelProvider.getActiveConfiguration(modelType)
-                                if (config != null && config.isLocal) {
-                                    localModelRepository.getAssetByConfigId(config.id as LocalModelConfigurationId)
-                                } else {
-                                    null
-                                }
-                            }.filterValues { it != null }
-                            .mapValues { (_, value) ->
-                                requireNotNull(value) { "Filtered model asset must be non-null" }
-                            }
+                    val currentModels = currentLocalModels()
 
                     if (currentModels.isEmpty()) throw it
 
@@ -161,74 +149,21 @@ open class InitializeModelsUseCase
             val imageGenPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_GENERATION)
             val imageEditPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_EDIT)
             val filteredSlotAssignments =
-                buildMap<ModelType, LocalModelAsset> {
-                    for ((modelType, asset) in slotAssignments) {
-                        val isExcluded = asset.metadata.sha256 in excludedShaSet
-                        val activeConfig = activeModelProvider.getActiveConfiguration(modelType)
-                        val isApi = activeConfig?.isLocal == false
-                        // VISION is an API slot in onboarding but never gets a persisted
-                        // API assignment (BulkAssign covers text slots only), so an
-                        // unassigned VISION under an API MAIN must be suppressed here
-                        // or a later refresh resurrects the local vision download.
-                        // An explicit local VISION assignment always wins.
-                        val suppressUnassignedVision =
-                            modelType == ModelType.VISION && mainIsApi && activeConfig == null
-                        if (!isExcluded && !isApi && !suppressUnassignedVision) {
-                            put(modelType, asset)
-                        }
-                    }
-                }
+                filterSlotAssignments(
+                    slotAssignments = slotAssignments,
+                    excludedShaSet = excludedShaSet,
+                    mainIsApi = mainIsApi,
+                )
             val filteredUtilityAssets =
-                buildList {
-                    addAll(
-                        utilityAssets.filter { asset ->
-                            val suppressedSd15 =
-                                suppressImageGenerationSlot &&
-                                    asset.metadata.utilityType == UtilityType.SD15_QNN_PACK
-                            val suppressedSdxl =
-                                suppressImageGenerationSlot &&
-                                    asset.metadata.utilityType == UtilityType.SDXL_QNN_PACK
-                            val suppressedJuggernaut =
-                                suppressImageEditSlot &&
-                                    asset.metadata.utilityType == UtilityType.JUGGERNAUT_XL_QNN_PACK
-                            !suppressedSd15 &&
-                                !suppressedSdxl &&
-                                !suppressedJuggernaut &&
-                                asset.metadata.sha256 !in excludedShaSet
-                        },
-                    )
-                    if (!suppressImageGenerationSlot) {
-                        val packUtilityAssets =
-                            remoteAssets.filter { asset ->
-                                asset.metadata.utilityType != null && asset.metadata.sha256 in imageGenPackMemberShas
-                            }
-                        // Variant-substitute before filtering: on CPU-routed tiers the SD15
-                        // catalog row resolves to the MNN zip, and queueing the raw catalog
-                        // (QNN) row alongside it would download both zips.
-                        addAll(
-                            packUtilityAssets
-                                .filter { it.metadata.sha256 !in excludedShaSet }
-                                .map(resolveSd15QnnPackCatalogAssetUseCase::invoke)
-                                .filter { asset ->
-                                    asset.metadata.sha256 !in excludedShaSet
-                                },
-                        )
-                    }
-                    if (!suppressImageEditSlot) {
-                        val editPackUtilityAssets =
-                            remoteAssets.filter { asset ->
-                                asset.metadata.utilityType != null && asset.metadata.sha256 in imageEditPackMemberShas
-                            }
-                        addAll(
-                            editPackUtilityAssets
-                                .filter { it.metadata.sha256 !in excludedShaSet }
-                                .map(resolveSd15QnnPackCatalogAssetUseCase::invoke)
-                                .filter { asset ->
-                                    asset.metadata.sha256 !in excludedShaSet
-                                },
-                        )
-                    }
-                }.distinctBy { it.metadata.sha256 }
+                filterUtilityAssets(
+                    utilityAssets = utilityAssets,
+                    excludedShaSet = excludedShaSet,
+                    suppressImageGenerationSlot = suppressImageGenerationSlot,
+                    suppressImageEditSlot = suppressImageEditSlot,
+                    remoteAssets = remoteAssets,
+                    imageGenPackMemberShas = imageGenPackMemberShas,
+                    imageEditPackMemberShas = imageEditPackMemberShas,
+                )
 
             val capabilities = capabilityPort.getCapabilities()
             val (tierAwareSlotAssignments, tierAwareUtilityAssets) =
@@ -264,28 +199,189 @@ open class InitializeModelsUseCase
                 )
             }
 
-            val remoteShaMap = remoteAssets.associateBy { it.metadata.sha256 }
             val availableSoftDeleted =
-                softDeletedAssets
-                    .filter { it.metadata.sha256 in remoteShaMap.keys }
-                    .map { asset ->
-                        val remoteAsset =
-                            requireNotNull(remoteShaMap[asset.metadata.sha256]) {
-                                "Soft-deleted asset ${asset.metadata.sha256} is missing from the remote map"
-                            }
-                        asset.copy(
-                            metadata =
-                                asset.metadata.copy(
-                                    source = remoteAsset.metadata.source,
-                                ),
-                        )
-                    }
+                availableSoftDeletedAssets(
+                    softDeletedAssets = softDeletedAssets,
+                    remoteAssets = remoteAssets,
+                )
             val availableToRedownload =
                 (modelsResult.availableToRedownload + availableSoftDeleted)
                     .distinctBy { it.metadata.sha256 }
 
             val modelsToDownloadShaSet = modelsResult.modelsToDownload.mapTo(mutableSetOf()) { it.metadata.sha256 }
 
+            syncAvailableAssets(
+                modelsToDownloadShaSet = modelsToDownloadShaSet,
+                tierAwareSlotAssignments = tierAwareSlotAssignments,
+                tierAwareUtilityAssets = tierAwareUtilityAssets,
+                tierAwarePackMemberAssets = tierAwarePackMemberAssets,
+            )
+
+            val startupResultWithAvailableModels =
+                modelsResult.copy(
+                    availableToRedownload = availableToRedownload,
+                    imageGenerationPackMemberSha256s = imageGenPackMemberShas,
+                    imageEditPackMemberSha256s = imageEditPackMemberShas,
+                )
+            return finalizeStartupResult(
+                result = startupResultWithAvailableModels,
+                suppressImageGenerationSlot = suppressImageGenerationSlot,
+                suppressImageEditSlot = suppressImageEditSlot,
+            )
+        }
+
+        /** Currently assigned local models by slot, for the catalog-fetch failure fallback. */
+        private suspend fun currentLocalModels(): Map<ModelType, LocalModelAsset> =
+            ModelType.entries
+                .associateWith { modelType ->
+                    val config = activeModelProvider.getActiveConfiguration(modelType)
+                    if (config != null && config.isLocal) {
+                        localModelRepository.getAssetByConfigId(config.id as LocalModelConfigurationId)
+                    } else {
+                        null
+                    }
+                }.filterValues { it != null }
+                .mapValues { (_, value) ->
+                    requireNotNull(value) { "Filtered model asset must be non-null" }
+                }
+
+        /**
+         * Slot assignments surviving exclusion, API-assigned slots, and the unassigned-VISION
+         * suppression (VISION is an API slot in onboarding but never gets a persisted API
+         * assignment, so an unassigned VISION under an API MAIN must be suppressed here or a
+         * later refresh resurrects the local vision download; an explicit local VISION
+         * assignment always wins).
+         */
+        private suspend fun filterSlotAssignments(
+            slotAssignments: Map<ModelType, LocalModelAsset>,
+            excludedShaSet: Set<String>,
+            mainIsApi: Boolean,
+        ): Map<ModelType, LocalModelAsset> =
+            buildMap<ModelType, LocalModelAsset> {
+                for ((modelType, asset) in slotAssignments) {
+                    val isExcluded = asset.metadata.sha256 in excludedShaSet
+                    val activeConfig = activeModelProvider.getActiveConfiguration(modelType)
+                    val isApi = activeConfig?.isLocal == false
+                    val suppressUnassignedVision =
+                        modelType == ModelType.VISION && mainIsApi && activeConfig == null
+                    if (!isExcluded && !isApi && !suppressUnassignedVision) {
+                        put(modelType, asset)
+                    }
+                }
+            }
+
+        /** Whether a utility asset is suppressed by an image-slot suppression flag or exclusion. */
+        private fun isUtilitySuppressed(
+            asset: LocalModelAsset,
+            excludedShaSet: Set<String>,
+            suppressImageGenerationSlot: Boolean,
+            suppressImageEditSlot: Boolean,
+        ): Boolean {
+            val suppressedSd15 =
+                suppressImageGenerationSlot &&
+                    asset.metadata.utilityType == UtilityType.SD15_QNN_PACK
+            val suppressedSdxl =
+                suppressImageGenerationSlot &&
+                    asset.metadata.utilityType == UtilityType.SDXL_QNN_PACK
+            val suppressedJuggernaut =
+                suppressImageEditSlot &&
+                    asset.metadata.utilityType == UtilityType.JUGGERNAUT_XL_QNN_PACK
+            return suppressedSd15 ||
+                suppressedSdxl ||
+                suppressedJuggernaut ||
+                asset.metadata.sha256 in excludedShaSet
+        }
+
+        /**
+         * Utility assets for download: catalog utilities surviving suppression/exclusion,
+         * plus pack-member utilities of unsuppressed image packs, variant-substituted
+         * (on CPU-routed tiers the SD15 catalog row resolves to the MNN zip, and queueing
+         * the raw catalog QNN row alongside it would download both zips).
+         */
+        private fun filterUtilityAssets(
+            utilityAssets: List<LocalModelAsset>,
+            excludedShaSet: Set<String>,
+            suppressImageGenerationSlot: Boolean,
+            suppressImageEditSlot: Boolean,
+            remoteAssets: List<LocalModelAsset>,
+            imageGenPackMemberShas: Set<String>,
+            imageEditPackMemberShas: Set<String>,
+        ): List<LocalModelAsset> =
+            buildList {
+                addAll(
+                    utilityAssets.filter { asset ->
+                        !isUtilitySuppressed(
+                            asset = asset,
+                            excludedShaSet = excludedShaSet,
+                            suppressImageGenerationSlot = suppressImageGenerationSlot,
+                            suppressImageEditSlot = suppressImageEditSlot,
+                        )
+                    },
+                )
+                if (!suppressImageGenerationSlot) {
+                    addAll(
+                        packUtilityAssets(
+                            remoteAssets = remoteAssets,
+                            excludedShaSet = excludedShaSet,
+                            packMemberShas = imageGenPackMemberShas,
+                        ),
+                    )
+                }
+                if (!suppressImageEditSlot) {
+                    addAll(
+                        packUtilityAssets(
+                            remoteAssets = remoteAssets,
+                            excludedShaSet = excludedShaSet,
+                            packMemberShas = imageEditPackMemberShas,
+                        ),
+                    )
+                }
+            }.distinctBy { it.metadata.sha256 }
+
+        /** Pack-member utilities of one image pack, variant-substituted and exclusion-filtered. */
+        private fun packUtilityAssets(
+            remoteAssets: List<LocalModelAsset>,
+            excludedShaSet: Set<String>,
+            packMemberShas: Set<String>,
+        ): List<LocalModelAsset> =
+            remoteAssets
+                .filter { asset ->
+                    asset.metadata.utilityType != null && asset.metadata.sha256 in packMemberShas
+                }.filter { it.metadata.sha256 !in excludedShaSet }
+                .map(resolveSd15QnnPackCatalogAssetUseCase::invoke)
+                .filter { asset ->
+                    asset.metadata.sha256 !in excludedShaSet
+                }
+
+        /** Soft-deleted assets still present in the remote catalog, with refreshed sources. */
+        private fun availableSoftDeletedAssets(
+            softDeletedAssets: List<LocalModelAsset>,
+            remoteAssets: List<LocalModelAsset>,
+        ): List<LocalModelAsset> {
+            val remoteShaMap = remoteAssets.associateBy { it.metadata.sha256 }
+            return softDeletedAssets
+                .filter { it.metadata.sha256 in remoteShaMap.keys }
+                .map { asset ->
+                    val remoteAsset =
+                        requireNotNull(remoteShaMap[asset.metadata.sha256]) {
+                            "Soft-deleted asset ${asset.metadata.sha256} is missing from the remote map"
+                        }
+                    asset.copy(
+                        metadata =
+                            asset.metadata.copy(
+                                source = remoteAsset.metadata.source,
+                            ),
+                    )
+                }
+        }
+
+        /** Syncs already-downloaded slot, utility, and pack-member assets into the registry. */
+        private suspend fun syncAvailableAssets(
+            modelsToDownloadShaSet: Set<String>,
+            tierAwareSlotAssignments: Map<ModelType, LocalModelAsset>,
+            tierAwareUtilityAssets: List<LocalModelAsset>,
+            tierAwarePackMemberAssets: List<LocalModelAsset>,
+        ) {
             tierAwareSlotAssignments.forEach { (modelType, remoteAsset) ->
                 if (remoteAsset.metadata.sha256 !in modelsToDownloadShaSet) {
                     syncLocalModelRegistryUseCase(modelType, remoteAsset)
@@ -300,26 +396,19 @@ open class InitializeModelsUseCase
 
             tierAwarePackMemberAssets.forEach { packMemberAsset ->
                 if (packMemberAsset.metadata.sha256 !in modelsToDownloadShaSet) {
-                    packMemberAsset.configurations
-                        .flatMap { it.defaultAssignments }
-                        .distinct()
-                        .forEach { modelType ->
-                            syncLocalModelRegistryUseCase(modelType, packMemberAsset, assignAsDefault = false)
-                        }
+                    syncPackMemberAsset(packMemberAsset)
                 }
             }
+        }
 
-            val startupResultWithAvailableModels =
-                modelsResult.copy(
-                    availableToRedownload = availableToRedownload,
-                    imageGenerationPackMemberSha256s = imageGenPackMemberShas,
-                    imageEditPackMemberSha256s = imageEditPackMemberShas,
-                )
-            return finalizeStartupResult(
-                result = startupResultWithAvailableModels,
-                suppressImageGenerationSlot = suppressImageGenerationSlot,
-                suppressImageEditSlot = suppressImageEditSlot,
-            )
+        /** Syncs one pack-member asset under each of its slots without assigning defaults. */
+        private suspend fun syncPackMemberAsset(asset: LocalModelAsset) {
+            asset.configurations
+                .flatMap { it.defaultAssignments }
+                .distinct()
+                .forEach { modelType ->
+                    syncLocalModelRegistryUseCase(modelType, asset, assignAsDefault = false)
+                }
         }
 
         private suspend fun persistUtilityAsset(asset: LocalModelAsset) {

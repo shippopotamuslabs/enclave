@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.inference
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 /**
@@ -39,6 +40,46 @@ class ModelTypeTest {
         assert(ModelType.DRAFT_ONE.isTextModel)
         assert(ModelType.DRAFT_TWO.isTextModel)
         assert(ModelType.FINAL_SYNTHESIS.isTextModel)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `displayName returns the pinned human-readable name for every entry`() {
+        assertEquals("Vision", ModelType.VISION.displayName())
+        assertEquals("Draft One", ModelType.DRAFT_ONE.displayName())
+        assertEquals("Draft Two", ModelType.DRAFT_TWO.displayName())
+        assertEquals("Synthesis", ModelType.MAIN.displayName())
+        assertEquals("Fast", ModelType.FAST.displayName())
+        assertEquals("Thinking", ModelType.THINKING.displayName())
+        assertEquals("Final Review", ModelType.FINAL_SYNTHESIS.displayName())
+        assertEquals("Text-to-Speech", ModelType.TTS.displayName())
+        assertEquals("Live Voice", ModelType.LIVE_VOICE.displayName())
+        assertEquals("Image Generation", ModelType.IMAGE_GENERATION.displayName())
+        assertEquals("Image Edit", ModelType.IMAGE_EDIT.displayName())
+        assertEquals("Video Generation", ModelType.VIDEO_GENERATION.displayName())
+        assertEquals("Image to Video", ModelType.IMAGE_TO_VIDEO.displayName())
+        assertEquals("Music Generation", ModelType.MUSIC_GENERATION.displayName())
+        assertEquals("Unassigned", ModelType.UNASSIGNED.displayName())
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `description returns the pinned description for every entry`() {
+        assertEquals("Model that can analyze images for non-multimodal models.", ModelType.VISION.description)
+        assertEquals("Quick initial drafting of responses.", ModelType.DRAFT_ONE.description)
+        assertEquals("Refining initial drafts for better quality.", ModelType.DRAFT_TWO.description)
+        assertEquals("Produces the primary, high-quality chat response.", ModelType.MAIN.description)
+        assertEquals("Immediate, non-thinking, responses for simple queries.", ModelType.FAST.description)
+        assertEquals("Deep reasoning and logic for complex tasks.", ModelType.THINKING.description)
+        assertEquals("Polishing and final synthesis of the response.", ModelType.FINAL_SYNTHESIS.description)
+        assertEquals("Synthesize text responses into natural-sounding speech.", ModelType.TTS.description)
+        assertEquals("Realtime speech-to-speech voice conversation.", ModelType.LIVE_VOICE.description)
+        assertEquals("Generate images from text prompts.", ModelType.IMAGE_GENERATION.description)
+        assertEquals("Edit or transform images using a reference image.", ModelType.IMAGE_EDIT.description)
+        assertEquals("Generate videos from text prompts.", ModelType.VIDEO_GENERATION.description)
+        assertEquals("Animate a reference image into video.", ModelType.IMAGE_TO_VIDEO.description)
+        assertEquals("Generate music from text prompts.", ModelType.MUSIC_GENERATION.description)
+        assertEquals("Models not yet assigned to a role.", ModelType.UNASSIGNED.description)
     }
 
     @Test

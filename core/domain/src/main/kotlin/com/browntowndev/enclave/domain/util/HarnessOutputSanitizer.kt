@@ -71,67 +71,150 @@ object HarnessOutputSanitizer {
         if (text.isEmpty()) {
             return 0
         }
-
         var safeEnd = text.length
-        var incompleteJsonStart = -1
+        safeEnd =
+            holdBackIncompleteSystemContext(
+                text = text,
+                safeEnd = safeEnd,
+            )
+        safeEnd =
+            holdBackLegacyAgentMarker(
+                text = text,
+                safeEnd = safeEnd,
+            )
+        val incompleteJson =
+            findIncompleteJson(
+                text = text,
+                safeEnd = safeEnd,
+            )
+        safeEnd =
+            holdBackPartialMarkers(
+                text = text,
+                safeEnd = incompleteJson.safeEnd,
+                incompleteJsonStart = incompleteJson.start,
+            )
+        return safeEnd
+    }
 
+    /** Holds back an unterminated `<system_context>` span and any split prefix of its markers. */
+    private fun holdBackIncompleteSystemContext(
+        text: String,
+        safeEnd: Int,
+    ): Int {
+        var updated = safeEnd
         val systemContextOpen = text.lastIndexOf(AgentLoopWireKeys.SYSTEM_CONTEXT_PREFIX)
         if (systemContextOpen >= 0 && text.indexOf("</system_context>", systemContextOpen) < 0) {
-            safeEnd = minOf(safeEnd, systemContextOpen)
+            updated = minOf(updated, systemContextOpen)
         }
         partialPrefixAtEnd(text, AgentLoopWireKeys.SYSTEM_CONTEXT_PREFIX).takeIf { it > 0 }?.let { partial ->
-            safeEnd = minOf(safeEnd, text.length - partial)
+            updated = minOf(updated, text.length - partial)
         }
         partialPrefixAtEnd(text, "<system_context").takeIf { it > 0 }?.let { partial ->
-            safeEnd = minOf(safeEnd, text.length - partial)
+            updated = minOf(updated, text.length - partial)
         }
+        return updated
+    }
 
+    /** Holds back an unterminated legacy `[Agent]` JSON block and any split marker prefix. */
+    private fun holdBackLegacyAgentMarker(
+        text: String,
+        safeEnd: Int,
+    ): Int {
+        var updated = safeEnd
         val agentMarkerIndex = text.lastIndexOf(LEGACY_AGENT_MARKER)
         if (agentMarkerIndex >= 0) {
-            val afterMarker = skipWhitespace(text, agentMarkerIndex + LEGACY_AGENT_MARKER.length)
-            when {
-                afterMarker < text.length && text[afterMarker] == '{' -> {
-                    if (findMatchingBraceEnd(text, afterMarker) < 0) {
-                        safeEnd = minOf(safeEnd, agentMarkerIndex)
-                    }
-                }
-                afterMarker == text.length -> safeEnd = minOf(safeEnd, agentMarkerIndex)
-            }
+            updated =
+                holdBackUnterminatedAgentJson(
+                    text = text,
+                    safeEnd = updated,
+                    agentMarkerIndex = agentMarkerIndex,
+                )
         }
         partialPrefixAtEnd(text, LEGACY_AGENT_MARKER).takeIf { it > 0 }?.let { partial ->
-            safeEnd = minOf(safeEnd, text.length - partial)
+            updated = minOf(updated, text.length - partial)
         }
+        return updated
+    }
 
+    /** Holds back from the `[Agent]` marker when its JSON object is absent or unterminated. */
+    private fun holdBackUnterminatedAgentJson(
+        text: String,
+        safeEnd: Int,
+        agentMarkerIndex: Int,
+    ): Int {
+        val afterMarker = skipWhitespace(text, agentMarkerIndex + LEGACY_AGENT_MARKER.length)
+        return when {
+            afterMarker < text.length && text[afterMarker] == '{' && findMatchingBraceEnd(text, afterMarker) < 0 ->
+                minOf(safeEnd, agentMarkerIndex)
+
+            afterMarker == text.length -> minOf(safeEnd, agentMarkerIndex)
+            else -> safeEnd
+        }
+    }
+
+    /** Incomplete-JSON scan result: its start index (-1 when none) and the held-back safe end. */
+    private data class IncompleteJson(
+        val start: Int,
+        val safeEnd: Int,
+    )
+
+    /** Locates an incomplete trailing JSON object, if any, and holds back to its start. */
+    private fun findIncompleteJson(
+        text: String,
+        safeEnd: Int,
+    ): IncompleteJson {
         val agentKeyMarker = "\"${AgentLoopWireKeys.ENGINE_PAYLOAD_JSON_KEY}\""
         val agentKeyIndex = text.lastIndexOf(agentKeyMarker)
         if (agentKeyIndex >= 0) {
-            val objectStart = text.lastIndexOf('{', agentKeyIndex)
-            if (objectStart >= 0) {
-                if (findMatchingBraceEnd(text, objectStart) < 0) {
-                    incompleteJsonStart = objectStart
-                    safeEnd = minOf(safeEnd, objectStart)
-                }
-            } else {
-                safeEnd = minOf(safeEnd, agentKeyIndex)
-            }
+            return incompleteJsonForAgentKey(
+                text = text,
+                safeEnd = safeEnd,
+                agentKeyIndex = agentKeyIndex,
+            )
+        }
+        val openBraceIndex = text.lastIndexOf('{')
+        return if (openBraceIndex >= 0 && findMatchingBraceEnd(text, openBraceIndex) < 0) {
+            IncompleteJson(start = openBraceIndex, safeEnd = minOf(safeEnd, openBraceIndex))
         } else {
-            val openBraceIndex = text.lastIndexOf('{')
-            if (openBraceIndex >= 0 && findMatchingBraceEnd(text, openBraceIndex) < 0) {
-                incompleteJsonStart = openBraceIndex
-                safeEnd = minOf(safeEnd, openBraceIndex)
-            }
+            IncompleteJson(start = -1, safeEnd = safeEnd)
         }
+    }
 
-        if (incompleteJsonStart < 0) {
-            partialPrefixAtEnd(text, agentKeyMarker).takeIf { it > 0 }?.let { partial ->
-                safeEnd = minOf(safeEnd, text.length - partial)
-            }
-            partialPrefixAtEnd(text, "{").takeIf { it > 0 }?.let { partial ->
-                safeEnd = minOf(safeEnd, text.length - partial)
-            }
+    /** Incomplete-JSON scan for the engine-payload key: holds back to the key or its object start. */
+    private fun incompleteJsonForAgentKey(
+        text: String,
+        safeEnd: Int,
+        agentKeyIndex: Int,
+    ): IncompleteJson {
+        val objectStart = text.lastIndexOf('{', agentKeyIndex)
+        if (objectStart < 0) {
+            return IncompleteJson(start = -1, safeEnd = minOf(safeEnd, agentKeyIndex))
         }
+        return if (findMatchingBraceEnd(text, objectStart) < 0) {
+            IncompleteJson(start = objectStart, safeEnd = minOf(safeEnd, objectStart))
+        } else {
+            IncompleteJson(start = -1, safeEnd = safeEnd)
+        }
+    }
 
-        return safeEnd
+    /** Holds back split prefixes of the agent-key marker / `{` only when no JSON block is incomplete. */
+    private fun holdBackPartialMarkers(
+        text: String,
+        safeEnd: Int,
+        incompleteJsonStart: Int,
+    ): Int {
+        if (incompleteJsonStart >= 0) {
+            return safeEnd
+        }
+        var updated = safeEnd
+        val agentKeyMarker = "\"${AgentLoopWireKeys.ENGINE_PAYLOAD_JSON_KEY}\""
+        partialPrefixAtEnd(text, agentKeyMarker).takeIf { it > 0 }?.let { partial ->
+            updated = minOf(updated, text.length - partial)
+        }
+        partialPrefixAtEnd(text, "{").takeIf { it > 0 }?.let { partial ->
+            updated = minOf(updated, text.length - partial)
+        }
+        return updated
     }
 
     private fun partialPrefixAtEnd(
@@ -221,32 +304,67 @@ object HarnessOutputSanitizer {
         if (openIndex < 0 || openIndex >= text.length || text[openIndex] != '{') {
             return -1
         }
-        var depth = 0
-        var inString = false
-        var escaped = false
+        val scan = BraceScan()
         for (index in openIndex until text.length) {
-            val char = text[index]
-            if (inString) {
-                if (escaped) {
-                    escaped = false
-                } else if (char == '\\') {
-                    escaped = true
-                } else if (char == '"') {
-                    inString = false
-                }
-            } else {
-                when (char) {
-                    '"' -> inString = true
-                    '{' -> depth++
-                    '}' -> {
-                        depth--
-                        if (depth == 0) {
-                            return index
-                        }
-                    }
-                }
+            if (scan.advance(text[index])) {
+                return index
             }
         }
         return -1
+    }
+
+    /** Mutable brace-matching state: nesting depth plus JSON string/escape tracking. */
+    private class BraceScan {
+        private var depth = 0
+        private var inString = false
+        private var escaped = false
+
+        /** Advances by one character; returns true when it closes the opening brace. */
+        fun advance(char: Char): Boolean =
+            if (inString) {
+                advanceInString(char)
+            } else {
+                advanceOutsideString(char)
+            }
+
+        private fun advanceInString(char: Char): Boolean =
+            when {
+                escaped -> {
+                    escaped = false
+                    false
+                }
+
+                char == '\\' -> {
+                    escaped = true
+                    false
+                }
+
+                char == '"' -> {
+                    inString = false
+                    false
+                }
+
+                else -> false
+            }
+
+        private fun advanceOutsideString(char: Char): Boolean =
+            when (char) {
+                '"' -> {
+                    inString = true
+                    false
+                }
+
+                '{' -> {
+                    depth++
+                    false
+                }
+
+                '}' -> {
+                    depth--
+                    depth == 0
+                }
+
+                else -> false
+            }
     }
 }

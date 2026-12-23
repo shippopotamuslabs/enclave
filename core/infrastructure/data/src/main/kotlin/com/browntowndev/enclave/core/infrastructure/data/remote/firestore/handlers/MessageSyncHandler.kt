@@ -44,19 +44,40 @@ internal class MessageSyncHandler(
                 "updated_at" to entity.updatedAt,
                 "deleted" to entity.deleted,
             )
-        entity.createdAt?.let { msgData["created_at"] = it }
-        entity.modelType?.let { msgData["model_type"] = it.name }
-        entity.userMessageId?.let { msgData["user_message_id"] = it.value }
+        putLeadingPlainOptionals(msgData, entity)
         entity.imageUrisJson?.let {
             msgData["image_uris_json"] = it.encryptedForFirestore(ctx, collectionPath, entity.id.value, "image_uris_json")
         }
         entity.thinkingDurationSeconds?.let { msgData["thinking_duration_seconds"] = it }
+        putEncryptedOptionals(msgData, entity)
+        putTrailingPlainOptionals(msgData, entity)
+        entity.generatedMediaPromptsJson?.let {
+            msgData["generated_media_prompts_json"] =
+                it.encryptedForFirestore(ctx, collectionPath, entity.id.value, "generated_media_prompts_json")
+        }
+
+        return msgData
+    }
+
+    private fun putLeadingPlainOptionals(
+        msgData: MutableMap<String, Any?>,
+        entity: MessageEntity,
+    ) {
+        entity.createdAt?.let { msgData["created_at"] = it }
+        entity.modelType?.let { msgData["model_type"] = it.name }
+        entity.userMessageId?.let { msgData["user_message_id"] = it.value }
+    }
+
+    private fun putEncryptedOptionals(
+        msgData: MutableMap<String, Any?>,
+        entity: MessageEntity,
+    ) {
         entity.thinkingRaw?.let {
             msgData["thinking_raw"] = it.encryptedForFirestore(ctx, collectionPath, entity.id.value, "thinking_raw")
         }
-        entity.thinkingStartTime?.let { msgData["thinking_start_time"] = it }
-        entity.thinkingEndTime?.let { msgData["thinking_end_time"] = it }
-        entity.pipelineStep?.let { msgData["pipeline_step"] = it.name }
+        // thinking_start_time / thinking_end_time / pipeline_step sit between
+        // thinking_raw and artifacts_json in the original field order.
+        putThinkingTimingOptionals(msgData, entity)
         entity.artifactsJson?.let {
             msgData["artifacts_json"] = it.encryptedForFirestore(ctx, collectionPath, entity.id.value, "artifacts_json")
         }
@@ -68,13 +89,22 @@ internal class MessageSyncHandler(
             msgData["generated_media_asset_ids_json"] =
                 it.encryptedForFirestore(ctx, collectionPath, entity.id.value, "generated_media_asset_ids_json")
         }
-        entity.generatedMediaTypesJson?.let { msgData["generated_media_types_json"] = it }
-        entity.generatedMediaPromptsJson?.let {
-            msgData["generated_media_prompts_json"] =
-                it.encryptedForFirestore(ctx, collectionPath, entity.id.value, "generated_media_prompts_json")
-        }
+    }
 
-        return msgData
+    private fun putThinkingTimingOptionals(
+        msgData: MutableMap<String, Any?>,
+        entity: MessageEntity,
+    ) {
+        entity.thinkingStartTime?.let { msgData["thinking_start_time"] = it }
+        entity.thinkingEndTime?.let { msgData["thinking_end_time"] = it }
+        entity.pipelineStep?.let { msgData["pipeline_step"] = it.name }
+    }
+
+    private fun putTrailingPlainOptionals(
+        msgData: MutableMap<String, Any?>,
+        entity: MessageEntity,
+    ) {
+        entity.generatedMediaTypesJson?.let { msgData["generated_media_types_json"] = it }
     }
 
     override fun fromFirestore(doc: DocumentSnapshot): MessageWithFiles? =
@@ -86,66 +116,13 @@ internal class MessageSyncHandler(
         overwrite: Boolean,
     ): UpsertLocalOutcome {
         val existing = ctx.daos.messageDao.getMessageById(entity.message.id)
-        // Stale same-device echo guard: an overwrite request whose updatedAt is strictly older
-        // than the local row would clobber a newer in-flight write (e.g. COMPLETE) and reset
-        // pendingSync, causing it to never re-upload. Skip the upsert in that case.
-        if (existing != null && entity.message.updatedAt < existing.message.updatedAt) {
-            ctx.loggingPort.debug(
-                FirestoreSyncContext.TAG,
-                "Message ${entity.message.id.value} stale echo " +
-                    "(incoming ${entity.message.updatedAt} < local ${existing.message.updatedAt}), " +
-                    "skipping overwrite",
-            )
-            return UpsertLocalOutcome.Applied
-        }
-        // Live-generation guard: when the local row is mid-generation (transient state) the
-        // listener echo of our own upload arrives with the same updatedAt but a mapper-clamped
-        // COMPLETE state. Letting it merge would briefly flip the UI to a "completed" message
-        // (showing copy/share affordances) before the next streaming write flips it back to
-        // THINKING/GENERATING — a visible flicker. Local placeholder is authoritative until the
-        // session writes its terminal COMPLETE row.
-        if (existing != null && existing.message.messageState != MessageState.COMPLETE) {
-            ctx.loggingPort.debug(
-                FirestoreSyncContext.TAG,
-                "Message ${entity.message.id.value} local in transient state " +
-                    "${existing.message.messageState}, skipping live echo overwrite",
-            )
-            return UpsertLocalOutcome.Applied
-        }
+        staleEchoSkip(entity, existing)?.let { return it }
+        liveGenerationSkip(entity, existing)?.let { return it }
         missingParentSkipFor(entity)?.let { return it }
-        if (overwrite || existing == null || entity.message.updatedAt > existing.message.updatedAt) {
-            // Preserve local artifacts_json until Task 4 migration is complete
-            val merged =
-                entity.message.copy(
-                    artifactsJson =
-                        if (entity.message.artifactsJson.isNullOrBlank()) {
-                            existing?.message?.artifactsJson
-                        } else {
-                            entity.message.artifactsJson
-                        },
-                    pendingSync = 0,
-                )
-            ctx.daos.messageDao.upsert(merged)
-
-            val hash = entity.message.content.sha256Hex()
-            val existingMeta = ctx.daos.embeddingDao.getEmbeddingMetadata(entity.message.id.value)
-            if (existingMeta?.contentHash != hash) {
-                ctx.embeddingCoordinator.enqueueMessage(entity.message.id.value)
-            }
-        } else if (entity.message.updatedAt == existing.message.updatedAt) {
-            val merged =
-                entity.message.copy(
-                    artifactsJson =
-                        if (entity.message.artifactsJson.isNullOrBlank()) {
-                            existing.message.artifactsJson
-                        } else {
-                            entity.message.artifactsJson
-                        },
-                    pendingSync = 0,
-                )
-            if (merged != existing.message.copy(pendingSync = 0)) {
-                ctx.daos.messageDao.upsert(merged)
-            }
+        if (shouldOverwrite(entity, existing, overwrite)) {
+            applyOverwrite(entity, existing)
+        } else if (existing != null && entity.message.updatedAt == existing.message.updatedAt) {
+            applySameTimestamp(entity, existing)
         } else {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,
@@ -153,6 +130,93 @@ internal class MessageSyncHandler(
             )
         }
         return UpsertLocalOutcome.Applied
+    }
+
+    /**
+     * Stale same-device echo guard: an overwrite request whose updatedAt is strictly older
+     * than the local row would clobber a newer in-flight write (e.g. COMPLETE) and reset
+     * pendingSync, causing it to never re-upload. Skip the upsert in that case.
+     */
+    private fun staleEchoSkip(
+        entity: MessageWithFiles,
+        existing: MessageWithFiles?,
+    ): UpsertLocalOutcome? {
+        if (existing == null || entity.message.updatedAt >= existing.message.updatedAt) return null
+        ctx.loggingPort.debug(
+            FirestoreSyncContext.TAG,
+            "Message ${entity.message.id.value} stale echo " +
+                "(incoming ${entity.message.updatedAt} < local ${existing.message.updatedAt}), " +
+                "skipping overwrite",
+        )
+        return UpsertLocalOutcome.Applied
+    }
+
+    /**
+     * Live-generation guard: when the local row is mid-generation (transient state) the
+     * listener echo of our own upload arrives with the same updatedAt but a mapper-clamped
+     * COMPLETE state. Letting it merge would briefly flip the UI to a "completed" message
+     * (showing copy/share affordances) before the next streaming write flips it back to
+     * THINKING/GENERATING — a visible flicker. Local placeholder is authoritative until the
+     * session writes its terminal COMPLETE row.
+     */
+    private fun liveGenerationSkip(
+        entity: MessageWithFiles,
+        existing: MessageWithFiles?,
+    ): UpsertLocalOutcome? {
+        if (existing == null || existing.message.messageState == MessageState.COMPLETE) return null
+        ctx.loggingPort.debug(
+            FirestoreSyncContext.TAG,
+            "Message ${entity.message.id.value} local in transient state " +
+                "${existing.message.messageState}, skipping live echo overwrite",
+        )
+        return UpsertLocalOutcome.Applied
+    }
+
+    private fun shouldOverwrite(
+        entity: MessageWithFiles,
+        existing: MessageWithFiles?,
+        overwrite: Boolean,
+    ): Boolean = overwrite || existing == null || entity.message.updatedAt > existing.message.updatedAt
+
+    private suspend fun applyOverwrite(
+        entity: MessageWithFiles,
+        existing: MessageWithFiles?,
+    ) {
+        ctx.daos.messageDao.upsert(mergedMessage(entity, preservedArtifactsJson = existing?.message?.artifactsJson))
+        enqueueEmbeddingIfContentChanged(entity)
+    }
+
+    private suspend fun applySameTimestamp(
+        entity: MessageWithFiles,
+        existing: MessageWithFiles,
+    ) {
+        val merged = mergedMessage(entity, preservedArtifactsJson = existing.message.artifactsJson)
+        if (merged != existing.message.copy(pendingSync = 0)) {
+            ctx.daos.messageDao.upsert(merged)
+        }
+    }
+
+    /** Preserves local artifacts_json until Task 4 migration is complete. */
+    private fun mergedMessage(
+        entity: MessageWithFiles,
+        preservedArtifactsJson: String?,
+    ): MessageEntity =
+        entity.message.copy(
+            artifactsJson =
+                if (entity.message.artifactsJson.isNullOrBlank()) {
+                    preservedArtifactsJson
+                } else {
+                    entity.message.artifactsJson
+                },
+            pendingSync = 0,
+        )
+
+    private suspend fun enqueueEmbeddingIfContentChanged(entity: MessageWithFiles) {
+        val hash = entity.message.content.sha256Hex()
+        val existingMeta = ctx.daos.embeddingDao.getEmbeddingMetadata(entity.message.id.value)
+        if (existingMeta?.contentHash != hash) {
+            ctx.embeddingCoordinator.enqueueMessage(entity.message.id.value)
+        }
     }
 
     private suspend fun missingParentSkipFor(entity: MessageWithFiles): UpsertLocalOutcome.Skipped? {

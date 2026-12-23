@@ -1,9 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>NestedBlockDepth:FalQueuePoller.kt$FalQueuePoller$suspend fun pollUntilComplete( apiKey: String, request: FalRequest, ): JsonObject</ID>
-    <ID>NestedBlockDepth:FalQueueStatusStream.kt$FalQueueStatusStream$fun awaitTerminalStatus( apiKey: String, statusUrl: String, ): JsonObject</ID>
-    <ID>NestedBlockDepth:XAiTtsWebSocket.kt$XAiTtsWebSocket$fun createListener( tag: String, logger: LocalLoggingPort, onAudioBytes: (ByteArray) -&gt; Unit, onDone: (XAiTtsServerMessage) -&gt; Unit, onError: (XAiTtsServerMessage) -&gt; Unit, onParseError: (Exception) -&gt; Unit, onOpen: (WebSocket) -&gt; Unit = {}, onUnknownMessage: (XAiTtsServerMessage) -&gt; Unit = {}, onClosing: (Int, String) -&gt; Unit = { _, _ -&gt; }, onClosed: (Int, String) -&gt; Unit = { _, _ -&gt; }, onFailure: (Throwable, Response?) -&gt; Unit = { _, _ -&gt; }, ): WebSocketListener</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

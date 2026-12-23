@@ -53,31 +53,45 @@ internal class PendingDocumentRetryQueue(
 
             var madeProgress = false
             for (entry in snapshot) {
-                val outcome = runEntry(entry)
-                when (outcome) {
-                    EntryOutcome.SUCCESS -> {
-                        mutex.withLock { pending.removeAll { it.key == entry.key } }
-                        madeProgress = true
-                    }
-                    EntryOutcome.FK_RETRY -> {
-                        val drop =
-                            mutex.withLock {
-                                val current = pending.firstOrNull { it.key == entry.key } ?: return@withLock false
-                                current.attempts += 1
-                                current.attempts >= maxAttempts
-                            }
-                        if (drop) {
-                            mutex.withLock { pending.removeAll { it.key == entry.key } }
-                            onDrop(entry.key, SQLiteConstraintException("FK never resolved after $maxAttempts attempts"))
-                        }
-                    }
-                    EntryOutcome.PERMANENT_FAIL -> {
-                        mutex.withLock { pending.removeAll { it.key == entry.key } }
-                    }
+                if (processEntry(entry)) {
+                    madeProgress = true
                 }
             }
             if (!madeProgress) return
         }
+    }
+
+    /** Applies [entry]'s outcome; true when the entry left the queue (progress). */
+    private suspend fun processEntry(entry: Entry): Boolean =
+        when (runEntry(entry)) {
+            EntryOutcome.SUCCESS -> {
+                removeEntry(entry.key)
+                true
+            }
+            EntryOutcome.FK_RETRY -> handleFkRetry(entry)
+            EntryOutcome.PERMANENT_FAIL -> {
+                removeEntry(entry.key)
+                false
+            }
+        }
+
+    private suspend fun handleFkRetry(entry: Entry): Boolean {
+        if (!registerFkFailure(entry)) return false
+        removeEntry(entry.key)
+        onDrop(entry.key, SQLiteConstraintException("FK never resolved after $maxAttempts attempts"))
+        return false
+    }
+
+    /** Bumps the queued entry's attempt count; true when it is exhausted and must drop. */
+    private suspend fun registerFkFailure(entry: Entry): Boolean =
+        mutex.withLock {
+            val current = pending.firstOrNull { it.key == entry.key } ?: return@withLock false
+            current.attempts += 1
+            current.attempts >= maxAttempts
+        }
+
+    private suspend fun removeEntry(key: String) {
+        mutex.withLock { pending.removeAll { it.key == key } }
     }
 
     suspend fun size(): Int = mutex.withLock { pending.size }

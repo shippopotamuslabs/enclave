@@ -60,55 +60,70 @@ class AnalyzeImageUseCase
                                 ),
                             closeConversation = true,
                         ).collect { event ->
-                            when (event) {
-                                is InferenceEvent.EngineLoading -> Unit
-                                is InferenceEvent.Processing -> Unit
-                                is InferenceEvent.PartialResponse -> description.append(event.chunk)
-                                is InferenceEvent.AnswerStreamBoundary -> Unit
-                                is InferenceEvent.Thinking -> Unit
-                                is InferenceEvent.WebSearchResults -> Unit
-                                is InferenceEvent.Artifacts -> Unit
-                                is InferenceEvent.Media -> Unit
-                                is InferenceEvent.CompactionApplied -> Unit
-                                is InferenceEvent.PreCompact -> Unit
-                                is InferenceEvent.PostCompact -> Unit
-                                is InferenceEvent.ToolRepaired -> Unit
-                                // Vision turns are single-shot; retry buffer reset is not surfaced.
-                                is InferenceEvent.ModelApiRetryScheduled -> Unit
-                                is InferenceEvent.TelemetryCaptured -> Unit
-                                is InferenceEvent.Finished -> {
-                                }
-                                is InferenceEvent.SafetyBlocked -> {
-                                    if (failure == null) {
-                                        failure = IllegalStateException("Vision analysis blocked: ${event.reason}")
-                                    }
-                                }
-                                is InferenceEvent.Error -> {
-                                    if (failure == null) {
-                                        failure = event.cause
-                                    }
-                                }
-                            }
+                            failure =
+                                applyEvent(
+                                    event = event,
+                                    description = description,
+                                    failure = failure,
+                                )
                         }
 
-                    val capturedFailure = failure
-                    if (capturedFailure != null) {
-                        if (capturedFailure is CancellationException) throw capturedFailure
-                        return@withInferenceService Result.failure(capturedFailure)
-                    }
-
-                    val result = description.toString().trim()
-                    if (result.isBlank()) {
-                        Result.failure(IllegalStateException("Vision model returned an empty description"))
-                    } else {
-                        Result.success(result)
-                    }
+                    resultOrFailure(
+                        description = description,
+                        failure = failure,
+                    )
                     }
                 }.fold(
                     onSuccess = { it },
                     onFailure = { Result.failure(it) },
                 )
             }
+
+        /**
+         * Folds one vision event into the accumulated [description] and first [failure]:
+         * partial text is appended, safety/error events record the failure only once,
+         * and all other events are ignored (vision turns are single-shot, so retry
+         * buffer resets and lifecycle noise are not surfaced).
+         */
+        private fun applyEvent(
+            event: InferenceEvent,
+            description: StringBuilder,
+            failure: Throwable?,
+        ): Throwable? =
+            when (event) {
+                is InferenceEvent.PartialResponse -> {
+                    description.append(event.chunk)
+                    failure
+                }
+
+                is InferenceEvent.SafetyBlocked ->
+                    failure ?: IllegalStateException("Vision analysis blocked: ${event.reason}")
+
+                is InferenceEvent.Error -> failure ?: event.cause
+                else -> failure
+            }
+
+        /**
+         * Maps the collected description/failure to the turn result: cancellation
+         * propagates, a recorded failure wins, and blank output is an empty-description error.
+         */
+        private fun resultOrFailure(
+            description: StringBuilder,
+            failure: Throwable?,
+        ): Result<String> {
+            if (failure is CancellationException) {
+                throw failure
+            }
+            if (failure != null) {
+                return Result.failure(failure)
+            }
+            val result = description.toString().trim()
+            return if (result.isBlank()) {
+                Result.failure(IllegalStateException("Vision model returned an empty description"))
+            } else {
+                Result.success(result)
+            }
+        }
 
         private fun buildPrompt(prompt: String): String {
             val trimmedPrompt = prompt.trim()
