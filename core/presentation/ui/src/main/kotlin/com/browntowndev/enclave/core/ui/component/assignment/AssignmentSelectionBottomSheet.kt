@@ -376,7 +376,6 @@ private fun AssignmentAssetListContent(
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems(
     lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
     onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
     showBadges: Boolean,
 ) {
@@ -390,8 +389,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems
             subtitle = "${asset.providerName} • ${asset.format}",
             footer = "${asset.configurations.size} Preset(s) available",
             isMultimodal = asset.isMultimodal,
-            isSelected =
-                asset.configurations.any { (selection as? AssignmentSelection.Local)?.id == it.id },
             badges = if (showBadges) asset.localPickerBadges() else emptyList(),
             onClick = { onOpenLocalConfig(asset) },
         )
@@ -400,7 +397,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
     lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
     onOpenApiConfig: (ApiModelAssetUi) -> Unit,
     showBadges: Boolean,
 ) {
@@ -414,8 +410,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
             subtitle = asset.provider.displayName,
             footer = "${asset.configurations.size} Preset(s) available",
             isMultimodal = asset.configurations.any { it.isMultimodal },
-            isSelected =
-                asset.configurations.any { (selection as? AssignmentSelection.Api)?.id == it.id },
             badges = if (showBadges) asset.apiPickerBadges() else emptyList(),
             onClick = { onOpenApiConfig(asset) },
         )

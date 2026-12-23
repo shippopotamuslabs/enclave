@@ -44,17 +44,17 @@ internal fun AssignmentTabLazyList(args: AssignmentAssetListContentArgs) {
         }
         when (tab) {
             AssignmentSelectionTab.Local ->
-                assignmentLocalItems(args.lists, args.selection, args.onOpenLocalConfig, args.pickerChromeState.showCapabilityChips)
+                assignmentLocalItems(args.lists, args.onOpenLocalConfig, args.pickerChromeState.showCapabilityChips)
             AssignmentSelectionTab.Api ->
-                assignmentApiItems(args.lists, args.selection, args.onOpenApiConfig, args.pickerChromeState.showCapabilityChips)
+                assignmentApiItems(args.lists, args.onOpenApiConfig, args.pickerChromeState.showCapabilityChips)
             AssignmentSelectionTab.Provided ->
-                assignmentProvidedItems(args.lists, args.selection, args.onSelectionChange, args.pickerChromeState.showCapabilityChips)
+                assignmentProvidedItems(args.lists, args.onSelectionChange, args.pickerChromeState.showCapabilityChips)
             AssignmentSelectionTab.Tts ->
-                assignmentTtsItems(args.lists, args.selection, args.onSelectionChange)
+                assignmentTtsItems(args.lists, args.onSelectionChange)
             AssignmentSelectionTab.LiveVoice ->
-                assignmentLiveVoiceItems(args.lists, args.selection, args.onSelectionChange)
+                assignmentLiveVoiceItems(args.lists, args.onSelectionChange)
             AssignmentSelectionTab.Media ->
-                assignmentMediaItems(args.lists, args.selection, args.onSelectionChange)
+                assignmentMediaItems(args.lists, args.onSelectionChange)
             null -> {
                 item {
                     Text(

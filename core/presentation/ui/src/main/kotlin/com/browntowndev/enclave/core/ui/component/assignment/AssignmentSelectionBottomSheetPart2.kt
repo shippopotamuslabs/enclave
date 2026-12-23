@@ -20,7 +20,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedItems(
     lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
     onSelectionChange: (AssignmentSelection?) -> Unit,
     showBadges: Boolean,
 ) {
@@ -49,7 +48,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedIt
                     "Enclave Cloud"
                 },
             isMultimodal = asset.isMultimodal,
-            isSelected = (selection as? AssignmentSelection.Provided)?.modelId == asset.modelId,
             badges = if (showChips) asset.providedPickerBadges() else emptyList(),
             onClick = { onSelectionChange(AssignmentSelection.Provided(asset.modelId)) },
         )
@@ -58,7 +56,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedIt
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentTtsItems(
     lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
     onSelectionChange: (AssignmentSelection?) -> Unit,
 ) {
     items(lists.ttsAssets, key = { "tts_${it.id}" }, contentType = { "assignment_tts_asset" }) { asset ->
@@ -66,7 +63,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentTtsItems(
             title = asset.displayName,
             subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
             footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.Tts)?.id == asset.id,
             onClick = { onSelectionChange(AssignmentSelection.Tts(asset.id)) },
         )
     }
@@ -74,7 +70,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentTtsItems(
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLiveVoiceItems(
     lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
     onSelectionChange: (AssignmentSelection?) -> Unit,
 ) {
     items(
@@ -86,7 +81,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLiveVoiceI
             title = asset.displayName,
             subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
             footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.LiveVoice)?.id == asset.id,
             onClick = { onSelectionChange(AssignmentSelection.LiveVoice(asset.id)) },
         )
     }
@@ -94,7 +88,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLiveVoiceI
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentMediaItems(
     lists: AssignmentAssetLists,
-    selection: AssignmentSelection?,
     onSelectionChange: (AssignmentSelection?) -> Unit,
 ) {
     items(
@@ -106,7 +99,6 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentMediaItems
             title = asset.displayName,
             subtitle = "${asset.provider.displayName} • ${asset.modelName}",
             footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.Media)?.id == asset.id,
             onClick = { onSelectionChange(AssignmentSelection.Media(asset.id)) },
         )
     }

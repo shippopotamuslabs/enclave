@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.ui.component.enclave
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,10 +36,9 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * selected content color; [showClearIconWhenSelected] swaps in the clear
  * glyph instead. Label styling is unchanged (`labelMedium`, bold
  * while selected). The chip has no enabled state, as before. Layout
- * height stays at the shipped 32dp: the exact-height modifier suppresses
- * the primitive's 48dp minimum-interactive expansion (the ENC-1062
- * dense-tile precedent), so chip rows keep their shipped metrics and the
- * touch target stays at the shipped 32dp.
+ * uses the primitive default: the visual chip stays at 32dp while the
+ * layout expands to the 48dp minimum-interactive touch target, so the
+ * chip does not clip at large font scales.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,31 +49,19 @@ fun EnclaveFilterChip(
     modifier: Modifier = Modifier,
     showClearIconWhenSelected: Boolean = false,
 ) {
-    val contentColor =
-        if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+    val leadingIconVector =
+        when {
+            selected && showClearIconWhenSelected -> Icons.Default.Clear
+            selected -> Icons.Default.Check
+            else -> null
         }
 
     val leadingIcon: (@Composable () -> Unit)? =
-        if (!selected) {
-            null
-        } else if (showClearIconWhenSelected) {
+        leadingIconVector?.let { vector ->
             {
                 Icon(
-                    imageVector = Icons.Default.Clear,
+                    imageVector = vector,
                     contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        } else {
-            {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = contentColor,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -84,7 +70,7 @@ fun EnclaveFilterChip(
     FilterChip(
         selected = selected,
         onClick = onClick,
-        modifier = modifier.height(32.dp),
+        modifier = modifier,
         leadingIcon = leadingIcon,
         shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
         colors =
@@ -102,7 +88,6 @@ fun EnclaveFilterChip(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = contentColor,
             )
         },
     )

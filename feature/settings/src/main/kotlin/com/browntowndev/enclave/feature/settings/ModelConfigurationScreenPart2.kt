@@ -28,7 +28,6 @@ private data class AssignmentAssetCardArgs(
     val subtitle: String,
     val presetCount: Int,
     val isMultimodal: Boolean = false,
-    val isSelected: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -122,7 +121,6 @@ private fun AssignmentAssetCard(assignmentAssetCardArgs: AssignmentAssetCardArgs
         subtitle = assignmentAssetCardArgs.subtitle,
         footer = "${assignmentAssetCardArgs.presetCount} Preset(s) available",
         isMultimodal = assignmentAssetCardArgs.isMultimodal,
-        isSelected = assignmentAssetCardArgs.isSelected,
         onClick = assignmentAssetCardArgs.onClick,
         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
     )
@@ -213,7 +211,6 @@ fun PreviewAssignmentAssetCard() {
                         subtitle = "meta-llama • GGUF",
                         presetCount = 3,
                         isMultimodal = true,
-                        isSelected = false,
                         onClick = {},
                     ),
             )
@@ -223,7 +220,6 @@ fun PreviewAssignmentAssetCard() {
                         title = "Meta Llama 3 8B",
                         subtitle = "meta-llama • GGUF",
                         presetCount = 3,
-                        isSelected = true,
                         onClick = {},
                     ),
             )

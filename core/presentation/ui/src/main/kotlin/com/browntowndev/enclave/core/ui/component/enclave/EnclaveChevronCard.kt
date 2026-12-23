@@ -27,16 +27,14 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * Chevron navigation row on the Material 3 [Card] primitive (ENC-1068):
  * spec panel (medium) shape, borderless `surface` fill per UI_DESIGN_SPEC
  * §2 — the selected `primary` border never drew under the Tonal borderless
- * policy, so [isSelected] now has no visual effect and is retained for
- * call-site compatibility. The primitive's ripple/state layer replaces
+ * policy. The primitive's ripple/state layer replaces
  * the former press surface. A `Card(onClick)` row (not a ListItem) keeps
  * the existing title/subtitle/footer/badge column and 16dp padding
  * pixel-identical; ListItem slots cannot host the badge row. Always
  * clickable, as before.
  */
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-// ENC-1068 (UnusedParameter): isSelected retained for call-site compatibility; the borderless filled treatment draws no selected border, so the Material wrapper ignores it.
-@Suppress("LongParameterList", "UnusedParameter")
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveChevronCard(
     title: String,
@@ -44,7 +42,6 @@ fun EnclaveChevronCard(
     subtitle: String? = null,
     footer: String? = null,
     isMultimodal: Boolean = false,
-    isSelected: Boolean = false,
     badges: List<String> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
