@@ -115,11 +115,11 @@ class ForbiddenBlanketSuppressionTest {
     fun blanketSuppression_allowsComplexitySuppressionOnAllowlistedViewModel() {
         val findings =
             blanketSuppressionFindings(
-                "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/ChatViewModel.kt",
+                "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsViewModel.kt",
                 """
                 abstract class ViewModel
                 @Suppress("LargeClass", "TooManyFunctions", "LongParameterList")
-                class ChatViewModel : ViewModel()
+                class SettingsViewModel : ViewModel()
                 """.trimIndent(),
             )
         assertEquals(0, findings)

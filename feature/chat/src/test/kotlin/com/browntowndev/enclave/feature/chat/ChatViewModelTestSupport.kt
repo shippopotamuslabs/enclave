@@ -337,64 +337,81 @@ object ChatViewModelTestSupport {
             chatInputCoordinator = chatInputCoordinator,
             viewModel =
                 ChatViewModel(
-                    chatUseCases = chatUseCases,
-                    chatSessionInteractor =
-                        com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor(
+                    coreDeps =
+                        ChatCoreDeps(
                             chatUseCases = chatUseCases,
-                            settingsUseCases = settingsUseCases,
-                            observeActiveChatTurnSnapshot =
-                                com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(
+                            chatSessionInteractor =
+                                com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor(
+                                    chatUseCases = chatUseCases,
+                                    settingsUseCases = settingsUseCases,
+                                    observeActiveChatTurnSnapshot =
+                                        com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(
+                                            activeChatTurnSnapshotPort,
+                                        ),
+                                    getModelDisplayNameUseCase = modelDisplayNamesUseCase,
+                                ),
+                            clearActiveChatTurnSnapshot =
+                                com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(
                                     activeChatTurnSnapshotPort,
                                 ),
-                            getModelDisplayNameUseCase = modelDisplayNamesUseCase,
+                            markWebSearchSourcesExtracted =
+                                com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase(
+                                    activeChatTurnSnapshotPort,
+                                ),
+                            getSelectedChatMode =
+                                com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase(
+                                    uiSelectionRepository,
+                                ),
+                            setSelectedChatMode =
+                                com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase(
+                                    uiSelectionRepository,
+                                ),
+                        ),
+                    inputDeps =
+                        ChatInputDeps(
+                            inferenceOrchestrator = inferenceOrchestrator,
+                            chatInputCoordinator = chatInputCoordinator,
+                            speechInputCoordinator = speechInputCoordinator,
+                            ttsController = ttsController,
+                            toolExecutionBannerCoordinator = toolExecutionBannerCoordinator,
+                            observeChatStudioMedia =
+                                com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase(
+                                    studioRepository,
+                                ),
+                        ),
+                    sessionDeps =
+                        ChatSessionDeps(
+                            cacSessionCoordinator = cacSessionCoordinator,
+                            providerAuthCoordinator = providerAuthCoordinator,
+                            artifactExportCoordinator = artifactExportCoordinator,
+                            chatShareCoordinator = chatShareCoordinator,
+                            chatTelemetryCoordinator = chatTelemetryCoordinator,
+                        ),
+                    uiDeps =
+                        ChatUiDeps(
+                            chatUiStateReducer = chatUiStateReducer,
+                            chatMessageUiMapper = chatMessageUiMapper,
+                            photoAttachmentPolicyResolver = photoAttachmentPolicyResolver,
+                            liveVoiceCoordinator = liveVoiceCoordinator,
+                            localModelAssetUiMapper = LocalModelAssetUiMapper(),
+                            apiModelAssetUiMapper = ApiModelAssetUiMapper(),
+                        ),
+                    toolDeps =
+                        ChatToolDeps(
+                            errorHandler = errorHandler,
+                            loggingPort = loggingPort,
+                            inferenceLockManager = inferenceLockManager,
+                            observeOutboundToolConfirmation =
+                                ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
+                            resolveOutboundToolConfirmation =
+                                ResolveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
+                            optionalPackCoordinator =
+                                InFeatureOptionalPackCoordinator(
+                                    optionalPackUseCases = optionalPackUseCases,
+                                    errorHandler = errorHandler,
+                                ),
                         ),
                     savedStateHandle = savedStateHandle,
-                    inferenceLockManager = inferenceLockManager,
-                    clearActiveChatTurnSnapshot =
-                        com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(
-                            activeChatTurnSnapshotPort,
-                        ),
-                    markWebSearchSourcesExtracted =
-                        com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase(
-                            activeChatTurnSnapshotPort,
-                        ),
-                    errorHandler = errorHandler,
-                    loggingPort = loggingPort,
-                    observeChatStudioMedia =
-                        com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase(
-                            studioRepository,
-                        ),
-                    inferenceOrchestrator = inferenceOrchestrator,
-                    chatInputCoordinator = chatInputCoordinator,
-                    speechInputCoordinator = speechInputCoordinator,
-                    ttsController = ttsController,
-                    toolExecutionBannerCoordinator = toolExecutionBannerCoordinator,
-                    cacSessionCoordinator = cacSessionCoordinator,
-                    providerAuthCoordinator = providerAuthCoordinator,
-                    artifactExportCoordinator = artifactExportCoordinator,
-                    chatShareCoordinator = chatShareCoordinator,
-                    chatTelemetryCoordinator = chatTelemetryCoordinator,
-                    chatUiStateReducer = chatUiStateReducer,
-                    chatMessageUiMapper = chatMessageUiMapper,
-                    photoAttachmentPolicyResolver = photoAttachmentPolicyResolver,
-                    liveVoiceCoordinator = liveVoiceCoordinator,
-                    getSelectedChatMode =
-                        com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase(
-                            uiSelectionRepository,
-                        ),
-                    setSelectedChatMode =
-                        com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase(
-                            uiSelectionRepository,
-                        ),
-                    localModelAssetUiMapper = LocalModelAssetUiMapper(),
-                    apiModelAssetUiMapper = ApiModelAssetUiMapper(),
-                    observeOutboundToolConfirmation = ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
-                    resolveOutboundToolConfirmation = ResolveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
-                    optionalPackCoordinator =
-                        InFeatureOptionalPackCoordinator(
-                            optionalPackUseCases = optionalPackUseCases,
-                            errorHandler = errorHandler,
-                        ),
                 ),
         )
     }

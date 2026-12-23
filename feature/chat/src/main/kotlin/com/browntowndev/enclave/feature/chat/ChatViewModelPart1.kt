@@ -1,0 +1,215 @@
+package com.browntowndev.enclave.feature.chat
+
+import com.browntowndev.enclave.domain.model.download.FeaturePackScope
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.chat.ActiveTurnSnapshotState
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
+import com.browntowndev.enclave.application.usecase.chat.maybeAcknowledgeCompletedTurn
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+
+/**
+ * Flow wiring and observer startup split out of [ChatViewModel] so the class stays under the TooManyFunctions
+ * threshold (ENC-1031).
+ */
+
+internal fun ChatViewModel.buildUiInputsFlow(): Flow<UiInputs> {
+    return combine(
+        chatSessionFlows.settings,
+        chatInputCoordinator.inputText,
+        chatInputCoordinator.selectedMode,
+        chatInputCoordinator.selectedModelOverride,
+        chatInputCoordinator.selectedImageUris,
+        chatInputCoordinator.selectedFileName,
+        speechInputCoordinator.speechState,
+        speechInputCoordinator.canUndoCleanup,
+    ) { args: Array<Any?> ->
+        UiInputs(
+            settings = args[0] as SettingsData,
+            inputText = args[1] as String,
+            selectedMode = args[2] as ChatModeUi,
+            selectedModelOverride = args[3] as ChatModelOverride?,
+            selectedImageUris = args[4] as List<String>,
+            selectedFileName = args[5] as String?,
+            speechState = args[6] as SpeechState,
+            canUndoDictationCleanup = args[7] as Boolean,
+        )
+    }
+}
+
+internal fun ChatViewModel.buildChatUiCombineInputsFlow(): Flow<ChatUiCombineInputs> {
+    return combine(
+        uiInputsWithPolicyFlow,
+        inferenceLockManager.isInferenceBlocked,
+        mergedDbMessagesFlow,
+        activeTurnSnapshotStateFlow,
+        ttsPlaybackFlow,
+        studioMediaStateFlow(),
+        chatShareCoordinator.shareState,
+        chatShareCoordinator.isReadOnly,
+        chatShareCoordinator.sharedMessages,
+        artifactExportCoordinator.artifactExportSheet,
+        modelDisplayNamesFlow,
+        activeChatIdFlow,
+        hasLiveVoiceProviderAssignedFlow,
+        liveVoiceCoordinator.state,
+        hasConfiguredChatModelFlow,
+    ) { args ->
+        ChatUiCombineInputs(
+            inputsWithPolicy = args[0] as UiInputsWithPolicy,
+            isBlocked = args[1] as Boolean,
+            dbMessages = args[2] as List<Message>,
+            activeTurnSnapshotState = args[3] as ActiveTurnSnapshotState,
+            ttsPlayback = args[4] as TtsPlaybackState,
+            studioMediaMap = args[5] as Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
+            shareState = args[6] as ShareState,
+            isReadOnly = args[7] as Boolean,
+            sharedMessages = args[8] as List<Message>,
+            artifactExportSheet = args[9] as ArtifactExportSheetState,
+            modelDisplayNames = args[10] as Map<ModelType, ModelDisplayNameResult>,
+            chatId = args[11] as ChatId?,
+            hasLiveVoiceProviderAssigned = args[12] as Boolean,
+            liveVoiceState = args[13] as LiveVoiceUiState,
+            hasConfiguredChatModel = args[14] as Boolean,
+        )
+    }
+}
+
+internal fun ChatViewModel.buildTtsPlaybackFlow(): Flow<TtsPlaybackState> {
+    return combine(
+        toolExecutionBannerCoordinator.activeToolCallBanner,
+        hasTtsProviderAssignedFlow,
+        ttsController.isPlayingTts,
+        ttsController.isLoadingTts,
+        ttsController.isPausedTts,
+    ) { activeToolCallBanner, hasTtsProviderAssigned, isPlayingTts, isLoadingTts, isPausedTts ->
+        TtsPlaybackState(
+            activeToolCallBanner = activeToolCallBanner,
+            hasTtsProviderAssigned = hasTtsProviderAssigned,
+            isPlayingTts = isPlayingTts,
+            isLoadingTts = isLoadingTts,
+            isPausedTts = isPausedTts,
+        )
+    }
+}
+
+internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUiState> {
+    return combine(
+        reduceResultFlow,
+        chatTelemetryCoordinator.responseStatsSheet,
+        chatTelemetryCoordinator.chatStatsSheet,
+        mutableModelOverrideSheetVisibleFlow(),
+        modelOverrideSheetAssetsStateFlow(),
+    ) { reduceResult, responseStatsSheet, chatStatsSheet, isSheetVisible, sheetAssets ->
+        reduceResult.uiState.copy(
+            responseStatsSheet = responseStatsSheet,
+            chatStatsSheet = chatStatsSheet,
+            isModelOverrideSheetVisible = isSheetVisible,
+            modelOverrideSheetLocalAssets = sheetAssets.localAssets,
+            modelOverrideSheetApiAssets = sheetAssets.apiAssets,
+        )
+    }
+}
+
+internal fun ChatViewModel.startChatCoordinators() {
+    optionalPackCoordinator.start(
+        scope = vmScope,
+        featureScope = FeaturePackScope.CHAT,
+        operationNamePrefix = "chat",
+    )
+    cacSessionCoordinator.start(
+        scope = vmScope,
+        chatIdState = activeChatIdStringFlow(),
+        settingsFlow = settingsDataFlow(),
+    )
+    providerAuthCoordinator.start(vmScope)
+
+    vmScope.launch {
+        val persistedMode = getSelectedChatMode().first()
+        chatInputCoordinator.onModeChange(ChatModeMapper.run { persistedMode.toUi() })
+    }
+
+    activeChatIdFlow
+        .onEach { chatId ->
+            chatShareCoordinator.onActiveChatChanged(chatId)
+        }.launchIn(vmScope)
+}
+
+internal fun ChatViewModel.observeChatFailures() {
+    inferenceOrchestrator.promptTooLargeFailures
+        .onEach { failure ->
+            speechInputCoordinator.onInputChanged(failure.prompt)
+            chatInputCoordinator.onInputChange(failure.prompt)
+            chatErrorMessagesChannel().send(R.string.chat_prompt_too_large)
+        }.launchIn(vmScope)
+
+    inferenceOrchestrator.messageNotSavedFailures
+        .onEach {
+            chatErrorMessagesChannel().send(R.string.chat_response_not_saved)
+        }.launchIn(vmScope)
+}
+
+internal fun ChatViewModel.observeTurnAndToolEvents() {
+    combine(
+        dbMessagesFlow,
+        inferenceOrchestrator.optimisticUserMessage,
+    ) { dbMessages, optimisticUserMessage ->
+        optimisticUserMessage != null &&
+            dbMessages.any { message -> message.id == optimisticUserMessage.id }
+    }.distinctUntilChanged()
+        .onEach { optimisticConfirmedInDb ->
+            if (optimisticConfirmedInDb) {
+                inferenceOrchestrator.clearOptimisticUser()
+            }
+        }.launchIn(vmScope)
+
+    combine(
+        reduceResultFlow,
+        mergedDbMessagesFlow,
+        activeTurnSnapshotStateFlow,
+    ) { reduceResult, dbMessages, snapshotState ->
+        Triple(reduceResult, dbMessages, snapshotState)
+    }.onEach { (reduceResult, dbMessages, snapshotState) ->
+        reduceResult.acknowledgedTurnKey?.let { key ->
+            maybeAcknowledgeCompletedTurn(
+                key = key,
+                dbMessages = dbMessages,
+                activeSnapshot = snapshotState.snapshot,
+                acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys.value,
+                onAcknowledge = inferenceOrchestrator::acknowledgeTurn,
+            )
+        }
+    }.launchIn(vmScope)
+
+    speechInputCoordinator.observeResults(vmScope) { text ->
+        chatInputCoordinator.onInputChange(text)
+    }
+
+    toolExecutionBannerCoordinator.start(
+        scope = vmScope,
+        currentChatId = { inferenceOrchestrator.currentChatId.value },
+        initialChatId = initialChatId,
+        activeTurnKey = { activeTurnKeyFlow.value },
+        onExtractingUrl = { url -> markWebSearchSourceExtracted(url) },
+    )
+}
+
+private fun ChatViewModel.markWebSearchSourceExtracted(url: String) {
+    val key = activeTurnKeyFlow.value ?: return
+    vmScope.launch {
+        markWebSearchSourcesExtracted(
+            key = key,
+            urls = listOf(url),
+        )
+    }
+}

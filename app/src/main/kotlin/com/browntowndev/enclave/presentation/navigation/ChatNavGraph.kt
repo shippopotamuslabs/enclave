@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.feature.chat.ChatRoute
 import com.browntowndev.enclave.feature.chat.ChatViewModel
+import com.browntowndev.enclave.feature.chat.onLoadSharedChat
 import com.browntowndev.enclave.feature.history.HistoryRoute
 
 fun NavGraphBuilder.chatNavGraph(

@@ -28,6 +28,9 @@ import com.browntowndev.enclave.core.testing.FakeUpdateCheckPreferencesPort
 import com.browntowndev.enclave.core.testing.FakeUpdateMetadataPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.presentation.MainBiometricDeps
+import com.browntowndev.enclave.presentation.MainStartupDeps
+import com.browntowndev.enclave.presentation.MainVaultDeps
 import com.browntowndev.enclave.presentation.MainViewModel
 
 /**
@@ -96,28 +99,37 @@ class MainViewModelTestFixture {
                     ),
             )
         return MainViewModel(
-            getAuthStateUseCase = GetAuthStateUseCase(authManager),
-            loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager),
-            initializeModelsUseCase = initializeModelsUseCase,
-            vaultSession = vaultSession,
-            resumePendingIndexingUseCase = ResumePendingIndexingUseCase(embeddingRegenerationEnqueuePort),
-            getBiometricEncryptCipherUseCase = GetBiometricEncryptCipherUseCase(cipherPort),
-            getBiometricDecryptCipherUseCase = GetBiometricDecryptCipherUseCase(cipherPort),
-            storeBiometricDekUseCase = StoreBiometricDekUseCase(cipherPort),
-            decryptBiometricDekUseCase = DecryptBiometricDekUseCase(cipherPort),
-            createVaultUseCase = createVaultUseCase,
-            unlockVaultUseCase = unlockVaultUseCase,
-            vaultReconciler = vaultReconciler,
+            startupDeps =
+                MainStartupDeps(
+                    getAuthStateUseCase = GetAuthStateUseCase(authManager),
+                    loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager),
+                    initializeModelsUseCase = initializeModelsUseCase,
+                    resumePendingIndexingUseCase = ResumePendingIndexingUseCase(embeddingRegenerationEnqueuePort),
+                    checkForAppUpdateUseCase =
+                        CheckForAppUpdateUseCase(
+                            updateMetadataPort,
+                            installedAppVersionPort,
+                            updateCheckPreferencesPort,
+                            clock,
+                        ),
+                    dismissAppUpdateUseCase = DismissAppUpdateUseCase(updateCheckPreferencesPort),
+                ),
+            vaultDeps =
+                MainVaultDeps(
+                    vaultSession = vaultSession,
+                    createVaultUseCase = createVaultUseCase,
+                    unlockVaultUseCase = unlockVaultUseCase,
+                    vaultReconciler = vaultReconciler,
+                ),
+            biometricDeps =
+                MainBiometricDeps(
+                    getBiometricEncryptCipherUseCase = GetBiometricEncryptCipherUseCase(cipherPort),
+                    getBiometricDecryptCipherUseCase = GetBiometricDecryptCipherUseCase(cipherPort),
+                    storeBiometricDekUseCase = StoreBiometricDekUseCase(cipherPort),
+                    decryptBiometricDekUseCase = DecryptBiometricDekUseCase(cipherPort),
+                ),
             loggingPort = loggingPort,
             errorHandler = errorHandler,
-            checkForAppUpdateUseCase =
-                CheckForAppUpdateUseCase(
-                    updateMetadataPort,
-                    installedAppVersionPort,
-                    updateCheckPreferencesPort,
-                    clock,
-                ),
-            dismissAppUpdateUseCase = DismissAppUpdateUseCase(updateCheckPreferencesPort),
         )
     }
 }
