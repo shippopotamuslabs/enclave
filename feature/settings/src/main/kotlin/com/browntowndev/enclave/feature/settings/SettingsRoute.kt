@@ -18,29 +18,25 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 
 internal const val ENCLAVE_SUBSCRIBE_URL = "https://shippopotamuslabs.com/enclave/subscribe"
 
-internal data class SettingsRouteArgs(
-    val onCloseClick: () -> Unit,
-    val onNavigateToProfileBuilder: () -> Unit = {},
-    val onNavigateToModelConfigure: (ModelTypeUi) -> Unit,
-    val onNavigateToByokConfigure: () -> Unit,
-    val onNavigateToTtsConfigure: () -> Unit,
-    val onNavigateToLiveVoiceConfigure: () -> Unit,
-    val onNavigateToMediaConfigure: () -> Unit,
-    val onNavigateToLocalModelConfigure: () -> Unit,
-    val onNavigateToConnectors: () -> Unit = {},
-    val onOpenSubscription: (() -> Unit)? = null,
-)
-
 @Composable
 internal fun SettingsRoute(
-    settingsRouteArgs: SettingsRouteArgs,
+    onCloseClick: () -> Unit,
+    onNavigateToProfileBuilder: () -> Unit = {},
+    onNavigateToModelConfigure: (ModelTypeUi) -> Unit,
+    onNavigateToByokConfigure: () -> Unit,
+    onNavigateToTtsConfigure: () -> Unit,
+    onNavigateToLiveVoiceConfigure: () -> Unit,
+    onNavigateToMediaConfigure: () -> Unit,
+    onNavigateToLocalModelConfigure: () -> Unit,
+    onNavigateToConnectors: () -> Unit = {},
+    onOpenSubscription: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
     val context = LocalContext.current
     val openSubscription =
-        settingsRouteArgs.onOpenSubscription ?: {
+        onOpenSubscription ?: {
             context.startActivity(Intent(Intent.ACTION_VIEW, ENCLAVE_SUBSCRIBE_URL.toUri()))
         }
 
@@ -64,11 +60,9 @@ internal fun SettingsRoute(
 
     val navCallbacks =
         SettingsNavCallbacks(
-            settingsRouteArgs.onCloseClick, settingsRouteArgs.onNavigateToProfileBuilder, settingsRouteArgs
-                .onNavigateToModelConfigure, settingsRouteArgs.onNavigateToByokConfigure,
-            settingsRouteArgs.onNavigateToTtsConfigure, settingsRouteArgs.onNavigateToLiveVoiceConfigure, settingsRouteArgs
-                .onNavigateToMediaConfigure,
-            settingsRouteArgs.onNavigateToLocalModelConfigure, settingsRouteArgs.onNavigateToConnectors,
+            onCloseClick, onNavigateToProfileBuilder, onNavigateToModelConfigure, onNavigateToByokConfigure,
+            onNavigateToTtsConfigure, onNavigateToLiveVoiceConfigure, onNavigateToMediaConfigure,
+            onNavigateToLocalModelConfigure, onNavigateToConnectors,
         )
 
     SettingsRouteContent(
