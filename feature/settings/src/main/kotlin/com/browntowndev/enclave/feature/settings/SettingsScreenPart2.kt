@@ -77,6 +77,8 @@ internal fun LazyListScope.settingsAboutItem(about: SettingsAboutCallbacks) {
     }
 }
 
+// ENC-943 (LongMethod, 73 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+@Suppress("LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsProviderSheetsHost(
@@ -88,71 +90,77 @@ internal fun SettingsProviderSheetsHost(
     val providers = holders.providers
     val localModels = holders.localModels
     VisionSheetSection(
-        uiState = uiState, onShowVisionSettingsSheet = vision.onShowVisionSettingsSheet,
+        uiState = uiState,
+        onShowVisionSettingsSheet = vision.onShowVisionSettingsSheet,
         onSetDefaultModel = vision.onSetDefaultModel,
     )
     ByokSheetSection(
-        callbacks = ByokSheetCallbacks(
-            uiState = uiState,
-            onShowByokSheet = byok.onShowByokSheet,
-            onNavigateToByokConfigure = byok.onNavigateToByokConfigure,
-            onStartCreateApiModelAsset = byok.onStartCreateApiModelAsset,
-            onSelectApiModelAsset = byok.onSelectApiModelAsset,
-            onSelectApiModelConfig = byok.onSelectApiModelConfig,
-            onDeleteApiModelAsset = byok.onDeleteApiModelAsset,
-            onDeleteApiModelConfig = byok.onDeleteApiModelConfig,
-            onDeleteVaultCredential = byok.onDeleteVaultCredential,
-            onConfirmDeletionWithReassignment = byok.onConfirmDeletionWithReassignment,
-            onDismissDeletionSafety = byok.onDismissDeletionSafety,
-            onDismiss = {},
-            hideAndNavigate = {},
-            hideSheet = {},
-            onRequestDeleteTarget = {},
-        ),
+        callbacks =
+            ByokSheetCallbacks(
+                uiState = uiState,
+                onShowByokSheet = byok.onShowByokSheet,
+                onNavigateToByokConfigure = byok.onNavigateToByokConfigure,
+                onStartCreateApiModelAsset = byok.onStartCreateApiModelAsset,
+                onSelectApiModelAsset = byok.onSelectApiModelAsset,
+                onSelectApiModelConfig = byok.onSelectApiModelConfig,
+                onDeleteApiModelAsset = byok.onDeleteApiModelAsset,
+                onDeleteApiModelConfig = byok.onDeleteApiModelConfig,
+                onDeleteVaultCredential = byok.onDeleteVaultCredential,
+                onConfirmDeletionWithReassignment = byok.onConfirmDeletionWithReassignment,
+                onDismissDeletionSafety = byok.onDismissDeletionSafety,
+                onDismiss = {},
+                hideAndNavigate = {},
+                hideSheet = {},
+                onRequestDeleteTarget = {},
+            ),
     )
     TtsSheetSection(
-        ttsSheetSectionArgs = TtsSheetSectionArgs(
-            uiState = uiState,
-            onShowTtsProvidersSheet = providers.onShowTtsProvidersSheet,
-            onNavigateToTtsConfigure = providers.onNavigateToTtsConfigure,
-            onStartCreateTtsProviderAsset = providers.onStartCreateTtsProviderAsset,
-            onSelectTtsProviderAsset = providers.onSelectTtsProviderAsset,
-            onDeleteTtsProviderAsset = providers.onDeleteTtsProviderAsset,
-        ),
+        ttsSheetSectionArgs =
+            TtsSheetSectionArgs(
+                uiState = uiState,
+                onShowTtsProvidersSheet = providers.onShowTtsProvidersSheet,
+                onNavigateToTtsConfigure = providers.onNavigateToTtsConfigure,
+                onStartCreateTtsProviderAsset = providers.onStartCreateTtsProviderAsset,
+                onSelectTtsProviderAsset = providers.onSelectTtsProviderAsset,
+                onDeleteTtsProviderAsset = providers.onDeleteTtsProviderAsset,
+            ),
     )
     LiveVoiceSheetSection(
-        liveVoiceSheetSectionArgs = LiveVoiceSheetSectionArgs(
-            uiState = uiState,
-            onShowLiveVoiceProvidersSheet = providers.onShowLiveVoiceProvidersSheet,
-            onNavigateToLiveVoiceConfigure = providers.onNavigateToLiveVoiceConfigure,
-            onStartCreateLiveVoiceProviderAsset = providers.onStartCreateLiveVoiceProviderAsset,
-            onSelectLiveVoiceProviderAsset = providers.onSelectLiveVoiceProviderAsset,
-            onDeleteLiveVoiceProviderAsset = providers.onDeleteLiveVoiceProviderAsset,
-        ),
+        liveVoiceSheetSectionArgs =
+            LiveVoiceSheetSectionArgs(
+                uiState = uiState,
+                onShowLiveVoiceProvidersSheet = providers.onShowLiveVoiceProvidersSheet,
+                onNavigateToLiveVoiceConfigure = providers.onNavigateToLiveVoiceConfigure,
+                onStartCreateLiveVoiceProviderAsset = providers.onStartCreateLiveVoiceProviderAsset,
+                onSelectLiveVoiceProviderAsset = providers.onSelectLiveVoiceProviderAsset,
+                onDeleteLiveVoiceProviderAsset = providers.onDeleteLiveVoiceProviderAsset,
+            ),
     )
     LocalModelsSheetSection(
-        localModelsSheetSectionArgs = LocalModelsSheetSectionArgs(
-            uiState = uiState,
-            onShowLocalModelsSheet = localModels.onShowLocalModelsSheet,
-            onNavigateToLocalModelConfigure = localModels.onNavigateToLocalModelConfigure,
-            onSelectLocalModelAsset = localModels.onSelectLocalModelAsset,
-            onSelectLocalModelConfig = localModels.onSelectLocalModelConfig,
-            onDeleteLocalModelAsset = localModels.onDeleteLocalModelAsset,
-            onDeleteLocalModelConfig = localModels.onDeleteLocalModelConfig,
-            onConfirmDeletionWithReassignment = localModels.onConfirmDeletionWithReassignment,
-            onDismissDeletionSafety = localModels.onDismissDeletionSafety,
-            onDeleteModelPack = localModels.onDeleteModelPack,
-        ),
+        localModelsSheetSectionArgs =
+            LocalModelsSheetSectionArgs(
+                uiState = uiState,
+                onShowLocalModelsSheet = localModels.onShowLocalModelsSheet,
+                onNavigateToLocalModelConfigure = localModels.onNavigateToLocalModelConfigure,
+                onSelectLocalModelAsset = localModels.onSelectLocalModelAsset,
+                onSelectLocalModelConfig = localModels.onSelectLocalModelConfig,
+                onDeleteLocalModelAsset = localModels.onDeleteLocalModelAsset,
+                onDeleteLocalModelConfig = localModels.onDeleteLocalModelConfig,
+                onConfirmDeletionWithReassignment = localModels.onConfirmDeletionWithReassignment,
+                onDismissDeletionSafety = localModels.onDismissDeletionSafety,
+                onDeleteModelPack = localModels.onDeleteModelPack,
+            ),
     )
     MediaProvidersSheetSection(
-        mediaProvidersSheetSectionArgs = MediaProvidersSheetSectionArgs(
-            uiState = uiState,
-            onShowMediaProvidersSheet = providers.onShowMediaProvidersSheet,
-            onNavigateToMediaConfigure = providers.onNavigateToMediaConfigure,
-            onStartCreateMediaProviderAsset = providers.onStartCreateMediaProviderAsset,
-            onSelectMediaProviderAsset = providers.onSelectMediaProviderAsset,
-            onDeleteMediaProviderAsset = providers.onDeleteMediaProviderAsset,
-        ),
+        mediaProvidersSheetSectionArgs =
+            MediaProvidersSheetSectionArgs(
+                uiState = uiState,
+                onShowMediaProvidersSheet = providers.onShowMediaProvidersSheet,
+                onNavigateToMediaConfigure = providers.onNavigateToMediaConfigure,
+                onStartCreateMediaProviderAsset = providers.onStartCreateMediaProviderAsset,
+                onSelectMediaProviderAsset = providers.onSelectMediaProviderAsset,
+                onDeleteMediaProviderAsset = providers.onDeleteMediaProviderAsset,
+            ),
     )
 }
 
@@ -169,24 +177,30 @@ internal fun SettingsInfoSheetsHost(
     val info = holders.info
     DataControlsSheetSection(uiState = uiState, actions = dataControls)
     MemoriesSheetSection(
-        memoriesSheetSectionArgs = MemoriesSheetSectionArgs(
-            uiState = uiState,
-            onShowMemoriesSheet = memories.onShowMemoriesSheet,
-            onAddMemory = memories.onAddMemory,
-            onEditMemory = memories.onEditMemory,
-            onUpdateMemoryDraft = memories.onUpdateMemoryDraft,
-            onSaveMemory = memories.onSaveMemory,
-            onCancelMemoryEdit = memories.onCancelMemoryEdit,
-            onDeleteMemory = memories.onDeleteMemory,
-        ),
+        memoriesSheetSectionArgs =
+            MemoriesSheetSectionArgs(
+                uiState = uiState,
+                onShowMemoriesSheet = memories.onShowMemoriesSheet,
+                onAddMemory = memories.onAddMemory,
+                onEditMemory = memories.onEditMemory,
+                onUpdateMemoryDraft = memories.onUpdateMemoryDraft,
+                onSaveMemory = memories.onSaveMemory,
+                onCancelMemoryEdit = memories.onCancelMemoryEdit,
+                onDeleteMemory = memories.onDeleteMemory,
+            ),
     )
     SearchSkillSheetSection(uiState = uiState, onShowSearchSkillSheet = showSearchSkillSheet, actions = searchSkill)
     InfoSheetsSection(
-        uiState = uiState, onShowOssLicensesSheet = info.onShowOssLicensesSheet, onShowTosSheet = info.onShowTosSheet,
-        onShowUsageSpendSheet = info.onShowUsageSpendSheet, onUsageSpendPeriodChange = info.onUsageSpendPeriodChange,
+        uiState = uiState,
+        onShowOssLicensesSheet = info.onShowOssLicensesSheet,
+        onShowTosSheet = info.onShowTosSheet,
+        onShowUsageSpendSheet = info.onShowUsageSpendSheet,
+        onUsageSpendPeriodChange = info.onUsageSpendPeriodChange,
     )
     VaultReauthSheetSection(
-        uiState = uiState, onSubmitVaultReauthPassword = info.onSubmitVaultReauthPassword,
-        onConfirmAdoptCloudFromSettings = info.onConfirmAdoptCloudFromSettings, onCancelVaultReauth = info.onCancelVaultReauth,
+        uiState = uiState,
+        onSubmitVaultReauthPassword = info.onSubmitVaultReauthPassword,
+        onConfirmAdoptCloudFromSettings = info.onConfirmAdoptCloudFromSettings,
+        onCancelVaultReauth = info.onCancelVaultReauth,
     )
 }

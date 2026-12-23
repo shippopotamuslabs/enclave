@@ -7,13 +7,13 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 import com.browntowndev.enclave.core.infrastructure.data.FakeMessageDaos
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
-import com.browntowndev.enclave.core.infrastructure.data.testParentMessage
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FakeMessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
+import com.browntowndev.enclave.core.infrastructure.data.testParentMessage
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import com.google.firebase.firestore.DocumentSnapshot
 import io.mockk.mockk

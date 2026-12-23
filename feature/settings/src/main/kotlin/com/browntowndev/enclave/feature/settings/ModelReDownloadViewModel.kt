@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
-import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-
 private data class ObserveDownloadProgressArgs(
     val key: String,
     val observerJobs: MutableMap<String, Job>,
@@ -31,7 +30,6 @@ private data class ObserveDownloadProgressArgs(
     val progressOf: (DownloadWorkSnapshot) -> Float?,
     val onCleared: (String) -> Unit,
 )
-
 
 @HiltViewModel
 class ModelReDownloadViewModel
@@ -68,20 +66,21 @@ class ModelReDownloadViewModel
                 reDownloadModelUseCase(LocalModelId(modelId))
                     .onSuccess {
                         observeDownloadProgress(
-                            observeDownloadProgressArgs = ObserveDownloadProgressArgs(
-                                key = modelId,
-                                observerJobs = modelObserverJobs,
-                                readStates = { it.modelStates },
-                                updateState = ::withModelState,
-                                progressOf = { workInfo ->
-                                if (workInfo.totalBytes > 0) {
-                                    workInfo.downloadedBytes.toFloat() / workInfo.totalBytes.toFloat()
-                                } else {
-                                    null
-                                }
-                            },
-                                onCleared = { activeModelIds -= it },
-                            ),
+                            observeDownloadProgressArgs =
+                                ObserveDownloadProgressArgs(
+                                    key = modelId,
+                                    observerJobs = modelObserverJobs,
+                                    readStates = { it.modelStates },
+                                    updateState = ::withModelState,
+                                    progressOf = { workInfo ->
+                                        if (workInfo.totalBytes > 0) {
+                                            workInfo.downloadedBytes.toFloat() / workInfo.totalBytes.toFloat()
+                                        } else {
+                                            null
+                                        }
+                                    },
+                                    onCleared = { activeModelIds -= it },
+                                ),
                         )
                     }.onFailure { error ->
                         errorHandler.handleExpected(
@@ -117,14 +116,15 @@ class ModelReDownloadViewModel
                             activePackIds -= packId
                         } else {
                             observeDownloadProgress(
-                                observeDownloadProgressArgs = ObserveDownloadProgressArgs(
-                                    key = packId,
-                                    observerJobs = packObserverJobs,
-                                    readStates = { it.packStates },
-                                    updateState = ::withPackState,
-                                    progressOf = { workInfo -> workInfo.aggregateProgress },
-                                    onCleared = { activePackIds -= it },
-                                ),
+                                observeDownloadProgressArgs =
+                                    ObserveDownloadProgressArgs(
+                                        key = packId,
+                                        observerJobs = packObserverJobs,
+                                        readStates = { it.packStates },
+                                        updateState = ::withPackState,
+                                        progressOf = { workInfo -> workInfo.aggregateProgress },
+                                        onCleared = { activePackIds -= it },
+                                    ),
                             )
                         }
                     }.onFailure { error ->
@@ -155,9 +155,7 @@ class ModelReDownloadViewModel
             var seenLiveWork: Boolean = false
         }
 
-        private fun observeDownloadProgress(
-            observeDownloadProgressArgs: ObserveDownloadProgressArgs,
-        ) {
+        private fun observeDownloadProgress(observeDownloadProgressArgs: ObserveDownloadProgressArgs) {
             observeDownloadProgressArgs.observerJobs[observeDownloadProgressArgs.key]?.cancel()
             val job =
                 viewModelScope.launch {
@@ -166,21 +164,28 @@ class ModelReDownloadViewModel
                         observeDownloadWorkUseCase()
                             .takeWhile { workInfo ->
                                 handleProgressSnapshot(
-                                    handleProgressSnapshotArgs = HandleProgressSnapshotArgs(
-                                        workInfo = workInfo,
-                                        tracker = tracker,
-                                        key = observeDownloadProgressArgs.key,
-                                        updateState = observeDownloadProgressArgs.updateState,
-                                        progressOf = observeDownloadProgressArgs.progressOf,
-                                        onCleared = observeDownloadProgressArgs.onCleared,
-                                    ),
+                                    handleProgressSnapshotArgs =
+                                        HandleProgressSnapshotArgs(
+                                            workInfo = workInfo,
+                                            tracker = tracker,
+                                            key = observeDownloadProgressArgs.key,
+                                            updateState = observeDownloadProgressArgs.updateState,
+                                            progressOf = observeDownloadProgressArgs.progressOf,
+                                            onCleared = observeDownloadProgressArgs.onCleared,
+                                        ),
                                 )
                             }.collect()
                         // Flow ended without a terminal snapshot: the download was
                         // interrupted, never leave a stale Downloading entry (ENC-911).
                         if (_uiState.value.let(observeDownloadProgressArgs.readStates).containsKey(observeDownloadProgressArgs.key)) {
-                            markTerminal(observeDownloadProgressArgs.key, failedProgress(), FAILURE_DELAY_MS, observeDownloadProgressArgs
-                                .updateState, observeDownloadProgressArgs.onCleared)
+                            markTerminal(
+                                observeDownloadProgressArgs.key,
+                                failedProgress(),
+                                FAILURE_DELAY_MS,
+                                observeDownloadProgressArgs
+                                    .updateState,
+                                observeDownloadProgressArgs.onCleared,
+                            )
                         }
                     } finally {
                         if (observeDownloadProgressArgs.observerJobs[observeDownloadProgressArgs.key] === currentCoroutineContext()[Job]) {
@@ -200,52 +205,94 @@ class ModelReDownloadViewModel
             val onCleared: (String) -> Unit,
         )
 
-        private suspend fun handleProgressSnapshot(
-            handleProgressSnapshotArgs: HandleProgressSnapshotArgs,
-        ): Boolean {
+        private suspend fun handleProgressSnapshot(handleProgressSnapshotArgs: HandleProgressSnapshotArgs): Boolean {
             if (handleProgressSnapshotArgs.workInfo == null) {
-                return handleMissingWork(handleProgressSnapshotArgs.tracker, handleProgressSnapshotArgs.key, handleProgressSnapshotArgs
-                    .updateState, handleProgressSnapshotArgs.onCleared)
+                return handleMissingWork(
+                    handleProgressSnapshotArgs.tracker,
+                    handleProgressSnapshotArgs.key,
+                    handleProgressSnapshotArgs
+                        .updateState,
+                    handleProgressSnapshotArgs.onCleared,
+                )
             }
             return when {
                 handleProgressSnapshotArgs.workInfo.isTerminalSuccess -> {
-                    markTerminal(handleProgressSnapshotArgs.key, ReDownloadProgressUi.Complete, SUCCESS_DELAY_MS, handleProgressSnapshotArgs
-                        .updateState, handleProgressSnapshotArgs.onCleared)
+                    markTerminal(
+                        handleProgressSnapshotArgs.key,
+                        ReDownloadProgressUi.Complete,
+                        SUCCESS_DELAY_MS,
+                        handleProgressSnapshotArgs
+                            .updateState,
+                        handleProgressSnapshotArgs.onCleared,
+                    )
                     false
                 }
                 isFailedWork(handleProgressSnapshotArgs.workInfo) -> {
-                    markTerminal(handleProgressSnapshotArgs.key, failedProgress(), FAILURE_DELAY_MS, handleProgressSnapshotArgs
-                        .updateState, handleProgressSnapshotArgs.onCleared)
+                    markTerminal(
+                        handleProgressSnapshotArgs.key,
+                        failedProgress(),
+                        FAILURE_DELAY_MS,
+                        handleProgressSnapshotArgs
+                            .updateState,
+                        handleProgressSnapshotArgs.onCleared,
+                    )
                     false
                 }
-                handleProgressSnapshotArgs.workInfo.isIntermediateDownloadSuccess || handleProgressSnapshotArgs.workInfo.isFinalizing -> {
-                    handleProgressSnapshotArgs.tracker.awaitingFinalizer = true
-                    handleProgressSnapshotArgs.tracker.seenLiveWork = true
-                    _uiState.update {
-                        handleProgressSnapshotArgs.updateState(it, handleProgressSnapshotArgs.key, ReDownloadProgressUi
-                            .Finalizing(handleProgressSnapshotArgs.workInfo.postProcessProgress))
-                    }
-                    true
-                }
-                isQueuedWork(handleProgressSnapshotArgs.workInfo) -> {
-                    // Not running yet (e.g. waiting on wifi): keep
-                    // the queued marker, never render Downloading.
-                    _uiState.update { handleProgressSnapshotArgs.updateState(it, handleProgressSnapshotArgs.key, ReDownloadProgressUi
-                        .Queued) }
-                    true
-                }
-                handleProgressSnapshotArgs.workInfo.lifecycle == DownloadWorkLifecycle.RUNNING -> {
-                    handleProgressSnapshotArgs.tracker.seenLiveWork = true
-                    handleProgressSnapshotArgs.progressOf(handleProgressSnapshotArgs.workInfo)?.let { progress ->
-                        _uiState.update {
-                            handleProgressSnapshotArgs.updateState(it, handleProgressSnapshotArgs.key, ReDownloadProgressUi
-                                .Downloading(progress))
-                        }
-                    }
-                    true
-                }
+                handleProgressSnapshotArgs.workInfo.isIntermediateDownloadSuccess || handleProgressSnapshotArgs.workInfo.isFinalizing ->
+                    handleFinalizing(
+                        handleProgressSnapshotArgs,
+                        handleProgressSnapshotArgs.workInfo.postProcessProgress,
+                    )
+                isQueuedWork(handleProgressSnapshotArgs.workInfo) -> handleQueued(handleProgressSnapshotArgs)
+                handleProgressSnapshotArgs.workInfo.lifecycle == DownloadWorkLifecycle.RUNNING ->
+                    handleRunning(handleProgressSnapshotArgs)
                 else -> true
             }
+        }
+
+        private fun handleFinalizing(
+            handleProgressSnapshotArgs: HandleProgressSnapshotArgs,
+            postProcessProgress: Float?,
+        ): Boolean {
+            handleProgressSnapshotArgs.tracker.awaitingFinalizer = true
+            handleProgressSnapshotArgs.tracker.seenLiveWork = true
+            _uiState.update {
+                handleProgressSnapshotArgs.updateState(
+                    it,
+                    handleProgressSnapshotArgs.key,
+                    ReDownloadProgressUi.Finalizing(postProcessProgress),
+                )
+            }
+            return true
+        }
+
+        private fun handleQueued(handleProgressSnapshotArgs: HandleProgressSnapshotArgs): Boolean {
+            // Not running yet (e.g. waiting on wifi): keep
+            // the queued marker, never render Downloading.
+            _uiState.update {
+                handleProgressSnapshotArgs.updateState(
+                    it,
+                    handleProgressSnapshotArgs.key,
+                    ReDownloadProgressUi.Queued,
+                )
+            }
+            return true
+        }
+
+        private fun handleRunning(handleProgressSnapshotArgs: HandleProgressSnapshotArgs): Boolean {
+            handleProgressSnapshotArgs.tracker.seenLiveWork = true
+            handleProgressSnapshotArgs.workInfo?.let { workInfo ->
+                handleProgressSnapshotArgs.progressOf(workInfo)?.let { progress ->
+                    _uiState.update {
+                        handleProgressSnapshotArgs.updateState(
+                            it,
+                            handleProgressSnapshotArgs.key,
+                            ReDownloadProgressUi.Downloading(progress),
+                        )
+                    }
+                }
+            }
+            return true
         }
 
         private suspend fun handleMissingWork(

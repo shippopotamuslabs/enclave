@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import androidx.room.withTransaction
-import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
+import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import javax.inject.Inject
 import javax.inject.Singleton
 

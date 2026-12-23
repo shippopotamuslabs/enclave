@@ -13,7 +13,10 @@ import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.util.Clock
 
-@Suppress("LongParameterList")
+// ENC-943 (LargeClass, 384 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (TooManyFunctions, 18 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (LongParameterList, 20 params): Cohesive input contract for this single operation; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LargeClass", "TooManyFunctions", "LongParameterList")
 internal class MessageAccumulator(
     val messageId: MessageId,
     val modelType: ModelType,

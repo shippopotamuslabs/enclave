@@ -37,6 +37,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * components are deliberately different sizes and treatments for different
  * jobs (ENC-976); do not add a third variant or restyle call sites locally.
  */
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveSecondaryIconButton(
     onClick: () -> Unit,
@@ -71,6 +73,8 @@ fun EnclaveSecondaryIconButton(
 }
 
 /** Painter overload of [EnclaveSecondaryIconButton]; same contract. */
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveSecondaryIconButton(
     onClick: () -> Unit,
@@ -135,6 +139,8 @@ fun EnclaveSecondaryIconButton(
  * at [EnclaveNeoTokens.trailingActionSize] — best via
  * [EnclavePasswordVisibilityToggle] rather than calling this directly.
  */
+// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveIconButton(
     onClick: () -> Unit,
@@ -167,6 +173,8 @@ fun EnclaveIconButton(
 }
 
 /** Painter overload of [EnclaveIconButton]; same contract. */
+// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveIconButton(
     onClick: () -> Unit,
@@ -198,6 +206,8 @@ fun EnclaveIconButton(
     )
 }
 
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 private fun EnclaveIconButtonCore(
     onClick: () -> Unit,

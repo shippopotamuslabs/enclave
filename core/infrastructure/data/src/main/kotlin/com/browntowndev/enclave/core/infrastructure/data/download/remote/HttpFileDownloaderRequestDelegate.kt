@@ -29,6 +29,8 @@ internal const val MAX_REDIRECTS = 5
 internal val CONTENT_RANGE_REGEX =
     Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
 
+// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class DownloadIoOperations(
     val requireTrusted: (Request, Response) -> Unit,
     val requireSuccessful: (Response, String, String) -> Unit,
@@ -218,7 +220,9 @@ internal suspend fun kotlinx.coroutines.CoroutineScope.consumeDownloadResponse(
     )
 }
 
-internal class HttpFileDownloaderRequestDelegate(private val okHttpClient: OkHttpClient) {
+internal class HttpFileDownloaderRequestDelegate(
+    private val okHttpClient: OkHttpClient,
+) {
     fun executeWithTrustedRedirects(initialRequest: Request): Response {
         var currentRequest = initialRequest
         val rangeHeader = initialRequest.header("Range")

@@ -77,7 +77,11 @@ internal data class SettingsUiStateCreateArgs(
     val providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
 )
 
+// ENC-943 (LargeClass, 473 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+@Suppress("LargeClass")
 class SettingsUiStateAssembler
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val localModelAssetUiMapper: LocalModelAssetUiMapper,
@@ -90,6 +94,8 @@ class SettingsUiStateAssembler
         private val usageSpendUiMapper: UsageSpendUiMapper,
         private val modelPackUiMapper: ModelPackUiMapper,
     ) {
+        // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        @Suppress("LongParameterList")
         constructor(
             localModelAssetUiMapper: LocalModelAssetUiMapper,
             apiModelAssetUiMapper: ApiModelAssetUiMapper,
@@ -111,7 +117,8 @@ class SettingsUiStateAssembler
             modelPackUiMapper = modelPackUiMapper,
         )
 
-        @Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod")
+        // ENC-943 (LongMethod, 363 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
+        @Suppress("LongMethod")
         internal fun create(args: SettingsUiStateCreateArgs): SettingsUiState {
             val persistedSettings = args.persistedSettings
             val localAssets = args.localAssets
@@ -235,51 +242,55 @@ class SettingsUiStateAssembler
 
             val apiDiscovery =
                 discoveryFor(
-                    discoveryForArgs = DiscoveryForArgs(
-                        discovered = apiState.discoveredApiModels,
-                        query = apiState.modelSearchQuery,
-                        providerFilters = apiState.modelProviderFilters,
-                        sortOption = apiState.modelSortOption,
-                        isLoading = apiState.isDiscoveringApiModels,
-                        isTruncated = apiState.isDiscoveryTruncated,
-                        requireChatCapability = true,
-                    ),
+                    discoveryForArgs =
+                        DiscoveryForArgs(
+                            discovered = apiState.discoveredApiModels,
+                            query = apiState.modelSearchQuery,
+                            providerFilters = apiState.modelProviderFilters,
+                            sortOption = apiState.modelSortOption,
+                            isLoading = apiState.isDiscoveringApiModels,
+                            isTruncated = apiState.isDiscoveryTruncated,
+                            requireChatCapability = true,
+                        ),
                 )
 
             val ttsDiscovery =
                 discoveryFor(
-                    discoveryForArgs = DiscoveryForArgs(
-                        discovered = ttsState.discoveredApiModels,
-                        query = ttsState.modelSearchQuery,
-                        providerFilters = ttsState.modelProviderFilters,
-                        sortOption = ttsState.modelSortOption,
-                        isLoading = ttsState.isDiscoveringApiModels,
-                        isTruncated = ttsState.isDiscoveryTruncated,
-                    ),
+                    discoveryForArgs =
+                        DiscoveryForArgs(
+                            discovered = ttsState.discoveredApiModels,
+                            query = ttsState.modelSearchQuery,
+                            providerFilters = ttsState.modelProviderFilters,
+                            sortOption = ttsState.modelSortOption,
+                            isLoading = ttsState.isDiscoveringApiModels,
+                            isTruncated = ttsState.isDiscoveryTruncated,
+                        ),
                 )
 
             val liveVoiceDiscovery =
                 discoveryFor(
-                    discoveryForArgs = DiscoveryForArgs(
-                        discovered = liveVoiceState.discoveredApiModels,
-                        query = liveVoiceState.modelSearchQuery,
-                        providerFilters = liveVoiceState.modelProviderFilters,
-                        sortOption = liveVoiceState.modelSortOption,
-                        isLoading = liveVoiceState.isDiscoveringApiModels,
-                        isTruncated = liveVoiceState.isDiscoveryTruncated,
-                    ),
+                    discoveryForArgs =
+                        DiscoveryForArgs(
+                            discovered = liveVoiceState.discoveredApiModels,
+                            query = liveVoiceState.modelSearchQuery,
+                            providerFilters = liveVoiceState.modelProviderFilters,
+                            sortOption = liveVoiceState.modelSortOption,
+                            isLoading = liveVoiceState.isDiscoveringApiModels,
+                            isTruncated = liveVoiceState.isDiscoveryTruncated,
+                        ),
                 )
 
             val mediaDiscovery =
                 discoveryFor(
-                    discoveryForArgs = DiscoveryForArgs(
-                        discovered = mediaState.discoveredApiModels,
-                        query = mediaState.modelSearchQuery,
-                        providerFilters = mediaState.modelProviderFilters,
-                        sortOption = mediaState.modelSortOption,
-                        isLoading = mediaState.isDiscoveringApiModels,
-                        isTruncated = mediaState.isDiscoveryTruncated,
-                    ),
+                    discoveryForArgs =
+                        DiscoveryForArgs(
+                            discovered = mediaState.discoveredApiModels,
+                            query = mediaState.modelSearchQuery,
+                            providerFilters = mediaState.modelProviderFilters,
+                            sortOption = mediaState.modelSortOption,
+                            isLoading = mediaState.isDiscoveringApiModels,
+                            isTruncated = mediaState.isDiscoveryTruncated,
+                        ),
                 )
 
             val providedAssetsForEditingSlot =
@@ -554,9 +565,7 @@ class SettingsUiStateAssembler
                 )
             }
 
-        private fun discoveryFor(
-            discoveryForArgs: DiscoveryForArgs,
-        ): ApiModelDiscoveryUiState {
+        private fun discoveryFor(discoveryForArgs: DiscoveryForArgs): ApiModelDiscoveryUiState {
             val models = discoveryForArgs.discovered.map(DiscoveredApiModel::toUi)
             val filtered =
                 apiDiscoveryUiFilter.filter(

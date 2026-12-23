@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelArtifact
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityType
@@ -10,10 +11,12 @@ import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.ModelScanClassifier
 import com.browntowndev.enclave.domain.model.download.QnnPackResolution
 import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
-import com.browntowndev.enclave.core.logging.LoggingPort
 import java.io.File
 
-internal class ModelFileScannerScanDelegate(private val logger: LoggingPort, private val delegate: ModelFileScannerDelegate) {
+internal class ModelFileScannerScanDelegate(
+    private val logger: LoggingPort,
+    private val delegate: ModelFileScannerDelegate,
+) {
     internal data class ArtifactScanResult(
         val missing: Boolean = false,
         val invalid: Boolean = false,
@@ -109,12 +112,13 @@ internal class ModelFileScannerScanDelegate(private val logger: LoggingPort, pri
         val tempLength = if (tempExists) tempFile.length() else 0L
 
         return when {
-            tempExists && tempLength > 0 -> scanPartialArtifact(
-                artifact = artifact,
-                tempFile = tempFile,
-                metaFile = metaFile,
-                tempLength = tempLength,
-            )
+            tempExists && tempLength > 0 ->
+                scanPartialArtifact(
+                    artifact = artifact,
+                    tempFile = tempFile,
+                    metaFile = metaFile,
+                    tempLength = tempLength,
+                )
             fileExists && file.length() == artifact.sizeInBytes -> {
                 logger.debug(MODEL_FILE_SCANNER_TAG, "Model artifact $filename is valid (size matches)")
                 ArtifactScanResult()
@@ -127,12 +131,13 @@ internal class ModelFileScannerScanDelegate(private val logger: LoggingPort, pri
                 )
                 ArtifactScanResult(invalid = true)
             }
-            else -> scanMissingArtifact(
-                tempFile = tempFile,
-                metaFile = metaFile,
-                filename = filename,
-                tempExists = tempExists,
-            )
+            else ->
+                scanMissingArtifact(
+                    tempFile = tempFile,
+                    metaFile = metaFile,
+                    filename = filename,
+                    tempExists = tempExists,
+                )
         }
     }
 

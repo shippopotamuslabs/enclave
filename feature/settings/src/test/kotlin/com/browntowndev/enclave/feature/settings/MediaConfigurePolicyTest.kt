@@ -1,14 +1,14 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.byok.isMediaProviderSaveEnabled
+import com.browntowndev.enclave.core.ui.component.byok.locksMediaTaskToggles
+import com.browntowndev.enclave.core.ui.component.byok.showsMediaBaseUrlOverride
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import com.browntowndev.enclave.core.ui.component.byok.isMediaProviderSaveEnabled
-import com.browntowndev.enclave.core.ui.component.byok.locksMediaTaskToggles
-import com.browntowndev.enclave.core.ui.component.byok.showsMediaBaseUrlOverride
 
 class MediaConfigurePolicyTest {
     @Test
@@ -27,7 +27,6 @@ class MediaConfigurePolicyTest {
         assertFalse(ApiProvider.XAI.locksMediaTaskToggles(setOf(MediaTask.TEXT_TO_IMAGE)))
         assertFalse(ApiProvider.GOOGLE.locksMediaTaskToggles(setOf(MediaTask.TEXT_TO_IMAGE)))
     }
-
 
     @Test
     fun `isMediaProviderSaveEnabled requires at least one image task for image capability`() {

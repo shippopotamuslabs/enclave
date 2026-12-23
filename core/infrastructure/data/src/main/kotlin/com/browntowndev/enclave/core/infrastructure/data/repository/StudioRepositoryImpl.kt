@@ -19,10 +19,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
-import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,10 +27,16 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
 
 @Suppress("TooManyFunctions")
 @Singleton
 class StudioRepositoryImpl
+    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val studioMediaDao: StudioMediaDao,
@@ -124,54 +126,63 @@ class StudioRepositoryImpl
         override suspend fun reportGenerationError(message: String?) {
             generationDelegate.reportGenerationError(message)
         }
+
         override suspend fun clearGenerationError() {
             generationDelegate.clearGenerationError()
         }
+
         override fun reportGenerationProgress(progress: ImageGenerationProgress?) {
             generationDelegate.reportGenerationProgress(progress)
         }
+
         override fun clearGenerationProgress() {
             generationDelegate.clearGenerationProgress()
         }
+
         @Synchronized
-        override fun reportActiveGeneration(generation: ActiveStudioGeneration): Boolean {
-            return generationDelegate.reportActiveGeneration(generation)
-        }
+        override fun reportActiveGeneration(generation: ActiveStudioGeneration): Boolean =
+            generationDelegate.reportActiveGeneration(generation)
+
         @Synchronized
         override fun hasActiveGeneration(): Boolean = generationDelegate.hasActiveGeneration()
+
         @Synchronized
         override fun clearActiveGeneration() {
             generationDelegate.clearActiveGeneration()
         }
+
         @Synchronized
-        override fun clearActiveGenerationIfOwned(generationId: String): Boolean {
-            return generationDelegate.clearActiveGenerationIfOwned(generationId)
-        }
+        override fun clearActiveGenerationIfOwned(generationId: String): Boolean =
+            generationDelegate.clearActiveGenerationIfOwned(generationId)
+
         @Synchronized
-        override fun clearGenerationProgressIfOwned(generationId: String): Boolean {
-            return generationDelegate.clearGenerationProgressIfOwned(generationId)
-        }
+        override fun clearGenerationProgressIfOwned(generationId: String): Boolean =
+            generationDelegate.clearGenerationProgressIfOwned(generationId)
+
         override suspend fun reconcilePersistedActiveGeneration() {
             generationDelegate.reconcilePersistedActiveGeneration()
         }
+
         override suspend fun addEphemeralMedia(asset: StudioMediaAsset) {
             ephemeralDelegate.addEphemeralMedia(asset)
         }
+
         override suspend fun updateEphemeralMedia(asset: StudioMediaAsset) {
             ephemeralDelegate.updateEphemeralMedia(asset)
         }
+
         override suspend fun removeEphemeralMedia(id: String) {
             ephemeralDelegate.removeEphemeralMedia(id)
         }
+
         override suspend fun saveMedia(
             localUri: String,
             prompt: String,
             mediaType: String,
             albumId: String?,
             createdAt: Long?,
-        ): StudioMediaAsset {
-            return mediaWriteDelegate.saveMedia(localUri, prompt, mediaType, albumId, createdAt)
-        }
+        ): StudioMediaAsset = mediaWriteDelegate.saveMedia(localUri, prompt, mediaType, albumId, createdAt)
+
         override suspend fun saveMedia(
             bytes: ByteArray,
             prompt: String,
@@ -179,9 +190,11 @@ class StudioRepositoryImpl
             albumId: String?,
             createdAt: Long?,
         ): StudioMediaAsset = mediaWriteDelegate.saveMedia(bytes, prompt, mediaType, albumId, createdAt)
+
         override suspend fun updateMedia(asset: StudioMediaAsset) {
             mediaWriteDelegate.updateMedia(asset)
         }
+
         override suspend fun promoteEphemeralMedia(
             id: String,
             albumId: String?,
@@ -247,6 +260,7 @@ class StudioRepositoryImpl
         override suspend fun deleteMedia(id: String) {
             mediaWriteDelegate.deleteMedia(id)
         }
+
         override suspend fun deleteAllMedia() {
             val purgeCutoffMillis = System.currentTimeMillis()
             transactionProvider.runInTransaction {
@@ -280,6 +294,7 @@ class StudioRepositoryImpl
         ) {
             mediaWriteDelegate.materializeDownloadedMedia(id, bytes)
         }
+
         private fun localFileExists(localUri: String): Boolean {
             if (localUri.startsWith("content://")) {
                 return runCatching {
@@ -293,24 +308,26 @@ class StudioRepositoryImpl
 
         private fun localPath(localUri: String): String = localUri.replace("file://", "")
 
-        override suspend fun createAlbum(name: String): String {
-            return albumDelegate.createAlbum(name)
-        }
+        override suspend fun createAlbum(name: String): String = albumDelegate.createAlbum(name)
+
         override suspend fun renameAlbum(
             id: String,
             name: String,
         ) {
             albumDelegate.renameAlbum(id, name)
         }
+
         override suspend fun deleteAlbum(id: String) {
             albumDelegate.deleteAlbum(id)
         }
+
         override suspend fun moveMediaToAlbum(
             mediaIds: List<String>,
             albumId: String,
         ) {
             albumDelegate.moveMediaToAlbum(mediaIds, albumId)
         }
+
         override suspend fun readMediaBytes(localUri: String): ByteArray? =
             withContext(Dispatchers.IO) {
                 if (localUri.startsWith("content://")) {

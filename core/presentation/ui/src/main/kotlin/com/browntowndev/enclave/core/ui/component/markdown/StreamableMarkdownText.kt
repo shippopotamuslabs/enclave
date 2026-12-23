@@ -50,6 +50,8 @@ private val markdownDocumentCache = ConcurrentHashMap<String, Document>(64)
  * @param onLinkClick Optional callback for link clicks
  * @param isPreview When true, renders plain text instead of markdown (for Compose Preview compatibility)
  */
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun StreamableMarkdownText(
     modifier: Modifier = Modifier,

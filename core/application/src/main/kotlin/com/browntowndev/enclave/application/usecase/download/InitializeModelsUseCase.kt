@@ -24,6 +24,8 @@ import javax.inject.Inject
  * Fetches remote config, registers expected models in registry, and checks which models need to be downloaded.
  */
 open class InitializeModelsUseCase
+    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val modelConfigFetcher: ModelConfigFetcherPort,

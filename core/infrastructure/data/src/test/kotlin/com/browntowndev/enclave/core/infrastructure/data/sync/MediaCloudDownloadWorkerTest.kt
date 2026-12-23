@@ -207,7 +207,12 @@ class MediaCloudDownloadWorkerTest {
             MediaCloudDownloadWorker(
                 appContext,
                 workerParameters,
-                DownloadStudioMediaFromCloudUseCase(studioRepository, FirebaseCloudStorageAdapter(storage, loggingPort), cryptoManager, userIdProvider),
+                DownloadStudioMediaFromCloudUseCase(
+                    studioRepository,
+                    FirebaseCloudStorageAdapter(storage, loggingPort),
+                    cryptoManager,
+                    userIdProvider,
+                ),
                 loggingPort,
                 userIdProvider,
                 telemetryEventPort,

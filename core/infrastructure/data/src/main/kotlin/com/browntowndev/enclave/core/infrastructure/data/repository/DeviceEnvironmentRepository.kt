@@ -4,13 +4,13 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.StatFs
-import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.util.formatBytes
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 
 /**
  * Repository for device environment checks.

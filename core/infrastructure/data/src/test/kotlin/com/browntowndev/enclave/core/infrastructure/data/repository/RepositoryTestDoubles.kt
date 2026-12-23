@@ -121,7 +121,9 @@ fun testWorkInfo(
         progress,
         0,
         0,
-        androidx.work.Constraints.Builder().build(),
+        androidx.work.Constraints
+            .Builder()
+            .build(),
         0L,
         null,
         0L,
@@ -165,7 +167,8 @@ fun testApiKeyManager(
 fun EnclaveDatabase.chatRepositoryImpl(
     syncTrigger: CloudSyncTrigger,
     transactionProvider: com.browntowndev.enclave.core.testing.FakeTransactionProvider =
-        com.browntowndev.enclave.core.testing.FakeTransactionProvider(),
+        com.browntowndev.enclave.core.testing
+            .FakeTransactionProvider(),
 ): ChatRepositoryImpl =
     ChatRepositoryImpl(
         syncTrigger = syncTrigger,

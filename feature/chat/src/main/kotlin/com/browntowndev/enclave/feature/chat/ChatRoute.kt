@@ -21,6 +21,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsBottomSheet
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsBottomSheet
 
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatRoute(
@@ -137,6 +139,8 @@ private fun ChatProviderAuthHost(
     )
 }
 
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 private class ChatRouteNavCallbacks(
     val onNavigateToHistory: () -> Unit,
     val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,

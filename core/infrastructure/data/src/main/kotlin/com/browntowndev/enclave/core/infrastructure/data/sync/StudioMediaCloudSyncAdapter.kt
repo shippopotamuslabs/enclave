@@ -36,7 +36,8 @@ class StudioMediaCloudSyncAdapter
         override suspend fun pendingUploads(): List<PendingStudioMediaUpload> {
             val pending = studioMediaDao.getPendingUploads().map { decrypt(it) }
             val recovered =
-                studioMediaDao.getFailedUploads()
+                studioMediaDao
+                    .getFailedUploads()
                     .map { decrypt(it) }
                     .filter { hasLocalBytes(it.mediaUri) }
             return (pending + recovered).map { media ->
@@ -48,8 +49,7 @@ class StudioMediaCloudSyncAdapter
             }
         }
 
-        private fun decrypt(media: StudioMediaEntity): StudioMediaEntity =
-            SensitiveEntityFieldEncryptors.decrypt(media, healer, null)
+        private fun decrypt(media: StudioMediaEntity): StudioMediaEntity = SensitiveEntityFieldEncryptors.decrypt(media, healer, null)
 
         private fun hasLocalBytes(mediaUri: String): Boolean =
             when {

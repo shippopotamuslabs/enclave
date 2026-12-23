@@ -87,6 +87,8 @@ open class SearchToolExecutorImpl
             )
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         private suspend fun executeSearchOutcome(
             request: ToolCallRequest,
             settings: SettingsData,

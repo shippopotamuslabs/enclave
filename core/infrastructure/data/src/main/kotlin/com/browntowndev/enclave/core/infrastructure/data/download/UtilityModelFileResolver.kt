@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
@@ -8,9 +11,6 @@ import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,12 +33,13 @@ class UtilityModelFileResolver
                     UtilityType.SD15_QNN_PACK -> resolveSd15Pack(metadata, modelsDir)
                     UtilityType.SDXL_QNN_PACK -> resolveSdxlPack(metadata.sha256, modelsDir)
                     UtilityType.JUGGERNAUT_XL_QNN_PACK -> resolveJuggernautPack(metadata.sha256, modelsDir)
-                    else -> resolvePlainFile(
-                        modelsDir = modelsDir,
-                        fileName = metadata.localFileName,
-                        expectedSizeInBytes = metadata.sizeInBytes,
-                        expectedSha256 = metadata.sha256,
-                    )
+                    else ->
+                        resolvePlainFile(
+                            modelsDir = modelsDir,
+                            fileName = metadata.localFileName,
+                            expectedSizeInBytes = metadata.sizeInBytes,
+                            expectedSha256 = metadata.sha256,
+                        )
                 }
             }
 

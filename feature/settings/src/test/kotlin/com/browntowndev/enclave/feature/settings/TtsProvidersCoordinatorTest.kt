@@ -227,8 +227,11 @@ class TtsProvidersCoordinatorTest {
             coordinator.onTtsAssetFieldChange(this, state, MutableStateFlow("k"), assignments, asset)
             advanceUntilIdle()
             assertEquals(
-                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(TtsProviderId("tts-9")),
-                assignments.setDefaultModel.calls.single().target,
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                    .Tts(TtsProviderId("tts-9")),
+                assignments.setDefaultModel.calls
+                    .single()
+                    .target,
             )
             assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
         }
@@ -248,14 +251,23 @@ class TtsProvidersCoordinatorTest {
                         assetDraft = TtsProviderAssetUi(provider = google),
                         selectedReusableApiCredentialAlias = "reuse",
                         selectedReusableApiCredentialName = "Reuse",
-                        discoveredApiModels = listOf(com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(id = "old")),
+                        discoveredApiModels =
+                            listOf(
+                                com.browntowndev.enclave.domain.model.inference
+                                    .DiscoveredApiModel(id = "old"),
+                            ),
                     ),
                 )
             val asset = TtsProviderAssetUi(provider = ApiProvider.OPENAI.toAssignmentUi())
             coordinator.onTtsAssetFieldChange(this, state, MutableStateFlow("k"), FakeSettingsAssignmentUseCases(), asset)
             advanceUntilIdle()
             assertNull(state.value.selectedReusableApiCredentialAlias)
-            assertEquals(ApiProvider.OPENAI, apiProviderUseCases.discoverApiModels.calls.single().provider)
+            assertEquals(
+                ApiProvider.OPENAI,
+                apiProviderUseCases.discoverApiModels.calls
+                    .single()
+                    .provider,
+            )
         }
 
     @Test
@@ -263,15 +275,30 @@ class TtsProvidersCoordinatorTest {
     fun `save success sets default from returned id, resets state and calls onSuccess`() =
         runTest {
             val assignments = FakeSettingsAssignmentUseCases()
-            val draft = TtsProviderAssetUi(displayName = "D", provider = ApiProvider.GOOGLE.toAssignmentUi(), voiceName = "v", credentialAlias = "alias1", useAsDefault = true)
+            val draft =
+                TtsProviderAssetUi(
+                    displayName = "D",
+                    provider = ApiProvider.GOOGLE.toAssignmentUi(),
+                    voiceName = "v",
+                    credentialAlias = "alias1",
+                    useAsDefault = true,
+                )
             val state = MutableStateFlow(TtsProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"))
             var succeeded = false
             coordinator.onSaveTtsProvider(this, state, MutableStateFlow(""), assignments) { succeeded = true }
             advanceUntilIdle()
-            assertEquals("reuse", ttsUseCases.saveTtsProvider.calls.single().sourceCredentialAlias)
             assertEquals(
-                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(TtsProviderId("tts-1")),
-                assignments.setDefaultModel.calls.single().target,
+                "reuse",
+                ttsUseCases.saveTtsProvider.calls
+                    .single()
+                    .sourceCredentialAlias,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                    .Tts(TtsProviderId("tts-1")),
+                assignments.setDefaultModel.calls
+                    .single()
+                    .target,
             )
             assertEquals(TtsProvidersTransientState(), state.value)
             assertTrue(succeeded)

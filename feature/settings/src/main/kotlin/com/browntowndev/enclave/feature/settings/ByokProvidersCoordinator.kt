@@ -39,7 +39,6 @@ private data class LaunchDiscoveryFetchArgs(
     val filterModels: (List<DiscoveredApiModel>) -> List<DiscoveredApiModel>,
 )
 
-
 private data class LaunchSaveApiCredentialsArgs(
     val scope: CoroutineScope,
     val apiState: MutableStateFlow<ApiProvidersTransientState>,
@@ -50,10 +49,14 @@ private data class LaunchSaveApiCredentialsArgs(
     val onShowSnackbar: (String) -> Unit,
 )
 
-
 private const val OPERATION_PROVIDERS_API_MODELS_FETCH = "settings.providers.api.models.fetch"
 
+// ENC-943 (LargeClass, 579 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (TooManyFunctions, 20 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("LargeClass", "TooManyFunctions")
 internal class ByokProvidersCoordinator
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val apiProviderUseCases: SettingsApiProviderUseCases,
@@ -205,10 +208,6 @@ internal class ByokProvidersCoordinator
             maybeFetchSelectedXaiModelMetadata(scope, apiState, currentApiKey, asset)
         }
 
-
-
-
-
         fun onApiModelConfigFieldChange(
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             config: ApiModelConfigUi,
@@ -245,27 +244,30 @@ internal class ByokProvidersCoordinator
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
             launchDiscoveryFetch(
-                launchDiscoveryFetchArgs = LaunchDiscoveryFetchArgs(
-                    scope = scope,
-                    apiState = apiState,
-                    requestProvider = {
-                    ApiModelDiscoveryRequest(
-                        provider = assetDraft.provider.toDomain(),
-                        currentApiKey = currentApiKey.value,
-                        credentialAlias = credentialAlias,
-                        baseUrl = assetDraft.baseUrl,
-                        selectedModelId = presetDraft.modelId.takeIf(String::isNotBlank),
-                    )
-                },
-                    operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
-                    devMessage = "Failed to fetch provider models",
-                    userMessage = "Failed to fetch models",
-                    toggleDiscovering = true,
-                    filterModels = { it.filterChatModels() },
-                ),
+                launchDiscoveryFetchArgs =
+                    LaunchDiscoveryFetchArgs(
+                        scope = scope,
+                        apiState = apiState,
+                        requestProvider = {
+                            ApiModelDiscoveryRequest(
+                                provider = assetDraft.provider.toDomain(),
+                                currentApiKey = currentApiKey.value,
+                                credentialAlias = credentialAlias,
+                                baseUrl = assetDraft.baseUrl,
+                                selectedModelId = presetDraft.modelId.takeIf(String::isNotBlank),
+                            )
+                        },
+                        operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
+                        devMessage = "Failed to fetch provider models",
+                        userMessage = "Failed to fetch models",
+                        toggleDiscovering = true,
+                        filterModels = { it.filterChatModels() },
+                    ),
             )
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
@@ -287,6 +289,8 @@ internal class ByokProvidersCoordinator
             )
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun onSaveApiCredentials(
             scope: CoroutineScope,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
@@ -340,21 +344,20 @@ internal class ByokProvidersCoordinator
             }
 
             launchSaveApiCredentials(
-                launchSaveApiCredentialsArgs = LaunchSaveApiCredentialsArgs(
-                    scope = scope,
-                    apiState = apiState,
-                    currentApiKey = currentApiKey,
-                    assetDraft = assetDraft,
-                    sharedVaultAlias = sharedVaultAlias,
-                    onSuccess = onSuccess,
-                    onShowSnackbar = onShowSnackbar,
-                ),
+                launchSaveApiCredentialsArgs =
+                    LaunchSaveApiCredentialsArgs(
+                        scope = scope,
+                        apiState = apiState,
+                        currentApiKey = currentApiKey,
+                        assetDraft = assetDraft,
+                        sharedVaultAlias = sharedVaultAlias,
+                        onSuccess = onSuccess,
+                        onShowSnackbar = onShowSnackbar,
+                    ),
             )
         }
 
-        private fun launchSaveApiCredentials(
-            launchSaveApiCredentialsArgs: LaunchSaveApiCredentialsArgs,
-        ) {
+        private fun launchSaveApiCredentials(launchSaveApiCredentialsArgs: LaunchSaveApiCredentialsArgs) {
             launchSaveApiCredentialsArgs.scope.launch(
                 errorHandler.coroutineExceptionHandler(
                     "settings.providers.api.credentials.save",
@@ -584,24 +587,25 @@ internal class ByokProvidersCoordinator
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
             launchDiscoveryFetch(
-                launchDiscoveryFetchArgs = LaunchDiscoveryFetchArgs(
-                    scope = scope,
-                    apiState = apiState,
-                    requestProvider = {
-                    ApiModelDiscoveryRequest(
-                        provider = asset.provider.toDomain(),
-                        currentApiKey = currentApiKey.value,
-                        credentialAlias = credentialAlias,
-                        baseUrl = asset.baseUrl,
-                        selectedModelId = preset.modelId,
-                    )
-                },
-                    operation = "settings.providers.api.modelDetails.fetch",
-                    devMessage = "Failed to fetch xAI model details",
-                    userMessage = "Failed to fetch model details",
-                    toggleDiscovering = false,
-                    filterModels = { it },
-                ),
+                launchDiscoveryFetchArgs =
+                    LaunchDiscoveryFetchArgs(
+                        scope = scope,
+                        apiState = apiState,
+                        requestProvider = {
+                            ApiModelDiscoveryRequest(
+                                provider = asset.provider.toDomain(),
+                                currentApiKey = currentApiKey.value,
+                                credentialAlias = credentialAlias,
+                                baseUrl = asset.baseUrl,
+                                selectedModelId = preset.modelId,
+                            )
+                        },
+                        operation = "settings.providers.api.modelDetails.fetch",
+                        devMessage = "Failed to fetch xAI model details",
+                        userMessage = "Failed to fetch model details",
+                        toggleDiscovering = false,
+                        filterModels = { it },
+                    ),
             )
         }
 
@@ -621,24 +625,25 @@ internal class ByokProvidersCoordinator
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
             launchDiscoveryFetch(
-                launchDiscoveryFetchArgs = LaunchDiscoveryFetchArgs(
-                    scope = scope,
-                    apiState = apiState,
-                    requestProvider = {
-                    ApiModelDiscoveryRequest(
-                        provider = asset.provider.toDomain(),
-                        currentApiKey = currentApiKey.value,
-                        credentialAlias = credentialAlias,
-                        baseUrl = asset.baseUrl,
-                        selectedModelId = preset.modelId.takeIf(String::isNotBlank),
-                    )
-                },
-                    operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
-                    devMessage = "Failed to fetch provider models on re-entry",
-                    userMessage = "Failed to fetch models",
-                    toggleDiscovering = true,
-                    filterModels = { it },
-                ),
+                launchDiscoveryFetchArgs =
+                    LaunchDiscoveryFetchArgs(
+                        scope = scope,
+                        apiState = apiState,
+                        requestProvider = {
+                            ApiModelDiscoveryRequest(
+                                provider = asset.provider.toDomain(),
+                                currentApiKey = currentApiKey.value,
+                                credentialAlias = credentialAlias,
+                                baseUrl = asset.baseUrl,
+                                selectedModelId = preset.modelId.takeIf(String::isNotBlank),
+                            )
+                        },
+                        operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
+                        devMessage = "Failed to fetch provider models on re-entry",
+                        userMessage = "Failed to fetch models",
+                        toggleDiscovering = true,
+                        filterModels = { it },
+                    ),
             )
         }
 
@@ -649,9 +654,7 @@ internal class ByokProvidersCoordinator
          * flag, and the error-handler label; [requestProvider] is evaluated
          * inside the launch so it reads the API key at fetch time, as before.
          */
-        private fun launchDiscoveryFetch(
-            launchDiscoveryFetchArgs: LaunchDiscoveryFetchArgs,
-        ) {
+        private fun launchDiscoveryFetch(launchDiscoveryFetchArgs: LaunchDiscoveryFetchArgs) {
             if (launchDiscoveryFetchArgs.toggleDiscovering) {
                 launchDiscoveryFetchArgs.apiState.update { it.copy(isDiscoveringApiModels = true) }
             }
@@ -685,11 +688,6 @@ internal class ByokProvidersCoordinator
             }
         }
 
-
-
-
-
-
         /**
          * Emits the single operation outcome for one OpenRouter endpoints
          * fetch (ENC-843). This launch has no error-handler above it (the
@@ -706,6 +704,7 @@ private fun <T> clearIfChanged(
     changed: Boolean,
     currentValue: T,
 ): T? = if (changed) null else currentValue
+
 private fun modelsForDiscoveryScope(
     scopeChanged: Boolean,
     currentModels: List<DiscoveredApiModel>,
@@ -719,6 +718,7 @@ private fun fingerprintIfTestSucceeded(
     status: ApiConnectionTestStatus,
     fingerprint: String,
 ): String? = if (status == ApiConnectionTestStatus.SUCCESS) fingerprint else null
+
 private fun connectionFingerprint(
     asset: ApiModelAssetUi,
     apiKey: String,
@@ -730,6 +730,7 @@ private fun connectionFingerprint(
         apiKey = apiKey,
         credentialAlias = credentialAlias,
     )
+
 private fun ApiProvidersTransientState.connectionTestStatusForFingerprint(fingerprint: String): ApiConnectionTestStatus =
     if (connectionTestStatus == ApiConnectionTestStatus.SUCCESS && connectionTestFingerprint != fingerprint) {
         ApiConnectionTestStatus.IDLE

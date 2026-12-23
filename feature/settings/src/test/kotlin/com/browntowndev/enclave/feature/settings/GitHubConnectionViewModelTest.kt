@@ -13,10 +13,10 @@ import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -49,8 +49,13 @@ class GitHubConnectionViewModelTest {
             )
     }
 
-    private fun seedConnected() { port.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a", "b", "c"))) }
+    private fun seedConnected() {
+        port.seededState =
+            GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a", "b", "c")))
+    }
+
     private val connectedUi = GitHubSectionUiState.Connected(accountLogin = "octocat", repositories = listOf("a", "b", "c"))
+
     @Test
     fun refresh_disconnectedThenConnected_showsAffordanceThenLoginAndCount() =
         runTest {
@@ -64,6 +69,7 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
     @Test
     fun connectClick_fetchesFreshUrlPerTap() =
         runTest {
@@ -82,6 +88,7 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
     @Test
     fun connectUrlFailureAndUntrustedHost_surfaceErrorAndDoNotOpenBrowser() =
         runTest {
@@ -102,6 +109,7 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
     @Test
     fun disconnectFailureKeepsConnected_thenSuccessFlipsToDisconnected() =
         runTest {
@@ -121,6 +129,7 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
     @Test
     fun loadFailure_showsFailedStateThenRefreshRecovers() =
         runTest {
@@ -136,6 +145,7 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
     @Test
     fun loadFailure_non401DaemonError_reportsExceptionalWithDiagnosticAndErrorType_uiStateUnchanged() =
         runTest {
@@ -159,6 +169,7 @@ class GitHubConnectionViewModelTest {
             assertTrue(causeMessage.contains(OperationErrorType.HTTP_5XX.name), "cause: $causeMessage")
             assertFalse(causeMessage.contains("500"), "cause: $causeMessage")
         }
+
     @Test
     fun loadFailure_notConfigured_hidesSectionAndDoesNotReport() =
         runTest {
@@ -171,6 +182,7 @@ class GitHubConnectionViewModelTest {
             }
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
+
     @Test
     fun refresh_localOnly_hidesPickerWithoutCallingPort() =
         runTest {
@@ -183,13 +195,17 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
     @Test
     fun pickerAllowsSave_blocksUntilSelectionInRepositoryList() {
         val connected = GitHubSectionUiState.Connected("octocat", listOf("a/b"))
-        assertTrue(cacRepoPickerAllowsSave(null, "")); assertTrue(cacRepoPickerAllowsSave(GitHubSectionUiState.Hidden, ""))
-        assertFalse(cacRepoPickerAllowsSave(connected, "")); assertFalse(cacRepoPickerAllowsSave(connected, "x/y"))
+        assertTrue(cacRepoPickerAllowsSave(null, ""))
+        assertTrue(cacRepoPickerAllowsSave(GitHubSectionUiState.Hidden, ""))
+        assertFalse(cacRepoPickerAllowsSave(connected, ""))
+        assertFalse(cacRepoPickerAllowsSave(connected, "x/y"))
         assertTrue(cacRepoPickerAllowsSave(connected, "a/b"))
     }
+
     @Test
     fun gatingAndUrlValidation() {
         assertTrue(gitHubSectionVisible(AuthStateUi.Authenticated(UserProfileUi("1", null, null, null))))

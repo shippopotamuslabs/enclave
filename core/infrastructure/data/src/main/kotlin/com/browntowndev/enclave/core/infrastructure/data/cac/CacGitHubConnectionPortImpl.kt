@@ -13,8 +13,10 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
+
 /** Dashboard host serving the `/api/account/github*` routes (ENC-1024). */
 internal const val CAC_DASHBOARD_BASE_URL = "https://cac.enclave-app.com"
+
 /** Wire DTO for the summary route; id/account/registered fields are never read. */
 internal data class GitHubInstallationSummaryDto(
     val accountLogin: String?,
@@ -26,6 +28,7 @@ internal data class GitHubInstallationSummaryDto(
         return if (connected && login != null) GitHubConnectionState.Connected(login, repositories) else GitHubConnectionState.Disconnected
     }
 }
+
 /** Tolerant summary parse: non-object/non-primitive fields degrade to missing; malformed JSON throws. */
 internal fun parseGitHubInstallationSummary(body: String): GitHubInstallationSummaryDto {
     val root = Json.parseToJsonElement(body) as? JsonObject ?: throw SerializationException("not an object")
@@ -37,6 +40,7 @@ internal fun parseGitHubInstallationSummary(body: String): GitHubInstallationSum
         connected = (root["connected"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
 }
+
 /** [GitHubConnectionPort] over the CAC dashboard routes (ENC-1024); credential via [CacEndpointResolver]. */
 @Singleton
 class CacGitHubConnectionPortImpl
@@ -48,10 +52,11 @@ class CacGitHubConnectionPortImpl
         private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver, baseUrl)
 
         override suspend fun getConnectionState(): GitHubConnectionResult<GitHubConnectionState> {
-            val body = when (val o = execute("GET", "/api/account/github-installation")) {
-                is GitHubConnectionResult.Success -> o.value
-                is GitHubConnectionResult.Failure -> return o
-            }
+            val body =
+                when (val o = execute("GET", "/api/account/github-installation")) {
+                    is GitHubConnectionResult.Success -> o.value
+                    is GitHubConnectionResult.Failure -> return o
+                }
             return try {
                 GitHubConnectionResult.Success(parseGitHubInstallationSummary(body).toDomain())
             } catch (_: SerializationException) {
@@ -60,10 +65,11 @@ class CacGitHubConnectionPortImpl
         }
 
         override suspend fun getConnectUrl(): GitHubConnectionResult<String> {
-            val body = when (val o = execute("POST", "/api/account/github/connect")) {
-                is GitHubConnectionResult.Success -> o.value
-                is GitHubConnectionResult.Failure -> return o
-            }
+            val body =
+                when (val o = execute("POST", "/api/account/github/connect")) {
+                    is GitHubConnectionResult.Success -> o.value
+                    is GitHubConnectionResult.Failure -> return o
+                }
             val url =
                 try {
                     ((Json.parseToJsonElement(body) as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull

@@ -84,7 +84,10 @@ sealed interface AppStartupState {
 }
 
 @HiltViewModel
-@Suppress("MaxLineLength", "LongParameterList", "TooManyFunctions", "LargeClass")
+// ENC-943 (LongParameterList, 18 params): MainViewModel is the pre-existing ENC-897 allowlisted app-shell facade over delegates; grouping rejected: splitting would scatter the app-shell lifecycle across delegates.
+// ENC-943 (TooManyFunctions, 30 functions): MainViewModel is the pre-existing ENC-897 allowlisted app-shell facade over delegates; grouping rejected: splitting would scatter the app-shell lifecycle across delegates.
+// ENC-943 (LargeClass, 688 lines): MainViewModel is the pre-existing ENC-897 allowlisted app-shell facade over delegates; grouping rejected: splitting would scatter the app-shell lifecycle across delegates.
+@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 class MainViewModel
     @Inject
     constructor(

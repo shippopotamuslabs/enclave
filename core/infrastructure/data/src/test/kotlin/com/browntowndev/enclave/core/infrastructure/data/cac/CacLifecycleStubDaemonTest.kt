@@ -1,20 +1,19 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
-import com.browntowndev.enclave.domain.util.SystemClock
-
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
-import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals

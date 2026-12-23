@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton

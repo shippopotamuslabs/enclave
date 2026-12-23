@@ -23,6 +23,8 @@ import java.io.IOException
 
 @HiltWorker
 class InitialSyncWorker
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @AssistedInject
     constructor(
         @Assisted context: Context,

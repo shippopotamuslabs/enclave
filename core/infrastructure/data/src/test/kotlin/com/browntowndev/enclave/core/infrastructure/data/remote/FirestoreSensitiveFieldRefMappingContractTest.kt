@@ -3,6 +3,8 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
+import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncAdapterRegistry
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDependencyGraph
@@ -10,17 +12,15 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyn
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
-import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
-import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.infrastructure.data.testWorkManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.testWorkManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.google.firebase.firestore.FirebaseFirestore
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import com.google.firebase.firestore.FirebaseFirestore
-import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -112,7 +112,8 @@ class FirestoreSensitiveFieldRefMappingContractTest {
                 EmbeddingRegenerationCoordinator(
                     testWorkManager(ApplicationProvider.getApplicationContext()),
                     CoroutineScope(SupervisorJob() + Dispatchers.Default),
-                    com.browntowndev.enclave.core.infrastructure.data.sync.InMemoryPreferencesDataStore(),
+                    com.browntowndev.enclave.core.infrastructure.data.sync
+                        .InMemoryPreferencesDataStore(),
                 ),
             userIdProvider = { "alice" },
             purgeInProgress = AtomicBoolean(false),

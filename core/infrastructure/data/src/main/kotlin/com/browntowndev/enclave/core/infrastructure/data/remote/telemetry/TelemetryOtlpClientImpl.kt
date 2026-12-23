@@ -10,6 +10,5 @@ class TelemetryOtlpClientImpl
     constructor(
         private val emitter: TelemetryOtelEmitter,
     ) : TelemetryOtlpClient {
-        override suspend fun uploadBatch(events: List<TelemetryEventEntity>): Result<Unit> =
-            emitter.emitBatch(events)
+        override suspend fun uploadBatch(events: List<TelemetryEventEntity>): Result<Unit> = emitter.emitBatch(events)
     }

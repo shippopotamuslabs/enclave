@@ -1,8 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -10,11 +11,10 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.domain.util.sha256Hex
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.domain.util.sha256Hex
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -313,15 +313,17 @@ class ModelFileScannerTest {
     @Test
     fun `scan accepts both utility assets when stored at disambiguated paths`() =
         kotlinx.coroutines.test.runTest {
-            val titleAsset = createCollidingUtilityAsset(
-                localFileName = "chat_title_generator_model_quantized.onnx",
-                sizeBytes = 4L,
-            )
-            val embeddingAsset = createCollidingUtilityAsset(
-                localFileName = "embedding_model_model_quantized.onnx",
-                sizeBytes = 8L,
-                utilityType = UtilityType.ONNX_MODEL,
-            )
+            val titleAsset =
+                createCollidingUtilityAsset(
+                    localFileName = "chat_title_generator_model_quantized.onnx",
+                    sizeBytes = 4L,
+                )
+            val embeddingAsset =
+                createCollidingUtilityAsset(
+                    localFileName = "embedding_model_model_quantized.onnx",
+                    sizeBytes = 8L,
+                    utilityType = UtilityType.ONNX_MODEL,
+                )
             File(modelsDir, titleAsset.metadata.localFileName).writeBytes(ByteArray(4))
             File(modelsDir, embeddingAsset.metadata.localFileName).writeBytes(ByteArray(8))
 
@@ -339,15 +341,17 @@ class ModelFileScannerTest {
     @Test
     fun `scan removes orphaned legacy collision file before validating assets`() =
         kotlinx.coroutines.test.runTest {
-            val titleAsset = createCollidingUtilityAsset(
-                localFileName = "chat_title_generator_model_quantized.onnx",
-                sizeBytes = 4L,
-            )
-            val embeddingAsset = createCollidingUtilityAsset(
-                localFileName = "embedding_model_model_quantized.onnx",
-                sizeBytes = 8L,
-                utilityType = UtilityType.ONNX_MODEL,
-            )
+            val titleAsset =
+                createCollidingUtilityAsset(
+                    localFileName = "chat_title_generator_model_quantized.onnx",
+                    sizeBytes = 4L,
+                )
+            val embeddingAsset =
+                createCollidingUtilityAsset(
+                    localFileName = "embedding_model_model_quantized.onnx",
+                    sizeBytes = 8L,
+                    utilityType = UtilityType.ONNX_MODEL,
+                )
             File(modelsDir, "model_quantized.onnx").writeBytes(ByteArray(16))
             File(modelsDir, titleAsset.metadata.localFileName).writeBytes(ByteArray(4))
             File(modelsDir, embeddingAsset.metadata.localFileName).writeBytes(ByteArray(8))

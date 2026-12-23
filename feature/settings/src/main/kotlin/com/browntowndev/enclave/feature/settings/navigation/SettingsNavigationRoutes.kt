@@ -12,11 +12,11 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.settings.ByokConfigureRoute
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
 import com.browntowndev.enclave.feature.settings.ConnectorsRoute
+import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureRoute
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
 import com.browntowndev.enclave.feature.settings.SettingsRoute
-import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureRoute
 import com.browntowndev.enclave.feature.settings.TtsConfigureRoute
 
 internal fun NavGraphBuilder.settingsMainRoute(
@@ -253,7 +253,10 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
  * (ForbiddenSharedGraphViewModel sanction covers SettingsViewModel only).
  */
 
-internal fun NavGraphBuilder.settingsDetailRoute(route: String, content: @Composable () -> Unit) {
+internal fun NavGraphBuilder.settingsDetailRoute(
+    route: String,
+    content: @Composable () -> Unit,
+) {
     composable(
         route = route,
         enterTransition = { settingsEnterTransition() },

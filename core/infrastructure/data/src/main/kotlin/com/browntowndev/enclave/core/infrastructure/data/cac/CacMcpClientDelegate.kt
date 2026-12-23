@@ -6,13 +6,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.serializer
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -20,7 +20,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-internal class CacMcpClientDelegate(private val okHttpClient: OkHttpClient) {
+internal class CacMcpClientDelegate(
+    private val okHttpClient: OkHttpClient,
+) {
     val requestIdCounter = AtomicLong(0L)
 
     val initializationMutex = Mutex()
@@ -168,16 +170,17 @@ internal class CacMcpClientDelegate(private val okHttpClient: OkHttpClient) {
             }
             when (val result = executeCacHttp(call)) {
                 is CacHttpCallResult.Success -> result.body
-                is CacHttpCallResult.HttpError -> when {
-                    result.code == CacMcpClient.HTTP_UNAUTHORIZED -> {
-                        initializedUrl = null
-                        throw CacRemoteException.Unauthorized
+                is CacHttpCallResult.HttpError ->
+                    when {
+                        result.code == CacMcpClient.HTTP_UNAUTHORIZED -> {
+                            initializedUrl = null
+                            throw CacRemoteException.Unauthorized
+                        }
+                        result.code == CacMcpClient.HTTP_METHOD_NOT_ALLOWED -> throw CacRemoteException.NotMcpEndpoint
+                        result.code == CacMcpClient.HTTP_PAYLOAD_TOO_LARGE -> throw CacRemoteException.TransportIo()
+                        result.code in CacMcpClient.HTTP_REDIRECT_RANGE -> throw CacRemoteException.NotMcpEndpoint
+                        else -> throw CacRemoteException.TransportIo()
                     }
-                    result.code == CacMcpClient.HTTP_METHOD_NOT_ALLOWED -> throw CacRemoteException.NotMcpEndpoint
-                    result.code == CacMcpClient.HTTP_PAYLOAD_TOO_LARGE -> throw CacRemoteException.TransportIo()
-                    result.code in CacMcpClient.HTTP_REDIRECT_RANGE -> throw CacRemoteException.NotMcpEndpoint
-                    else -> throw CacRemoteException.TransportIo()
-                }
                 is CacHttpCallResult.Failure -> throw if (result.diagnostic == CacConnectionDiagnostic.UNREACHABLE) {
                     CacRemoteException.Unreachable(result.cause)
                 } else {

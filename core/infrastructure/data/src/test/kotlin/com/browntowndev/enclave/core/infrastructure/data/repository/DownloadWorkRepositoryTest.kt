@@ -12,8 +12,8 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -64,7 +64,8 @@ class DownloadWorkRepositoryTest {
     }
 
     private fun downloadRequest(configure: OneTimeWorkRequest.Builder.() -> Unit = {}): OneTimeWorkRequest =
-        OneTimeWorkRequest.Builder(ModelDownloadWorker::class.java)
+        OneTimeWorkRequest
+            .Builder(ModelDownloadWorker::class.java)
             .addTag(ModelConfig.WORK_TAG)
             .apply(configure)
             .build()

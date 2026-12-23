@@ -63,8 +63,7 @@ internal object FirestoreSyncEventCodec {
         return operation
     }
 
-    private fun Map<String, Any?>.longOrZero(key: String): Long =
-        (this[key] as? Number)?.toLong() ?: 0L
+    private fun Map<String, Any?>.longOrZero(key: String): Long = (this[key] as? Number)?.toLong() ?: 0L
 
     private fun Map<String, Any?>.stringOrDefault(
         key: String,

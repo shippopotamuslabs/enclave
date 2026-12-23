@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.inference.GetProvidedMonthlyUsageUseCase
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
-import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +9,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
+import javax.inject.Inject
 
 /**
  * Owns the usage-spend sheet's Provided-pool fetch (ENC-1155), following

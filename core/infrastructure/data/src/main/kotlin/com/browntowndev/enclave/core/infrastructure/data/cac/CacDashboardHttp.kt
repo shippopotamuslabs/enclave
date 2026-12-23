@@ -71,7 +71,8 @@ internal class CacDashboardHttp(
                 return CacDashboardCall.Failed(error.toConnectionDiagnostic())
             }
         val builder =
-            Request.Builder()
+            Request
+                .Builder()
                 .url(baseUrl.trimEnd('/') + path)
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "application/json")

@@ -2,13 +2,13 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import androidx.work.Data
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -46,6 +46,8 @@ data class ProgressSnapshot(
  * Manages download progress tracking for multi-file model downloads.
  * Handles file state management, progress computation, and WorkManager data serialization.
  */
+// ENC-943 (TooManyFunctions, 17 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 class DownloadProgressTracker(
     private val speedTracker: DownloadSpeedTrackerPort,
 ) {

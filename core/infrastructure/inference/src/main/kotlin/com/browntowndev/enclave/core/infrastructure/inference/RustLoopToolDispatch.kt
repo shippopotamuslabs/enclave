@@ -33,6 +33,8 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
         ToolDefinition.X_TOOL_NAME_SET +
         ToolDefinition.CODING_TOOL_NAME_SET
 
+// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class RustLoopToolDispatch(
     private val toolExecutor: ToolExecutorPort,
     private val loggingPort: LoggingPort,

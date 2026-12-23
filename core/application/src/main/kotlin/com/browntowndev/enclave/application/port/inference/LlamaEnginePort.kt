@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
  * Engine contract for llama.cpp operations.
  * Provides a clean Kotlin interface over the JNI layer.
  */
+// ENC-943 (TooManyFunctions, 11 functions): Port contract: the method set is the interface surface.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 interface LlamaEnginePort {
     /**
      * Initialize the engine with the given model configuration.

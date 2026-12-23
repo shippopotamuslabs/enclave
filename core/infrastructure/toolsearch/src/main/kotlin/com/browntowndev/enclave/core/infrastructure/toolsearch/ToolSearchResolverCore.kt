@@ -14,7 +14,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import com.browntowndev.enclave.domain.search.ToolCosineSimilarity
 import javax.inject.Inject
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -64,34 +63,65 @@ class ToolSearchResolverCore
         val activeNames = activeTools.map { it.name }.toSet()
         val catalogByName = toolCatalog.associateBy { it.name }
 
+        val inputs =
+            MatchCollectionInputs(
+                trimmedQuery = trimmedQuery,
+                effectiveLimit = effectiveLimit,
+                descriptionsByName = descriptionsByName,
+                searchIndex = searchIndex,
+                embeddingEngine = embeddingEngine,
+                strategy = strategy,
+            )
+        val matches = collectMatches(inputs)
+        val partition = partitionActivated(matches, activeNames, catalogByName)
+
+        return ToolSearchResult(
+            resultJson = successPayload(trimmedQuery, matches, partition, catalogByName, strategy),
+            activatedToolNames = partition.first,
+        )
+    }
+
+    private data class MatchCollectionInputs(
+        val trimmedQuery: String,
+        val effectiveLimit: Int,
+        val descriptionsByName: Map<String, String>,
+        val searchIndex: ToolSearchIndexSnapshot,
+        val embeddingEngine: EmbeddingEnginePort,
+        val strategy: ToolCallStrategy,
+    )
+
+    private suspend fun collectMatches(inputs: MatchCollectionInputs): List<ToolSearchMatch> {
         var matches =
-            searchIndex.bm25
+            inputs.searchIndex.bm25
                 .search(
-                    query = trimmedQuery,
-                    limit = searchIndex.documents.size.coerceAtLeast(effectiveLimit),
-                    descriptionsByName = descriptionsByName,
+                    query = inputs.trimmedQuery,
+                    limit = inputs.searchIndex.documents.size.coerceAtLeast(inputs.effectiveLimit),
+                    descriptionsByName = inputs.descriptionsByName,
                 ).filter { match -> match.score > 0.0 }
-                .take(effectiveLimit)
-
-        matches = filterMatchesForStrategy(matches, strategy)
-
+                .take(inputs.effectiveLimit)
+        matches = filterMatchesForStrategy(matches, inputs.strategy)
         val topBm25Score = matches.firstOrNull()?.score ?: 0.0
         if (matches.isEmpty() || topBm25Score < ToolSearchThresholds.TAU_BM25) {
-            val queryEmbedding = embeddingEngine.getEmbedding(trimmedQuery)
             matches =
                 embeddingSearch(
-                    queryEmbedding = queryEmbedding,
-                    searchIndex = searchIndex,
-                    descriptionsByName = descriptionsByName,
-                    limit = effectiveLimit,
+                    queryEmbedding = inputs.embeddingEngine.getEmbedding(inputs.trimmedQuery),
+                    searchIndex = inputs.searchIndex,
+                    descriptionsByName = inputs.descriptionsByName,
+                    limit = inputs.effectiveLimit,
                 )
-            matches = filterMatchesForStrategy(matches, strategy)
+            matches = filterMatchesForStrategy(matches, inputs.strategy)
         }
+        return matches
+    }
 
+    private fun partitionActivated(
+        matches: List<ToolSearchMatch>,
+        activeNames: Set<String>,
+        catalogByName: Map<String, ToolCatalogEntry>,
+    ): Pair<List<String>, List<String>> {
         val activated = mutableListOf<String>()
         val alreadyActive = mutableListOf<String>()
         val seen = mutableSetOf<String>()
-
         matches.forEach { match ->
             if (!seen.add(match.name)) return@forEach
             if (match.name in activeNames) {
@@ -100,29 +130,31 @@ class ToolSearchResolverCore
                 activated += match.name
             }
         }
-
-        val resultJson =
-            buildJsonObject {
-                put("status", "ok")
-                put("query", trimmedQuery)
-                put("matches", matches.toJsonArray())
-                put("activated_tools", activated.toJsonStringArray())
-                put("already_active_tools", alreadyActive.toJsonStringArray())
-                put(
-                    "tools",
-                    buildToolsArray(
-                        activated = activated,
-                        catalogByName = catalogByName,
-                        strategy = strategy,
-                    ),
-                )
-            }.toString()
-
-        return ToolSearchResult(
-            resultJson = resultJson,
-            activatedToolNames = activated,
-        )
+        return activated to alreadyActive
     }
+
+    private fun successPayload(
+        trimmedQuery: String,
+        matches: List<ToolSearchMatch>,
+        partition: Pair<List<String>, List<String>>,
+        catalogByName: Map<String, ToolCatalogEntry>,
+        strategy: ToolCallStrategy,
+    ): String =
+        buildJsonObject {
+            put("status", "ok")
+            put("query", trimmedQuery)
+            put("matches", matches.toJsonArray())
+            put("activated_tools", partition.first.toJsonStringArray())
+            put("already_active_tools", partition.second.toJsonStringArray())
+            put(
+                "tools",
+                buildToolsArray(
+                    activated = partition.first,
+                    catalogByName = catalogByName,
+                    strategy = strategy,
+                ),
+            )
+        }.toString()
 
     private fun filterMatchesForStrategy(
         matches: List<ToolSearchMatch>,
@@ -170,7 +202,7 @@ class ToolSearchResolverCore
                         put("description", entry.description)
                         put(
                             "parameters",
-                            def?.schema?.toJsonObject() ?: emptyJsonObject(),
+                            def?.schema?.toJsonObject() ?: JsonObject(emptyMap()),
                         )
                         if (def != null) {
                             put("call_example", def.toExample(strategy))
@@ -206,6 +238,4 @@ class ToolSearchResolverCore
         }.toString()
 
     private fun List<String>.toJsonStringArray(): JsonArray = buildJsonArray { forEach { add(JsonPrimitive(it)) } }
-
-    private fun emptyJsonObject(): JsonElement = JsonObject(emptyMap())
 }

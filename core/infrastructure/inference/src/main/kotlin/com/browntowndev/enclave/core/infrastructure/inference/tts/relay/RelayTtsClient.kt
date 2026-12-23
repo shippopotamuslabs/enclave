@@ -126,6 +126,8 @@ class RelayTtsClient
          * every later failure arrives via [onError] as a typed
          * [InferenceException]. No raw exception escapes this call.
          */
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         suspend fun synthesize(
             text: String,
             voice: String?,

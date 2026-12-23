@@ -39,6 +39,8 @@ import java.util.UUID
 import javax.inject.Inject
 
 /** Presentation controller (ENC-525): export wizard state; document export behind ExportArtifactDocumentsUseCase, message lookup via ChatUseCases, preference persistence via UpdateArtifactExportPreferenceUseCase. */
+// ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 class ArtifactExportCoordinator
     @Inject
     constructor(

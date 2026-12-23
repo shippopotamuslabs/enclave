@@ -1,17 +1,16 @@
 package com.browntowndev.enclave.core.infrastructure.data.artifact
 
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeDocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
+import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.core.infrastructure.data.FakeDocumentDao
-import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

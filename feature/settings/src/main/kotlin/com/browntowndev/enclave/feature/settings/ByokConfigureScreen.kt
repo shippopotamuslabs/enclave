@@ -120,7 +120,9 @@ internal fun ByokConfigureRoute(
         onSaveSearchSettings = byokSaveSearchAction(viewModel, onNavigateBack),
         onDeleteVaultCredential =
             byokDeleteVaultCredentialAction(viewModel, onNavigateBack) {
-                uiState.apiProviderEditor.assetDraft?.credentialsId.orEmpty()
+                uiState.apiProviderEditor.assetDraft
+                    ?.credentialsId
+                    .orEmpty()
             },
         snackbarHostState = snackbarHostState,
     )
@@ -129,65 +131,72 @@ internal fun ByokConfigureRoute(
 private fun byokHandleBack(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
-): () -> Unit = {
-    viewModel.onBackToByokList()
-    onNavigateBack()
-}
+): () -> Unit =
+    {
+        viewModel.onBackToByokList()
+        onNavigateBack()
+    }
 
 // ENC-1168: the endpoints leg is deleted, so the sheet action only
 // carries the model id through the (show=true) open call.
-private fun byokShowOpenRouterSheet(viewModel: SettingsViewModel): (modelId: String) -> Unit = { modelId ->
-    viewModel.onShowOpenRouterProvidersSheet(show = true, modelId = modelId)
-}
+private fun byokShowOpenRouterSheet(viewModel: SettingsViewModel): (modelId: String) -> Unit =
+    { modelId ->
+        viewModel.onShowOpenRouterProvidersSheet(show = true, modelId = modelId)
+    }
 
 private fun byokSaveCredentialsAction(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
-): () -> Unit = {
-    viewModel.onSaveApiCredentials(onSuccess = { _, createdPreset ->
-        if (createdPreset == null) {
-            viewModel.onBackToByokList()
-            onNavigateBack()
-        }
-    })
-}
+): () -> Unit =
+    {
+        viewModel.onSaveApiCredentials(onSuccess = { _, createdPreset ->
+            if (createdPreset == null) {
+                viewModel.onBackToByokList()
+                onNavigateBack()
+            }
+        })
+    }
 
 private fun byokSaveConfigAction(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
-): () -> Unit = {
-    viewModel.onSaveApiModelConfig(onSuccess = {
-        viewModel.onBackToByokList()
-        onNavigateBack()
-    })
-}
+): () -> Unit =
+    {
+        viewModel.onSaveApiModelConfig(onSuccess = {
+            viewModel.onBackToByokList()
+            onNavigateBack()
+        })
+    }
 
 private fun byokSaveSearchAction(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
-): () -> Unit = {
-    viewModel.onSaveSearchSkillSettings(onSuccess = {
-        viewModel.onBackToByokList()
-        onNavigateBack()
-    })
-}
+): () -> Unit =
+    {
+        viewModel.onSaveSearchSkillSettings(onSuccess = {
+            viewModel.onBackToByokList()
+            onNavigateBack()
+        })
+    }
 
 private fun byokDeleteVaultCredentialAction(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     getCredentialsId: () -> String,
-): (String) -> Unit = { vaultCredentialId ->
-    viewModel.onDeleteVaultedApiModelAsset(
-        ApiCredentialsId(getCredentialsId()),
-        vaultCredentialId,
-    ) {
-        viewModel.onBackToByokList()
-        onNavigateBack()
+): (String) -> Unit =
+    { vaultCredentialId ->
+        viewModel.onDeleteVaultedApiModelAsset(
+            ApiCredentialsId(getCredentialsId()),
+            vaultCredentialId,
+        ) {
+            viewModel.onBackToByokList()
+            onNavigateBack()
+        }
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongParameterList", "CyclomaticComplexMethod")
+// ENC-943 (LongParameterList, 25 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun ByokConfigureScreen(
     uiState: SettingsUiState,
@@ -219,14 +228,15 @@ fun ByokConfigureScreen(
     val derived = byokConfigureDerived(uiState)
     val isSaveEnabled =
         isByokSaveEnabled(
-            isByokSaveEnabledArgs = IsByokSaveEnabledArgs(
-                uiState = uiState,
-                searchApiKey = searchApiKey,
-                apiKey = apiKey,
-                draftAsset = derived.draftAsset,
-                selectedConfig = derived.selectedConfig,
-                isSearchMode = derived.isSearchMode,
-            ),
+            isByokSaveEnabledArgs =
+                IsByokSaveEnabledArgs(
+                    uiState = uiState,
+                    searchApiKey = searchApiKey,
+                    apiKey = apiKey,
+                    draftAsset = derived.draftAsset,
+                    selectedConfig = derived.selectedConfig,
+                    isSearchMode = derived.isSearchMode,
+                ),
         )
     val callbacks =
         ByokConfigureCallbacks(
@@ -252,16 +262,17 @@ fun ByokConfigureScreen(
         )
 
     ByokConfigureScaffold(
-        byokConfigureScaffoldArgs = ByokConfigureScaffoldArgs(
-            derived = derived,
-            isSaveEnabled = isSaveEnabled,
-            uiState = uiState,
-            apiKey = apiKey,
-            searchApiKey = searchApiKey,
-            callbacks = callbacks,
-            onNavigateBack = onNavigateBack,
-            snackbarHostState = snackbarHostState,
-        ),
+        byokConfigureScaffoldArgs =
+            ByokConfigureScaffoldArgs(
+                derived = derived,
+                isSaveEnabled = isSaveEnabled,
+                uiState = uiState,
+                apiKey = apiKey,
+                searchApiKey = searchApiKey,
+                callbacks = callbacks,
+                onNavigateBack = onNavigateBack,
+                snackbarHostState = snackbarHostState,
+            ),
     )
 
     OpenRouterSheetSection(
@@ -280,6 +291,8 @@ internal data class ByokConfigureDerived(
     val draftAsset: ApiModelAssetUi,
 )
 
+// ENC-943 (LongParameterList, 19 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 internal class ByokConfigureCallbacks(
     val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
     val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,

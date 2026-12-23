@@ -150,11 +150,22 @@ class CacEnvironmentManagementPortImplTest {
             assertEquals("2:$TEST_SHA", summary.revisionToken)
             assertEquals("Bearer fb-id-token", server.requests[1].authorization)
             val setScriptBody = Json.parseToJsonElement(server.requests[4].body).jsonObject
-            assertEquals("env.set_script", setScriptBody["params"]?.jsonObject?.get("name")?.jsonPrimitive?.content)
+            assertEquals(
+                "env.set_script",
+                setScriptBody["params"]
+                    ?.jsonObject
+                    ?.get("name")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
             val requestApprovalBody = Json.parseToJsonElement(server.requests[5].body).jsonObject
             assertEquals(
                 "env.request_approval",
-                requestApprovalBody["params"]?.jsonObject?.get("name")?.jsonPrimitive?.content,
+                requestApprovalBody["params"]
+                    ?.jsonObject
+                    ?.get("name")
+                    ?.jsonPrimitive
+                    ?.content,
             )
         }
 

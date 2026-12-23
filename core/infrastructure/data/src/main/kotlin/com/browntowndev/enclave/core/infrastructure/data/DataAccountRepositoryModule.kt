@@ -4,13 +4,13 @@ import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
 import com.browntowndev.enclave.core.infrastructure.data.entitlement.FirebaseEntitlementPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
-import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
-import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreThemePreferencesRepository
-import com.browntowndev.enclave.application.port.repository.UiSelectionPort
+import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.UiSelectionRepositoryImpl
 import dagger.Binds
 import dagger.Module

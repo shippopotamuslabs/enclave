@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository.message
 
 import androidx.sqlite.db.SimpleSQLiteQuery
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
@@ -14,7 +15,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatSummary
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -23,6 +23,8 @@ import javax.inject.Singleton
 
 @Singleton
 class MessagePersistenceCoordinator
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val syncTrigger: CloudSyncTrigger,

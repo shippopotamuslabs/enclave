@@ -1,4 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.artifact
+import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
@@ -8,10 +12,6 @@ import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import java.util.UUID
 import javax.inject.Inject
@@ -19,6 +19,8 @@ import javax.inject.Singleton
 
 @Singleton
 open class ArtifactToolExecutor
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val documentDao: DocumentDao,

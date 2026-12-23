@@ -61,19 +61,25 @@ class DownloadViewModelTestFixture {
         refreshDownloadPlan: DownloadPlanRefresher? = null,
     ): DownloadViewModel =
         DownloadViewModel(
-            modelDownloadOrchestrator = orchestrator,
-            observeDownloadWork = ObserveDownloadWorkUseCase(workObserver),
-            parseDownloadProgress =
-                ParseDownloadProgressUseCase(
-                    object : DownloadProgressParserPort {
-                        override suspend fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? =
-                            scriptedUpdate
-                    },
+            orchestratorDeps =
+                DownloadOrchestratorDeps(
+                    modelDownloadOrchestrator = orchestrator,
+                    observeDownloadWork = ObserveDownloadWorkUseCase(workObserver),
+                    parseDownloadProgress =
+                        ParseDownloadProgressUseCase(
+                            object : DownloadProgressParserPort {
+                                override suspend fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? =
+                                    scriptedUpdate
+                            },
+                        ),
                 ),
-            observeOptionalPackDecisions = ObserveOptionalPackDecisionsUseCase(decisionPort),
-            setOptionalPackDecision = SetOptionalPackDecisionUseCase(decisionPort),
-            errorHandler = errorHandler,
-            loggingPort = FakeLoggingPort(),
+            optionalPackDeps =
+                DownloadOptionalPackDeps(
+                    observeOptionalPackDecisions = ObserveOptionalPackDecisionsUseCase(decisionPort),
+                    setOptionalPackDecision = SetOptionalPackDecisionUseCase(decisionPort),
+                    errorHandler = errorHandler,
+                    loggingPort = FakeLoggingPort(),
+                ),
             modelsResult = modelsResult,
             initialErrorMessage = initialErrorMessage,
             autoStartDownloads = autoStartDownloads,

@@ -52,7 +52,7 @@ class PipelineStateSerializerImpl
                 startTimeMs = startTimeMs,
                 toolingEnabled = toolingEnabled,
             )
-}
+    }
 
 @Serializable
 private data class PipelineStateJson(

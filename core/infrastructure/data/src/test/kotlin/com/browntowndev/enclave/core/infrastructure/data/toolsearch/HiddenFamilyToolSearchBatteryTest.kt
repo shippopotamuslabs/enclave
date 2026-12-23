@@ -91,7 +91,6 @@ class HiddenFamilyToolSearchBatteryTest {
                     ),
             )
 
-        override fun invoke(providerId: String?): ProviderCapabilities =
-            capabilitiesByProviderId[providerId] ?: super.invoke(providerId)
+        override fun invoke(providerId: String?): ProviderCapabilities = capabilitiesByProviderId[providerId] ?: super.invoke(providerId)
     }
 }

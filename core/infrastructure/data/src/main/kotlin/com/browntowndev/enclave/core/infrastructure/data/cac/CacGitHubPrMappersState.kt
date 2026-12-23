@@ -41,6 +41,8 @@ internal fun isDraft(
     draft: Boolean,
 ): Boolean = draft || state == "draft"
 
+// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal fun toSessionPullRequest(
     repo: String,
     number: Int,

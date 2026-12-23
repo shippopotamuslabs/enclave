@@ -29,6 +29,8 @@ interface TurnContextContributor {
 }
 
 /** Immutable per-turn inputs shared by every contributor. */
+// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 class TurnContext(
     val prompt: String, val chatId: ChatId, val userMessageId: MessageId, val assistantMessageId: MessageId,
     val modelType: ModelType, val config: ActiveModelConfiguration?, val embedding: FloatArray?,

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import kotlinx.coroutines.Dispatchers
-
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
@@ -14,8 +14,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -29,7 +28,7 @@ class ImageInspectToolExecutorTest {
     private fun analyzeImageUseCase(factory: FakeInferenceFactory) =
         AnalyzeImageUseCase(
             inferenceFactoryProvider = Provider { factory },
-        ioDispatcher = Dispatchers.IO,
+            ioDispatcher = Dispatchers.IO,
         )
 
     private fun executor(

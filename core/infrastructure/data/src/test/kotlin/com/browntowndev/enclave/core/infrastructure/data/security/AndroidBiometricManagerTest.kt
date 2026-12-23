@@ -5,9 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -68,7 +68,8 @@ class AndroidBiometricManagerTest {
         // BiometricManager on this SDK, so drive both branches through its shadow.
         val frameworkManager = context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
         val shadow =
-            org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(frameworkManager)
+            org.robolectric.shadow.api.Shadow
+                .extract<org.robolectric.shadows.ShadowBiometricManager>(frameworkManager)
         shadow.setCanAuthenticate(false)
         assertFalse(subject.isBiometricAvailable())
         shadow.setCanAuthenticate(true)

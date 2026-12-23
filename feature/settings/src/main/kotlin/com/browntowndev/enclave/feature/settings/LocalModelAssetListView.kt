@@ -34,6 +34,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.util.formatBytes
 
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 internal fun LocalModelAssetListView(
     modelPacks: List<ModelPackUi>,
@@ -106,8 +108,7 @@ private fun isLocalModelListEmpty(
     modelPacks: List<ModelPackUi>,
     displayedLocalModels: List<LocalModelAssetUi>,
     displayedAvailableToDownloadModels: List<LocalModelAssetUi>,
-): Boolean =
-    modelPacks.isEmpty() && displayedLocalModels.isEmpty() && displayedAvailableToDownloadModels.isEmpty()
+): Boolean = modelPacks.isEmpty() && displayedLocalModels.isEmpty() && displayedAvailableToDownloadModels.isEmpty()
 
 private fun LazyListScope.localModelsSection(
     displayedLocalModels: List<LocalModelAssetUi>,
@@ -122,24 +123,25 @@ private fun LazyListScope.localModelsSection(
     }
     items(displayedLocalModels, key = { it.metadataId }, contentType = { "local_model_asset" }) { asset ->
         LocalModelAssetCard(
-            localModelAssetCardArgs = LocalModelAssetCardArgs(
-                asset = asset,
-                reDownloadProgress = reDownloadStates[asset.metadataId],
-                showPresets = true,
-                isSwipeable = true,
-                onSelectAsset = {
-                // Registered-but-absent models open their presets so they
-                // stay editable/deletable; only soft-deleted rows download
-                // on tap. The download icon remains the primary action.
-                if (asset.isSoftDeleted) {
-                    onReDownloadModel(asset.metadataId)
-                } else {
-                    onSelectAsset(asset)
-                }
-            },
-                onRequestDeleteAsset = onRequestDeleteAsset,
-                onReDownloadClick = { onReDownloadModel(asset.metadataId) },
-            ),
+            localModelAssetCardArgs =
+                LocalModelAssetCardArgs(
+                    asset = asset,
+                    reDownloadProgress = reDownloadStates[asset.metadataId],
+                    showPresets = true,
+                    isSwipeable = true,
+                    onSelectAsset = {
+                        // Registered-but-absent models open their presets so they
+                        // stay editable/deletable; only soft-deleted rows download
+                        // on tap. The download icon remains the primary action.
+                        if (asset.isSoftDeleted) {
+                            onReDownloadModel(asset.metadataId)
+                        } else {
+                            onSelectAsset(asset)
+                        }
+                    },
+                    onRequestDeleteAsset = onRequestDeleteAsset,
+                    onReDownloadClick = { onReDownloadModel(asset.metadataId) },
+                ),
         )
     }
 }
@@ -156,15 +158,16 @@ private fun LazyListScope.availableDownloadsSection(
     }
     items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId}" }, contentType = { "local_model_asset" }) { asset ->
         LocalModelAssetCard(
-            localModelAssetCardArgs = LocalModelAssetCardArgs(
-                asset = asset,
-                reDownloadProgress = reDownloadStates[asset.metadataId],
-                showPresets = false,
-                isSwipeable = false,
-                onSelectAsset = { onReDownloadModel(asset.metadataId) },
-                onRequestDeleteAsset = null,
-                onReDownloadClick = { onReDownloadModel(asset.metadataId) },
-            ),
+            localModelAssetCardArgs =
+                LocalModelAssetCardArgs(
+                    asset = asset,
+                    reDownloadProgress = reDownloadStates[asset.metadataId],
+                    showPresets = false,
+                    isSwipeable = false,
+                    onSelectAsset = { onReDownloadModel(asset.metadataId) },
+                    onRequestDeleteAsset = null,
+                    onReDownloadClick = { onReDownloadModel(asset.metadataId) },
+                ),
         )
     }
 }
@@ -202,9 +205,7 @@ private data class LocalModelAssetCardArgs(
 )
 
 @Composable
-private fun LocalModelAssetCard(
-    localModelAssetCardArgs: LocalModelAssetCardArgs,
-) {
+private fun LocalModelAssetCard(localModelAssetCardArgs: LocalModelAssetCardArgs) {
     if (localModelAssetCardArgs.isSwipeable) {
         EnclaveSwipeToDeleteRow(onDelete = { localModelAssetCardArgs.onRequestDeleteAsset?.invoke(localModelAssetCardArgs.asset) }) {
             LocalModelAssetCardContent(
@@ -331,14 +332,15 @@ private fun AssetTrailingAction(
 ) {
     if (showsDownloadIndicator(asset, reDownloadProgress, showPresets)) {
         ReDownloadProgressIndicator(
-            reDownloadProgressIndicatorArgs = ReDownloadProgressIndicatorArgs(
-                reDownloadProgress = reDownloadProgress,
-                onDownloadClick = onReDownloadClick,
-                downloadContentDescription = "Download Model ${asset.friendlyName}",
-                completeContentDescription = "Download Complete",
-                failedContentDescription = failedDownloadDescription(reDownloadProgress),
-                reofferDownloadOnFailed = false,
-            ),
+            reDownloadProgressIndicatorArgs =
+                ReDownloadProgressIndicatorArgs(
+                    reDownloadProgress = reDownloadProgress,
+                    onDownloadClick = onReDownloadClick,
+                    downloadContentDescription = "Download Model ${asset.friendlyName}",
+                    completeContentDescription = "Download Complete",
+                    failedContentDescription = failedDownloadDescription(reDownloadProgress),
+                    reofferDownloadOnFailed = false,
+                ),
         )
     }
     if (showsDetailsChevron(asset, reDownloadProgress, showPresets)) {

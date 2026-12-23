@@ -48,13 +48,16 @@ internal class FirebaseGemmaModelDownloadUrlResolver(
                 .getHttpsCallable(CALLABLE_NAME)
                 .call(mapOf(REQUEST_FILE_NAME to fileName))
                 .await()
-        val payload = result.data as? Map<*, *>
-            ?: throw IllegalStateException("resolveGemmaDownloadUrl returned a malformed response")
-        val url = payload[RESPONSE_URL] as? String
-            ?: throw IllegalStateException("resolveGemmaDownloadUrl response is missing 'url'")
+        val payload =
+            result.data as? Map<*, *>
+                ?: throw IllegalStateException("resolveGemmaDownloadUrl returned a malformed response")
+        val url =
+            payload[RESPONSE_URL] as? String
+                ?: throw IllegalStateException("resolveGemmaDownloadUrl response is missing 'url'")
         require(url.isNotBlank()) { "resolveGemmaDownloadUrl response has a blank 'url'" }
-        val expiresAtMillis = (payload[RESPONSE_EXPIRES_AT_MILLIS] as? Number)?.toLong()
-            ?: throw IllegalStateException("resolveGemmaDownloadUrl response is missing 'expiresAtMillis'")
+        val expiresAtMillis =
+            (payload[RESPONSE_EXPIRES_AT_MILLIS] as? Number)?.toLong()
+                ?: throw IllegalStateException("resolveGemmaDownloadUrl response is missing 'expiresAtMillis'")
         return ResolvedGemmaDownloadUrl(url = url, expiresAtMillis = expiresAtMillis)
     }
 

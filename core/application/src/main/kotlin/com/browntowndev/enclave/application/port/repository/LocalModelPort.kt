@@ -7,6 +7,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions, 16 functions): Port contract: the method set is the interface surface.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 interface LocalModelPort {
     suspend fun getAllLocalAssets(): List<LocalModelAsset>
 

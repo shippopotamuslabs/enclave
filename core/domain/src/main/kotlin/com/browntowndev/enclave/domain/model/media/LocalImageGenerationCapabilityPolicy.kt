@@ -30,6 +30,8 @@ object LocalImageGenerationCapabilityPolicy {
      * their own diagnostics list (the port, for probe diagnostics) pass a
      * sink that appends to it.
      */
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     fun resolve(
         snapdragonTier: SnapdragonTier,
         npuAvailable: LocalImageGenTriState,

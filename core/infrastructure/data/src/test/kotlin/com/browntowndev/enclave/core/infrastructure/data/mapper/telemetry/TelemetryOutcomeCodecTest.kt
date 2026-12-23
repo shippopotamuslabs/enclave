@@ -13,6 +13,7 @@ import java.math.BigDecimal
 
 class TelemetryOutcomeCodecTest {
     private fun TelemetryEventEntity.decodedEvent(): Any = (decode() as TelemetryDecodeResult.Decoded).event
+
     private fun inferenceOutcome() =
         InferenceOutcome(
             eventId = "evt-inf-codec",

@@ -83,8 +83,7 @@ internal fun buildApiCredentialsIdentityHmacSignature(
 internal fun isLegacyApiCredentialsSignature(signature: String?): Boolean =
     signature != null && signature.isNotBlank() && !signature.startsWith(HMAC_SIGNATURE_PREFIX)
 
-internal fun isHmacApiCredentialsSignature(signature: String?): Boolean =
-    signature != null && signature.startsWith(HMAC_SIGNATURE_PREFIX)
+internal fun isHmacApiCredentialsSignature(signature: String?): Boolean = signature != null && signature.startsWith(HMAC_SIGNATURE_PREFIX)
 
 internal const val HMAC_SIGNATURE_PREFIX = "hmacv1:"
 

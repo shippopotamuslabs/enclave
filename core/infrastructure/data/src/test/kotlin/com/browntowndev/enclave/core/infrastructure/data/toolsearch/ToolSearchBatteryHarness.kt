@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
 import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
-
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -78,8 +77,7 @@ internal class ToolSearchBatteryHarness(
             ?.jsonPrimitive
             ?.content
 
-    fun activatedNames(json: JsonObject): List<String> =
-        json["activated_tools"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
+    fun activatedNames(json: JsonObject): List<String> = json["activated_tools"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
 
     /** BM25 battery: [query] must resolve to [expected] without embedding fallback. */
     suspend fun assertBm25Activates(

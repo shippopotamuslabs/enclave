@@ -150,19 +150,25 @@ class OnboardingViewModelTest {
 
         viewModel =
             OnboardingViewModel(
+                completionDeps = OnboardingCompletionDeps(
                 confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
                 setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
                 completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
                 bulkAssignApiProviderUseCase = fakeBulkAssign,
-                discoverApiModelsUseCase = discoverModels,
                 saveTtsProviderUseCase = saveTts,
+                ),
+                discoveryDeps = OnboardingDiscoveryDeps(
+                discoverApiModelsUseCase = discoverModels,
                 saveMediaProviderUseCase = saveMedia,
                 setDefaultModelUseCase = fakeSetDefaultModel,
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+                ),
+                connectionDeps = OnboardingConnectionDeps(
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+                ),
                 errorHandler = errorHandler,
             )
     }
@@ -170,19 +176,25 @@ class OnboardingViewModelTest {
     private fun createViewModelWithFlowMode(flowMode: OnboardingFlowMode): OnboardingViewModel {
         fakeResolveFlowMode.mode = flowMode
         return OnboardingViewModel(
+            completionDeps = OnboardingCompletionDeps(
             confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
             setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
             completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
             bulkAssignApiProviderUseCase = fakeBulkAssign,
-            discoverApiModelsUseCase = discoverModels,
             saveTtsProviderUseCase = saveTts,
+            ),
+            discoveryDeps = OnboardingDiscoveryDeps(
+            discoverApiModelsUseCase = discoverModels,
             saveMediaProviderUseCase = saveMedia,
             setDefaultModelUseCase = fakeSetDefaultModel,
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
             skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+            ),
+            connectionDeps = OnboardingConnectionDeps(
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+            ),
             errorHandler = errorHandler,
         )
     }
@@ -1280,19 +1292,25 @@ class OnboardingViewModelTest {
                 )
             val gatedViewModel =
                 OnboardingViewModel(
+                    completionDeps = OnboardingCompletionDeps(
                     confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
                     setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
                     completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
                     bulkAssignApiProviderUseCase = fakeBulkAssign,
-                    discoverApiModelsUseCase = DiscoverApiModelsUseCase(gatedFetch, fakeFetchDetail),
                     saveTtsProviderUseCase = saveTts,
+                    ),
+                    discoveryDeps = OnboardingDiscoveryDeps(
+                    discoverApiModelsUseCase = DiscoverApiModelsUseCase(gatedFetch, fakeFetchDetail),
                     saveMediaProviderUseCase = saveMedia,
                     setDefaultModelUseCase = fakeSetDefaultModel,
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                     skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+                    ),
+                    connectionDeps = OnboardingConnectionDeps(
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                         fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+                    ),
                     errorHandler = errorHandler,
                 )
             gatedViewModel.onModelChoiceSelected(ModelChoice.API)
@@ -1514,12 +1532,15 @@ class OnboardingViewModelTest {
             fakeModelConfigFetcher.persistedCatalogResult = Result.success(optionalCatalog())
             viewModel =
                 OnboardingViewModel(
+                    completionDeps = OnboardingCompletionDeps(
                     confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
                     setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
                     completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
                     bulkAssignApiProviderUseCase = fakeBulkAssign,
-                    discoverApiModelsUseCase = discoverModels,
                     saveTtsProviderUseCase = saveTts,
+                    ),
+                    discoveryDeps = OnboardingDiscoveryDeps(
+                    discoverApiModelsUseCase = discoverModels,
                     saveMediaProviderUseCase = saveMedia,
                     setDefaultModelUseCase = fakeSetDefaultModel,
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
@@ -1528,9 +1549,12 @@ class OnboardingViewModelTest {
                             fakeModelConfigFetcher,
                             FailingOptionalPackDecisionPort(),
                         ),
+                    ),
+                    connectionDeps = OnboardingConnectionDeps(
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                         fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+                    ),
                     errorHandler = errorHandler,
                 )
 

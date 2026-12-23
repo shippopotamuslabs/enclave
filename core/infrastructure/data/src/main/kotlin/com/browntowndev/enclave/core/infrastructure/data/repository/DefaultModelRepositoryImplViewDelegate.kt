@@ -3,7 +3,9 @@ import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelAssig
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.firstNonBlankModelId
 
-internal class DefaultModelRepositoryImplViewDelegate(private val viewDisplayDelegate: DefaultModelRepositoryImplViewDisplayDelegate) {
+internal class DefaultModelRepositoryImplViewDelegate(
+    private val viewDisplayDelegate: DefaultModelRepositoryImplViewDisplayDelegate,
+) {
     /**
      * The assignment kind for view names, resolved once per view. The
      * per-field helpers below dispatch on this kind rather than each
@@ -39,8 +41,7 @@ internal class DefaultModelRepositoryImplViewDelegate(private val viewDisplayDel
         )
     }
 
-    fun resolveViewModelId(view: DefaultModelAssignmentView): String? =
-        firstNonBlankModelId(view.apiModelId, view.providedModelId)
+    fun resolveViewModelId(view: DefaultModelAssignmentView): String? = firstNonBlankModelId(view.apiModelId, view.providedModelId)
 
     fun viewKind(view: DefaultModelAssignmentView): ViewKind =
         when {

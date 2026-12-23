@@ -18,6 +18,8 @@ class ParsedVaultSalt(
     override fun hashCode(): Int = 31 * salt.contentHashCode() + iterations
 }
 
+// ENC-943 (TooManyFunctions, 19 functions): Port contract: the method set is the interface surface.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 interface CryptoManagerPort {
     /**
      * Derives a Key Encryption Key (KEK) from the password and salt using PBKDF2-HMAC-SHA256.

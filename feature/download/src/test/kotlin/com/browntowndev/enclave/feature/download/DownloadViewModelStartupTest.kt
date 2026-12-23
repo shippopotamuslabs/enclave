@@ -78,6 +78,7 @@ class DownloadViewModelStartupTest {
 
     private fun createViewModel(autoStartDownloads: Boolean): DownloadViewModel =
         DownloadViewModel(
+            orchestratorDeps = DownloadOrchestratorDeps(
             modelDownloadOrchestrator = orchestrator,
             observeDownloadWork =
                 com.browntowndev.enclave.application.usecase.download
@@ -85,6 +86,8 @@ class DownloadViewModelStartupTest {
             parseDownloadProgress =
                 com.browntowndev.enclave.application.usecase.download
                     .ParseDownloadProgressUseCase(progressParserPort),
+            ),
+            optionalPackDeps = DownloadOptionalPackDeps(
             observeOptionalPackDecisions =
                 com.browntowndev.enclave.application.usecase.download
                     .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
@@ -93,6 +96,7 @@ class DownloadViewModelStartupTest {
                     .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
+            ),
             modelsResult = modelsResult,
             initialErrorMessage = null,
             autoStartDownloads = autoStartDownloads,
@@ -143,6 +147,7 @@ class DownloadViewModelStartupTest {
             downloadStateFlow.value = DownloadState(status = DownloadStatus.DOWNLOADING)
             val viewModel =
                 DownloadViewModel(
+                    orchestratorDeps = DownloadOrchestratorDeps(
                     modelDownloadOrchestrator = orchestrator,
                     observeDownloadWork =
                         com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
@@ -157,6 +162,8 @@ class DownloadViewModelStartupTest {
                                 ) = null
                             },
                         ),
+                    ),
+                    optionalPackDeps = DownloadOptionalPackDeps(
                     observeOptionalPackDecisions =
                         com.browntowndev.enclave.application.usecase.download
                             .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
@@ -165,6 +172,7 @@ class DownloadViewModelStartupTest {
                             .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
                     errorHandler = errorHandler,
                     loggingPort = FakeLoggingPort(),
+                    ),
                     modelsResult = modelsResult,
                     initialErrorMessage = "boom",
                     autoStartDownloads = false,
@@ -183,6 +191,7 @@ class DownloadViewModelStartupTest {
         runTest {
             val viewModel =
                 DownloadViewModel(
+                    orchestratorDeps = DownloadOrchestratorDeps(
                     modelDownloadOrchestrator = orchestrator,
                     observeDownloadWork =
                         com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
@@ -197,6 +206,8 @@ class DownloadViewModelStartupTest {
                                 ) = null
                             },
                         ),
+                    ),
+                    optionalPackDeps = DownloadOptionalPackDeps(
                     observeOptionalPackDecisions =
                         com.browntowndev.enclave.application.usecase.download
                             .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
@@ -205,6 +216,7 @@ class DownloadViewModelStartupTest {
                             .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
                     errorHandler = errorHandler,
                     loggingPort = FakeLoggingPort(),
+                    ),
                     modelsResult = modelsResult,
                     initialErrorMessage = "boom",
                     autoStartDownloads = false,

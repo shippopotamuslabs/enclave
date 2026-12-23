@@ -4,8 +4,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
-import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks

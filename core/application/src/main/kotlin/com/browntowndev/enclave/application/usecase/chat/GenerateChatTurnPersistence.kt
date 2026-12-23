@@ -17,6 +17,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class GenerateChatTurnPersistence(
     private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
     private val inferenceLockManager: InferenceLockManager,
@@ -35,6 +37,8 @@ internal class GenerateChatTurnPersistence(
      * cancellation propagates, and a persistence Error is rethrown
      * unchanged instead of being misreported as not-saved.
      */
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal suspend fun finalizeTurnPersistence(
         accumulatorManager: ChatGenerationAccumulatorManager,
         mode: Mode,

@@ -73,6 +73,8 @@ internal class ChatInferenceToolPlanBuilder(
         )
     }
 
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal fun buildPreparedChatRequest(
         prompt: String,
         chatId: ChatId,
@@ -142,6 +144,8 @@ internal class ChatInferenceToolPlanBuilder(
         return "$prompt\n\n[Metadata: Sent at $formattedTime]"
     }
 
+    // ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal fun composeInferencePrompts(
         toolingEnabled: Boolean,
         configSystemPrompt: String?,

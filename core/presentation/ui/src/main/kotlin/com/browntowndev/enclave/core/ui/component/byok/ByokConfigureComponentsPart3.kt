@@ -175,6 +175,8 @@ fun PreviewByokCustomHeadersList() {
     }
 }
 
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun PresetModelAndVisionSection(
     config: ApiModelConfigUi,

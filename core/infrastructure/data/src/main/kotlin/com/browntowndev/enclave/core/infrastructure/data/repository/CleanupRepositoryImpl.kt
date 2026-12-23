@@ -3,14 +3,14 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import com.browntowndev.enclave.application.port.repository.CleanupPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncStateStore
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
-import com.browntowndev.enclave.application.port.repository.CleanupPort
-import com.browntowndev.enclave.application.port.repository.StudioPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,6 +18,8 @@ import java.io.File
 import javax.inject.Inject
 
 class CleanupRepositoryImpl
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         @ApplicationContext private val context: Context,

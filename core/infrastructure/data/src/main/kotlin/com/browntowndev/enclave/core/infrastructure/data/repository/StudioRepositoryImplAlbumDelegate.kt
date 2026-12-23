@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
-import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import java.util.UUID
 
 internal fun String?.toPersistentAlbumId(): String? = if (this == DEFAULT_GALLERY_ALBUM_ID) null else this

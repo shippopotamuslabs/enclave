@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
-import com.browntowndev.enclave.core.logging.LoggingPort
 
 internal const val MODEL_DOWNLOAD_ORCHESTRATOR_TAG = "ModelDownloadOrchestrator"
 
@@ -89,7 +89,6 @@ internal class ModelDownloadOrchestratorImplDelegate(
             mmprojSha256 = asset.metadata.mmprojSha256,
             mmprojSizeInBytes = asset.metadata.mmprojSizeInBytes,
         )
-
 }
 
 internal fun LocalModelAsset.matchesPhysicalAsset(other: LocalModelAsset): Boolean =

@@ -30,7 +30,12 @@ class FirestoreListenerCoordinatorLifecycleTest {
             runCurrent()
 
             assertEquals(1, fixture.gateway.listenCalls.size)
-            assertEquals(0, fixture.gateway.registrations.single().removeCount)
+            assertEquals(
+                0,
+                fixture.gateway.registrations
+                    .single()
+                    .removeCount,
+            )
         }
 
     @Test
@@ -61,6 +66,11 @@ class FirestoreListenerCoordinatorLifecycleTest {
             fixture.coordinator.detachAllListeners()
             advanceUntilIdle()
 
-            assertEquals(1, fixture.gateway.registrations.single().removeCount)
+            assertEquals(
+                1,
+                fixture.gateway.registrations
+                    .single()
+                    .removeCount,
+            )
         }
 }

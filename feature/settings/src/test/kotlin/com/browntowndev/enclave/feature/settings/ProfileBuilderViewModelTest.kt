@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -9,6 +8,7 @@ import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -191,7 +191,8 @@ class ProfileBuilderViewModelTest {
             assertTrue(viewModel.uiState.value.saved)
 
             // 2. Test Update
-            val existing = Memory(id = "mem-123", category = MemoryCategory.PSYCH_PROFILE, content = "Old content", createdAt = 0L, updatedAt = 0L)
+            val existing =
+                Memory(id = "mem-123", category = MemoryCategory.PSYCH_PROFILE, content = "Old content", createdAt = 0L, updatedAt = 0L)
             memoriesRepository.seed(listOf(existing))
 
             viewModel.saveProfile()

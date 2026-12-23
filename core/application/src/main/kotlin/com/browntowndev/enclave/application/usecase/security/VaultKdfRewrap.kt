@@ -24,6 +24,8 @@ import com.browntowndev.enclave.domain.util.suspendRunCatching
  * Failures are swallowed (returns false): the unlock that triggered the rewrap already
  * succeeded, and the legacy material remains valid for the next attempt.
  */
+// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal suspend fun rewrapVaultIfNeeded(
     cryptoManager: CryptoManagerPort,
     vaultMetadataPort: VaultMetadataPort,

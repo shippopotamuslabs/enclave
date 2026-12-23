@@ -21,19 +21,13 @@ import javax.inject.Singleton
 abstract class ProvidedInferenceModule {
     @Binds
     @Singleton
-    abstract fun bindProvidedInferenceTokenPort(
-        impl: FirebaseProvidedInferenceTokenPort,
-    ): ProvidedInferenceTokenPort
+    abstract fun bindProvidedInferenceTokenPort(impl: FirebaseProvidedInferenceTokenPort): ProvidedInferenceTokenPort
 
     @Binds
     @Singleton
-    abstract fun bindProvidedEndpointsPort(
-        impl: FirebaseProvidedEndpointsPort,
-    ): ProvidedEndpointsPort
+    abstract fun bindProvidedEndpointsPort(impl: FirebaseProvidedEndpointsPort): ProvidedEndpointsPort
 
     @Binds
     @Singleton
-    abstract fun bindByokVaultPort(
-        impl: ByokVaultPortImpl,
-    ): ByokVaultPort
+    abstract fun bindByokVaultPort(impl: ByokVaultPortImpl): ByokVaultPort
 }

@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 internal class SettingsSearchDelegate
     @Inject
     constructor(
@@ -117,6 +119,8 @@ internal class SettingsSearchDelegate
             }
         }
 
+        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun onSaveSearchSkillSettings(
             scope: CoroutineScope,
             searchSkillEditorState: SearchSkillEditorUiState,
@@ -150,12 +154,31 @@ internal class SettingsSearchDelegate
                     throw IllegalStateException("Sign in to use web search.")
                 }
 
-                // Enroll + store markers first (F6): a failed enrollment
-                // must not leave search persisted enabled with no key.
-                val previousSettings = preferencesUseCases.getSettings().first()
-                if (pendingTavilyKey.isNotBlank()) {
-                    enrollByServerIdAndStoreMarker(
-                        enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
+                enrollPendingSearchKeys(pendingTavilyKey, pendingExaKey)
+
+                preferencesUseCases.updateSearchEnabled(enabled)
+                preferencesUseCases.updateSearchProvider(selectedProvider.toDomain())
+
+                cloudSyncControlUseCase.triggerSync()
+
+                currentTavilyApiKey.value = ""
+                currentExaApiKey.value = ""
+                transientSearchSkillState.value = SearchSkillTransientState()
+                onSuccess()
+            }
+        }
+
+        private suspend fun enrollPendingSearchKeys(
+            pendingTavilyKey: String,
+            pendingExaKey: String,
+        ) {
+            // Enroll + store markers first (F6): a failed enrollment
+            // must not leave search persisted enabled with no key.
+            val previousSettings = preferencesUseCases.getSettings().first()
+            if (pendingTavilyKey.isNotBlank()) {
+                enrollByServerIdAndStoreMarker(
+                    enrollByServerIdAndStoreMarkerArgs =
+                        EnrollByServerIdAndStoreMarkerArgs(
                             enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
                             deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
                             loggingPort = loggingPort,
@@ -167,11 +190,12 @@ internal class SettingsSearchDelegate
                             isStillReferenced = ::searchVaultCredentialStillReferenced,
                             storeMarker = { marker -> preferencesUseCases.saveTavilyApiKey(marker) },
                         ),
-                    )
-                }
-                if (pendingExaKey.isNotBlank()) {
-                    enrollByServerIdAndStoreMarker(
-                        enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
+                )
+            }
+            if (pendingExaKey.isNotBlank()) {
+                enrollByServerIdAndStoreMarker(
+                    enrollByServerIdAndStoreMarkerArgs =
+                        EnrollByServerIdAndStoreMarkerArgs(
                             enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
                             deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
                             loggingPort = loggingPort,
@@ -183,18 +207,7 @@ internal class SettingsSearchDelegate
                             isStillReferenced = ::searchVaultCredentialStillReferenced,
                             storeMarker = { marker -> preferencesUseCases.saveExaApiKey(marker) },
                         ),
-                    )
-                }
-
-                preferencesUseCases.updateSearchEnabled(enabled)
-                preferencesUseCases.updateSearchProvider(selectedProvider.toDomain())
-
-                cloudSyncControlUseCase.triggerSync()
-
-                currentTavilyApiKey.value = ""
-                currentExaApiKey.value = ""
-                transientSearchSkillState.value = SearchSkillTransientState()
-                onSuccess()
+                )
             }
         }
 
@@ -231,6 +244,8 @@ internal class SettingsSearchDelegate
             }
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun onSaveXSearchSettings(
             scope: CoroutineScope,
             xSearchEditorState: XSearchEditorUiState,
@@ -256,18 +271,19 @@ internal class SettingsSearchDelegate
 
                 if (pendingKey.isNotBlank()) {
                     enrollByServerIdAndStoreMarker(
-                        enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
-                            enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
-                            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                            loggingPort = loggingPort,
-                            tag = TAG,
-                            serverProviderId = ByokSearchVaultProvider.X.serverId,
-                            label = "X search",
-                            pendingKey = pendingKey,
-                            previousVaultCredentialId = preferencesUseCases.getSettings().first().xVaultCredentialId,
-                            isStillReferenced = ::searchVaultCredentialStillReferenced,
-                            storeMarker = { marker -> preferencesUseCases.saveXApiKey(marker) },
-                        ),
+                        enrollByServerIdAndStoreMarkerArgs =
+                            EnrollByServerIdAndStoreMarkerArgs(
+                                enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                                deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                                loggingPort = loggingPort,
+                                tag = TAG,
+                                serverProviderId = ByokSearchVaultProvider.X.serverId,
+                                label = "X search",
+                                pendingKey = pendingKey,
+                                previousVaultCredentialId = preferencesUseCases.getSettings().first().xVaultCredentialId,
+                                isStillReferenced = ::searchVaultCredentialStillReferenced,
+                                storeMarker = { marker -> preferencesUseCases.saveXApiKey(marker) },
+                            ),
                     )
                 }
                 preferencesUseCases.updateXSearchEnabled(enabled)

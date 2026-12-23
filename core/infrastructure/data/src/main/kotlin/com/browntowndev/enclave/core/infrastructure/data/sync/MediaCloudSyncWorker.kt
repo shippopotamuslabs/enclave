@@ -23,6 +23,8 @@ import dagger.assisted.AssistedInject
  */
 @HiltWorker
 class MediaCloudSyncWorker
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @AssistedInject
     constructor(
         @Assisted context: Context,
@@ -40,6 +42,7 @@ class MediaCloudSyncWorker
         override val telemetryRetryFallbackMessage: String = "media_sync_retry"
 
         override val telemetryFailureFallbackMessage: String = "media_sync_failed"
+
         companion object {
             private const val TAG = "MediaCloudSyncWorker"
             const val OPERATION_NAME = "media.cloud.sync"
@@ -80,5 +83,4 @@ class MediaCloudSyncWorker
                 }
             }
         }
-
     }

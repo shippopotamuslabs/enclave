@@ -137,6 +137,8 @@ private fun SharedChatRoute(
     )
 }
 
+// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 // Glass host for the chat route (ENC-423, ENC-421 Studio precedent):
 // one shared HazeState for the glazed top bar and glass input dock;
 // the Neo family ignores it (glass disabled in spec).

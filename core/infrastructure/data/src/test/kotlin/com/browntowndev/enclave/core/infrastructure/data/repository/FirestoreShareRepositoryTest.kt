@@ -1,6 +1,7 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for the Firebase Firestore / Functions / Storage SDK surface, which has no JVM fake.
+
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
@@ -292,7 +293,14 @@ class FirestoreShareRepositoryTest {
                     decryptPayloadJson(uploadPayload.captured, oneTimeKey),
                 )
             assertEquals("Encrypted hello", payloadDto.messages.single().content)
-            assertEquals("Encrypted hello", payloadDto.toDomain().messages.single().content)
+            assertEquals(
+                "Encrypted hello",
+                payloadDto
+                    .toDomain()
+                    .messages
+                    .single()
+                    .content,
+            )
         }
 
     @Test
@@ -503,7 +511,13 @@ class FirestoreShareRepositoryTest {
 
         val withoutMediaJson =
             """{"id":"legacy2","messages":[],"createdAt":1,"expiresAt":2,"shareUrl":""}"""
-        assertTrue(Json.decodeFromString<SharedChatDto>(withoutMediaJson).toDomain().media.isEmpty())
+        assertTrue(
+            Json
+                .decodeFromString<SharedChatDto>(withoutMediaJson)
+                .toDomain()
+                .media
+                .isEmpty(),
+        )
     }
 
     @Test

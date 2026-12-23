@@ -13,7 +13,5 @@ import javax.inject.Singleton
 abstract class ReleaseCacOverrideModule {
     @Binds
     @Singleton
-    abstract fun bindCacDaemonOverrideProvider(
-        impl: ReleaseCacDaemonOverrideProvider,
-    ): CacDaemonOverrideProvider
+    abstract fun bindCacDaemonOverrideProvider(impl: ReleaseCacDaemonOverrideProvider): CacDaemonOverrideProvider
 }

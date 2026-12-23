@@ -18,6 +18,8 @@ import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class LiteRtToolCallLoop(
     private val cache: ConversationSignatureCache,
     private val toolExecutor: ToolExecutorPort,

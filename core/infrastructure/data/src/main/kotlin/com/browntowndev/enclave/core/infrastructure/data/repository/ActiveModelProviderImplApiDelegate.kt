@@ -61,6 +61,8 @@ internal class ActiveModelProviderImplApiDelegate(
      * same way on both paths (non-null on the default path, where the
      * values therefore match the former direct reads exactly).
      */
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     fun buildApiConfiguration(
         id: ApiModelConfigurationId,
         displayName: String,
@@ -148,8 +150,7 @@ internal class ActiveModelProviderImplApiDelegate(
             ).takeIf { p -> p.hasPromptAndCompletionRates() }
         }
 
-    fun apiOverrideBaseUrl(credentials: ApiCredentialsEntity?): String? =
-        credentials?.baseUrl ?: credentials?.provider?.defaultBaseUrl()
+    fun apiOverrideBaseUrl(credentials: ApiCredentialsEntity?): String? = credentials?.baseUrl ?: credentials?.provider?.defaultBaseUrl()
 
     suspend fun loadApiConfiguration(override: ChatModelOverride.Api): ActiveModelConfiguration? {
         val config = apiConfigsDao.getById(override.configId)

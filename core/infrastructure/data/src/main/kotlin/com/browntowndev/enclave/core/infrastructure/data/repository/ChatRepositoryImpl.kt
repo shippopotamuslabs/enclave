@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
@@ -31,7 +32,6 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
-import com.browntowndev.enclave.application.port.repository.ChatPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
 import javax.inject.Inject
@@ -40,6 +40,8 @@ import javax.inject.Singleton
 @Singleton
 @Suppress("TooManyFunctions")
 class ChatRepositoryImpl
+    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val syncTrigger: CloudSyncTrigger,
@@ -94,56 +96,62 @@ class ChatRepositoryImpl
             triggerSync()
         }
 
-        override fun getMessagesForChat(chatId: ChatId): Flow<List<Message>> {
-            return readDelegate.getMessagesForChat(chatId)
-        }
+        override fun getMessagesForChat(chatId: ChatId): Flow<List<Message>> = readDelegate.getMessagesForChat(chatId)
+
         override suspend fun updateMessageState(
             messageId: MessageId,
             messageState: MessageState,
         ) {
             delegate.updateMessageState(messageId, messageState)
         }
+
         override suspend fun updateMessageContent(
             messageId: MessageId,
             content: String,
         ) {
             delegate.updateMessageContent(messageId, content)
         }
+
         override suspend fun appendMessageContent(
             messageId: MessageId,
             content: String,
         ) {
             delegate.appendMessageContent(messageId, content)
         }
+
         override suspend fun setThinkingStartTime(messageId: MessageId) {
             delegate.setThinkingStartTime(messageId)
         }
+
         override suspend fun setThinkingEndTime(messageId: MessageId) {
             delegate.setThinkingEndTime(messageId)
         }
+
         override suspend fun appendThinkingRaw(
             messageId: MessageId,
             thinkingText: String,
         ) {
             delegate.appendThinkingRaw(messageId, thinkingText)
         }
+
         override suspend fun clearThinking(messageId: MessageId) {
             delegate.clearThinking(messageId)
         }
+
         override suspend fun updateMessageModelType(
             messageId: MessageId,
             modelType: ModelType,
         ) {
             delegate.updateMessageModelType(messageId, modelType)
         }
+
         override suspend fun createAssistantMessage(
             chatId: ChatId,
             userMessageId: MessageId,
             modelType: ModelType,
             pipelineStep: PipelineStep?,
-        ): MessageId {
-            return delegate.createAssistantMessage(chatId, userMessageId, modelType, pipelineStep)
-        }
+        ): MessageId = delegate.createAssistantMessage(chatId, userMessageId, modelType, pipelineStep)
+
         override suspend fun createChat(
             chat: Chat,
             scheduleCloudSync: Boolean,
@@ -163,12 +171,14 @@ class ChatRepositoryImpl
         ) {
             persistDelegate.saveAssistantMessage(messageId, content, thinkingData)
         }
+
         override suspend fun persistWebSearchSources(
             messageId: MessageId,
             sources: List<WebSearchSource>,
         ) {
             persistDelegate.persistWebSearchSources(messageId, sources)
         }
+
         /**
          * Persists all message data atomically in a single transaction.
          * Updates model type, thinking timestamps, thinking content, content, pipeline step, and state.
@@ -214,6 +224,7 @@ class ChatRepositoryImpl
                 ),
             )
         }
+
         override suspend fun updateArtifactExportPreference(
             artifactId: String,
             format: MimeType,
@@ -226,9 +237,8 @@ class ChatRepositoryImpl
          * Returns messages that have incomplete state for COUNCIL pipeline resume.
          * Filters for PROCESSING, THINKING, or GENERATING state messages.
          */
-        override suspend fun getIncompleteCouncilMessages(chatId: ChatId): List<Message> {
-            return readDelegate.getIncompleteCouncilMessages(chatId)
-        }
+        override suspend fun getIncompleteCouncilMessages(chatId: ChatId): List<Message> = readDelegate.getIncompleteCouncilMessages(chatId)
+
         override suspend fun deleteChat(chatId: ChatId) {
             transactionProvider.runInTransaction {
                 messageDao.softDeleteAllActiveByChatId(chatId)
@@ -310,4 +320,3 @@ class ChatRepositoryImpl
             const val PRESERVED_BLANK_ARTIFACT_REINSERT_MAX_CHARS = 50
         }
     }
-

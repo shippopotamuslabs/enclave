@@ -3,13 +3,13 @@ import android.content.Context
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
-import com.google.common.util.concurrent.ListenableFuture
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -34,6 +34,8 @@ internal const val MODEL_DOWNLOAD_WORKER_TAG = "ModelDownloadWorker"
 
 internal val modelDownloadWorkerJson = Json { ignoreUnknownKeys = true }
 
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class ModelDownloadWorkerDelegate(
     private val logger: LoggingPort,
     private val notificationManager: DownloadNotificationManager,

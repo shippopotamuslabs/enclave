@@ -8,12 +8,12 @@ import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.tasks.await
 
-internal class LocalModelConfigSyncHandlerDelegate(private val ctx: FirestoreSyncContext) {
+internal class LocalModelConfigSyncHandlerDelegate(
+    private val ctx: FirestoreSyncContext,
+) {
     suspend fun persistRepaired(entity: LocalModelConfigurationEntity) {
         ctx.daos.localModelConfigurationsDao.upsert(entity)
     }
-
-
 
     /**
      * After a data wipe this device may register a model under a new Room id (sha256 dedup)

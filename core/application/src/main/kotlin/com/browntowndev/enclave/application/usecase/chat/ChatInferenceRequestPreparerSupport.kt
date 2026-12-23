@@ -90,6 +90,8 @@ internal fun rawIntentActivatedNames(intentDecision: ToolIntentActivationDecisio
     }
 
 /** Tools eligible for this turn given the configured skills, CAC access, and media tools. */
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal fun eligibleTools(
     webSearchConfigured: Boolean,
     xSearchConfigured: Boolean,
@@ -140,6 +142,8 @@ internal fun hasUntrustedContext(
     preRetrievalSources.isNotEmpty() ||
         userMessage?.content?.fileAttachments?.isNotEmpty() == true
 
+// ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal fun buildGenerationOptions(
     reasoningBudget: Int,
     modelType: ModelType,

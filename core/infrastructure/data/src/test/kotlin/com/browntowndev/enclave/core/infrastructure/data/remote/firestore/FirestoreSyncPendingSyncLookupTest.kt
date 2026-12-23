@@ -21,7 +21,9 @@ class FirestoreSyncPendingSyncLookupTest {
     fun setup() {
         // Fully-qualified: the same-package legacy FakeEnclaveDatabase returns a
         // fresh recording DAO per getter, so seeded rows would not be visible.
-        database = com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase()
+        database =
+            com.browntowndev.enclave.core.infrastructure.data
+                .FakeEnclaveDatabase()
         lookup = FirestoreSyncPendingSyncLookup(database)
     }
 

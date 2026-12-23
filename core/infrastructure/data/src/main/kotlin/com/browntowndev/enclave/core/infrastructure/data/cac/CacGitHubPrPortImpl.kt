@@ -45,9 +45,8 @@ class CacGitHubPrPortImpl
         override suspend fun fetchFileDiffs(ref: GitHubSessionPullRequestRef): GitHubPrResult<List<GitHubFileDiff>> =
             delegate.fetchDetail(ref).mapSuccess { it.diffs }
 
-        override suspend fun fetchChecksAndReviewState(
-            ref: GitHubSessionPullRequestRef,
-        ): GitHubPrResult<GitHubPullRequestReviewSnapshot> = delegate.fetchDetail(ref).mapSuccess { it.checksAndReview }
+        override suspend fun fetchChecksAndReviewState(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequestReviewSnapshot> =
+            delegate.fetchDetail(ref).mapSuccess { it.checksAndReview }
 
         override suspend fun fetchSessionPullRequestDetail(
             ref: GitHubSessionPullRequestRef,

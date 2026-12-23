@@ -96,6 +96,8 @@ class DownloadModelFilesUseCase
          * (including preserved failures, which skip the download), or null after recording
          * the failure. Retryable transport failures pause before the next attempt.
          */
+        // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         private suspend fun downloadOne(
             spec: DownloadFileSpec,
             targetDirPath: String,

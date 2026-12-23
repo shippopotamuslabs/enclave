@@ -1,19 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.component.sheet.TOS_TEXT
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.port.security.VaultMetadataPort
-import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
-import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -27,9 +15,15 @@ class TosSheetTest {
     private val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
     private val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
     private val createVaultUseCase = FakeCreateVaultUseCase()
-    private val cryptoManager = com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()
-    private val vaultMetadataPort = com.browntowndev.enclave.core.testing.FakeVaultMetadataPort()
-    private val cloudSyncPort = com.browntowndev.enclave.core.testing.FakeCloudSyncPort()
+    private val cryptoManager =
+        com.browntowndev.enclave.core.testing
+            .FakeCryptoManagerPort()
+    private val vaultMetadataPort =
+        com.browntowndev.enclave.core.testing
+            .FakeVaultMetadataPort()
+    private val cloudSyncPort =
+        com.browntowndev.enclave.core.testing
+            .FakeCloudSyncPort()
 
     private lateinit var delegate: SettingsGeneralDelegate
     private lateinit var sheetVisibility: MutableStateFlow<SheetVisibilityState>
@@ -47,9 +41,15 @@ class TosSheetTest {
                 createVaultUseCase = createVaultUseCase,
                 unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
                 startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
-                vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
-                vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
-                cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
+                vaultCryptoUseCase =
+                    com.browntowndev.enclave.application.usecase.security
+                        .VaultCryptoUseCase(cryptoManager),
+                vaultMetadataUseCase =
+                    com.browntowndev.enclave.application.usecase.security
+                        .VaultMetadataUseCase(vaultMetadataPort),
+                cloudSyncControlUseCase =
+                    com.browntowndev.enclave.application.usecase.sync
+                        .CloudSyncControlUseCase(cloudSyncPort),
             )
         sheetVisibility = MutableStateFlow(SheetVisibilityState())
     }

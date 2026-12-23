@@ -15,6 +15,10 @@ import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.qualifier.DownloadHttpClient
+import com.browntowndev.enclave.application.qualifier.PipelineDataStore
+import com.browntowndev.enclave.application.qualifier.StudioActiveGenerationDataStore
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadNotificationManager
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressTracker
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadSpeedTracker
@@ -31,10 +35,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiv
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.qualifier.ApplicationScope
-import com.browntowndev.enclave.application.qualifier.DownloadHttpClient
-import com.browntowndev.enclave.application.qualifier.PipelineDataStore
-import com.browntowndev.enclave.application.qualifier.StudioActiveGenerationDataStore
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.auth.FirebaseAuth

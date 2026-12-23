@@ -6,12 +6,12 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.decodeFromString
@@ -19,6 +19,8 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class DownloadFinalizeWorkerDelegate(
     private val notificationManager: DownloadNotificationManager,
     private val logger: LoggingPort,

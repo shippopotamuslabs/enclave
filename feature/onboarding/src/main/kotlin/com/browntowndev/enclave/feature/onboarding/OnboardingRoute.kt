@@ -42,7 +42,6 @@ fun OnboardingRoute(
         onTestApiProviderConnection = viewModel::onTestApiProviderConnection,
         discoveryCallbacks = discoveryCallbacks,
         onShowOpenRouterProvidersSheet = viewModel::onShowOpenRouterProvidersSheet,
-        onSkipMedia = viewModel::onSkipMedia,
         ttsState = ttsState,
         mediaState = mediaState,
         onCompleteOnboarding = viewModel::onCompleteOnboarding,

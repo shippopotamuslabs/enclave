@@ -19,9 +19,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -30,17 +30,19 @@ import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAs
 import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongMethod, 65 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+@Suppress("LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("CyclomaticComplexMethod")
 @Composable
 fun LiveVoiceConfigureScreen(
     uiState: SettingsUiState,
@@ -74,14 +76,15 @@ fun LiveVoiceConfigureScreen(
         ProviderDropdownSection(draft, onLiveVoiceAssetFieldChange)
 
         LiveVoiceApiKeySection(
-            liveVoiceApiKeySectionArgs = LiveVoiceApiKeySectionArgs(
-                uiState = uiState,
-                draft = draft,
-                apiKey = apiKey,
-                isKeySaved = isKeySaved,
-                onApiKeyChange = onApiKeyChange,
-                onSelectReusableApiCredential = onSelectReusableApiCredential,
-            ),
+            liveVoiceApiKeySectionArgs =
+                LiveVoiceApiKeySectionArgs(
+                    uiState = uiState,
+                    draft = draft,
+                    apiKey = apiKey,
+                    isKeySaved = isKeySaved,
+                    onApiKeyChange = onApiKeyChange,
+                    onSelectReusableApiCredential = onSelectReusableApiCredential,
+                ),
         )
 
         EnclaveOutlinedTextField(
@@ -92,15 +95,16 @@ fun LiveVoiceConfigureScreen(
         )
 
         ModelDiscoverySection(
-            modelDiscoverySectionArgs = ModelDiscoverySectionArgs(
-                draft = draft,
-                discovery = uiState.liveVoiceProviderEditor.discovery,
-                apiKey = apiKey,
-                isKeySaved = isKeySaved,
-                onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
-                onFetchLiveVoiceModels = onFetchLiveVoiceModels,
-                onShowModelSelectionSheet = { showModelSelectionSheet = true },
-            ),
+            modelDiscoverySectionArgs =
+                ModelDiscoverySectionArgs(
+                    draft = draft,
+                    discovery = uiState.liveVoiceProviderEditor.discovery,
+                    apiKey = apiKey,
+                    isKeySaved = isKeySaved,
+                    onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
+                    onFetchLiveVoiceModels = onFetchLiveVoiceModels,
+                    onShowModelSelectionSheet = { showModelSelectionSheet = true },
+                ),
         )
 
         CustomBaseUrlFieldIfSupported(draft, onLiveVoiceAssetFieldChange)
@@ -114,21 +118,21 @@ fun LiveVoiceConfigureScreen(
             onCheckedChange = { onLiveVoiceAssetFieldChange(draft.copy(useAsDefault = it)) },
             modifier = Modifier.padding(top = 8.dp),
         )
-
     }
 
     ModelSelectionSheetIfVisible(
-        modelSelectionSheetIfVisibleArgs = ModelSelectionSheetIfVisibleArgs(
-            show = showModelSelectionSheet,
-            uiState = uiState,
-            draft = draft,
-            onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
-            onUpdateModelSearchQuery = onUpdateModelSearchQuery,
-            onToggleModelProviderFilter = onToggleModelProviderFilter,
-            onClearModelProviderFilters = onClearModelProviderFilters,
-            onUpdateModelSortOption = onUpdateModelSortOption,
-            onDismiss = { showModelSelectionSheet = false },
-        ),
+        modelSelectionSheetIfVisibleArgs =
+            ModelSelectionSheetIfVisibleArgs(
+                show = showModelSelectionSheet,
+                uiState = uiState,
+                draft = draft,
+                onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
+                onUpdateModelSearchQuery = onUpdateModelSearchQuery,
+                onToggleModelProviderFilter = onToggleModelProviderFilter,
+                onClearModelProviderFilters = onClearModelProviderFilters,
+                onUpdateModelSortOption = onUpdateModelSortOption,
+                onDismiss = { showModelSelectionSheet = false },
+            ),
     )
 }
 
@@ -178,9 +182,7 @@ private data class LiveVoiceApiKeySectionArgs(
 )
 
 @Composable
-private fun LiveVoiceApiKeySection(
-    liveVoiceApiKeySectionArgs: LiveVoiceApiKeySectionArgs,
-) {
+private fun LiveVoiceApiKeySection(liveVoiceApiKeySectionArgs: LiveVoiceApiKeySectionArgs) {
     val reusableCredentials =
         reusableCredentialsForProvider(
             provider = liveVoiceApiKeySectionArgs.draft.provider,
@@ -214,9 +216,7 @@ private data class ModelDiscoverySectionArgs(
 )
 
 @Composable
-private fun ModelDiscoverySection(
-    modelDiscoverySectionArgs: ModelDiscoverySectionArgs,
-) {
+private fun ModelDiscoverySection(modelDiscoverySectionArgs: ModelDiscoverySectionArgs) {
     val hasModels = modelDiscoverySectionArgs.discovery.models.isNotEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LiveVoiceModelField(
@@ -247,13 +247,14 @@ private fun ModelDiscoverySection(
         }
 
         LiveVoiceFetchButton(
-            liveVoiceFetchButtonArgs = LiveVoiceFetchButtonArgs(
-                discovery = modelDiscoverySectionArgs.discovery,
-                hasModels = hasModels,
-                apiKey = modelDiscoverySectionArgs.apiKey,
-                isKeySaved = modelDiscoverySectionArgs.isKeySaved,
-                onFetchLiveVoiceModels = modelDiscoverySectionArgs.onFetchLiveVoiceModels,
-            ),
+            liveVoiceFetchButtonArgs =
+                LiveVoiceFetchButtonArgs(
+                    discovery = modelDiscoverySectionArgs.discovery,
+                    hasModels = hasModels,
+                    apiKey = modelDiscoverySectionArgs.apiKey,
+                    isKeySaved = modelDiscoverySectionArgs.isKeySaved,
+                    onFetchLiveVoiceModels = modelDiscoverySectionArgs.onFetchLiveVoiceModels,
+                ),
             modifier = Modifier.align(Alignment.End),
         )
     }
@@ -310,15 +311,14 @@ private fun LiveVoiceFetchButton(
     modifier: Modifier = Modifier,
 ) {
     val canFetch =
-        !liveVoiceFetchButtonArgs.discovery.isLoading && (liveVoiceFetchButtonArgs
-            
-            
-            .apiKey
-            
-            
-            
-            .isNotBlank() || liveVoiceFetchButtonArgs
-            .isKeySaved)
+        !liveVoiceFetchButtonArgs.discovery.isLoading &&
+            (
+                liveVoiceFetchButtonArgs
+                    .apiKey
+                    .isNotBlank() ||
+                    liveVoiceFetchButtonArgs
+                        .isKeySaved
+            )
     EnclaveTextButton(
         onClick = liveVoiceFetchButtonArgs.onFetchLiveVoiceModels,
         enabled = canFetch,

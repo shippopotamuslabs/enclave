@@ -30,10 +30,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Path
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.io.TempDir
 import org.robolectric.junit.jupiter.RobolectricExtension
+import java.nio.file.Path
 
 /**
  * Coverage for `SearchToolSettingsSyncHandler` against the contract in

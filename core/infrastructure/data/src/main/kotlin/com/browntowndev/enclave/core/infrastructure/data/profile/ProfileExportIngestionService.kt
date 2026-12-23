@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile
 
+import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
+import com.browntowndev.enclave.application.port.profile.ProfileExportStoragePort
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
@@ -7,8 +9,6 @@ import com.browntowndev.enclave.core.infrastructure.data.profile.parse.GenericFa
 import com.browntowndev.enclave.core.infrastructure.data.profile.parse.ProviderExportDetector
 import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
-import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.application.port.profile.ProfileExportStoragePort
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,6 +24,8 @@ private const val SEED_TEXT_PREVIEW_CHARS = 300
 
 @Singleton
 class ProfileExportIngestionService
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val storage: ProfileExportStoragePort,

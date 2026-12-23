@@ -1,16 +1,18 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import android.content.Context
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
-import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class StudioRepositoryImplMediaWriteDelegate(
     private val studioMediaDao: StudioMediaDao,
     private val healer: SensitivePersistenceSelfHealer,

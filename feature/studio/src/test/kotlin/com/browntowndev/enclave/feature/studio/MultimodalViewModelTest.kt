@@ -883,9 +883,11 @@ class MultimodalViewModelTest {
             advanceUntilIdle()
 
             viewModel.onEditMedia(
+                MediaRehydrateRequest(
                 assetId = assetId,
                 fromUserAction = true,
             )
+                )
             advanceUntilIdle()
 
             val settings = viewModel.uiState.value.settings as StudioImageSettingsUi
@@ -921,14 +923,18 @@ class MultimodalViewModelTest {
             advanceUntilIdle()
 
             viewModel.onEditMedia(
+                MediaRehydrateRequest(
                 assetId = assetId,
                 fromUserAction = true,
             )
+                )
             advanceUntilIdle()
             viewModel.onEditMedia(
+                MediaRehydrateRequest(
                 assetId = assetId,
                 fromUserAction = true,
             )
+                )
             advanceUntilIdle()
 
             assertEquals(listOf(assetId, assetId), getMediaByIdCalls)
@@ -962,12 +968,16 @@ class MultimodalViewModelTest {
             advanceUntilIdle()
 
             viewModel.onEditMedia(
+                MediaRehydrateRequest(
                 assetId = assetId,
             )
+                )
             advanceUntilIdle()
             viewModel.onEditMedia(
+                MediaRehydrateRequest(
                 assetId = assetId,
             )
+                )
             advanceUntilIdle()
 
             assertEquals(listOf(assetId), getMediaByIdCalls)
@@ -983,8 +993,10 @@ class MultimodalViewModelTest {
                 }
 
             viewModel.onEditMedia(
+                MediaRehydrateRequest(
                 assetId = null,
             )
+                )
             advanceUntilIdle()
 
             val settings = viewModel.uiState.value.settings as StudioImageSettingsUi
@@ -1022,12 +1034,14 @@ class MultimodalViewModelTest {
 
             // When
             viewModel.onEditMedia(
+                MediaRehydrateRequest(
                 assetId = null,
                 rehydrateIds = rehydrateIds,
                 rehydrateUris = rehydrateUris,
                 rehydrateTypes = rehydrateTypes,
                 rehydratePrompts = rehydratePrompts,
             )
+                )
             advanceUntilIdle()
 
             // Then

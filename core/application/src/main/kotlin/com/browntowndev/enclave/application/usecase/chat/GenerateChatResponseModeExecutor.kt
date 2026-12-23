@@ -20,6 +20,8 @@ internal class GenerateChatResponseModeExecutor(
     private val chatInferenceExecutor: ChatInferenceExecutorPort,
     private val pipelineExecutor: PipelineExecutorPort,
 ) {
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal fun executeResponseMode(
         responseMode: ChatResponseMode,
         prompt: String,
@@ -75,6 +77,8 @@ internal class GenerateChatResponseModeExecutor(
                 )
         }
 
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal fun executeOverrideMode(
         modelOverride: ChatModelOverride,
         prompt: String,
@@ -119,6 +123,8 @@ internal class GenerateChatResponseModeExecutor(
             )
         }
 
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal fun executeSingleModelMode(
         prompt: String,
         userMessageId: MessageId,
@@ -138,6 +144,8 @@ internal class GenerateChatResponseModeExecutor(
             backgroundInferenceEnabled = backgroundInferenceEnabled,
         )
 
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal fun executeCrewMode(
         prompt: String,
         chatId: ChatId,

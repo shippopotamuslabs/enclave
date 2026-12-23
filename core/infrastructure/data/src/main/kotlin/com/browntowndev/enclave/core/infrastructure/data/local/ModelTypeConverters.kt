@@ -18,6 +18,8 @@ import java.util.Date
 /**
  * Type converters for Room to convert complex types to/from database-friendly formats.
  */
+// ENC-943 (TooManyFunctions, 26 functions): Type dispatch table: one converter per type.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 class ModelTypeConverters {
     @TypeConverter
     fun fromMimeType(type: MimeType?): String? = type?.name

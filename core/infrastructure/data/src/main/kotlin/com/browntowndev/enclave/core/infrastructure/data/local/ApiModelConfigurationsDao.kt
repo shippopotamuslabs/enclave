@@ -7,6 +7,8 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions, 11 functions): Room DAO contract: one method per query.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 @Dao
 interface ApiModelConfigurationsDao {
     @Query("SELECT * FROM api_model_configurations WHERE deleted = 0")

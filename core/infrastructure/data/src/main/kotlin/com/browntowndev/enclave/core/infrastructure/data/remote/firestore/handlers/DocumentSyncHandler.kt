@@ -65,8 +65,10 @@ internal class DocumentSyncHandler(
     ): UpsertLocalOutcome {
         missingParentSkip(
             parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(entity.messageId),
-            entityKind = "Document", entityId = entity.id,
-            parentKind = "Message", parentId = entity.messageId.value,
+            entityKind = "Document",
+            entityId = entity.id,
+            parentKind = "Message",
+            parentId = entity.messageId.value,
         )?.let { return it }
         val existing = ctx.daos.documentDao.getDocumentById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {

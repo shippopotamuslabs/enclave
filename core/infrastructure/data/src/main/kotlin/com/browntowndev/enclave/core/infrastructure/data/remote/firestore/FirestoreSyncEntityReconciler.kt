@@ -38,6 +38,7 @@ internal open class FirestoreSyncEntityReconciler(
 
     private val firestore: FirebaseFirestore
         get() = firestoreProvider()
+
     data class ReconcileResult(
         val upsertsApplied: Int,
         val tombstonesApplied: Int,

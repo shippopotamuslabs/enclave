@@ -45,8 +45,10 @@ private class NativeContinuation(
  * IMPORTANT: llama.cpp is NOT thread-safe. All llama operations must run on a single thread.
  * We use a dedicated single-thread executor to ensure thread safety.
  */
+// ENC-943 (LargeClass, 417 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (TooManyFunctions, 37 functions): Cohesive component surface; delegates own the internal logic; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("LargeClass", "TooManyFunctions")
 @Singleton
-@Suppress("TooManyFunctions")
 open class JniLlamaEngine
     @Inject
     constructor(

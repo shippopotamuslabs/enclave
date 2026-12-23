@@ -9,7 +9,6 @@ import androidx.work.ListenableWorker
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
-import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
 import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
@@ -23,21 +22,17 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeSnapdragonTier
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.SlotResolvedLocalModel
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
@@ -196,7 +191,9 @@ class DownloadFinalizeWorkerTest {
         defaultModelRepository = FakeDefaultModelPort()
         syncLocalModelRegistryUseCase =
             RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository)
-        setDefaultModelUseCase = com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase()
+        setDefaultModelUseCase =
+            com.browntowndev.enclave.core.testing
+                .FakeSetDefaultModelUseCase()
         fakeUtilityModelRepository = FakeUtilityModelPort()
         syncUtilityModelRegistryUseCase =
             SyncUtilityModelRegistryUseCase(fakeUtilityModelRepository)
@@ -212,7 +209,9 @@ class DownloadFinalizeWorkerTest {
             EmbeddingRegenerationCoordinator(
                 workManager = workManager,
                 externalScope = coordinatorScope,
-                dataStore = com.browntowndev.enclave.core.infrastructure.data.sync.InMemoryPreferencesDataStore(),
+                dataStore =
+                    com.browntowndev.enclave.core.infrastructure.data.sync
+                        .InMemoryPreferencesDataStore(),
             )
 
         // Create the worker with all dependencies (empty input; tests set their own)
@@ -1551,7 +1550,8 @@ class DownloadFinalizeWorkerTest {
                 1,
                 setDefaultModelUseCase.calls.count {
                     it.modelType == ModelType.IMAGE_EDIT &&
-                        it.target == com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(
+                        it.target ==
+                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(
                             LocalModelConfigurationId("juggernaut-local-config"),
                         )
                 },
@@ -1600,7 +1600,8 @@ class DownloadFinalizeWorkerTest {
                 1,
                 setDefaultModelUseCase.calls.count {
                     it.modelType == ModelType.IMAGE_GENERATION &&
-                        it.target == com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(
+                        it.target ==
+                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(
                             LocalModelConfigurationId("sdxl-local-config"),
                         )
                 },
@@ -1656,7 +1657,8 @@ class DownloadFinalizeWorkerTest {
         runTest {
             val remoteAsset = createTestAsset("model1.gguf", SHA_1)
             modelConfigFetcher.fetchRemoteConfigResult = Result.failure(java.io.IOException("offline"))
-            modelConfigFetcher.persistedCatalogResult = Result.success(ParsedModelCatalog(assets = listOf(remoteAsset), packs = emptyList()))
+            modelConfigFetcher.persistedCatalogResult =
+                Result.success(ParsedModelCatalog(assets = listOf(remoteAsset), packs = emptyList()))
             setInputData(
                 workDataOf(
                     KEY_SESSION_ID to SESSION_ID,

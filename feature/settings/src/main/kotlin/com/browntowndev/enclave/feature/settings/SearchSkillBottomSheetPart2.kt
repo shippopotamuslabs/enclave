@@ -49,9 +49,7 @@ internal fun SearchProviderApiKeyField(
 }
 
 @Composable
-internal fun XSearchTabContent(
-    xSearchTabContentArgs: XSearchTabContentArgs,
-) {
+internal fun XSearchTabContent(xSearchTabContentArgs: XSearchTabContentArgs) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         EnclaveToggleRow(
             title = "Enable X Search",

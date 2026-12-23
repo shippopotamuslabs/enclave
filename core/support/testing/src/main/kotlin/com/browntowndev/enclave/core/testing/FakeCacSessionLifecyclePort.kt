@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.Flow
  * returns [reattachOutcome] when seeded, otherwise an active outcome built
  * from the stored binding. [nowEpochMs] stamps create/refresh/record writes.
  */
+// ENC-943 (TooManyFunctions, 14 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 class FakeCacSessionLifecyclePort(
     val bindingStore: FakeCacChatBindingStorePort = FakeCacChatBindingStorePort(),
 ) : CacSessionLifecyclePort {

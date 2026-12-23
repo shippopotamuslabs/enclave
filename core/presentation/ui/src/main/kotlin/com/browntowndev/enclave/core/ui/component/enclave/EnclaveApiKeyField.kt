@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 /**
  * API key entry with label on the field border and encryption hints rendered below the box.
  */
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveApiKeyField(
     label: String,

@@ -30,6 +30,8 @@ import javax.inject.Inject
  * moderation events, video-detail UI state) stays in
  * :feature:studio's adapter coordinator.
  */
+// ENC-943 (TooManyFunctions, 13 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 class StudioGenerationSession
     @Inject
     constructor(
@@ -142,6 +144,8 @@ class StudioGenerationSession
             }
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun beginGenerationAttempt(
             submittedPrompt: String,
             mediaType: MediaCapability,

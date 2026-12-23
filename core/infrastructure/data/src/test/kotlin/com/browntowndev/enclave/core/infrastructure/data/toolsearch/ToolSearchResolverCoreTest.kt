@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
-import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
-
 import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
+import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -457,6 +456,7 @@ class ToolSearchResolverCoreTest {
                 },
             )
         }
+
     @Test
     fun `CAC-03 coding capability query activates start_coding_session`() =
         runTest {
@@ -495,7 +495,6 @@ class ToolSearchResolverCoreTest {
                 "activated=${result.activatedToolNames} json=${result.resultJson}",
             )
         }
-
 
     @Test
     fun `exact payload - BM25 match with envelope call example`() =

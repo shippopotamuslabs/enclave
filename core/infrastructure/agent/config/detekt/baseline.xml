@@ -1,8 +1,0 @@
-<?xml version="1.0" ?>
-<SmellBaseline>
-  <ManuallySuppressedIssues />
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:RustAgentEngineAdapter.kt$RustAgentEngineAdapter$override fun execute( initialMessages: List&lt;ChatMessage&gt;, config: AgentLoopConfig, sessionContext: AgentLoopSessionContext, host: AgentLoopHostCallbacks, ): Flow&lt;AgentLoopEvent&gt;</ID>
-    <ID>CyclomaticComplexMethod:RustAgentEngineAdapter.kt$RustAgentEngineAdapter$override fun execute( initialMessages: List&lt;ChatMessage&gt;, config: AgentLoopConfig, sessionContext: AgentLoopSessionContext, host: AgentLoopHostCallbacks, ): Flow&lt;AgentLoopEvent&gt;</ID>
-  </CurrentIssues>
-</SmellBaseline>

@@ -203,5 +203,4 @@ class CacMcpClientTest {
 
             assertTrue(server.requests.isEmpty())
         }
-
 }

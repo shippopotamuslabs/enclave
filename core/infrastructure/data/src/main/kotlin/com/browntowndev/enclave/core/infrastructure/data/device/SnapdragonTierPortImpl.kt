@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.device
 
 import android.os.Build
+import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
 import com.browntowndev.enclave.domain.model.device.SnapdragonSocClassifier
 import com.browntowndev.enclave.domain.model.device.SnapdragonTier
-import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
 import javax.inject.Inject
 import javax.inject.Singleton
 

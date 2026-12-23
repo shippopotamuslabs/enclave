@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
-import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -79,14 +79,15 @@ class OtelTelemetryEmitterTest {
         iface: Class<T>,
         handler: (method: Method, args: Array<out Any?>?) -> Any?,
     ): T {
-        val invocationHandler = InvocationHandler { _, method, args ->
-            when (method.name) {
-                "toString" -> "fake-${iface.simpleName}"
-                "hashCode" -> System.identityHashCode(iface)
-                "equals" -> false
-                else -> handler(method, args) ?: defaultValue(method.returnType)
+        val invocationHandler =
+            InvocationHandler { _, method, args ->
+                when (method.name) {
+                    "toString" -> "fake-${iface.simpleName}"
+                    "hashCode" -> System.identityHashCode(iface)
+                    "equals" -> false
+                    else -> handler(method, args) ?: defaultValue(method.returnType)
+                }
             }
-        }
         @Suppress("UNCHECKED_CAST")
         return Proxy.newProxyInstance(iface.classLoader, arrayOf(iface), invocationHandler) as T
     }
@@ -187,10 +188,17 @@ class OtelTelemetryEmitterTest {
         )
     }
 
-    private fun stringAttr(attributes: Attributes, key: String): Any? =
-        attributes.asMap()[AttributeKey.stringKey(key)]
+    private fun stringAttr(
+        attributes: Attributes,
+        key: String,
+    ): Any? = attributes.asMap()[AttributeKey.stringKey(key)]
 
-    private fun attributeKeys(attributes: Attributes): Set<String> = attributes.asMap().keys.map { it.key }.toSet()
+    private fun attributeKeys(attributes: Attributes): Set<String> =
+        attributes
+            .asMap()
+            .keys
+            .map { it.key }
+            .toSet()
 
     @Test
     fun `inference outcome becomes structured log record at its own severity`() =
@@ -351,7 +359,11 @@ class OtelTelemetryEmitterTest {
 
             assertTrue(result.isSuccess)
             val log = capturedLogs.single()
-            val allValues = log.attributes.asMap().values.joinToString(" ")
+            val allValues =
+                log.attributes
+                    .asMap()
+                    .values
+                    .joinToString(" ")
             assertFalse(allValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(allValues.contains("user@example.com"))
         }
@@ -459,7 +471,11 @@ class OtelTelemetryEmitterTest {
             )
             assertEquals("model.download", stringAttr(counter.attributes, "operation.name"))
             assertEquals("success", stringAttr(counter.attributes, "operation.outcome"))
-            val counterValues = counter.attributes.asMap().values.joinToString(" ")
+            val counterValues =
+                counter.attributes
+                    .asMap()
+                    .values
+                    .joinToString(" ")
             assertFalse(counterValues.contains("session-test-1"))
             assertFalse(counterValues.contains("install-hash-test-1"))
             assertFalse(counterValues.contains("AB3D-EFGH"))
@@ -513,7 +529,11 @@ class OtelTelemetryEmitterTest {
             )
             assertEquals("expected", stringAttr(counter.attributes, "enclave.failure.class"))
             assertEquals("network_timeout", stringAttr(counter.attributes, "error.type"))
-            val counterValues = counter.attributes.asMap().values.joinToString(" ")
+            val counterValues =
+                counter.attributes
+                    .asMap()
+                    .values
+                    .joinToString(" ")
             assertFalse(counterValues.contains("timed out after 30s"))
             assertFalse(counterValues.contains("session-test-1"))
             assertFalse(counterValues.contains("install-hash-test-1"))
@@ -577,11 +597,19 @@ class OtelTelemetryEmitterTest {
 
             assertTrue(result.isSuccess)
             val log = capturedLogs.single()
-            val logValues = log.attributes.asMap().values.joinToString(" ")
+            val logValues =
+                log.attributes
+                    .asMap()
+                    .values
+                    .joinToString(" ")
             assertFalse(logValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(logValues.contains("user@example.com"))
             val counter = capturedCounters.single()
-            val counterValues = counter.attributes.asMap().values.joinToString(" ")
+            val counterValues =
+                counter.attributes
+                    .asMap()
+                    .values
+                    .joinToString(" ")
             assertFalse(counterValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(counterValues.contains("user@example.com"))
             assertFalse(counterValues.contains("AB3D-EFGH"))

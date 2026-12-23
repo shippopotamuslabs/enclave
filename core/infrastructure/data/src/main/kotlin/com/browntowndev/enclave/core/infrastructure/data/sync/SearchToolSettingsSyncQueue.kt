@@ -29,9 +29,9 @@ import javax.inject.Inject
  * handler can safely call `claimPending` from both `syncAllLocalDataToCloud` and
  * `syncPendingChangesInternal` without losing the captured claim.
  */
-@javax.inject.Singleton
 // ENC-780: sanctioned per the rule's contract record - the default syncScope is only a constructor fallback; production
 // injection supplies the @ApplicationScope scope.
+@javax.inject.Singleton
 class SearchToolSettingsSyncQueue
     @Inject
     constructor(

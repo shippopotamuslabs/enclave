@@ -19,4 +19,3 @@ internal fun Blob.decrypt(
         null
     }
 }
-

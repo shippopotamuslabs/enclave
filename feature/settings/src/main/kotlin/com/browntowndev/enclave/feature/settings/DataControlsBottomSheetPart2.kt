@@ -14,21 +14,22 @@ fun PreviewDataControlsBottomSheetDark() {
                     home = MockSettingsData.baseUiState.home.copy(isDataControlsSheetOpen = true),
                     dataControls = DataControlsUiState(isSheetOpen = true),
                 ),
-            actions = DataControlsActions(
-                onDismiss = {},
-                onAutomaticErrorTrackingChange = {},
-                onRequestDeleteAllChats = {},
-                onConfirmDeleteAllChats = {},
-                onRequestDeleteAllMedia = {},
-                onConfirmDeleteAllMedia = {},
-                onRequestDeleteAllMemories = {},
-                onConfirmDeleteAllMemories = {},
-                onRequestDeleteAllArtifacts = {},
-                onConfirmDeleteAllArtifacts = {},
-                onRequestDeleteAccount = {},
-                onConfirmDeleteAccount = {},
-                onDismissConfirmation = {},
-            ),
+            actions =
+                DataControlsActions(
+                    onDismiss = {},
+                    onAutomaticErrorTrackingChange = {},
+                    onRequestDeleteAllChats = {},
+                    onConfirmDeleteAllChats = {},
+                    onRequestDeleteAllMedia = {},
+                    onConfirmDeleteAllMedia = {},
+                    onRequestDeleteAllMemories = {},
+                    onConfirmDeleteAllMemories = {},
+                    onRequestDeleteAllArtifacts = {},
+                    onConfirmDeleteAllArtifacts = {},
+                    onRequestDeleteAccount = {},
+                    onConfirmDeleteAccount = {},
+                    onDismissConfirmation = {},
+                ),
         )
     }
 }

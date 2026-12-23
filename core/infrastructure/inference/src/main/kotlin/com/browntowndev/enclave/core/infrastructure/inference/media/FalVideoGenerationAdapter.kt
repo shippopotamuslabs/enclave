@@ -27,6 +27,8 @@ open class FalVideoGenerationAdapter
         private val falService: FalService,
         private val providedMediaClient: ProvidedMediaClient,
     ) {
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         open suspend fun generateVideo(
             prompt: String,
             vaultCredentialId: String?,

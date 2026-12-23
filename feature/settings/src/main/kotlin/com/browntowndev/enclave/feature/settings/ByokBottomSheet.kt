@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -37,6 +36,8 @@ private sealed interface ByokSheetView {
     ) : ByokSheetView
 }
 
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ByokBottomSheet(
@@ -66,20 +67,21 @@ fun ByokBottomSheet(
             val viewState = remember(uiState) { byokSheetViewFor(uiState) }
 
             ByokSheetAnimatedContent(
-                byokSheetAnimatedContentArgs = ByokSheetAnimatedContentArgs(
-                    viewState = viewState,
-                    uiState = uiState,
-                    onDismiss = onDismiss,
-                    onNavigateToByokConfigure = onNavigateToByokConfigure,
-                    onStartCreateApiModelAsset = onStartCreateApiModelAsset,
-                    onSelectApiModelAsset = onSelectApiModelAsset,
-                    onSelectApiModelConfig = onSelectApiModelConfig,
-                    onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-                    onDismissDeletionSafety = onDismissDeletionSafety,
-                    hideAndNavigate = hideAndNavigate,
-                    hideSheet = hideSheet,
-                    onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
-                ),
+                byokSheetAnimatedContentArgs =
+                    ByokSheetAnimatedContentArgs(
+                        viewState = viewState,
+                        uiState = uiState,
+                        onDismiss = onDismiss,
+                        onNavigateToByokConfigure = onNavigateToByokConfigure,
+                        onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+                        onSelectApiModelAsset = onSelectApiModelAsset,
+                        onSelectApiModelConfig = onSelectApiModelConfig,
+                        onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+                        onDismissDeletionSafety = onDismissDeletionSafety,
+                        hideAndNavigate = hideAndNavigate,
+                        hideSheet = hideSheet,
+                        onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
+                    ),
             )
         }
 
@@ -89,14 +91,15 @@ fun ByokBottomSheet(
 
         pendingDeleteTarget?.let { deleteTarget ->
             ByokDeleteConfirmationDialog(
-                byokDeleteConfirmationDialogArgs = ByokDeleteConfirmationDialogArgs(
-                    target = deleteTarget,
-                    onDeleteApiModelAsset = onDeleteApiModelAsset,
-                    onDeleteApiModelConfig = onDeleteApiModelConfig,
-                    onDeleteVaultCredential = onDeleteVaultCredential,
-                    hideSheet = hideSheet,
-                    onDismiss = { pendingDeleteTarget = null },
-                ),
+                byokDeleteConfirmationDialogArgs =
+                    ByokDeleteConfirmationDialogArgs(
+                        target = deleteTarget,
+                        onDeleteApiModelAsset = onDeleteApiModelAsset,
+                        onDeleteApiModelConfig = onDeleteApiModelConfig,
+                        onDeleteVaultCredential = onDeleteVaultCredential,
+                        hideSheet = hideSheet,
+                        onDismiss = { pendingDeleteTarget = null },
+                    ),
             )
         }
     }
@@ -131,9 +134,7 @@ private data class ByokSheetAnimatedContentArgs(
 )
 
 @Composable
-private fun ByokSheetAnimatedContent(
-    byokSheetAnimatedContentArgs: ByokSheetAnimatedContentArgs,
-) {
+private fun ByokSheetAnimatedContent(byokSheetAnimatedContentArgs: ByokSheetAnimatedContentArgs) {
     val callbacks =
         ByokSheetCallbacks(
             uiState = byokSheetAnimatedContentArgs.uiState,

@@ -24,6 +24,7 @@ import com.browntowndev.enclave.feature.studio.coordinators.StudioRemoteCapabili
 import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -40,22 +41,40 @@ class MultimodalViewModel
     @Inject
     constructor(
         private val sessionInputs: StudioSessionInputs,
-        private val generationCoordinator: StudioGenerationCoordinator,
-        private val albumSelectionCoordinator: StudioAlbumSelectionCoordinator,
-        private val speechCoordinator: StudioSpeechCoordinator,
-        private val playbackCoordinator: StudioPlaybackCoordinator,
-        private val capabilitiesCoordinator: StudioCapabilitiesCoordinator,
-        private val remoteCapabilitiesCoordinator: StudioRemoteCapabilitiesCoordinator,
-        private val promptCoordinator: StudioPromptCoordinator,
-        private val mediaActionsCoordinator: StudioMediaActionsCoordinator,
-        private val getSelectedStudioMediaType: GetSelectedStudioMediaTypeUseCase,
-        private val setSelectedStudioMediaType: SetSelectedStudioMediaTypeUseCase,
-        private val overrideCoordinator: StudioModelOverrideCoordinator,
-        private val resolvedModelCoordinator: StudioResolvedModelCoordinator,
-        private val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
+        private val sessionCoordinators: MultimodalSessionCoordinators,
+        private val actionCoordinators: MultimodalActionCoordinators,
+        private val mediaTypeUseCases: MultimodalMediaTypeUseCases,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
+        private val generationCoordinator: StudioGenerationCoordinator
+            get() = sessionCoordinators.generationCoordinator
+        internal val albumSelectionCoordinator: StudioAlbumSelectionCoordinator
+            get() = sessionCoordinators.albumSelectionCoordinator
+        internal val speechCoordinator: StudioSpeechCoordinator
+            get() = sessionCoordinators.speechCoordinator
+        private val playbackCoordinator: StudioPlaybackCoordinator
+            get() = sessionCoordinators.playbackCoordinator
+        private val capabilitiesCoordinator: StudioCapabilitiesCoordinator
+            get() = sessionCoordinators.capabilitiesCoordinator
+        private val remoteCapabilitiesCoordinator: StudioRemoteCapabilitiesCoordinator
+            get() = sessionCoordinators.remoteCapabilitiesCoordinator
+        internal val promptCoordinator: StudioPromptCoordinator
+            get() = actionCoordinators.promptCoordinator
+        internal val mediaActionsCoordinator: StudioMediaActionsCoordinator
+            get() = actionCoordinators.mediaActionsCoordinator
+        private val getSelectedStudioMediaType: GetSelectedStudioMediaTypeUseCase
+            get() = mediaTypeUseCases.getSelectedStudioMediaType
+        internal val setSelectedStudioMediaType: SetSelectedStudioMediaTypeUseCase
+            get() = mediaTypeUseCases.setSelectedStudioMediaType
+        internal val overrideCoordinator: StudioModelOverrideCoordinator
+            get() = actionCoordinators.overrideCoordinator
+        internal val resolvedModelCoordinator: StudioResolvedModelCoordinator
+            get() = actionCoordinators.resolvedModelCoordinator
+        private val optionalPackCoordinator: InFeatureOptionalPackCoordinator
+            get() = actionCoordinators.optionalPackCoordinator
+        internal val vmScope: CoroutineScope
+            get() = viewModelScope
         private val generationAttemptInFlight = AtomicBoolean(false)
         private val session =
             StudioSessionReadModel(
@@ -108,93 +127,12 @@ class MultimodalViewModel
             resolvedModelCoordinator.attachProviderCache(viewModelScope)
         }
 
-        fun onMicClick() {
-            speechCoordinator.onMicClick(viewModelScope, promptCoordinator.prompt.value)
-        }
-
         fun onPlayTts(text: String) {
             playbackCoordinator.onPlayTts(
                 text = text,
                 scope = viewModelScope,
                 hasTtsProviderAssigned = { session.hasTtsProviderAssignedFlow.first() },
             )
-        }
-
-        fun onPromptChange(newPrompt: String) {
-            promptCoordinator.onPromptChange(newPrompt)
-        }
-
-        fun onUpdateReferenceImage(uri: String?) {
-            val previousModelType = studioResolvedModelType(resolvedModelCoordinator, promptCoordinator)
-            promptCoordinator.onUpdateReferenceImage(uri)
-            resolvedModelCoordinator.revalidateOverrideIfModelTypeChanged(
-                overrideCoordinator = overrideCoordinator,
-                previousModelType = previousModelType,
-                mediaType = promptCoordinator.mediaType.value,
-                settings = promptCoordinator.settings.value,
-                scope = viewModelScope,
-            )
-        }
-
-        fun onSettingsToggle() {
-            promptCoordinator.onSettingsToggle()
-        }
-
-        fun onUpdateSettings(newSettings: StudioGenerationSettingsUi) {
-            val previousModelType = studioResolvedModelType(resolvedModelCoordinator, promptCoordinator)
-            promptCoordinator.onUpdateSettings(newSettings.toDomain())
-            resolvedModelCoordinator.revalidateOverrideIfModelTypeChanged(
-                overrideCoordinator = overrideCoordinator,
-                previousModelType = previousModelType,
-                mediaType = promptCoordinator.mediaType.value,
-                settings = promptCoordinator.settings.value,
-                scope = viewModelScope,
-            )
-        }
-
-        fun onContinualModeToggle(enabled: Boolean) {
-            promptCoordinator.onContinualModeToggle(enabled)
-        }
-
-        fun onMediaTypeChange(type: StudioMediaTypeUi) {
-            overrideCoordinator.clearForCapabilityChange()
-            val domainType = type.toDomain()
-            promptCoordinator.onMediaTypeChange(domainType)
-            viewModelScope.launch {
-                setSelectedStudioMediaType(domainType)
-            }
-        }
-
-        fun onTemplateSelected(template: StudioTemplateUi) {
-            promptCoordinator.onTemplateSelected(template.toDomain())
-        }
-
-        fun onOpenModelPicker() {
-            val modelType = studioResolvedModelType(resolvedModelCoordinator, promptCoordinator)
-            overrideCoordinator.openPicker(
-                modelType = modelType,
-                current = overrideCoordinator.state.value.committedOverride,
-            )
-        }
-
-        fun onStageModelSelection(option: StudioModelOptionUi) {
-            overrideCoordinator.stageSelection(option.toDomainOverride())
-        }
-
-        fun onConfirmModelSelection() {
-            overrideCoordinator.confirmSelection()
-        }
-
-        fun onCancelModelPicker() {
-            overrideCoordinator.cancelPicker()
-        }
-
-        fun shareMedia(assetIds: Set<String>) {
-            mediaActionsCoordinator.shareMedia(assetIds)
-        }
-
-        fun shareSingleMedia(assetId: String) {
-            mediaActionsCoordinator.shareSingleMedia(assetId)
         }
 
         /** Whether the route-argument entrypoint has run its first-call branch. */
@@ -211,11 +149,13 @@ class MultimodalViewModel
         suspend fun onStudioRouteArguments(arguments: StudioRouteArguments) {
             if (arguments.editAssetId != null || arguments.rehydrateUris != null) {
                 onEditMedia(
-                    assetId = arguments.editAssetId,
-                    rehydrateIds = arguments.rehydrateIds ?: emptyList(),
-                    rehydrateUris = arguments.rehydrateUris ?: emptyList(),
-                    rehydrateTypes = arguments.rehydrateTypes ?: emptyList(),
-                    rehydratePrompts = arguments.rehydratePrompts ?: emptyList(),
+                    MediaRehydrateRequest(
+                        assetId = arguments.editAssetId,
+                        rehydrateIds = arguments.rehydrateIds ?: emptyList(),
+                        rehydrateUris = arguments.rehydrateUris ?: emptyList(),
+                        rehydrateTypes = arguments.rehydrateTypes ?: emptyList(),
+                        rehydratePrompts = arguments.rehydratePrompts ?: emptyList(),
+                    ),
                 )
             } else if (arguments.animateAssetId != null) {
                 onAnimateMedia(
@@ -229,52 +169,16 @@ class MultimodalViewModel
             studioRouteInitialized = true
         }
 
-        fun onEditMedia(
-            assetId: String?,
-            rehydrateIds: List<String> = emptyList(),
-            rehydrateUris: List<String> = emptyList(),
-            rehydrateTypes: List<String> = emptyList(),
-            rehydratePrompts: List<String> = emptyList(),
-            fromUserAction: Boolean = false,
-        ) {
+    fun onEditMedia(request: MediaRehydrateRequest) {
             mediaActionsCoordinator.onEditMedia(
                 prompt = promptCoordinator,
-                assetId = assetId,
-                rehydrateIds = rehydrateIds,
-                rehydrateUris = rehydrateUris,
-                rehydrateTypes = rehydrateTypes,
-                rehydratePrompts = rehydratePrompts,
-                fromUserAction = fromUserAction,
+                assetId = request.assetId,
+                rehydrateIds = request.rehydrateIds,
+                rehydrateUris = request.rehydrateUris,
+                rehydrateTypes = request.rehydrateTypes,
+                rehydratePrompts = request.rehydratePrompts,
+                fromUserAction = request.fromUserAction,
             )
-        }
-
-        fun onAnimateMedia(
-            assetId: String,
-            autoAnimate: Boolean = false,
-            customPrompt: String? = null,
-        ) {
-            mediaActionsCoordinator.onAnimateMedia(
-                prompt = promptCoordinator,
-                assetId = assetId,
-                autoAnimate = autoAnimate,
-                customPrompt = customPrompt,
-            )
-        }
-
-        fun deleteMedia(id: String) {
-            mediaActionsCoordinator.deleteMedia(id)
-        }
-
-        fun onToggleSaveBottomSheet() {
-            albumSelectionCoordinator.onToggleSaveBottomSheet()
-        }
-
-        fun onAddAlbum(name: String) {
-            albumSelectionCoordinator.onAddAlbum(viewModelScope, name)
-        }
-
-        fun toggleMediaSelection(id: String) {
-            albumSelectionCoordinator.toggleMediaSelection(id)
         }
 
         fun clearMediaSelection() {
@@ -293,7 +197,6 @@ class MultimodalViewModel
         fun clearError() {
             generationCoordinator.clearError(viewModelScope)
         }
-
 
         fun generate() {
             if (generationCoordinator.isGenerating.value || generationCoordinator.isContinualGenerationActive.value) {
@@ -365,7 +268,7 @@ class MultimodalViewModel
         }
     }
 
-private fun studioResolvedModelType(
+internal fun studioResolvedModelType(
     resolvedModelCoordinator: StudioResolvedModelCoordinator,
     promptCoordinator: StudioPromptCoordinator,
 ): ModelType =

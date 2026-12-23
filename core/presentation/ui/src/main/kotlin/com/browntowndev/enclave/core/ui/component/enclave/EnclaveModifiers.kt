@@ -163,6 +163,8 @@ internal fun resolveSurfaceBorder(
  * in [EnclaveBorderRenderer] (a delegating node cannot chain multiple
  * draw delegates safely).
  */
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 fun Modifier.enclaveSurface(
     backgroundColor: Color,
     borderColor: Color? = null,

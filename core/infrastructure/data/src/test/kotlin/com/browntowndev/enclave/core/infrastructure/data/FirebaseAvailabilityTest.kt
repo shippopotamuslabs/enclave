@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

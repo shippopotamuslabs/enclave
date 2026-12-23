@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.first
 internal class SearchToolSettingsSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<SearchToolSettingsRecord> {
-
     private val delegate = SearchToolSettingsSyncHandlerDelegate()
 
     override val collectionPath: String = "search_tool_settings"

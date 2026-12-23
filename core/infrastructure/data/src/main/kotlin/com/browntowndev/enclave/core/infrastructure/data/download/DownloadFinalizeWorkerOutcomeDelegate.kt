@@ -2,11 +2,11 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 internal class DownloadFinalizeWorkerOutcomeDelegate(

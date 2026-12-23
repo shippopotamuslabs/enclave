@@ -13,10 +13,10 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.core.infrastructure.data.remote.download.FakeDownloadSessionState
+import com.browntowndev.enclave.core.infrastructure.data.repository.DownloadWorkRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.TestClock
-import com.browntowndev.enclave.core.infrastructure.data.repository.DownloadWorkRepository
-import com.browntowndev.enclave.core.infrastructure.data.remote.download.FakeDownloadSessionState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.google.common.util.concurrent.Futures

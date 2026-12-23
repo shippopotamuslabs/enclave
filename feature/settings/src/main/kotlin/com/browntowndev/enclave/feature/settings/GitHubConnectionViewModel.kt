@@ -35,12 +35,20 @@ sealed interface GitHubSectionUiState {
 
     data object Loading : GitHubSectionUiState
 
-    data class Failed(val message: String) : GitHubSectionUiState
+    data class Failed(
+        val message: String,
+    ) : GitHubSectionUiState
 
-    data class Disconnected(val message: String? = null) : GitHubSectionUiState
+    data class Disconnected(
+        val message: String? = null,
+    ) : GitHubSectionUiState
 
-    data class Connected(val accountLogin: String, val repositories: List<String> = emptyList(), val message: String? = null,
-        val isBusy: Boolean = false) : GitHubSectionUiState
+    data class Connected(
+        val accountLogin: String,
+        val repositories: List<String> = emptyList(),
+        val message: String? = null,
+        val isBusy: Boolean = false,
+    ) : GitHubSectionUiState
 }
 
 /** Grouped GitHub section actions (ENC-1024): one holder instead of threading four callbacks. */

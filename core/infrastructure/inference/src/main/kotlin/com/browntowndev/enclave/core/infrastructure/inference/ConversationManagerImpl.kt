@@ -51,7 +51,11 @@ import kotlinx.coroutines.withContext
  * Thin facade over LiteRT conversation lifecycle. Delegates engine creation, tool execution,
  * signature caching, and history management to focused collaborators in `conversation/`.
  */
+// ENC-943 (TooManyFunctions, 16 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 class ConversationManagerImpl
+    // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     constructor(
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val localModelRepository: LocalModelPort,

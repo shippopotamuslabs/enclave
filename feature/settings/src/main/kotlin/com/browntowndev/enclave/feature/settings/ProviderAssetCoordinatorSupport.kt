@@ -14,7 +14,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal data class ProviderAssetLabel(val operation: String, val devMessage: String, val userMessage: String)
+internal data class ProviderAssetLabel(
+    val operation: String,
+    val devMessage: String,
+    val userMessage: String,
+)
 
 internal data class ProviderAssetLabels(
     val fetch: ProviderAssetLabel,
@@ -37,7 +41,8 @@ internal data class ProviderAssetOps<A : ProviderAssetUi<*>, ID>(
     val setDefaultForId: suspend (SettingsAssignmentUseCases, ID, A) -> Unit,
     val clearDefault: suspend (SettingsAssignmentUseCases, A) -> Unit,
     val discoveryScopeChanged: (A?, A) -> Boolean = { previous, asset ->
-        previous?.provider != asset.provider || previous?.baseUrl != asset.baseUrl ||
+        previous?.provider != asset.provider ||
+            previous?.baseUrl != asset.baseUrl ||
             previous?.credentialAlias != asset.credentialAlias
     },
     val saveCredentialAlias: (String?, A, String) -> String? = { selected, _, apiKey ->
@@ -63,8 +68,12 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
 ) where A : ProviderAssetUi<ID> {
     private fun handler(label: ProviderAssetLabel) =
         errorHandler.coroutineExceptionHandler(label.operation, label.devMessage, label.userMessage, FailureClassification.EXPECTED)
-    fun showSheet(state: MutableStateFlow<ProviderAssetTransientState<A>>, show: Boolean) =
-        state.update { it.withSheetOpen(show) }
+
+    fun showSheet(
+        state: MutableStateFlow<ProviderAssetTransientState<A>>,
+        show: Boolean,
+    ) = state.update { it.withSheetOpen(show) }
+
     fun fetchModels(
         scope: CoroutineScope,
         state: MutableStateFlow<ProviderAssetTransientState<A>>,
@@ -96,7 +105,9 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
             }
         }
     }
+
     fun startCreate(state: MutableStateFlow<ProviderAssetTransientState<A>>) = state.update { it.withCreatedDraft(ops.newDraft()) }
+
     fun fieldChange(
         scope: CoroutineScope,
         state: MutableStateFlow<ProviderAssetTransientState<A>>,
@@ -122,6 +133,7 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
         }
         return discoveryScopeChanged
     }
+
     fun select(
         scope: CoroutineScope,
         state: MutableStateFlow<ProviderAssetTransientState<A>>,
@@ -132,6 +144,7 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
         currentApiKey.value = ""
         if (asset != null) fetchModels(scope, state, currentApiKey)
     }
+
     fun save(
         scope: CoroutineScope,
         state: MutableStateFlow<ProviderAssetTransientState<A>>,
@@ -150,6 +163,10 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
             onSuccess()
         }
     }
-    fun delete(scope: CoroutineScope, id: ID, assignmentsUseCases: SettingsAssignmentUseCases? = null) =
-        scope.launch(handler(ops.labels.delete)) { ops.delete(assignmentsUseCases, id) }
+
+    fun delete(
+        scope: CoroutineScope,
+        id: ID,
+        assignmentsUseCases: SettingsAssignmentUseCases? = null,
+    ) = scope.launch(handler(ops.labels.delete)) { ops.delete(assignmentsUseCases, id) }
 }

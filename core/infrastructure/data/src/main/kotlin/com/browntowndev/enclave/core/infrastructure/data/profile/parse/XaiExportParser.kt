@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.parse
 
+import com.browntowndev.enclave.application.port.profile.ConversationExportParserPort
+import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import com.browntowndev.enclave.domain.model.profile.ConversationMessage
 import com.browntowndev.enclave.domain.model.profile.ConversationProvider
 import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.MessageRole
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
-import com.browntowndev.enclave.application.port.profile.ConversationExportParserPort
-import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

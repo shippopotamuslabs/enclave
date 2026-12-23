@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ChatSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ConfigSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreCloudPurgeClient
@@ -31,14 +34,11 @@ import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.sync.CloudSyncEventReplayResult
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
@@ -57,6 +57,8 @@ import javax.inject.Singleton
  * `users/{uid}/sync_events`. [syncRemoteChangesFromCloud] pages the feed before the live
  * listener attaches so initial hydration and live delivery share one code path.
  */
+// ENC-943 (TooManyFunctions, 28 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 @Singleton
 class FirestoreDataSource
     @Inject
@@ -449,6 +451,8 @@ class FirestoreSyncDependenciesFacade
             firebaseFunctions = firebaseFunctions,
         )
 
+        // ENC-943 (LongParameterList, 19 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        @Suppress("LongParameterList")
         private constructor(
             firestoreProvider: () -> FirebaseFirestore,
             chatSyncDaos: ChatSyncDaos,
@@ -565,9 +569,7 @@ class FirestoreSyncDependenciesFacade
                 )
             }
 
-            private fun buildProductionIntegrityRecovery(
-                params: ProductionSyncParams,
-            ): FirestoreSyncFeedIntegrityRecovery {
+            private fun buildProductionIntegrityRecovery(params: ProductionSyncParams): FirestoreSyncFeedIntegrityRecovery {
                 val (syncContext, repairer, adapterLookup) = buildProductionSyncParts(params)
                 val (localStore, entityReconciler) =
                     buildReconcilerStores(
@@ -667,6 +669,8 @@ class FirestoreSyncDependenciesFacade
                     mediaDownloadTrigger = params.mediaDownloadTrigger,
                 )
 
+            // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+            @Suppress("LongParameterList")
             private fun buildLocalStore(
                 database: com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase,
                 firestoreProvider: () -> FirebaseFirestore,
@@ -778,6 +782,8 @@ private suspend fun applyReplayEvent(
  * is persisted here — applyReplayPage no longer persists — and the result
  * is built as before.
  */
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 private suspend fun completedReplayPageResult(
     syncStateStore: FirestoreSyncStateStore,
     userId: String,

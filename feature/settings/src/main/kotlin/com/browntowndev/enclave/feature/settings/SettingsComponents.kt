@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,12 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
@@ -64,6 +63,8 @@ internal fun SettingsProviderCard(
     }
 }
 
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 internal fun SettingsAssignmentRow(
     displayLabel: String,
@@ -88,14 +89,15 @@ internal fun SettingsAssignmentRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AssignmentRowLabelColumn(
-            assignmentRowLabelColumnArgs = AssignmentRowLabelColumnArgs(
-                displayLabel = displayLabel,
-                presetName = presetName,
-                providerName = providerName,
-                modelName = modelName,
-                isMultimodal = isMultimodal,
-                modelTypeDescription = modelTypeDescription,
-            ),
+            assignmentRowLabelColumnArgs =
+                AssignmentRowLabelColumnArgs(
+                    displayLabel = displayLabel,
+                    presetName = presetName,
+                    providerName = providerName,
+                    modelName = modelName,
+                    isMultimodal = isMultimodal,
+                    modelTypeDescription = modelTypeDescription,
+                ),
         )
         EnclaveIconButton(
             onClick = onEditClick,

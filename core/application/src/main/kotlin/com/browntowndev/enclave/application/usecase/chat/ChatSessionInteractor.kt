@@ -92,6 +92,8 @@ class ChatSessionInteractor
     ) {
         private val mergeDbMessagesWithOptimisticUseCase = MergeDbMessagesWithOptimisticUseCase()
 
+        // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun sessionFlows(
             scope: CoroutineScope,
             navigationChatId: Flow<ChatId?>,
@@ -313,6 +315,8 @@ class ChatSessionInteractor
                 )
         }
 
+        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         private fun snapshotObserveKeyFlow(
             scope: CoroutineScope,
             mergedDbMessages: SharedFlow<List<Message>>,

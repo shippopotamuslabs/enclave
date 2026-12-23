@@ -216,16 +216,25 @@ class LiveVoiceProvidersCoordinatorTest {
         runTest {
             val assignments = FakeSettingsAssignmentUseCases()
             val google = ApiProvider.GOOGLE.toAssignmentUi()
-            val state = MutableStateFlow(LiveVoiceProvidersTransientState(assetDraft = LiveVoiceProviderAssetUi(id = "lv-9", provider = google)))
+            val state =
+                MutableStateFlow(LiveVoiceProvidersTransientState(assetDraft = LiveVoiceProviderAssetUi(id = "lv-9", provider = google)))
             val asset = LiveVoiceProviderAssetUi(id = "lv-9", provider = google, useAsDefault = true)
 
             coordinator.onLiveVoiceAssetFieldChange(this, state, MutableStateFlow("k"), assignments, asset)
             advanceUntilIdle()
 
-            assertEquals(ModelType.LIVE_VOICE, assignments.setDefaultModel.calls.single().modelType)
             assertEquals(
-                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.LiveVoice(LiveVoiceProviderId("lv-9")),
-                assignments.setDefaultModel.calls.single().target,
+                ModelType.LIVE_VOICE,
+                assignments.setDefaultModel.calls
+                    .single()
+                    .modelType,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                    .LiveVoice(LiveVoiceProviderId("lv-9")),
+                assignments.setDefaultModel.calls
+                    .single()
+                    .target,
             )
             assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
         }
@@ -278,7 +287,12 @@ class LiveVoiceProvidersCoordinatorTest {
 
             assertNull(state.value.selectedReusableApiCredentialAlias)
             assertNull(state.value.selectedReusableApiCredentialName)
-            assertEquals(ApiProvider.OPENAI, apiProviderUseCases.discoverApiModels.calls.single().provider)
+            assertEquals(
+                ApiProvider.OPENAI,
+                apiProviderUseCases.discoverApiModels.calls
+                    .single()
+                    .provider,
+            )
         }
 
     @Test
@@ -287,9 +301,14 @@ class LiveVoiceProvidersCoordinatorTest {
         runTest {
             val assignments = FakeSettingsAssignmentUseCases()
             val google = ApiProvider.GOOGLE.toAssignmentUi()
-            val draft = LiveVoiceProviderAssetUi(
-                displayName = "D", provider = google, voiceName = "v", credentialAlias = "alias1", useAsDefault = true,
-            )
+            val draft =
+                LiveVoiceProviderAssetUi(
+                    displayName = "D",
+                    provider = google,
+                    voiceName = "v",
+                    credentialAlias = "alias1",
+                    useAsDefault = true,
+                )
             val state = MutableStateFlow(LiveVoiceProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"))
             val currentApiKey = MutableStateFlow("")
             var succeeded = false
@@ -297,11 +316,24 @@ class LiveVoiceProvidersCoordinatorTest {
             coordinator.onSaveLiveVoiceProvider(this, state, currentApiKey, assignments) { succeeded = true }
             advanceUntilIdle()
 
-            assertEquals("reuse", liveVoiceUseCases.saveLiveVoiceProvider.calls.single().sourceCredentialAlias)
-            assertEquals("", liveVoiceUseCases.saveLiveVoiceProvider.calls.single().apiKey)
             assertEquals(
-                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.LiveVoice(LiveVoiceProviderId("lv-1")),
-                assignments.setDefaultModel.calls.single().target,
+                "reuse",
+                liveVoiceUseCases.saveLiveVoiceProvider.calls
+                    .single()
+                    .sourceCredentialAlias,
+            )
+            assertEquals(
+                "",
+                liveVoiceUseCases.saveLiveVoiceProvider.calls
+                    .single()
+                    .apiKey,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                    .LiveVoice(LiveVoiceProviderId("lv-1")),
+                assignments.setDefaultModel.calls
+                    .single()
+                    .target,
             )
             assertEquals(LiveVoiceProvidersTransientState(), state.value)
             assertTrue(succeeded)
@@ -317,8 +349,17 @@ class LiveVoiceProvidersCoordinatorTest {
             coordinator.onSaveLiveVoiceProvider(this, state, MutableStateFlow("typed"), FakeSettingsAssignmentUseCases()) {}
             advanceUntilIdle()
 
-            assertNull(liveVoiceUseCases.saveLiveVoiceProvider.calls.single().sourceCredentialAlias)
-            assertEquals("typed", liveVoiceUseCases.saveLiveVoiceProvider.calls.single().apiKey)
+            assertNull(
+                liveVoiceUseCases.saveLiveVoiceProvider.calls
+                    .single()
+                    .sourceCredentialAlias,
+            )
+            assertEquals(
+                "typed",
+                liveVoiceUseCases.saveLiveVoiceProvider.calls
+                    .single()
+                    .apiKey,
+            )
         }
 
     @Test
@@ -346,10 +387,16 @@ class LiveVoiceProvidersCoordinatorTest {
     fun `saveLiveVoiceDraft maps draft fields and returns typed saved id`() =
         runTest {
             val google = ApiProvider.GOOGLE.toAssignmentUi()
-            val asset = LiveVoiceProviderAssetUi(
-                id = "lv-9", displayName = "D", provider = google, voiceName = "v",
-                modelName = "m", baseUrl = "https://example.invalid", credentialAlias = "alias1",
-            )
+            val asset =
+                LiveVoiceProviderAssetUi(
+                    id = "lv-9",
+                    displayName = "D",
+                    provider = google,
+                    voiceName = "v",
+                    modelName = "m",
+                    baseUrl = "https://example.invalid",
+                    credentialAlias = "alias1",
+                )
 
             val savedId = saveLiveVoiceDraft(liveVoiceUseCases, asset, apiKey = "typed", sourceCredentialAlias = "reuse")
 

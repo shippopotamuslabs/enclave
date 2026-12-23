@@ -52,7 +52,8 @@ import javax.inject.Provider
  * Resolves the correct inference service (Llama, LiteRT) dynamically
  * based on the active model's file extension at inference time.
  */
-@Suppress("LongParameterList", "LongMethod", "LargeClass", "ThrowsCount")
+// ENC-943 (LongParameterList, 34 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
+@Suppress("LongParameterList")
 class InferenceFactoryImpl
     @Inject
     constructor(

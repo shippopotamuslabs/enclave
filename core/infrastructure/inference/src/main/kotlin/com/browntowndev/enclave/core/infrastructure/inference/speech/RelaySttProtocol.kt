@@ -64,48 +64,55 @@ internal object RelaySttProtocol {
         }.toString()
 
     /** The single wire-reason -> typed-failure mapping (protocol.ts reason codes). */
-    fun failureForWire(reason: String): StreamingSttFailure =
-        when (reason) {
-            "unauthenticated" -> StreamingSttFailure.UNAUTHENTICATED
-            "entitlement_required" -> StreamingSttFailure.ENTITLEMENT_REQUIRED
-            "rate_limited" -> StreamingSttFailure.RATE_LIMITED
-            "provider-rate-limited" -> StreamingSttFailure.PROVIDER_RATE_LIMITED
-            "allowance_exhausted" -> StreamingSttFailure.ALLOWANCE_EXHAUSTED
-            "credential_not_found" -> StreamingSttFailure.CREDENTIAL_NOT_FOUND
-            "cloud-unconfigured" -> StreamingSttFailure.CLOUD_UNCONFIGURED
-            "protocol" -> StreamingSttFailure.PROTOCOL
-            "protocol-timeout" -> StreamingSttFailure.PROTOCOL_TIMEOUT
-            "provider-unavailable" -> StreamingSttFailure.PROVIDER_UNAVAILABLE
-            "provider-invalid" -> StreamingSttFailure.PROVIDER_INVALID
-            "empty-transcript" -> StreamingSttFailure.EMPTY_TRANSCRIPT
-            "internal" -> StreamingSttFailure.INTERNAL
-            else -> StreamingSttFailure.UNAVAILABLE
-        }
+    private val wireFailures =
+        mapOf(
+            "unauthenticated" to StreamingSttFailure.UNAUTHENTICATED,
+            "entitlement_required" to StreamingSttFailure.ENTITLEMENT_REQUIRED,
+            "rate_limited" to StreamingSttFailure.RATE_LIMITED,
+            "provider-rate-limited" to StreamingSttFailure.PROVIDER_RATE_LIMITED,
+            "allowance_exhausted" to StreamingSttFailure.ALLOWANCE_EXHAUSTED,
+            "credential_not_found" to StreamingSttFailure.CREDENTIAL_NOT_FOUND,
+            "cloud-unconfigured" to StreamingSttFailure.CLOUD_UNCONFIGURED,
+            "protocol" to StreamingSttFailure.PROTOCOL,
+            "protocol-timeout" to StreamingSttFailure.PROTOCOL_TIMEOUT,
+            "provider-unavailable" to StreamingSttFailure.PROVIDER_UNAVAILABLE,
+            "provider-invalid" to StreamingSttFailure.PROVIDER_INVALID,
+            "empty-transcript" to StreamingSttFailure.EMPTY_TRANSCRIPT,
+            "internal" to StreamingSttFailure.INTERNAL,
+        )
+
+    fun failureForWire(reason: String): StreamingSttFailure = wireFailures[reason] ?: StreamingSttFailure.UNAVAILABLE
 
     fun parse(text: String): RelayFrame {
         val root =
             runCatching { json.parseToJsonElement(text) as? JsonObject }
                 .getOrNull() ?: return RelayFrame.Unknown
-        return when ((root["type"] as? JsonPrimitive)?.contentOrNull) {
-            "ready" -> {
-                val sessionId = (root["sessionId"] as? JsonPrimitive)?.contentOrNull
-                val kind = (root["kind"] as? JsonPrimitive)?.contentOrNull
-                if (sessionId != null && kind != null) RelayFrame.Ready else RelayFrame.Unknown
-            }
-
+        return when (stringField(root, "type")) {
+            "ready" -> readyFrame(root)
             "partial" -> textOf(root)?.let { RelayFrame.Partial(it) } ?: RelayFrame.Unknown
             "final" -> textOf(root)?.let { RelayFrame.Final(it) } ?: RelayFrame.Unknown
             "done" -> RelayFrame.Done
-            "error" -> {
-                val reason = (root["reason"] as? JsonPrimitive)?.contentOrNull
-                if (reason != null) RelayFrame.Error(failureForWire(reason)) else RelayFrame.Unknown
-            }
-
+            "error" -> errorFrame(root)
             else -> RelayFrame.Unknown
         }
     }
 
-    private fun textOf(root: JsonObject): String? = (root["text"] as? JsonPrimitive)?.contentOrNull
+    private fun readyFrame(root: JsonObject): RelayFrame =
+        if (stringField(root, "sessionId") != null && stringField(root, "kind") != null) {
+            RelayFrame.Ready
+        } else {
+            RelayFrame.Unknown
+        }
+
+    private fun errorFrame(root: JsonObject): RelayFrame =
+        stringField(root, "reason")?.let { RelayFrame.Error(failureForWire(it)) } ?: RelayFrame.Unknown
+
+    private fun stringField(
+        root: JsonObject,
+        key: String,
+    ): String? = (root[key] as? JsonPrimitive)?.contentOrNull
+
+    private fun textOf(root: JsonObject): String? = stringField(root, "text")
 }
 
 /** Parsed relay -> client frame; [Unknown] covers anything unrecognized. */

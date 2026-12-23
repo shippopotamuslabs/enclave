@@ -31,7 +31,11 @@ internal fun AppThemeUi.toDomain(): AppTheme =
 /** Mirror of domain memory category (ENC-651); mapped at the ViewModel/delegate boundary. */
 @Immutable
 enum class MemoryCategoryUi {
-    CORE_IDENTITY, PREFERENCES, FACTS, PROJECT_CONTEXT, PSYCH_PROFILE,
+    CORE_IDENTITY,
+    PREFERENCES,
+    FACTS,
+    PROJECT_CONTEXT,
+    PSYCH_PROFILE,
 }
 
 internal fun com.browntowndev.enclave.domain.model.memory.MemoryCategory.toUi(): MemoryCategoryUi =
@@ -133,7 +137,9 @@ enum class DictationStyleUi(
 /** Mirror of domain model source (ENC-651); PROVIDED added by ENC-1148 so the round trip stays total/injective. */
 @Immutable
 enum class ModelSourceUi {
-    ON_DEVICE, API, PROVIDED,
+    ON_DEVICE,
+    API,
+    PROVIDED,
 }
 
 @Immutable

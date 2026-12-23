@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+// ENC-943 (TooManyFunctions, 18 functions): Room DAO contract: one method per query.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 @Dao
 interface StudioMediaDao {
     @Query("SELECT * FROM studio_gallery WHERE deleted = 0 ORDER BY createdAt DESC")

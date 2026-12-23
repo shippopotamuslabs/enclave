@@ -126,7 +126,8 @@ internal object RemoteModelCatalogMapper {
         if (wireValue == null) {
             UtilityTypeResolution.Known(null)
         } else {
-            UtilityType.fromApiValue(wireValue)
+            UtilityType
+                .fromApiValue(wireValue)
                 ?.let(UtilityTypeResolution::Known)
                 ?: UtilityTypeResolution.UnknownWireValue
         }

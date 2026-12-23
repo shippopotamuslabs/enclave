@@ -56,6 +56,8 @@ import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
  * Neo-brutalist borders, shadows, and icon treatments are intentional for every Enclave
  * input dock built on this component; feature modules should not swap them for flat M3 chrome.
  */
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun UniversalInputBar(
     modifier: Modifier = Modifier,

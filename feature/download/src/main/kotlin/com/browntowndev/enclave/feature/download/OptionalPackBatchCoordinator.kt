@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
  * Coordinates essentials vs opt-in optional pack download batches, sequential queuing,
  * skip confirmation sheets, and per-pack failure containment for [DownloadViewModel] (ENC-856).
  */
+// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 internal class OptionalPackBatchCoordinator(
     internal val screenPlan: DownloadScreenPlan,
     internal val modelsResult: DownloadModelsResult,

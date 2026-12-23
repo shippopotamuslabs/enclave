@@ -66,14 +66,18 @@ internal class ChatSummarySyncHandler(
     ): UpsertLocalOutcome {
         missingParentSkip(
             parentExists = ctx.daos.chatDao.existsByIdIncludingDeleted(entity.chatId),
-            entityKind = "ChatSummary", entityId = entity.chatId.value,
-            parentKind = "Chat", parentId = entity.chatId.value,
+            entityKind = "ChatSummary",
+            entityId = entity.chatId.value,
+            parentKind = "Chat",
+            parentId = entity.chatId.value,
         )?.let { return it }
         entity.lastSummarizedMessageId?.let { messageId ->
             missingParentSkip(
                 parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(messageId),
-                entityKind = "ChatSummary", entityId = entity.chatId.value,
-                parentKind = "Message", parentId = messageId.value,
+                entityKind = "ChatSummary",
+                entityId = entity.chatId.value,
+                parentKind = "Message",
+                parentId = messageId.value,
             )?.let { return it }
         }
         val existing = ctx.daos.chatSummaryDao.getSummaryByChatIdIncludingDeletedSync(entity.chatId)

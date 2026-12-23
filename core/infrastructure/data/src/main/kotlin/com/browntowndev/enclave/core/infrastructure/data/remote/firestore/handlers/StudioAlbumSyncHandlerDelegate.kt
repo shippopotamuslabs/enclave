@@ -6,7 +6,9 @@ import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
 
-internal class StudioAlbumSyncHandlerDelegate(private val ctx: FirestoreSyncContext) {
+internal class StudioAlbumSyncHandlerDelegate(
+    private val ctx: FirestoreSyncContext,
+) {
     suspend fun persistRepaired(entity: StudioAlbumEntity) {
         ctx.daos.studioAlbumDao.upsertAlbum(
             id = entity.id,

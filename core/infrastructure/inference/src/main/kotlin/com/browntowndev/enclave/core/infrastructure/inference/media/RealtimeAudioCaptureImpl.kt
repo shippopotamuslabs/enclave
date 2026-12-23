@@ -103,9 +103,9 @@ class RealtimeAudioCaptureImpl
 
         // RECORD_AUDIO is enforced before this runs: validateCapturePreconditions
         // requires checkSelfPermission == PERMISSION_GRANTED at the top of the
-        // capture flow, and a SecurityException from build() is caught below.
-        // Lint cannot see the check, so the suppression sits here, on the
-        // function that actually calls AudioRecord.Builder.build().
+        // capture flow, and a SecurityException from build() is caught below and
+        // wrapped as its cause. Lint cannot see the check, so the suppression sits
+        // here, on the function that actually calls AudioRecord.Builder.build().
         @SuppressLint("MissingPermission")
         private fun createCaptureAudioRecord(
             audioFormat: AudioFormat,

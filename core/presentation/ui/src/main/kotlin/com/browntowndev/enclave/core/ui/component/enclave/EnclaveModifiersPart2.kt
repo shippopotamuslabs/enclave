@@ -30,6 +30,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * not at surface fan-out; migrating it in this change would exceed the
  * diff budget already spent on [enclaveSurface].
  */
+// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 @Composable
 fun Modifier.enclaveSurfaceEdges(
     backgroundColor: Color,

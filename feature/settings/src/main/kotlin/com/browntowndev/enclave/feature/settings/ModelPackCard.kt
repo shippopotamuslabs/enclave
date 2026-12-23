@@ -47,14 +47,15 @@ internal fun ModelPackCard(
             )
             if (showDownload || reDownloadProgress != null) {
                 ReDownloadProgressIndicator(
-                    reDownloadProgressIndicatorArgs = ReDownloadProgressIndicatorArgs(
-                        reDownloadProgress = reDownloadProgress,
-                        onDownloadClick = onDownload,
-                        downloadContentDescription = "Download ${pack.displayName}",
-                        completeContentDescription = "Download complete",
-                        failedContentDescription = "Download failed",
-                        reofferDownloadOnFailed = showDownload,
-                    ),
+                    reDownloadProgressIndicatorArgs =
+                        ReDownloadProgressIndicatorArgs(
+                            reDownloadProgress = reDownloadProgress,
+                            onDownloadClick = onDownload,
+                            downloadContentDescription = "Download ${pack.displayName}",
+                            completeContentDescription = "Download complete",
+                            failedContentDescription = "Download failed",
+                            reofferDownloadOnFailed = showDownload,
+                        ),
                 )
             }
         }
@@ -141,8 +142,7 @@ private fun resolvePackStatusDisplay(
     return label to color
 }
 
-private fun noneCategoryLabel(pack: ModelPackUi): String? =
-    if (suppressUnchosenDisabled(pack)) null else pack.statusLabel
+private fun noneCategoryLabel(pack: ModelPackUi): String? = if (suppressUnchosenDisabled(pack)) null else pack.statusLabel
 
 private fun suppressUnchosenDisabled(pack: ModelPackUi): Boolean =
     !pack.disabledReason.isNullOrBlank() && pack.status == OptionalPackStatusUi.NOT_CHOSEN
@@ -160,4 +160,3 @@ private fun isCompleteDisplay(
 ): Boolean =
     category == PackProgressCategory.COMPLETE ||
         (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.DOWNLOADED)
-

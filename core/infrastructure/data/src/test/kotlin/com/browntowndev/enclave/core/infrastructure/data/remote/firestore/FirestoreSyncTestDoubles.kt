@@ -8,9 +8,11 @@ import android.content.SharedPreferences
 import androidx.room.InvalidationTracker
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.work.WorkManager
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.core.infrastructure.data.inertWorkManager
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
@@ -24,11 +26,11 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigu
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
+import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisDao
-import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRunDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
@@ -38,13 +40,12 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageCommandDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageQueryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageSyncCommandDao
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
-import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeSharedPreferences
@@ -55,10 +56,9 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
@@ -96,7 +96,8 @@ internal fun fakeFirestore(): FirebaseFirestore = mockk(relaxed = true)
 /** In-memory [androidx.datastore.core.DataStore] for preferences, backed by a StateFlow. */
 internal class FakePreferencesDataStore(
     initial: androidx.datastore.preferences.core.Preferences =
-        androidx.datastore.preferences.core.emptyPreferences(),
+        androidx.datastore.preferences.core
+            .emptyPreferences(),
 ) : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> {
     private val state = kotlinx.coroutines.flow.MutableStateFlow(initial)
 
@@ -104,7 +105,7 @@ internal class FakePreferencesDataStore(
 
     override suspend fun updateData(
         transform: suspend (t: androidx.datastore.preferences.core.Preferences) ->
-            androidx.datastore.preferences.core.Preferences,
+        androidx.datastore.preferences.core.Preferences,
     ): androidx.datastore.preferences.core.Preferences {
         val updated = transform(state.value)
         state.value = updated
@@ -138,13 +139,12 @@ private object NeverDispatchingDispatcher : CoroutineDispatcher() {
  * matching the relaxed mock's no-op behavior in these suites. Tests that
  * actually enqueue regeneration work pass a real `testWorkManager(context)`.
  */
-internal fun testEmbeddingRegenerationCoordinator(
-    workManager: WorkManager = inertWorkManager(),
-): EmbeddingRegenerationCoordinator =
+internal fun testEmbeddingRegenerationCoordinator(workManager: WorkManager = inertWorkManager()): EmbeddingRegenerationCoordinator =
     EmbeddingRegenerationCoordinator(
         workManager,
         CoroutineScope(SupervisorJob() + NeverDispatchingDispatcher),
-        com.browntowndev.enclave.core.infrastructure.data.sync.InMemoryPreferencesDataStore(),
+        com.browntowndev.enclave.core.infrastructure.data.sync
+            .InMemoryPreferencesDataStore(),
     )
 
 // ---------------------------------------------------------------------------
@@ -266,9 +266,7 @@ internal class FakeFeedQueryGateway : FirestoreSyncEventQueryGateway {
     var fetchResult: List<FirestoreSyncEvent> = emptyList()
     var fetchHandler: ((FirestoreSyncEventFeedClient.QueryShape) -> List<FirestoreSyncEvent>)? = null
 
-    override suspend fun fetchEvents(
-        queryShape: FirestoreSyncEventFeedClient.QueryShape,
-    ): List<FirestoreSyncEvent> {
+    override suspend fun fetchEvents(queryShape: FirestoreSyncEventFeedClient.QueryShape): List<FirestoreSyncEvent> {
         fetchCalls += queryShape
         return fetchHandler?.invoke(queryShape) ?: fetchResult
     }
@@ -519,11 +517,9 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun localModelsDao(): LocalModelsDao = recordingDao<LocalModelsDao>().dao
 
-    override fun localModelConfigurationsDao(): LocalModelConfigurationsDao =
-        recordingDao<LocalModelConfigurationsDao>().dao
+    override fun localModelConfigurationsDao(): LocalModelConfigurationsDao = recordingDao<LocalModelConfigurationsDao>().dao
 
-    override fun apiModelConfigurationsDao(): ApiModelConfigurationsDao =
-        recordingDao<ApiModelConfigurationsDao>().dao
+    override fun apiModelConfigurationsDao(): ApiModelConfigurationsDao = recordingDao<ApiModelConfigurationsDao>().dao
 
     override fun apiCredentialsDao(): ApiCredentialsDao = recordingDao<ApiCredentialsDao>().dao
 
@@ -531,15 +527,13 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun webSearchSourceDao(): WebSearchSourceDao = recordingDao<WebSearchSourceDao>().dao
 
-    override fun messageVisionAnalysisDao(): MessageVisionAnalysisDao =
-        recordingDao<MessageVisionAnalysisDao>().dao
+    override fun messageVisionAnalysisDao(): MessageVisionAnalysisDao = recordingDao<MessageVisionAnalysisDao>().dao
 
     override fun embeddingDao(): EmbeddingDao = recordingDao<EmbeddingDao>().dao
 
     override fun ttsProviderDao(): TtsProviderDao = recordingDao<TtsProviderDao>().dao
 
-    override fun liveVoiceProviderDao(): LiveVoiceProviderDao =
-        recordingDao<LiveVoiceProviderDao>().dao
+    override fun liveVoiceProviderDao(): LiveVoiceProviderDao = recordingDao<LiveVoiceProviderDao>().dao
 
     override fun memoriesDao(): MemoriesDao = recordingDao<MemoriesDao>().dao
 
@@ -551,8 +545,7 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun messageFileDao(): MessageFileDao = recordingDao<MessageFileDao>().dao
 
-    override fun messageTranscriptSegmentDao(): MessageTranscriptSegmentDao =
-        FakeMessageTranscriptSegmentDao()
+    override fun messageTranscriptSegmentDao(): MessageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao()
 
     override fun cleanupDao(): CleanupDao = recordingDao<CleanupDao>().dao
 
@@ -560,11 +553,9 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun utilityModelsDao(): UtilityModelsDao = recordingDao<UtilityModelsDao>().dao
 
-    override fun messageInferenceTelemetryDao(): MessageInferenceTelemetryDao =
-        FakeMessageInferenceTelemetryDao()
+    override fun messageInferenceTelemetryDao(): MessageInferenceTelemetryDao = FakeMessageInferenceTelemetryDao()
 
-    override fun firestoreSyncPlaceholderDao(): FirestoreSyncPlaceholderDao =
-        FakeFirestoreSyncPlaceholderDao()
+    override fun firestoreSyncPlaceholderDao(): FirestoreSyncPlaceholderDao = FakeFirestoreSyncPlaceholderDao()
 
     override fun messageCommittedInferencePromptDao(): MessageCommittedInferencePromptDao =
         recordingDao<MessageCommittedInferencePromptDao>().dao
@@ -575,14 +566,11 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun profileFindingsDao(): ProfileFindingsDao = recordingDao<ProfileFindingsDao>().dao
 
-    override fun profileAnalysisRunDao(): ProfileAnalysisRunDao =
-        recordingDao<ProfileAnalysisRunDao>().dao
+    override fun profileAnalysisRunDao(): ProfileAnalysisRunDao = recordingDao<ProfileAnalysisRunDao>().dao
 
     override fun cacChatBindingDao(): CacChatBindingDao = recordingDao<CacChatBindingDao>().dao
 
-    protected override fun createOpenHelper(
-        config: androidx.room.DatabaseConfiguration,
-    ): SupportSQLiteOpenHelper =
+    protected override fun createOpenHelper(config: androidx.room.DatabaseConfiguration): SupportSQLiteOpenHelper =
         throw UnsupportedOperationException("FakeEnclaveDatabase is never opened")
 
     protected override fun createInvalidationTracker(): InvalidationTracker = InvalidationTracker(this)

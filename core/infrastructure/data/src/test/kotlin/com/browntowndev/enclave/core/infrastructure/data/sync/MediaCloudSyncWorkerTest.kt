@@ -18,8 +18,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDa
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -262,13 +262,15 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             verify(exactly = 0) { storage.reference }
         }
 
-
     @Test
     fun `doWork uploads newly saved media whose mediaUri is encrypted at rest`() =
         runBlocking {
             // Arrange: exactly what StudioRepositoryImpl.saveMedia persists — the
             // whole row encrypted, mediaUri included (ENC-635).
-            val mediaFile = kotlin.io.path.createTempFile(suffix = ".jpg").toFile()
+            val mediaFile =
+                kotlin.io.path
+                    .createTempFile(suffix = ".jpg")
+                    .toFile()
             mediaFile.deleteOnExit()
             EncryptedMediaFileStore(cryptoManager).writeEncryptedOrThrow(mediaFile, byteArrayOf(9, 8, 7))
             val mediaId = "media-encrypted"
@@ -329,7 +331,10 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `doWork recovers previously failed upload when local file exists`() =
         runBlocking {
-            val mediaFile = kotlin.io.path.createTempFile(suffix = ".jpg").toFile()
+            val mediaFile =
+                kotlin.io.path
+                    .createTempFile(suffix = ".jpg")
+                    .toFile()
             mediaFile.deleteOnExit()
             EncryptedMediaFileStore(cryptoManager).writeEncryptedOrThrow(mediaFile, byteArrayOf(1, 2, 3))
             val mediaId = "media-failed-recover"

@@ -27,6 +27,8 @@ import javax.inject.Inject
  * availability, onboarding flag reads, and initial cloud sync. The ViewModel keeps only
  * UI-state orchestration and depends on this interactor plus single-purpose use cases.
  */
+// ENC-943 (TooManyFunctions, 26 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 class VaultSessionInteractor
     @Inject
     constructor(

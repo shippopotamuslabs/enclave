@@ -26,6 +26,8 @@ open class ChatInferenceServiceStarter
             private const val TAG = "ChatInferenceStarter"
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         open fun startService(
             prompt: String,
             userMessageId: MessageId,
@@ -63,6 +65,8 @@ open class ChatInferenceServiceStarter
             )
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         open fun startServiceWithOverride(
             prompt: String,
             userMessageId: MessageId,

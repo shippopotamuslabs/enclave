@@ -18,6 +18,8 @@ import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapab
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.CancellationException
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class SetDefaultLocalTargetValidator(
     private val gpuCapabilityPort: GpuCapabilityPort,
     private val localModelRepository: LocalModelPort,

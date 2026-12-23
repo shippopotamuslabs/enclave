@@ -21,11 +21,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -377,17 +377,14 @@ class RoomCommittedInferencePromptStoreTest {
                     var batchCalls = 0
                     var singleCalls = 0
 
-                    override suspend fun insertOrUpdate(entity: MessageCommittedInferencePromptEntity) =
-                        dao.insertOrUpdate(entity)
+                    override suspend fun insertOrUpdate(entity: MessageCommittedInferencePromptEntity) = dao.insertOrUpdate(entity)
 
-                    override suspend fun getByMessageId(messageId: MessageId) =
-                        dao.getByMessageId(messageId).also { singleCalls++ }
+                    override suspend fun getByMessageId(messageId: MessageId) = dao.getByMessageId(messageId).also { singleCalls++ }
 
                     override suspend fun getByMessageIds(messageIds: List<MessageId>) =
                         dao.getByMessageIds(messageIds).also { batchCalls++ }
 
-                    override suspend fun deleteByMessageId(messageId: MessageId) =
-                        dao.deleteByMessageId(messageId)
+                    override suspend fun deleteByMessageId(messageId: MessageId) = dao.deleteByMessageId(messageId)
                 }
             val store =
                 RoomCommittedInferencePromptStore(

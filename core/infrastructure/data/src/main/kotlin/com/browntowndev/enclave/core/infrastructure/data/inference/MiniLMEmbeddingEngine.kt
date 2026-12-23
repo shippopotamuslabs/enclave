@@ -3,10 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.data.inference
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import com.browntowndev.enclave.core.infrastructure.data.tokenizer.KotlinWordPieceTokenizer
-import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.core.infrastructure.data.tokenizer.KotlinWordPieceTokenizer
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex

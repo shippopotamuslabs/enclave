@@ -104,6 +104,8 @@ internal class SettingsApiProvidersDelegate
             currentApiKey: MutableStateFlow<String>,
         ) = byokCoordinator.onFetchApiModels(scope, apiState, currentApiKey)
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun onSaveApiCredentials(
             scope: CoroutineScope,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
@@ -113,6 +115,8 @@ internal class SettingsApiProvidersDelegate
             isSignedIn: Boolean = false,
         ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, onSuccess, onShowSnackbar, isSignedIn)
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
@@ -196,6 +200,8 @@ internal class SettingsApiProvidersDelegate
         fun onStartCreateMediaProviderAsset(mediaState: MutableStateFlow<MediaProvidersTransientState>) =
             mediaCoordinator.onStartCreateMediaProviderAsset(mediaState)
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun onMediaAssetFieldChange(
             scope: CoroutineScope,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,

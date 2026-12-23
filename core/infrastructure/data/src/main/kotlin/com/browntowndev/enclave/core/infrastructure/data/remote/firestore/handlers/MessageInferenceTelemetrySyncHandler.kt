@@ -38,8 +38,10 @@ internal class MessageInferenceTelemetrySyncHandler(
     ): UpsertLocalOutcome {
         missingParentSkip(
             parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(MessageId(entity.messageId)),
-            entityKind = "MessageInferenceTelemetry", entityId = entity.id,
-            parentKind = "Message", parentId = entity.messageId,
+            entityKind = "MessageInferenceTelemetry",
+            entityId = entity.id,
+            parentKind = "Message",
+            parentId = entity.messageId,
         )?.let { return it }
         val existing = ctx.daos.messageInferenceTelemetryDao.getById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {

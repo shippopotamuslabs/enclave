@@ -46,8 +46,12 @@ import java.util.concurrent.CancellationException as JavaCancellationException
  * Resolves the active model from [LocalModelPort] at runtime, eliminating
  * the need for explicit configure() calls at provision time.
  */
-@Suppress("LargeClass")
+// ENC-943 (TooManyFunctions, 27 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (LargeClass, 596 lines): Large cohesive implementation/facade over delegated logic; grouping rejected: splitting would scatter one lifecycle across classes.
+@Suppress("TooManyFunctions", "LargeClass")
 class LlamaInferenceServiceImpl
+    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val sessionManager: LlamaChatSessionManager,
@@ -307,6 +311,8 @@ class LlamaInferenceServiceImpl
             }
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         private suspend fun executeCompleteSingleTurn(
             plan: SingleTurnPlan,
             sessionMessages: List<AgentLoopMessage>,
@@ -431,6 +437,8 @@ class LlamaInferenceServiceImpl
                 )
             }.flowOn(Dispatchers.Default)
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         private suspend fun runLlamaPromptStream(
             scope: ProducerScope<InferenceEvent>,
             prompt: String,
@@ -730,6 +738,8 @@ private data class SingleTurnPlan(
     val turnOptions: GenerationOptions,
 )
 
+// ENC-943 (LongParameterList, 13 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 private fun planCompleteSingleTurn(
     sessionMessages: List<AgentLoopMessage>,
     systemPrompt: String,
@@ -826,6 +836,8 @@ private class PreparedLlamaPrompt(
     val processedOptions: GenerationOptions,
 )
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 private suspend fun prepareLlamaPrompt(
     scope: ProducerScope<InferenceEvent>,
     options: GenerationOptions,

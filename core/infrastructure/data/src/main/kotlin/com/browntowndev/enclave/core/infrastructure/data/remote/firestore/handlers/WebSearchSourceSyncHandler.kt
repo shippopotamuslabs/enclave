@@ -81,8 +81,10 @@ internal class WebSearchSourceSyncHandler(
     ): UpsertLocalOutcome {
         missingParentSkip(
             parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(entity.messageId),
-            entityKind = "WebSearchSource", entityId = entity.id,
-            parentKind = "Message", parentId = entity.messageId.value,
+            entityKind = "WebSearchSource",
+            entityId = entity.id,
+            parentKind = "Message",
+            parentId = entity.messageId.value,
         )?.let { return it }
         val existing = ctx.daos.webSearchSourceDao.getById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {

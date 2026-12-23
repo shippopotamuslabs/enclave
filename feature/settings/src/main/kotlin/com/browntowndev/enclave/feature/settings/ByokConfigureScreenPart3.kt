@@ -54,9 +54,7 @@ private fun openRouterRequestFor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ByokPresetSection(
-    byokPresetSectionArgs: ByokPresetSectionArgs,
-) {
+internal fun ByokPresetSection(byokPresetSectionArgs: ByokPresetSectionArgs) {
     PresetConfigurationForm(
         provider = byokPresetSectionArgs.draftAsset.provider,
         parameterSupport = byokPresetSectionArgs.uiState.apiProviderEditor.parameterSupport,
@@ -90,9 +88,7 @@ internal fun ByokPresetSection(
 }
 
 @Composable
-internal fun ByokCredentialsSection(
-    byokCredentialsSectionArgs: ByokCredentialsSectionArgs,
-) {
+internal fun ByokCredentialsSection(byokCredentialsSectionArgs: ByokCredentialsSectionArgs) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         CredentialsConfigurationForm(
             asset = byokCredentialsSectionArgs.draftAsset,

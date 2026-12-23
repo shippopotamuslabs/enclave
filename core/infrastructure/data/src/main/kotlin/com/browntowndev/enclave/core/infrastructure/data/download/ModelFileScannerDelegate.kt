@@ -1,12 +1,15 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
-import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.download.ModelConfig
 import java.io.File
 
 internal const val MODEL_FILE_SCANNER_TAG = "ModelFileScanner"
 
-internal class ModelFileScannerDelegate(private val externalFilesDirectory: ExternalFilesDirectoryPort, private val logger: LoggingPort) {
+internal class ModelFileScannerDelegate(
+    private val externalFilesDirectory: ExternalFilesDirectoryPort,
+    private val logger: LoggingPort,
+) {
     fun modelsDirectory(): File = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
 
     fun isSafeChildOf(

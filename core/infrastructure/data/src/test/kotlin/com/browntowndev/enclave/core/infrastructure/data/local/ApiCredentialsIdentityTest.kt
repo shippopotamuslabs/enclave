@@ -93,5 +93,4 @@ class ApiCredentialsIdentityTest {
             )
         assertEquals(signature, signatureAgain)
     }
-
 }

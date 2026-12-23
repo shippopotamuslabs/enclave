@@ -24,8 +24,7 @@ import java.net.SocketTimeoutException
 @Config(sdk = [34])
 @Tag("characterization")
 class SyncPermissionDeniedTest {
-    private fun firestore(code: FirebaseFirestoreException.Code) =
-        FirebaseFirestoreException("firestore $code", code)
+    private fun firestore(code: FirebaseFirestoreException.Code) = FirebaseFirestoreException("firestore $code", code)
 
     @Test
     fun `permission denied maps to AUTH_NOT_ENTITLED and is permission denied`() {

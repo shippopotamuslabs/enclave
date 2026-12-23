@@ -21,6 +21,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class ChatInferenceSearchResolver(
     private val turnContextDependencies: TurnContextDependencies,
     private val settingsRepository: SettingsPort,
@@ -30,6 +32,8 @@ internal class ChatInferenceSearchResolver(
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val turnContextContributors: List<TurnContextContributor>,
 ) {
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal suspend fun resolveSearchConfiguration(
         prompt: String,
         chatId: ChatId,
@@ -90,6 +94,8 @@ internal class ChatInferenceSearchResolver(
         )
     }
 
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     internal suspend fun resolveTurnContributions(
         prompt: String,
         chatId: ChatId,

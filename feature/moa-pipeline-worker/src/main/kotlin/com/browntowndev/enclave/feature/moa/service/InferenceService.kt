@@ -46,6 +46,8 @@ import javax.inject.Inject
  * 3. Emits progress via [InferenceEventBus] for real-time UI updates
  * 4. Handles cancellation via notification action
  */
+// ENC-943 (TooManyFunctions, 19 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 @AndroidEntryPoint
 class InferenceService : Service() {
     companion object {
@@ -194,6 +196,8 @@ class InferenceService : Service() {
         }
     }
 
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     private fun launchPipelineJob(
         chatId: String,
         serviceStartId: Int,

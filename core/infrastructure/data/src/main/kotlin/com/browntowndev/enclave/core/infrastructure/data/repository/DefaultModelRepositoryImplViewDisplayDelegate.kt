@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-internal class DefaultModelRepositoryImplViewDisplayDelegate(private val delegate: DefaultModelRepositoryImplDelegate) {
+internal class DefaultModelRepositoryImplViewDisplayDelegate(
+    private val delegate: DefaultModelRepositoryImplDelegate,
+) {
     fun decryptRefOrNull(ref: ViewFieldRef?): String? =
         ref?.let {
             delegate.decryptFieldOrNull(
@@ -11,12 +13,9 @@ internal class DefaultModelRepositoryImplViewDisplayDelegate(private val delegat
             )
         }
 
-    fun resolveViewDisplayName(refs: ViewKindRefs): String? =
-        decryptRefOrNull(refs.displayNameRef) ?: refs.displayNameRaw
+    fun resolveViewDisplayName(refs: ViewKindRefs): String? = decryptRefOrNull(refs.displayNameRef) ?: refs.displayNameRaw
 
-    fun resolveViewPresetName(refs: ViewKindRefs): String? =
-        decryptRefOrNull(refs.presetNameRef)
+    fun resolveViewPresetName(refs: ViewKindRefs): String? = decryptRefOrNull(refs.presetNameRef)
 
-    fun resolveViewProviderName(refs: ViewKindRefs): String? =
-        refs.providerName
+    fun resolveViewProviderName(refs: ViewKindRefs): String? = refs.providerName
 }

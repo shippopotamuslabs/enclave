@@ -24,6 +24,8 @@ import javax.inject.Inject
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 open class ObserveInFeatureOptionalPackPromptUseCase
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val resolveModelCatalog: ResolveModelCatalogUseCase,

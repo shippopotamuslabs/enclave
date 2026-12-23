@@ -25,6 +25,8 @@ import dagger.assisted.AssistedInject
  */
 @HiltWorker
 class CloudPurgeWorker
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @AssistedInject
     constructor(
         @Assisted context: Context,
@@ -41,6 +43,7 @@ class CloudPurgeWorker
         override val telemetryRetryFallbackMessage: String = "cloud_purge_retry"
 
         override val telemetryFailureFallbackMessage: String = "cloud_purge_failed"
+
         companion object {
             private const val TAG = "CloudPurgeWorker"
             const val OPERATION_NAME = "cloud.purge"
@@ -103,5 +106,4 @@ class CloudPurgeWorker
                 }
             }
         }
-
     }

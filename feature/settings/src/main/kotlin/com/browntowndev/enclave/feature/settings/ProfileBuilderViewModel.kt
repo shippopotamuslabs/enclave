@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.usecase.profile.ClearProfileCorpusUseCase
 import com.browntowndev.enclave.application.usecase.profile.GetLatestProfileSynthesisUseCase
 import com.browntowndev.enclave.application.usecase.profile.ObserveApiModelConfigurationsUseCase
@@ -11,8 +11,8 @@ import com.browntowndev.enclave.application.usecase.profile.PrepareProfileCorpus
 import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseCase
 import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.profile.AnalysisPass
-import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -35,18 +35,27 @@ import javax.inject.Inject
 class ProfileBuilderViewModel
     @Inject
     constructor(
-        private val observeApiModelConfigurations: ObserveApiModelConfigurationsUseCase,
-        private val clearProfileCorpus: ClearProfileCorpusUseCase,
-        private val prepareProfileCorpus: PrepareProfileCorpusUseCase,
-        private val startProfileAnalysis: StartProfileAnalysisUseCase,
-        private val observeProfileAnalysisProgress: ObserveProfileAnalysisProgressUseCase,
-        private val getLatestProfileSynthesis: GetLatestProfileSynthesisUseCase,
-        private val savePsychProfile: SavePsychProfileUseCase,
+        private val corpusDeps: ProfileCorpusDeps,
+        private val analysisDeps: ProfileAnalysisDeps,
         private val errorHandler: ViewModelErrorHandler,
         // ENC-780: onCleared cleanup outlives viewModelScope, so it runs on the
         // application scope instead of a raw CoroutineScope.
         @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
+        private val observeApiModelConfigurations: ObserveApiModelConfigurationsUseCase
+            get() = corpusDeps.observeApiModelConfigurations
+        private val clearProfileCorpus: ClearProfileCorpusUseCase
+            get() = corpusDeps.clearProfileCorpus
+        private val prepareProfileCorpus: PrepareProfileCorpusUseCase
+            get() = corpusDeps.prepareProfileCorpus
+        private val startProfileAnalysis: StartProfileAnalysisUseCase
+            get() = corpusDeps.startProfileAnalysis
+        private val observeProfileAnalysisProgress: ObserveProfileAnalysisProgressUseCase
+            get() = analysisDeps.observeProfileAnalysisProgress
+        private val getLatestProfileSynthesis: GetLatestProfileSynthesisUseCase
+            get() = analysisDeps.getLatestProfileSynthesis
+        private val savePsychProfile: SavePsychProfileUseCase
+            get() = analysisDeps.savePsychProfile
         private val initialState = ProfileBuilderInternalState()
         private val _uiState = MutableStateFlow(initialState)
 
@@ -265,7 +274,10 @@ private data class ProfileBuilderInternalState(
     val selectedFileNames: List<String> = emptyList(),
     val isPreparingCorpus: Boolean = false,
     val costEstimate: ProfileCostEstimateUi? = null,
-    val corpusRunId: String = java.util.UUID.randomUUID().toString(),
+    val corpusRunId: String =
+        java.util.UUID
+            .randomUUID()
+            .toString(),
     val analysisWorkId: String? = null,
     val currentPass: Int = 0,
     val currentPassName: String? = null,

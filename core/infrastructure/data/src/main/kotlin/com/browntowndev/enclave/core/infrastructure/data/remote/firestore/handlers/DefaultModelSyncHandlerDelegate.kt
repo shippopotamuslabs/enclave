@@ -12,7 +12,9 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.DocumentSnapshot
 
-internal class DefaultModelSyncHandlerDelegate(private val ctx: FirestoreSyncContext) {
+internal class DefaultModelSyncHandlerDelegate(
+    private val ctx: FirestoreSyncContext,
+) {
     /**
      * Decodes one remote document, or returns null (skip) when the document
      * cannot satisfy the entity invariant: unknown source values map to null

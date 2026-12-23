@@ -171,7 +171,6 @@ class ProfileAnalysisToolExecutorTest {
     @Test
     fun `PP-95 record_finding persists to findings dao`() =
         runTest {
-
             val result =
                 executor.execute(
                     request(

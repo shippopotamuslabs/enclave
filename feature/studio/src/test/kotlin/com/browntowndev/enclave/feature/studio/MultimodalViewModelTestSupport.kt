@@ -136,19 +136,28 @@ object MultimodalViewModelTestSupport {
                     studioUiStateReducer = studioUiStateReducer,
                     getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
                 ),
-            generationCoordinator = generationCoordinator,
-            albumSelectionCoordinator = albumSelectionCoordinator,
-            speechCoordinator = speechCoordinator,
-            playbackCoordinator = playbackCoordinator,
-            capabilitiesCoordinator = capabilitiesCoordinator,
-            remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
-            promptCoordinator = promptCoordinator,
-            mediaActionsCoordinator = mediaActionsCoordinator,
-            getSelectedStudioMediaType = getSelectedStudioMediaType,
-            setSelectedStudioMediaType = setSelectedStudioMediaType,
-            overrideCoordinator = overrideCoordinator,
-            resolvedModelCoordinator = resolvedModelCoordinator,
-            optionalPackCoordinator = optionalPackCoordinator,
+            sessionCoordinators =
+                MultimodalSessionCoordinators(
+                    generationCoordinator = generationCoordinator,
+                    albumSelectionCoordinator = albumSelectionCoordinator,
+                    speechCoordinator = speechCoordinator,
+                    playbackCoordinator = playbackCoordinator,
+                    capabilitiesCoordinator = capabilitiesCoordinator,
+                    remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
+                ),
+            actionCoordinators =
+                MultimodalActionCoordinators(
+                    promptCoordinator = promptCoordinator,
+                    mediaActionsCoordinator = mediaActionsCoordinator,
+                    overrideCoordinator = overrideCoordinator,
+                    resolvedModelCoordinator = resolvedModelCoordinator,
+                    optionalPackCoordinator = optionalPackCoordinator,
+                ),
+            mediaTypeUseCases =
+                MultimodalMediaTypeUseCases(
+                    getSelectedStudioMediaType = getSelectedStudioMediaType,
+                    setSelectedStudioMediaType = setSelectedStudioMediaType,
+                ),
             errorHandler = errorHandler,
             loggingPort = loggingPort,
         )

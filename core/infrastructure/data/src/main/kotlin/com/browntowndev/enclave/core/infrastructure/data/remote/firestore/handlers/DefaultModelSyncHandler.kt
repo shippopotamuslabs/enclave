@@ -12,7 +12,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 internal class DefaultModelSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<DefaultModelEntity> {
-
     private val delegate = DefaultModelSyncHandlerDelegate(ctx)
 
     override val collectionPath = "default_models"

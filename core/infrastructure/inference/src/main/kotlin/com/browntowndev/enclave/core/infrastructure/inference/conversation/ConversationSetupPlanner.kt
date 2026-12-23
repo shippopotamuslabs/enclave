@@ -83,6 +83,8 @@ internal fun detectConversationChanges(
     )
 }
 
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal fun buildSetupConversationConfig(
     modelType: ModelType,
     desiredSignature: ConversationSignature,
@@ -140,6 +142,8 @@ internal fun buildSetupConversationConfig(
     )
 }
 
+// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal fun updateCacheAfterSuccess(
     desiredSignature: ConversationSignature,
     modelType: ModelType,

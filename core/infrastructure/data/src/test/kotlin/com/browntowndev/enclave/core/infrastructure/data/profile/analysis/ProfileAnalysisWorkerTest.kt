@@ -59,7 +59,8 @@ class ProfileAnalysisWorkerTest {
     @BeforeEach
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
-        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        androidx.work.testing.WorkManagerTestInitHelper
+            .initializeTestWorkManager(context)
     }
 
     private fun validInput() =

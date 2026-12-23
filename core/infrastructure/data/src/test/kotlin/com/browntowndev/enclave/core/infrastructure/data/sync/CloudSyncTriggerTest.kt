@@ -42,9 +42,13 @@ class CloudSyncTriggerTest {
         val config =
             Configuration
                 .Builder()
-                .setTaskExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .setExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .build()
+                .setTaskExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).setExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         entitlementPort = FakeEntitlementPort()

@@ -7,7 +7,9 @@ import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
 
-internal class StudioMediaSyncHandlerDelegate(private val ctx: FirestoreSyncContext) {
+internal class StudioMediaSyncHandlerDelegate(
+    private val ctx: FirestoreSyncContext,
+) {
     suspend fun persistRepaired(entity: StudioMediaEntity) {
         ctx.daos.studioMediaDao.insertMedia(entity)
     }
@@ -16,8 +18,10 @@ internal class StudioMediaSyncHandlerDelegate(private val ctx: FirestoreSyncCont
         val albumId = entity.albumId ?: return null
         return missingParentSkip(
             parentExists = ctx.daos.studioAlbumDao.existsByIdIncludingDeleted(albumId),
-            entityKind = "StudioMedia", entityId = entity.id,
-            parentKind = "StudioAlbum", parentId = albumId,
+            entityKind = "StudioMedia",
+            entityId = entity.id,
+            parentKind = "StudioAlbum",
+            parentId = albumId,
         )
     }
 

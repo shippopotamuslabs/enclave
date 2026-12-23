@@ -122,86 +122,89 @@ class LocalModelConfigSyncHandlerTest {
         }
 
     @Test
-    fun `upsertLocal applies unchanged when cloud model id already exists locally`() = runTest {
-        val cloudModelId = LocalModelId("cloud-model-doc-id")
-        val configId = LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440004")
-        localModelsDao.upsert(
-            LocalModelEntity(
-                id = cloudModelId,
-                modelFileFormat = ModelFileFormat.LITERTLM,
-                huggingFaceModelName = "gemma",
-                remoteFilename = "gemma.litertlm",
-                localFilename = "gemma.litertlm",
-                sha256 = "sha-gemma",
-                sizeInBytes = 1L,
-            ),
-        )
-        val remoteConfig =
-            LocalModelConfigurationEntity(
-                id = configId,
-                localModelId = cloudModelId,
-                displayName = "Fast",
-                updatedAt = 2_000L,
+    fun `upsertLocal applies unchanged when cloud model id already exists locally`() =
+        runTest {
+            val cloudModelId = LocalModelId("cloud-model-doc-id")
+            val configId = LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440004")
+            localModelsDao.upsert(
+                LocalModelEntity(
+                    id = cloudModelId,
+                    modelFileFormat = ModelFileFormat.LITERTLM,
+                    huggingFaceModelName = "gemma",
+                    remoteFilename = "gemma.litertlm",
+                    localFilename = "gemma.litertlm",
+                    sha256 = "sha-gemma",
+                    sizeInBytes = 1L,
+                ),
             )
+            val remoteConfig =
+                LocalModelConfigurationEntity(
+                    id = configId,
+                    localModelId = cloudModelId,
+                    displayName = "Fast",
+                    updatedAt = 2_000L,
+                )
 
-        val outcome = handler.upsertLocal(remoteConfig, mockk(relaxed = true), overwrite = true)
-        val stored = localModelConfigurationsDao.getById(configId)
-        assertTrue(
-            outcome is UpsertLocalOutcome.Applied && stored?.localModelId == cloudModelId,
-            "was $outcome stored=$stored",
-        )
-    }
+            val outcome = handler.upsertLocal(remoteConfig, mockk(relaxed = true), overwrite = true)
+            val stored = localModelConfigurationsDao.getById(configId)
+            assertTrue(
+                outcome is UpsertLocalOutcome.Applied && stored?.localModelId == cloudModelId,
+                "was $outcome stored=$stored",
+            )
+        }
 
     @Test
-    fun `upsertLocal skips when local_model_id is blank and cannot resolve`() = runTest {
-        val configId = LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440005")
-        val remoteConfig =
-            LocalModelConfigurationEntity(
-                id = configId,
-                localModelId = LocalModelId(""),
-                displayName = "Fast",
-                updatedAt = 2_000L,
-            )
+    fun `upsertLocal skips when local_model_id is blank and cannot resolve`() =
+        runTest {
+            val configId = LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440005")
+            val remoteConfig =
+                LocalModelConfigurationEntity(
+                    id = configId,
+                    localModelId = LocalModelId(""),
+                    displayName = "Fast",
+                    updatedAt = 2_000L,
+                )
 
-        val outcome = handler.upsertLocal(remoteConfig, mockk(relaxed = true), overwrite = true)
-        assertTrue(
-            outcome is UpsertLocalOutcome.Skipped && localModelConfigurationsDao.configurationsById.isEmpty(),
-            "was $outcome",
-        )
-    }
+            val outcome = handler.upsertLocal(remoteConfig, mockk(relaxed = true), overwrite = true)
+            assertTrue(
+                outcome is UpsertLocalOutcome.Skipped && localModelConfigurationsDao.configurationsById.isEmpty(),
+                "was $outcome",
+            )
+        }
 
     @Test
-    fun `upsertLocal applies when unresolved cloud model row exists soft-deleted`() = runTest {
-        val cloudModelId = LocalModelId("cloud-model-doc-id")
-        val configId = LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440006")
-        localModelsDao.upsert(
-            LocalModelEntity(
-                id = cloudModelId,
-                modelFileFormat = ModelFileFormat.LITERTLM,
-                huggingFaceModelName = "gemma",
-                remoteFilename = "gemma.litertlm",
-                localFilename = "gemma.litertlm",
-                sha256 = "sha-gemma",
-                sizeInBytes = 1L,
-                deleted = true,
-            ),
-        )
-        stubCloudModelDoc(cloudModelId, exists = false, sha256 = null)
-        val remoteConfig =
-            LocalModelConfigurationEntity(
-                id = configId,
-                localModelId = cloudModelId,
-                displayName = "Fast",
-                updatedAt = 2_000L,
+    fun `upsertLocal applies when unresolved cloud model row exists soft-deleted`() =
+        runTest {
+            val cloudModelId = LocalModelId("cloud-model-doc-id")
+            val configId = LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440006")
+            localModelsDao.upsert(
+                LocalModelEntity(
+                    id = cloudModelId,
+                    modelFileFormat = ModelFileFormat.LITERTLM,
+                    huggingFaceModelName = "gemma",
+                    remoteFilename = "gemma.litertlm",
+                    localFilename = "gemma.litertlm",
+                    sha256 = "sha-gemma",
+                    sizeInBytes = 1L,
+                    deleted = true,
+                ),
             )
+            stubCloudModelDoc(cloudModelId, exists = false, sha256 = null)
+            val remoteConfig =
+                LocalModelConfigurationEntity(
+                    id = configId,
+                    localModelId = cloudModelId,
+                    displayName = "Fast",
+                    updatedAt = 2_000L,
+                )
 
-        val outcome = handler.upsertLocal(remoteConfig, mockk(relaxed = true), overwrite = true)
-        val stored = localModelConfigurationsDao.getById(configId)
-        assertTrue(
-            outcome is UpsertLocalOutcome.Applied && stored?.localModelId == cloudModelId,
-            "was $outcome stored=$stored",
-        )
-    }
+            val outcome = handler.upsertLocal(remoteConfig, mockk(relaxed = true), overwrite = true)
+            val stored = localModelConfigurationsDao.getById(configId)
+            assertTrue(
+                outcome is UpsertLocalOutcome.Applied && stored?.localModelId == cloudModelId,
+                "was $outcome stored=$stored",
+            )
+        }
 
     private fun stubCloudModelDoc(
         cloudModelId: LocalModelId,

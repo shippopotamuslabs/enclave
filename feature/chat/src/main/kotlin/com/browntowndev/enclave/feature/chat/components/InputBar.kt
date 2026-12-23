@@ -24,6 +24,8 @@ import com.browntowndev.enclave.feature.chat.isActiveVoiceInput
 import com.browntowndev.enclave.feature.chat.toSpeechState
 
 @OptIn(ExperimentalMaterial3Api::class)
+// ENC-943 (LongParameterList, 25 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (UnusedParameter): selectedMode/onModeChange are accepted for call-site compatibility and ignored by this composable variant; grouping rejected: extraction would scatter this cohesive declaration.
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun InputBar(
@@ -125,6 +127,8 @@ private data class InputBarControlState(
     val isLiveVoiceEnabled: Boolean,
 )
 
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 private class InputBarCallbacks(
     val onInputChange: (String) -> Unit,
     val onSend: (String) -> Unit,

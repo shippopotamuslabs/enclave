@@ -14,12 +14,16 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
  * resolve. Shared by the generic transient state and the BYOK coordinator.
  */
 
-internal fun resolveReusableCredentialAlias(selectedReusableAlias: String?, assetCredentialAlias: String): String? =
-    selectedReusableAlias?.takeIf { it.isNotBlank() } ?: assetCredentialAlias.takeIf { it.isNotBlank() }
+internal fun resolveReusableCredentialAlias(
+    selectedReusableAlias: String?,
+    assetCredentialAlias: String,
+): String? = selectedReusableAlias?.takeIf { it.isNotBlank() } ?: assetCredentialAlias.takeIf { it.isNotBlank() }
 
 /** Source alias for a save: the selected reusable credential only when no fresh key was typed. */
-internal fun saveSourceCredentialAlias(selectedReusableAlias: String?, currentApiKey: String): String? =
-    if (currentApiKey.isBlank()) selectedReusableAlias else null
+internal fun saveSourceCredentialAlias(
+    selectedReusableAlias: String?,
+    currentApiKey: String,
+): String? = if (currentApiKey.isBlank()) selectedReusableAlias else null
 
 /** Single discovery fetch shared by the generic lifecycle and BYOK fetch paths. */
 internal suspend fun fetchDiscoveredApiModels(
@@ -43,8 +47,7 @@ internal fun ApiProvidersTransientState.normalizeVisionCapability(
 internal fun ApiProvidersTransientState.normalizePresetFromDiscovery(
     preset: ApiModelConfigUi?,
     models: List<DiscoveredApiModel> = discoveredApiModels,
-): ApiModelConfigUi? =
-    preset?.normalizeFromDiscoveredModels(models.map { it.toUi() })
+): ApiModelConfigUi? = preset?.normalizeFromDiscoveredModels(models.map { it.toUi() })
 
 internal fun ApiModelAssetUi?.matchesDiscoveryScope(other: ApiModelAssetUi?): Boolean {
     if (this == null || other == null) return false

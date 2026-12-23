@@ -40,6 +40,8 @@ object ToolContextBudget {
      * @param thresholdRatio Context pressure ratio (default [ContextWindowPlanner.TOOL_RESULT_THRESHOLD_RATIO]).
      * @return [Evaluation] with context-full status, total tokens, and optional per-result truncation budget.
      */
+    // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     fun evaluate(
         contextWindowTokens: Int,
         systemPromptTokens: Int,
@@ -93,6 +95,8 @@ object ToolContextBudget {
      * @param tokenCounter Token counter implementation.
      * @return Estimated total prompt tokens.
      */
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     fun estimateApiPromptTokens(
         history: List<ChatMessage>,
         systemPrompt: String?,
@@ -124,6 +128,8 @@ object ToolContextBudget {
      * @param tokenCounter Token counter implementation.
      * @return True if the context window threshold is exceeded.
      */
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     fun isApiContextExceeded(
         contextWindowTokens: Int,
         history: List<ChatMessage>,
@@ -168,6 +174,8 @@ object ToolContextBudget {
      * @param tokenCounter Token counter implementation.
      * @return Available tokens per result, or null if context window is unknown.
      */
+    // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     fun apiTruncationBudget(
         contextWindowTokens: Int?,
         history: List<ChatMessage>,

@@ -13,6 +13,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import kotlinx.coroutines.CancellationException
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class FinalizeDownloadAssetSyncer(
     private val syncLocalModelRegistryUseCase: SyncLocalModelRegistryUseCase,
     private val syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase,

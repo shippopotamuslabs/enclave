@@ -43,6 +43,8 @@ internal data class PersistAllMessageDataParams(
     val telemetry: List<com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry>,
 )
 
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class ChatRepositoryImplPersistDelegate(
     private val messageDao: MessageDao,
     private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
@@ -53,6 +55,8 @@ internal class ChatRepositoryImplPersistDelegate(
     private val healer: SensitivePersistenceSelfHealer,
     private val triggerSync: () -> Unit,
 ) {
+    // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     fun buildMessagePersistPayload(
         messageId: MessageId,
         modelType: ModelType,
@@ -192,72 +196,63 @@ internal class ChatRepositoryImplPersistDelegate(
      * Updates model type, thinking timestamps, thinking content, content, pipeline step, and state.
      */
     suspend fun persistAllMessageData(params: PersistAllMessageDataParams) {
-        val messageId = params.messageId
-        val modelType = params.modelType
-        val thinkingStartTime = params.thinkingStartTime
-        val thinkingEndTime = params.thinkingEndTime
-        val thinkingDuration = params.thinkingDuration
-        val thinkingRaw = params.thinkingRaw
-        val content = params.content
-        val messageState = params.messageState
-        val pipelineStep = params.pipelineStep
-        val webSearchSources = params.webSearchSources
-        val artifacts = params.artifacts
-        val generatedMediaUris = params.generatedMediaUris
-        val generatedMediaAssetIds = params.generatedMediaAssetIds
-        val generatedMediaTypes = params.generatedMediaTypes
-        val generatedMediaPrompts = params.generatedMediaPrompts
-        val transcriptSegments = params.transcriptSegments
-        val telemetry = params.telemetry
-        val mediaUrisJson = encodeMediaListJson(generatedMediaUris)
-
-        val mediaAssetIdsJson = encodeMediaListJson(generatedMediaAssetIds)
-
-        val mediaTypesJson = encodeMediaListJson(generatedMediaTypes)
-
-        val mediaPromptsJson = encodeMediaListJson(generatedMediaPrompts)
+        val mediaUrisJson = encodeMediaListJson(params.generatedMediaUris)
+        val mediaAssetIdsJson = encodeMediaListJson(params.generatedMediaAssetIds)
+        val mediaTypesJson = encodeMediaListJson(params.generatedMediaTypes)
+        val mediaPromptsJson = encodeMediaListJson(params.generatedMediaPrompts)
 
         transactionProvider.runInTransaction {
-            messageDao.persistAllMessageData(
-                buildMessagePersistPayload(
-                    messageId = messageId,
-                    modelType = modelType,
-                    thinkingStartTime = thinkingStartTime,
-                    thinkingEndTime = thinkingEndTime,
-                    thinkingDuration = thinkingDuration,
-                    thinkingRaw = thinkingRaw,
-                    content = content,
-                    messageState = messageState,
-                    pipelineStep = pipelineStep,
-                    webSearchSources = webSearchSources,
-                    mediaUrisJson = mediaUrisJson,
-                    mediaAssetIdsJson = mediaAssetIdsJson,
-                    mediaTypesJson = mediaTypesJson,
-                    mediaPromptsJson = mediaPromptsJson,
-                ),
-            )
-
-            artifacts.forEach { artifact ->
-                val documentEntity = documentEntityForPersist(messageId, artifact)
-                if (documentEntity != null) {
-                    documentDao.insertDocument(documentEntity)
-                }
-            }
-
-            val segmentEntities =
-                transcriptSegments.map { segment ->
-                    SensitiveEntityFieldEncryptors.encrypt(
-                        segment.toEntity(messageId, UUID.randomUUID().toString()),
-                        healer,
-                    )
-                }
-            messageTranscriptSegmentDao.replaceSegmentsForMessage(messageId, segmentEntities)
-
-            messageInferenceTelemetryDao.replaceTelemetryForMessage(
-                messageId = messageId.value,
-                rows = telemetry.map(TurnTelemetry::toEntity),
-            )
+            persistMessagePayload(params, mediaUrisJson, mediaAssetIdsJson, mediaTypesJson, mediaPromptsJson)
+            replaceSegmentsAndTelemetry(params)
         }
         triggerSync()
+    }
+
+    private suspend fun persistMessagePayload(
+        params: PersistAllMessageDataParams,
+        mediaUrisJson: String?,
+        mediaAssetIdsJson: String?,
+        mediaTypesJson: String?,
+        mediaPromptsJson: String?,
+    ) {
+        messageDao.persistAllMessageData(
+            buildMessagePersistPayload(
+                messageId = params.messageId,
+                modelType = params.modelType,
+                thinkingStartTime = params.thinkingStartTime,
+                thinkingEndTime = params.thinkingEndTime,
+                thinkingDuration = params.thinkingDuration,
+                thinkingRaw = params.thinkingRaw,
+                content = params.content,
+                messageState = params.messageState,
+                pipelineStep = params.pipelineStep,
+                webSearchSources = params.webSearchSources,
+                mediaUrisJson = mediaUrisJson,
+                mediaAssetIdsJson = mediaAssetIdsJson,
+                mediaTypesJson = mediaTypesJson,
+                mediaPromptsJson = mediaPromptsJson,
+            ),
+        )
+        params.artifacts.forEach { artifact ->
+            val documentEntity = documentEntityForPersist(params.messageId, artifact)
+            if (documentEntity != null) {
+                documentDao.insertDocument(documentEntity)
+            }
+        }
+    }
+
+    private suspend fun replaceSegmentsAndTelemetry(params: PersistAllMessageDataParams) {
+        val segmentEntities =
+            params.transcriptSegments.map { segment ->
+                SensitiveEntityFieldEncryptors.encrypt(
+                    segment.toEntity(params.messageId, UUID.randomUUID().toString()),
+                    healer,
+                )
+            }
+        messageTranscriptSegmentDao.replaceSegmentsForMessage(params.messageId, segmentEntities)
+        messageInferenceTelemetryDao.replaceTelemetryForMessage(
+            messageId = params.messageId.value,
+            rows = params.telemetry.map(TurnTelemetry::toEntity),
+        )
     }
 }

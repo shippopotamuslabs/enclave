@@ -62,6 +62,8 @@ internal data class MessageListItemArgs(
     val isPreview: Boolean,
 )
 
+// ENC-943 (LongMethod, 61 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+@Suppress("LongMethod")
 @Composable
 internal fun MessageListItem(
     messageListItemArgs: MessageListItemArgs,

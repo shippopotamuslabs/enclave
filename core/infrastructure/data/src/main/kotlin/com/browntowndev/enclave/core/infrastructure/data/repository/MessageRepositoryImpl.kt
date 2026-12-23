@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.core.infrastructure.data.repository.message.MessagePersistenceCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.repository.message.MessageReadCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.repository.message.MessageVisionWriter
@@ -10,7 +11,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageVisionAnalysis
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.MessagePort
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,6 +19,8 @@ import javax.inject.Singleton
  *
  * Transaction management is delegated to the use case layer via TransactionProviderPort.
  */
+// ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 @Singleton
 class MessageRepositoryImpl
     @Inject

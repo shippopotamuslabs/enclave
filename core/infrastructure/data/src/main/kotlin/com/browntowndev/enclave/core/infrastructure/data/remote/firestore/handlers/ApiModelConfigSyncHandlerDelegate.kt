@@ -7,7 +7,9 @@ import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.DocumentSnapshot
 
-internal class ApiModelConfigSyncHandlerDelegate(private val ctx: FirestoreSyncContext) {
+internal class ApiModelConfigSyncHandlerDelegate(
+    private val ctx: FirestoreSyncContext,
+) {
     suspend fun persistRepaired(entity: ApiModelConfigurationEntity) {
         ctx.daos.apiModelConfigurationsDao.upsert(entity)
     }

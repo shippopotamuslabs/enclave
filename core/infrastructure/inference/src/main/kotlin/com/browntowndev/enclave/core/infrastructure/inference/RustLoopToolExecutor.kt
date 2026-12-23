@@ -32,6 +32,8 @@ internal fun toolDefinitionLookupPool(options: GenerationOptions): List<ToolDefi
  * verbatim from RustLoopInferenceService (ENC-795); the session tool
  * activation registry stays owned by the service and is passed in.
  */
+// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class RustLoopToolExecutor(
     private val toolExecutor: ToolExecutorPort,
     private val loggingPort: LoggingPort,

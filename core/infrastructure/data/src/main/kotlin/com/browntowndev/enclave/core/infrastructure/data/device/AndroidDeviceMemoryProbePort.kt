@@ -2,8 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.device
 
 import android.app.ActivityManager
 import android.content.Context
-import com.browntowndev.enclave.domain.model.device.DeviceMemorySnapshot
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.domain.model.device.DeviceMemorySnapshot
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -53,9 +53,17 @@ class AndroidDeviceMemoryProbePort
             for (line in lines) {
                 when {
                     line.startsWith("SwapTotal:") ->
-                        swapTotalKb = line.substringAfter(':').trim().substringBefore(' ').toLongOrNull() ?: 0L
+                        swapTotalKb = line
+                            .substringAfter(':')
+                            .trim()
+                            .substringBefore(' ')
+                            .toLongOrNull() ?: 0L
                     line.startsWith("SwapFree:") ->
-                        swapFreeKb = line.substringAfter(':').trim().substringBefore(' ').toLongOrNull() ?: 0L
+                        swapFreeKb = line
+                            .substringAfter(':')
+                            .trim()
+                            .substringBefore(' ')
+                            .toLongOrNull() ?: 0L
                 }
             }
             return (swapTotalKb * 1024L) to (swapFreeKb * 1024L)

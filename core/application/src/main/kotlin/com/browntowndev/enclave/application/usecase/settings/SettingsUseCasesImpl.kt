@@ -56,6 +56,8 @@ class SettingsPreferencesUseCasesImpl
     ) : SettingsPreferencesUseCases
 
 class SettingsLocalModelUseCasesImpl
+    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         override val getLocalModelAssets: GetLocalModelAssetsUseCase,
@@ -185,6 +187,8 @@ object EmptySettingsLiveVoiceUseCases : SettingsLiveVoiceUseCases {
 }
 
 class SettingsUseCasesImpl
+    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         override val preferences: SettingsPreferencesUseCases,
@@ -199,6 +203,8 @@ class SettingsUseCasesImpl
         override val memories: SettingsMemoriesUseCases,
         override val dataControls: SettingsDataControlsUseCases,
     ) : SettingsUseCases {
+        // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        @Suppress("LongParameterList")
         constructor(
             preferences: SettingsPreferencesUseCases,
             localModels: SettingsLocalModelUseCases,

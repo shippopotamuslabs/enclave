@@ -60,9 +60,7 @@ internal fun <T> refreshedSelectedById(
     return refreshed.find { idOf(it) == idOf(selected) } ?: selected
 }
 
-internal fun defaultMediaProviderIds(
-    defaultModels: List<DefaultModelAssignment>,
-): DefaultMediaProviderIds =
+internal fun defaultMediaProviderIds(defaultModels: List<DefaultModelAssignment>): DefaultMediaProviderIds =
     DefaultMediaProviderIds(
         image = defaultMediaProviderIdsFor(defaultModels, ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
         video = defaultMediaProviderIdsFor(defaultModels, ModelType.VIDEO_GENERATION, ModelType.IMAGE_TO_VIDEO),
@@ -87,7 +85,6 @@ internal fun isDefaultMedia(
         MediaCapability.VIDEO -> asset.id in defaultProviderIds.video
         MediaCapability.MUSIC -> asset.id in defaultProviderIds.music
     }
-
 
 /**
  * Utility pack members (VAE, text encoder) live only on the pack row. Diffusion stays in the flat
