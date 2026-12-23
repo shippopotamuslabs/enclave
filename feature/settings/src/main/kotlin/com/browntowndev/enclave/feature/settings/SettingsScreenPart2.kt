@@ -92,7 +92,7 @@ internal fun SettingsProviderSheetsHost(
         onSetDefaultModel = vision.onSetDefaultModel,
     )
     ByokSheetSection(
-        byokSheetSectionArgs = ByokSheetSectionArgs(
+        callbacks = ByokSheetCallbacks(
             uiState = uiState,
             onShowByokSheet = byok.onShowByokSheet,
             onNavigateToByokConfigure = byok.onNavigateToByokConfigure,

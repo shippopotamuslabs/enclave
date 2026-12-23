@@ -274,6 +274,7 @@ class SettingsUiStateFactoryTest {
         authState: AuthState = AuthState.Loading,
         entitlementState: EntitlementState = EntitlementState.SignedOut,
     ) = create(
+                SettingsUiStateCreateArgs(
         persistedSettings = defaults.persistedSettings,
         localAssets = localAssets,
         apiAssets = emptyList(),
@@ -309,7 +310,7 @@ class SettingsUiStateFactoryTest {
                 missingCostTurnCount = 0,
                 providerBreakdown = emptyList(),
             ),
-    )
+    ))
 
     @Test
     fun `entitled without expiry maps to subscribed without label`() {

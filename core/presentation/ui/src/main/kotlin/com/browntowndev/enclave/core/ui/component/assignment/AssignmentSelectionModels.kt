@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.application.usecase.settings.ApiPresetConfigDefaults
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
@@ -194,14 +195,14 @@ data class ApiModelConfigUi(
     val modelId: String = "",
     val isMultimodal: Boolean = false,
     val displayName: String = "",
-    val maxTokens: String = "4096",
-    val contextWindow: String = "4096",
-    val temperature: Double = 0.7,
-    val topP: Double = 0.95,
-    val topK: String = "40",
-    val minP: Double = 0.05,
-    val frequencyPenalty: Double = 0.0,
-    val presencePenalty: Double = 0.0,
+    val maxTokens: String = ApiPresetConfigDefaults.MAX_TOKENS,
+    val contextWindow: String = ApiPresetConfigDefaults.CONTEXT_WINDOW,
+    val temperature: Double = ApiPresetConfigDefaults.TEMPERATURE,
+    val topP: Double = ApiPresetConfigDefaults.TOP_P,
+    val topK: String = ApiPresetConfigDefaults.TOP_K,
+    val minP: Double = ApiPresetConfigDefaults.MIN_P,
+    val frequencyPenalty: Double = ApiPresetConfigDefaults.FREQUENCY_PENALTY,
+    val presencePenalty: Double = ApiPresetConfigDefaults.PRESENCE_PENALTY,
     val maxTokensDisabled: Boolean = false,
     val temperatureDisabled: Boolean = false,
     val topPDisabled: Boolean = false,

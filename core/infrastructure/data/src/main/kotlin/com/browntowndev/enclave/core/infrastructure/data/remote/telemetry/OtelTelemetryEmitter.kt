@@ -264,6 +264,36 @@ internal class OtelTelemetryEmitterEmitDelegate(
         }
     }
 
+    /**
+     * The outcome tail shared by the inference and tool log records
+     * (ENC-942): latency, success, the scrubbed error message, and — on
+     * failure only — the failure classification and bounded error type.
+     * Kept in this file so no other file needs the Otel SDK types.
+     */
+    private fun AttributesBuilder.putOutcomeTail(
+        latencyMs: Long,
+        success: Boolean,
+        errorMessage: String?,
+        failureClass: FailureClassification?,
+        errorType: OperationErrorType?,
+    ) {
+        put(AttributeKey.longKey("latency.ms"), latencyMs)
+        put(AttributeKey.booleanKey("success"), success)
+        errorMessage?.let {
+            put(AttributeKey.stringKey("error.message"), helpersDelegate.scrub(it))
+        }
+        if (!success) {
+            put(
+                AttributeKey.stringKey("enclave.failure.class"),
+                helpersDelegate.outcomeFailureClassCode(failureClass),
+            )
+            put(
+                AttributeKey.stringKey("error.type"),
+                (errorType ?: OperationErrorType.UNKNOWN).code,
+            )
+        }
+    }
+
     fun emitInferenceOutcome(
         entity: TelemetryEventEntity,
         outcome: InferenceOutcome,
@@ -273,23 +303,15 @@ internal class OtelTelemetryEmitterEmitDelegate(
             helpersDelegate.baseAttributes(entity, correlationProvider.correlationContext()).apply {
                 put(AttributeKey.stringKey("provider"), helpersDelegate.scrub(outcome.provider))
                 put(AttributeKey.stringKey("model.id"), helpersDelegate.scrub(outcome.modelId))
-                put(AttributeKey.longKey("latency.ms"), outcome.latencyMs)
                 outcome.tokenCount?.let { put(AttributeKey.longKey("token.count"), it.toLong()) }
                 outcome.costUsd?.let { put(AttributeKey.doubleKey("cost.usd"), it.toDouble()) }
-                put(AttributeKey.booleanKey("success"), outcome.success)
-                outcome.errorMessage?.let {
-                    put(AttributeKey.stringKey("error.message"), helpersDelegate.scrub(it))
-                }
-                if (!outcome.success) {
-                    put(
-                        AttributeKey.stringKey("enclave.failure.class"),
-                        helpersDelegate.outcomeFailureClassCode(outcome.failureClass),
-                    )
-                    put(
-                        AttributeKey.stringKey("error.type"),
-                        (outcome.errorType ?: OperationErrorType.UNKNOWN).code,
-                    )
-                }
+                putOutcomeTail(
+                    latencyMs = outcome.latencyMs,
+                    success = outcome.success,
+                    errorMessage = outcome.errorMessage,
+                    failureClass = outcome.failureClass,
+                    errorType = outcome.errorType,
+                )
             }
         helpersDelegate.emitLog(entity, outcome.severity, logger, attributes.build())
     }
@@ -304,21 +326,13 @@ internal class OtelTelemetryEmitterEmitDelegate(
                 put(AttributeKey.stringKey("tool.name"), helpersDelegate.scrub(outcome.toolName))
                 outcome.provider?.let { put(AttributeKey.stringKey("provider"), helpersDelegate.scrub(it)) }
                 outcome.modelId?.let { put(AttributeKey.stringKey("model.id"), helpersDelegate.scrub(it)) }
-                put(AttributeKey.longKey("latency.ms"), outcome.latencyMs)
-                put(AttributeKey.booleanKey("success"), outcome.success)
-                outcome.errorMessage?.let {
-                    put(AttributeKey.stringKey("error.message"), helpersDelegate.scrub(it))
-                }
-                if (!outcome.success) {
-                    put(
-                        AttributeKey.stringKey("enclave.failure.class"),
-                        helpersDelegate.outcomeFailureClassCode(outcome.failureClass),
-                    )
-                    put(
-                        AttributeKey.stringKey("error.type"),
-                        (outcome.errorType ?: OperationErrorType.UNKNOWN).code,
-                    )
-                }
+                putOutcomeTail(
+                    latencyMs = outcome.latencyMs,
+                    success = outcome.success,
+                    errorMessage = outcome.errorMessage,
+                    failureClass = outcome.failureClass,
+                    errorType = outcome.errorType,
+                )
             }
         helpersDelegate.emitLog(entity, outcome.severity, logger, attributes.build())
     }

@@ -333,6 +333,7 @@ class OssLicensesBottomSheetTest {
  */
 private fun SettingsUiStateFactory.createMinimal(sheetVisibility: SheetVisibilityState): SettingsUiState =
     create(
+                SettingsUiStateCreateArgs(
         persistedSettings = SettingsData(),
         localAssets = emptyList(),
         apiAssets = emptyList(),
@@ -367,7 +368,7 @@ private fun SettingsUiStateFactory.createMinimal(sheetVisibility: SheetVisibilit
                 missingCostTurnCount = 0,
                 providerBreakdown = emptyList(),
             ),
-    )
+    ))
 
 /**
  * Builds a minimal but real SettingsViewModel identical to the pattern

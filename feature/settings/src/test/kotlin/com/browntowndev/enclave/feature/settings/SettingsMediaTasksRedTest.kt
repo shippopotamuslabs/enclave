@@ -219,6 +219,7 @@ class SettingsMediaTasksRedTest {
             )
         val assembled =
             assembler.create(
+                SettingsUiStateCreateArgs(
                 persistedSettings = SettingsData(),
                 localAssets = listOf(ModelPackTestFixtures.sdxlDiffusionAsset()),
                 apiAssets = emptyList(),
@@ -254,7 +255,7 @@ class SettingsMediaTasksRedTest {
                         providerBreakdown = emptyList(),
                     ),
                 modelPackRows = listOf(sdxlPackRow),
-            )
+            ))
 
         composeModelConfiguration(
             assignments = assembled.assignments.assignments,
@@ -313,6 +314,7 @@ class SettingsMediaTasksRedTest {
             )
         val assembled =
             assembler.create(
+                SettingsUiStateCreateArgs(
                 persistedSettings = SettingsData(),
                 localAssets = listOf(ModelPackTestFixtures.juggernautDiffusionAsset()),
                 apiAssets = emptyList(),
@@ -348,7 +350,7 @@ class SettingsMediaTasksRedTest {
                         providerBreakdown = emptyList(),
                     ),
                 modelPackRows = listOf(juggernautPackRow),
-            )
+            ))
 
         val selectable =
             selectableLocalAssetsForSlot(
@@ -405,6 +407,7 @@ class SettingsMediaTasksRedTest {
             )
         val assembled =
             assembler.create(
+                SettingsUiStateCreateArgs(
                 persistedSettings = SettingsData(),
                 localAssets = listOf(ModelPackTestFixtures.juggernautDiffusionAsset()),
                 apiAssets = emptyList(),
@@ -440,7 +443,7 @@ class SettingsMediaTasksRedTest {
                         providerBreakdown = emptyList(),
                     ),
                 modelPackRows = listOf(juggernautPackRow),
-            )
+            ))
 
         val selectable =
             selectableLocalAssetsForSlot(

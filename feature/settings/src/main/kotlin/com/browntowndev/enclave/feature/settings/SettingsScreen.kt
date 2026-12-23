@@ -157,10 +157,19 @@ fun SettingsScreen(
     val privacyCallbacks = SettingsPrivacyCallbacks(onShowUsageSpendSheet, onShowMemoriesSheet, onShowDataControlsSheet)
     val aboutCallbacks = SettingsAboutCallbacks(onShowTosSheet, onShowFeedbackSheet, onShowOssLicensesSheet)
     val visionCallbacks = SettingsVisionCallbacks(onShowVisionSettingsSheet, onSetDefaultModel)
-    val byokCallbacks = SettingsByokCallbacks(onShowByokSheet, onNavigateToByokConfigure,
-        onStartCreateApiModelAsset, onSelectApiModelAsset,
-        onSelectApiModelConfig, onDeleteApiModelAsset, onDeleteApiModelConfig, onDeleteVaultCredential,
-        onConfirmDeletionWithReassignment, onDismissDeletionSafety)
+    val byokCallbacks = ByokSheetCallbacks(
+        uiState = uiState,
+        onShowByokSheet = onShowByokSheet,
+        onNavigateToByokConfigure = onNavigateToByokConfigure,
+        onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+        onSelectApiModelAsset = onSelectApiModelAsset,
+        onSelectApiModelConfig = onSelectApiModelConfig,
+        onDeleteApiModelAsset = onDeleteApiModelAsset,
+        onDeleteApiModelConfig = onDeleteApiModelConfig,
+        onDeleteVaultCredential = onDeleteVaultCredential,
+        onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+        onDismissDeletionSafety = onDismissDeletionSafety,
+    )
     val providerCallbacks = SettingsProviderCallbacks(onShowTtsProvidersSheet, onNavigateToTtsConfigure,
         onStartCreateTtsProviderAsset, onSelectTtsProviderAsset,
         onDeleteTtsProviderAsset, onShowLiveVoiceProvidersSheet, onNavigateToLiveVoiceConfigure,
@@ -212,7 +221,7 @@ private class SettingsListHolders(
 
 internal class SettingsSheetHolders(
     val vision: SettingsVisionCallbacks,
-    val byok: SettingsByokCallbacks,
+    val byok: ByokSheetCallbacks,
     val providers: SettingsProviderCallbacks,
     val localModels: SettingsLocalModelsCallbacks,
     val dataControls: DataControlsActions,
@@ -322,19 +331,6 @@ internal class SettingsVisionCallbacks(
         ModelTypeUi,
         com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit,
-)
-
-internal class SettingsByokCallbacks(
-    val onShowByokSheet: (Boolean) -> Unit,
-    val onNavigateToByokConfigure: () -> Unit,
-    val onStartCreateApiModelAsset: () -> Unit,
-    val onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
-    val onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
-    val onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
-    val onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
-    val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
-    val onDismissDeletionSafety: () -> Unit,
 )
 
 internal class SettingsProviderCallbacks(

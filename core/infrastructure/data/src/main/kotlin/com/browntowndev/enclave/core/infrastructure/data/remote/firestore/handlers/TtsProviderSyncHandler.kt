@@ -36,31 +36,27 @@ internal class TtsProviderSyncHandler(
     override fun getEntityId(entity: TtsProviderEntity) = entity.id
 
     override suspend fun toFirestore(local: TtsProviderEntity) =
-        mapOf(
-            "display_name" to local.displayName.encryptedForFirestore(ctx, collectionPath, local.id, "display_name"),
-            "provider" to local.provider.name,
-            "voice_name" to local.voiceName.encryptedForFirestore(ctx, collectionPath, local.id, "voice_name"),
-            "model_name" to local.modelName?.let { it.encryptedForFirestore(ctx, collectionPath, local.id, "model_name") },
-            "base_url" to local.baseUrl?.let { it.encryptedForFirestore(ctx, collectionPath, local.id, "base_url") },
-            "credential_alias" to local.credentialAlias,
-            "updated_at" to local.updatedAt,
-            "deleted" to local.deleted,
+        VoiceProviderSyncMapping.toFirestore(
+            ctx,
+            collectionPath,
+            local.id,
+            local.toVoiceProviderFields(),
         )
 
     override fun fromFirestore(doc: DocumentSnapshot) =
-        TtsProviderEntity(
-            id = doc.id,
-            displayName = doc.getEncryptedField(ctx, "display_name") ?: "",
-            provider =
-                com.browntowndev.enclave.domain.model.inference.ApiProvider
-                    .valueOf(doc.getString("provider") ?: "OPENAI"),
-            voiceName = doc.getEncryptedField(ctx, "voice_name") ?: "",
-            modelName = doc.getEncryptedField(ctx, "model_name"),
-            baseUrl = doc.getEncryptedField(ctx, "base_url"),
-            credentialAlias = doc.getString("credential_alias") ?: "",
-            updatedAt = doc.getLong("updated_at") ?: 0L,
-            deleted = doc.getBoolean("deleted") ?: false,
-        )
+        VoiceProviderSyncMapping.fromFirestore(ctx, doc).let { fields ->
+            TtsProviderEntity(
+                id = doc.id,
+                displayName = fields.displayName,
+                provider = fields.provider,
+                voiceName = fields.voiceName,
+                modelName = fields.modelName,
+                baseUrl = fields.baseUrl,
+                credentialAlias = fields.credentialAlias,
+                updatedAt = fields.updatedAt,
+                deleted = fields.deleted,
+            )
+        }
 
     override suspend fun upsertLocal(
         entity: TtsProviderEntity,

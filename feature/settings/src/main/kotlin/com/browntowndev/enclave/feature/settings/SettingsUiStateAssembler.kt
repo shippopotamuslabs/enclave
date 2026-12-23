@@ -42,6 +42,41 @@ private data class DiscoveryForArgs(
     val requireChatCapability: Boolean = false,
 )
 
+internal data class SettingsUiStateCreateArgs(
+    val persistedSettings: SettingsData,
+    val localAssets: List<LocalModelAsset>,
+    val apiAssets: List<ApiModelAsset>,
+    val ttsAssets: List<TtsProviderAsset>,
+    val liveVoiceAssets: List<LiveVoiceProviderAsset> = emptyList(),
+    val mediaAssets: List<MediaProviderAsset>,
+    val defaultModels: List<DefaultModelAssignment>,
+    val authState: AuthState,
+    val entitlementState: EntitlementState = EntitlementState.SignedOut,
+    val sheetVisibility: SheetVisibilityState,
+    val memories: List<StoredMemory>,
+    val feedbackText: String,
+    val localModelsState: LocalModelsTransientState,
+    val apiState: ApiProvidersTransientState,
+    val ttsState: TtsProvidersTransientState,
+    val liveVoiceState: LiveVoiceProvidersTransientState = LiveVoiceProvidersTransientState(),
+    val mediaState: MediaProvidersTransientState,
+    val searchSkillState: SearchSkillTransientState,
+    val assignmentsState: AssignmentDialogTransientState,
+    val deletionState: DeletionTransientState,
+    val memoriesState: MemoriesTransientState,
+    val dataControlsState: DataControlsTransientState,
+    val currentTavilyApiKey: String,
+    val currentExaApiKey: String,
+    val currentXApiKey: String,
+    val xSearchState: XSearchTransientState,
+    val vaultReauthSheet: VaultReauthSheetState,
+    val usageSpendSummary: UsageSpendSummary,
+    val modelPackRows: List<ModelPackSettingsRow> = emptyList(),
+    val syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
+    val localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> = emptyMap(),
+    val providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
+)
+
 class SettingsUiStateAssembler
     @Inject
     constructor(
@@ -77,41 +112,40 @@ class SettingsUiStateAssembler
         )
 
         @Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod")
-        internal fun create(
-            persistedSettings: SettingsData,
-            localAssets: List<LocalModelAsset>,
-            apiAssets: List<ApiModelAsset>,
-            ttsAssets: List<TtsProviderAsset>,
-            liveVoiceAssets: List<LiveVoiceProviderAsset> = emptyList(),
-            mediaAssets: List<MediaProviderAsset>,
-            defaultModels: List<DefaultModelAssignment>,
-            authState: AuthState,
-            entitlementState: EntitlementState = EntitlementState.SignedOut,
-            sheetVisibility: SheetVisibilityState,
-            memories: List<StoredMemory>,
-            feedbackText: String,
-            localModelsState: LocalModelsTransientState,
-            apiState: ApiProvidersTransientState,
-            ttsState: TtsProvidersTransientState,
-            liveVoiceState: LiveVoiceProvidersTransientState = LiveVoiceProvidersTransientState(),
-            mediaState: MediaProvidersTransientState,
-            searchSkillState: SearchSkillTransientState,
-            assignmentsState: AssignmentDialogTransientState,
-            deletionState: DeletionTransientState,
-            memoriesState: MemoriesTransientState,
-            dataControlsState: DataControlsTransientState,
-            currentTavilyApiKey: String,
-            currentExaApiKey: String,
-            currentXApiKey: String,
-            xSearchState: XSearchTransientState,
-            vaultReauthSheet: VaultReauthSheetState,
-            usageSpendSummary: UsageSpendSummary,
-            modelPackRows: List<ModelPackSettingsRow> = emptyList(),
-            syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
-            localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> =
-                emptyMap(),
-            providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
-        ): SettingsUiState {
+        internal fun create(args: SettingsUiStateCreateArgs): SettingsUiState {
+            val persistedSettings = args.persistedSettings
+            val localAssets = args.localAssets
+            val apiAssets = args.apiAssets
+            val ttsAssets = args.ttsAssets
+            val liveVoiceAssets = args.liveVoiceAssets
+            val mediaAssets = args.mediaAssets
+            val defaultModels = args.defaultModels
+            val authState = args.authState
+            val entitlementState = args.entitlementState
+            val sheetVisibility = args.sheetVisibility
+            val memories = args.memories
+            val feedbackText = args.feedbackText
+            val localModelsState = args.localModelsState
+            val apiState = args.apiState
+            val ttsState = args.ttsState
+            val liveVoiceState = args.liveVoiceState
+            val mediaState = args.mediaState
+            val searchSkillState = args.searchSkillState
+            val assignmentsState = args.assignmentsState
+            val deletionState = args.deletionState
+            val memoriesState = args.memoriesState
+            val dataControlsState = args.dataControlsState
+            val currentTavilyApiKey = args.currentTavilyApiKey
+            val currentExaApiKey = args.currentExaApiKey
+            val currentXApiKey = args.currentXApiKey
+            val xSearchState = args.xSearchState
+            val vaultReauthSheet = args.vaultReauthSheet
+            val usageSpendSummary = args.usageSpendSummary
+            val modelPackRows = args.modelPackRows
+            val syncIndexingStatus = args.syncIndexingStatus
+            val localModelPresence = args.localModelPresence
+            val providedMonthlyUsageResult = args.providedMonthlyUsageResult
+
             val resolvedPackRows = modelPackRows
             val sd15CpuFallbackActive = resolvedPackRows.any { it.sd15CpuFallbackActive }
             val localModels =

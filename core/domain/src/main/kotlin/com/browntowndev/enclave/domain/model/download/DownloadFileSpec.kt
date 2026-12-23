@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import kotlinx.serialization.Serializable
 
 /**
  * Pure transfer descriptor used by ModelDownloadWorker.
@@ -16,7 +17,13 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
  * - prompt/system preset fields
  * - temperature/top-p/top-k/etc.
  * - any repository-only state
+ *
+ * Also the WorkManager wire shape formerly duplicated as
+ * `DownloadFileSpecDto` in infrastructure (ENC-942): field names, order,
+ * and defaults are the serialized form, so payloads enqueued before an
+ * app update still decode unchanged.
  */
+@Serializable
 data class DownloadFileSpec(
     val remoteFileName: String,
     val localFileName: String,

@@ -42,6 +42,7 @@ class ModelPackSettingsUiTest {
     fun mpk011_settingsHidesPackMemberUtilitiesFromAssetList() {
         val state =
             assembler.create(
+                SettingsUiStateCreateArgs(
                 persistedSettings = SettingsData(),
                 localAssets =
                     listOf(
@@ -97,7 +98,7 @@ class ModelPackSettingsUiTest {
                             showDownloadAction = false,
                         ),
                     ),
-            )
+            ))
 
         assertEquals(1, state.localModelsSheet.modelPacks.size)
         assertEquals(
@@ -124,6 +125,7 @@ class ModelPackSettingsUiTest {
     fun mpk013_settingsKeepsSdxlDiffusionWhenUtilitySharesZipFileName() {
         val state =
             assembler.create(
+                SettingsUiStateCreateArgs(
                 persistedSettings = SettingsData(),
                 localAssets =
                     listOf(
@@ -180,7 +182,7 @@ class ModelPackSettingsUiTest {
                             isEligible = true,
                         ),
                     ),
-            )
+            ))
 
         assertEquals(1, state.localModelsSheet.models.size)
         assertTrue(
@@ -200,6 +202,7 @@ class ModelPackSettingsUiTest {
     fun mpk012_settingsOmitsModelPacksSectionWhenEmpty() {
         val state =
             assembler.create(
+                SettingsUiStateCreateArgs(
                 persistedSettings = SettingsData(),
                 localAssets = listOf(ModelPackTestFixtures.diffusionAsset()),
                 apiAssets = emptyList(),
@@ -235,7 +238,7 @@ class ModelPackSettingsUiTest {
                         providerBreakdown = emptyList(),
                     ),
                 modelPackRows = emptyList(),
-            )
+            ))
 
         assertTrue(state.localModelsSheet.modelPacks.isEmpty())
     }

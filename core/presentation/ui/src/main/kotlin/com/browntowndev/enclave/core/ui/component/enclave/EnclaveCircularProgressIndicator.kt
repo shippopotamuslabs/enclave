@@ -65,40 +65,24 @@ private fun EnclaveIndeterminateSpinner(
             ),
         label = "rotation",
     )
-    Canvas(modifier = modifier.size(32.dp)) {
-        val strokePx = strokeWidth.toPx()
-        val inset = strokePx / 2f
-        val arcTopLeft = Offset(inset, inset)
-        val arcSize = Size(size.width - strokePx, size.height - strokePx)
-        val style = Stroke(width = strokePx, cap = StrokeCap.Butt)
-        drawArc(
-            color = trackColor,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = arcTopLeft,
-            size = arcSize,
-            style = style,
-        )
-        drawArc(
-            color = color,
-            startAngle = rotation - 90f,
-            sweepAngle = 270f,
-            useCenter = false,
-            topLeft = arcTopLeft,
-            size = arcSize,
-            style = style,
-        )
-    }
+    EnclaveSpinnerCanvas(
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        strokeWidth = strokeWidth,
+        foregroundStartAngle = { rotation - 90f },
+        foregroundSweepAngle = { 270f },
+    )
 }
 
 @Composable
-private fun EnclaveDeterminateSpinner(
+private fun EnclaveSpinnerCanvas(
     modifier: Modifier,
     color: Color,
     trackColor: Color,
     strokeWidth: Dp,
-    progress: () -> Float,
+    foregroundStartAngle: () -> Float,
+    foregroundSweepAngle: () -> Float,
 ) {
     Canvas(modifier = modifier.size(32.dp)) {
         val strokePx = strokeWidth.toPx()
@@ -117,14 +101,32 @@ private fun EnclaveDeterminateSpinner(
         )
         drawArc(
             color = color,
-            startAngle = -90f,
-            sweepAngle = progress() * 360f,
+            startAngle = foregroundStartAngle(),
+            sweepAngle = foregroundSweepAngle(),
             useCenter = false,
             topLeft = arcTopLeft,
             size = arcSize,
             style = style,
         )
     }
+}
+
+@Composable
+private fun EnclaveDeterminateSpinner(
+    modifier: Modifier,
+    color: Color,
+    trackColor: Color,
+    strokeWidth: Dp,
+    progress: () -> Float,
+) {
+    EnclaveSpinnerCanvas(
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        strokeWidth = strokeWidth,
+        foregroundStartAngle = { -90f },
+        foregroundSweepAngle = { progress() * 360f },
+    )
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF18181B)

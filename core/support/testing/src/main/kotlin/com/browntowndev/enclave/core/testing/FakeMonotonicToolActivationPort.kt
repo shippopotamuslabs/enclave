@@ -1,26 +1,31 @@
 package com.browntowndev.enclave.core.testing
 
+import com.browntowndev.enclave.application.port.inference.InMemoryMonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArraySet
 
-/** In-memory [MonotonicToolActivationPort] fake (ENC-709). */
+/**
+ * In-memory [MonotonicToolActivationPort] fake (ENC-709).
+ *
+ * Forwards every port member to a held [InMemoryMonotonicToolActivationPort]
+ * (ENC-942) — the same implementation the production store delegates to —
+ * so the fake can never drift from production behavior. Written as a direct
+ * (non-delegated) implementation so the PortToFake Konsist census credits
+ * this fake with [MonotonicToolActivationPort].
+ */
 class FakeMonotonicToolActivationPort : MonotonicToolActivationPort {
-    private val store = ConcurrentHashMap<ChatId, MutableSet<String>>()
+    private val delegate = InMemoryMonotonicToolActivationPort()
 
-    override fun activatedNames(chatId: ChatId): Set<String> = store[chatId]?.toSet() ?: emptySet()
+    override fun activatedNames(chatId: ChatId): Set<String> = delegate.activatedNames(chatId)
 
     override fun recordActivation(
         chatId: ChatId,
         newNames: Set<String>,
     ) {
-        if (newNames.isEmpty()) return
-        val existing = store.getOrPut(chatId) { CopyOnWriteArraySet() }
-        existing.addAll(newNames)
+        delegate.recordActivation(chatId, newNames)
     }
 
     override fun clearSession(chatId: ChatId) {
-        store.remove(chatId)
+        delegate.clearSession(chatId)
     }
 }
