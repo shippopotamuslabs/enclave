@@ -15,7 +15,13 @@ import {
     ByokProviderId,
     isByokProviderId,
 } from './byokProviderMatrix';
-import { getDefaultByokKms, getDefaultByokStore, parseRequestJson, runByokGate } from './byokShared';
+import {
+    getDefaultByokKms,
+    getDefaultByokStore,
+    parseRequestJson,
+    runByokGate,
+    trimmedValidByokApiKey,
+} from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
 
@@ -52,16 +58,27 @@ export interface DiscoveredModel {
     completionUsdPerMillion?: number;
 }
 
-/** Live models path per provider (GET, relative to the canonical base URL). */
+/**
+ * Live models path per provider (GET, relative to the canonical base
+ * URL). Google and Anthropic paginate their list endpoints, so the
+ * single discovery fetch requests the maximum page size
+ * (`pageSize=1000` / `limit=1000`).
+ */
 const DISCOVERY_MODELS_PATH: Partial<Record<ByokProviderId, string>> = {
     openai: '/models',
-    anthropic: '/models',
-    google: '/models',
+    anthropic: '/models?limit=1000',
+    google: '/models?pageSize=1000',
     openrouter: '/models',
     xai: '/models',
     zai: '/models',
     deepseek: '/models',
 };
+
+// Bounds one discovery fetch; mirrors the `AbortSignal.timeout`
+// mechanism sibling non-streaming upstream callers use
+// (providedMedia: 30s). inferenceProxy itself has no duration
+// constant — it aborts only on client disconnect.
+const DISCOVERY_UPSTREAM_TIMEOUT_MS = 30_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -179,8 +196,17 @@ export async function handleByokModelDiscoveryRequest(
     const provider = body?.provider;
     const modelsPath = isByokProviderId(provider) ? DISCOVERY_MODELS_PATH[provider] : undefined;
     const credentialId = typeof body?.credentialId === 'string' && body.credentialId.length > 0 ? body.credentialId : undefined;
-    const typedApiKey = typeof body?.apiKey === 'string' && body.apiKey.length > 0 ? body.apiKey : undefined;
-    if (!body || !modelsPath || (credentialId === undefined && typedApiKey === undefined)) {
+    const hasTypedApiKey = typeof body?.apiKey === 'string' && body.apiKey.length > 0;
+    // Typed keys get enroll-handler parity (trimmedValidByokApiKey)
+    // before any vault lookup or upstream call; vaulted keys were
+    // validated at enrollment and are not re-validated here.
+    const typedApiKey = hasTypedApiKey ? trimmedValidByokApiKey(body?.apiKey) : undefined;
+    if (
+        !body ||
+        !modelsPath ||
+        (credentialId !== undefined && hasTypedApiKey) ||
+        (credentialId === undefined && typedApiKey === undefined)
+    ) {
         sendError(res, 400, 'invalid_request', 'Invalid model discovery request.');
         return;
     }
@@ -200,6 +226,7 @@ export async function handleByokModelDiscoveryRequest(
             method: 'GET',
             headers: { ...spec.fixedHeaders, ...byokAuthHeader(providerId, apiKey as string) },
             redirect: 'manual',
+            signal: AbortSignal.timeout(DISCOVERY_UPSTREAM_TIMEOUT_MS),
         });
         if (upstream.status < 200 || upstream.status >= 300) {
             const bodyText = await upstream.text();

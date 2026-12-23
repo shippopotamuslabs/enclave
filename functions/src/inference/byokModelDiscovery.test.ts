@@ -180,6 +180,7 @@ describe('byokModelDiscovery (ENC-1035)', () => {
         expect((fetch.calls[0].init.headers as Record<string, string>).Authorization).to.equal(
             `Bearer ${API_KEY}`,
         );
+        expect(fetch.calls[0].init.signal).to.be.instanceOf(AbortSignal);
     });
 
     it('discovers with a just-typed apiKey before enrollment (openai shape)', async () => {
@@ -237,6 +238,98 @@ describe('byokModelDiscovery (ENC-1035)', () => {
         expect((fetch.calls[0].init.headers as Record<string, string>)['x-goog-api-key']).to.equal(
             'goog-typed',
         );
+        expect(fetch.calls[0].url).to.equal(
+            'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+        );
+    });
+
+    it('anthropic rows use display_name and the URL carries limit=1000', async () => {
+        const { deps, fetch } = await makeHarness();
+        fetch.responseFactory = () =>
+            new Response(
+                JSON.stringify({
+                    data: [{ id: 'claude-sonnet-4-5', display_name: 'Claude Sonnet 4.5' }],
+                }),
+                { status: 200 },
+            );
+
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'anthropic', apiKey: 'sk-ant-typed' } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(200);
+        const [model] = res.modelsBody().models;
+        expect(model.id).to.equal('claude-sonnet-4-5');
+        expect(model.name).to.equal('Claude Sonnet 4.5');
+        expect(fetch.calls[0].url).to.equal('https://api.anthropic.com/v1/models?limit=1000');
+    });
+
+    it('typed key with a control character is a 400 with no upstream call', async () => {
+        const { deps, fetch } = await makeHarness();
+
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'openai', apiKey: 'sk-bad\nkey' } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('typed key over 1024 chars is a 400 with no upstream call', async () => {
+        const { deps, fetch } = await makeHarness();
+
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'openai', apiKey: 'k'.repeat(1025) } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('padded valid typed key works and is trimmed before header use', async () => {
+        const { deps, fetch } = await makeHarness();
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ data: [{ id: 'gpt-5' }] }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'openai', apiKey: '  tok-padded  ' } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(200);
+        expect((fetch.calls[0].init.headers as Record<string, string>).Authorization).to.equal(
+            'Bearer tok-padded',
+        );
+    });
+
+    it('both credentialId and apiKey is a 400 with no upstream call', async () => {
+        const { deps, fetch } = await makeHarness();
+
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: { provider: 'openrouter', credentialId: 'cred-1', apiKey: 'sk-typed' },
+            }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
     });
 
     it('vault credential enrolled for another provider is a 404 with no upstream call', async () => {

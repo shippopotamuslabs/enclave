@@ -22,6 +22,7 @@ import {
     getDefaultByokStore,
     parseRequestJson,
     runByokGate,
+    trimmedValidByokApiKey,
 } from './byokShared';
 import {
     ByokVaultCredentialRecord,
@@ -35,10 +36,7 @@ import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
  * See byokVaultStore.ts / byokKms.ts for storage and envelope encryption.
  */
 
-const MAX_API_KEY_CHARS = 1024;
 const MAX_LABEL_CHARS = 80;
-// ASCII control chars (incl. DEL) or any whitespace inside the trimmed key.
-const INVALID_API_KEY_CHARS = /[\s\u0000-\u001f\u007f]/;
 
 export interface ByokVaultDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
@@ -77,14 +75,11 @@ export async function handleByokCredentialEnroll(
     const provider = body?.provider;
     const apiKey = body?.apiKey;
     const label = typeof body?.label === 'string' ? body.label : '';
-    const trimmedApiKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+    const trimmedApiKey = trimmedValidByokApiKey(apiKey);
     if (
         typeof provider !== 'string' ||
         !isByokVaultProviderId(provider) ||
-        typeof apiKey !== 'string' ||
-        trimmedApiKey.length === 0 ||
-        trimmedApiKey.length > MAX_API_KEY_CHARS ||
-        INVALID_API_KEY_CHARS.test(trimmedApiKey) ||
+        trimmedApiKey === undefined ||
         label.length > MAX_LABEL_CHARS
     ) {
         sendError(res, 400, 'invalid_request', 'Invalid BYOK credential enrollment request.');
