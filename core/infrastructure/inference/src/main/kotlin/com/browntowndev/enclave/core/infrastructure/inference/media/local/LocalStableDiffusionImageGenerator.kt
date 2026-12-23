@@ -78,10 +78,13 @@ open class LocalStableDiffusionImageGenerator
                 }
                 try {
                     runLockedGeneration(
-                        prompt = prompt,
-                        target = target,
-                        settings = settings,
-                        normalized = normalized,
+                        request =
+                            LocalGenerationInputs(
+                                prompt = prompt,
+                                target = target,
+                                settings = settings,
+                                normalized = normalized,
+                            ),
                         outputDir = outputDir,
                         outputPrefix = outputPrefix,
                         onProgress = onProgress,
@@ -93,11 +96,16 @@ open class LocalStableDiffusionImageGenerator
                 mapGenerationFailure(cause = cause, target = target)
             }
 
+        /** Prompt/target/settings/normalized inputs threaded through one local generation (ENC-936 grouping). */
+        private data class LocalGenerationInputs(
+            val prompt: String,
+            val target: ImageGenerationTarget.LocalStableDiffusion,
+            val settings: ImageGenerationSettings,
+            val normalized: NormalizedLocalImageGenerationRequest,
+        )
+
         private suspend fun runLockedGeneration(
-            prompt: String,
-            target: ImageGenerationTarget.LocalStableDiffusion,
-            settings: ImageGenerationSettings,
-            normalized: NormalizedLocalImageGenerationRequest,
+            request: LocalGenerationInputs,
             outputDir: File,
             outputPrefix: String,
             onProgress: (ImageGenerationProgress) -> Unit,
@@ -107,33 +115,30 @@ open class LocalStableDiffusionImageGenerator
             onProgress(
                 ImageGenerationProgress.Generating(
                     step = 0,
-                    totalSteps = normalized.diffusionSteps,
+                    totalSteps = request.normalized.diffusionSteps,
                 ),
             )
-            val referenceUri = settings.referenceImageUri
+            val referenceUri = request.settings.referenceImageUri
             val mode = resolveGenerationMode(referenceUri)
-            requireImg2ImgCapability(mode = mode, target = target)
+            requireImg2ImgCapability(mode = mode, target = request.target)
             var initImage: InitImagePreparation? = null
             try {
                 initImage =
                     prepareInitImage(
                         referenceUri = referenceUri,
                         outputDir = outputDir,
-                        target = target,
+                        target = request.target,
                     )
                 val nativeRequest =
                     buildNativeLocalRequest(
-                        prompt = prompt,
-                        target = target,
-                        settings = settings,
-                        normalized = normalized,
+                        request = request,
                         outputPrefix = outputPrefix,
                         mode = mode,
                         initImagePath = initImage.path,
                     )
                 logNativeGenerationRequest(
-                    prompt = prompt,
-                    target = target,
+                    prompt = request.prompt,
+                    target = request.target,
                     nativeRequest = nativeRequest,
                 )
                 val output =
@@ -148,7 +153,7 @@ open class LocalStableDiffusionImageGenerator
                     width = output.width,
                     height = output.height,
                     elapsedMillis = output.elapsedMillis,
-                    backend = target.selectedBackend,
+                    backend = request.target.selectedBackend,
                 )
             } finally {
                 initImage?.file?.delete()
@@ -202,10 +207,7 @@ open class LocalStableDiffusionImageGenerator
         }
 
         private fun buildNativeLocalRequest(
-            prompt: String,
-            target: ImageGenerationTarget.LocalStableDiffusion,
-            settings: ImageGenerationSettings,
-            normalized: NormalizedLocalImageGenerationRequest,
+            request: LocalGenerationInputs,
             outputPrefix: String,
             mode: LocalImageGenerationMode,
             initImagePath: String?,
@@ -214,30 +216,30 @@ open class LocalStableDiffusionImageGenerator
                 (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
                     .memoryClass
             val memoryPolicy =
-                LocalImageGenerationModelPolicy.memoryPolicyFor(target.modelId, memoryClass)
+                LocalImageGenerationModelPolicy.memoryPolicyFor(request.target.modelId, memoryClass)
             return LocalImageGenerationNativeRequest(
-                backend = target.selectedBackend,
-                modelId = target.modelId,
-                modelDir = target.modelDir,
-                prompt = prompt,
+                backend = request.target.selectedBackend,
+                modelId = request.target.modelId,
+                modelDir = request.target.modelDir,
+                prompt = request.prompt,
                 // No user-supplied negative prompt exists in
                 // the local path today; always send the
                 // default so the Juggernaut-family priors
                 // have their standard counterweight (ENC-946).
                 negativePrompt = LocalImageGenerationModelPolicy.DEFAULT_NEGATIVE_PROMPT,
-                width = normalized.width,
-                height = normalized.height,
-                steps = normalized.diffusionSteps,
-                cfgScale = normalized.cfgScale,
-                scheduler = normalized.scheduler,
-                seed = settings.seed.toLongOrNull() ?: System.nanoTime(),
+                width = request.normalized.width,
+                height = request.normalized.height,
+                steps = request.normalized.diffusionSteps,
+                cfgScale = request.normalized.cfgScale,
+                scheduler = request.normalized.scheduler,
+                seed = request.settings.seed.toLongOrNull() ?: System.nanoTime(),
                 outputPathPrefix = outputPrefix,
                 mode = mode,
                 initImagePath = initImagePath,
                 denoiseStrength =
                     LocalImageGenerationModelPolicy.resolveImg2ImgDenoiseStrength(
-                        target.modelId,
-                        settings,
+                        request.target.modelId,
+                        request.settings,
                     ),
                 memoryPolicy = memoryPolicy,
             )

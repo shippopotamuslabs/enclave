@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.telemetry.Provider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.ProviderTelemetryNormalizer
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.SavedApiModelPricingEstimator
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TelemetryClientBuildProvider
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TokenCounts
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -249,20 +250,17 @@ class FakeInferenceTelemetrySupport :
         providerLabel: String,
         modelLabel: String,
         timing: InferenceTurnTiming,
-        outputTokens: Int?,
-        inputTokens: Int?,
-        cacheReadInputTokens: Int?,
-        reasoningTokens: Int?,
+        tokens: TokenCounts,
     ): TurnTelemetry {
         val call =
             LocalTelemetryCall(
                 context = context,
                 providerLabel = providerLabel,
                 modelLabel = modelLabel,
-                outputTokens = outputTokens,
-                inputTokens = inputTokens,
-                cacheReadInputTokens = cacheReadInputTokens,
-                reasoningTokens = reasoningTokens,
+                outputTokens = tokens.outputTokens,
+                inputTokens = tokens.inputTokens,
+                cacheReadInputTokens = tokens.cacheReadInputTokens,
+                reasoningTokens = tokens.reasoningTokens,
             )
         localCalls += call
         return localTelemetryBuilder?.invoke(call)

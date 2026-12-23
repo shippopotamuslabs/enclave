@@ -15,6 +15,26 @@ import kotlinx.serialization.json.putJsonObject
 import java.util.Base64
 import javax.inject.Inject
 
+/** Prompt/model/credential identity for one Fal image request (ENC-936 grouping). */
+private data class FalModelIdentity(
+    val prompt: String,
+    val vaultCredentialId: String?,
+    val modelId: String,
+)
+
+/** Settings already resolved for one Fal image request (ENC-936 grouping). */
+private data class FalResolvedSettings(
+    val settings: GenerationSettings,
+    val visualSettings: VisualGenerationSettings,
+    val generationCount: Int,
+)
+
+/** Optional reference image plus edit-support flag for one Fal request (ENC-936 grouping). */
+private class FalReferenceImage(
+    val bytes: ByteArray?,
+    val supported: Boolean,
+)
+
 /**
  * fal image generation through the `providedImageGeneration` function
  * (ENC-1164/1165). The function runs the fal queue server-side and
@@ -46,14 +66,19 @@ open class FalImageGenerationAdapter
                             functionName = PROVIDED_IMAGE_GENERATION_FUNCTION,
                             body =
                                 requestBody(
-                                    prompt = prompt,
-                                    vaultCredentialId = vaultCredentialId,
-                                    modelId = modelId,
-                                    settings = settings,
-                                    visualSettings = visualSettings,
-                                    generationCount = generationCount,
-                                    referenceImage = referenceImage,
-                                    supportsEdit = supportsEdit,
+                                    model =
+                                        FalModelIdentity(
+                                            prompt = prompt,
+                                            vaultCredentialId = vaultCredentialId,
+                                            modelId = modelId,
+                                        ),
+                                    resolved =
+                                        FalResolvedSettings(
+                                            settings = settings,
+                                            visualSettings = visualSettings,
+                                            generationCount = generationCount,
+                                        ),
+                                    reference = FalReferenceImage(bytes = referenceImage, supported = supportsEdit),
                                 ),
                         )
                     val urls =
@@ -107,35 +132,30 @@ open class FalImageGenerationAdapter
             }
 
         private fun requestBody(
-            prompt: String,
-            vaultCredentialId: String?,
-            modelId: String,
-            settings: GenerationSettings,
-            visualSettings: VisualGenerationSettings,
-            generationCount: Int,
-            referenceImage: ByteArray?,
-            supportsEdit: Boolean,
+            model: FalModelIdentity,
+            resolved: FalResolvedSettings,
+            reference: FalReferenceImage,
         ) = buildJsonObject {
-            put("model", modelId)
-            put("prompt", prompt)
-            put("num_images", generationCount)
-            put("aspect_ratio", visualSettings.aspectRatio.ratio)
+            put("model", model.modelId)
+            put("prompt", model.prompt)
+            put("num_images", resolved.generationCount)
+            put("aspect_ratio", resolved.visualSettings.aspectRatio.ratio)
             put("output_format", "png")
-            (settings as? ImageGenerationSettings)
+            (resolved.settings as? ImageGenerationSettings)
                 ?.imageResolution
                 ?.takeIf { it.isNotBlank() }
                 ?.let { put("resolution", it) }
-            putReferenceImage(referenceImage, supportsEdit, modelId)
-            vaultCredentialId?.takeIf { it.isNotBlank() }?.let { put("credentialId", it) }
+            putReferenceImage(reference, model.modelId)
+            model.vaultCredentialId?.takeIf { it.isNotBlank() }?.let { put("credentialId", it) }
         }
 
         private fun kotlinx.serialization.json.JsonObjectBuilder.putReferenceImage(
-            referenceImage: ByteArray?,
-            supportsEdit: Boolean,
+            reference: FalReferenceImage,
             modelId: String,
         ) {
-            if (referenceImage == null || !supportsEdit) return
-            val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(referenceImage)}"
+            val bytes = reference.bytes
+            if (bytes == null || !reference.supported) return
+            val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(bytes)}"
             if (modelId.contains("kontext", ignoreCase = true)) {
                 put("image_url", dataUri)
             } else {

@@ -26,6 +26,26 @@ data class SidecarWireCapture(
  * suspect for DeepSeek prefix-cache misses; these logs correlate wire placement,
  * text identity, and JSON byte offsets turn-to-turn.
  */
+/** Frozen/live/pre-retrieval sidecar texts for one capture (ENC-936 grouping). */
+internal data class SidecarTexts(
+    val frozenOnWire: List<SidecarSlotCapture>,
+    val liveSidecarText: String?,
+    val preRetrievalSidecarText: String?,
+)
+
+/** Wire-layout indices/counts for one capture (ENC-936 grouping). */
+internal data class SidecarLayout(
+    val tailInsertIndex: Int,
+    val mappedBodySize: Int,
+    val frozenAfterFreezeCount: Int,
+)
+
+/** Stable prompt + wire messages for one capture (ENC-936 grouping). */
+internal data class SidecarPrompt(
+    val stableSystemPrompt: String,
+    val messages: List<ChatCompletionMessageParam>,
+)
+
 internal object PromptCacheSidecarDiagnostics {
     /** DeepSeek block granularity is 128 tokens; ~4 chars/token as a rough byte window. */
     const val CACHE_BLOCK_CHAR_ESTIMATE = 512
@@ -88,15 +108,18 @@ internal object PromptCacheSidecarDiagnostics {
     )
 
     fun captureFrom(
-        frozenOnWire: List<SidecarSlotCapture>,
-        liveSidecarText: String?,
-        preRetrievalSidecarText: String?,
-        tailInsertIndex: Int,
-        mappedBodySize: Int,
-        frozenAfterFreezeCount: Int,
-        stableSystemPrompt: String,
-        messages: List<ChatCompletionMessageParam>,
+        sidecars: SidecarTexts,
+        layout: SidecarLayout,
+        prompt: SidecarPrompt,
     ): SidecarManifest {
+        val frozenOnWire = sidecars.frozenOnWire
+        val liveSidecarText = sidecars.liveSidecarText
+        val preRetrievalSidecarText = sidecars.preRetrievalSidecarText
+        val tailInsertIndex = layout.tailInsertIndex
+        val mappedBodySize = layout.mappedBodySize
+        val frozenAfterFreezeCount = layout.frozenAfterFreezeCount
+        val stableSystemPrompt = prompt.stableSystemPrompt
+        val messages = prompt.messages
         val stableHash = stableSystemPrompt.shortSha256Hex()
         val frozenHashes = frozenOnWire.map { it.textHash }.toSet()
         val liveHash = liveSidecarText?.let { it.shortSha256Hex() }

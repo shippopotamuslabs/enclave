@@ -18,10 +18,13 @@ class LocalToolResultPolicyTest {
             LocalToolResultPolicy.evaluate(
                 rawResultJson = """{"results":[{"title":"One","url":"https://example.com","content":"short"}]}""",
                 contextWindowTokens = 2_000,
-                currentSystemPrompt = "x ".repeat(4_000),
-                history = listOf(ChatMessage(Role.USER, "hello")),
+                promptContext =
+                    PromptTokenContext(
+                        systemPrompt = "x ".repeat(4_000),
+                        history = listOf(ChatMessage(Role.USER, "hello")),
+                        modelId = null,
+                    ),
                 transientToolResultTokens = 0,
-                modelId = null,
             )
 
         assertTrue(
@@ -43,10 +46,13 @@ class LocalToolResultPolicyTest {
             LocalToolResultPolicy.evaluate(
                 rawResultJson = """{"chat_id":"chat-1","query":"error","total_results":0,"returned_results":0,"messages":[]}""",
                 contextWindowTokens = 8_000,
-                currentSystemPrompt = "You can search chats.",
-                history = listOf(ChatMessage(Role.USER, "search this chat for error")),
+                promptContext =
+                    PromptTokenContext(
+                        systemPrompt = "You can search chats.",
+                        history = listOf(ChatMessage(Role.USER, "search this chat for error")),
+                        modelId = null,
+                    ),
                 transientToolResultTokens = 0,
-                modelId = null,
             )
 
         assertFalse(decision.hasErrorPayload)

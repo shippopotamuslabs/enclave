@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUs
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TokenCounts
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateLiteRtPromptTokens
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateTokenCount
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.resolveLiteRtInputTelemetry
@@ -422,10 +423,13 @@ class LiteRtInferenceServiceImpl
                         providerLabel = "LiteRT",
                         modelLabel = options.modelId ?: "local",
                         timing = timing,
-                        outputTokens = outputTokens,
-                        inputTokens = inputTelemetry.inputTokens,
-                        cacheReadInputTokens = inputTelemetry.cacheReadInputTokens,
-                        reasoningTokens = reasoningTokens,
+                        tokens =
+                            TokenCounts(
+                                outputTokens = outputTokens,
+                                inputTokens = inputTelemetry.inputTokens,
+                                cacheReadInputTokens = inputTelemetry.cacheReadInputTokens,
+                                reasoningTokens = reasoningTokens,
+                            ),
                     )
                 } else {
                     null

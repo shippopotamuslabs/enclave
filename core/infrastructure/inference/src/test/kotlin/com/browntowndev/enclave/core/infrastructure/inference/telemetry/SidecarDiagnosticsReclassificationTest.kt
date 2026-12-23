@@ -30,14 +30,14 @@ class SidecarDiagnosticsReclassificationTest {
             userParam("Hello\n\n[Sidecar-$uuidA: ledger]"),
         )
         val manifest = PromptCacheSidecarDiagnostics.captureFrom(
-            frozenOnWire = emptyList(),
-            liveSidecarText = null,
-            preRetrievalSidecarText = null,
-            tailInsertIndex = 1,
-            mappedBodySize = 2,
-            frozenAfterFreezeCount = 0,
-            stableSystemPrompt = "stable-system",
-            messages = messages,
+            sidecars =
+                SidecarTexts(
+                    frozenOnWire = emptyList(),
+                    liveSidecarText = null,
+                    preRetrievalSidecarText = null,
+                ),
+            layout = SidecarLayout(tailInsertIndex = 1, mappedBodySize = 2, frozenAfterFreezeCount = 0),
+            prompt = SidecarPrompt(stableSystemPrompt = "stable-system", messages = messages),
         )
         assertEquals(1, manifest.userContentSpans.size)
         assertEquals(uuidA, manifest.userContentSpans[0].markerId)
@@ -52,14 +52,14 @@ class SidecarDiagnosticsReclassificationTest {
             userParam("Hello\n\n[Sidecar-$uuidA: ledger]"),
         )
         val manifest = PromptCacheSidecarDiagnostics.captureFrom(
-            frozenOnWire = emptyList(),
-            liveSidecarText = null,
-            preRetrievalSidecarText = null,
-            tailInsertIndex = 1,
-            mappedBodySize = 2,
-            frozenAfterFreezeCount = 0,
-            stableSystemPrompt = "stable-system",
-            messages = messages,
+            sidecars =
+                SidecarTexts(
+                    frozenOnWire = emptyList(),
+                    liveSidecarText = null,
+                    preRetrievalSidecarText = null,
+                ),
+            layout = SidecarLayout(tailInsertIndex = 1, mappedBodySize = 2, frozenAfterFreezeCount = 0),
+            prompt = SidecarPrompt(stableSystemPrompt = "stable-system", messages = messages),
         )
         assertEquals(1, manifest.wirePlacements.size)
         assertEquals("stable_system", manifest.wirePlacements[0].kind)
@@ -69,27 +69,35 @@ class SidecarDiagnosticsReclassificationTest {
     @DisplayName("S-DIAG-03 SidecarDelta userContentSpanDelta reports new unchanged removed")
     fun S_DIAG_03_userContentSpanDelta() {
         val prevManifest = PromptCacheSidecarDiagnostics.captureFrom(
-            frozenOnWire = emptyList(),
-            liveSidecarText = null,
-            preRetrievalSidecarText = null,
-            tailInsertIndex = 1,
-            mappedBodySize = 2,
-            frozenAfterFreezeCount = 0,
-            stableSystemPrompt = "stable-system",
-            messages = listOf(systemParam("stable-system"), userParam("Hello\n\n[Sidecar-$uuidA: ledger]")),
+            sidecars =
+                SidecarTexts(
+                    frozenOnWire = emptyList(),
+                    liveSidecarText = null,
+                    preRetrievalSidecarText = null,
+                ),
+            layout = SidecarLayout(tailInsertIndex = 1, mappedBodySize = 2, frozenAfterFreezeCount = 0),
+            prompt =
+                SidecarPrompt(
+                    stableSystemPrompt = "stable-system",
+                    messages = listOf(systemParam("stable-system"), userParam("Hello\n\n[Sidecar-$uuidA: ledger]")),
+                ),
         )
         val currManifest = PromptCacheSidecarDiagnostics.captureFrom(
-            frozenOnWire = emptyList(),
-            liveSidecarText = null,
-            preRetrievalSidecarText = null,
-            tailInsertIndex = 1,
-            mappedBodySize = 2,
-            frozenAfterFreezeCount = 0,
-            stableSystemPrompt = "stable-system",
-            messages = listOf(
-                systemParam("stable-system"),
-                userParam("Hello\n\n[Sidecar-$uuidA: ledger]\n\n[Sidecar-$uuidB: ledger2]"),
-            ),
+            sidecars =
+                SidecarTexts(
+                    frozenOnWire = emptyList(),
+                    liveSidecarText = null,
+                    preRetrievalSidecarText = null,
+                ),
+            layout = SidecarLayout(tailInsertIndex = 1, mappedBodySize = 2, frozenAfterFreezeCount = 0),
+            prompt =
+                SidecarPrompt(
+                    stableSystemPrompt = "stable-system",
+                    messages = listOf(
+                        systemParam("stable-system"),
+                        userParam("Hello\n\n[Sidecar-$uuidA: ledger]\n\n[Sidecar-$uuidB: ledger2]"),
+                    ),
+                ),
         )
         val delta = PromptCacheSidecarDiagnostics.diff(prevManifest, currManifest)!!
         assertTrue(delta.userContentSpanDelta.unchangedSpans.any { it.markerId == uuidA })
@@ -110,14 +118,18 @@ class SidecarDiagnosticsReclassificationTest {
     fun S_DIAG_05_user_content_spans_share_sidecar_block_parsing_semantics() {
         val block = "[Sidecar-$uuidA: {\"items\":[\"a\",\"b\"]} [Sidecar-$uuidB: nested-marker-like text]]"
         val manifest = PromptCacheSidecarDiagnostics.captureFrom(
-            frozenOnWire = emptyList(),
-            liveSidecarText = null,
-            preRetrievalSidecarText = null,
-            tailInsertIndex = 1,
-            mappedBodySize = 2,
-            frozenAfterFreezeCount = 0,
-            stableSystemPrompt = "stable-system",
-            messages = listOf(systemParam("stable-system"), userParam("Hello\n\n$block")),
+            sidecars =
+                SidecarTexts(
+                    frozenOnWire = emptyList(),
+                    liveSidecarText = null,
+                    preRetrievalSidecarText = null,
+                ),
+            layout = SidecarLayout(tailInsertIndex = 1, mappedBodySize = 2, frozenAfterFreezeCount = 0),
+            prompt =
+                SidecarPrompt(
+                    stableSystemPrompt = "stable-system",
+                    messages = listOf(systemParam("stable-system"), userParam("Hello\n\n$block")),
+                ),
         )
 
         assertEquals(1, manifest.userContentSpans.size)

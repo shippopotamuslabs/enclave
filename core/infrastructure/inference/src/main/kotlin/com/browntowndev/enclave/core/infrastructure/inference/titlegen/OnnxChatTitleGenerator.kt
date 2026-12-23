@@ -51,6 +51,13 @@ class OnnxChatTitleGenerator
 // Shared greedy generation — used by Lfm2UtilityOnnxRunner and diagnostics.
 // ---------------------------------------------------------------------------
 
+/** Open session, tokenizer, and asset config for one title-generation run (ENC-936 grouping). */
+internal data class TitleGenerationInputs(
+    val session: ai.onnxruntime.OrtSession,
+    val tokenizer: Lfm2BpeTokenizer,
+    val config: TitleGenAssetConfig,
+)
+
 /** Structured result returned by [runTitleGeneration]. */
 internal data class GenerationDebug(
     val tokenIds: List<Int>,
@@ -61,7 +68,7 @@ internal data class GenerationDebug(
 )
 
 /**
- * Assembles a ChatML prompt and runs greedy decoding on [session].
+ * Assembles a ChatML prompt and runs greedy decoding on `inputs.session`.
  *
  * Callers must pass [userMessage] already bounded to `config.maxInputChars`.
  * Stops at [TitleGenAssetConfig.eosTokenId], [TitleGenAssetConfig.maxOutputTokens], or when [isCancelled] returns true.
@@ -69,13 +76,13 @@ internal data class GenerationDebug(
  * Session must already be open; the caller is responsible for closing it.
  */
 internal fun runTitleGeneration(
-    session: ai.onnxruntime.OrtSession,
-    tokenizer: Lfm2BpeTokenizer,
-    config: TitleGenAssetConfig,
+    inputs: TitleGenerationInputs,
     userMessage: String,
     loggingPort: LocalLoggingPort,
     isCancelled: () -> Boolean = { false },
 ): GenerationDebug {
+    val tokenizer = inputs.tokenizer
+    val config = inputs.config
     val promptIds =
         buildTitlePromptIds(
             tokenizer = tokenizer,
@@ -85,7 +92,7 @@ internal fun runTitleGeneration(
 
     val decoderContext =
         buildDecoderContext(
-            session = session,
+            session = inputs.session,
             config = config,
             loggingPort = loggingPort,
         )

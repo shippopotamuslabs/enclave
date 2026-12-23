@@ -18,6 +18,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.ProducerScope
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 
+/** Current-turn inputs for KV-continuation checks (ENC-936 grouping). */
+internal data class KvContinuationInputs(
+    val revision: Long?,
+    val systemPrompt: String,
+    val sessionMessages: List<AgentLoopMessage>,
+)
+
+/** Stored-session snapshot for KV-continuation checks (ENC-936 grouping). */
+internal data class StoredKvContinuation(
+    val revision: Long?,
+    val systemPrompt: String?,
+    val transcriptSize: Int,
+)
+
+/** Sampler fallbacks for session-signature building (ENC-936 grouping). */
+internal data class SessionSamplerDefaults(
+    val defaultTemperature: Float,
+    val defaultTopP: Float,
+)
+
 internal data class SessionSignature(
     val modelId: LocalModelId,
     val configId: LocalModelConfigurationId,
@@ -74,18 +94,14 @@ internal fun findPrefixMismatchIndex(
         .indexOfFirst { (new, old) -> new.role != old.role || new.content != old.content }
 
 internal fun isKvContinuationValid(
-    revision: Long?,
-    systemPrompt: String,
-    sessionMessages: List<AgentLoopMessage>,
+    inputs: KvContinuationInputs,
+    stored: StoredKvContinuation,
     prefixMismatchIndex: Int,
     continuationValid: Boolean,
-    storedRevision: Long?,
-    storedSystemPrompt: String?,
-    storedTranscriptSize: Int,
 ): Boolean {
-    val revisionMatches = revision == storedRevision
-    val systemPromptMatches = systemPrompt == storedSystemPrompt
-    val grewTranscript = sessionMessages.size > storedTranscriptSize
+    val revisionMatches = inputs.revision == stored.revision
+    val systemPromptMatches = inputs.systemPrompt == stored.systemPrompt
+    val grewTranscript = inputs.sessionMessages.size > stored.transcriptSize
     return continuationValid &&
         revisionMatches &&
         systemPromptMatches &&
@@ -155,12 +171,11 @@ internal fun buildSessionSignature(
     configId: LocalModelConfigurationId,
     activeConfig: ActiveModelConfiguration,
     options: GenerationOptions,
-    defaultTemperature: Float,
-    defaultTopP: Float,
+    defaults: SessionSamplerDefaults,
 ): SessionSignature {
-    val targetTemperature = options.temperature ?: activeConfig.temperature?.toFloat() ?: defaultTemperature
+    val targetTemperature = options.temperature ?: activeConfig.temperature?.toFloat() ?: defaults.defaultTemperature
     val targetTopK = options.topK ?: activeConfig.topK ?: 40
-    val targetTopP = options.topP ?: activeConfig.topP?.toFloat() ?: defaultTopP
+    val targetTopP = options.topP ?: activeConfig.topP?.toFloat() ?: defaults.defaultTopP
     val targetMaxTokens = options.maxTokens ?: activeConfig.maxTokens ?: 4096
     val targetContextWindow = activeConfig.contextWindow ?: 4096
     return SessionSignature(

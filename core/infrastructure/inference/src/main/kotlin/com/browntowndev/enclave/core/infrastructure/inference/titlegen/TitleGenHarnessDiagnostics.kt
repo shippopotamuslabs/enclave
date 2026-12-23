@@ -12,6 +12,39 @@ import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.io.File
 import kotlinx.coroutines.CancellationException
 
+/** Asset paths + encoder metadata for one harness run; null paths mark the unresolved stage (ENC-936 grouping). */
+private data class HarnessAssetPaths(
+    val encoderPath: String?,
+    val decoderPath: String?,
+    val tokenizerPath: String?,
+    val encoderSize: Long?,
+    val encoderShaPrefix: String?,
+) {
+    /**
+     * Validates all three paths are non-null and returns this holder for the resolved stage.
+     * Applies the same three requireNotNull checks (encoder, decoder, tokenizer order) that
+     * previously built the resolved holder, at the same call point in run().
+     */
+    fun resolved(): HarnessAssetPaths {
+        requireNotNull(encoderPath)
+        requireNotNull(decoderPath)
+        requireNotNull(tokenizerPath)
+        return this
+    }
+}
+
+private data class HarnessFailure(
+    val stage: String,
+    val detail: String,
+)
+
+private class HarnessGenerationOutcome(
+    val generation: GenerationDebug,
+    val sanitized: String?,
+    val portTitle: String?,
+    val promptIds: LongArray,
+)
+
 /**
  * On-device diagnostic runner for the chat title generator lane.
  *
@@ -79,32 +112,30 @@ object TitleGenHarnessDiagnostics {
         val encoderSize = encoderFile?.takeIf { it.exists() }?.length()
         val encoderShaPrefix = encoderFile?.takeIf { it.exists() }?.let { it.shortSha256Hex() }
 
-        val unresolved =
-            resolveUnresolvedReport(
-                context = context,
-                userPrompt = userPrompt,
+        val assetPaths =
+            HarnessAssetPaths(
                 encoderPath = encoderPath,
                 decoderPath = decoderPath,
                 tokenizerPath = tokenizerPath,
                 encoderSize = encoderSize,
                 encoderShaPrefix = encoderShaPrefix,
+            )
+        val unresolved =
+            resolveUnresolvedReport(
+                context = context,
+                userPrompt = userPrompt,
+                assets = assetPaths,
                 portGenerateTitle = portGenerateTitle,
             )
         if (unresolved != null) return unresolved
 
-        val resolvedEncoderPath = requireNotNull(encoderPath)
-        val resolvedDecoderPath = requireNotNull(decoderPath)
-        val resolvedTokenizerPath = requireNotNull(tokenizerPath)
+        val resolvedAssets = assetPaths.resolved()
 
         return try {
             runHarnessGeneration(
                 context = context,
                 userPrompt = userPrompt,
-                encoderPath = resolvedEncoderPath,
-                decoderPath = resolvedDecoderPath,
-                tokenizerPath = resolvedTokenizerPath,
-                encoderSize = encoderSize,
-                encoderShaPrefix = encoderShaPrefix,
+                assets = resolvedAssets,
                 portGenerateTitle = portGenerateTitle,
                 loggingPort = loggingPort,
             )
@@ -114,11 +145,7 @@ object TitleGenHarnessDiagnostics {
             loggingPort.warning(LOG_TAG, "Harness run failed", e)
             exceptionReport(
                 userPrompt = userPrompt,
-                encoderPath = resolvedEncoderPath,
-                decoderPath = resolvedDecoderPath,
-                tokenizerPath = resolvedTokenizerPath,
-                encoderSize = encoderSize,
-                encoderShaPrefix = encoderShaPrefix,
+                assets = resolvedAssets,
                 exception = e,
                 portGenerateTitle = portGenerateTitle,
             )
@@ -128,46 +155,44 @@ object TitleGenHarnessDiagnostics {
     private suspend fun resolveUnresolvedReport(
         context: Context,
         userPrompt: String,
-        encoderPath: String?,
-        decoderPath: String?,
-        tokenizerPath: String?,
-        encoderSize: Long?,
-        encoderShaPrefix: String?,
+        assets: HarnessAssetPaths,
         portGenerateTitle: suspend (String) -> String?,
     ): Report? =
         when {
-            encoderPath == null ->
+            assets.encoderPath == null ->
                 unresolvedReport(
                     userPrompt = userPrompt,
-                    decoderPath = decoderPath,
-                    tokenizerPath = tokenizerPath,
+                    assets = assets,
                     portGenerateTitle = portGenerateTitle,
-                    stage = "resolve_encoder_path",
-                    detail =
-                        "TITLE_GENERATOR_ENCODER path is null (missing file or checksum mismatch). " +
-                            describeTitleAssetsOnDisk(context),
+                    failure =
+                        HarnessFailure(
+                            stage = "resolve_encoder_path",
+                            detail =
+                                "TITLE_GENERATOR_ENCODER path is null (missing file or checksum mismatch). " +
+                                    describeTitleAssetsOnDisk(context),
+                        ),
                 )
-            decoderPath == null ->
+            assets.decoderPath == null ->
                 unresolvedReport(
                     userPrompt = userPrompt,
-                    encoderPath = encoderPath,
-                    tokenizerPath = tokenizerPath,
-                    encoderSize = encoderSize,
-                    encoderShaPrefix = encoderShaPrefix,
+                    assets = assets,
                     portGenerateTitle = portGenerateTitle,
-                    stage = "resolve_decoder_path",
-                    detail = "TITLE_GENERATOR_DECODER path is null (missing file or checksum mismatch)",
+                    failure =
+                        HarnessFailure(
+                            stage = "resolve_decoder_path",
+                            detail = "TITLE_GENERATOR_DECODER path is null (missing file or checksum mismatch)",
+                        ),
                 )
-            tokenizerPath == null ->
+            assets.tokenizerPath == null ->
                 unresolvedReport(
                     userPrompt = userPrompt,
-                    encoderPath = encoderPath,
-                    decoderPath = decoderPath,
-                    encoderSize = encoderSize,
-                    encoderShaPrefix = encoderShaPrefix,
+                    assets = assets,
                     portGenerateTitle = portGenerateTitle,
-                    stage = "resolve_tokenizer_path",
-                    detail = "TITLE_GENERATOR_TOKENIZER path is null (missing file or checksum mismatch)",
+                    failure =
+                        HarnessFailure(
+                            stage = "resolve_tokenizer_path",
+                            detail = "TITLE_GENERATOR_TOKENIZER path is null (missing file or checksum mismatch)",
+                        ),
                 )
             else -> null
         }
@@ -175,11 +200,7 @@ object TitleGenHarnessDiagnostics {
     private suspend fun runHarnessGeneration(
         context: Context,
         userPrompt: String,
-        encoderPath: String,
-        decoderPath: String,
-        tokenizerPath: String,
-        encoderSize: Long?,
-        encoderShaPrefix: String?,
+        assets: HarnessAssetPaths,
         portGenerateTitle: suspend (String) -> String?,
         loggingPort: LoggingPort,
     ): Report {
@@ -190,16 +211,14 @@ object TitleGenHarnessDiagnostics {
                     .bufferedReader()
                     .use { it.readText() },
             )
+        val encoderPath = requireNotNull(assets.encoderPath)
+        val tokenizerPath = requireNotNull(assets.tokenizerPath)
         val tokenizer = Lfm2BpeTokenizer.fromTokenizerJson(File(tokenizerPath).readText())
 
         val preflight =
             blankInstructionReport(
                 userPrompt = userPrompt,
-                encoderPath = encoderPath,
-                decoderPath = decoderPath,
-                tokenizerPath = tokenizerPath,
-                encoderSize = encoderSize,
-                encoderShaPrefix = encoderShaPrefix,
+                assets = assets,
                 config = config,
                 portGenerateTitle = portGenerateTitle,
             )
@@ -210,9 +229,12 @@ object TitleGenHarnessDiagnostics {
         return session.use { openSession ->
             val generation =
                 runTitleGeneration(
-                    session = openSession,
-                    tokenizer = tokenizer,
-                    config = config,
+                    inputs =
+                        TitleGenerationInputs(
+                            session = openSession,
+                            tokenizer = tokenizer,
+                            config = config,
+                        ),
                     userMessage = userPrompt.take(config.maxInputChars),
                     loggingPort = loggingPort,
                 )
@@ -229,59 +251,47 @@ object TitleGenHarnessDiagnostics {
 
             generationReport(
                 userPrompt = userPrompt,
-                encoderPath = encoderPath,
-                decoderPath = decoderPath,
-                tokenizerPath = tokenizerPath,
-                encoderSize = encoderSize,
-                encoderShaPrefix = encoderShaPrefix,
+                assets = assets,
                 config = config,
-                generation = generation,
-                sanitized = sanitized,
-                portTitle = portTitle,
-                promptIds = promptIds,
+                outcome =
+                    HarnessGenerationOutcome(
+                        generation = generation,
+                        sanitized = sanitized,
+                        portTitle = portTitle,
+                        promptIds = promptIds,
+                    ),
             )
         }
     }
 
     private fun generationReport(
         userPrompt: String,
-        encoderPath: String,
-        decoderPath: String,
-        tokenizerPath: String,
-        encoderSize: Long?,
-        encoderShaPrefix: String?,
+        assets: HarnessAssetPaths,
         config: TitleGenAssetConfig,
-        generation: GenerationDebug,
-        sanitized: String?,
-        portTitle: String?,
-        promptIds: LongArray,
+        outcome: HarnessGenerationOutcome,
     ): Report =
         Report(
             userPrompt = userPrompt,
-            encoderPath = encoderPath,
-            decoderPath = decoderPath,
-            tokenizerPath = tokenizerPath,
-            modelSizeBytes = encoderSize,
-            modelSha256Prefix = encoderShaPrefix,
+            encoderPath = assets.encoderPath,
+            decoderPath = assets.decoderPath,
+            tokenizerPath = assets.tokenizerPath,
+            modelSizeBytes = assets.encoderSize,
+            modelSha256Prefix = assets.encoderShaPrefix,
             configPrefix = config.instruction,
-            inputTokenCount = promptIds.size,
-            inputTailTokenIds = promptIds.takeLast(12).toList(),
-            onnxOutputShape = generation.outputShape,
-            generatedTokenIds = generation.tokenIds,
-            rawDecode = generation.rawDecode,
-            sanitizedTitle = sanitized,
-            portGenerateTitle = portTitle,
-            failureStage = generation.failureStage,
-            failureDetail = generation.failureDetail,
+            inputTokenCount = outcome.promptIds.size,
+            inputTailTokenIds = outcome.promptIds.takeLast(12).toList(),
+            onnxOutputShape = outcome.generation.outputShape,
+            generatedTokenIds = outcome.generation.tokenIds,
+            rawDecode = outcome.generation.rawDecode,
+            sanitizedTitle = outcome.sanitized,
+            portGenerateTitle = outcome.portTitle,
+            failureStage = outcome.generation.failureStage,
+            failureDetail = outcome.generation.failureDetail,
         )
 
     private suspend fun blankInstructionReport(
         userPrompt: String,
-        encoderPath: String,
-        decoderPath: String,
-        tokenizerPath: String,
-        encoderSize: Long?,
-        encoderShaPrefix: String?,
+        assets: HarnessAssetPaths,
         config: TitleGenAssetConfig,
         portGenerateTitle: suspend (String) -> String?,
     ): Report? =
@@ -289,36 +299,27 @@ object TitleGenHarnessDiagnostics {
             config.instruction.isBlank() ->
                 baseReport(
                     userPrompt = userPrompt,
-                    encoderPath = encoderPath,
-                    decoderPath = decoderPath,
-                    tokenizerPath = tokenizerPath,
-                    encoderSize = encoderSize,
-                    encoderShaPrefix = encoderShaPrefix,
+                    assets = assets,
                     config = config,
                     portGenerateTitle = portGenerateTitle,
-                    stage = "config",
-                    detail = "Bundled instruction is blank",
+                    failure = HarnessFailure(stage = "config", detail = "Bundled instruction is blank"),
                 )
             else -> null
         }
 
     private suspend fun exceptionReport(
         userPrompt: String,
-        encoderPath: String,
-        decoderPath: String,
-        tokenizerPath: String,
-        encoderSize: Long?,
-        encoderShaPrefix: String?,
+        assets: HarnessAssetPaths,
         exception: Exception,
         portGenerateTitle: suspend (String) -> String?,
     ): Report =
         Report(
             userPrompt = userPrompt,
-            encoderPath = encoderPath,
-            decoderPath = decoderPath,
-            tokenizerPath = tokenizerPath,
-            modelSizeBytes = encoderSize,
-            modelSha256Prefix = encoderShaPrefix,
+            encoderPath = assets.encoderPath,
+            decoderPath = assets.decoderPath,
+            tokenizerPath = assets.tokenizerPath,
+            modelSizeBytes = assets.encoderSize,
+            modelSha256Prefix = assets.encoderShaPrefix,
             configPrefix = "",
             inputTokenCount = -1,
             inputTailTokenIds = emptyList(),
@@ -333,22 +334,17 @@ object TitleGenHarnessDiagnostics {
 
     private suspend fun unresolvedReport(
         userPrompt: String,
-        encoderPath: String? = null,
-        decoderPath: String? = null,
-        tokenizerPath: String? = null,
-        encoderSize: Long? = null,
-        encoderShaPrefix: String? = null,
+        assets: HarnessAssetPaths,
         portGenerateTitle: suspend (String) -> String?,
-        stage: String,
-        detail: String,
+        failure: HarnessFailure,
     ): Report =
         Report(
             userPrompt = userPrompt,
-            encoderPath = encoderPath,
-            decoderPath = decoderPath,
-            tokenizerPath = tokenizerPath,
-            modelSizeBytes = encoderSize,
-            modelSha256Prefix = encoderShaPrefix,
+            encoderPath = assets.encoderPath,
+            decoderPath = assets.decoderPath,
+            tokenizerPath = assets.tokenizerPath,
+            modelSizeBytes = assets.encoderSize,
+            modelSha256Prefix = assets.encoderShaPrefix,
             configPrefix = "",
             inputTokenCount = -1,
             inputTailTokenIds = emptyList(),
@@ -357,29 +353,24 @@ object TitleGenHarnessDiagnostics {
             rawDecode = null,
             sanitizedTitle = null,
             portGenerateTitle = suspendRunCatching { portGenerateTitle(userPrompt) }.getOrNull(),
-            failureStage = stage,
-            failureDetail = detail,
+            failureStage = failure.stage,
+            failureDetail = failure.detail,
         )
 
     private suspend fun baseReport(
         userPrompt: String,
-        encoderPath: String,
-        decoderPath: String,
-        tokenizerPath: String,
-        encoderSize: Long?,
-        encoderShaPrefix: String?,
+        assets: HarnessAssetPaths,
         config: TitleGenAssetConfig,
         portGenerateTitle: suspend (String) -> String?,
-        stage: String,
-        detail: String,
+        failure: HarnessFailure,
     ): Report =
         Report(
             userPrompt = userPrompt,
-            encoderPath = encoderPath,
-            decoderPath = decoderPath,
-            tokenizerPath = tokenizerPath,
-            modelSizeBytes = encoderSize,
-            modelSha256Prefix = encoderShaPrefix,
+            encoderPath = assets.encoderPath,
+            decoderPath = assets.decoderPath,
+            tokenizerPath = assets.tokenizerPath,
+            modelSizeBytes = assets.encoderSize,
+            modelSha256Prefix = assets.encoderShaPrefix,
             configPrefix = config.instruction,
             inputTokenCount = -1,
             inputTailTokenIds = emptyList(),
@@ -388,8 +379,8 @@ object TitleGenHarnessDiagnostics {
             rawDecode = null,
             sanitizedTitle = null,
             portGenerateTitle = suspendRunCatching { portGenerateTitle(userPrompt) }.getOrNull(),
-            failureStage = stage,
-            failureDetail = detail,
+            failureStage = failure.stage,
+            failureDetail = failure.detail,
         )
 
     private fun describeTitleAssetsOnDisk(context: Context): String {

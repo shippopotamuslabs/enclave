@@ -9,12 +9,11 @@ class SavedApiModelPricingEstimator
     constructor() {
         fun estimateCostUsd(
             pricing: ApiModelSavedPricing,
-            inputTokens: Int?,
-            outputTokens: Int?,
-            reasoningTokens: Int?,
-            cacheReadInputTokens: Int?,
-            cacheCreationInputTokens: Int? = null,
-            /** When true, [inputTokens] is non-cached prompt only (Anthropic). When false, it includes cache reads (OpenAI-compatible). */
+            tokens: TokenCounts,
+            /**
+             * When true, tokens.inputTokens is non-cached prompt only (Anthropic); when false it
+             * includes cache reads (OpenAI-compatible).
+             */
             inputTokensExcludeCacheReads: Boolean = false,
         ): BigDecimal? {
             if (!pricing.hasPromptAndCompletionRates()) return null
@@ -25,11 +24,11 @@ class SavedApiModelPricingEstimator
             val outputRatePerToken = completion / TOKENS_PER_MILLION
             val cacheReadRatePerToken = (pricing.cachedPromptUsdPerMillion ?: prompt) / TOKENS_PER_MILLION
 
-            val input = inputTokens ?: 0
-            val output = outputTokens ?: 0
-            val reasoning = reasoningTokens ?: 0
-            val cacheRead = cacheReadInputTokens ?: 0
-            val cacheCreate = cacheCreationInputTokens ?: 0
+            val input = tokens.inputTokens ?: 0
+            val output = tokens.outputTokens ?: 0
+            val reasoning = tokens.reasoningTokens ?: 0
+            val cacheRead = tokens.cacheReadInputTokens ?: 0
+            val cacheCreate = tokens.cacheCreationInputTokens ?: 0
             if (hasNoBillableTokens(input, output, reasoning, cacheRead, cacheCreate)) {
                 return null
             }

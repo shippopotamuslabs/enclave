@@ -38,12 +38,15 @@ class ProvidedRequestMapperCharacterizationTest {
         val body =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages =
-                    listOf(
-                        AgentLoopMessage(id = "m1", role = Role.USER, content = "hello"),
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages =
+                            listOf(
+                                AgentLoopMessage(id = "m1", role = Role.USER, content = "hello"),
+                            ),
+                        systemPrompt = "Be helpful",
+                        contextSidecars = "sidecar text",
                     ),
-                systemPrompt = "Be helpful",
-                contextSidecars = "sidecar text",
                 availableTools = emptyList(),
                 allowToolCall = false,
                 options = options(),
@@ -61,12 +64,15 @@ class ProvidedRequestMapperCharacterizationTest {
         val body =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages =
-                    listOf(
-                        AgentLoopMessage(id = "m1", role = Role.USER, content = "hello"),
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages =
+                            listOf(
+                                AgentLoopMessage(id = "m1", role = Role.USER, content = "hello"),
+                            ),
+                        systemPrompt = " ",
+                        contextSidecars = null,
                     ),
-                systemPrompt = " ",
-                contextSidecars = null,
                 availableTools = emptyList(),
                 allowToolCall = false,
                 options = options(),
@@ -82,9 +88,12 @@ class ProvidedRequestMapperCharacterizationTest {
         val enabled =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages = emptyList(),
-                systemPrompt = "",
-                contextSidecars = null,
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "",
+                        contextSidecars = null,
+                    ),
                 availableTools = emptyList(),
                 allowToolCall = false,
                 options = options(temperature = 0.5f),
@@ -92,9 +101,12 @@ class ProvidedRequestMapperCharacterizationTest {
         val disabled =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages = emptyList(),
-                systemPrompt = "",
-                contextSidecars = null,
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "",
+                        contextSidecars = null,
+                    ),
                 availableTools = emptyList(),
                 allowToolCall = false,
                 options = options(temperature = 0.5f, temperatureDisabled = true),
@@ -110,9 +122,12 @@ class ProvidedRequestMapperCharacterizationTest {
         val allowed =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages = emptyList(),
-                systemPrompt = "",
-                contextSidecars = null,
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "",
+                        contextSidecars = null,
+                    ),
                 availableTools = listOf(ToolDefinition.WEB_SEARCH),
                 allowToolCall = true,
                 options = options(),
@@ -120,9 +135,12 @@ class ProvidedRequestMapperCharacterizationTest {
         val blocked =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages = emptyList(),
-                systemPrompt = "",
-                contextSidecars = null,
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "",
+                        contextSidecars = null,
+                    ),
                 availableTools = listOf(ToolDefinition.WEB_SEARCH),
                 allowToolCall = false,
                 options = options(),
@@ -140,17 +158,20 @@ class ProvidedRequestMapperCharacterizationTest {
         val body =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages =
-                    listOf(
-                        AgentLoopMessage(
-                            id = "m1",
-                            role = Role.USER,
-                            content = "{\"ok\":true}",
-                            metadataJson = "{\"call_id\":\"call-1\"}",
-                        ),
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages =
+                            listOf(
+                                AgentLoopMessage(
+                                    id = "m1",
+                                    role = Role.USER,
+                                    content = "{\"ok\":true}",
+                                    metadataJson = "{\"call_id\":\"call-1\"}",
+                                ),
+                            ),
+                        systemPrompt = "",
+                        contextSidecars = null,
                     ),
-                systemPrompt = "",
-                contextSidecars = null,
                 availableTools = emptyList(),
                 allowToolCall = false,
                 options = options(),
@@ -177,9 +198,12 @@ class ProvidedRequestMapperCharacterizationTest {
         val withoutReasoning =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages = messages,
-                systemPrompt = "",
-                contextSidecars = null,
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages = messages,
+                        systemPrompt = "",
+                        contextSidecars = null,
+                    ),
                 availableTools = emptyList(),
                 allowToolCall = false,
                 options = options(),
@@ -187,9 +211,12 @@ class ProvidedRequestMapperCharacterizationTest {
         val withReasoning =
             ProvidedRequestMapper.buildRequestBody(
                 catalogModelId = "model-1",
-                sessionMessages = messages,
-                systemPrompt = "",
-                contextSidecars = null,
+                promptInputs =
+                    ProvidedPromptInputs(
+                        sessionMessages = messages,
+                        systemPrompt = "",
+                        contextSidecars = null,
+                    ),
                 availableTools = emptyList(),
                 allowToolCall = false,
                 options = options(includeReasoning = true),

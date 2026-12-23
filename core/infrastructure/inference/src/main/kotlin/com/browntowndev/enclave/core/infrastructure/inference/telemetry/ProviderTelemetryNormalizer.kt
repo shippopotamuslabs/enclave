@@ -64,11 +64,14 @@ class ProviderTelemetryNormalizer
         fun normalizeAnthropicUsage(input: AnthropicTelemetryUsageInput): TurnTelemetry {
             val estimate =
                 costEstimator.estimateAnthropic(
-                    inputTokens = input.inputTokens,
-                    outputTokens = input.outputTokens,
-                    reasoningTokens = input.reasoningTokens,
-                    cacheCreationInputTokens = input.cacheCreationInputTokens,
-                    cacheReadInputTokens = input.cacheReadInputTokens,
+                    tokens =
+                        TokenCounts(
+                            inputTokens = input.inputTokens,
+                            outputTokens = input.outputTokens,
+                            reasoningTokens = input.reasoningTokens,
+                            cacheCreationInputTokens = input.cacheCreationInputTokens,
+                            cacheReadInputTokens = input.cacheReadInputTokens,
+                        ),
                     savedPricing = input.savedPricing,
                 )
             return TurnTelemetry(

@@ -11,6 +11,12 @@ import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 import java.util.Locale
 import javax.inject.Inject
 
+/** Catalog + active tools threaded through tool-contract rendering (ENC-936 grouping). */
+private data class ToolCatalogInputs(
+    val toolCatalog: List<ToolCatalogEntry>,
+    val activeTools: List<ToolDefinition>,
+)
+
 class SearchToolPromptComposer
     @Inject
     constructor() : PromptComposerPort {
@@ -34,8 +40,11 @@ class SearchToolPromptComposer
                     sdkNativeCompactBlocks(toolCatalog = toolCatalog, activeTools = activeTools).takeIf(String::isNotEmpty)
                 } else {
                     catalogToolContract(
-                        toolCatalog = toolCatalog,
-                        activeTools = activeTools,
+                        inputs =
+                            ToolCatalogInputs(
+                                toolCatalog = toolCatalog,
+                                activeTools = activeTools,
+                            ),
                         currentChatId = currentChatId,
                         strategy = strategy,
                         includeActiveExamples = !compactStaticPrompt,
@@ -258,13 +267,14 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                 }.trimEnd()
 
             private fun catalogToolContract(
-                toolCatalog: List<ToolCatalogEntry>,
-                activeTools: List<ToolDefinition>,
+                inputs: ToolCatalogInputs,
                 currentChatId: String?,
                 strategy: ToolCallStrategy,
                 includeActiveExamples: Boolean,
                 compact: Boolean,
             ): String {
+                val toolCatalog = inputs.toolCatalog
+                val activeTools = inputs.activeTools
                 if (toolCatalog.isEmpty()) return ""
                 if (strategy == ToolCallStrategy.SDK_NATIVE) return ""
 

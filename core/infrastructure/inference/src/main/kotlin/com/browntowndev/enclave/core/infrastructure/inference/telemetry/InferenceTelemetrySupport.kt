@@ -139,10 +139,7 @@ open class InferenceTelemetrySupport
             providerLabel: String,
             modelLabel: String,
             timing: InferenceTurnTiming,
-            outputTokens: Int?,
-            inputTokens: Int? = null,
-            cacheReadInputTokens: Int? = null,
-            reasoningTokens: Int? = null,
+            tokens: TokenCounts,
         ): TurnTelemetry =
             normalizer.normalizeLocalGeneration(
                 rowId = newRowId(),
@@ -153,14 +150,14 @@ open class InferenceTelemetrySupport
                 requestStartedAtMs = timing.requestStartedAtMs,
                 firstOutputTokenAtMs = timing.firstOutputTokenAtMs,
                 completedAtMs = timing.completedAtMs(),
-                outputTokens = outputTokens,
+                outputTokens = tokens.outputTokens,
                 appVersionName = context.clientBuild.appVersionName,
                 appVersionCode = context.clientBuild.appVersionCode,
                 telemetrySchemaVersion = context.clientBuild.telemetrySchemaVersion,
                 sequenceIndex = context.sequenceIndex,
-                inputTokens = inputTokens,
-                cacheReadInputTokens = cacheReadInputTokens,
-                reasoningTokens = reasoningTokens,
+                inputTokens = tokens.inputTokens,
+                cacheReadInputTokens = tokens.cacheReadInputTokens,
+                reasoningTokens = tokens.reasoningTokens,
             )
 
         fun providerLabel(provider: String): String =

@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordina
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultDecision
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultPolicy
+import com.browntowndev.enclave.core.infrastructure.inference.PromptTokenContext
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -101,10 +102,13 @@ internal class LiteRtToolCallLoop(
             LocalToolResultPolicy.evaluate(
                 rawResultJson = rawResultJson,
                 contextWindowTokens = turn.contextWindow,
-                currentSystemPrompt = turn.systemPrompt,
-                history = turn.history,
+                promptContext =
+                    PromptTokenContext(
+                        systemPrompt = turn.systemPrompt,
+                        history = turn.history,
+                        modelId = modelId,
+                    ),
                 transientToolResultTokens = turnContext.turnTransientToolResultTokens.get(),
-                modelId = modelId,
                 resultJsonLooksSoftFailure = agentPolicyPort::resultJsonLooksSoftFailure,
             )
         return processExecutedToolResult(

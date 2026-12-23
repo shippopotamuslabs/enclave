@@ -25,6 +25,19 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 
+/** Parallel prompt arrays handed to native completion (ENC-936 grouping). */
+private class NativePromptArrays(
+    val roles: Array<String>,
+    val contents: Array<String>,
+    val imagePaths: Array<String>,
+)
+
+/** Continuation flag + prior message count for native completion (ENC-936 grouping). */
+private class NativeContinuation(
+    val continuation: Boolean,
+    val prevMessageCount: Int,
+)
+
 /**
  * JNI-backed implementation of LlamaEnginePort.
  * Uses JNI to interact with native llama.cpp library.
@@ -250,14 +263,20 @@ open class JniLlamaEngine
                 val callback = createEngineTokenCallback()
 
                 submitAndAwaitGeneration(
-                    roles = roles,
-                    contents = contents,
-                    imagePaths = emptyArray(),
+                    arrays =
+                        NativePromptArrays(
+                            roles = roles,
+                            contents = contents,
+                            imagePaths = emptyArray(),
+                        ),
                     params = params,
                     repeatPenalty = cfg.sampling.repeatPenalty,
                     callback = callback,
-                    continuation = false,
-                    prevMessageCount = 0,
+                    continuationState =
+                        NativeContinuation(
+                            continuation = false,
+                            prevMessageCount = 0,
+                        ),
                 )
 
                 awaitClose {
@@ -293,14 +312,20 @@ open class JniLlamaEngine
                 val callback = createEngineTokenCallback()
 
                 submitAndAwaitGeneration(
-                    roles = roles,
-                    contents = contents,
-                    imagePaths = options.imageUris.toTypedArray(),
+                    arrays =
+                        NativePromptArrays(
+                            roles = roles,
+                            contents = contents,
+                            imagePaths = options.imageUris.toTypedArray(),
+                        ),
                     params = params,
                     repeatPenalty = cfg.sampling.repeatPenalty,
                     callback = callback,
-                    continuation = continuation,
-                    prevMessageCount = prevMessageCount,
+                    continuationState =
+                        NativeContinuation(
+                            continuation = continuation,
+                            prevMessageCount = prevMessageCount,
+                        ),
                 )
 
                 awaitClose {
@@ -329,23 +354,20 @@ open class JniLlamaEngine
             )
 
         private fun ProducerScope<GenerationEvent>.submitAndAwaitGeneration(
-            roles: Array<String>,
-            contents: Array<String>,
-            imagePaths: Array<String>,
+            arrays: NativePromptArrays,
             params: LlamaGenerationOptionsMapper.ResolvedCompletionParams,
             repeatPenalty: Float,
             callback: NativeTokenCallback,
-            continuation: Boolean,
-            prevMessageCount: Int,
+            continuationState: NativeContinuation,
         ) {
             try {
                 val future =
                     llamaExecutor.submit<Unit> {
                         try {
                             startCompletion(
-                                roles = roles,
-                                contents = contents,
-                                imagePaths = imagePaths,
+                                roles = arrays.roles,
+                                contents = arrays.contents,
+                                imagePaths = arrays.imagePaths,
                                 temperature = params.temperature,
                                 topK = params.topK,
                                 topP = params.topP,
@@ -355,8 +377,8 @@ open class JniLlamaEngine
                                 penaltyFreq = params.penaltyFreq,
                                 penaltyPresent = params.penaltyPresent,
                                 reasoningBudget = params.reasoningBudget,
-                                continuation = continuation,
-                                prevMessageCount = prevMessageCount,
+                                continuation = continuationState.continuation,
+                                prevMessageCount = continuationState.prevMessageCount,
                                 callback = callback,
                             )
                         } finally {

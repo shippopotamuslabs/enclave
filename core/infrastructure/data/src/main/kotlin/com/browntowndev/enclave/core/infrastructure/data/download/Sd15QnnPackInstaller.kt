@@ -194,10 +194,16 @@ class Sd15QnnPackInstaller
             progressListener: QnnPackInstallProgressListener?,
         ) {
             val progress = ZipExtractionProgress()
+            val writeProgress =
+                ZipWriteProgress(
+                    totalBytes = totalBytes,
+                    progressListener = progressListener,
+                    progress = progress,
+                )
             ZipInputStream(input).use { zip ->
                 var entry: ZipEntry? = zip.nextEntry
                 while (entry != null) {
-                    writeZipEntry(zip, targetDir, entry, totalBytes, progressListener, progress)
+                    writeZipEntry(zip, targetDir, entry, writeProgress)
                     zip.closeEntry()
                     entry = zip.nextEntry
                 }
@@ -205,13 +211,18 @@ class Sd15QnnPackInstaller
             progressListener?.onProgress(progress.extractedBytes.coerceAtMost(totalBytes), totalBytes)
         }
 
+        /** Total/listener/state threaded through zip entry writes (ENC-936 grouping). */
+        private class ZipWriteProgress(
+            val totalBytes: Long,
+            val progressListener: QnnPackInstallProgressListener?,
+            val progress: ZipExtractionProgress,
+        )
+
         private suspend fun writeZipEntry(
             zip: ZipInputStream,
             targetDir: File,
             entry: ZipEntry,
-            totalBytes: Long,
-            progressListener: QnnPackInstallProgressListener?,
-            progress: ZipExtractionProgress,
+            writeProgress: ZipWriteProgress,
         ) {
             val outFile = resolveZipEntry(targetDir, entry)
             if (entry.isDirectory) {
@@ -220,7 +231,7 @@ class Sd15QnnPackInstaller
             }
             outFile.parentFile?.mkdirs()
             outFile.outputStream().buffered().use { out ->
-                copyZipEntryBytes(zip, out, totalBytes, progressListener, progress)
+                copyZipEntryBytes(zip, out, writeProgress.totalBytes, writeProgress.progressListener, writeProgress.progress)
             }
         }
 

@@ -185,17 +185,21 @@ class WorkProgressParser
             val etaSeconds = progress.getLong(DownloadKey.ETA_SECONDS.key, -1L)
 
             val filesData = progress.getStringArray(DownloadKey.FILES_PROGRESS.key)
+            val aggregate =
+                AggregateDownloadProgress(
+                    overallProgress = overallProgress,
+                    modelsComplete = modelsComplete,
+                    modelsTotal = modelsTotal,
+                    etaSeconds = etaSeconds,
+                    speedMBs = speedMBs,
+                )
 
             // If FILES_PROGRESS key is not set at all, pass null for currentDownloads
             // so applyProgressUpdate preserves the existing list via null-coalescing.
             // Only pass a list when the worker has explicitly set file progress data.
             if (filesData == null) {
                 return runningUpdateWithoutFiles(
-                    overallProgress = overallProgress,
-                    modelsComplete = modelsComplete,
-                    modelsTotal = modelsTotal,
-                    etaSeconds = etaSeconds,
-                    speedMBs = speedMBs,
+                    aggregate = aggregate,
                     currentDownloads = currentDownloads,
                 )
             }
@@ -204,22 +208,23 @@ class WorkProgressParser
                 parseFilesWithRoles(filesData = filesData, currentDownloads = currentDownloads)
 
             return buildRunningUpdate(
-                overallProgress = overallProgress,
-                modelsComplete = modelsComplete,
-                modelsTotal = modelsTotal,
+                aggregate = aggregate,
                 downloads = fileProgressList,
-                etaSeconds = etaSeconds,
-                speedMBs = speedMBs,
                 failedFile = firstFailedFile(fileProgressList),
             )
         }
 
+        /** Aggregate progress values read from worker progress data (ENC-936 grouping). */
+        private data class AggregateDownloadProgress(
+            val overallProgress: Float,
+            val modelsComplete: Int,
+            val modelsTotal: Int,
+            val etaSeconds: Long,
+            val speedMBs: Double,
+        )
+
         private fun runningUpdateWithoutFiles(
-            overallProgress: Float,
-            modelsComplete: Int,
-            modelsTotal: Int,
-            etaSeconds: Long,
-            speedMBs: Double,
+            aggregate: AggregateDownloadProgress,
             currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate {
             // A retry attempt may report aggregate progress before per-file data
@@ -229,33 +234,25 @@ class WorkProgressParser
             // applyProgressUpdate preserves the existing list.
             val failedFile = firstFailedFile(currentDownloads)
             return buildRunningUpdate(
-                overallProgress = overallProgress,
-                modelsComplete = modelsComplete,
-                modelsTotal = modelsTotal,
+                aggregate = aggregate,
                 downloads = if (failedFile != null) currentDownloads else null,
-                etaSeconds = etaSeconds,
-                speedMBs = speedMBs,
                 failedFile = failedFile,
             )
         }
 
         private fun buildRunningUpdate(
-            overallProgress: Float,
-            modelsComplete: Int,
-            modelsTotal: Int,
+            aggregate: AggregateDownloadProgress,
             downloads: List<FileProgress>?,
-            etaSeconds: Long,
-            speedMBs: Double,
             failedFile: FileProgress?,
         ): DownloadProgressUpdate =
             DownloadProgressUpdate(
                 status = if (failedFile != null) DownloadStatus.ERROR else DownloadStatus.DOWNLOADING,
-                overallProgress = overallProgress,
-                modelsComplete = modelsComplete,
-                modelsTotal = modelsTotal,
+                overallProgress = aggregate.overallProgress,
+                modelsComplete = aggregate.modelsComplete,
+                modelsTotal = aggregate.modelsTotal,
                 currentDownloads = downloads,
-                estimatedTimeRemaining = etaStringOrNull(etaSeconds),
-                currentSpeedMBs = speedMBs.takeIf { it > 0 },
+                estimatedTimeRemaining = etaStringOrNull(aggregate.etaSeconds),
+                currentSpeedMBs = aggregate.speedMBs.takeIf { it > 0 },
                 waitingForUnmeteredNetwork = false,
                 errorMessage = failedFile?.let { failedDownloadMessage(it) },
             )
