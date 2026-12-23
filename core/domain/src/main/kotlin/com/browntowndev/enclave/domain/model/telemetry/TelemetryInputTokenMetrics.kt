@@ -57,15 +57,6 @@ internal object TelemetryInputTokenMetrics {
             row.cacheWriteInputTokens ?: row.cacheCreationInputTokens ?: 0
         }
 
-    private fun peakPromptRowPerMessage(rows: List<TurnTelemetry>): List<TurnTelemetry> =
-        rows
-            .groupBy { it.messageId }
-            .values
-            .mapNotNull { messageRows -> messageRows.maxByOrNull { normalizedInputOrMin(it) } }
-
-    private fun normalizedInputOrMin(row: TurnTelemetry): Int =
-        TelemetrySummaryBuilder.normalizedInputTokens(row) ?: Int.MIN_VALUE
-
     private fun sumOrNull(
         rows: List<TurnTelemetry>,
         selector: (TurnTelemetry) -> Int?,

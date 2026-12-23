@@ -2,11 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import com.browntowndev.enclave.domain.util.shortSha256Hex
-import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam
 import com.openai.models.chat.completions.ChatCompletionMessageParam
-import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
-import com.openai.models.chat.completions.ChatCompletionToolMessageParam
-import com.openai.models.chat.completions.ChatCompletionUserMessageParam
 
 /**
  * Hashes the portions of an OpenAI-compatible request that influence implicit
@@ -87,28 +83,6 @@ internal object PromptCachePrefixDiagnostics {
             inputTokenDelta = inputDelta,
         )
     }
-
-    private fun shapeChangeReasons(
-        previous: PrefixShape,
-        current: PrefixShape,
-    ): List<String> =
-        listOfNotNull(
-            if (previous.systemHash != current.systemHash) "system" else null,
-            if (previous.toolsHash != current.toolsHash) "tools" else null,
-            if (previous.wireHash != current.wireHash) "wire" else null,
-            if (previous.frozenSidecarCount != current.frozenSidecarCount) "frozen_sidecar_count" else null,
-            if (previous.liveSidecarPresent != current.liveSidecarPresent) "live_sidecar" else null,
-        )
-
-    private fun computeInputTokenDelta(
-        previousInputTokens: Int?,
-        currentInputTokens: Int?,
-    ): Int? =
-        if (previousInputTokens != null && currentInputTokens != null) {
-            currentInputTokens - previousInputTokens
-        } else {
-            null
-        }
 
     fun renderWireBody(
         systemPrompt: String,
@@ -212,34 +186,4 @@ internal object PromptCachePrefixDiagnostics {
             }
         }
 
-    private fun ChatCompletionSystemMessageParam.Content.wireContentText(): String =
-        when {
-            isText() -> asText()
-            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
-            else -> "content_parts"
-        }
-
-    private fun ChatCompletionUserMessageParam.Content.wireContentText(): String =
-        when {
-            isText() -> asText()
-            isArrayOfContentParts() ->
-                asArrayOfContentParts().joinToString("|") { part ->
-                    if (part.isText()) part.asText().textOrThrow() else "content_part"
-                }
-            else -> "content_parts"
-        }
-
-    private fun ChatCompletionAssistantMessageParam.Content.wireContentText(): String =
-        when {
-            isText() -> asText()
-            isArrayOfContentParts() -> "content_parts"
-            else -> "content_parts"
-        }
-
-    private fun ChatCompletionToolMessageParam.Content.wireContentText(): String =
-        when {
-            isText() -> asText()
-            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
-            else -> "content_parts"
-        }
 }

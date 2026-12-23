@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -13,11 +12,9 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.settings.ByokConfigureRoute
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
 import com.browntowndev.enclave.feature.settings.ConnectorsRoute
-import com.browntowndev.enclave.feature.settings.GitHubConnectorRoute
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
-import com.browntowndev.enclave.feature.settings.ProfileBuilderRoute
 import com.browntowndev.enclave.feature.settings.SettingsRoute
 import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureRoute
 import com.browntowndev.enclave.feature.settings.TtsConfigureRoute
@@ -255,7 +252,8 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
  * GitHub ViewModel is deliberately not graph-shared across destinations
  * (ForbiddenSharedGraphViewModel sanction covers SettingsViewModel only).
  */
-private fun NavGraphBuilder.settingsDetailRoute(route: String, content: @Composable () -> Unit) {
+
+internal fun NavGraphBuilder.settingsDetailRoute(route: String, content: @Composable () -> Unit) {
     composable(
         route = route,
         enterTransition = { settingsEnterTransition() },
@@ -278,38 +276,3 @@ internal fun NavGraphBuilder.settingsConnectorsRoute(
         )
     }
 }
-
-internal fun NavGraphBuilder.settingsGitHubConnectorRoute(onPopBackStack: () -> Unit) {
-    settingsDetailRoute(SettingsDestination.CONNECTOR_GITHUB) {
-        GitHubConnectorRoute(onNavigateBack = { onPopBackStack() })
-    }
-}
-
-internal fun NavGraphBuilder.profileBuilderMainRoute(onBack: () -> Unit) {
-    composable(
-        route = "profile_builder_main",
-        enterTransition = { settingsEnterTransition() },
-        exitTransition = { settingsExitTransition() },
-        popEnterTransition = { settingsPopEnterTransition() },
-        popExitTransition = { settingsPopExitTransition() },
-    ) {
-        // Glass host for the profile-builder detail route (ENC-438,
-        // ENC-431..437 precedent): one shared HazeState for the glazed
-        // back header and step indicator; the Neo family ignores it
-        // (glass disabled in spec).
-        EnclaveGlassHost {
-            ProfileBuilderRoute(onBack = onBack)
-        }
-    }
-}
-
-/**
- * Resolves the settings graph parent entry a destination's ViewModel is
- * scoped to (ENC-891). Binding itself happens at the graph call sites via
- * `hiltViewModel(entry)`; this helper binds nothing.
- */
-@Composable
-private fun settingsGraphEntry(
-    backStackEntry: NavBackStackEntry,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
-): NavBackStackEntry = remember(backStackEntry) { graphBackStackEntry(backStackEntry) }

@@ -73,6 +73,7 @@ fun DataControlsBottomSheet(
  * blank in the preview harness). Behavior is identical to the former
  * inline sheet body.
  */
+
 @Composable
 internal fun DataControlsContent(
     uiState: SettingsUiState,
@@ -290,35 +291,6 @@ fun PreviewDataControlsBottomSheetLight() {
                         DataControlsUiState(
                             isSheetOpen = true,
                         ),
-                ),
-            actions = DataControlsActions(
-                onDismiss = {},
-                onAutomaticErrorTrackingChange = {},
-                onRequestDeleteAllChats = {},
-                onConfirmDeleteAllChats = {},
-                onRequestDeleteAllMedia = {},
-                onConfirmDeleteAllMedia = {},
-                onRequestDeleteAllMemories = {},
-                onConfirmDeleteAllMemories = {},
-                onRequestDeleteAllArtifacts = {},
-                onConfirmDeleteAllArtifacts = {},
-                onRequestDeleteAccount = {},
-                onConfirmDeleteAccount = {},
-                onDismissConfirmation = {},
-            ),
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "Data Controls — Dark")
-@Composable
-fun PreviewDataControlsBottomSheetDark() {
-    EnclaveTheme(darkTheme = true) {
-        DataControlsBottomSheet(
-            uiState =
-                MockSettingsData.baseUiState.copy(
-                    home = MockSettingsData.baseUiState.home.copy(isDataControlsSheetOpen = true),
-                    dataControls = DataControlsUiState(isSheetOpen = true),
                 ),
             actions = DataControlsActions(
                 onDismiss = {},

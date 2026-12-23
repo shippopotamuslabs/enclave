@@ -9,38 +9,22 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.services.chat.emitInferenceFailureState
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
-import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.qualifier.DefaultDispatcher
 import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostSource
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostStatus
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
-import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
-import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.buffer
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.withContext
-import java.util.concurrent.CancellationException
 import javax.inject.Inject
 
 /**
@@ -76,6 +60,23 @@ open class GenerateChatResponseUseCase
                 extractedUrls = extractedUrlTracker.urls,
             )
 
+        private val responseModeExecutor =
+            GenerateChatResponseModeExecutor(
+                activeModelProvider = activeModelProvider,
+                chatInferenceExecutor = chatInferenceExecutor,
+                pipelineExecutor = pipelineExecutor,
+            )
+        private val turnPersistence =
+            GenerateChatTurnPersistence(
+                activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
+                inferenceLockManager = inferenceLockManager,
+                ioDispatcher = ioDispatcher,
+                persistAccumulatedMessages = persistAccumulatedMessages,
+                extractedUrlTracker = extractedUrlTracker,
+                messageRepository = messageRepository,
+                embeddingEngine = embeddingEngine,
+            )
+
         open operator fun invoke(
             prompt: String,
             userMessageId: MessageId,
@@ -92,7 +93,7 @@ open class GenerateChatResponseUseCase
                 val mode = responseModeToMode(responseMode)
 
                 val baseFlow =
-                    executeResponseMode(
+                    responseModeExecutor.executeResponseMode(
                         responseMode = responseMode,
                         prompt = prompt,
                         userMessageId = userMessageId,
@@ -153,7 +154,7 @@ open class GenerateChatResponseUseCase
                 }
             } finally {
                 val notSavedSnapshot =
-                    finalizeTurnPersistence(
+                    turnPersistence.finalizeTurnPersistence(
                         accumulatorManager = accumulatorManager,
                         mode = mode,
                         backgroundInferenceEnabled = backgroundInferenceEnabled,
@@ -212,16 +213,6 @@ open class GenerateChatResponseUseCase
             return accumulatedMessages
         }
 
-        /** Marks the accumulator's web sources extracted for every URL extracted so far. */
-        private fun syncExtractedUrls(
-            accumulatorManager: ChatGenerationAccumulatorManager,
-            urls: Set<String>,
-        ) {
-            if (urls.isNotEmpty()) {
-                accumulatorManager.markWebSearchSourcesExtracted(urls.toList())
-            }
-        }
-
         /** Terminal/finished progress observed while streaming a turn. */
         private class TurnProgressFlags {
             var terminalSeen = false
@@ -236,388 +227,6 @@ open class GenerateChatResponseUseCase
                 }
             }
         }
-
-        /**
-         * Final-turn persistence, run from the flow's finally under
-         * NonCancellable. Returns the completed-but-not-saved snapshot when
-         * persistence failed for a successful (Finished) turn, else null.
-         * The device lock is always released here. Ordinary reconciliation
-         * failures degrade to persisting the local accumulators as-is;
-         * cancellation propagates, and a persistence Error is rethrown
-         * unchanged instead of being misreported as not-saved.
-         */
-        private suspend fun finalizeTurnPersistence(
-            accumulatorManager: ChatGenerationAccumulatorManager,
-            mode: Mode,
-            backgroundInferenceEnabled: Boolean,
-            terminalSeen: Boolean,
-            finishedSeen: Boolean,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
-            chatId: ChatId,
-        ): AccumulatedMessages? {
-            var notSavedSnapshot: AccumulatedMessages? = null
-            try {
-                withContext(NonCancellable + ioDispatcher) {
-                    if (!shouldSkipFinalPersistenceForBackgroundCancellation(
-                            mode = mode,
-                            backgroundInferenceEnabled = backgroundInferenceEnabled,
-                            terminalSeen = terminalSeen,
-                        )
-                    ) {
-                        val activeTurnKey =
-                            ActiveChatTurnKey(
-                                chatId = chatId,
-                                assistantMessageId = assistantMessageId,
-                            )
-
-                        // Ordinary reconciliation failures degrade; Error and
-                        // cancellation propagate unchanged.
-                        reconcileDegraded {
-                            reconcileArtifactAndMedia(
-                                accumulatorManager = accumulatorManager,
-                                activeTurnKey = activeTurnKey,
-                            )
-                        }
-
-                        accumulatorManager.markIncompleteAsCancelled()
-
-                        reconcileDegraded {
-                            reconcileSnapshot(
-                                accumulatorManager = accumulatorManager,
-                                activeTurnKey = activeTurnKey,
-                            )
-                        }
-
-                        notSavedSnapshot =
-                            persistTurn(
-                                accumulatorManager = accumulatorManager,
-                                finishedSeen = finishedSeen,
-                                userMessageId = userMessageId,
-                            )
-                    }
-                }
-            } finally {
-                if (!backgroundInferenceEnabled) {
-                    inferenceLockManager.forceReleaseOnDeviceLock()
-                }
-            }
-            return notSavedSnapshot
-        }
-
-        /** Runs [block], degrading ordinary failures; Error (and cancellation) propagate unchanged. */
-        private suspend fun reconcileDegraded(block: suspend () -> Unit) {
-            val error = suspendRunCatching(block).exceptionOrNull() ?: return
-            if (error is Error) throw error
-        }
-
-        /**
-         * Reconciles artifacts/media from the snapshot port before persisting.
-         * Artifacts are attached out-of-band via the port, so the local
-         * accumulator manager might not have them.
-         */
-        private suspend fun reconcileArtifactAndMedia(
-            accumulatorManager: ChatGenerationAccumulatorManager,
-            activeTurnKey: ActiveChatTurnKey,
-        ) {
-            val finalSnapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
-            finalSnapshot?.messages?.forEach { (_, snapshot) ->
-                if (snapshot.artifacts.isNotEmpty()) {
-                    accumulatorManager.reduce(
-                        MessageGenerationState.ArtifactsAttached(
-                            artifacts = snapshot.artifacts,
-                            modelType = snapshot.modelType,
-                        ),
-                    )
-                }
-                if (snapshot.generatedMediaUris.isNotEmpty()) {
-                    accumulatorManager.reduce(
-                        MessageGenerationState.MediaAttached(
-                            mediaUris = snapshot.generatedMediaUris,
-                            mediaIds = snapshot.generatedMediaAssetIds,
-                            mediaTypes = snapshot.generatedMediaTypes,
-                            prompts = snapshot.generatedMediaPrompts,
-                            modelType = snapshot.modelType,
-                        ),
-                    )
-                }
-            }
-        }
-
-        /**
-         * Reconciles with the final snapshot from the port to capture any out-of-band
-         * events like artifact attachments that didn't come through the flow.
-         */
-        private suspend fun reconcileSnapshot(
-            accumulatorManager: ChatGenerationAccumulatorManager,
-            activeTurnKey: ActiveChatTurnKey,
-        ) {
-            val snapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
-            if (snapshot != null) {
-                accumulatorManager.reconcileWithSnapshot(snapshot)
-            }
-        }
-
-        /**
-         * Persists the accumulated turn and returns the completed-but-not-saved snapshot
-         * when a Finished turn failed to persist (else null). On success the extracted-URL
-         * tracker clears; a persistence Error propagates unchanged. Failed/Blocked/
-         * cancelled-incomplete turns attempt the persist but keep their semantics.
-         */
-        private suspend fun persistTurn(
-            accumulatorManager: ChatGenerationAccumulatorManager,
-            finishedSeen: Boolean,
-            userMessageId: MessageId,
-        ): AccumulatedMessages? {
-            val persistenceError =
-                suspendRunCatching { persistAccumulatedMessages(accumulatorManager) }
-                    .exceptionOrNull()
-
-            return when {
-                persistenceError == null -> {
-                    // Messages saved. User-message embedding failure is
-                    // degraded (tolerated) and is not a persistence failure.
-                    saveUserEmbeddingIfPresent(userMessageId)
-                    extractedUrlTracker.clear()
-                    null
-                }
-
-                persistenceError is Error -> {
-                    // Messages may already be saved (e.g. embedding
-                    // Error after the DB write): never misreport as
-                    // not-saved; propagate the Error unchanged.
-                    throw persistenceError
-                }
-
-                finishedSeen -> accumulatorManager.markCompletedButNotSaved()
-                else -> null
-            }
-        }
-
-        /** Embeds the user message when present with text; failure is degraded (tolerated). */
-        private suspend fun saveUserEmbeddingIfPresent(userMessageId: MessageId) {
-            suspendRunCatching {
-                val userMessage = messageRepository.getMessageById(userMessageId)
-                if (userMessage != null && userMessage.content.text.isNotBlank()) {
-                    val embedding = embeddingEngine.getEmbedding(userMessage.content.text)
-                    messageRepository.saveEmbedding(userMessageId, embedding)
-                }
-            }
-        }
-
-        private fun responseModeToMode(responseMode: ChatResponseMode): Mode =
-            when (responseMode) {
-                ChatResponseMode.Fast -> Mode.FAST
-                ChatResponseMode.Thinking -> Mode.THINKING
-                ChatResponseMode.Council -> Mode.COUNCIL
-                is ChatResponseMode.Other -> Mode.OTHER
-            }
-
-        private fun executeResponseMode(
-            responseMode: ChatResponseMode,
-            prompt: String,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
-            chatId: ChatId,
-            userHasImage: Boolean,
-            fileAttachments: List<com.browntowndev.enclave.domain.model.chat.FileAttachment>,
-            backgroundInferenceEnabled: Boolean,
-        ): Flow<MessageGenerationState> =
-            when (responseMode) {
-                ChatResponseMode.Fast ->
-                    executeSingleModelMode(
-                        prompt = prompt,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                        userHasImage = userHasImage,
-                        modelType = ModelType.FAST,
-                        backgroundInferenceEnabled = backgroundInferenceEnabled,
-                    )
-
-                ChatResponseMode.Thinking ->
-                    executeSingleModelMode(
-                        prompt = prompt,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                        userHasImage = userHasImage,
-                        modelType = ModelType.THINKING,
-                        backgroundInferenceEnabled = backgroundInferenceEnabled,
-                    )
-
-                ChatResponseMode.Council ->
-                    executeCrewMode(
-                        prompt = prompt,
-                        chatId = chatId,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        userHasImage = userHasImage,
-                        fileAttachments = fileAttachments,
-                    )
-
-                is ChatResponseMode.Other ->
-                    executeOverrideMode(
-                        modelOverride = responseMode.modelOverride,
-                        prompt = prompt,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                        userHasImage = userHasImage,
-                        backgroundInferenceEnabled = backgroundInferenceEnabled,
-                    )
-            }
-
-        private fun executeOverrideMode(
-            modelOverride: ChatModelOverride,
-            prompt: String,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
-            chatId: ChatId,
-            userHasImage: Boolean,
-            backgroundInferenceEnabled: Boolean,
-        ): Flow<MessageGenerationState> =
-            flow {
-                val config =
-                    activeModelProvider.getActiveConfigurationByOverride(modelOverride)
-                        ?: run {
-                            emit(
-                                MessageGenerationState.Failed(
-                                    IllegalStateException(
-                                        "Override configuration not found for ${modelOverride.displayName}",
-                                    ),
-                                    ModelType.FAST,
-                                ),
-                            )
-                            return@flow
-                        }
-                emit(
-                    overrideTelemetryState(
-                        config = config,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                    ),
-                )
-                emitAll(
-                    chatInferenceExecutor.executeWithOverride(
-                        prompt = prompt,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                        userHasImage = userHasImage,
-                        modelOverride = modelOverride,
-                        resolvedConfiguration = config,
-                        backgroundInferenceEnabled = backgroundInferenceEnabled,
-                    ),
-                )
-            }
-
-        private fun overrideTelemetryState(
-            config: ActiveModelConfiguration,
-            assistantMessageId: MessageId,
-            chatId: ChatId,
-        ): MessageGenerationState.TelemetryCaptured =
-            MessageGenerationState.TelemetryCaptured(
-                telemetry =
-                    TurnTelemetry(
-                        id = TurnTelemetryId("override-${config.id.value}"),
-                        messageId = assistantMessageId,
-                        chatId = chatId,
-                        sequenceIndex = 0,
-                        providerKey = TelemetryProviderKey.OTHER,
-                        providerLabel = config.name,
-                        modelId = config.modelId,
-                        modelLabel = config.name,
-                        sourceKind =
-                            if (config.isLocal) {
-                                TelemetrySourceKind.LOCAL
-                            } else {
-                                TelemetrySourceKind.REMOTE
-                            },
-                        requestStartedAtMs = 0L,
-                        firstOutputTokenAtMs = null,
-                        completedAtMs = null,
-                        inputTokens = null,
-                        outputTokens = null,
-                        reasoningTokens = null,
-                        cachedInputTokens = null,
-                        cacheReadInputTokens = null,
-                        cacheWriteInputTokens = null,
-                        cacheCreationInputTokens = null,
-                        costUsd = null,
-                        costStatus = TelemetryCostStatus.UNAVAILABLE,
-                        costSource = TelemetryCostSource.NOT_AVAILABLE,
-                        clientBuild = TelemetryClientBuild("", 0L, 1),
-                    ),
-                modelType = ModelType.FAST,
-            )
-
-        private fun executeSingleModelMode(
-            prompt: String,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
-            chatId: ChatId,
-            userHasImage: Boolean,
-            modelType: ModelType,
-            backgroundInferenceEnabled: Boolean,
-        ): Flow<MessageGenerationState> =
-            chatInferenceExecutor.execute(
-                prompt = prompt,
-                userMessageId = userMessageId,
-                assistantMessageId = assistantMessageId,
-                chatId = chatId,
-                userHasImage = userHasImage,
-                modelType = modelType,
-                backgroundInferenceEnabled = backgroundInferenceEnabled,
-            )
-
-        private fun executeCrewMode(
-            prompt: String,
-            chatId: ChatId,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
-            userHasImage: Boolean,
-            fileAttachments: List<com.browntowndev.enclave.domain.model.chat.FileAttachment>,
-        ): Flow<MessageGenerationState> =
-            flow {
-                try {
-                    if (userHasImage) {
-                        emit(MessageGenerationState.Processing(ModelType.MAIN))
-                    }
-                    val apiVisionConfigured =
-                        activeModelProvider
-                            .getActiveConfiguration(ModelType.VISION)
-                            ?.let { config -> config.isLocal == false && config.isMultimodal }
-                            ?: false
-                    val crewPrompt =
-                        prepareChatPrompt(
-                            prompt = prompt,
-                            hasImageContext = userHasImage,
-                            imageHandling = if (userHasImage && apiVisionConfigured) ChatImageHandling.TOOL else ChatImageHandling.NONE,
-                            fileAttachments = fileAttachments,
-                        )
-
-                    emitAll(
-                        pipelineExecutor.executePipeline(
-                            chatId = chatId.value,
-                            userMessage = crewPrompt,
-                            userMessageId = userMessageId,
-                            assistantMessageId = assistantMessageId,
-                            toolingEnabled = userHasImage && apiVisionConfigured,
-                        ),
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    emitInferenceFailureState(e, ModelType.MAIN)
-                }
-            }
-
-        private fun shouldSkipFinalPersistenceForBackgroundCancellation(
-            mode: Mode,
-            backgroundInferenceEnabled: Boolean,
-            terminalSeen: Boolean,
-        ): Boolean = mode == Mode.COUNCIL || (backgroundInferenceEnabled && !terminalSeen)
 
         private companion object {
             private const val FLOW_BUFFER_SIZE = 64

@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionPlacement
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionsOverlay
@@ -81,7 +80,7 @@ fun StudioDetailScreen(
     }
 }
 
-private data class DetailContentArgs(
+internal data class DetailContentArgs(
     val assets: List<StudioMediaUi>,
     val initialIndex: Int,
     val videoGenerationState: VideoGenerationState,
@@ -94,7 +93,7 @@ private data class DetailContentArgs(
 )
 
 @Composable
-private fun DetailContent(
+internal fun DetailContent(
     detailContentArgs: DetailContentArgs,
     modifier: Modifier = Modifier,
 ) {
@@ -299,66 +298,3 @@ internal fun studioDetailActions(
         )
         add(fullscreenDeleteAction(onDelete))
     }
-
-@Preview(name = "Image detail", showBackground = true, backgroundColor = 0xFF000000)
-@Composable
-private fun StudioDetailImagePreview() {
-    DetailContent(
-        detailContentArgs = DetailContentArgs(
-            assets = listOf(previewAsset()),
-            initialIndex = 0,
-            videoGenerationState = VideoGenerationState.Idle,
-            hasImageToVideoModel = true,
-            onEdit = {},
-            onAnimate = { _, _, _ -> },
-            onSave = {},
-            onShare = {},
-            onDelete = {},
-        ),
-    )
-}
-
-@Preview(name = "Loading animation", showBackground = true, backgroundColor = 0xFF000000)
-@Composable
-private fun StudioDetailLoadingPreview() {
-    DetailContent(
-        detailContentArgs = DetailContentArgs(
-            assets = listOf(previewAsset()),
-            initialIndex = 0,
-            videoGenerationState = VideoGenerationState.Loading("asset-1"),
-            hasImageToVideoModel = true,
-            onEdit = {},
-            onAnimate = { _, _, _ -> },
-            onSave = {},
-            onShare = {},
-            onDelete = {},
-        ),
-    )
-}
-
-@Preview(name = "Generated video", showBackground = true, backgroundColor = 0xFF000000)
-@Composable
-private fun StudioDetailVideoPreview() {
-    DetailContent(
-        detailContentArgs = DetailContentArgs(
-            assets = listOf(previewAsset()),
-            initialIndex = 0,
-            videoGenerationState = VideoGenerationState.Success("asset-1", "file:///preview.mp4"),
-            hasImageToVideoModel = true,
-            onEdit = {},
-            onAnimate = { _, _, _ -> },
-            onSave = {},
-            onShare = {},
-            onDelete = {},
-        ),
-    )
-}
-
-private fun previewAsset(): StudioMediaUi =
-    StudioMediaUi(
-        id = "asset-1",
-        localUri = "file:///preview.png",
-        prompt = "Cinematic mountain lake at sunrise",
-        mediaType = AlbumMediaTypeUi.IMAGE,
-        createdAt = 1L,
-    )

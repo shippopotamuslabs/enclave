@@ -1,10 +1,7 @@
 package com.browntowndev.enclave.feature.chat.service
 
-import android.app.Notification
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -45,8 +42,8 @@ class CacSessionProgressService : Service() {
 
         private const val ONGOING_NOTIFICATION_ID = 2001
         private const val COMPLETION_NOTIFICATION_ID = 2002
-        private const val CHANNEL_ID = "cac_session_progress_channel"
-        private const val COMPLETION_CHANNEL_ID = "cac_session_completion_channel"
+        internal const val CHANNEL_ID = "cac_session_progress_channel"
+        internal const val COMPLETION_CHANNEL_ID = "cac_session_completion_channel"
     }
 
     @Inject
@@ -156,34 +153,6 @@ class CacSessionProgressService : Service() {
         stopSelf(startId)
     }
 
-    private fun createOngoingNotification(
-        chatId: String,
-        detail: String?,
-    ): Notification {
-        val stopIntent =
-            Intent(this, CacSessionProgressService::class.java).apply {
-                action = ACTION_STOP
-            }
-        val stopPendingIntent =
-            PendingIntent.getService(
-                this,
-                0,
-                stopIntent,
-                PendingIntent.FLAG_IMMUTABLE,
-            )
-        return NotificationCompat
-            .Builder(this, CHANNEL_ID)
-            .setContentTitle("Remote session")
-            .setContentText(detail ?: "Running in the background")
-            .setSmallIcon(CoreUiR.drawable.ic_notification)
-            .setOngoing(true)
-            .setSilent(true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)
-            .setContentIntent(ChatNotificationDeepLink.pendingIntent(this, ChatId(chatId)))
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
-    }
-
     private fun maybeShowCompletionNotification(
         chatId: String,
         title: String,
@@ -219,8 +188,6 @@ class CacSessionProgressService : Service() {
         notificationManager().notify(COMPLETION_NOTIFICATION_ID, notification)
         loggingPort.info(TAG, "completion notification posted for chat $chatId")
     }
-
-    private fun notificationManager(): NotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     private fun createNotificationChannels() {
         ForegroundNotificationChannels.create(

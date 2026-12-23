@@ -116,6 +116,37 @@ object LocalImageGenerationPaths {
                     )
             )
 
+    val OPTIONAL_IMG2IMG_QNN_FILES: List<String> = listOf("vae_encoder.bin")
+
+    val OPTIONAL_IMG2IMG_MNN_FILES: List<String> = listOf("vae_encoder.mnn")
+
+    fun hasImg2ImgCapability(dir: File): Boolean =
+        OPTIONAL_IMG2IMG_QNN_FILES.all { File(dir, it).isFile } ||
+            OPTIONAL_IMG2IMG_MNN_FILES.all { File(dir, it).isFile }
+
+    val REQUIRED_SD15_QNN_FILES: List<String> =
+        listOf(
+            "clip_v2.mnn",
+            "token_emb.bin",
+            "pos_emb.bin",
+            "unet.bin",
+            "vae_decoder.bin",
+            "tokenizer.json",
+        )
+
+    val REQUIRED_SDXL_QNN_FILES: List<String> =
+        listOf(
+            "clip.mnn",
+            "clip_2.mnn",
+            "token_emb.bin",
+            "token_emb_2.bin",
+            "pos_emb.bin",
+            "pos_emb_2.bin",
+            "unet.bin",
+            "vae_decoder.bin",
+            "tokenizer.json",
+        )
+
     private fun resolveSubdirOrParent(
         parentPath: String,
         subdirName: String,
@@ -148,37 +179,6 @@ object LocalImageGenerationPaths {
         dir: File,
         fileNames: List<String>,
     ): Boolean = fileNames.all { File(dir, it).isFile }
-
-    val OPTIONAL_IMG2IMG_QNN_FILES: List<String> = listOf("vae_encoder.bin")
-
-    val OPTIONAL_IMG2IMG_MNN_FILES: List<String> = listOf("vae_encoder.mnn")
-
-    fun hasImg2ImgCapability(dir: File): Boolean =
-        OPTIONAL_IMG2IMG_QNN_FILES.all { File(dir, it).isFile } ||
-            OPTIONAL_IMG2IMG_MNN_FILES.all { File(dir, it).isFile }
-
-    val REQUIRED_SD15_QNN_FILES: List<String> =
-        listOf(
-            "clip_v2.mnn",
-            "token_emb.bin",
-            "pos_emb.bin",
-            "unet.bin",
-            "vae_decoder.bin",
-            "tokenizer.json",
-        )
-
-    val REQUIRED_SDXL_QNN_FILES: List<String> =
-        listOf(
-            "clip.mnn",
-            "clip_2.mnn",
-            "token_emb.bin",
-            "token_emb_2.bin",
-            "pos_emb.bin",
-            "pos_emb_2.bin",
-            "unet.bin",
-            "vae_decoder.bin",
-            "tokenizer.json",
-        )
 
     private val REQUIRED_MNN_FILES =
         listOf(

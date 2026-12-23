@@ -24,10 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Chooser-sheet standard (ENC-1146): action rows live in a grouped rounded
@@ -185,73 +182,5 @@ fun EnclaveChooserInfoRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveChooserGroupTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveChooserGroup {
-            EnclaveChooserRow(
-                title = "From GitHub repo…",
-                subtitle = "Clone a repo into a new environment",
-                leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
-                trailing = { EnclaveChooserChevron() },
-                onClick = {},
-            )
-            EnclaveChooserDivider()
-            EnclaveChooserRow(
-                title = "enclave",
-                subtitle = "shippopotamuslabs/enclave",
-                leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
-                trailing = { EnclaveChooserCheck() },
-                onClick = {},
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveChooserGroupNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveChooserGroup {
-            EnclaveChooserInfoRow(text = "No environments yet.")
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveChooserGroupTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveChooserGroup {
-            EnclaveChooserRow(
-                title = "From GitHub repo…",
-                subtitle = "Clone a repo into a new environment",
-                leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
-                trailing = { EnclaveChooserChevron() },
-                onClick = {},
-            )
-            EnclaveChooserDivider()
-            EnclaveChooserRow(
-                title = "enclave",
-                subtitle = "shippopotamuslabs/enclave",
-                leading = { EnclaveChooserIconSlot(icon = Icons.Filled.CheckCircle) },
-                trailing = { EnclaveChooserCheck() },
-                onClick = {},
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveChooserGroupNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveChooserGroup {
-            EnclaveChooserInfoRow(text = "No environments yet.")
-        }
     }
 }

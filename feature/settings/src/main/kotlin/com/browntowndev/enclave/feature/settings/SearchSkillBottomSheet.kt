@@ -21,9 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.XIcon
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -378,39 +376,7 @@ private fun SearchProviderChipsRow(
     }
 }
 
-@Composable
-private fun SearchProviderApiKeyField(
-    searchState: SearchSkillEditorUiState,
-    onTavilyApiKeyChange: (String) -> Unit,
-    onClearTavilyApiKey: () -> Unit,
-    onExaApiKeyChange: (String) -> Unit,
-    onClearExaApiKey: () -> Unit,
-) {
-    when (searchState.selectedProvider) {
-        SearchProviderUi.TAVILY -> {
-            EnclaveApiKeyField(
-                label = "Tavily API Key",
-                value = searchState.currentTavilyApiKey,
-                onValueChange = onTavilyApiKeyChange,
-                keyPresent = searchState.tavilyKeyPresent,
-                onClearKey = onClearTavilyApiKey,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        SearchProviderUi.EXA -> {
-            EnclaveApiKeyField(
-                label = "Exa API Key",
-                value = searchState.currentExaApiKey,
-                onValueChange = onExaApiKeyChange,
-                keyPresent = searchState.exaKeyPresent,
-                onClearKey = onClearExaApiKey,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-private data class XSearchTabContentArgs(
+internal data class XSearchTabContentArgs(
     val xSearchState: XSearchEditorUiState,
     val onEnabledChange: (Boolean) -> Unit,
     val onApiKeyChange: (String) -> Unit,
@@ -418,41 +384,3 @@ private data class XSearchTabContentArgs(
     val onSave: (onSuccess: () -> Unit) -> Unit,
     val onDismiss: () -> Unit,
 )
-
-@Composable
-private fun XSearchTabContent(
-    xSearchTabContentArgs: XSearchTabContentArgs,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
-        EnclaveToggleRow(
-            title = "Enable X Search",
-            icon = XIcon,
-            checked = xSearchTabContentArgs.xSearchState.enabled,
-            onCheckedChange = xSearchTabContentArgs.onEnabledChange,
-            subtitle = "Allow AI to search for recent posts on X (Twitter)",
-        )
-
-        if (xSearchTabContentArgs.xSearchState.enabled) {
-            EnclaveApiKeyField(
-                label = "X API Key",
-                value = xSearchTabContentArgs.xSearchState.currentApiKey,
-                onValueChange = xSearchTabContentArgs.onApiKeyChange,
-                keyPresent = xSearchTabContentArgs.xSearchState.apiKeyPresent,
-                onClearKey = xSearchTabContentArgs.onClearApiKey,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        EnclavePrimaryButton(
-            text = "Save X Settings",
-            icon = Icons.Default.Check,
-            onClick = {
-                xSearchTabContentArgs.onSave {
-                    xSearchTabContentArgs.onDismiss()
-                }
-            },
-        )
-    }
-}

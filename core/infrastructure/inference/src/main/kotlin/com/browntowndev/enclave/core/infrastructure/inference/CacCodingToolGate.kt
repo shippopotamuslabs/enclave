@@ -5,12 +5,10 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacAccess
-import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacSessionIndependentToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import com.browntowndev.enclave.domain.model.cac.cacSoftFailureFor
@@ -20,12 +18,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
@@ -114,19 +107,6 @@ internal class CacCodingToolGate(
             Decision.Handled(startResultJson(created))
         }
 
-    private fun interceptGatedTool(
-        binding: CacChatBinding?,
-        toolName: String,
-    ): Decision =
-        when {
-            binding == null || binding.pendingStop || binding.status.isTerminal ->
-                softFail(CacToolSoftFailure(CacToolErrorCode.NO_ACTIVE_CODING_SESSION))
-            binding.status == CacSessionStatus.PROVISIONING &&
-                !CacProvisioningToolPolicy.isAllowedWhileProvisioning(toolName) ->
-                softFail(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_PROVISIONING))
-            else -> Decision.PassThrough
-        }
-
     private suspend fun interceptStop(chatId: ChatId): Decision {
         val binding = lifecycle.observeBinding(chatId.value).first()
         val decision =
@@ -163,37 +143,6 @@ internal class CacCodingToolGate(
                 "CAC terminal emission failed for chat ${chatId.value} (${error.javaClass.simpleName})",
             )
         }
-    }
-
-    private fun parseStartArgs(argumentsJson: String): Pair<String?, String?> {
-        val parsed =
-            runCatching {
-                val obj = Json.parseToJsonElement(argumentsJson).jsonObject
-                obj.textField("environment") to obj.textField("project")
-            }.getOrElse { null to null }
-        return parsed
-    }
-
-    private fun JsonObject.textField(name: String): String? = this[name]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-
-    private fun startResultJson(binding: CacChatBinding): String {
-        val json =
-            buildJsonObject {
-                put("status", binding.status.name.lowercase())
-                put("environment", binding.environment)
-                put("project", binding.project)
-                put("workdir", binding.workdir)
-            }
-        return json.toString()
-    }
-
-    private fun softFail(failure: CacToolSoftFailure): Decision.SoftFail {
-        val resultJson =
-            buildJsonObject {
-                put("error", failure.code.code)
-                put("message", failure.message)
-            }.toString()
-        return Decision.SoftFail(resultJson)
     }
 
     companion object {

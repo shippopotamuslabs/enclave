@@ -104,14 +104,6 @@ class SyncMessageFilesToCloudUseCase
             }
         }
 
-        /** Whether the file has neither content, a remote URL, nor a staged blob to reuse. */
-        private fun isUnuploadable(file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload): Boolean =
-            file.content.isBlank() && !file.hasRemoteUrl && file.stagingRemoteUrl == null
-
-        /** Whether the file ended with neither local content uploaded nor a remote URL. */
-        private fun isNothingToUpload(file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload): Boolean =
-            file.content.isBlank() && !file.hasRemoteUrl
-
         /** The staged blob URL when the staged object still exists in cloud storage. */
         private suspend fun stagedDownloadUrl(
             file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
@@ -144,16 +136,6 @@ class SyncMessageFilesToCloudUseCase
             syncPort.updateStagingUrl(file.id, downloadUrl)
             return downloadUrl
         }
-
-        /** Decodes `BASE64:`-prefixed content, or takes the raw UTF-8 bytes otherwise. */
-        private fun decodeContent(content: String): ByteArray =
-            if (content.startsWith("BASE64:")) {
-                java.util.Base64
-                    .getMimeDecoder()
-                    .decode(content.substring(7))
-            } else {
-                content.toByteArray(Charsets.UTF_8)
-            }
 
         /** Encrypts [fileBytes], recording (and returning null on) an encryption failure. */
         private fun encryptOrNull(

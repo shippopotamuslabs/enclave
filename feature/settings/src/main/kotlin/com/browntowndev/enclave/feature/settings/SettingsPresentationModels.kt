@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Immutable
-import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 
 @Immutable
@@ -132,37 +130,11 @@ enum class DictationStyleUi(
     POLISHED("Polished"),
 }
 
-internal fun DictationStyleUi.toDomain(): com.browntowndev.enclave.domain.model.settings.DictationStyle =
-    when (this) {
-        DictationStyleUi.RAW -> com.browntowndev.enclave.domain.model.settings.DictationStyle.RAW
-        DictationStyleUi.POLISHED -> com.browntowndev.enclave.domain.model.settings.DictationStyle.POLISHED
-    }
-
-internal fun com.browntowndev.enclave.domain.model.settings.DictationStyle.toUi(): DictationStyleUi =
-    when (this) {
-        com.browntowndev.enclave.domain.model.settings.DictationStyle.RAW -> DictationStyleUi.RAW
-        com.browntowndev.enclave.domain.model.settings.DictationStyle.POLISHED -> DictationStyleUi.POLISHED
-    }
-
 /** Mirror of domain model source (ENC-651); PROVIDED added by ENC-1148 so the round trip stays total/injective. */
 @Immutable
 enum class ModelSourceUi {
     ON_DEVICE, API, PROVIDED,
 }
-
-internal fun com.browntowndev.enclave.domain.model.inference.ModelSource.toUi(): ModelSourceUi =
-    when (this) {
-        com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE -> ModelSourceUi.ON_DEVICE
-        com.browntowndev.enclave.domain.model.inference.ModelSource.API -> ModelSourceUi.API
-        com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED -> ModelSourceUi.PROVIDED
-    }
-
-internal fun ModelSourceUi.toDomain(): com.browntowndev.enclave.domain.model.inference.ModelSource =
-    when (this) {
-        ModelSourceUi.ON_DEVICE -> com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE
-        ModelSourceUi.API -> com.browntowndev.enclave.domain.model.inference.ModelSource.API
-        ModelSourceUi.PROVIDED -> com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED
-    }
 
 @Immutable
 enum class ModelTypeUi(
@@ -185,7 +157,7 @@ enum class ModelTypeUi(
     UNASSIGNED("Unassigned"),
 }
 
-private val MODEL_TYPE_UI_BY_DOMAIN: Map<ModelType, ModelTypeUi> =
+internal val MODEL_TYPE_UI_BY_DOMAIN: Map<ModelType, ModelTypeUi> =
     mapOf(
         ModelType.MAIN to ModelTypeUi.MAIN,
         ModelType.FAST to ModelTypeUi.FAST,
@@ -204,13 +176,6 @@ private val MODEL_TYPE_UI_BY_DOMAIN: Map<ModelType, ModelTypeUi> =
         ModelType.UNASSIGNED to ModelTypeUi.UNASSIGNED,
     )
 
-private val MODEL_TYPE_BY_UI: Map<ModelTypeUi, ModelType> =
-    MODEL_TYPE_UI_BY_DOMAIN.entries.associate { (domain, ui) -> ui to domain }
-
-internal fun ModelType.toUi(): ModelTypeUi = MODEL_TYPE_UI_BY_DOMAIN.getValue(this)
-
-internal fun ModelTypeUi.toDomain(): ModelType = MODEL_TYPE_BY_UI.getValue(this)
-
 @Immutable
 data class ConfiguredModelUi(
     val id: String,
@@ -218,14 +183,6 @@ data class ConfiguredModelUi(
     val modelId: String,
     val isMultimodal: Boolean,
 )
-
-internal fun ApiModelConfiguration.toUi(): ConfiguredModelUi =
-    ConfiguredModelUi(
-        id = id.value,
-        displayName = displayName,
-        modelId = modelId,
-        isMultimodal = isMultimodal,
-    )
 
 @Immutable
 data class ProfileCostEstimateUi(
@@ -235,15 +192,6 @@ data class ProfileCostEstimateUi(
     val selectedConversationCount: Int,
     val totalConversationCount: Int,
 )
-
-internal fun ProfileCostEstimate.toUi(): ProfileCostEstimateUi =
-    ProfileCostEstimateUi(
-        estimatedInputTokens = estimatedInputTokens,
-        estimatedOutputTokens = estimatedOutputTokens,
-        estimatedCostUsd = estimatedCostUsd?.toString(),
-        selectedConversationCount = selectedConversationCount,
-        totalConversationCount = totalConversationCount,
-    )
 
 @Immutable
 sealed interface ReDownloadProgressUi {

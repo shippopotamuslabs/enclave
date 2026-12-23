@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
-import com.browntowndev.enclave.domain.model.artifact.ArtifactExportDestination
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportFormat
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
 import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCommand
@@ -191,21 +190,6 @@ class ArtifactExportCoordinator
                     showArtifactExportError(error.message ?: "Export failed")
                 }
         }
-
-        private fun exportFormatFor(format: WizardExportFormat?): ArtifactExportFormat =
-            when (format) {
-                WizardExportFormat.PDF -> ArtifactExportFormat.PDF
-                WizardExportFormat.WORD -> ArtifactExportFormat.WORD
-                WizardExportFormat.BOTH -> ArtifactExportFormat.BOTH
-                null -> ArtifactExportFormat.PDF
-            }
-
-        private fun exportDestinationFor(destination: WizardExportDestination?): ArtifactExportDestination =
-            when (destination) {
-                WizardExportDestination.SHARE -> ArtifactExportDestination.SHARE
-                WizardExportDestination.DOWNLOAD -> ArtifactExportDestination.DOWNLOAD
-                null -> ArtifactExportDestination.SHARE
-            }
 
         /**
          * Emits the single operation outcome for one export attempt

@@ -3,65 +3,8 @@ package com.browntowndev.enclave.domain.model.inference
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaTask
 
-data class ApiReasoningPolicy(
-    val controlStyle: ApiReasoningControlStyle,
-    val supportedEfforts: List<ApiReasoningEffort>,
-    val defaultEffort: ApiReasoningEffort,
-)
-
-data class ApiModelParameterSupport(
-    val reasoningPolicy: ApiReasoningPolicy,
-    val supportsMaxTokens: Boolean = true,
-    val supportsTemperature: Boolean = true,
-    val supportsTopP: Boolean = true,
-    val supportsTopK: Boolean = true,
-    val supportsMinP: Boolean = true,
-    val supportsFrequencyPenalty: Boolean = true,
-    val supportsPresencePenalty: Boolean = true,
-    val supportsReasoningEffort: Boolean = true,
-) {
-    companion object {
-        val DEFAULT =
-            ApiModelParameterSupport(
-                reasoningPolicy =
-                    ApiReasoningPolicy(
-                        controlStyle = ApiReasoningControlStyle.STANDARD,
-                        supportedEfforts =
-                            listOf(
-                                ApiReasoningEffort.LOW,
-                                ApiReasoningEffort.MEDIUM,
-                                ApiReasoningEffort.HIGH,
-                                ApiReasoningEffort.XHIGH,
-                            ),
-                        defaultEffort = ApiReasoningEffort.LOW,
-                    ),
-            )
-    }
-}
-
-enum class ApiReasoningControlStyle {
-    STANDARD,
-    XAI_MULTI_AGENT,
-}
-
 @Suppress("TooManyFunctions")
 object ApiProviderModelPolicy {
-    private val standardReasoningEfforts =
-        listOf(
-            ApiReasoningEffort.LOW,
-            ApiReasoningEffort.MEDIUM,
-            ApiReasoningEffort.HIGH,
-            ApiReasoningEffort.XHIGH,
-        )
-
-    private val xaiMultiAgentEfforts =
-        listOf(
-            ApiReasoningEffort.LOW,
-            ApiReasoningEffort.MEDIUM,
-            ApiReasoningEffort.HIGH,
-            ApiReasoningEffort.XHIGH,
-        )
-
     fun supportsModelDiscovery(provider: ApiProvider): Boolean =
         provider == ApiProvider.OPENAI ||
             provider == ApiProvider.ANTHROPIC ||
@@ -106,8 +49,6 @@ object ApiProviderModelPolicy {
             -> "high"
             ApiReasoningEffort.NONE -> "high"
         }
-
-    private fun normalizeDeepSeekModelId(modelId: String): String = modelId.substringAfterLast('/')
 
     fun isXaiMultiAgentModel(modelId: String): Boolean = modelId.matchesXaiMultiAgent()
 
@@ -183,60 +124,6 @@ object ApiProviderModelPolicy {
         )
     }
 
-    private fun anthropicParameterSupport(
-        reasoningPolicy: ApiReasoningPolicy,
-    ): ApiModelParameterSupport =
-        ApiModelParameterSupport(
-            reasoningPolicy = reasoningPolicy,
-            supportsTemperature = false,
-            supportsTopP = false,
-            supportsTopK = false,
-            supportsMinP = false,
-            supportsFrequencyPenalty = false,
-            supportsPresencePenalty = false,
-            supportsReasoningEffort = true,
-        )
-
-    // OpenAI Chat Completions path; limited sampling per https://docs.z.ai/guides/overview/concept-param.
-    private fun zaiParameterSupport(
-        reasoningPolicy: ApiReasoningPolicy,
-    ): ApiModelParameterSupport =
-        ApiModelParameterSupport(
-            reasoningPolicy = reasoningPolicy,
-            supportsTemperature = true,
-            supportsTopP = true,
-            supportsTopK = false,
-            supportsMinP = false,
-            supportsFrequencyPenalty = false,
-            supportsPresencePenalty = false,
-            supportsReasoningEffort = true,
-        )
-
-    private fun googleParameterSupport(
-        reasoningPolicy: ApiReasoningPolicy,
-    ): ApiModelParameterSupport =
-        ApiModelParameterSupport(
-            reasoningPolicy = reasoningPolicy,
-            supportsTopK = true,
-            supportsMinP = false,
-            supportsFrequencyPenalty = false,
-            supportsPresencePenalty = false,
-            supportsReasoningEffort = false,
-        )
-
-    private fun openAiReasoningParameterSupport(
-        reasoningPolicy: ApiReasoningPolicy,
-    ): ApiModelParameterSupport =
-        ApiModelParameterSupport(
-            reasoningPolicy = reasoningPolicy,
-            supportsTemperature = false,
-            supportsTopP = false,
-            supportsMinP = false,
-            supportsFrequencyPenalty = false,
-            supportsPresencePenalty = false,
-            supportsReasoningEffort = true,
-        )
-
     private fun xaiParameterSupport(
         reasoningPolicy: ApiReasoningPolicy,
         modelId: String,
@@ -290,62 +177,6 @@ object ApiProviderModelPolicy {
                 defaultEffort = ApiReasoningEffort.LOW,
             )
         }
-
-    private fun String.matchesXaiMultiAgent(): Boolean = startsWith("grok-4.20-multi-agent")
-
-    private fun String.matchesXaiGrok420Reasoning(): Boolean = startsWith("grok-4.20-reasoning")
-
-    private fun String.matchesXaiGrok4ReasoningFamily(): Boolean {
-        if (!startsWith("grok-4")) {
-            return false
-        }
-        val isExcludedFamily =
-            startsWith("grok-4.20-multi-agent") ||
-                startsWith("grok-4.20-reasoning") ||
-                startsWith("grok-4-fast-non-reasoning") ||
-                startsWith("grok-4-1-fast-non-reasoning")
-        if (isExcludedFamily) {
-            return false
-        }
-        return contains("reasoning") || this == "grok-4" || startsWith("grok-4-") || startsWith("grok-4.3")
-    }
-
-    private fun String.matchesXaiGrok4NonReasoningFamily(): Boolean =
-        startsWith("grok-4-fast-non-reasoning") ||
-            startsWith("grok-4-1-fast-non-reasoning")
-
-    private fun String.matchesXaiGrok3Mini(): Boolean = startsWith("grok-3-mini")
-
-    private fun String.matchesXaiGrok3(): Boolean = this == "grok-3" || startsWith("grok-3-")
-
-    private fun String.matchesXaiReasoningModel(): Boolean =
-        matchesXaiMultiAgent() ||
-            matchesXaiGrok420Reasoning() ||
-            matchesXaiGrok4ReasoningFamily() ||
-            matchesXaiGrok3() ||
-            matchesXaiGrok3Mini()
-
-    private fun String.matchesXaiGrok420Family(): Boolean = startsWith("grok-4.20-")
-
-    private fun String.matchesXaiChatReasoningContentModel(): Boolean = matchesXaiGrok3Mini() || startsWith("grok-code-fast-1")
-
-    /**
-     * Prefixes for model IDs that support Anthropic `cache_control` (see Anthropic prompt caching docs).
-     * Date-suffixed snapshot IDs (e.g. `claude-sonnet-4-20250514`) match via prefix.
-     */
-    private val ANTHROPIC_PROMPT_CACHE_MODEL_PREFIXES =
-        listOf(
-            "claude-sonnet-4-",
-            "claude-opus-4-",
-            "claude-haiku-4-",
-            "claude-3-7-sonnet-",
-            "claude-3-5-sonnet-",
-            "claude-3-5-haiku-",
-            "claude-3-opus-",
-            "claude-3-sonnet-20240229",
-            "claude-3-sonnet-20241022",
-            "claude-3-haiku-20240307",
-        )
 
     fun isGoogleTtsModelCandidate(modelId: String): Boolean =
         modelId.endsWith("-tts") || modelId.endsWith("-tts-preview")

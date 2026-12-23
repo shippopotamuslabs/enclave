@@ -19,8 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -38,22 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
-import java.util.Locale
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -330,113 +320,3 @@ private fun audioMuteIcon(isMuted: Boolean): androidx.compose.ui.graphics.vector
 
 private fun audioMuteDescription(isMuted: Boolean): String =
     if (isMuted) "Unmute" else "Mute"
-
-@Composable
-private fun AudioPlayPauseButton(
-    isPlaying: Boolean,
-    onTogglePlay: () -> Unit,
-) {
-    val spec = EnclaveThemeAccessor.spec
-    IconButton(
-        onClick = onTogglePlay,
-        modifier =
-            Modifier
-                .size(80.dp)
-                .background(spec.colors.onMedia, CircleShape),
-    ) {
-        Icon(
-            imageVector = audioPlayIcon(isPlaying),
-            contentDescription = audioPlayDescription(isPlaying),
-            tint = spec.colors.mediaStage,
-            modifier = Modifier.size(48.dp),
-        )
-    }
-}
-
-private fun audioPlayIcon(isPlaying: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
-    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
-
-private fun audioPlayDescription(isPlaying: Boolean): String =
-    if (isPlaying) "Pause" else "Play"
-
-@Composable
-private fun AudioVisualizerBackground(
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "audio_visualizer")
-    val pulseState =
-        infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = if (isPlaying) 1.2f else 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween<Float>(1000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            label = "pulse",
-        )
-    val accent = EnclaveThemeAccessor.colors.accent
-
-    // ENC-1107: pulseState is read in the draw phase so the infinite
-    // transition redraws instead of recomposing this composable every
-    // frame. The gradient built here is identical to the previous
-    // composition-phase Brush at every pulse value.
-    Box(
-        modifier =
-            modifier.drawWithCache {
-                onDrawBehind {
-                    drawRect(
-                        brush =
-                            Brush.radialGradient(
-                                colors =
-                                    listOf(
-                                        accent.copy(alpha = 0.15f * pulseState.value),
-                                        Color.Transparent,
-                                    ),
-                            ),
-                    )
-                }
-            },
-    )
-}
-
-private fun formatDuration(millis: Long): String {
-    val totalSeconds = millis / 1000
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
-}
-
-private class ExoAudioPlaybackHandle(
-    context: Context,
-    localUri: String,
-    autoPlay: Boolean,
-    muted: Boolean,
-) {
-    val player: ExoPlayer =
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(localUri.toUri()))
-            repeatMode = Player.REPEAT_MODE_ONE
-            playWhenReady = autoPlay
-            volume = if (muted) 0f else 1f
-            prepare()
-        }
-
-    var playWhenReady: Boolean
-        get() = player.playWhenReady
-        set(value) {
-            player.playWhenReady = value
-        }
-
-    var volume: Float
-        get() = player.volume
-        set(value) {
-            player.volume = value
-        }
-
-    fun release() {
-        player.release()
-    }
-}
-

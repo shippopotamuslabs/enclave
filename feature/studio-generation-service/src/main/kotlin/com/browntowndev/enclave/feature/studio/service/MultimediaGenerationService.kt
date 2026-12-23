@@ -3,12 +3,9 @@ package com.browntowndev.enclave.feature.studio.service
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.net.Uri
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
 import com.browntowndev.enclave.application.usecase.media.CancelLocalImageGenerationUseCase
 import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
 import com.browntowndev.enclave.domain.mapper.MediaGenerationRequestMapper
@@ -17,12 +14,10 @@ import com.browntowndev.enclave.application.usecase.studio.ReportStudioGeneratio
 import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
-import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.core.ui.model.notificationLabel
-import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
-import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
-import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
+import androidx.core.app.NotificationCompat
+import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
+import com.browntowndev.enclave.core.ui.R as CoreUiR
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +26,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.browntowndev.enclave.core.ui.R as CoreUiR
 
 @AndroidEntryPoint
 class MultimediaGenerationService : Service() {
@@ -45,7 +39,7 @@ class MultimediaGenerationService : Service() {
         const val EXTRA_GENERATION_ID = "GENERATION_ID"
 
         private const val ONGOING_NOTIFICATION_ID = 1001
-        private const val CHANNEL_ID = "generation_channel"
+        internal const val CHANNEL_ID = "generation_channel"
     }
 
     @Inject lateinit var generateMediaUseCase: GenerateMediaUseCase
@@ -115,7 +109,7 @@ class MultimediaGenerationService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        val generationId = readGenerationIdOrStop(intent, startId) ?: return START_NOT_STICKY
+        val generationId = readGenerationIdOrStop(this, logger, intent, startId) ?: return START_NOT_STICKY
         val mediaType =
             MediaCapability.valueOf(
                 intent.getStringExtra(EXTRA_MEDIA_TYPE) ?: MediaCapability.IMAGE.name,
@@ -130,29 +124,6 @@ class MultimediaGenerationService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun readGenerationIdOrStop(
-        intent: Intent,
-        startId: Int,
-    ): String? {
-        val generationId = intent.getStringExtra(EXTRA_GENERATION_ID)
-        if (generationId == null) {
-            logger.error(TAG, "No generation id provided, stopping")
-            stopForeground(Service.STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
-        }
-        return generationId
-    }
-
-    private fun readMediaSettings(
-        intent: Intent,
-        mediaType: MediaCapability,
-    ): com.browntowndev.enclave.domain.model.media.GenerationSettings =
-        StudioGenerationIntentCodec.readSettings(intent)
-            ?: when (mediaType) {
-                MediaCapability.IMAGE -> ImageGenerationSettings()
-                MediaCapability.VIDEO -> VideoGenerationSettings()
-                MediaCapability.MUSIC -> MusicGenerationSettings()
-            }
 
     private fun launchGeneration(
         prompt: String,
@@ -222,6 +193,9 @@ class MultimediaGenerationService : Service() {
             false
         }
 
+
+
+
     private fun createNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         ForegroundNotificationChannels.create(
@@ -240,23 +214,11 @@ class MultimediaGenerationService : Service() {
             .setContentTitle("Enclave")
             .setContentText(content)
             .setSmallIcon(CoreUiR.drawable.ic_notification)
-            .setContentIntent(createStudioContentIntent())
+            .setContentIntent(createStudioContentIntent(this))
             .setOngoing(true)
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
-
-    private fun createStudioContentIntent(): PendingIntent {
-        val intent =
-            Intent(Intent.ACTION_VIEW, Uri.parse(StudioNotificationDeepLink.URI_PATTERN))
-                .setPackage(packageName)
-        return PendingIntent.getActivity(
-            this,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
 
     private fun updateNotification(content: String) {
         val manager = getSystemService(NotificationManager::class.java)

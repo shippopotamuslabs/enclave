@@ -4,15 +4,12 @@ import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDe
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
@@ -20,17 +17,12 @@ import com.browntowndev.enclave.core.ui.component.byok.withClearedProviderFilter
 import com.browntowndev.enclave.core.ui.component.byok.withProviderFilterToggled
 import com.browntowndev.enclave.core.ui.component.byok.withSearchQuery
 import com.browntowndev.enclave.core.ui.component.byok.withSortOption
-import com.browntowndev.enclave.core.ui.component.byok.mergeDiscoveredModel
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.mediaModelTypesFor
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /**
  * Media configure/discovery/save coordination for onboarding, extracted from
@@ -71,13 +63,13 @@ internal class OnboardingMediaCoordinator(
             )
         }
         if (scopeChanged) {
-            launchFetchMediaModels()
+            launchFetchMediaModels(scope, uiState, discoverApiModelsUseCase, errorHandler)
         } else if (
             previous.modelName != asset.modelName &&
             asset.provider == ApiProviderUi.FAL &&
             asset.modelName.isNotBlank()
         ) {
-            enrichFalMediaTasks(asset)
+            enrichFalMediaTasks(scope, uiState, fetchApiProviderModelDetailUseCase, errorHandler, asset)
         }
     }
 
@@ -94,7 +86,7 @@ internal class OnboardingMediaCoordinator(
     }
 
     fun onFetchMediaModels() {
-        launchFetchMediaModels()
+        launchFetchMediaModels(scope, uiState, discoverApiModelsUseCase, errorHandler)
     }
 
     fun onUpdateMediaModelSearchQuery(query: String) {
@@ -157,132 +149,16 @@ internal class OnboardingMediaCoordinator(
             }
         }
     }
-
-    private fun launchFetchMediaModels() {
-        val state = uiState.value
-        val draft = state.mediaProviderAssetDraft
-        val credentialAlias = draft.credentialAlias.takeIf { it.isNotBlank() }
-        if (state.mediaApiKey.isBlank() && credentialAlias == null) return
-        val scopeAtLaunch = mediaDiscoveryScopeOf(draft)
-        uiState.update {
-            it.copy(
-                mediaDiscovery = it.mediaDiscovery.copy(isLoading = true),
-                mediaDiscoveryError = null,
-            )
-        }
-        scope.launch {
-            try {
-                val result =
-                    discoverApiModelsUseCase(
-                        ApiModelDiscoveryRequest(
-                            provider = draft.provider.toDomain(),
-                            currentApiKey = state.mediaApiKey,
-                            credentialAlias = credentialAlias,
-                            baseUrl = draft.baseUrl,
-                            selectedModelId = draft.modelName.takeIf { it.isNotBlank() },
-                        ),
-                    )
-                val models =
-                    ApiProviderModelPolicy
-                        .filterMediaModels(
-                            models = result.models,
-                            capability = draft.capability.toDomain(),
-                            provider = draft.provider.toDomain(),
-                        ).map { it.toUi() }
-                uiState.update { current ->
-                    applyMediaDiscoverySuccess(current, scopeAtLaunch, models, result.isTruncated)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errorHandler.handleExpected(
-                    operationName = "onboarding.media.discovery",
-                    userMessage = "",
-                    cause = e,
-                )
-                uiState.update { current ->
-                    applyMediaDiscoveryFailure(current, scopeAtLaunch)
-                }
-            }
-        }
-    }
-
-    private fun enrichFalMediaTasks(asset: MediaProviderAssetUi) {
-        if (!shouldEnrichFalMediaTasks(asset)) return
-        scope.launch {
-            try {
-                val detail =
-                    fetchApiProviderModelDetailUseCase(
-                        provider = ApiProvider.FAL,
-                        modelId = asset.modelName,
-                        currentApiKey = uiState.value.mediaApiKey,
-                        credentialAlias = asset.credentialAlias.takeIf { it.isNotBlank() },
-                        baseUrl = asset.baseUrl,
-                    ) ?: return@launch
-                if (detail.tasks.isEmpty()) return@launch
-                uiState.update { state ->
-                    falEnrichmentUpdate(state, asset, detail)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errorHandler.handleExpected(
-                    operationName = "onboarding.media.detail",
-                    userMessage = "",
-                    cause = e,
-                )
-            }
-        }
-    }
-
-    private fun shouldEnrichFalMediaTasks(asset: MediaProviderAssetUi): Boolean {
-        if (asset.provider.toDomain() != ApiProvider.FAL) return false
-        val catalogModel =
-            uiState.value.mediaDiscovery.models.find { it.modelId == asset.modelName }
-        if (catalogModel != null && catalogModel.tasks.isNotEmpty()) return false
-        if (uiState.value.mediaApiKey.isBlank() && asset.credentialAlias.isBlank()) return false
-        return true
-    }
-
-    private fun falEnrichmentUpdate(
-        state: OnboardingUiState,
-        asset: MediaProviderAssetUi,
-        detail: com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel,
-    ): OnboardingUiState {
-        val current = state.mediaProviderAssetDraft
-        val updatedDiscovery =
-            state.mediaDiscovery.copy(
-                models = mergeDiscoveredModel(state.mediaDiscovery.models, detail.toUi()),
-            )
-        return state.copy(
-            mediaDiscovery =
-                updatedDiscovery.copy(
-                    filteredModels =
-                        filterDiscoveredModels(
-                            updatedDiscovery.models,
-                            updatedDiscovery,
-                            requireChatCapability = false,
-                        ),
-                ),
-            mediaProviderAssetDraft =
-                if (current.modelName == asset.modelName) {
-                    current.copy(tasks = detail.tasks.map { it.toAssignmentUi() }.toSet())
-                } else {
-                    current
-                },
-        )
-    }
-
 }
 
-private data class MediaDiscoveryScope(
+internal data class MediaDiscoveryScope(
     val provider: ApiProviderUi,
     val capability: MediaCapabilityUi,
     val baseUrl: String?,
     val credentialAlias: String,
 )
 
-private fun mediaDiscoveryScopeOf(draft: MediaProviderAssetUi): MediaDiscoveryScope =
+internal fun mediaDiscoveryScopeOf(draft: MediaProviderAssetUi): MediaDiscoveryScope =
     MediaDiscoveryScope(
         provider = draft.provider,
         capability = draft.capability,
@@ -298,7 +174,7 @@ private fun OnboardingUiState.isMediaDiscoveryScopeCurrent(scope: MediaDiscovery
         draft.credentialAlias == scope.credentialAlias
 }
 
-private fun applyMediaDiscoverySuccess(
+internal fun applyMediaDiscoverySuccess(
     current: OnboardingUiState,
     scope: MediaDiscoveryScope,
     models: List<com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi>,
@@ -323,7 +199,7 @@ private fun applyMediaDiscoverySuccess(
     )
 }
 
-private fun applyMediaDiscoveryFailure(
+internal fun applyMediaDiscoveryFailure(
     current: OnboardingUiState,
     scope: MediaDiscoveryScope,
 ): OnboardingUiState {

@@ -1,29 +1,15 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.byok.CredentialsConfigurationForm
-import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
-import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
-import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
-import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 @Composable
 internal fun LiveVoiceConfigureRoute(
@@ -286,7 +272,7 @@ fun ByokConfigureScreen(
     )
 }
 
-private data class ByokConfigureDerived(
+internal data class ByokConfigureDerived(
     val isSearchMode: Boolean,
     val isPresetMode: Boolean,
     val selectedConfig: ApiModelConfigUi?,
@@ -294,19 +280,7 @@ private data class ByokConfigureDerived(
     val draftAsset: ApiModelAssetUi,
 )
 
-private fun byokConfigureDerived(uiState: SettingsUiState): ByokConfigureDerived {
-    val isSearchMode = uiState.searchSkillEditor.isEditing
-    val isPresetMode = uiState.apiProviderEditor.presetDraft != null
-    return ByokConfigureDerived(
-        isSearchMode = isSearchMode,
-        isPresetMode = isPresetMode,
-        selectedConfig = uiState.apiProviderEditor.presetDraft,
-        title = byokTitleFor(isSearchMode, isPresetMode),
-        draftAsset = draftAssetFor(uiState),
-    )
-}
-
-private class ByokConfigureCallbacks(
+internal class ByokConfigureCallbacks(
     val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
     val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
     val onApiKeyChange: (String) -> Unit,
@@ -328,7 +302,7 @@ private class ByokConfigureCallbacks(
     val onSaveApiCredentials: () -> Unit,
 )
 
-private data class ByokConfigureScaffoldArgs(
+internal data class ByokConfigureScaffoldArgs(
     val derived: ByokConfigureDerived,
     val isSaveEnabled: Boolean,
     val uiState: SettingsUiState,
@@ -339,131 +313,7 @@ private data class ByokConfigureScaffoldArgs(
     val snackbarHostState: SnackbarHostState,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ByokConfigureScaffold(
-    byokConfigureScaffoldArgs: ByokConfigureScaffoldArgs,
-) {
-    EnclaveProviderConfigureScaffold(
-        title = byokConfigureScaffoldArgs.derived.title,
-        saveText = byokSaveTextFor(byokConfigureScaffoldArgs.derived.isSearchMode, byokConfigureScaffoldArgs.derived.isPresetMode),
-        saveEnabled = byokConfigureScaffoldArgs.isSaveEnabled,
-        onNavigateBack = byokConfigureScaffoldArgs.onNavigateBack,
-        onSave =
-            selectSaveAction(
-                isSearchMode = byokConfigureScaffoldArgs.derived.isSearchMode,
-                isPresetMode = byokConfigureScaffoldArgs.derived.isPresetMode,
-                onSaveSearchSettings = byokConfigureScaffoldArgs.callbacks.onSaveSearchSettings,
-                onSaveApiModelConfig = byokConfigureScaffoldArgs.callbacks.onSaveApiModelConfig,
-                onSaveApiCredentials = byokConfigureScaffoldArgs.callbacks.onSaveApiCredentials,
-            ),
-        snackbarHostState = byokConfigureScaffoldArgs.snackbarHostState,
-    ) {
-        ByokConfigureBody(
-            derived = byokConfigureScaffoldArgs.derived,
-            uiState = byokConfigureScaffoldArgs.uiState,
-            apiKey = byokConfigureScaffoldArgs.apiKey,
-            searchApiKey = byokConfigureScaffoldArgs.searchApiKey,
-            callbacks = byokConfigureScaffoldArgs.callbacks,
-        )
-    }
-}
-
-@Composable
-private fun ByokConfigureBody(
-    derived: ByokConfigureDerived,
-    uiState: SettingsUiState,
-    apiKey: String,
-    searchApiKey: String,
-    callbacks: ByokConfigureCallbacks,
-) {
-    val selectedConfig = derived.selectedConfig
-    when {
-        derived.isSearchMode ->
-            SearchSkillConfigurationForm(
-                state = uiState.searchSkillEditor,
-                apiKey = searchApiKey,
-                onEnabledChange = callbacks.onSearchEnabledChange,
-                onApiKeyChange = callbacks.onSearchApiKeyChange,
-                onClearSavedKey = callbacks.onClearSearchApiKey,
-                isSignedIn = uiState.home.auth is AuthStateUi.Authenticated,
-            )
-        selectedConfig != null ->
-            ByokPresetSection(
-                byokPresetSectionArgs = ByokPresetSectionArgs(
-                    uiState = uiState,
-                    draftAsset = derived.draftAsset,
-                    selectedConfig = selectedConfig,
-                    apiKey = apiKey,
-                    onApiModelConfigFieldChange = callbacks.onApiModelConfigFieldChange,
-                    onNavigateToCustomHeaders = callbacks.onNavigateToCustomHeaders,
-                    onFetchApiModels = callbacks.onFetchApiModels,
-                    onUpdateModelSearchQuery = callbacks.onUpdateModelSearchQuery,
-                    onToggleModelProviderFilter = callbacks.onToggleModelProviderFilter,
-                    onClearModelProviderFilters = callbacks.onClearModelProviderFilters,
-                    onUpdateModelSortOption = callbacks.onUpdateModelSortOption,
-                    onShowOpenRouterProvidersSheet = callbacks.onShowOpenRouterProvidersSheet,
-                ),
-            )
-        else ->
-            ByokCredentialsSection(
-                byokCredentialsSectionArgs = ByokCredentialsSectionArgs(
-                    uiState = uiState,
-                    draftAsset = derived.draftAsset,
-                    onApiModelAssetFieldChange = callbacks.onApiModelAssetFieldChange,
-                    onApiKeyChange = callbacks.onApiKeyChange,
-                    onSelectReusableApiCredential = callbacks.onSelectReusableApiCredential,
-                    onTestApiProviderConnection = callbacks.onTestApiProviderConnection,
-                    onDeleteVaultCredential = callbacks.onDeleteVaultCredential,
-                ),
-            )
-    }
-}
-
-private fun byokTitleFor(
-    isSearchMode: Boolean,
-    isPresetMode: Boolean,
-): String =
-    when {
-        isSearchMode -> "Web Search"
-        isPresetMode -> "Configure Preset"
-        else -> "Provider Credentials"
-    }
-
-private fun byokSaveTextFor(
-    isSearchMode: Boolean,
-    isPresetMode: Boolean,
-): String =
-    when {
-        isSearchMode -> "Save Search Settings"
-        isPresetMode -> "Save Preset"
-        else -> "Save Credentials"
-    }
-
-private fun selectSaveAction(
-    isSearchMode: Boolean,
-    isPresetMode: Boolean,
-    onSaveSearchSettings: () -> Unit,
-    onSaveApiModelConfig: () -> Unit,
-    onSaveApiCredentials: () -> Unit,
-): () -> Unit =
-    when {
-        isSearchMode -> onSaveSearchSettings
-        isPresetMode -> onSaveApiModelConfig
-        else -> onSaveApiCredentials
-    }
-
-private fun draftAssetFor(uiState: SettingsUiState): ApiModelAssetUi =
-    uiState.apiProviderEditor.assetDraft ?: ApiModelAssetUi(
-        credentialsId = "",
-        displayName = "",
-        provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.ANTHROPIC,
-        baseUrl = ApiProvider.ANTHROPIC.defaultBaseUrl(),
-        credentialAlias = "",
-        configurations = emptyList(),
-    )
-
-private data class IsByokSaveEnabledArgs(
+internal data class IsByokSaveEnabledArgs(
     val uiState: SettingsUiState,
     val searchApiKey: String,
     val apiKey: String,
@@ -471,218 +321,3 @@ private data class IsByokSaveEnabledArgs(
     val selectedConfig: ApiModelConfigUi?,
     val isSearchMode: Boolean,
 )
-
-private fun isByokSaveEnabled(
-    isByokSaveEnabledArgs: IsByokSaveEnabledArgs,
-): Boolean {
-    return when {
-        isByokSaveEnabledArgs.isSearchMode -> isSearchSaveEnabled(isByokSaveEnabledArgs.uiState.searchSkillEditor, isByokSaveEnabledArgs
-            .searchApiKey)
-        isByokSaveEnabledArgs.selectedConfig != null -> isPresetSaveEnabled(isByokSaveEnabledArgs.uiState
-            .apiProviderEditor, isByokSaveEnabledArgs.selectedConfig)
-        else -> isCredentialsSaveEnabled(isByokSaveEnabledArgs.uiState.apiProviderEditor, isByokSaveEnabledArgs
-            .draftAsset, isByokSaveEnabledArgs.apiKey)
-    }
-}
-
-private fun isSearchSaveEnabled(
-    editor: SearchSkillEditorUiState,
-    searchApiKey: String,
-): Boolean =
-    !editor.enabled || editor.tavilyKeyPresent || searchApiKey.isNotBlank()
-
-private fun isPresetSaveEnabled(
-    editor: ApiProviderEditorUiState,
-    selectedConfig: ApiModelConfigUi,
-): Boolean {
-    val parameterSupport = editor.parameterSupport
-    val maxTokensValid = !parameterSupport.supportsMaxTokens || selectedConfig.maxTokens.isNotBlank()
-    val topKValid = !parameterSupport.supportsTopK || selectedConfig.topK.isNotBlank()
-    val basicsValid =
-        selectedConfig.displayName.isNotBlank() &&
-            selectedConfig.modelId.isNotBlank() &&
-            selectedConfig.contextWindow.isNotBlank()
-    return basicsValid && maxTokensValid && topKValid
-}
-
-private fun isCredentialsSaveEnabled(
-    editor: ApiProviderEditorUiState,
-    draftAsset: ApiModelAssetUi,
-    apiKey: String,
-): Boolean {
-    val hasCredential =
-        apiKey.isNotBlank() ||
-            editor.selectedReusableCredential != null ||
-            draftAsset.credentialsId.isNotEmpty()
-    return draftAsset.displayName.isNotBlank() && hasCredential
-}
-
-private fun canFetchModelsFor(
-    uiState: SettingsUiState,
-    apiKey: String,
-    draftAsset: ApiModelAssetUi,
-): Boolean {
-    val hasStoredCredential =
-        apiKey.isNotBlank() ||
-            draftAsset.credentialsId.isNotEmpty() ||
-            uiState.apiProviderEditor.selectedReusableCredential != null
-    return !uiState.apiProviderEditor.discovery.isLoading && hasStoredCredential
-}
-
-private fun openRouterRequestFor(
-    uiState: SettingsUiState,
-    draftAsset: ApiModelAssetUi,
-    selectedConfig: ApiModelConfigUi,
-): Triple<String, String?, String?>? {
-    if (selectedConfig.modelId.isBlank()) return null
-    val credentialAlias =
-        uiState.apiProviderEditor.selectedReusableCredential?.credentialAlias
-            ?: draftAsset.credentialAlias.takeIf { it.isNotBlank() }
-    return Triple(selectedConfig.modelId, credentialAlias, draftAsset.baseUrl)
-}
-
-private data class ByokPresetSectionArgs(
-    val uiState: SettingsUiState,
-    val draftAsset: ApiModelAssetUi,
-    val selectedConfig: ApiModelConfigUi,
-    val apiKey: String,
-    val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
-    val onNavigateToCustomHeaders: () -> Unit,
-    val onFetchApiModels: () -> Unit,
-    val onUpdateModelSearchQuery: (String) -> Unit,
-    val onToggleModelProviderFilter: (String) -> Unit,
-    val onClearModelProviderFilters: () -> Unit,
-    val onUpdateModelSortOption: (ModelSortOption) -> Unit,
-    val onShowOpenRouterProvidersSheet: (modelId: String) -> Unit,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ByokPresetSection(
-    byokPresetSectionArgs: ByokPresetSectionArgs,
-) {
-    PresetConfigurationForm(
-        provider = byokPresetSectionArgs.draftAsset.provider,
-        parameterSupport = byokPresetSectionArgs.uiState.apiProviderEditor.parameterSupport,
-        config = byokPresetSectionArgs.selectedConfig,
-        selectedModelMetadata =
-            byokPresetSectionArgs.uiState.apiProviderEditor.discovery.models.find {
-                it.modelId == byokPresetSectionArgs.selectedConfig.modelId
-            },
-        discovery = byokPresetSectionArgs.uiState.apiProviderEditor.discovery,
-        canFetchModels = canFetchModelsFor(byokPresetSectionArgs.uiState, byokPresetSectionArgs.apiKey, byokPresetSectionArgs.draftAsset),
-        onConfigChange = byokPresetSectionArgs.onApiModelConfigFieldChange,
-        onNavigateToCustomHeaders = byokPresetSectionArgs.onNavigateToCustomHeaders,
-        discoveryCallbacks =
-            ModelDiscoveryFieldCallbacks(
-                onFetchModels = byokPresetSectionArgs.onFetchApiModels,
-                onUpdateSearchQuery = byokPresetSectionArgs.onUpdateModelSearchQuery,
-                onToggleProviderFilter = byokPresetSectionArgs.onToggleModelProviderFilter,
-                onClearProviderFilters = byokPresetSectionArgs.onClearModelProviderFilters,
-                onUpdateSortOption = byokPresetSectionArgs.onUpdateModelSortOption,
-            ),
-        onShowOpenRouterProvidersSheet = {
-            openRouterRequestFor(
-                byokPresetSectionArgs.uiState,
-                byokPresetSectionArgs.draftAsset,
-                byokPresetSectionArgs.selectedConfig,
-            )?.let { request ->
-                byokPresetSectionArgs.onShowOpenRouterProvidersSheet(request.first)
-            }
-        },
-    )
-}
-
-private data class ByokCredentialsSectionArgs(
-    val uiState: SettingsUiState,
-    val draftAsset: ApiModelAssetUi,
-    val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
-    val onApiKeyChange: (String) -> Unit,
-    val onSelectReusableApiCredential: (String?) -> Unit,
-    val onTestApiProviderConnection: () -> Unit,
-    val onDeleteVaultCredential: (String) -> Unit,
-)
-
-@Composable
-private fun ByokCredentialsSection(
-    byokCredentialsSectionArgs: ByokCredentialsSectionArgs,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        CredentialsConfigurationForm(
-            asset = byokCredentialsSectionArgs.draftAsset,
-            reusableCredentials =
-                reusableCredentialsForProvider(
-                    provider = byokCredentialsSectionArgs.draftAsset.provider,
-                    apiAssets = byokCredentialsSectionArgs.uiState.apiProvidersSheet.assets,
-                    mediaAssets = byokCredentialsSectionArgs.uiState.mediaProvidersSheet.assets,
-                    ttsAssets = byokCredentialsSectionArgs.uiState.ttsProvidersSheet.assets,
-                    excludeApiCredentialsId = byokCredentialsSectionArgs.draftAsset.credentialsId.takeIf { it.isNotEmpty() },
-                ),
-            selectedReusableCredential = byokCredentialsSectionArgs.uiState.apiProviderEditor.selectedReusableCredential,
-            apiKey = byokCredentialsSectionArgs.uiState.currentApiKey,
-            connectionTestStatus = byokCredentialsSectionArgs.uiState.apiProviderEditor.connectionTestStatus,
-            onAssetChange = byokCredentialsSectionArgs.onApiModelAssetFieldChange,
-            onApiKeyChange = byokCredentialsSectionArgs.onApiKeyChange,
-            onSelectReusableCredential = byokCredentialsSectionArgs.onSelectReusableApiCredential,
-            onTestConnection = byokCredentialsSectionArgs.onTestApiProviderConnection,
-            baseUrlEnabled = !byokCredentialsSectionArgs.uiState.apiProviderEditor.vaultEnrollmentApplies,
-        )
-        byokCredentialsSectionArgs.uiState.apiProviderEditor.vaultSaveError?.let { message ->
-            Text(
-                text = message,
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.error,
-            )
-        }
-        byokCredentialsSectionArgs.draftAsset.byokVaultCredentialId?.let { vaultCredentialId ->
-            Text(
-                text = BYOK_VAULT_STORED_NOTE,
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-            EnclaveTextButton(
-                text = BYOK_VAULT_DELETE_LABEL,
-                onClick = { byokCredentialsSectionArgs.onDeleteVaultCredential(vaultCredentialId) },
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OpenRouterSheetSection(
-    uiState: SettingsUiState,
-    selectedConfig: ApiModelConfigUi?,
-    onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
-    onDismissOpenRouterProvidersSheet: () -> Unit,
-) {
-    if (!uiState.apiProviderEditor.isOpenRouterProvidersSheetOpen || selectedConfig == null) return
-    OpenRouterProvidersBottomSheet(
-        openRouterEndpointsState = uiState.apiProviderEditor.openRouterEndpointsState,
-        selectedPreferredProvider = selectedConfig.openRouterRouting.preferredProvider,
-        onSelectPreferredProvider = { providerSlug ->
-            onApiModelConfigFieldChange(
-                selectedConfig.copy(
-                    openRouterRouting = updatedRouting(selectedConfig, providerSlug),
-                ),
-            )
-        },
-        onDismissRequest = onDismissOpenRouterProvidersSheet,
-    )
-}
-
-private fun updatedRouting(
-    selectedConfig: ApiModelConfigUi,
-    providerSlug: String?,
-): com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi =
-    if (providerSlug.isNullOrBlank()) {
-        selectedConfig.openRouterRouting.copy(
-            preferredProvider = null,
-            allowFallbacks = true,
-        )
-    } else {
-        selectedConfig.openRouterRouting.copy(
-            preferredProvider = providerSlug,
-            allowFallbacks = false,
-        )
-    }

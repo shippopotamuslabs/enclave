@@ -19,15 +19,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.download.InFeaturePackOfferKind
@@ -261,37 +258,5 @@ internal fun InFeatureOptionalPackCardPreviewSample() {
             onRepair = {},
             onUnassign = {},
         )
-    }
-}
-
-@Preview(name = "Tonal Light", showBackground = true)
-@Composable
-private fun InFeatureOptionalPackCardTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        InFeatureOptionalPackCardPreviewSample()
-    }
-}
-
-@Preview(name = "Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117)
-@Composable
-private fun InFeatureOptionalPackCardTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        InFeatureOptionalPackCardPreviewSample()
-    }
-}
-
-@Preview(name = "Neo Light", showBackground = true)
-@Composable
-private fun InFeatureOptionalPackCardNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        InFeatureOptionalPackCardPreviewSample()
-    }
-}
-
-@Preview(name = "Neo Dark", showBackground = true, backgroundColor = 0xFF141118)
-@Composable
-private fun InFeatureOptionalPackCardNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        InFeatureOptionalPackCardPreviewSample()
     }
 }

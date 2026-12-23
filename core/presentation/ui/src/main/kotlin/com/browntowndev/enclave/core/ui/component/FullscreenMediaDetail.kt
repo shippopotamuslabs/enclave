@@ -14,14 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDisabledActionTooltip
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconTile
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveMediaActionButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
@@ -368,63 +365,5 @@ private fun RowScope.FullscreenMediaSheetActionLabel(action: FullscreenMediaActi
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun FullscreenMediaSheetLeadingIcon(
-    icon: ImageVector,
-    contentDescription: String?,
-    isDestructive: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val spec = EnclaveThemeAccessor.spec
-    if (isDestructive) {
-        Box(
-            modifier =
-                modifier
-                    .size(EnclaveThemeAccessor.iconTileSize)
-                    .enclaveSurface(
-                        backgroundColor = spec.colors.error,
-                        borderColor = enclaveBorderColor(),
-                        withShadow = false,
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = spec.colors.onError,
-            )
-        }
-    } else {
-        EnclaveIconTile(
-            icon = icon,
-            contentDescription = contentDescription,
-            modifier = modifier,
-        )
-    }
-}
-
-@Composable
-fun FullscreenMediaActionButton(
-    action: FullscreenMediaAction,
-    modifier: Modifier = Modifier,
-    showLabel: Boolean = true,
-) {
-    EnclaveDisabledActionTooltip(
-        enabled = action.enabled,
-        disabledReason = action.disabledTooltip,
-        modifier = modifier,
-    ) {
-        val handleClick = rememberEnclaveDisabledClick(enabled = action.enabled, onEnabledClick = action.onClick)
-        EnclaveMediaActionButton(
-            icon = action.icon,
-            label = action.label,
-            onClick = handleClick,
-            enabled = action.enabled,
-            isDestructive = action.isDestructive,
-            showLabel = showLabel,
-        )
     }
 }

@@ -231,11 +231,6 @@ class TtsPlaybackController
             context.stopService(intent)
         }
 
-        private fun TtsPlaybackStatus.isTerminal(): Boolean =
-            this is TtsPlaybackStatus.Completed ||
-                this is TtsPlaybackStatus.Error ||
-                this is TtsPlaybackStatus.Stopped
-
         companion object {
             private const val TAG = "TtsPlaybackCtrl"
         }

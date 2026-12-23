@@ -349,24 +349,3 @@ private fun AssetTrailingAction(
         )
     }
 }
-
-private fun showsDownloadIndicator(
-    asset: LocalModelAssetUi,
-    reDownloadProgress: ReDownloadProgressUi?,
-    showPresets: Boolean,
-): Boolean = !showPresets || reDownloadProgress != null || asset.isDownloadOnly
-
-private fun showsDetailsChevron(
-    asset: LocalModelAssetUi,
-    reDownloadProgress: ReDownloadProgressUi?,
-    showPresets: Boolean,
-): Boolean = reDownloadProgress == null && showPresets && !asset.isDownloadOnly
-
-private fun failedDownloadDescription(reDownloadProgress: ReDownloadProgressUi?): String =
-    if (reDownloadProgress is ReDownloadProgressUi.Failed) {
-        "Download Failed: ${reDownloadProgress.error}"
-    } else {
-        "Download Failed"
-    }
-
-internal fun isLocalModelAssetSwipeable(onRequestDeleteAsset: ((LocalModelAssetUi) -> Unit)?): Boolean = onRequestDeleteAsset != null
