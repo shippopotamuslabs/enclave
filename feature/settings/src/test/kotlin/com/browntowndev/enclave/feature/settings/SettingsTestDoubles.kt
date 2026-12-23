@@ -32,7 +32,10 @@ import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -619,6 +622,46 @@ class FakeSaveApiProviderDraftUseCase :
     override suspend fun invoke(draft: ApiProviderDraft): Result<ApiProviderDraftSaveResult> {
         calls += draft
         return result
+    }
+}
+
+/** Recording fake for vault enrollment (ENC-1159); returns canned metadata. */
+class FakeEnrollByokVaultCredentialUseCase(
+    var result: ByokVaultCredential =
+        ByokVaultCredential(id = "cred-1", provider = ApiProvider.OPENAI, label = "Main", createdAtMs = 42L),
+) : EnrollByokVaultCredentialUseCase {
+    data class Args(
+        val provider: ApiProvider,
+        val label: String,
+        val apiKey: String,
+        val existingCredentialsId: ApiCredentialsId?,
+        val baseUrl: String?,
+    )
+
+    val calls = mutableListOf<Args>()
+    var failure: Throwable? = null
+
+    override suspend fun invoke(
+        provider: ApiProvider,
+        label: String,
+        apiKey: String,
+        existingCredentialsId: ApiCredentialsId?,
+        baseUrl: String?,
+    ): ByokVaultCredential {
+        calls += Args(provider, label, apiKey, existingCredentialsId, baseUrl)
+        failure?.let { throw it }
+        return result
+    }
+}
+
+/** Recording fake for vault deletion (ENC-1159). */
+class FakeDeleteByokVaultCredentialUseCase : DeleteByokVaultCredentialUseCase {
+    val calls = mutableListOf<String>()
+    var failure: Throwable? = null
+
+    override suspend fun invoke(vaultCredentialId: String) {
+        calls += vaultCredentialId
+        failure?.let { throw it }
     }
 }
 
