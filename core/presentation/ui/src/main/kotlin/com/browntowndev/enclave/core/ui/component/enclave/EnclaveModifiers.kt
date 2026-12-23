@@ -294,6 +294,19 @@ fun Modifier.enclaveSurfaceEdges(
     }
 }
 
+internal data class EnclaveSurfaceClipClickableArgs(
+    val indication: Indication? = null,
+    val interactionSource: MutableInteractionSource? = null,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit,
+    val backgroundColor: Color,
+    val borderColor: Color?,
+    val withShadow: Boolean,
+    val shadowColor: Color? = null,
+    val shadowOffset: Dp? = null,
+    val outlined: Boolean = false,
+)
+
 /**
  * Shared surface-clip-clickable chain (ENC-40): [enclaveSurface] with [shape],
  * then `.clip(shape)` with the same value so the indication follows the
@@ -310,32 +323,23 @@ fun Modifier.enclaveSurfaceEdges(
  */
 @Composable
 internal fun Modifier.enclaveSurfaceClipClickable(
+    enclaveSurfaceClipClickableArgs: EnclaveSurfaceClipClickableArgs,
     shape: Shape = EnclaveThemeAccessor.shapes.panel,
-    indication: Indication? = null,
-    interactionSource: MutableInteractionSource? = null,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-    backgroundColor: Color,
-    borderColor: Color?,
-    withShadow: Boolean,
-    shadowColor: Color? = null,
-    shadowOffset: Dp? = null,
-    outlined: Boolean = false,
 ): Modifier {
-    val resolvedIndication = indication ?: LocalIndication.current
-    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val resolvedIndication = enclaveSurfaceClipClickableArgs.indication ?: LocalIndication.current
+    val resolvedInteractionSource = enclaveSurfaceClipClickableArgs.interactionSource ?: remember { MutableInteractionSource() }
     return enclaveSurface(
-        backgroundColor = backgroundColor,
-        borderColor = borderColor,
-        withShadow = withShadow,
-        shadowColor = shadowColor,
-        shadowOffset = shadowOffset,
+        backgroundColor = enclaveSurfaceClipClickableArgs.backgroundColor,
+        borderColor = enclaveSurfaceClipClickableArgs.borderColor,
+        withShadow = enclaveSurfaceClipClickableArgs.withShadow,
+        shadowColor = enclaveSurfaceClipClickableArgs.shadowColor,
+        shadowOffset = enclaveSurfaceClipClickableArgs.shadowOffset,
         shape = shape,
-        outlined = outlined,
+        outlined = enclaveSurfaceClipClickableArgs.outlined,
     ).clip(shape).clickable(
         interactionSource = resolvedInteractionSource,
         indication = resolvedIndication,
-        enabled = enabled,
-        onClick = onClick,
+        enabled = enclaveSurfaceClipClickableArgs.enabled,
+        onClick = enclaveSurfaceClipClickableArgs.onClick,
     )
 }

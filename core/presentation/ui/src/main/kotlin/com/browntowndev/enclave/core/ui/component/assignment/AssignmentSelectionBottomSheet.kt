@@ -129,7 +129,15 @@ fun AssignmentSelectionContent(
 
         AssignmentSelectionAnimatedContent(
             viewState = viewState,
-            lists = assignmentAssetLists(localAssets, apiAssets, providedAssets, ttsAssets, liveVoiceAssets, mediaAssets),
+            lists =
+                AssignmentAssetLists(
+                    localAssets = localAssets,
+                    apiAssets = apiAssets,
+                    providedAssets = providedAssets,
+                    ttsAssets = ttsAssets,
+                    liveVoiceAssets = liveVoiceAssets,
+                    mediaAssets = mediaAssets,
+                ),
             selectedTabIndexState = selectedTabIndexState,
             selectionState = selectionState,
             callbacks =
@@ -158,39 +166,27 @@ private class AssignmentAssetLists(
     val mediaAssets: List<MediaProviderAssetUi>,
 )
 
-private fun assignmentAssetLists(
-    localAssets: List<LocalModelAssetUi>,
-    apiAssets: List<ApiModelAssetUi>,
-    providedAssets: List<ProvidedModelAssetUi>,
-    ttsAssets: List<TtsProviderAssetUi>,
-    liveVoiceAssets: List<LiveVoiceProviderAssetUi>,
-    mediaAssets: List<MediaProviderAssetUi>,
-): AssignmentAssetLists =
-    AssignmentAssetLists(
-        localAssets = localAssets,
-        apiAssets = apiAssets,
-        providedAssets = providedAssets,
-        ttsAssets = ttsAssets,
-        liveVoiceAssets = liveVoiceAssets,
-        mediaAssets = mediaAssets,
-    )
+private data class AssignmentTabTitlesArgs(
+    val hasLocalTab: Boolean,
+    val hasApiTab: Boolean,
+    val hasProvidedTab: Boolean,
+    val hasTtsTab: Boolean,
+    val hasLiveVoiceTab: Boolean,
+    val hasMediaTab: Boolean,
+)
 
 private fun assignmentTabTitles(
-    hasLocalTab: Boolean,
-    hasApiTab: Boolean,
-    hasProvidedTab: Boolean,
-    hasTtsTab: Boolean,
-    hasLiveVoiceTab: Boolean,
-    hasMediaTab: Boolean,
-): List<String> =
-    buildList {
-        if (hasLocalTab) add("Local Models")
-        if (hasApiTab) add("API Models")
-        if (hasProvidedTab) add("Provided Models")
-        if (hasTtsTab) add("TTS Providers")
-        if (hasLiveVoiceTab) add("Live Voice Providers")
-        if (hasMediaTab) add("Media Providers")
+    assignmentTabTitlesArgs: AssignmentTabTitlesArgs,
+): List<String> {
+    return buildList {
+        if (assignmentTabTitlesArgs.hasLocalTab) add("Local Models")
+        if (assignmentTabTitlesArgs.hasApiTab) add("API Models")
+        if (assignmentTabTitlesArgs.hasProvidedTab) add("Provided Models")
+        if (assignmentTabTitlesArgs.hasTtsTab) add("TTS Providers")
+        if (assignmentTabTitlesArgs.hasLiveVoiceTab) add("Live Voice Providers")
+        if (assignmentTabTitlesArgs.hasMediaTab) add("Media Providers")
     }
+}
 
 private fun assignmentTabTargetIndex(
     hasLocalTab: Boolean,
@@ -244,27 +240,29 @@ private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAn
         when (state) {
             is AssignmentSelectionView.AssetList -> {
                 AssignmentAssetListContent(
-                    lists = lists,
-                    tabs =
-                        assignmentTabTitles(
-                            hasLocalTab = lists.localAssets.isNotEmpty(),
-                            hasApiTab = lists.apiAssets.isNotEmpty(),
-                            hasProvidedTab = lists.providedAssets.isNotEmpty(),
-                            hasTtsTab = lists.ttsAssets.isNotEmpty(),
-                            hasLiveVoiceTab = lists.liveVoiceAssets.isNotEmpty(),
-                            hasMediaTab = lists.mediaAssets.isNotEmpty(),
+                    assignmentAssetListContentArgs = AssignmentAssetListContentArgs(
+                        lists = lists,
+                        tabs = assignmentTabTitles(
+                            assignmentTabTitlesArgs = AssignmentTabTitlesArgs(
+                                hasLocalTab = lists.localAssets.isNotEmpty(),
+                                hasApiTab = lists.apiAssets.isNotEmpty(),
+                                hasProvidedTab = lists.providedAssets.isNotEmpty(),
+                                hasTtsTab = lists.ttsAssets.isNotEmpty(),
+                                hasLiveVoiceTab = lists.liveVoiceAssets.isNotEmpty(),
+                                hasMediaTab = lists.mediaAssets.isNotEmpty(),
+                            ),
                         ),
-                    selectedTabIndex = selectedTabIndexState.intValue,
-                    hasLocalTab = lists.localAssets.isNotEmpty(),
-                    hasOtherTabs =
-                        lists.apiAssets.isNotEmpty() || lists.providedAssets.isNotEmpty() ||
+                        selectedTabIndex = selectedTabIndexState.intValue,
+                        hasLocalTab = lists.localAssets.isNotEmpty(),
+                        hasOtherTabs = lists.apiAssets.isNotEmpty() || lists.providedAssets.isNotEmpty() ||
                             lists.ttsAssets.isNotEmpty() || lists.liveVoiceAssets.isNotEmpty() ||
                             lists.mediaAssets.isNotEmpty(),
-                    selection = selectionState.value,
-                    onTabSelected = callbacks.onTabSelected,
-                    onSelectionChange = callbacks.onSelectionChange,
-                    onOpenLocalConfig = callbacks.onOpenLocalConfig,
-                    onOpenApiConfig = callbacks.onOpenApiConfig,
+                        selection = selectionState.value,
+                        onTabSelected = callbacks.onTabSelected,
+                        onSelectionChange = callbacks.onSelectionChange,
+                        onOpenLocalConfig = callbacks.onOpenLocalConfig,
+                        onOpenApiConfig = callbacks.onOpenApiConfig,
+                    ),
                 )
             }
             is AssignmentSelectionView.LocalConfigList -> {
@@ -321,35 +319,48 @@ private fun AssignmentSelectionHeader(
     }
 }
 
+private data class AssignmentAssetListContentArgs(
+    val lists: AssignmentAssetLists,
+    val tabs: List<String>,
+    val selectedTabIndex: Int,
+    val hasLocalTab: Boolean,
+    val hasOtherTabs: Boolean,
+    val selection: AssignmentSelection?,
+    val onTabSelected: (Int) -> Unit,
+    val onSelectionChange: (AssignmentSelection?) -> Unit,
+    val onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
+    val onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AssignmentAssetListContent(
-    lists: AssignmentAssetLists,
-    tabs: List<String>,
-    selectedTabIndex: Int,
-    hasLocalTab: Boolean,
-    hasOtherTabs: Boolean,
-    selection: AssignmentSelection?,
-    onTabSelected: (Int) -> Unit,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
-    onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
-    onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+    assignmentAssetListContentArgs: AssignmentAssetListContentArgs,
 ) {
     Column {
-        if (tabs.size > 1) {
+        if (assignmentAssetListContentArgs.tabs.size > 1) {
             EnclaveSheetTabRow(
-                selectedTabIndex = selectedTabIndex,
-                tabs = tabs,
-                onTabSelected = onTabSelected,
+                selectedTabIndex = assignmentAssetListContentArgs.selectedTabIndex,
+                tabs = assignmentAssetListContentArgs.tabs,
+                onTabSelected = assignmentAssetListContentArgs.onTabSelected,
             )
         }
 
         AnimatedContent(
-            targetState = assignmentTabTargetIndex(hasLocalTab, hasOtherTabs, selectedTabIndex),
+            targetState =
+                assignmentTabTargetIndex(assignmentAssetListContentArgs
+                    
+                    
+                    
+                    
+                    
+                    .hasLocalTab, assignmentAssetListContentArgs
+                    
+                    .hasOtherTabs, assignmentAssetListContentArgs.selectedTabIndex),
             label = "AssignmentSelectionTabTransition",
             modifier = Modifier.fillMaxWidth(),
         ) { tabIndex ->
-            val currentTabTitle = tabs.getOrNull(tabIndex)
+            val currentTabTitle = assignmentAssetListContentArgs.tabs.getOrNull(tabIndex)
             LazyColumn(
                 modifier =
                     Modifier
@@ -359,12 +370,18 @@ private fun AssignmentAssetListContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (currentTabTitle) {
-                    "Local Models" -> assignmentLocalItems(lists, selection, onOpenLocalConfig)
-                    "API Models" -> assignmentApiItems(lists, selection, onOpenApiConfig)
-                    "Provided Models" -> assignmentProvidedItems(lists, selection, onSelectionChange)
-                    "TTS Providers" -> assignmentTtsItems(lists, selection, onSelectionChange)
-                    "Live Voice Providers" -> assignmentLiveVoiceItems(lists, selection, onSelectionChange)
-                    "Media Providers" -> assignmentMediaItems(lists, selection, onSelectionChange)
+                    "Local Models" -> assignmentLocalItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
+                        .selection, assignmentAssetListContentArgs.onOpenLocalConfig)
+                    "API Models" -> assignmentApiItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
+                        .selection, assignmentAssetListContentArgs.onOpenApiConfig)
+                    "Provided Models" -> assignmentProvidedItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
+                        .selection, assignmentAssetListContentArgs.onSelectionChange)
+                    "TTS Providers" -> assignmentTtsItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
+                        .selection, assignmentAssetListContentArgs.onSelectionChange)
+                    "Live Voice Providers" -> assignmentLiveVoiceItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
+                        .selection, assignmentAssetListContentArgs.onSelectionChange)
+                    "Media Providers" -> assignmentMediaItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
+                        .selection, assignmentAssetListContentArgs.onSelectionChange)
                     else -> {
                         item {
                             Text(

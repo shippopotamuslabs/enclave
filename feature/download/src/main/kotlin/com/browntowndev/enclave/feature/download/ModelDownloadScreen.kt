@@ -158,58 +158,66 @@ internal fun DownloadScreenContent(
                     .padding(top = 16.dp, bottom = chrome.bottom + 16.dp),
         ) {
             DownloadScreenColumnContent(
-                uiState = uiState,
-                hasPermission = hasPermission,
-                onDownloadOptionalPack = onDownloadOptionalPack,
-                onRetryOptionalPack = onRetryOptionalPack,
-                onSkipOptionalPack = onSkipOptionalPack,
-                onRetry = onRetry,
+                downloadScreenColumnContentArgs = DownloadScreenColumnContentArgs(
+                    uiState = uiState,
+                    hasPermission = hasPermission,
+                    onDownloadOptionalPack = onDownloadOptionalPack,
+                    onRetryOptionalPack = onRetryOptionalPack,
+                    onSkipOptionalPack = onSkipOptionalPack,
+                    onRetry = onRetry,
+                ),
             )
         }
     }
 }
 
+private data class DownloadScreenColumnContentArgs(
+    val uiState: DownloadUiState,
+    val hasPermission: Boolean,
+    val onDownloadOptionalPack: (String) -> Unit,
+    val onRetryOptionalPack: (String) -> Unit,
+    val onSkipOptionalPack: (String) -> Unit,
+    val onRetry: () -> Unit,
+)
+
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.DownloadScreenColumnContent(
-    uiState: DownloadUiState,
-    hasPermission: Boolean,
-    onDownloadOptionalPack: (String) -> Unit,
-    onRetryOptionalPack: (String) -> Unit,
-    onSkipOptionalPack: (String) -> Unit,
-    onRetry: () -> Unit,
+    downloadScreenColumnContentArgs: DownloadScreenColumnContentArgs,
 ) {
     // Header
     DownloadHeader(
-        status = uiState.status,
-        progress = uiState.overallProgress,
-        postProcessProgress = uiState.postProcessProgress,
-        modelsComplete = uiState.modelsComplete,
-        modelsTotal = uiState.modelsTotal,
-        speedMBs = uiState.currentSpeedMBs,
-        eta = uiState.estimatedTimeRemaining,
+        status = downloadScreenColumnContentArgs.uiState.status,
+        progress = downloadScreenColumnContentArgs.uiState.overallProgress,
+        postProcessProgress = downloadScreenColumnContentArgs.uiState.postProcessProgress,
+        modelsComplete = downloadScreenColumnContentArgs.uiState.modelsComplete,
+        modelsTotal = downloadScreenColumnContentArgs.uiState.modelsTotal,
+        speedMBs = downloadScreenColumnContentArgs.uiState.currentSpeedMBs,
+        eta = downloadScreenColumnContentArgs.uiState.estimatedTimeRemaining,
     )
     Spacer(modifier = Modifier.height(24.dp))
     // Essentials & optional packs list
     FileProgressList(
-        files = uiState.files,
-        optionalPacks = uiState.optionalPacks,
-        downloadStatus = uiState.status,
-        postProcessProgress = uiState.postProcessProgress,
-        onDownloadOptionalPack = onDownloadOptionalPack,
-        onRetryOptionalPack = onRetryOptionalPack,
-        onSkipOptionalPack = onSkipOptionalPack,
+        fileProgressListArgs = FileProgressListArgs(
+            files = downloadScreenColumnContentArgs.uiState.files,
+            optionalPacks = downloadScreenColumnContentArgs.uiState.optionalPacks,
+            downloadStatus = downloadScreenColumnContentArgs.uiState.status,
+            postProcessProgress = downloadScreenColumnContentArgs.uiState.postProcessProgress,
+            onDownloadOptionalPack = downloadScreenColumnContentArgs.onDownloadOptionalPack,
+            onRetryOptionalPack = downloadScreenColumnContentArgs.onRetryOptionalPack,
+            onSkipOptionalPack = downloadScreenColumnContentArgs.onSkipOptionalPack,
+        ),
         modifier = Modifier.weight(1f),
     )
     Spacer(modifier = Modifier.height(16.dp))
     // Error message
-    uiState.errorMessage?.let { error ->
+    downloadScreenColumnContentArgs.uiState.errorMessage?.let { error ->
         ErrorBanner(
             message = error,
-            onRetry = onRetry,
+            onRetry = downloadScreenColumnContentArgs.onRetry,
         )
     }
     // Background download notice
-    BackgroundNotice(hasPermission = hasPermission)
+    BackgroundNotice(hasPermission = downloadScreenColumnContentArgs.hasPermission)
 }
 
 @Composable

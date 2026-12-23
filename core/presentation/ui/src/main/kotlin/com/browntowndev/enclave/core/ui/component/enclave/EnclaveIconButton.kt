@@ -50,21 +50,23 @@ fun EnclaveSecondaryIconButton(
     borderColor: Color = enclaveBorderColor(),
 ) {
     EnclaveIconButtonSurface(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        size = size,
-        backgroundColor = backgroundColor,
-        borderColor = borderColor,
-        withShadow = true,
-        shadowOffset = EnclaveNeoTokens.subtleButtonShadowOffset,
-        icon = {
+        enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
+            onClick = onClick,
+            enabled = enabled,
+            size = size,
+            backgroundColor = backgroundColor,
+            borderColor = borderColor,
+            withShadow = true,
+            shadowOffset = EnclaveNeoTokens.subtleButtonShadowOffset,
+            icon = {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
             )
         },
+        ),
+        modifier = modifier,
     )
 }
 
@@ -82,21 +84,23 @@ fun EnclaveSecondaryIconButton(
     borderColor: Color = enclaveBorderColor(),
 ) {
     EnclaveIconButtonSurface(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        size = size,
-        backgroundColor = backgroundColor,
-        borderColor = borderColor,
-        withShadow = true,
-        shadowOffset = EnclaveNeoTokens.subtleButtonShadowOffset,
-        icon = {
+        enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
+            onClick = onClick,
+            enabled = enabled,
+            size = size,
+            backgroundColor = backgroundColor,
+            borderColor = borderColor,
+            withShadow = true,
+            shadowOffset = EnclaveNeoTokens.subtleButtonShadowOffset,
+            icon = {
             Icon(
                 painter = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
             )
         },
+        ),
+        modifier = modifier,
     )
 }
 
@@ -145,21 +149,23 @@ fun EnclaveIconButton(
     withShadow: Boolean = false,
 ) {
     EnclaveIconButtonSurface(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        size = size,
-        backgroundColor = backgroundColor,
-        borderColor = borderColor,
-        withShadow = withShadow,
-        shadowOffset = enclaveButtonShadowOffset(),
-        icon = {
+        enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
+            onClick = onClick,
+            enabled = enabled,
+            size = size,
+            backgroundColor = backgroundColor,
+            borderColor = borderColor,
+            withShadow = withShadow,
+            shadowOffset = enclaveButtonShadowOffset(),
+            icon = {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
             )
         },
+        ),
+        modifier = modifier,
     )
 }
 
@@ -178,23 +184,36 @@ fun EnclaveIconButton(
     withShadow: Boolean = false,
 ) {
     EnclaveIconButtonSurface(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        size = size,
-        backgroundColor = backgroundColor,
-        borderColor = borderColor,
-        withShadow = withShadow,
-        shadowOffset = enclaveButtonShadowOffset(),
-        icon = {
+        enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
+            onClick = onClick,
+            enabled = enabled,
+            size = size,
+            backgroundColor = backgroundColor,
+            borderColor = borderColor,
+            withShadow = withShadow,
+            shadowOffset = enclaveButtonShadowOffset(),
+            icon = {
             Icon(
                 painter = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
             )
         },
+        ),
+        modifier = modifier,
     )
 }
+
+private data class EnclaveIconButtonSurfaceArgs(
+    val onClick: () -> Unit,
+    val enabled: Boolean,
+    val size: Dp,
+    val backgroundColor: Color?,
+    val borderColor: Color,
+    val withShadow: Boolean,
+    val shadowOffset: Dp,
+    val icon: @Composable () -> Unit,
+)
 
 /**
  * Single rendering path for both icon-button treatments (ENC-976). A null
@@ -207,19 +226,19 @@ fun EnclaveIconButton(
  */
 @Composable
 private fun EnclaveIconButtonSurface(
-    onClick: () -> Unit,
+    enclaveIconButtonSurfaceArgs: EnclaveIconButtonSurfaceArgs,
     modifier: Modifier,
-    enabled: Boolean,
-    size: Dp,
-    backgroundColor: Color?,
-    borderColor: Color,
-    withShadow: Boolean,
-    shadowOffset: Dp,
-    icon: @Composable () -> Unit,
 ) {
     val shadowColor = enclaveShadowColor()
     val interactionSource = remember { MutableInteractionSource() }
-    val showShadow = backgroundColor != null && withShadow && enabled
+    val showShadow =
+        enclaveIconButtonSurfaceArgs
+            .backgroundColor != null && enclaveIconButtonSurfaceArgs
+            
+            
+            
+            .withShadow && enclaveIconButtonSurfaceArgs
+            .enabled
     val panelShape = EnclaveThemeAccessor.shapes.panel
 
     Box(modifier = modifier) {
@@ -228,25 +247,28 @@ private fun EnclaveIconButtonSurface(
                 Modifier
                     .then(
                         if (showShadow) {
-                            Modifier.padding(end = shadowOffset, bottom = shadowOffset)
+                            Modifier.padding(end =
+                                enclaveIconButtonSurfaceArgs.shadowOffset, bottom = enclaveIconButtonSurfaceArgs.shadowOffset)
                         } else {
                             Modifier
                         },
-                    ).size(size)
+                    ).size(enclaveIconButtonSurfaceArgs.size)
                     .semantics { role = Role.Button }
                     .then(
-                        if (backgroundColor != null) {
+                        if (enclaveIconButtonSurfaceArgs.backgroundColor != null) {
                             Modifier.enclaveSurfaceClipClickable(
+                                enclaveSurfaceClipClickableArgs = EnclaveSurfaceClipClickableArgs(
+                                    indication = ripple(bounded = true),
+                                    interactionSource = interactionSource,
+                                    enabled = enclaveIconButtonSurfaceArgs.enabled,
+                                    onClick = enclaveIconButtonSurfaceArgs.onClick,
+                                    backgroundColor = enclaveIconButtonSurfaceArgs.backgroundColor,
+                                    borderColor = enclaveIconButtonSurfaceArgs.borderColor,
+                                    withShadow = showShadow,
+                                    shadowColor = shadowColor,
+                                    shadowOffset = enclaveIconButtonSurfaceArgs.shadowOffset,
+                                ),
                                 shape = panelShape,
-                                indication = ripple(bounded = true),
-                                interactionSource = interactionSource,
-                                enabled = enabled,
-                                onClick = onClick,
-                                backgroundColor = backgroundColor,
-                                borderColor = borderColor,
-                                withShadow = showShadow,
-                                shadowColor = shadowColor,
-                                shadowOffset = shadowOffset,
                             )
                         } else {
                             Modifier
@@ -254,14 +276,14 @@ private fun EnclaveIconButtonSurface(
                                 .clickable(
                                     interactionSource = interactionSource,
                                     indication = ripple(bounded = true),
-                                    enabled = enabled,
-                                    onClick = onClick,
+                                    enabled = enclaveIconButtonSurfaceArgs.enabled,
+                                    onClick = enclaveIconButtonSurfaceArgs.onClick,
                                 )
                         },
                     ),
             contentAlignment = Alignment.Center,
         ) {
-            icon()
+            enclaveIconButtonSurfaceArgs.icon()
         }
     }
 }

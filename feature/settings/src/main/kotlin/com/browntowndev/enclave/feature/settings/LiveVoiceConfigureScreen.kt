@@ -77,12 +77,14 @@ fun LiveVoiceConfigureScreen(
         ProviderDropdownSection(draft, onLiveVoiceAssetFieldChange)
 
         LiveVoiceApiKeySection(
-            uiState = uiState,
-            draft = draft,
-            apiKey = apiKey,
-            isKeySaved = isKeySaved,
-            onApiKeyChange = onApiKeyChange,
-            onSelectReusableApiCredential = onSelectReusableApiCredential,
+            liveVoiceApiKeySectionArgs = LiveVoiceApiKeySectionArgs(
+                uiState = uiState,
+                draft = draft,
+                apiKey = apiKey,
+                isKeySaved = isKeySaved,
+                onApiKeyChange = onApiKeyChange,
+                onSelectReusableApiCredential = onSelectReusableApiCredential,
+            ),
         )
 
         EnclaveOutlinedTextField(
@@ -93,13 +95,15 @@ fun LiveVoiceConfigureScreen(
         )
 
         ModelDiscoverySection(
-            draft = draft,
-            discovery = uiState.liveVoiceProviderEditor.discovery,
-            apiKey = apiKey,
-            isKeySaved = isKeySaved,
-            onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
-            onFetchLiveVoiceModels = onFetchLiveVoiceModels,
-            onShowModelSelectionSheet = { showModelSelectionSheet = true },
+            modelDiscoverySectionArgs = ModelDiscoverySectionArgs(
+                draft = draft,
+                discovery = uiState.liveVoiceProviderEditor.discovery,
+                apiKey = apiKey,
+                isKeySaved = isKeySaved,
+                onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
+                onFetchLiveVoiceModels = onFetchLiveVoiceModels,
+                onShowModelSelectionSheet = { showModelSelectionSheet = true },
+            ),
         )
 
         CustomBaseUrlFieldIfSupported(draft, onLiveVoiceAssetFieldChange)
@@ -117,15 +121,17 @@ fun LiveVoiceConfigureScreen(
     }
 
     ModelSelectionSheetIfVisible(
-        show = showModelSelectionSheet,
-        uiState = uiState,
-        draft = draft,
-        onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
-        onUpdateModelSearchQuery = onUpdateModelSearchQuery,
-        onToggleModelProviderFilter = onToggleModelProviderFilter,
-        onClearModelProviderFilters = onClearModelProviderFilters,
-        onUpdateModelSortOption = onUpdateModelSortOption,
-        onDismiss = { showModelSelectionSheet = false },
+        modelSelectionSheetIfVisibleArgs = ModelSelectionSheetIfVisibleArgs(
+            show = showModelSelectionSheet,
+            uiState = uiState,
+            draft = draft,
+            onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
+            onUpdateModelSearchQuery = onUpdateModelSearchQuery,
+            onToggleModelProviderFilter = onToggleModelProviderFilter,
+            onClearModelProviderFilters = onClearModelProviderFilters,
+            onUpdateModelSortOption = onUpdateModelSortOption,
+            onDismiss = { showModelSelectionSheet = false },
+        ),
     )
 }
 
@@ -165,57 +171,65 @@ private fun ProviderDropdownSection(
     )
 }
 
+private data class LiveVoiceApiKeySectionArgs(
+    val uiState: SettingsUiState,
+    val draft: LiveVoiceProviderAssetUi,
+    val apiKey: String,
+    val isKeySaved: Boolean,
+    val onApiKeyChange: (String) -> Unit,
+    val onSelectReusableApiCredential: (String?) -> Unit,
+)
+
 @Composable
 private fun LiveVoiceApiKeySection(
-    uiState: SettingsUiState,
-    draft: LiveVoiceProviderAssetUi,
-    apiKey: String,
-    isKeySaved: Boolean,
-    onApiKeyChange: (String) -> Unit,
-    onSelectReusableApiCredential: (String?) -> Unit,
+    liveVoiceApiKeySectionArgs: LiveVoiceApiKeySectionArgs,
 ) {
     val reusableCredentials =
         reusableCredentialsForProvider(
-            provider = draft.provider,
-            apiAssets = uiState.apiProvidersSheet.assets,
-            mediaAssets = uiState.mediaProvidersSheet.assets,
-            ttsAssets = uiState.ttsProvidersSheet.assets,
-            liveVoiceAssets = uiState.liveVoiceProvidersSheet.assets,
-            excludeLiveVoiceProviderId = draft.id.takeIf { it.isNotEmpty() },
+            provider = liveVoiceApiKeySectionArgs.draft.provider,
+            apiAssets = liveVoiceApiKeySectionArgs.uiState.apiProvidersSheet.assets,
+            mediaAssets = liveVoiceApiKeySectionArgs.uiState.mediaProvidersSheet.assets,
+            ttsAssets = liveVoiceApiKeySectionArgs.uiState.ttsProvidersSheet.assets,
+            liveVoiceAssets = liveVoiceApiKeySectionArgs.uiState.liveVoiceProvidersSheet.assets,
+            excludeLiveVoiceProviderId = liveVoiceApiKeySectionArgs.draft.id.takeIf { it.isNotEmpty() },
         )
-    val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
+    val canUseStoredCredential = liveVoiceApiKeySectionArgs.draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 
     ApiKeyWithReuseSection(
         reusableCredentials = reusableCredentials,
-        selectedReusableCredential = uiState.liveVoiceProviderEditor.selectedReusableCredential,
+        selectedReusableCredential = liveVoiceApiKeySectionArgs.uiState.liveVoiceProviderEditor.selectedReusableCredential,
         canUseStoredCredential = canUseStoredCredential,
-        apiKey = apiKey,
-        keyPresent = isKeySaved,
-        onApiKeyChange = onApiKeyChange,
-        onSelectReusableCredential = onSelectReusableApiCredential,
+        apiKey = liveVoiceApiKeySectionArgs.apiKey,
+        keyPresent = liveVoiceApiKeySectionArgs.isKeySaved,
+        onApiKeyChange = liveVoiceApiKeySectionArgs.onApiKeyChange,
+        onSelectReusableCredential = liveVoiceApiKeySectionArgs.onSelectReusableApiCredential,
     )
 }
 
+private data class ModelDiscoverySectionArgs(
+    val draft: LiveVoiceProviderAssetUi,
+    val discovery: com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState,
+    val apiKey: String,
+    val isKeySaved: Boolean,
+    val onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
+    val onFetchLiveVoiceModels: () -> Unit,
+    val onShowModelSelectionSheet: () -> Unit,
+)
+
 @Composable
 private fun ModelDiscoverySection(
-    draft: LiveVoiceProviderAssetUi,
-    discovery: com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState,
-    apiKey: String,
-    isKeySaved: Boolean,
-    onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
-    onFetchLiveVoiceModels: () -> Unit,
-    onShowModelSelectionSheet: () -> Unit,
+    modelDiscoverySectionArgs: ModelDiscoverySectionArgs,
 ) {
-    val hasModels = discovery.models.isNotEmpty()
+    val hasModels = modelDiscoverySectionArgs.discovery.models.isNotEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LiveVoiceModelField(
-            draft = draft,
+            draft = modelDiscoverySectionArgs.draft,
             hasModels = hasModels,
-            onLiveVoiceAssetFieldChange = onLiveVoiceAssetFieldChange,
-            onShowModelSelectionSheet = onShowModelSelectionSheet,
+            onLiveVoiceAssetFieldChange = modelDiscoverySectionArgs.onLiveVoiceAssetFieldChange,
+            onShowModelSelectionSheet = modelDiscoverySectionArgs.onShowModelSelectionSheet,
         )
         Text(
-            text = modelHintFor(discovery, hasModels),
+            text = modelHintFor(modelDiscoverySectionArgs.discovery, hasModels),
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
             color = EnclaveThemeAccessor.colors.textMuted,
             modifier =
@@ -223,7 +237,7 @@ private fun ModelDiscoverySection(
                     .fillMaxWidth()
                     .padding(start = 16.dp, top = 4.dp, end = 16.dp),
         )
-        if (discovery.isTruncated) {
+        if (modelDiscoverySectionArgs.discovery.isTruncated) {
             Text(
                 text = "Model list may be incomplete (provider catalog truncated). You can still enter a model ID manually.",
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
@@ -236,11 +250,13 @@ private fun ModelDiscoverySection(
         }
 
         LiveVoiceFetchButton(
-            discovery = discovery,
-            hasModels = hasModels,
-            apiKey = apiKey,
-            isKeySaved = isKeySaved,
-            onFetchLiveVoiceModels = onFetchLiveVoiceModels,
+            liveVoiceFetchButtonArgs = LiveVoiceFetchButtonArgs(
+                discovery = modelDiscoverySectionArgs.discovery,
+                hasModels = hasModels,
+                apiKey = modelDiscoverySectionArgs.apiKey,
+                isKeySaved = modelDiscoverySectionArgs.isKeySaved,
+                onFetchLiveVoiceModels = modelDiscoverySectionArgs.onFetchLiveVoiceModels,
+            ),
             modifier = Modifier.align(Alignment.End),
         )
     }
@@ -283,33 +299,46 @@ private fun LiveVoiceModelField(
     }
 }
 
+private data class LiveVoiceFetchButtonArgs(
+    val discovery: com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState,
+    val hasModels: Boolean,
+    val apiKey: String,
+    val isKeySaved: Boolean,
+    val onFetchLiveVoiceModels: () -> Unit,
+)
+
 @Composable
 private fun LiveVoiceFetchButton(
-    discovery: com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState,
-    hasModels: Boolean,
-    apiKey: String,
-    isKeySaved: Boolean,
-    onFetchLiveVoiceModels: () -> Unit,
+    liveVoiceFetchButtonArgs: LiveVoiceFetchButtonArgs,
     modifier: Modifier = Modifier,
 ) {
-    val canFetch = !discovery.isLoading && (apiKey.isNotBlank() || isKeySaved)
+    val canFetch =
+        !liveVoiceFetchButtonArgs.discovery.isLoading && (liveVoiceFetchButtonArgs
+            
+            
+            .apiKey
+            
+            
+            
+            .isNotBlank() || liveVoiceFetchButtonArgs
+            .isKeySaved)
     EnclaveTextButton(
-        onClick = onFetchLiveVoiceModels,
+        onClick = liveVoiceFetchButtonArgs.onFetchLiveVoiceModels,
         enabled = canFetch,
         modifier = modifier,
     ) {
-        if (discovery.isLoading) {
+        if (liveVoiceFetchButtonArgs.discovery.isLoading) {
             EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Loading models\u2026")
         } else {
             Icon(
-                imageVector = if (hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome,
+                imageVector = if (liveVoiceFetchButtonArgs.hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(if (hasModels) "Refresh Models" else "Discover Models")
+            Text(if (liveVoiceFetchButtonArgs.hasModels) "Refresh Models" else "Discover Models")
         }
     }
 }
@@ -347,35 +376,40 @@ private fun VoiceDropdownSection(
     )
 }
 
+private data class ModelSelectionSheetIfVisibleArgs(
+    val show: Boolean,
+    val uiState: SettingsUiState,
+    val draft: LiveVoiceProviderAssetUi,
+    val onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
+    val onUpdateModelSearchQuery: (String) -> Unit,
+    val onToggleModelProviderFilter: (String) -> Unit,
+    val onClearModelProviderFilters: () -> Unit,
+    val onUpdateModelSortOption: (ModelSortOption) -> Unit,
+    val onDismiss: () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelSelectionSheetIfVisible(
-    show: Boolean,
-    uiState: SettingsUiState,
-    draft: LiveVoiceProviderAssetUi,
-    onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
-    onUpdateModelSearchQuery: (String) -> Unit,
-    onToggleModelProviderFilter: (String) -> Unit,
-    onClearModelProviderFilters: () -> Unit,
-    onUpdateModelSortOption: (ModelSortOption) -> Unit,
-    onDismiss: () -> Unit,
+    modelSelectionSheetIfVisibleArgs: ModelSelectionSheetIfVisibleArgs,
 ) {
-    if (!show) return
-    val discovery = uiState.liveVoiceProviderEditor.discovery
+    if (!modelSelectionSheetIfVisibleArgs.show) return
+    val discovery = modelSelectionSheetIfVisibleArgs.uiState.liveVoiceProviderEditor.discovery
     ModelSelectionBottomSheet(
         availableModels = discovery.models,
         filteredModels = discovery.filteredModels,
         searchQuery = discovery.searchQuery,
         providerFilters = discovery.providerFilters,
         sortOption = discovery.sortOption,
-        onUpdateSearchQuery = onUpdateModelSearchQuery,
-        onToggleProviderFilter = onToggleModelProviderFilter,
-        onClearProviderFilters = onClearModelProviderFilters,
-        onUpdateSortOption = onUpdateModelSortOption,
+        onUpdateSearchQuery = modelSelectionSheetIfVisibleArgs.onUpdateModelSearchQuery,
+        onToggleProviderFilter = modelSelectionSheetIfVisibleArgs.onToggleModelProviderFilter,
+        onClearProviderFilters = modelSelectionSheetIfVisibleArgs.onClearModelProviderFilters,
+        onUpdateSortOption = modelSelectionSheetIfVisibleArgs.onUpdateModelSortOption,
         onModelSelected = { selectedModelId ->
-            onLiveVoiceAssetFieldChange(draft.copy(modelName = selectedModelId))
+            modelSelectionSheetIfVisibleArgs.onLiveVoiceAssetFieldChange(modelSelectionSheetIfVisibleArgs.draft.copy(modelName =
+                selectedModelId))
         },
-        onDismissRequest = onDismiss,
+        onDismissRequest = modelSelectionSheetIfVisibleArgs.onDismiss,
     )
 }
 

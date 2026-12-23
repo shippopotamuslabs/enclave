@@ -44,36 +44,42 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 private const val GENERATING_SHIMMER_DURATION_MS = 1_400
 
+internal data class GalleryGridRowArgs(
+    val rowItems: List<StudioMediaUi>,
+    val selectedIds: Set<String>,
+    val placeholderCount: Int = 0,
+    val onMediaClick: (String) -> Unit,
+    val onMediaLongClick: (String) -> Unit,
+)
+
 @Composable
 internal fun GalleryGridRow(
-    rowItems: List<StudioMediaUi>,
-    selectedIds: Set<String>,
-    placeholderCount: Int = 0,
-    onMediaClick: (String) -> Unit,
-    onMediaLongClick: (String) -> Unit,
+    galleryGridRowArgs: GalleryGridRowArgs,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        rowItems.forEach { asset ->
+        galleryGridRowArgs.rowItems.forEach { asset ->
             Box(modifier = Modifier.weight(1f)) {
                 GalleryItem(
-                    asset = asset,
-                    isSelected = asset.id in selectedIds,
-                    selectionModeActive = selectedIds.isNotEmpty(),
-                    onMediaClick = onMediaClick,
-                    onMediaLongClick = onMediaLongClick,
+                    galleryItemArgs = GalleryItemArgs(
+                        asset = asset,
+                        isSelected = asset.id in galleryGridRowArgs.selectedIds,
+                        selectionModeActive = galleryGridRowArgs.selectedIds.isNotEmpty(),
+                        onMediaClick = galleryGridRowArgs.onMediaClick,
+                        onMediaLongClick = galleryGridRowArgs.onMediaLongClick,
+                    ),
                 )
             }
         }
-        repeat(placeholderCount) {
+        repeat(galleryGridRowArgs.placeholderCount) {
             Box(modifier = Modifier.weight(1f)) {
                 GeneratingPlaceholderItem()
             }
         }
-        GridRemainderSpacer(itemCount = rowItems.size + placeholderCount)
+        GridRemainderSpacer(itemCount = galleryGridRowArgs.rowItems.size + galleryGridRowArgs.placeholderCount)
     }
 }
 
@@ -86,27 +92,32 @@ private fun RowScope.GridRemainderSpacer(itemCount: Int) {
     }
 }
 
+internal data class SelectableMediaTileArgs(
+    val isSelected: Boolean,
+    val aspectRatio: Float,
+    val onClick: () -> Unit,
+    val onLongClick: () -> Unit,
+    val selectionMarkVisible: Boolean,
+    val overlay: @Composable BoxScope.() -> Unit = {},
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SelectableMediaTile(
-    isSelected: Boolean,
-    aspectRatio: Float,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    selectionMarkVisible: Boolean,
+    selectableMediaTileArgs: SelectableMediaTileArgs,
     modifier: Modifier = Modifier,
-    overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.(Shape) -> Unit,
 ) {
     // ShippopotamusSpacing.s12 is 12.dp and ShippopotamusSpacing.s8 is 8.dp, so the
     // shared scaffold uses the tokens where the two tiles previously used a token
     // (AlbumMediaItem) and the identical literal values (GalleryItem).
+    val overlay = selectableMediaTileArgs.overlay
     val padding by animateDpAsState(
-        targetValue = if (isSelected) ShippopotamusSpacing.s12 else 0.dp,
+        targetValue = if (selectableMediaTileArgs.isSelected) ShippopotamusSpacing.s12 else 0.dp,
         label = "selection_padding",
     )
     val cornerRadius by animateDpAsState(
-        targetValue = if (isSelected) EnclaveThemeAccessor.shapes.extraSmallCorner else 0.dp,
+        targetValue = if (selectableMediaTileArgs.isSelected) EnclaveThemeAccessor.shapes.extraSmallCorner else 0.dp,
         label = "selection_corner_radius",
     )
     val tileShape = RoundedCornerShape(cornerRadius)
@@ -114,14 +125,14 @@ internal fun SelectableMediaTile(
     Box(
         modifier =
             modifier
-                .aspectRatio(aspectRatio)
+                .aspectRatio(selectableMediaTileArgs.aspectRatio)
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick,
+                    onClick = selectableMediaTileArgs.onClick,
+                    onLongClick = selectableMediaTileArgs.onLongClick,
                 ).padding(padding)
                 .then(
-                    if (isSelected) {
+                    if (selectableMediaTileArgs.isSelected) {
                         Modifier.border(
                             width = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
                             color = enclaveBorderColor(),
@@ -134,9 +145,9 @@ internal fun SelectableMediaTile(
     ) {
         content(tileShape)
         overlay()
-        if (selectionMarkVisible) {
+        if (selectableMediaTileArgs.selectionMarkVisible) {
             EnclaveSelectionMark(
-                selected = isSelected,
+                selected = selectableMediaTileArgs.isSelected,
                 modifier =
                     Modifier
                         .align(Alignment.TopStart)
@@ -146,29 +157,35 @@ internal fun SelectableMediaTile(
     }
 }
 
+private data class GalleryItemArgs(
+    val asset: StudioMediaUi,
+    val isSelected: Boolean,
+    val selectionModeActive: Boolean,
+    val onMediaClick: (String) -> Unit,
+    val onMediaLongClick: (String) -> Unit,
+)
+
 @Composable
 private fun GalleryItem(
-    asset: StudioMediaUi,
-    isSelected: Boolean,
-    selectionModeActive: Boolean,
-    onMediaClick: (String) -> Unit,
-    onMediaLongClick: (String) -> Unit,
+    galleryItemArgs: GalleryItemArgs,
     modifier: Modifier = Modifier,
 ) {
     SelectableMediaTile(
-        isSelected = isSelected,
-        aspectRatio = 1f,
-        onClick = { onMediaClick(asset.id) },
-        onLongClick = { onMediaLongClick(asset.id) },
-        selectionMarkVisible = selectionModeActive && asset.albumId == null,
-        modifier = modifier,
-        overlay = {
-            if (asset.albumId != null) {
+        selectableMediaTileArgs = SelectableMediaTileArgs(
+            isSelected = galleryItemArgs.isSelected,
+            aspectRatio = 1f,
+            onClick = { galleryItemArgs.onMediaClick(galleryItemArgs.asset.id) },
+            onLongClick = { galleryItemArgs.onMediaLongClick(galleryItemArgs.asset.id) },
+            selectionMarkVisible = galleryItemArgs.selectionModeActive && galleryItemArgs.asset.albumId == null,
+            overlay = {
+            if (galleryItemArgs.asset.albumId != null) {
                 GallerySavedBadge()
             }
         },
+        ),
+        modifier = modifier,
     ) { tileShape ->
-        GalleryTileContent(asset = asset, tileShape = tileShape)
+        GalleryTileContent(asset = galleryItemArgs.asset, tileShape = tileShape)
     }
 }
 

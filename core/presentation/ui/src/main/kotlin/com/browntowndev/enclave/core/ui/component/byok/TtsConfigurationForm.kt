@@ -89,13 +89,15 @@ fun TtsConfigurationForm(
     )
 
     TtsModelDiscoverySection(
-        draft = draft,
-        discovery = discovery,
-        apiKey = apiKey,
-        isKeySaved = isKeySaved,
-        onAssetChange = onAssetChange,
-        onFetchModels = discoveryCallbacks.onFetchModels,
-        onOpenModelSelection = { showModelSelectionSheet = true },
+        ttsModelDiscoverySectionArgs = TtsModelDiscoverySectionArgs(
+            draft = draft,
+            discovery = discovery,
+            apiKey = apiKey,
+            isKeySaved = isKeySaved,
+            onAssetChange = onAssetChange,
+            onFetchModels = discoveryCallbacks.onFetchModels,
+            onOpenModelSelection = { showModelSelectionSheet = true },
+        ),
     )
 
     TtsBaseUrlField(draft = draft, onAssetChange = onAssetChange)
@@ -155,36 +157,41 @@ private fun TtsProviderField(
     )
 }
 
+private data class TtsModelDiscoverySectionArgs(
+    val draft: TtsProviderAssetUi,
+    val discovery: ApiModelDiscoveryUiState,
+    val apiKey: String,
+    val isKeySaved: Boolean,
+    val onAssetChange: (TtsProviderAssetUi) -> Unit,
+    val onFetchModels: () -> Unit,
+    val onOpenModelSelection: () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TtsModelDiscoverySection(
-    draft: TtsProviderAssetUi,
-    discovery: ApiModelDiscoveryUiState,
-    apiKey: String,
-    isKeySaved: Boolean,
-    onAssetChange: (TtsProviderAssetUi) -> Unit,
-    onFetchModels: () -> Unit,
-    onOpenModelSelection: () -> Unit,
+    ttsModelDiscoverySectionArgs: TtsModelDiscoverySectionArgs,
 ) {
-    if (draft.provider.supportsTtsModelDiscovery) {
-        val hasModels = discovery.models.isNotEmpty()
+    if (ttsModelDiscoverySectionArgs.draft.provider.supportsTtsModelDiscovery) {
+        val hasModels = ttsModelDiscoverySectionArgs.discovery.models.isNotEmpty()
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val modelHint =
                 when {
-                    discovery.isLoading -> "Fetching models..."
-                    hasModels -> "${discovery.models.size} models discovered"
+                    ttsModelDiscoverySectionArgs.discovery.isLoading -> "Fetching models..."
+                    hasModels -> "${ttsModelDiscoverySectionArgs.discovery.models.size} models discovered"
                     else -> "Discover models or enter a model ID manually"
                 }
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .then(if (hasModels) Modifier.clickable { onOpenModelSelection() } else Modifier),
+                        .then(if (hasModels) Modifier.clickable { ttsModelDiscoverySectionArgs.onOpenModelSelection() } else Modifier),
             ) {
                 EnclaveOutlinedTextField(
-                    value = draft.modelName ?: draft.provider.ttsDefaultModelId ?: "",
-                    onValueChange = { onAssetChange(draft.copy(modelName = it)) },
+                    value =
+                        ttsModelDiscoverySectionArgs.draft.modelName ?: ttsModelDiscoverySectionArgs.draft.provider.ttsDefaultModelId ?: "",
+                    onValueChange = { ttsModelDiscoverySectionArgs.onAssetChange(ttsModelDiscoverySectionArgs.draft.copy(modelName = it)) },
                     readOnly = hasModels,
                     enabled = !hasModels,
                     label = { Text("Model ID") },
@@ -213,13 +220,13 @@ private fun TtsModelDiscoverySection(
                         .fillMaxWidth()
                         .padding(start = 16.dp, top = 4.dp, end = 16.dp),
             )
-            DiscoveryTruncationNotice(isTruncated = discovery.isTruncated)
+            DiscoveryTruncationNotice(isTruncated = ttsModelDiscoverySectionArgs.discovery.isTruncated)
 
             TtsDiscoverModelsButton(
-                discovery = discovery,
+                discovery = ttsModelDiscoverySectionArgs.discovery,
                 hasModels = hasModels,
-                canFetch = apiKey.isNotBlank() || isKeySaved,
-                onFetchModels = onFetchModels,
+                canFetch = ttsModelDiscoverySectionArgs.apiKey.isNotBlank() || ttsModelDiscoverySectionArgs.isKeySaved,
+                onFetchModels = ttsModelDiscoverySectionArgs.onFetchModels,
             )
         }
     }

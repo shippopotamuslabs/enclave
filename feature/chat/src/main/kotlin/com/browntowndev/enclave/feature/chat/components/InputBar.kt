@@ -107,40 +107,41 @@ fun InputBar(
 
     val attachmentAction =
         InputBarSheetHost(
-            showAttachmentSheet = showAttachmentSheet,
-            sheetState = sheetState,
-            canAttachPhoto = canAttachPhoto,
-            photoAttachmentDisabledReason = photoAttachmentDisabledReason,
-            onShowAttachmentSheetChange = { showAttachmentSheet = it },
-            onImageAttach = onImageAttach,
-            onFileAttach = onFileAttach,
-            isActiveVoiceInput = speechState.isActiveVoiceInput,
+            inputBarSheetHostArgs = InputBarSheetHostArgs(
+                showAttachmentSheet = showAttachmentSheet,
+                sheetState = sheetState,
+                canAttachPhoto = canAttachPhoto,
+                photoAttachmentDisabledReason = photoAttachmentDisabledReason,
+                onShowAttachmentSheetChange = { showAttachmentSheet = it },
+                onImageAttach = onImageAttach,
+                onFileAttach = onFileAttach,
+                isActiveVoiceInput = speechState.isActiveVoiceInput,
+            ),
         )
 
     InputBarUniversal(
-        modifier = modifier,
-        fieldState =
-            InputBarFieldState(
+        inputBarUniversalArgs = InputBarUniversalArgs(
+            fieldState = InputBarFieldState(
                 inputText = inputText, speechState = speechState,
                 selectedImageUris = selectedImageUris, selectedFileName = selectedFileName,
                 showUndoDictationCleanup = showUndoDictationCleanup, isSpeechIdle = isSpeechIdle,
             ),
-        controlState =
-            InputBarControlState(
+            controlState = InputBarControlState(
                 isExpanded = isExpanded, isGenerating = isGenerating,
                 canStop = canStop, isGlobalInferenceBlocked = isGlobalInferenceBlocked,
                 isLiveVoiceEnabled = isLiveVoiceEnabled,
             ),
-        callbacks =
-            InputBarCallbacks(
+            callbacks = InputBarCallbacks(
                 onInputChange = onInputChange, onSend = onSend,
                 onStop = onStopGenerating, onClearImage = onClearImage,
                 onClearFile = onClearFile, onUndoDictationCleanup = onUndoDictationCleanup,
                 onCollapse = { isExpanded = false }, onExpandToggle = { isExpanded = !isExpanded },
             ),
-        micActions = micPermissionActions,
-        focusRequester = focusRequester,
-        attachmentAction = attachmentAction,
+            micActions = micPermissionActions,
+            focusRequester = focusRequester,
+            attachmentAction = attachmentAction,
+        ),
+        modifier = modifier,
     )
 }
 
@@ -172,120 +173,107 @@ private class InputBarCallbacks(
     val onExpandToggle: () -> Unit,
 )
 
+private data class InputBarUniversalArgs(
+    val fieldState: InputBarFieldState,
+    val controlState: InputBarControlState,
+    val callbacks: InputBarCallbacks,
+    val micActions: MicPermissionActions,
+    val focusRequester: FocusRequester,
+    val attachmentAction: (@Composable RowScope.() -> Unit)?,
+)
+
 @Composable
 private fun InputBarUniversal(
+    inputBarUniversalArgs: InputBarUniversalArgs,
     modifier: Modifier,
-    fieldState: InputBarFieldState,
-    controlState: InputBarControlState,
-    callbacks: InputBarCallbacks,
-    micActions: MicPermissionActions,
-    focusRequester: FocusRequester,
-    attachmentAction: (@Composable RowScope.() -> Unit)?,
 ) {
     UniversalInputBar(
-        isExpanded = controlState.isExpanded,
+        isExpanded = inputBarUniversalArgs.controlState.isExpanded,
         shape = EnclaveThemeAccessor.shapes.inputBarShape,
         modifier =
             inputBarModifier(
                 base = modifier,
-                isExpanded = controlState.isExpanded,
-                isVoiceActive = fieldState.speechState.isActiveVoiceInput,
-                onClick = { focusRequester.requestFocus() },
+                isExpanded = inputBarUniversalArgs.controlState.isExpanded,
+                isVoiceActive = inputBarUniversalArgs.fieldState.speechState.isActiveVoiceInput,
+                onClick = { inputBarUniversalArgs.focusRequester.requestFocus() },
             ),
         attachmentContent = {
             InputBarAttachmentContent(
-                isSpeechIdle = fieldState.isSpeechIdle,
-                showUndoDictationCleanup = fieldState.showUndoDictationCleanup,
-                selectedImageUris = fieldState.selectedImageUris,
-                selectedFileName = fieldState.selectedFileName,
-                onUndoDictationCleanup = callbacks.onUndoDictationCleanup,
-                onClearImage = callbacks.onClearImage,
-                onClearFile = callbacks.onClearFile,
+                inputBarAttachmentContentArgs = InputBarAttachmentContentArgs(
+                    isSpeechIdle = inputBarUniversalArgs.fieldState.isSpeechIdle,
+                    showUndoDictationCleanup = inputBarUniversalArgs.fieldState.showUndoDictationCleanup,
+                    selectedImageUris = inputBarUniversalArgs.fieldState.selectedImageUris,
+                    selectedFileName = inputBarUniversalArgs.fieldState.selectedFileName,
+                    onUndoDictationCleanup = inputBarUniversalArgs.callbacks.onUndoDictationCleanup,
+                    onClearImage = inputBarUniversalArgs.callbacks.onClearImage,
+                    onClearFile = inputBarUniversalArgs.callbacks.onClearFile,
+                ),
             )
         },
         inputContent = {
             UniversalPromptTextField(
-                value = fieldState.inputText,
-                onValueChange = callbacks.onInputChange,
-                speechState = fieldState.speechState.toSpeechState(),
+                value = inputBarUniversalArgs.fieldState.inputText,
+                onValueChange = inputBarUniversalArgs.callbacks.onInputChange,
+                speechState = inputBarUniversalArgs.fieldState.speechState.toSpeechState(),
                 idlePlaceholder = "Enter the Enclave",
-                isExpanded = controlState.isExpanded,
-                focusRequester = focusRequester,
+                isExpanded = inputBarUniversalArgs.controlState.isExpanded,
+                focusRequester = inputBarUniversalArgs.focusRequester,
             )
         },
-        actionContent = attachmentAction,
+        actionContent = inputBarUniversalArgs.attachmentAction,
         trailingAction = {
             UniversalVoiceTrailingAction(
-                inputText = fieldState.inputText,
-                speechState = fieldState.speechState.toSpeechState(),
-                isGenerating = controlState.isGenerating,
-                canStop = controlState.canStop,
-                onSend = callbacks.onSend,
-                onStop = callbacks.onStop,
-                onMicClick = micActions.onMicClickWithPermission,
-                isGlobalInferenceBlocked = controlState.isGlobalInferenceBlocked,
-                onCollapse = callbacks.onCollapse,
-                onLiveVoiceClick = micActions.onLiveVoiceClickWithPermission,
-                isLiveVoiceEnabled = controlState.isLiveVoiceEnabled,
-                isExpanded = controlState.isExpanded,
-                onExpandToggle = callbacks.onExpandToggle,
+                inputText = inputBarUniversalArgs.fieldState.inputText,
+                speechState = inputBarUniversalArgs.fieldState.speechState.toSpeechState(),
+                isGenerating = inputBarUniversalArgs.controlState.isGenerating,
+                canStop = inputBarUniversalArgs.controlState.canStop,
+                onSend = inputBarUniversalArgs.callbacks.onSend,
+                onStop = inputBarUniversalArgs.callbacks.onStop,
+                onMicClick = inputBarUniversalArgs.micActions.onMicClickWithPermission,
+                isGlobalInferenceBlocked = inputBarUniversalArgs.controlState.isGlobalInferenceBlocked,
+                onCollapse = inputBarUniversalArgs.callbacks.onCollapse,
+                onLiveVoiceClick = inputBarUniversalArgs.micActions.onLiveVoiceClickWithPermission,
+                isLiveVoiceEnabled = inputBarUniversalArgs.controlState.isLiveVoiceEnabled,
+                isExpanded = inputBarUniversalArgs.controlState.isExpanded,
+                onExpandToggle = inputBarUniversalArgs.callbacks.onExpandToggle,
             )
         },
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+private data class InputBarSheetHostArgs(
+    val showAttachmentSheet: Boolean,
+    val sheetState: androidx.compose.material3.SheetState,
+    val canAttachPhoto: Boolean,
+    val photoAttachmentDisabledReason: String?,
+    val onShowAttachmentSheetChange: (Boolean) -> Unit,
+    val onImageAttach: () -> Unit,
+    val onFileAttach: () -> Unit,
+    val isActiveVoiceInput: Boolean,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InputBarSheetHost(
-    showAttachmentSheet: Boolean,
-    sheetState: androidx.compose.material3.SheetState,
-    canAttachPhoto: Boolean,
-    photoAttachmentDisabledReason: String?,
-    onShowAttachmentSheetChange: (Boolean) -> Unit,
-    onImageAttach: () -> Unit,
-    onFileAttach: () -> Unit,
-    isActiveVoiceInput: Boolean,
+    inputBarSheetHostArgs: InputBarSheetHostArgs,
 ): (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? {
     InputBarAttachmentSheetHost(
-        showAttachmentSheet = showAttachmentSheet,
-        sheetState = sheetState,
-        canAttachPhoto = canAttachPhoto,
-        photoAttachmentDisabledReason = photoAttachmentDisabledReason,
-        onShowAttachmentSheetChange = onShowAttachmentSheetChange,
-        onImageAttach = onImageAttach,
-        onFileAttach = onFileAttach,
+        inputBarSheetHostArgs = inputBarSheetHostArgs,
     )
     return inputBarAttachmentAction(
-        isActiveVoiceInput = isActiveVoiceInput,
-        onShowAttachmentSheet = { onShowAttachmentSheetChange(true) },
+        isActiveVoiceInput = inputBarSheetHostArgs.isActiveVoiceInput,
+        onShowAttachmentSheet = { inputBarSheetHostArgs.onShowAttachmentSheetChange(true) },
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InputBarAttachmentSheetHost(
-    showAttachmentSheet: Boolean,
-    sheetState: androidx.compose.material3.SheetState,
-    canAttachPhoto: Boolean,
-    photoAttachmentDisabledReason: String?,
-    onShowAttachmentSheetChange: (Boolean) -> Unit,
-    onImageAttach: () -> Unit,
-    onFileAttach: () -> Unit,
+    inputBarSheetHostArgs: InputBarSheetHostArgs,
 ) {
     AttachmentSheetContent(
-        visible = showAttachmentSheet,
-        sheetState = sheetState,
-        canAttachPhoto = canAttachPhoto,
-        photoAttachmentDisabledReason = photoAttachmentDisabledReason,
-        onDismiss = { onShowAttachmentSheetChange(false) },
-        onImageAttachClick = {
-            onShowAttachmentSheetChange(false)
-            onImageAttach()
-        },
-        onFileAttachClick = {
-            onShowAttachmentSheetChange(false)
-            onFileAttach()
-        },
+        inputBarSheetHostArgs = inputBarSheetHostArgs,
     )
 }
 
@@ -380,18 +368,24 @@ private fun hasMicPermission(context: android.content.Context): Boolean =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AttachmentSheetContent(
-    visible: Boolean,
-    sheetState: androidx.compose.material3.SheetState,
-    canAttachPhoto: Boolean,
-    photoAttachmentDisabledReason: String?,
-    onDismiss: () -> Unit,
-    onImageAttachClick: () -> Unit,
-    onFileAttachClick: () -> Unit,
+    inputBarSheetHostArgs: InputBarSheetHostArgs,
 ) {
+    val visible = inputBarSheetHostArgs.showAttachmentSheet
     if (!visible) return
+    val onDismiss = { inputBarSheetHostArgs.onShowAttachmentSheetChange(false) }
+    val onImageAttachClick =
+        {
+            inputBarSheetHostArgs.onShowAttachmentSheetChange(false)
+            inputBarSheetHostArgs.onImageAttach()
+        }
+    val onFileAttachClick =
+        {
+            inputBarSheetHostArgs.onShowAttachmentSheetChange(false)
+            inputBarSheetHostArgs.onFileAttach()
+        }
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        sheetState = inputBarSheetHostArgs.sheetState,
     ) {
         EnclaveSheetHeader(
             title = "Attach",
@@ -402,8 +396,8 @@ private fun AttachmentSheetContent(
             icon = Icons.Default.InsertPhoto,
             label = "Attach Photo",
             onClick = onImageAttachClick,
-            enabled = canAttachPhoto,
-            disabledReason = photoAttachmentDisabledReason,
+            enabled = inputBarSheetHostArgs.canAttachPhoto,
+            disabledReason = inputBarSheetHostArgs.photoAttachmentDisabledReason,
         )
         Spacer(modifier = Modifier.height(8.dp))
         AttachmentMenuItem(
@@ -414,29 +408,33 @@ private fun AttachmentSheetContent(
     }
 }
 
+private data class InputBarAttachmentContentArgs(
+    val isSpeechIdle: Boolean,
+    val showUndoDictationCleanup: Boolean,
+    val selectedImageUris: List<String>,
+    val selectedFileName: String?,
+    val onUndoDictationCleanup: () -> Unit,
+    val onClearImage: (String) -> Unit,
+    val onClearFile: () -> Unit,
+)
+
 @Composable
 private fun InputBarAttachmentContent(
-    isSpeechIdle: Boolean,
-    showUndoDictationCleanup: Boolean,
-    selectedImageUris: List<String>,
-    selectedFileName: String?,
-    onUndoDictationCleanup: () -> Unit,
-    onClearImage: (String) -> Unit,
-    onClearFile: () -> Unit,
+    inputBarAttachmentContentArgs: InputBarAttachmentContentArgs,
 ) {
     UndoDictationChip(
-        visible = showUndoDictationCleanup && isSpeechIdle,
-        onUndoDictationCleanup = onUndoDictationCleanup,
+        visible = inputBarAttachmentContentArgs.showUndoDictationCleanup && inputBarAttachmentContentArgs.isSpeechIdle,
+        onUndoDictationCleanup = inputBarAttachmentContentArgs.onUndoDictationCleanup,
     )
     SelectedImagesRow(
-        visible = selectedImageUris.isNotEmpty() && isSpeechIdle,
-        selectedImageUris = selectedImageUris,
-        onClearImage = onClearImage,
+        visible = inputBarAttachmentContentArgs.selectedImageUris.isNotEmpty() && inputBarAttachmentContentArgs.isSpeechIdle,
+        selectedImageUris = inputBarAttachmentContentArgs.selectedImageUris,
+        onClearImage = inputBarAttachmentContentArgs.onClearImage,
     )
     SelectedFileChip(
-        visible = selectedFileName != null && isSpeechIdle,
-        fileName = selectedFileName,
-        onClearFile = onClearFile,
+        visible = inputBarAttachmentContentArgs.selectedFileName != null && inputBarAttachmentContentArgs.isSpeechIdle,
+        fileName = inputBarAttachmentContentArgs.selectedFileName,
+        onClearFile = inputBarAttachmentContentArgs.onClearFile,
     )
 }
 

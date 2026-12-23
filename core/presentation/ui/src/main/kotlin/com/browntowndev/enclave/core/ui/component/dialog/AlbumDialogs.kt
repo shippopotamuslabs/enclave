@@ -29,12 +29,14 @@ fun AddAlbumDialog(
     modifier: Modifier = Modifier,
 ) {
     AlbumNameDialog(
-        title = "New Album",
-        initialName = "",
-        onDismiss = onDismiss,
-        onConfirm = onConfirm,
+        albumNameDialogArgs = AlbumNameDialogArgs(
+            title = "New Album",
+            initialName = "",
+            onDismiss = onDismiss,
+            onConfirm = onConfirm,
+            isConfirmEnabled = { it.isNotEmpty() },
+        ),
         modifier = modifier,
-        isConfirmEnabled = { it.isNotEmpty() },
     )
 }
 
@@ -46,30 +48,36 @@ fun RenameAlbumDialog(
     modifier: Modifier = Modifier,
 ) {
     AlbumNameDialog(
-        title = "Rename Album",
-        initialName = currentName,
-        onDismiss = onDismiss,
-        onConfirm = onConfirm,
+        albumNameDialogArgs = AlbumNameDialogArgs(
+            title = "Rename Album",
+            initialName = currentName,
+            onDismiss = onDismiss,
+            onConfirm = onConfirm,
+            isConfirmEnabled = { it.isNotEmpty() && it != currentName },
+        ),
         modifier = modifier,
-        isConfirmEnabled = { it.isNotEmpty() && it != currentName },
     )
 }
 
+private data class AlbumNameDialogArgs(
+    val title: String,
+    val initialName: String,
+    val onDismiss: () -> Unit,
+    val onConfirm: (String) -> Unit,
+    val isConfirmEnabled: (String) -> Boolean,
+)
+
 @Composable
 private fun AlbumNameDialog(
-    title: String,
-    initialName: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
+    albumNameDialogArgs: AlbumNameDialogArgs,
     modifier: Modifier = Modifier,
-    isConfirmEnabled: (String) -> Boolean,
 ) {
-    var albumName by rememberSaveable { mutableStateOf(initialName) }
+    var albumName by rememberSaveable { mutableStateOf(albumNameDialogArgs.initialName) }
     val trimmedName = albumName.trim()
     EnclaveAlertDialog(
         modifier = modifier,
-        onDismissRequest = onDismiss,
-        title = { Text(text = title) },
+        onDismissRequest = albumNameDialogArgs.onDismiss,
+        title = { Text(text = albumNameDialogArgs.title) },
         text = {
             EnclaveOutlinedTextField(
                 value = albumName,
@@ -82,15 +90,15 @@ private fun AlbumNameDialog(
         confirmButton = {
             EnclaveTextButton(
                 text = "Confirm",
-                onClick = { onConfirm(trimmedName) },
-                enabled = isConfirmEnabled(trimmedName),
+                onClick = { albumNameDialogArgs.onConfirm(trimmedName) },
+                enabled = albumNameDialogArgs.isConfirmEnabled(trimmedName),
                 modifier = Modifier.heightIn(min = 48.dp),
             )
         },
         dismissButton = {
             EnclaveTextButton(
                 text = "Cancel",
-                onClick = onDismiss,
+                onClick = albumNameDialogArgs.onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp),
             )
         },

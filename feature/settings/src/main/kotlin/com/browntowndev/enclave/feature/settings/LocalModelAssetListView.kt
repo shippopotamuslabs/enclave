@@ -122,11 +122,12 @@ private fun LazyListScope.localModelsSection(
     }
     items(displayedLocalModels, key = { it.metadataId }, contentType = { "local_model_asset" }) { asset ->
         LocalModelAssetCard(
-            asset = asset,
-            reDownloadProgress = reDownloadStates[asset.metadataId],
-            showPresets = true,
-            isSwipeable = true,
-            onSelectAsset = {
+            localModelAssetCardArgs = LocalModelAssetCardArgs(
+                asset = asset,
+                reDownloadProgress = reDownloadStates[asset.metadataId],
+                showPresets = true,
+                isSwipeable = true,
+                onSelectAsset = {
                 // Registered-but-absent models open their presets so they
                 // stay editable/deletable; only soft-deleted rows download
                 // on tap. The download icon remains the primary action.
@@ -136,8 +137,9 @@ private fun LazyListScope.localModelsSection(
                     onSelectAsset(asset)
                 }
             },
-            onRequestDeleteAsset = onRequestDeleteAsset,
-            onReDownloadClick = { onReDownloadModel(asset.metadataId) },
+                onRequestDeleteAsset = onRequestDeleteAsset,
+                onReDownloadClick = { onReDownloadModel(asset.metadataId) },
+            ),
         )
     }
 }
@@ -154,13 +156,15 @@ private fun LazyListScope.availableDownloadsSection(
     }
     items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId}" }, contentType = { "local_model_asset" }) { asset ->
         LocalModelAssetCard(
-            asset = asset,
-            reDownloadProgress = reDownloadStates[asset.metadataId],
-            showPresets = false,
-            isSwipeable = false,
-            onSelectAsset = { onReDownloadModel(asset.metadataId) },
-            onRequestDeleteAsset = null,
-            onReDownloadClick = { onReDownloadModel(asset.metadataId) },
+            localModelAssetCardArgs = LocalModelAssetCardArgs(
+                asset = asset,
+                reDownloadProgress = reDownloadStates[asset.metadataId],
+                showPresets = false,
+                isSwipeable = false,
+                onSelectAsset = { onReDownloadModel(asset.metadataId) },
+                onRequestDeleteAsset = null,
+                onReDownloadClick = { onReDownloadModel(asset.metadataId) },
+            ),
         )
     }
 }
@@ -187,33 +191,37 @@ private fun LazyListScope.modelPacksSection(
     }
 }
 
+private data class LocalModelAssetCardArgs(
+    val asset: LocalModelAssetUi,
+    val reDownloadProgress: ReDownloadProgressUi?,
+    val showPresets: Boolean,
+    val isSwipeable: Boolean,
+    val onSelectAsset: (LocalModelAssetUi) -> Unit,
+    val onRequestDeleteAsset: ((LocalModelAssetUi) -> Unit)?,
+    val onReDownloadClick: () -> Unit,
+)
+
 @Composable
 private fun LocalModelAssetCard(
-    asset: LocalModelAssetUi,
-    reDownloadProgress: ReDownloadProgressUi?,
-    showPresets: Boolean,
-    isSwipeable: Boolean,
-    onSelectAsset: (LocalModelAssetUi) -> Unit,
-    onRequestDeleteAsset: ((LocalModelAssetUi) -> Unit)?,
-    onReDownloadClick: () -> Unit,
+    localModelAssetCardArgs: LocalModelAssetCardArgs,
 ) {
-    if (isSwipeable) {
-        EnclaveSwipeToDeleteRow(onDelete = { onRequestDeleteAsset?.invoke(asset) }) {
+    if (localModelAssetCardArgs.isSwipeable) {
+        EnclaveSwipeToDeleteRow(onDelete = { localModelAssetCardArgs.onRequestDeleteAsset?.invoke(localModelAssetCardArgs.asset) }) {
             LocalModelAssetCardContent(
-                asset = asset,
-                reDownloadProgress = reDownloadProgress,
-                showPresets = showPresets,
-                onSelectAsset = onSelectAsset,
-                onReDownloadClick = onReDownloadClick,
+                asset = localModelAssetCardArgs.asset,
+                reDownloadProgress = localModelAssetCardArgs.reDownloadProgress,
+                showPresets = localModelAssetCardArgs.showPresets,
+                onSelectAsset = localModelAssetCardArgs.onSelectAsset,
+                onReDownloadClick = localModelAssetCardArgs.onReDownloadClick,
             )
         }
     } else {
         LocalModelAssetCardContent(
-            asset = asset,
-            reDownloadProgress = reDownloadProgress,
-            showPresets = showPresets,
-            onSelectAsset = onSelectAsset,
-            onReDownloadClick = onReDownloadClick,
+            asset = localModelAssetCardArgs.asset,
+            reDownloadProgress = localModelAssetCardArgs.reDownloadProgress,
+            showPresets = localModelAssetCardArgs.showPresets,
+            onSelectAsset = localModelAssetCardArgs.onSelectAsset,
+            onReDownloadClick = localModelAssetCardArgs.onReDownloadClick,
         )
     }
 }
@@ -323,12 +331,14 @@ private fun AssetTrailingAction(
 ) {
     if (showsDownloadIndicator(asset, reDownloadProgress, showPresets)) {
         ReDownloadProgressIndicator(
-            reDownloadProgress = reDownloadProgress,
-            onDownloadClick = onReDownloadClick,
-            downloadContentDescription = "Download Model ${asset.friendlyName}",
-            completeContentDescription = "Download Complete",
-            failedContentDescription = failedDownloadDescription(reDownloadProgress),
-            reofferDownloadOnFailed = false,
+            reDownloadProgressIndicatorArgs = ReDownloadProgressIndicatorArgs(
+                reDownloadProgress = reDownloadProgress,
+                onDownloadClick = onReDownloadClick,
+                downloadContentDescription = "Download Model ${asset.friendlyName}",
+                completeContentDescription = "Download Complete",
+                failedContentDescription = failedDownloadDescription(reDownloadProgress),
+                reofferDownloadOnFailed = false,
+            ),
         )
     }
     if (showsDetailsChevron(asset, reDownloadProgress, showPresets)) {

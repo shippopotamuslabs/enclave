@@ -46,6 +46,17 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import javax.inject.Inject
 
+private data class DiscoveryForArgs(
+    val discovered: List<DiscoveredApiModel>,
+    val query: String,
+    val providerFilters: Set<String>,
+    val sortOption: ModelSortOption,
+    val isLoading: Boolean,
+    val isTruncated: Boolean,
+    val requireChatCapability: Boolean = false,
+)
+
+
 class SettingsUiStateAssembler
     @Inject
     constructor(
@@ -205,43 +216,51 @@ class SettingsUiStateAssembler
 
             val apiDiscovery =
                 discoveryFor(
-                    discovered = apiState.discoveredApiModels,
-                    query = apiState.modelSearchQuery,
-                    providerFilters = apiState.modelProviderFilters,
-                    sortOption = apiState.modelSortOption,
-                    isLoading = apiState.isDiscoveringApiModels,
-                    isTruncated = apiState.isDiscoveryTruncated,
-                    requireChatCapability = true,
+                    discoveryForArgs = DiscoveryForArgs(
+                        discovered = apiState.discoveredApiModels,
+                        query = apiState.modelSearchQuery,
+                        providerFilters = apiState.modelProviderFilters,
+                        sortOption = apiState.modelSortOption,
+                        isLoading = apiState.isDiscoveringApiModels,
+                        isTruncated = apiState.isDiscoveryTruncated,
+                        requireChatCapability = true,
+                    ),
                 )
 
             val ttsDiscovery =
                 discoveryFor(
-                    discovered = ttsState.discoveredApiModels,
-                    query = ttsState.modelSearchQuery,
-                    providerFilters = ttsState.modelProviderFilters,
-                    sortOption = ttsState.modelSortOption,
-                    isLoading = ttsState.isDiscoveringApiModels,
-                    isTruncated = ttsState.isDiscoveryTruncated,
+                    discoveryForArgs = DiscoveryForArgs(
+                        discovered = ttsState.discoveredApiModels,
+                        query = ttsState.modelSearchQuery,
+                        providerFilters = ttsState.modelProviderFilters,
+                        sortOption = ttsState.modelSortOption,
+                        isLoading = ttsState.isDiscoveringApiModels,
+                        isTruncated = ttsState.isDiscoveryTruncated,
+                    ),
                 )
 
             val liveVoiceDiscovery =
                 discoveryFor(
-                    discovered = liveVoiceState.discoveredApiModels,
-                    query = liveVoiceState.modelSearchQuery,
-                    providerFilters = liveVoiceState.modelProviderFilters,
-                    sortOption = liveVoiceState.modelSortOption,
-                    isLoading = liveVoiceState.isDiscoveringApiModels,
-                    isTruncated = liveVoiceState.isDiscoveryTruncated,
+                    discoveryForArgs = DiscoveryForArgs(
+                        discovered = liveVoiceState.discoveredApiModels,
+                        query = liveVoiceState.modelSearchQuery,
+                        providerFilters = liveVoiceState.modelProviderFilters,
+                        sortOption = liveVoiceState.modelSortOption,
+                        isLoading = liveVoiceState.isDiscoveringApiModels,
+                        isTruncated = liveVoiceState.isDiscoveryTruncated,
+                    ),
                 )
 
             val mediaDiscovery =
                 discoveryFor(
-                    discovered = mediaState.discoveredApiModels,
-                    query = mediaState.modelSearchQuery,
-                    providerFilters = mediaState.modelProviderFilters,
-                    sortOption = mediaState.modelSortOption,
-                    isLoading = mediaState.isDiscoveringApiModels,
-                    isTruncated = mediaState.isDiscoveryTruncated,
+                    discoveryForArgs = DiscoveryForArgs(
+                        discovered = mediaState.discoveredApiModels,
+                        query = mediaState.modelSearchQuery,
+                        providerFilters = mediaState.modelProviderFilters,
+                        sortOption = mediaState.modelSortOption,
+                        isLoading = mediaState.isDiscoveringApiModels,
+                        isTruncated = mediaState.isDiscoveryTruncated,
+                    ),
                 )
 
             val providedAssetsForEditingSlot =
@@ -581,31 +600,25 @@ class SettingsUiStateAssembler
             }
 
         private fun discoveryFor(
-            discovered: List<DiscoveredApiModel>,
-            query: String,
-            providerFilters: Set<String>,
-            sortOption: ModelSortOption,
-            isLoading: Boolean,
-            isTruncated: Boolean,
-            requireChatCapability: Boolean = false,
+            discoveryForArgs: DiscoveryForArgs,
         ): ApiModelDiscoveryUiState {
-            val models = discovered.map(DiscoveredApiModel::toUi)
+            val models = discoveryForArgs.discovered.map(DiscoveredApiModel::toUi)
             val filtered =
                 apiDiscoveryUiFilter.filter(
                     models = models,
-                    query = query,
-                    providerFilters = providerFilters,
-                    sortOption = sortOption,
-                    requireChatCapability = requireChatCapability,
+                    query = discoveryForArgs.query,
+                    providerFilters = discoveryForArgs.providerFilters,
+                    sortOption = discoveryForArgs.sortOption,
+                    requireChatCapability = discoveryForArgs.requireChatCapability,
                 )
             return ApiModelDiscoveryUiState(
                 models = models,
                 filteredModels = filtered,
-                isLoading = isLoading,
-                isTruncated = isTruncated,
-                searchQuery = query,
-                providerFilters = providerFilters,
-                sortOption = sortOption,
+                isLoading = discoveryForArgs.isLoading,
+                isTruncated = discoveryForArgs.isTruncated,
+                searchQuery = discoveryForArgs.query,
+                providerFilters = discoveryForArgs.providerFilters,
+                sortOption = discoveryForArgs.sortOption,
             )
         }
 

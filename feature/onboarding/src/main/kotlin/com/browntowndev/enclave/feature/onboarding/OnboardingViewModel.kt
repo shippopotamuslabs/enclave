@@ -272,7 +272,16 @@ class OnboardingViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (!isStaleDiscovery(_uiState.value, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
+                    if (!isStaleDiscovery(
+                        isStaleDiscoveryArgs = IsStaleDiscoveryArgs(
+                            state = _uiState.value,
+                            generation = generation,
+                            currentGeneration = discoveryGeneration,
+                            providerUi = providerUi,
+                            apiKeyAtLaunch = apiKeyAtLaunch,
+                            baseUrlAtLaunch = baseUrlAtLaunch,
+                        ),
+                    )) {
                         errorHandler.handleExpected(
                             operationName = "onboarding.model.discovery",
                             userMessage = "",
@@ -442,6 +451,15 @@ class OnboardingViewModel
 
     }
 
+internal data class IsStaleDiscoveryArgs(
+    val state: OnboardingUiState,
+    val generation: Int,
+    val currentGeneration: Int,
+    val providerUi: ApiProviderUi,
+    val apiKeyAtLaunch: String,
+    val baseUrlAtLaunch: String?,
+)
+
 /**
  * A discovery completion is stale when a newer launch or a
  * provider/key/baseUrl change superseded it ([generation] !=
@@ -451,18 +469,14 @@ class OnboardingViewModel
  * merged onto the ENC-724 handlers.
  */
 internal fun isStaleDiscovery(
-    state: OnboardingUiState,
-    generation: Int,
-    currentGeneration: Int,
-    providerUi: ApiProviderUi,
-    apiKeyAtLaunch: String,
-    baseUrlAtLaunch: String?,
-): Boolean =
-    generation != currentGeneration ||
-        !state.hasSelectedProvider ||
-        state.apiModelAssetDraft.provider != providerUi ||
-        state.apiKey != apiKeyAtLaunch ||
-        state.apiModelAssetDraft.baseUrl != baseUrlAtLaunch
+    isStaleDiscoveryArgs: IsStaleDiscoveryArgs,
+): Boolean {
+    return isStaleDiscoveryArgs.generation != isStaleDiscoveryArgs.currentGeneration ||
+        !isStaleDiscoveryArgs.state.hasSelectedProvider ||
+        isStaleDiscoveryArgs.state.apiModelAssetDraft.provider != isStaleDiscoveryArgs.providerUi ||
+        isStaleDiscoveryArgs.state.apiKey != isStaleDiscoveryArgs.apiKeyAtLaunch ||
+        isStaleDiscoveryArgs.state.apiModelAssetDraft.baseUrl != isStaleDiscoveryArgs.baseUrlAtLaunch
+}
 
 /**
  * Shared reset for provider changes: fresh preset/discovery drafts, empty-model
@@ -663,12 +677,14 @@ private fun apiDiscoverySuccessState(
 ): OnboardingUiState {
     if (
         isStaleDiscovery(
-            current,
-            launch.generation,
-            currentGeneration,
-            launch.providerUi,
-            launch.apiKeyAtLaunch,
-            launch.baseUrlAtLaunch,
+            isStaleDiscoveryArgs = IsStaleDiscoveryArgs(
+                state = current,
+                generation = launch.generation,
+                currentGeneration = currentGeneration,
+                providerUi = launch.providerUi,
+                apiKeyAtLaunch = launch.apiKeyAtLaunch,
+                baseUrlAtLaunch = launch.baseUrlAtLaunch,
+            ),
         )
     ) {
         return current
@@ -693,12 +709,14 @@ private fun apiDiscoveryFailureState(
 ): OnboardingUiState {
     if (
         isStaleDiscovery(
-            current,
-            launch.generation,
-            currentGeneration,
-            launch.providerUi,
-            launch.apiKeyAtLaunch,
-            launch.baseUrlAtLaunch,
+            isStaleDiscoveryArgs = IsStaleDiscoveryArgs(
+                state = current,
+                generation = launch.generation,
+                currentGeneration = currentGeneration,
+                providerUi = launch.providerUi,
+                apiKeyAtLaunch = launch.apiKeyAtLaunch,
+                baseUrlAtLaunch = launch.baseUrlAtLaunch,
+            ),
         )
     ) {
         return current

@@ -354,16 +354,18 @@ class WorkbenchViewModel
                 )
             }
             launchSaveWorkbench(
-                scope = viewModelScope,
-                step = step,
-                form = form,
-                computeSpec = computeSpec,
-                saveDraft = saveEnvironmentDraft,
-                applyReview = { summary -> applyReview(summary) },
-                updateForm = ::updateForm,
-                reportFailure = { operation, label, error -> reportRemoteFailure(operation, label, error) },
-                uiState = _uiState,
-                endOperation = ::endOperation,
+                launchSaveWorkbenchArgs = LaunchSaveWorkbenchArgs(
+                    scope = viewModelScope,
+                    step = step,
+                    form = form,
+                    computeSpec = computeSpec,
+                    saveDraft = saveEnvironmentDraft,
+                    applyReview = { summary -> applyReview(summary) },
+                    updateForm = ::updateForm,
+                    reportFailure = { operation, label, error -> reportRemoteFailure(operation, label, error) },
+                    uiState = _uiState,
+                    endOperation = ::endOperation,
+                ),
             )
         }
 
@@ -678,31 +680,35 @@ class WorkbenchViewModel
         }
     }
 
+private data class LaunchSaveWorkbenchArgs(
+    val scope: kotlinx.coroutines.CoroutineScope,
+    val step: WorkbenchStepUi.ManualForm,
+    val form: CacEnvironmentSetupFormUiState,
+    val computeSpec: CacComputeSpec,
+    val saveDraft: SaveCacEnvironmentDraftUseCase,
+    val applyReview: (CacEnvironmentApprovalSummary) -> Unit,
+    val updateForm: ((CacEnvironmentSetupFormUiState) -> CacEnvironmentSetupFormUiState) -> Unit,
+    val reportFailure: (String, String, CacRemoteException) -> Unit,
+    val uiState: MutableStateFlow<WorkbenchUiState>,
+    val endOperation: (WorkbenchOperation) -> Unit,
+)
+
 private fun launchSaveWorkbench(
-    scope: kotlinx.coroutines.CoroutineScope,
-    step: WorkbenchStepUi.ManualForm,
-    form: CacEnvironmentSetupFormUiState,
-    computeSpec: CacComputeSpec,
-    saveDraft: SaveCacEnvironmentDraftUseCase,
-    applyReview: (CacEnvironmentApprovalSummary) -> Unit,
-    updateForm: ((CacEnvironmentSetupFormUiState) -> CacEnvironmentSetupFormUiState) -> Unit,
-    reportFailure: (String, String, CacRemoteException) -> Unit,
-    uiState: MutableStateFlow<WorkbenchUiState>,
-    endOperation: (WorkbenchOperation) -> Unit,
+    launchSaveWorkbenchArgs: LaunchSaveWorkbenchArgs,
 ) {
-    scope.launch {
+    launchSaveWorkbenchArgs.scope.launch {
         try {
             val draft =
                 CacEnvironmentDraft(
-                    name = form.name,
-                    repoSlug = step.selectedRepository,
-                    computeSpec = computeSpec,
-                    setupScript = form.setupScript,
+                    name = launchSaveWorkbenchArgs.form.name,
+                    repoSlug = launchSaveWorkbenchArgs.step.selectedRepository,
+                    computeSpec = launchSaveWorkbenchArgs.computeSpec,
+                    setupScript = launchSaveWorkbenchArgs.form.setupScript,
                 )
-            when (val result = saveDraft(draft)) {
-                is CacEnvironmentResult.Success -> applyReview(result.value)
+            when (val result = launchSaveWorkbenchArgs.saveDraft(draft)) {
+                is CacEnvironmentResult.Success -> launchSaveWorkbenchArgs.applyReview(result.value)
                 is CacEnvironmentResult.Invalid ->
-                    updateForm {
+                    launchSaveWorkbenchArgs.updateForm {
                         it.copy(
                             isSaving = false,
                             errors = result.errors.map { error -> error.toUi() },
@@ -710,9 +716,9 @@ private fun launchSaveWorkbench(
                     }
                 else -> {
                     (result as? CacEnvironmentResult.RemoteFailure)?.let { failure ->
-                        reportFailure(WORKBENCH_SAVE_OPERATION, "Workbench save failed", failure.error)
+                        launchSaveWorkbenchArgs.reportFailure(WORKBENCH_SAVE_OPERATION, "Workbench save failed", failure.error)
                     }
-                    uiState.update { state ->
+                    launchSaveWorkbenchArgs.uiState.update { state ->
                         val current = state.step as? WorkbenchStepUi.ManualForm ?: return@update state
                         state.copy(
                             step =
@@ -725,7 +731,7 @@ private fun launchSaveWorkbench(
                 }
             }
         } finally {
-            endOperation(WorkbenchOperation.Saving)
+            launchSaveWorkbenchArgs.endOperation(WorkbenchOperation.Saving)
         }
     }
 }

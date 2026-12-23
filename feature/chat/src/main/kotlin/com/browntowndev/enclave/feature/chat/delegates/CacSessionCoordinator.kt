@@ -55,6 +55,15 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private data class LaunchCacActionArgs(
+    val scope: CoroutineScope,
+    val operationName: String,
+    val message: String,
+    val userMessage: (Throwable) -> String,
+    val onError: () -> Unit = {},
+)
+
+
 /** Connect-failure copy for the chooser's connect view, mirroring settings' GITHUB_CONNECT_FAILED_COPY (ENC-1024). */
 internal const val CAC_GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
 
@@ -212,11 +221,12 @@ class CacSessionCoordinator
             }
             envLoadJob =
                 launchCacAction(
-                    scope = scope,
-                    operationName = "chat.cac.environments.load",
-                    message = "Failed to load CAC environments",
-                    userMessage = { "Connection test failed" },
-                    onError = {
+                    launchCacActionArgs = LaunchCacActionArgs(
+                        scope = scope,
+                        operationName = "chat.cac.environments.load",
+                        message = "Failed to load CAC environments",
+                        userMessage = { "Connection test failed" },
+                        onError = {
                         _uiState.update { state ->
                             state.chooser?.let { current ->
                                 val rows = savedEnvironmentRows(savedEnvironment)
@@ -232,6 +242,7 @@ class CacSessionCoordinator
                             } ?: state
                         }
                     },
+                    ),
                 ) {
                     val result = listCacEnvironmentsUseCase()
                     _uiState.update { state ->
@@ -415,10 +426,12 @@ class CacSessionCoordinator
             startJob = null
             val chatId = chatIdState?.value ?: return
             launchCacAction(
-                scope = scope,
-                operationName = "chat.cac.session.stop",
-                message = "Failed to stop CAC session",
-                userMessage = { "An unexpected error occurred" },
+                launchCacActionArgs = LaunchCacActionArgs(
+                    scope = scope,
+                    operationName = "chat.cac.session.stop",
+                    message = "Failed to stop CAC session",
+                    userMessage = { "An unexpected error occurred" },
+                ),
             ) {
                 stopCacSessionUseCase(chatId)
             }
@@ -522,26 +535,22 @@ class CacSessionCoordinator
          * settles instead of sticking.
          */
         private fun launchCacAction(
-            scope: CoroutineScope,
-            operationName: String,
-            message: String,
-            userMessage: (Throwable) -> String,
-            onError: () -> Unit = {},
+            launchCacActionArgs: LaunchCacActionArgs,
             block: suspend () -> Unit,
         ): Job {
-            return scope.launch {
+            return launchCacActionArgs.scope.launch {
                 try {
                     block()
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
                     errorHandler.handleExpected(
-                        operationName = operationName,
-                        userMessage = userMessage(error),
+                        operationName = launchCacActionArgs.operationName,
+                        userMessage = launchCacActionArgs.userMessage(error),
                         cause = error,
-                        devMessage = message,
+                        devMessage = launchCacActionArgs.message,
                     )
-                    onError()
+                    launchCacActionArgs.onError()
                 }
             }
         }

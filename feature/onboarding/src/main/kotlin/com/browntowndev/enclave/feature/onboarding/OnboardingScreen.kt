@@ -90,13 +90,15 @@ fun OnboardingScreen(
             userScrollEnabled = false,
         ) { page ->
             OnboardingPagerPage(
-                page = page,
-                uiState = uiState,
-                welcomeCallbacks = welcomeCallbacks,
-                modelCallbacks = modelCallbacks,
-                ttsState = ttsState,
-                mediaState = mediaState,
-                onSkipMedia = onSkipMedia,
+                onboardingPagerPageArgs = OnboardingPagerPageArgs(
+                    page = page,
+                    uiState = uiState,
+                    welcomeCallbacks = welcomeCallbacks,
+                    modelCallbacks = modelCallbacks,
+                    ttsState = ttsState,
+                    mediaState = mediaState,
+                    onSkipMedia = onSkipMedia,
+                ),
             )
         }
     }
@@ -135,37 +137,44 @@ private fun OnboardingPagerSyncEffect(
     }
 }
 
+private data class OnboardingPagerPageArgs(
+    val page: Int,
+    val uiState: OnboardingUiState,
+    val welcomeCallbacks: OnboardingWelcomeCallbacks,
+    val modelCallbacks: OnboardingModelCallbacks,
+    val ttsState: TtsConfigureUiState,
+    val mediaState: MediaConfigureUiState,
+    val onSkipMedia: () -> Unit,
+)
+
 @Composable
 private fun OnboardingPagerPage(
-    page: Int,
-    uiState: OnboardingUiState,
-    welcomeCallbacks: OnboardingWelcomeCallbacks,
-    modelCallbacks: OnboardingModelCallbacks,
-    ttsState: TtsConfigureUiState,
-    mediaState: MediaConfigureUiState,
-    onSkipMedia: () -> Unit,
+    onboardingPagerPageArgs: OnboardingPagerPageArgs,
 ) {
-    when (uiState.flowMode) {
+    when (onboardingPagerPageArgs.uiState.flowMode) {
         OnboardingFlowModeUi.RESTORED ->
-            OnboardingWelcomePage(uiState = uiState, callbacks = welcomeCallbacks, restored = true)
+            OnboardingWelcomePage(uiState =
+                onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks, restored = true)
         OnboardingFlowModeUi.FULL ->
-            when (page) {
-                0 -> OnboardingWelcomePage(uiState = uiState, callbacks = welcomeCallbacks, restored = false)
+            when (onboardingPagerPageArgs.page) {
+                0 -> OnboardingWelcomePage(uiState =
+                    onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks, restored = false)
                 1 ->
                     OnboardingModelChoicePage(
-                        uiState = uiState,
-                        callbacks = modelCallbacks,
-                        welcomeCallbacks = welcomeCallbacks,
+                        uiState = onboardingPagerPageArgs.uiState,
+                        callbacks = onboardingPagerPageArgs.modelCallbacks,
+                        welcomeCallbacks = onboardingPagerPageArgs.welcomeCallbacks,
                     )
                 2 ->
                     OnboardingMediaPage(
-                        uiState = uiState,
-                        welcomeCallbacks = welcomeCallbacks,
-                        ttsState = ttsState,
-                        mediaState = mediaState,
-                        onSkipMedia = onSkipMedia,
+                        uiState = onboardingPagerPageArgs.uiState,
+                        welcomeCallbacks = onboardingPagerPageArgs.welcomeCallbacks,
+                        ttsState = onboardingPagerPageArgs.ttsState,
+                        mediaState = onboardingPagerPageArgs.mediaState,
+                        onSkipMedia = onboardingPagerPageArgs.onSkipMedia,
                     )
-                3 -> OnboardingCompletionPage(uiState = uiState, callbacks = welcomeCallbacks)
+                3 -> OnboardingCompletionPage(uiState =
+                    onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks)
             }
     }
 }

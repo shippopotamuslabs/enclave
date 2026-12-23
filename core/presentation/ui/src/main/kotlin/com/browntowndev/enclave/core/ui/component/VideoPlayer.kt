@@ -88,12 +88,14 @@ fun VideoPlayer(
         }
 
     VideoPlayerEffects(
-        isPlaying = isPlaying,
-        isMuted = isMuted,
-        controlsEnabled = controlsEnabled,
-        playbackHandle = playbackHandle,
-        onControlsVisibleChange = { controlsVisible = it },
-        onAspectRatioChange = { videoAspectRatio = it },
+        videoPlayerEffectsArgs = VideoPlayerEffectsArgs(
+            isPlaying = isPlaying,
+            isMuted = isMuted,
+            controlsEnabled = controlsEnabled,
+            playbackHandle = playbackHandle,
+            onControlsVisibleChange = { controlsVisible = it },
+            onAspectRatioChange = { videoAspectRatio = it },
+        ),
     )
 
     Box(
@@ -171,57 +173,63 @@ private fun VideoPlayerInnerBox(
             Modifier.fillMaxSize(),
         )
         VideoPlayerControls(
-            controlsEnabled = state.controlsEnabled,
-            controlsVisible = state.controlsVisible,
-            isPlaying = state.isPlaying,
-            isMuted = state.isMuted,
-            onTogglePlay = callbacks.onTogglePlay,
-            onToggleMute = callbacks.onToggleMute,
+            videoPlayerControlsArgs = VideoPlayerControlsArgs(
+                controlsEnabled = state.controlsEnabled,
+                controlsVisible = state.controlsVisible,
+                isPlaying = state.isPlaying,
+                isMuted = state.isMuted,
+                onTogglePlay = callbacks.onTogglePlay,
+                onToggleMute = callbacks.onToggleMute,
+            ),
         )
     }
 }
 
+private data class VideoPlayerEffectsArgs(
+    val isPlaying: Boolean,
+    val isMuted: Boolean,
+    val controlsEnabled: Boolean,
+    val playbackHandle: VideoPlaybackHandle,
+    val onControlsVisibleChange: (Boolean) -> Unit,
+    val onAspectRatioChange: (Float) -> Unit,
+)
+
 @Composable
 private fun VideoPlayerEffects(
-    isPlaying: Boolean,
-    isMuted: Boolean,
-    controlsEnabled: Boolean,
-    playbackHandle: VideoPlaybackHandle,
-    onControlsVisibleChange: (Boolean) -> Unit,
-    onAspectRatioChange: (Float) -> Unit,
+    videoPlayerEffectsArgs: VideoPlayerEffectsArgs,
 ) {
-    LaunchedEffect(isPlaying, controlsEnabled) {
-        onControlsVisibleChange(controlsEnabled)
-        if (isPlaying && controlsEnabled) {
+    LaunchedEffect(videoPlayerEffectsArgs.isPlaying, videoPlayerEffectsArgs.controlsEnabled) {
+        videoPlayerEffectsArgs.onControlsVisibleChange(videoPlayerEffectsArgs.controlsEnabled)
+        if (videoPlayerEffectsArgs.isPlaying && videoPlayerEffectsArgs.controlsEnabled) {
             delay(CONTROL_FADE_DELAY_MILLIS)
-            onControlsVisibleChange(false)
+            videoPlayerEffectsArgs.onControlsVisibleChange(false)
         }
     }
 
-    LaunchedEffect(isPlaying, playbackHandle) {
-        playbackHandle.playWhenReady = isPlaying
+    LaunchedEffect(videoPlayerEffectsArgs.isPlaying, videoPlayerEffectsArgs.playbackHandle) {
+        videoPlayerEffectsArgs.playbackHandle.playWhenReady = videoPlayerEffectsArgs.isPlaying
     }
 
-    LaunchedEffect(isMuted, playbackHandle) {
-        playbackHandle.volume = if (isMuted) 0f else 1f
+    LaunchedEffect(videoPlayerEffectsArgs.isMuted, videoPlayerEffectsArgs.playbackHandle) {
+        videoPlayerEffectsArgs.playbackHandle.volume = if (videoPlayerEffectsArgs.isMuted) 0f else 1f
     }
 
-    DisposableEffect(playbackHandle.player) {
-        val listener = videoSizeListener(onAspectRatioChange)
-        playbackHandle.player.addListener(listener)
+    DisposableEffect(videoPlayerEffectsArgs.playbackHandle.player) {
+        val listener = videoSizeListener(videoPlayerEffectsArgs.onAspectRatioChange)
+        videoPlayerEffectsArgs.playbackHandle.player.addListener(listener)
 
-        val initialSize = playbackHandle.player.videoSize
+        val initialSize = videoPlayerEffectsArgs.playbackHandle.player.videoSize
         if (initialSize.width > 0 && initialSize.height > 0) {
-            onAspectRatioChange(aspectRatioFor(initialSize))
+            videoPlayerEffectsArgs.onAspectRatioChange(aspectRatioFor(initialSize))
         }
 
         onDispose {
-            playbackHandle.player.removeListener(listener)
+            videoPlayerEffectsArgs.playbackHandle.player.removeListener(listener)
         }
     }
 
-    DisposableEffect(playbackHandle) {
-        onDispose { playbackHandle.release() }
+    DisposableEffect(videoPlayerEffectsArgs.playbackHandle) {
+        onDispose { videoPlayerEffectsArgs.playbackHandle.release() }
     }
 }
 
@@ -237,22 +245,26 @@ private fun videoSizeListener(onAspectRatioChange: (Float) -> Unit): Player.List
 private fun aspectRatioFor(videoSize: VideoSize): Float =
     (videoSize.width.toFloat() / videoSize.height.toFloat()) * videoSize.pixelWidthHeightRatio
 
+private data class VideoPlayerControlsArgs(
+    val controlsEnabled: Boolean,
+    val controlsVisible: Boolean,
+    val isPlaying: Boolean,
+    val isMuted: Boolean,
+    val onTogglePlay: () -> Unit,
+    val onToggleMute: () -> Unit,
+)
+
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.VideoPlayerControls(
-    controlsEnabled: Boolean,
-    controlsVisible: Boolean,
-    isPlaying: Boolean,
-    isMuted: Boolean,
-    onTogglePlay: () -> Unit,
-    onToggleMute: () -> Unit,
+    videoPlayerControlsArgs: VideoPlayerControlsArgs,
 ) {
-    if (controlsEnabled) {
+    if (videoPlayerControlsArgs.controlsEnabled) {
         VideoPlayPauseButton(
-            controlsVisible = controlsVisible,
-            isPlaying = isPlaying,
-            onTogglePlay = onTogglePlay,
+            controlsVisible = videoPlayerControlsArgs.controlsVisible,
+            isPlaying = videoPlayerControlsArgs.isPlaying,
+            onTogglePlay = videoPlayerControlsArgs.onTogglePlay,
         )
-        VideoMuteButton(isMuted = isMuted, onToggleMute = onToggleMute)
+        VideoMuteButton(isMuted = videoPlayerControlsArgs.isMuted, onToggleMute = videoPlayerControlsArgs.onToggleMute)
     }
 }
 

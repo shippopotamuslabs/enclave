@@ -115,12 +115,14 @@ fun StreamableMarkdownText(
         // Do not key the subtree on streaming vs complete: that disposal remeasures the
         // LazyColumn parent row and snaps scroll when streaming finishes.
         StreamableStreamingMarkdown(
+            streamableStreamingMarkdownArgs = StreamableStreamingMarkdownArgs(
+                markdown = markdown,
+                isStreaming = isStreaming,
+                theme = theme,
+                enableScroll = enableScroll,
+                onLinkClick = onLinkClick,
+            ),
             modifier = modifier,
-            markdown = markdown,
-            isStreaming = isStreaming,
-            theme = theme,
-            enableScroll = enableScroll,
-            onLinkClick = onLinkClick,
         )
     }
 }
@@ -170,29 +172,33 @@ private fun StreamableCachedMarkdown(
     }
 }
 
+private data class StreamableStreamingMarkdownArgs(
+    val markdown: String,
+    val isStreaming: Boolean,
+    val theme: com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme,
+    val enableScroll: Boolean,
+    val onLinkClick: ((String) -> Unit)?,
+)
+
 @Composable
 private fun StreamableStreamingMarkdown(
+    streamableStreamingMarkdownArgs: StreamableStreamingMarkdownArgs,
     modifier: Modifier,
-    markdown: String,
-    isStreaming: Boolean,
-    theme: com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme,
-    enableScroll: Boolean,
-    onLinkClick: ((String) -> Unit)?,
 ) {
     SelectionContainer(modifier = modifier) {
         Markdown(
-            markdown = markdown,
-            isStreaming = isStreaming,
-            colors = theme.colors,
-            typography = theme.typography,
-            layout = theme.layout,
-            codeColors = theme.codeColors,
-            codeTypography = theme.codeTypography,
-            codeLayout = theme.codeLayout,
-            latexConfig = theme.latexConfig,
-            components = theme.components,
-            enableScroll = enableScroll,
-            interactions = MarkdownInteractions(onLinkClick = onLinkClick),
+            markdown = streamableStreamingMarkdownArgs.markdown,
+            isStreaming = streamableStreamingMarkdownArgs.isStreaming,
+            colors = streamableStreamingMarkdownArgs.theme.colors,
+            typography = streamableStreamingMarkdownArgs.theme.typography,
+            layout = streamableStreamingMarkdownArgs.theme.layout,
+            codeColors = streamableStreamingMarkdownArgs.theme.codeColors,
+            codeTypography = streamableStreamingMarkdownArgs.theme.codeTypography,
+            codeLayout = streamableStreamingMarkdownArgs.theme.codeLayout,
+            latexConfig = streamableStreamingMarkdownArgs.theme.latexConfig,
+            components = streamableStreamingMarkdownArgs.theme.components,
+            enableScroll = streamableStreamingMarkdownArgs.enableScroll,
+            interactions = MarkdownInteractions(onLinkClick = streamableStreamingMarkdownArgs.onLinkClick),
         )
     }
 }

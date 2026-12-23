@@ -38,27 +38,22 @@ import com.browntowndev.enclave.domain.util.formatBytesPair
 import com.browntowndev.enclave.domain.util.formatDownloadSpeed
 import com.browntowndev.enclave.feature.download.DownloadViewModel.FileProgressUiModel
 
+
 @Stable
 @Composable
 internal fun FileProgressList(
-    files: List<FileProgressUiModel>,
-    optionalPacks: List<OptionalPackUiModel> = emptyList(),
-    downloadStatus: DownloadStatusUi,
-    postProcessProgress: Float?,
-    onDownloadOptionalPack: (String) -> Unit = {},
-    onRetryOptionalPack: (String) -> Unit = {},
-    onSkipOptionalPack: (String) -> Unit = {},
+    fileProgressListArgs: FileProgressListArgs,
     modifier: Modifier = Modifier,
 ) {
-    if (files.isEmpty() && optionalPacks.isEmpty()) {
+    if (fileProgressListArgs.files.isEmpty() && fileProgressListArgs.optionalPacks.isEmpty()) {
         FileProgressEmpty(modifier = modifier.fillMaxWidth())
     } else {
         LazyColumn(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (files.isNotEmpty()) {
-                if (optionalPacks.isNotEmpty()) {
+            if (fileProgressListArgs.files.isNotEmpty()) {
+                if (fileProgressListArgs.optionalPacks.isNotEmpty()) {
                     item(key = "essentials-header") {
                         DownloadSectionHeader(
                             title = "Essentials",
@@ -67,19 +62,19 @@ internal fun FileProgressList(
                     }
                 }
                 items(
-                    items = files,
+                    items = fileProgressListArgs.files,
                     key = { it.sha256 },
                     contentType = { "download_file" },
                 ) { file ->
                     FileProgressItem(
                         file = file,
                         progress = file.progress,
-                        downloadStatus = downloadStatus,
-                        postProcessProgress = postProcessProgress,
+                        downloadStatus = fileProgressListArgs.downloadStatus,
+                        postProcessProgress = fileProgressListArgs.postProcessProgress,
                     )
                 }
             }
-            if (optionalPacks.isNotEmpty()) {
+            if (fileProgressListArgs.optionalPacks.isNotEmpty()) {
                 item(key = "optionals-header") {
                     DownloadSectionHeader(
                         title = "Optional models",
@@ -87,15 +82,15 @@ internal fun FileProgressList(
                     )
                 }
                 items(
-                    items = optionalPacks,
+                    items = fileProgressListArgs.optionalPacks,
                     key = { "optional-${it.packId}" },
                     contentType = { "optional_pack" },
                 ) { pack ->
                     OptionalPackCard(
                         pack = pack,
-                        onDownload = { onDownloadOptionalPack(pack.packId) },
-                        onRetry = { onRetryOptionalPack(pack.packId) },
-                        onSkip = { onSkipOptionalPack(pack.packId) },
+                        onDownload = { fileProgressListArgs.onDownloadOptionalPack(pack.packId) },
+                        onRetry = { fileProgressListArgs.onRetryOptionalPack(pack.packId) },
+                        onSkip = { fileProgressListArgs.onSkipOptionalPack(pack.packId) },
                     )
                 }
             }

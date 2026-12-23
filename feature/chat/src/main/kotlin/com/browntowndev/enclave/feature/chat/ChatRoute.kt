@@ -91,42 +91,19 @@ fun ChatRoute(
         uiState = uiState,
         context = context,
         nav =
-            chatRouteNavCallbacks(
-                onNavigateToHistory,
-                onShowSnackbar,
-                onNewChat,
-                onNavigateToStudio,
-                onNavigateToSettings,
-                onNavigateToWorkbench,
-                onNavigateToWorkbenchReview,
-                onNavigateToWorkingDiff,
-                onNavigateToPullRequest,
+            ChatRouteNavCallbacks(
+                onNavigateToHistory = onNavigateToHistory,
+                onShowSnackbar = onShowSnackbar,
+                onNewChat = onNewChat,
+                onNavigateToStudio = onNavigateToStudio,
+                onNavigateToSettings = onNavigateToSettings,
+                onNavigateToWorkbench = onNavigateToWorkbench,
+                onNavigateToWorkbenchReview = onNavigateToWorkbenchReview,
+                onNavigateToWorkingDiff = onNavigateToWorkingDiff,
+                onNavigateToPullRequest = onNavigateToPullRequest,
             ),
     )
 }
-
-private fun chatRouteNavCallbacks(
-    onNavigateToHistory: () -> Unit,
-    onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
-    onNewChat: () -> Unit,
-    onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
-    onNavigateToSettings: () -> Unit,
-    onNavigateToWorkbench: () -> Unit,
-    onNavigateToWorkbenchReview: (String) -> Unit,
-    onNavigateToWorkingDiff: (String) -> Unit,
-    onNavigateToPullRequest: (String) -> Unit,
-): ChatRouteNavCallbacks =
-    ChatRouteNavCallbacks(
-        onNavigateToHistory = onNavigateToHistory,
-        onShowSnackbar = onShowSnackbar,
-        onNewChat = onNewChat,
-        onNavigateToStudio = onNavigateToStudio,
-        onNavigateToSettings = onNavigateToSettings,
-        onNavigateToWorkbench = onNavigateToWorkbench,
-        onNavigateToWorkbenchReview = onNavigateToWorkbenchReview,
-        onNavigateToWorkingDiff = onNavigateToWorkingDiff,
-        onNavigateToPullRequest = onNavigateToPullRequest,
-    )
 
 @Composable
 private fun ChatSheetsHost(
@@ -143,13 +120,15 @@ private fun ChatSheetsHost(
         onDismiss = viewModel::dismissChatStatsSheet,
     )
     ArtifactExportSheetIfVisible(
-        sheet = sheet,
-        onDismiss = viewModel::dismissArtifactExportSheet,
-        onSelectFormat = viewModel::onArtifactExportSelectFormat,
-        onSelectDestination = viewModel::onArtifactExportSelectDestination,
-        onBack = viewModel::onArtifactExportWizardBack,
-        onNext = viewModel::onArtifactExportWizardNext,
-        onConfirmExport = viewModel::onConfirmArtifactExport,
+        artifactExportSheetIfVisibleArgs = ArtifactExportSheetIfVisibleArgs(
+            sheet = sheet,
+            onDismiss = viewModel::dismissArtifactExportSheet,
+            onSelectFormat = viewModel::onArtifactExportSelectFormat,
+            onSelectDestination = viewModel::onArtifactExportSelectDestination,
+            onBack = viewModel::onArtifactExportWizardBack,
+            onNext = viewModel::onArtifactExportWizardNext,
+            onConfirmExport = viewModel::onConfirmArtifactExport,
+        ),
     )
 }
 
@@ -231,65 +210,75 @@ private fun ChatScreenRouteContent(
                 ),
             cacSessionActions =
                 chatCacSessionActions(
-                    viewModel = viewModel, context = context,
-                    getChatId = { uiState.chatId },
-                    onNavigateToWorkingDiff = nav.onNavigateToWorkingDiff,
-                    onNavigateToPullRequest = nav.onNavigateToPullRequest,
-                    onNavigateToWorkbench = nav.onNavigateToWorkbench,
-                    onNavigateToWorkbenchReview = nav.onNavigateToWorkbenchReview,
+                    chatCacSessionActionsArgs = ChatCacSessionActionsArgs(
+                        viewModel = viewModel,
+                        context = context,
+                        getChatId = { uiState.chatId },
+                        onNavigateToWorkingDiff = nav.onNavigateToWorkingDiff,
+                        onNavigateToPullRequest = nav.onNavigateToPullRequest,
+                        onNavigateToWorkbench = nav.onNavigateToWorkbench,
+                        onNavigateToWorkbenchReview = nav.onNavigateToWorkbenchReview,
+                    ),
                 ),
         )
     }
 }
 
+private data class ChatCacSessionActionsArgs(
+    val viewModel: ChatViewModel,
+    val context: android.content.Context,
+    val getChatId: () -> String?,
+    val onNavigateToWorkingDiff: (String) -> Unit,
+    val onNavigateToPullRequest: (String) -> Unit,
+    val onNavigateToWorkbench: () -> Unit,
+    val onNavigateToWorkbenchReview: (String) -> Unit,
+)
+
 private fun chatCacSessionActions(
-    viewModel: ChatViewModel,
-    context: android.content.Context,
-    getChatId: () -> String?,
-    onNavigateToWorkingDiff: (String) -> Unit,
-    onNavigateToPullRequest: (String) -> Unit,
-    onNavigateToWorkbench: () -> Unit,
-    onNavigateToWorkbenchReview: (String) -> Unit,
-): CacSessionActions =
-    CacSessionActions(
-        onRemoteSessionClick = viewModel::onCacRemoteSessionClick,
-        onSessionStopClick = viewModel::onCacSessionStopClick,
-        onSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
+    chatCacSessionActionsArgs: ChatCacSessionActionsArgs,
+): CacSessionActions {
+    return CacSessionActions(
+        onRemoteSessionClick = chatCacSessionActionsArgs.viewModel::onCacRemoteSessionClick,
+        onSessionStopClick = chatCacSessionActionsArgs.viewModel::onCacSessionStopClick,
+        onSessionBannerDismiss = chatCacSessionActionsArgs.viewModel::onCacSessionBannerDismiss,
         onWorkingDiffClick = {
-            viewModel.onCacWorkingDiffClick(getChatId(), onNavigateToWorkingDiff)
+            chatCacSessionActionsArgs.viewModel.onCacWorkingDiffClick(chatCacSessionActionsArgs.getChatId(), chatCacSessionActionsArgs
+                .onNavigateToWorkingDiff)
         },
         onPullRequestClick = {
-            getChatId()?.let(onNavigateToPullRequest)
+            chatCacSessionActionsArgs.getChatId()?.let(chatCacSessionActionsArgs.onNavigateToPullRequest)
         },
-        onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
-        onChooserSearchQueryChange = viewModel::onCacChooserSearchQueryChange,
-        onFromGitHubClick = viewModel::onCacFromGitHubClick,
-        onRepoPickerBack = viewModel::onCacRepoPickerBack,
-        onRepoPickerContinueClick = viewModel::onCacRepoPickerContinueClick,
+        onChooserEnvironmentSelected = chatCacSessionActionsArgs.viewModel::onCacChooserEnvironmentSelected,
+        onChooserSearchQueryChange = chatCacSessionActionsArgs.viewModel::onCacChooserSearchQueryChange,
+        onFromGitHubClick = chatCacSessionActionsArgs.viewModel::onCacFromGitHubClick,
+        onRepoPickerBack = chatCacSessionActionsArgs.viewModel::onCacRepoPickerBack,
+        onRepoPickerContinueClick = chatCacSessionActionsArgs.viewModel::onCacRepoPickerContinueClick,
         onManualEnvironmentClick = {
-            viewModel.onCacChooserDismiss()
-            viewModel.onCacWorkbenchClick(onNavigateToWorkbench)
+            chatCacSessionActionsArgs.viewModel.onCacChooserDismiss()
+            chatCacSessionActionsArgs.viewModel.onCacWorkbenchClick(chatCacSessionActionsArgs.onNavigateToWorkbench)
         },
         repoPickerActions =
             GitHubRepoPickerActions(
-                onRepositorySelected = viewModel::onCacChooserRepositorySelected,
-                onRetry = viewModel::onCacChooserRepoRetry,
+                onRepositorySelected = chatCacSessionActionsArgs.viewModel::onCacChooserRepositorySelected,
+                onRetry = chatCacSessionActionsArgs.viewModel::onCacChooserRepoRetry,
                 onConnect = {
-                    viewModel.onCacRepoConnectClick { url ->
-                        openGitHubUrl(context, url, viewModel::onCacRepoBrowserOpenFailed)
+                    chatCacSessionActionsArgs.viewModel.onCacRepoConnectClick { url ->
+                        openGitHubUrl(chatCacSessionActionsArgs.context, url, chatCacSessionActionsArgs
+                            .viewModel::onCacRepoBrowserOpenFailed)
                     }
                 },
-                onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
+                onOpenInstallations = { openGitHubUrl(chatCacSessionActionsArgs.context, GITHUB_INSTALLATIONS_URL) },
             ),
-        onChooserStartClick = viewModel::onCacStartSessionClick,
-        onChooserDismiss = viewModel::onCacChooserDismiss,
-        onChooserResume = viewModel::onCacChooserResume,
-        onChooserRetryEnvironmentsLoad = viewModel::onCacChooserRetryEnvironmentsLoad,
+        onChooserStartClick = chatCacSessionActionsArgs.viewModel::onCacStartSessionClick,
+        onChooserDismiss = chatCacSessionActionsArgs.viewModel::onCacChooserDismiss,
+        onChooserResume = chatCacSessionActionsArgs.viewModel::onCacChooserResume,
+        onChooserRetryEnvironmentsLoad = chatCacSessionActionsArgs.viewModel::onCacChooserRetryEnvironmentsLoad,
         onEnvironmentApprovalClick = { environmentName ->
-            viewModel.onCacEnvironmentApprovalHandled()
-            onNavigateToWorkbenchReview(environmentName)
+            chatCacSessionActionsArgs.viewModel.onCacEnvironmentApprovalHandled()
+            chatCacSessionActionsArgs.onNavigateToWorkbenchReview(environmentName)
         },
     )
+}
 
 @Composable
 private fun ChatCacDialogsHost(
@@ -553,31 +542,35 @@ private fun SharedChatImportDialog(
     )
 }
 
+private data class ArtifactExportSheetIfVisibleArgs(
+    val sheet: ArtifactExportSheetState.Visible?,
+    val onDismiss: () -> Unit,
+    val onSelectFormat: (WizardExportFormat) -> Unit,
+    val onSelectDestination: (WizardExportDestination) -> Unit,
+    val onBack: () -> Unit,
+    val onNext: () -> Unit,
+    val onConfirmExport: () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ArtifactExportSheetIfVisible(
-    sheet: ArtifactExportSheetState.Visible?,
-    onDismiss: () -> Unit,
-    onSelectFormat: (WizardExportFormat) -> Unit,
-    onSelectDestination: (WizardExportDestination) -> Unit,
-    onBack: () -> Unit,
-    onNext: () -> Unit,
-    onConfirmExport: () -> Unit,
+    artifactExportSheetIfVisibleArgs: ArtifactExportSheetIfVisibleArgs,
 ) {
-    if (sheet == null) return
+    if (artifactExportSheetIfVisibleArgs.sheet == null) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     EnclaveModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = artifactExportSheetIfVisibleArgs.onDismiss,
         sheetState = sheetState,
     ) {
         ArtifactExportWizardContent(
-            state = sheet,
-            onDismiss = onDismiss,
-            onSelectFormat = onSelectFormat,
-            onSelectDestination = onSelectDestination,
-            onBack = onBack,
-            onNext = onNext,
-            onConfirmExport = onConfirmExport,
+            state = artifactExportSheetIfVisibleArgs.sheet,
+            onDismiss = artifactExportSheetIfVisibleArgs.onDismiss,
+            onSelectFormat = artifactExportSheetIfVisibleArgs.onSelectFormat,
+            onSelectDestination = artifactExportSheetIfVisibleArgs.onSelectDestination,
+            onBack = artifactExportSheetIfVisibleArgs.onBack,
+            onNext = artifactExportSheetIfVisibleArgs.onNext,
+            onConfirmExport = artifactExportSheetIfVisibleArgs.onConfirmExport,
         )
     }
 }

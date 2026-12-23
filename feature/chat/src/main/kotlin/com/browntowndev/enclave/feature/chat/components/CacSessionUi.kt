@@ -325,12 +325,14 @@ internal fun CacSessionChooserContent(
         val pickerStep = chooser.step as? CacChooserStepUi.RepoPicker
         if (pickerStep != null) {
             ChooserRepoPickerStep(
-                chooser = chooser,
-                pickerStep = pickerStep,
-                repoPickerActions = repoPickerActions,
-                onSearchQueryChange = onSearchQueryChange,
-                onRepoPickerBack = onRepoPickerBack,
-                onRepoPickerContinueClick = onRepoPickerContinueClick,
+                chooserRepoPickerStepArgs = ChooserRepoPickerStepArgs(
+                    chooser = chooser,
+                    pickerStep = pickerStep,
+                    repoPickerActions = repoPickerActions,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onRepoPickerBack = onRepoPickerBack,
+                    onRepoPickerContinueClick = onRepoPickerContinueClick,
+                ),
             )
             return@Column
         }
@@ -588,27 +590,31 @@ private fun ChooserStartSection(
     )
 }
 
+private data class ChooserRepoPickerStepArgs(
+    val chooser: CacSessionChooserUiState,
+    val pickerStep: CacChooserStepUi.RepoPicker,
+    val repoPickerActions: GitHubRepoPickerActions,
+    val onSearchQueryChange: (String) -> Unit,
+    val onRepoPickerBack: () -> Unit,
+    val onRepoPickerContinueClick: () -> Unit,
+)
+
 @Composable
 private fun ChooserRepoPickerStep(
-    chooser: CacSessionChooserUiState,
-    pickerStep: CacChooserStepUi.RepoPicker,
-    repoPickerActions: GitHubRepoPickerActions,
-    onSearchQueryChange: (String) -> Unit,
-    onRepoPickerBack: () -> Unit,
-    onRepoPickerContinueClick: () -> Unit,
+    chooserRepoPickerStepArgs: ChooserRepoPickerStepArgs,
 ) {
-    ChooserRepoPickerHeader(onRepoPickerBack = onRepoPickerBack)
+    ChooserRepoPickerHeader(onRepoPickerBack = chooserRepoPickerStepArgs.onRepoPickerBack)
 
     EnclaveSearchField(
-        value = pickerStep.searchQuery,
-        onValueChange = onSearchQueryChange,
+        value = chooserRepoPickerStepArgs.pickerStep.searchQuery,
+        onValueChange = chooserRepoPickerStepArgs.onSearchQueryChange,
         placeholder = stringResource(R.string.cac_chooser_search_repos),
         shape = CircleShape,
     )
 
-    when (val picker = chooser.repoPicker) {
+    when (val picker = chooserRepoPickerStepArgs.chooser.repoPicker) {
         is GitHubRepoPickerUiState.Disconnected ->
-            CacChooserConnectView(message = picker.message, onConnect = repoPickerActions.onConnect)
+            CacChooserConnectView(message = picker.message, onConnect = chooserRepoPickerStepArgs.repoPickerActions.onConnect)
         GitHubRepoPickerUiState.Hidden ->
             Text(
                 text = stringResource(R.string.cac_chooser_picker_unavailable),
@@ -617,11 +623,11 @@ private fun ChooserRepoPickerStep(
             )
         else ->
             ChooserRepoPickerReady(
-                chooser = chooser,
-                pickerStep = pickerStep,
+                chooser = chooserRepoPickerStepArgs.chooser,
+                pickerStep = chooserRepoPickerStepArgs.pickerStep,
                 picker = picker,
-                repoPickerActions = repoPickerActions,
-                onRepoPickerContinueClick = onRepoPickerContinueClick,
+                repoPickerActions = chooserRepoPickerStepArgs.repoPickerActions,
+                onRepoPickerContinueClick = chooserRepoPickerStepArgs.onRepoPickerContinueClick,
             )
     }
 }
@@ -685,12 +691,14 @@ private fun ChooserRepoPickerReady(
             } else {
                 {
                     ChooserRepoPickerFooter(
-                        chooser = chooser,
-                        pickerStep = pickerStep,
-                        sections = sections.orEmpty(),
-                        picked = picked,
-                        isBinding = isBinding,
-                        onContinueClick = onRepoPickerContinueClick,
+                        chooserRepoPickerFooterArgs = ChooserRepoPickerFooterArgs(
+                            chooser = chooser,
+                            pickerStep = pickerStep,
+                            sections = sections.orEmpty(),
+                            picked = picked,
+                            isBinding = isBinding,
+                            onContinueClick = onRepoPickerContinueClick,
+                        ),
                     )
                 }
             },
@@ -716,26 +724,31 @@ private fun chooserPickerSections(
     }
 }
 
+private data class ChooserRepoPickerFooterArgs(
+    val chooser: CacSessionChooserUiState,
+    val pickerStep: CacChooserStepUi.RepoPicker,
+    val sections: List<GitHubRepoPickerSection>,
+    val picked: Boolean,
+    val isBinding: Boolean,
+    val onContinueClick: () -> Unit,
+)
+
 @Composable
 private fun ChooserRepoPickerFooter(
-    chooser: CacSessionChooserUiState,
-    pickerStep: CacChooserStepUi.RepoPicker,
-    sections: List<GitHubRepoPickerSection>,
-    picked: Boolean,
-    isBinding: Boolean,
-    onContinueClick: () -> Unit,
+    chooserRepoPickerFooterArgs: ChooserRepoPickerFooterArgs,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ChooserRepoPickerFooterMessages(
-            chooser = chooser,
-            pickerStep = pickerStep,
-            sections = sections,
-            picked = picked,
+            chooser = chooserRepoPickerFooterArgs.chooser,
+            pickerStep = chooserRepoPickerFooterArgs.pickerStep,
+            sections = chooserRepoPickerFooterArgs.sections,
+            picked = chooserRepoPickerFooterArgs.picked,
         )
         EnclavePrimaryButton(
-            text = stringResource(if (isBinding) R.string.cac_chooser_binding else R.string.cac_chooser_continue),
-            onClick = onContinueClick,
-            enabled = picked && !isBinding,
+            text =
+                stringResource(if (chooserRepoPickerFooterArgs.isBinding) R.string.cac_chooser_binding else R.string.cac_chooser_continue),
+            onClick = chooserRepoPickerFooterArgs.onContinueClick,
+            enabled = chooserRepoPickerFooterArgs.picked && !chooserRepoPickerFooterArgs.isBinding,
             modifier = Modifier.fillMaxWidth(),
         )
     }

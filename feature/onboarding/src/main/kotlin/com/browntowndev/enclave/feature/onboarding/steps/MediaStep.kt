@@ -91,15 +91,17 @@ fun MediaStep(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         MediaStepScrollableContent(
-            scrollState = scrollState,
-            isTtsConfigured = isTtsConfigured,
-            mediaState = mediaState,
-            borderColor = borderColor,
-            onShowTtsConfigure = { showTtsConfigure = true },
-            onSelectMediaCapability = { capability ->
+            mediaStepScrollableContentArgs = MediaStepScrollableContentArgs(
+                scrollState = scrollState,
+                isTtsConfigured = isTtsConfigured,
+                mediaState = mediaState,
+                borderColor = borderColor,
+                onShowTtsConfigure = { showTtsConfigure = true },
+                onSelectMediaCapability = { capability ->
                 mediaState.callbacks.onCapabilitySelected(capability)
                 showMediaConfigure = true
             },
+            ),
         )
         MediaStepBottomBar(onPrevious = onPrevious, onNext = onNext)
     }
@@ -129,21 +131,25 @@ private fun MediaStepHeader() {
     Spacer(modifier = Modifier.height(24.dp))
 }
 
+private data class MediaStepScrollableContentArgs(
+    val scrollState: androidx.compose.foundation.ScrollState,
+    val isTtsConfigured: Boolean,
+    val mediaState: MediaConfigureUiState,
+    val borderColor: androidx.compose.ui.graphics.Color,
+    val onShowTtsConfigure: () -> Unit,
+    val onSelectMediaCapability: (MediaCapabilityUi) -> Unit,
+)
+
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.MediaStepScrollableContent(
-    scrollState: androidx.compose.foundation.ScrollState,
-    isTtsConfigured: Boolean,
-    mediaState: MediaConfigureUiState,
-    borderColor: androidx.compose.ui.graphics.Color,
-    onShowTtsConfigure: () -> Unit,
-    onSelectMediaCapability: (MediaCapabilityUi) -> Unit,
+    mediaStepScrollableContentArgs: MediaStepScrollableContentArgs,
 ) {
     Column(
         modifier =
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(scrollState),
+                .verticalScroll(mediaStepScrollableContentArgs.scrollState),
     ) {
         MediaStepHeader()
         Column(
@@ -155,27 +161,27 @@ private fun androidx.compose.foundation.layout.ColumnScope.MediaStepScrollableCo
                 description =
                     "Generates high-quality voices using xAI, enabling Enclave " +
                         "to read messages and interact with you audibly.",
-                isConfigured = isTtsConfigured,
-                borderColor = borderColor,
-                onClick = onShowTtsConfigure,
+                isConfigured = mediaStepScrollableContentArgs.isTtsConfigured,
+                borderColor = mediaStepScrollableContentArgs.borderColor,
+                onClick = mediaStepScrollableContentArgs.onShowTtsConfigure,
             )
             PluginCard(
                 title = "Image & Video Generation",
                 description =
                     "Allows you to dynamically create beautiful images and videos " +
                         "directly inside your chats via xAI integration.",
-                isConfigured = mediaState.isConfigured,
-                borderColor = borderColor,
-                onClick = { onSelectMediaCapability(MediaCapabilityUi.IMAGE) },
+                isConfigured = mediaStepScrollableContentArgs.mediaState.isConfigured,
+                borderColor = mediaStepScrollableContentArgs.borderColor,
+                onClick = { mediaStepScrollableContentArgs.onSelectMediaCapability(MediaCapabilityUi.IMAGE) },
             )
             PluginCard(
                 title = "Music Generation",
                 description =
                     "Enables dynamic music track creation in response to your prompts " +
                         "powered by Google AI model capabilities.",
-                isConfigured = mediaState.isConfigured,
-                borderColor = borderColor,
-                onClick = { onSelectMediaCapability(MediaCapabilityUi.MUSIC) },
+                isConfigured = mediaStepScrollableContentArgs.mediaState.isConfigured,
+                borderColor = mediaStepScrollableContentArgs.borderColor,
+                onClick = { mediaStepScrollableContentArgs.onSelectMediaCapability(MediaCapabilityUi.MUSIC) },
             )
         }
         Spacer(modifier = Modifier.height(24.dp))

@@ -68,40 +68,46 @@ fun DynamicThinkingAnimation(modifier: Modifier = Modifier) {
     val frameStroke = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth
 
     ThinkingMatrixCanvas(
+        thinkingMatrixCanvasArgs = ThinkingMatrixCanvasArgs(
+            cellStates = listOf(c0, c1, c2, c3, c4, c5, c6, c7, c8),
+            activeFill = activeFill,
+            idleFill = idleFill,
+            borderColor = borderColor,
+            cellCorner = cellCorner,
+            frameStroke = frameStroke,
+        ),
         modifier = modifier,
-        cellStates = listOf(c0, c1, c2, c3, c4, c5, c6, c7, c8),
-        activeFill = activeFill,
-        idleFill = idleFill,
-        borderColor = borderColor,
-        cellCorner = cellCorner,
-        frameStroke = frameStroke,
     )
 }
 
+private data class ThinkingMatrixCanvasArgs(
+    val cellStates: List<androidx.compose.runtime.State<Float>>,
+    val activeFill: androidx.compose.ui.graphics.Color,
+    val idleFill: androidx.compose.ui.graphics.Color,
+    val borderColor: androidx.compose.ui.graphics.Color,
+    val cellCorner: androidx.compose.ui.unit.Dp,
+    val frameStroke: androidx.compose.ui.unit.Dp,
+)
+
 @Composable
 private fun ThinkingMatrixCanvas(
+    thinkingMatrixCanvasArgs: ThinkingMatrixCanvasArgs,
     modifier: Modifier,
-    cellStates: List<androidx.compose.runtime.State<Float>>,
-    activeFill: androidx.compose.ui.graphics.Color,
-    idleFill: androidx.compose.ui.graphics.Color,
-    borderColor: androidx.compose.ui.graphics.Color,
-    cellCorner: androidx.compose.ui.unit.Dp,
-    frameStroke: androidx.compose.ui.unit.Dp,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier,
     ) {
         Canvas(modifier = Modifier.size(MATRIX_GRID_SIZE_DP.dp)) {
-            val cellAlphas = FloatArray(cellStates.size) { cellStates[it].value }
+            val cellAlphas = FloatArray(thinkingMatrixCanvasArgs.cellStates.size) { thinkingMatrixCanvasArgs.cellStates[it].value }
             val gap = size.minDimension * MATRIX_CELL_GAP_FRACTION
             val cellSize = (size.minDimension - gap * 2f) / 3f
-            val cornerPx = cellCorner.toPx().coerceAtMost(cellSize / 4f)
-            val strokePx = (frameStroke / 2).toPx()
+            val cornerPx = thinkingMatrixCanvasArgs.cellCorner.toPx().coerceAtMost(cellSize / 4f)
+            val strokePx = (thinkingMatrixCanvasArgs.frameStroke / 2).toPx()
 
             // Outer frame — matches neo panels
             drawRoundRect(
-                color = borderColor,
+                color = thinkingMatrixCanvasArgs.borderColor,
                 topLeft = Offset.Zero,
                 size = Size(size.width, size.height),
                 cornerRadius = CornerRadius(cornerPx),
@@ -119,8 +125,8 @@ private fun ThinkingMatrixCanvas(
                 val alpha = cellAlphas[index]
                 val fill =
                     androidx.compose.ui.graphics.lerp(
-                        idleFill,
-                        activeFill,
+                        thinkingMatrixCanvasArgs.idleFill,
+                        thinkingMatrixCanvasArgs.activeFill,
                         alpha,
                     )
                 drawRoundRect(

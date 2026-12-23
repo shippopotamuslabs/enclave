@@ -38,15 +38,17 @@ internal fun MessageListRow(
     val heightKey = message.messageListHeightKey()
     Column {
         MessageListItem(
-            message = message,
-            activeToolCallBanner = activeToolCallBanner,
-            hasTtsProviderAssigned = hasTtsProviderAssigned,
-            isPlayingTts = isPlayingTts,
-            isLoadingTts = isLoadingTts,
-            isPausedTts = isPausedTts,
-            chatMode = chatMode,
-            callbacks = callbacks,
-            isPreview = isPreview,
+            messageListItemArgs = MessageListItemArgs(
+                message = message,
+                activeToolCallBanner = activeToolCallBanner,
+                hasTtsProviderAssigned = hasTtsProviderAssigned,
+                isPlayingTts = isPlayingTts,
+                isLoadingTts = isLoadingTts,
+                isPausedTts = isPausedTts,
+                chatMode = chatMode,
+                callbacks = callbacks,
+                isPreview = isPreview,
+            ),
             modifier = remember(heightKey) { heightTracker.heightTrackingModifier(heightKey) },
         )
         if (showBottomSpacer) {

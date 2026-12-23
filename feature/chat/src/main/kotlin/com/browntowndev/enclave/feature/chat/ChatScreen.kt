@@ -330,21 +330,23 @@ private fun ChatScreenScaffold(
         bottomBar = {
             if (!uiState.isReadOnly) {
                 ChatInputDock(
-                    uiState = uiState,
-                    cacSessionActions = args.cacSessionActions,
-                    onUndoDictationCleanup = args.dockCallbacks.onUndoDictationCleanup,
-                    onInputChange = args.dockCallbacks.onInputChange,
-                    onSendMessage = args.dockCallbacks.onSendMessage,
-                    onStopGenerating = args.dockCallbacks.onStopGenerating,
-                    onRemoveImage = args.dockCallbacks.onRemoveImage,
-                    onClearFile = args.dockCallbacks.onClearFile,
-                    onMicClick = args.dockCallbacks.onMicClick,
-                    onStartLiveVoice = args.dockCallbacks.onStartLiveVoice,
-                    onImageAttach = chatImageAttachAction(
+                    chatInputDockArgs = ChatInputDockArgs(
+                        uiState = uiState,
+                        cacSessionActions = args.cacSessionActions,
+                        onUndoDictationCleanup = args.dockCallbacks.onUndoDictationCleanup,
+                        onInputChange = args.dockCallbacks.onInputChange,
+                        onSendMessage = args.dockCallbacks.onSendMessage,
+                        onStopGenerating = args.dockCallbacks.onStopGenerating,
+                        onRemoveImage = args.dockCallbacks.onRemoveImage,
+                        onClearFile = args.dockCallbacks.onClearFile,
+                        onMicClick = args.dockCallbacks.onMicClick,
+                        onStartLiveVoice = args.dockCallbacks.onStartLiveVoice,
+                        onImageAttach = chatImageAttachAction(
                         launchers = args.launchers,
                         maxItems = uiState.photoAttachmentMaxItems,
                     ),
-                    onFileAttach = chatFileAttachAction(args.launchers),
+                        onFileAttach = chatFileAttachAction(args.launchers),
+                    ),
                 )
             }
         },
@@ -439,59 +441,64 @@ private fun launchImagePicker(
     }
 }
 
+private data class ChatInputDockArgs(
+    val uiState: ChatUiState,
+    val cacSessionActions: CacSessionActions,
+    val onUndoDictationCleanup: () -> Unit,
+    val onInputChange: (String) -> Unit,
+    val onSendMessage: (String) -> Unit,
+    val onStopGenerating: () -> Unit,
+    val onRemoveImage: (String) -> Unit,
+    val onClearFile: () -> Unit,
+    val onMicClick: () -> Unit,
+    val onStartLiveVoice: () -> Unit,
+    val onImageAttach: () -> Unit,
+    val onFileAttach: () -> Unit,
+)
+
 @Composable
 private fun ChatInputDock(
-    uiState: ChatUiState,
-    cacSessionActions: CacSessionActions,
-    onUndoDictationCleanup: () -> Unit,
-    onInputChange: (String) -> Unit,
-    onSendMessage: (String) -> Unit,
-    onStopGenerating: () -> Unit,
-    onRemoveImage: (String) -> Unit,
-    onClearFile: () -> Unit,
-    onMicClick: () -> Unit,
-    onStartLiveVoice: () -> Unit,
-    onImageAttach: () -> Unit,
-    onFileAttach: () -> Unit,
+    chatInputDockArgs: ChatInputDockArgs,
 ) {
     Column {
-        uiState.cacSession.pendingEnvironmentApproval?.let { prompt ->
+        chatInputDockArgs.uiState.cacSession.pendingEnvironmentApproval?.let { prompt ->
             CacEnvironmentApprovalPrompt(
                 prompt = prompt,
-                onGoToApproval = { cacSessionActions.onEnvironmentApprovalClick(prompt.environmentName) },
+                onGoToApproval = { chatInputDockArgs.cacSessionActions.onEnvironmentApprovalClick(prompt.environmentName) },
             )
         }
         CacSessionBanner(
-            banner = uiState.cacSession.banner,
-            onStopClick = cacSessionActions.onSessionStopClick,
-            onDismiss = cacSessionActions.onSessionBannerDismiss,
-            onDiffClick = cacSessionActions.onWorkingDiffClick,
-            onPrClick = cacSessionActions.onPullRequestClick,
+            banner = chatInputDockArgs.uiState.cacSession.banner,
+            onStopClick = chatInputDockArgs.cacSessionActions.onSessionStopClick,
+            onDismiss = chatInputDockArgs.cacSessionActions.onSessionBannerDismiss,
+            onDiffClick = chatInputDockArgs.cacSessionActions.onWorkingDiffClick,
+            onPrClick = chatInputDockArgs.cacSessionActions.onPullRequestClick,
         )
         InputBar(
             modifier = Modifier.fillMaxWidth(),
-            inputText = uiState.inputText,
-            speechState = uiState.speechState,
-            showUndoDictationCleanup = uiState.canUndoDictationCleanup,
-            onUndoDictationCleanup = onUndoDictationCleanup,
-            selectedImageUris = uiState.selectedImageUris,
-            selectedFileName = uiState.selectedFileName,
-            isPhotoAttachmentEnabled = uiState.isPhotoAttachmentEnabled,
-            photoAttachmentMaxItems = uiState.photoAttachmentMaxItems,
-            photoAttachmentDisabledReason = uiState.photoAttachmentDisabledReason,
-            isGenerating = uiState.isGenerating,
-            canStop = uiState.canStop,
-            isGlobalInferenceBlocked = uiState.isGlobalInferenceBlocked || !uiState.isChatModelConfigured,
-            isLiveVoiceEnabled = uiState.hasLiveVoiceProviderAssigned && uiState.isChatModelConfigured,
-            onInputChange = onInputChange,
-            onSend = onSendMessage,
-            onStopGenerating = onStopGenerating,
-            onImageAttach = onImageAttach,
-            onFileAttach = onFileAttach,
-            onClearImage = onRemoveImage,
-            onClearFile = onClearFile,
-            onMicClick = onMicClick,
-            onLiveVoiceClick = onStartLiveVoice,
+            inputText = chatInputDockArgs.uiState.inputText,
+            speechState = chatInputDockArgs.uiState.speechState,
+            showUndoDictationCleanup = chatInputDockArgs.uiState.canUndoDictationCleanup,
+            onUndoDictationCleanup = chatInputDockArgs.onUndoDictationCleanup,
+            selectedImageUris = chatInputDockArgs.uiState.selectedImageUris,
+            selectedFileName = chatInputDockArgs.uiState.selectedFileName,
+            isPhotoAttachmentEnabled = chatInputDockArgs.uiState.isPhotoAttachmentEnabled,
+            photoAttachmentMaxItems = chatInputDockArgs.uiState.photoAttachmentMaxItems,
+            photoAttachmentDisabledReason = chatInputDockArgs.uiState.photoAttachmentDisabledReason,
+            isGenerating = chatInputDockArgs.uiState.isGenerating,
+            canStop = chatInputDockArgs.uiState.canStop,
+            isGlobalInferenceBlocked =
+                chatInputDockArgs.uiState.isGlobalInferenceBlocked || !chatInputDockArgs.uiState.isChatModelConfigured,
+            isLiveVoiceEnabled = chatInputDockArgs.uiState.hasLiveVoiceProviderAssigned && chatInputDockArgs.uiState.isChatModelConfigured,
+            onInputChange = chatInputDockArgs.onInputChange,
+            onSend = chatInputDockArgs.onSendMessage,
+            onStopGenerating = chatInputDockArgs.onStopGenerating,
+            onImageAttach = chatInputDockArgs.onImageAttach,
+            onFileAttach = chatInputDockArgs.onFileAttach,
+            onClearImage = chatInputDockArgs.onRemoveImage,
+            onClearFile = chatInputDockArgs.onClearFile,
+            onMicClick = chatInputDockArgs.onMicClick,
+            onLiveVoiceClick = chatInputDockArgs.onStartLiveVoice,
         )
     }
 }

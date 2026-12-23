@@ -165,29 +165,35 @@ fun InFeatureOptionalPackCard(
             )
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
             OptionalPackCardFooter(
-                prompt = prompt,
-                isRepair = isRepair,
-                onDownload = onDownload,
-                onDecline = onDecline,
-                onRepair = onRepair,
-                onUnassign = onUnassign,
+                optionalPackCardFooterArgs = OptionalPackCardFooterArgs(
+                    prompt = prompt,
+                    isRepair = isRepair,
+                    onDownload = onDownload,
+                    onDecline = onDecline,
+                    onRepair = onRepair,
+                    onUnassign = onUnassign,
+                ),
             )
         }
     }
 }
 
+private data class OptionalPackCardFooterArgs(
+    val prompt: InFeatureOptionalPackPromptUi,
+    val isRepair: Boolean,
+    val onDownload: () -> Unit,
+    val onDecline: () -> Unit,
+    val onRepair: () -> Unit,
+    val onUnassign: () -> Unit,
+)
+
 @Composable
 private fun OptionalPackCardFooter(
-    prompt: InFeatureOptionalPackPromptUi,
-    isRepair: Boolean,
-    onDownload: () -> Unit,
-    onDecline: () -> Unit,
-    onRepair: () -> Unit,
-    onUnassign: () -> Unit,
+    optionalPackCardFooterArgs: OptionalPackCardFooterArgs,
 ) {
-    if (prompt.isDownloadInProgress) {
+    if (optionalPackCardFooterArgs.prompt.isDownloadInProgress) {
         Text(
-            text = if (isRepair) "Re-downloading in background..." else "Downloading in background...",
+            text = if (optionalPackCardFooterArgs.isRepair) "Re-downloading in background..." else "Downloading in background...",
             style = EnclaveThemeAccessor.spec.typography.labelLarge,
             color = EnclaveThemeAccessor.colors.accent,
         )
@@ -197,12 +203,12 @@ private fun OptionalPackCardFooter(
             horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isRepair) {
-                EnclaveTextButton(text = "Unassign", onClick = onUnassign)
-                EnclavePrimaryButton(text = "Repair", onClick = onRepair)
+            if (optionalPackCardFooterArgs.isRepair) {
+                EnclaveTextButton(text = "Unassign", onClick = optionalPackCardFooterArgs.onUnassign)
+                EnclavePrimaryButton(text = "Repair", onClick = optionalPackCardFooterArgs.onRepair)
             } else {
-                EnclaveTextButton(text = "Skip", onClick = onDecline)
-                EnclavePrimaryButton(text = "Download", onClick = onDownload)
+                EnclaveTextButton(text = "Skip", onClick = optionalPackCardFooterArgs.onDecline)
+                EnclavePrimaryButton(text = "Download", onClick = optionalPackCardFooterArgs.onDownload)
             }
         }
     }

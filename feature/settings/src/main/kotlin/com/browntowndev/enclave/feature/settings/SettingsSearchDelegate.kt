@@ -155,30 +155,34 @@ internal class SettingsSearchDelegate
                 val previousSettings = preferencesUseCases.getSettings().first()
                 if (pendingTavilyKey.isNotBlank()) {
                     enrollByServerIdAndStoreMarker(
-                        enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
-                        deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                        loggingPort = loggingPort,
-                        tag = TAG,
-                        serverProviderId = ByokSearchVaultProvider.TAVILY.serverId,
-                        label = "Tavily search",
-                        pendingKey = pendingTavilyKey,
-                        previousVaultCredentialId = previousSettings.tavilyVaultCredentialId,
-                        isStillReferenced = ::searchVaultCredentialStillReferenced,
-                        storeMarker = { marker -> preferencesUseCases.saveTavilyApiKey(marker) },
+                        enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
+                            enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                            loggingPort = loggingPort,
+                            tag = TAG,
+                            serverProviderId = ByokSearchVaultProvider.TAVILY.serverId,
+                            label = "Tavily search",
+                            pendingKey = pendingTavilyKey,
+                            previousVaultCredentialId = previousSettings.tavilyVaultCredentialId,
+                            isStillReferenced = ::searchVaultCredentialStillReferenced,
+                            storeMarker = { marker -> preferencesUseCases.saveTavilyApiKey(marker) },
+                        ),
                     )
                 }
                 if (pendingExaKey.isNotBlank()) {
                     enrollByServerIdAndStoreMarker(
-                        enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
-                        deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                        loggingPort = loggingPort,
-                        tag = TAG,
-                        serverProviderId = ByokSearchVaultProvider.EXA.serverId,
-                        label = "Exa search",
-                        pendingKey = pendingExaKey,
-                        previousVaultCredentialId = previousSettings.exaVaultCredentialId,
-                        isStillReferenced = ::searchVaultCredentialStillReferenced,
-                        storeMarker = { marker -> preferencesUseCases.saveExaApiKey(marker) },
+                        enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
+                            enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                            loggingPort = loggingPort,
+                            tag = TAG,
+                            serverProviderId = ByokSearchVaultProvider.EXA.serverId,
+                            label = "Exa search",
+                            pendingKey = pendingExaKey,
+                            previousVaultCredentialId = previousSettings.exaVaultCredentialId,
+                            isStillReferenced = ::searchVaultCredentialStillReferenced,
+                            storeMarker = { marker -> preferencesUseCases.saveExaApiKey(marker) },
+                        ),
                     )
                 }
 
@@ -252,17 +256,18 @@ internal class SettingsSearchDelegate
 
                 if (pendingKey.isNotBlank()) {
                     enrollByServerIdAndStoreMarker(
-                        enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
-                        deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                        loggingPort = loggingPort,
-                        tag = TAG,
-                        serverProviderId = ByokSearchVaultProvider.X.serverId,
-                        label = "X search",
-                        pendingKey = pendingKey,
-                        previousVaultCredentialId =
-                            preferencesUseCases.getSettings().first().xVaultCredentialId,
-                        isStillReferenced = ::searchVaultCredentialStillReferenced,
-                        storeMarker = { marker -> preferencesUseCases.saveXApiKey(marker) },
+                        enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
+                            enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                            loggingPort = loggingPort,
+                            tag = TAG,
+                            serverProviderId = ByokSearchVaultProvider.X.serverId,
+                            label = "X search",
+                            pendingKey = pendingKey,
+                            previousVaultCredentialId = preferencesUseCases.getSettings().first().xVaultCredentialId,
+                            isStillReferenced = ::searchVaultCredentialStillReferenced,
+                            storeMarker = { marker -> preferencesUseCases.saveXApiKey(marker) },
+                        ),
                     )
                 }
                 preferencesUseCases.updateXSearchEnabled(enabled)
