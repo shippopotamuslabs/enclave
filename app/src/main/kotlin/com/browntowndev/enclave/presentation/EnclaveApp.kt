@@ -52,27 +52,6 @@ private fun UpdateAvailableSnackbarEffect(
     }
 }
 
-@Composable
-private fun SharedChatDeepLinkEffect(
-    navigationIntent: Intent?,
-    initialRoute: String,
-    navController: androidx.navigation.NavHostController,
-) {
-    LaunchedEffect(navController, navigationIntent, initialRoute) {
-        val intentData = navigationIntent?.data
-        if (navigationIntent?.action == Intent.ACTION_VIEW && intentData != null) {
-            val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
-            if (sharedRoute != null) {
-                if (Routes.isSharedChatDeepLinkAllowed(initialRoute)) {
-                    navController.navigate(sharedRoute)
-                }
-            } else {
-                navController.handleDeepLink(navigationIntent)
-            }
-        }
-    }
-}
-
 private fun showEnclaveSnackbar(
     scope: kotlinx.coroutines.CoroutineScope,
     snackbarHostState: SnackbarHostState,
@@ -133,11 +112,19 @@ fun EnclaveApp(
         val navController = rememberNavController()
         val scope = rememberCoroutineScope()
 
-        SharedChatDeepLinkEffect(
-            navigationIntent = navigationIntent,
-            initialRoute = initialRoute,
-            navController = navController,
-        )
+        LaunchedEffect(navController, navigationIntent, initialRoute) {
+            val intentData = navigationIntent?.data
+            if (navigationIntent?.action == Intent.ACTION_VIEW && intentData != null) {
+                val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
+                if (sharedRoute != null) {
+                    if (Routes.isSharedChatDeepLinkAllowed(initialRoute)) {
+                        navController.navigate(sharedRoute)
+                    }
+                } else {
+                    navController.handleDeepLink(navigationIntent)
+                }
+            }
+        }
 
         Box(Modifier.fillMaxSize()) {
             EnclaveNavGraph(

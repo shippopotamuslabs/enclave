@@ -138,8 +138,14 @@ class OnboardingViewModel
         fun onNextStep() {
             val state = _uiState.value
             when (state.currentStep) {
-                0 -> advanceOnboardingFromTermsStep(state, _uiState, ::onCompleteOnboarding)
-                1 -> advanceOnboardingFromModelChoiceStep(state, _uiState)
+                0 -> {
+                    if (state.ageConfirmed && state.tosAccepted && state.flowMode == OnboardingFlowModeUi.RESTORED) {
+                        onCompleteOnboarding()
+                    } else {
+                        _uiState.update { current -> advanceOnboardingFromTermsStep(current) }
+                    }
+                }
+                1 -> _uiState.update { current -> advanceOnboardingFromModelChoiceStep(current) }
                 2 -> _uiState.update { it.copy(currentStep = 3) }
                 3 -> onCompleteOnboarding()
                 else -> Unit
@@ -705,6 +711,8 @@ private fun apiDiscoverySuccessState(
                 isLoading = false,
                 isTruncated = isTruncated,
             ),
+        apiModelPresetDraft = current.apiModelPresetDraft.normalizeFromDiscoveredModels(models),
+        discoveryError = null,
     )
 }
 
