@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROL
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
-import com.browntowndev.enclave.application.port.inference.PROVIDED_TRANSCRIPTION_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_TTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_EXTRACT_FUNCTION
@@ -14,9 +13,7 @@ import com.browntowndev.enclave.application.port.inference.PROVIDED_X_SEARCH_FUN
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ProvidedMonthlyUsagePort
-import com.browntowndev.enclave.application.port.inference.ProvidedTranscriptionPort
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
-import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
 
 /** Fake for the Provided inference token port (ENC-1148). */
 class FakeProvidedInferenceTokenPort(
@@ -34,7 +31,6 @@ class FakeProvidedEndpointsPort(
     var exaSearchUrl: String? = "https://example.test/providedExaSearch",
     var exaContentsUrl: String? = "https://example.test/providedExaContents",
     var xSearchUrl: String? = "https://example.test/providedXSearch",
-    var transcriptionUrl: String? = "https://example.test/providedTranscription",
     var ttsUrl: String? = "https://example.test/providedTts",
     var byokEnrollUrl: String? = "https://example.test/byokCredentialEnroll",
     var byokDeleteUrl: String? = "https://example.test/byokCredentialDelete",
@@ -48,7 +44,6 @@ class FakeProvidedEndpointsPort(
             PROVIDED_EXA_SEARCH_FUNCTION -> exaSearchUrl
             PROVIDED_EXA_CONTENTS_FUNCTION -> exaContentsUrl
             PROVIDED_X_SEARCH_FUNCTION -> xSearchUrl
-            PROVIDED_TRANSCRIPTION_FUNCTION -> transcriptionUrl
             PROVIDED_TTS_FUNCTION -> ttsUrl
             BYOK_CREDENTIAL_ENROLL_FUNCTION -> byokEnrollUrl
             BYOK_CREDENTIAL_DELETE_FUNCTION -> byokDeleteUrl
@@ -61,17 +56,4 @@ class FakeProvidedMonthlyUsagePort(
     var result: ProvidedMonthlyUsageResult = ProvidedMonthlyUsageResult.SignedOut,
 ) : ProvidedMonthlyUsagePort {
     override suspend fun monthlyUsage(): ProvidedMonthlyUsageResult = result
-}
-
-/** Fake for the Provided transcription port (ENC-1157). */
-class FakeProvidedTranscriptionPort(
-    var result: ProvidedTranscriptionResult = ProvidedTranscriptionResult.SignedOut,
-) : ProvidedTranscriptionPort {
-    var lastWavBytes: ByteArray? = null
-        private set
-
-    override suspend fun transcribe(wavBytes: ByteArray): ProvidedTranscriptionResult {
-        lastWavBytes = wavBytes
-        return result
-    }
 }

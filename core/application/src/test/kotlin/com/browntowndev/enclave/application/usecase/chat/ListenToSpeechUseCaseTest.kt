@@ -6,17 +6,22 @@ import com.browntowndev.enclave.application.port.inference.WhisperInferencePort
 import com.browntowndev.enclave.application.port.media.AudioCapturePort
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
+import com.browntowndev.enclave.domain.model.inference.StreamingSttEvent
+import com.browntowndev.enclave.domain.model.inference.StreamingSttFailure
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
-import com.browntowndev.enclave.application.port.inference.ProvidedTranscriptionPort
+import com.browntowndev.enclave.application.port.inference.StreamingSttPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Test
@@ -122,11 +127,11 @@ class ListenToSpeechUseCaseTest {
 
 
     @Test
-    fun invoke_cloudMode_success_transcribesWithoutLocalModel() =
+    fun invoke_streamingSuccess_emitsPartialsThenFinalWithoutLocalModel() =
         runTest {
             val clock = FakeClock()
             val whisper = FakeWhisperInference(transcripts = ArrayDeque(listOf("local words")))
-            var uploadedBytes = 0
+            var relaySamples = 0
             val useCase =
                 createUseCase(
                     audioCapture = FakeAudioCapture(speechChunks(clock), clock),
@@ -134,32 +139,43 @@ class ListenToSpeechUseCaseTest {
                     utilityModelFile = FakeUtilityModelFile(path = null),
                     clock = clock,
                     settings = cloudSettings(),
-                    cloud = ProvidedTranscriptionPort { wav ->
-                        uploadedBytes = wav.size
-                        ProvidedTranscriptionResult.Success(text = "cloud words", language = "en")
-                    },
+                    streaming =
+                        StreamingSttPort { audio ->
+                            flow {
+                                var chunks = 0
+                                audio.collect { samples ->
+                                    relaySamples += samples.size
+                                    if (++chunks == 1) emit(StreamingSttEvent.Partial("cloud"))
+                                }
+                                emit(StreamingSttEvent.Ready)
+                                emit(StreamingSttEvent.Partial("cloud words"))
+                                emit(StreamingSttEvent.Final("cloud words"))
+                            }
+                        },
                 )
 
-            useCase(stopSignal = MutableStateFlow(false)).test {
-                assertEquals(SpeechState.ModelLoading, awaitItem())
-                assertIs<SpeechState.Listening>(awaitItem())
-                assertIs<SpeechState.Listening>(awaitItem())
-                assertIs<SpeechState.Listening>(awaitItem())
-                assertIs<SpeechState.Listening>(awaitItem())
-                assertEquals(SpeechState.Transcribing, awaitItem())
-                assertEquals(
-                    SpeechState.FinalText(text = "cloud words", rawText = "cloud words"),
-                    awaitItem(),
-                )
-                assertEquals(SpeechState.Idle, awaitItem())
-                awaitComplete()
-            }
-            assertTrue(uploadedBytes > 44)
+            val items =
+                useCase(stopSignal = MutableStateFlow(false))
+                    .takeWhile { it !is SpeechState.Idle }
+                    .toList()
+
+            assertEquals(SpeechState.ModelLoading, items.first())
+            assertTrue(items.any { it == SpeechState.Partial("cloud") })
+            assertTrue(items.any { it == SpeechState.Partial("cloud words") })
+            assertTrue(
+                items.indexOfFirst { it is SpeechState.Partial } <
+                    items.indexOfFirst { it is SpeechState.Transcribing },
+            )
+            assertEquals(
+                SpeechState.FinalText(text = "cloud words", rawText = "cloud words"),
+                items.filterIsInstance<SpeechState.FinalText>().single(),
+            )
+            assertEquals(960, relaySamples)
             assertEquals(0, whisper.transcribeCalls)
         }
 
     @Test
-    fun invoke_cloudFailure_fallsBackVisiblyToLocalOnSameBuffer() =
+    fun invoke_streamingAuthError_fallsBackVisiblyToLocalOnSameBuffer() =
         runTest {
             val clock = FakeClock()
             val whisper = FakeWhisperInference(transcripts = ArrayDeque(listOf("local words")))
@@ -169,7 +185,13 @@ class ListenToSpeechUseCaseTest {
                     whisper = whisper,
                     clock = clock,
                     settings = cloudSettings(),
-                    cloud = ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
+                    streaming =
+                        StreamingSttPort { audio ->
+                            flow {
+                                audio.collect { }
+                                emit(StreamingSttEvent.Failed(StreamingSttFailure.UNAUTHENTICATED))
+                            }
+                        },
                 )
 
             useCase(stopSignal = MutableStateFlow(false)).test {
@@ -191,10 +213,54 @@ class ListenToSpeechUseCaseTest {
                 awaitComplete()
             }
             assertEquals(1, whisper.transcribeCalls)
+            // Fallback runs local Whisper over the identical buffered samples.
+            assertTrue(
+                whisper.lastSamples.contentEquals(FloatArray(960) { index -> if (index < 640) 0.05f else 0f }),
+            )
         }
 
     @Test
-    fun invoke_cloudFailureWithoutLocalModel_emitsCloudReflectingError() =
+    fun invoke_streamingSocketFailureAfterPartial_fallsBackToLocal() =
+        runTest {
+            val clock = FakeClock()
+            val whisper = FakeWhisperInference(transcripts = ArrayDeque(listOf("local words")))
+            val useCase =
+                createUseCase(
+                    audioCapture = FakeAudioCapture(speechChunks(clock), clock),
+                    whisper = whisper,
+                    clock = clock,
+                    settings = cloudSettings(),
+                    streaming =
+                        StreamingSttPort { audio ->
+                            flow {
+                                var chunks = 0
+                                audio.collect {
+                                    if (++chunks == 1) emit(StreamingSttEvent.Partial("loc"))
+                                }
+                                emit(StreamingSttEvent.Failed(StreamingSttFailure.NETWORK_ERROR))
+                            }
+                        },
+                )
+
+            val items =
+                useCase(stopSignal = MutableStateFlow(false))
+                    .takeWhile { it !is SpeechState.Idle }
+                    .toList()
+
+            assertTrue(items.any { it == SpeechState.Partial("loc") })
+            assertEquals(
+                SpeechState.FinalText(
+                    text = "local words",
+                    rawText = "local words",
+                    usedLocalFallback = true,
+                ),
+                items.filterIsInstance<SpeechState.FinalText>().single(),
+            )
+            assertEquals(1, whisper.transcribeCalls)
+        }
+
+    @Test
+    fun invoke_firstPartialSuppressesFurtherListeningStates() =
         runTest {
             val clock = FakeClock()
             val whisper = FakeWhisperInference(transcripts = ArrayDeque(listOf("local words")))
@@ -205,7 +271,114 @@ class ListenToSpeechUseCaseTest {
                     utilityModelFile = FakeUtilityModelFile(path = null),
                     clock = clock,
                     settings = cloudSettings(),
-                    cloud = ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
+                    streaming =
+                        StreamingSttPort { audio ->
+                            flow {
+                                var chunks = 0
+                                audio.collect {
+                                    if (++chunks == 1) emit(StreamingSttEvent.Partial("cloud"))
+                                }
+                                emit(StreamingSttEvent.Final("cloud words"))
+                            }
+                        },
+                )
+
+            val items =
+                useCase(stopSignal = MutableStateFlow(false))
+                    .takeWhile { it !is SpeechState.Idle }
+                    .toList()
+
+            val firstPartialIndex = items.indexOfFirst { it is SpeechState.Partial }
+            assertTrue(firstPartialIndex >= 0)
+            assertTrue(items.drop(firstPartialIndex).none { it is SpeechState.Listening })
+            assertEquals(
+                SpeechState.FinalText(text = "cloud words", rawText = "cloud words"),
+                items.filterIsInstance<SpeechState.FinalText>().single(),
+            )
+        }
+
+    @Test
+    fun invoke_hungRelay_timesOutToLocalFallback() =
+        runTest {
+            val clock = FakeClock()
+            val whisper = FakeWhisperInference(transcripts = ArrayDeque(listOf("local words")))
+            val useCase =
+                createUseCase(
+                    audioCapture = FakeAudioCapture(speechChunks(clock), clock),
+                    whisper = whisper,
+                    clock = clock,
+                    settings = cloudSettings(),
+                    streaming =
+                        StreamingSttPort { audio ->
+                            flow {
+                                audio.collect { }
+                                awaitCancellation()
+                            }
+                        },
+                )
+
+            val items =
+                useCase(stopSignal = MutableStateFlow(false))
+                    .takeWhile { it !is SpeechState.Idle }
+                    .toList()
+
+            assertEquals(
+                SpeechState.FinalText(
+                    text = "local words",
+                    rawText = "local words",
+                    usedLocalFallback = true,
+                ),
+                items.filterIsInstance<SpeechState.FinalText>().single(),
+            )
+            assertEquals(1, whisper.transcribeCalls)
+        }
+
+    @Test
+    fun invoke_blankLocalFallbackAfterCloudFailure_surfacesCloudError() =
+        runTest {
+            val clock = FakeClock()
+            val whisper = FakeWhisperInference(transcripts = ArrayDeque(listOf("   ")))
+            val useCase =
+                createUseCase(
+                    audioCapture = FakeAudioCapture(speechChunks(clock), clock),
+                    whisper = whisper,
+                    clock = clock,
+                    settings = cloudSettings(),
+                    streaming =
+                        StreamingSttPort { audio ->
+                            flow {
+                                audio.collect { }
+                                emit(StreamingSttEvent.Failed(StreamingSttFailure.UNAUTHENTICATED))
+                            }
+                        },
+                )
+
+            val items =
+                useCase(stopSignal = MutableStateFlow(false))
+                    .takeWhile { it !is SpeechState.Idle }
+                    .toList()
+
+            assertEquals(
+                SpeechState.Error("Cloud transcription session expired. Sign in again."),
+                items.filterIsInstance<SpeechState.Error>().single(),
+            )
+            assertTrue(items.filterIsInstance<SpeechState.FinalText>().isEmpty())
+        }
+
+    @Test
+    fun invoke_streamingFailureWithoutLocalModel_emitsCloudReflectingError() =
+        runTest {
+            val clock = FakeClock()
+            val whisper = FakeWhisperInference(transcripts = ArrayDeque(listOf("local words")))
+            val useCase =
+                createUseCase(
+                    audioCapture = FakeAudioCapture(speechChunks(clock), clock),
+                    whisper = whisper,
+                    utilityModelFile = FakeUtilityModelFile(path = null),
+                    clock = clock,
+                    settings = cloudSettings(),
+                    streaming =
+                        StreamingSttPort { flowOf(StreamingSttEvent.Failed(StreamingSttFailure.SIGNED_OUT)) },
                 )
 
             useCase(stopSignal = MutableStateFlow(false)).test {
@@ -238,9 +411,13 @@ class ListenToSpeechUseCaseTest {
                     whisper = whisper,
                     clock = clock,
                     settings = cloudSettings(style = DictationStyle.POLISHED),
-                    cloud = ProvidedTranscriptionPort {
-                        ProvidedTranscriptionResult.Success(text = "  hello   world  ")
-                    },
+                    streaming =
+                        StreamingSttPort { audio ->
+                            flow {
+                                audio.collect { }
+                                emit(StreamingSttEvent.Final("  hello   world  "))
+                            }
+                        },
                 )
 
             useCase(stopSignal = MutableStateFlow(false), isPromptMode = false).test {
@@ -271,9 +448,13 @@ class ListenToSpeechUseCaseTest {
                     whisper = whisper,
                     clock = clock,
                     settings = cloudSettings(style = DictationStyle.POLISHED),
-                    cloud = ProvidedTranscriptionPort {
-                        ProvidedTranscriptionResult.Success(text = "hello   world")
-                    },
+                    streaming =
+                        StreamingSttPort { audio ->
+                            flow {
+                                audio.collect { }
+                                emit(StreamingSttEvent.Final("hello   world"))
+                            }
+                        },
                 )
 
             useCase(stopSignal = MutableStateFlow(false), isPromptMode = true).test {
@@ -298,8 +479,8 @@ class ListenToSpeechUseCaseTest {
         utilityModelFile: UtilityModelFilePort = FakeUtilityModelFile(path = "/models/ggml-base.en.bin"),
         clock: Clock = FakeClock(),
         settings: FakeSettingsPort = FakeSettingsPort(),
-        cloud: ProvidedTranscriptionPort = ProvidedTranscriptionPort {
-            ProvidedTranscriptionResult.SignedOut
+        streaming: StreamingSttPort = StreamingSttPort {
+            flowOf(StreamingSttEvent.Failed(StreamingSttFailure.SIGNED_OUT))
         },
     ): ListenToSpeechUseCase =
         ListenToSpeechUseCase(
@@ -308,7 +489,7 @@ class ListenToSpeechUseCaseTest {
             utilityModelFilePort = utilityModelFile,
             clock = clock,
             settingsPort = settings,
-            providedTranscriptionPort = cloud,
+            streamingSttPort = streaming,
         )
 
     private fun cloudSettings(
@@ -350,6 +531,7 @@ class ListenToSpeechUseCaseTest {
         val initializedPaths = mutableListOf<String>()
         var transcribeCalls = 0
         var closeCalls = 0
+        var lastSamples: FloatArray? = null
 
         override suspend fun initialize(modelPath: String) {
             initializedPaths += modelPath
@@ -357,6 +539,7 @@ class ListenToSpeechUseCaseTest {
 
         override suspend fun transcribe(samples: FloatArray): String {
             transcribeCalls += 1
+            lastSamples = samples
             if (transcribeCalls == 1 && suspendFirstTranscription != null) {
                 suspendFirstTranscription.complete(Unit)
                 kotlinx.coroutines.awaitCancellation()

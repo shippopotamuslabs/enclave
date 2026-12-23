@@ -720,6 +720,7 @@ class FakeGoogleGenAiClientProvider : com.browntowndev.enclave.core.infrastructu
 /** Recording fake for the OkHttp [okhttp3.WebSocket] SDK interface (live-voice tests). */
 class RecordingWebSocket : okhttp3.WebSocket {
     val sentTexts = mutableListOf<String>()
+    val sentByteStrings = mutableListOf<okio.ByteString>()
     var sendResult = true
     var closeCount = 0
     var cancelCount = 0
@@ -737,7 +738,10 @@ class RecordingWebSocket : okhttp3.WebSocket {
         return sendResult
     }
 
-    override fun send(bytes: okio.ByteString): Boolean = sendResult
+    override fun send(bytes: okio.ByteString): Boolean {
+        sentByteStrings += bytes
+        return sendResult
+    }
 
     override fun close(
         code: Int,

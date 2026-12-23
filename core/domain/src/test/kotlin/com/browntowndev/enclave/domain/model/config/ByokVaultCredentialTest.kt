@@ -126,6 +126,31 @@ class ByokVaultCredentialTest {
     }
 
     @Test
+    fun `stt vault derivation needs a meta-provider vaulted row`() {
+        // No ApiProvider maps to the relay's STT server id today, so
+        // every row shape the shipped pickers can create resolves to
+        // the Provided branch (null); the derivation becomes live
+        // when a meta provider row can exist.
+        assertNull(sttVaultCredentialId(emptyList()))
+        assertNull(
+            sttVaultCredentialId(
+                listOf(
+                    credentials(alias = ByokVaultCredentialMarker.aliasFor("cred-1")),
+                    credentials(
+                        alias = ByokVaultCredentialMarker.aliasFor("cred-2"),
+                        provider = ApiProvider.XAI,
+                    ),
+                    credentials(alias = "api-local-1", encryptedKey = byteArrayOf(1)),
+                ),
+            ),
+        )
+        val vaultedOpenAi = credentials(alias = ByokVaultCredentialMarker.aliasFor("cred-1"))
+        assertFalse(vaultedOpenAi.isByokVaultSttEligible)
+        assertEquals("meta", BYOK_STT_VAULT_PROVIDER_ID)
+        assertNull(apiProviderForByokVaultServerId(BYOK_STT_VAULT_PROVIDER_ID))
+    }
+
+    @Test
     fun `search vault eligibility is the marker check, independent of chat providers`() {
         assertTrue(isByokVaultSearchEligible("cred-1"))
         assertFalse(isByokVaultSearchEligible(null))
