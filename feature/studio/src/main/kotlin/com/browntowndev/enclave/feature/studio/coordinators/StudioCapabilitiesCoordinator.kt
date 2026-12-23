@@ -59,36 +59,56 @@ class StudioCapabilitiesCoordinator
             ) {
                 updated = updated.copy(aspectRatio = caps.supportedAspectRatios.first())
             }
-            if (caps.supportedImageResolutions.isNotEmpty()) {
-                val resolution =
-                    updated.imageResolution?.takeIf { it in caps.supportedImageResolutions }
-                        ?: caps.supportedImageResolutions.first()
-                if (resolution != updated.imageResolution) {
-                    updated = updated.copy(imageResolution = resolution)
-                }
-            }
-            updated =
-                when {
-                    caps.supportedImageSteps.isEmpty() ->
-                        if (updated.diffusionSteps != null) {
-                            updated.copy(diffusionSteps = null)
-                        } else {
-                            updated
-                        }
-                    else -> {
-                        val defaultStep =
-                            caps.defaultImageStep ?: caps.supportedImageSteps.firstOrNull()
-                        val step =
-                            updated.diffusionSteps?.takeIf { it in caps.supportedImageSteps }
-                                ?: defaultStep
-                        if (step != null && step != updated.diffusionSteps) {
-                            updated.copy(diffusionSteps = step)
-                        } else {
-                            updated
-                        }
-                    }
-                }
+            updated = alignImageResolution(updated, caps)
+            updated = alignImageSteps(updated, caps)
             return updated
+        }
+
+        private fun alignImageResolution(
+            settings: ImageGenerationSettings,
+            caps: ProviderCapabilities,
+        ): ImageGenerationSettings {
+            if (caps.supportedImageResolutions.isEmpty()) {
+                return settings
+            }
+            val resolution =
+                settings.imageResolution?.takeIf { it in caps.supportedImageResolutions }
+                    ?: caps.supportedImageResolutions.first()
+            return if (resolution != settings.imageResolution) {
+                settings.copy(imageResolution = resolution)
+            } else {
+                settings
+            }
+        }
+
+        private fun alignImageSteps(
+            settings: ImageGenerationSettings,
+            caps: ProviderCapabilities,
+        ): ImageGenerationSettings =
+            when {
+                caps.supportedImageSteps.isEmpty() ->
+                    if (settings.diffusionSteps != null) {
+                        settings.copy(diffusionSteps = null)
+                    } else {
+                        settings
+                    }
+                else -> alignSupportedImageStep(settings, caps)
+            }
+
+        private fun alignSupportedImageStep(
+            settings: ImageGenerationSettings,
+            caps: ProviderCapabilities,
+        ): ImageGenerationSettings {
+            val defaultStep =
+                caps.defaultImageStep ?: caps.supportedImageSteps.firstOrNull()
+            val step =
+                settings.diffusionSteps?.takeIf { it in caps.supportedImageSteps }
+                    ?: defaultStep
+            return if (step != null && step != settings.diffusionSteps) {
+                settings.copy(diffusionSteps = step)
+            } else {
+                settings
+            }
         }
 
         private fun alignVideoSettings(

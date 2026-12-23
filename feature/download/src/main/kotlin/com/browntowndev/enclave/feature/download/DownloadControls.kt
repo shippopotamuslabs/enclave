@@ -96,48 +96,19 @@ internal fun DownloadControls(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                status == DownloadStatusUi.DOWNLOADING ||
-                    status == DownloadStatusUi.FINALIZING
-                -> {
+                downloadShowsPrimaryAction(status) -> {
                     if (allowCancel) {
                         DownloadCancelButton(
                             onCancel = onCancel,
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    EnclavePrimaryButton(
-                        text = "Pause",
-                        onClick = onPause,
+                    DownloadPrimaryActionButton(
+                        status = status,
+                        onPause = onPause,
+                        onResume = onResume,
+                        onDownloadOnMobileData = onDownloadOnMobileData,
                         modifier = Modifier.weight(1f),
-                        icon = Icons.Default.Pause,
-                    )
-                }
-                status == DownloadStatusUi.PAUSED -> {
-                    if (allowCancel) {
-                        DownloadCancelButton(
-                            onCancel = onCancel,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    EnclavePrimaryButton(
-                        text = "Resume",
-                        onClick = onResume,
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.PlayArrow,
-                    )
-                }
-                status == DownloadStatusUi.WIFI_BLOCKED -> {
-                    if (allowCancel) {
-                        DownloadCancelButton(
-                            onCancel = onCancel,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    EnclavePrimaryButton(
-                        text = "Use Mobile Data",
-                        onClick = onDownloadOnMobileData,
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.SignalWifiOff,
                     )
                 }
                 status == DownloadStatusUi.ERROR -> {
@@ -160,6 +131,57 @@ internal fun DownloadControls(
         }
     }
 }
+
+private fun downloadShowsPrimaryAction(status: DownloadStatusUi): Boolean =
+    status == DownloadStatusUi.DOWNLOADING ||
+        status == DownloadStatusUi.FINALIZING ||
+        status == DownloadStatusUi.PAUSED ||
+        status == DownloadStatusUi.WIFI_BLOCKED
+
+private fun downloadPrimaryButtonText(status: DownloadStatusUi): String =
+    when (status) {
+        DownloadStatusUi.DOWNLOADING, DownloadStatusUi.FINALIZING -> "Pause"
+        DownloadStatusUi.PAUSED -> "Resume"
+        DownloadStatusUi.WIFI_BLOCKED -> "Use Mobile Data"
+        else -> ""
+    }
+
+private fun downloadPrimaryButtonIcon(status: DownloadStatusUi): androidx.compose.ui.graphics.vector.ImageVector? =
+    when (status) {
+        DownloadStatusUi.DOWNLOADING, DownloadStatusUi.FINALIZING -> Icons.Default.Pause
+        DownloadStatusUi.PAUSED -> Icons.Default.PlayArrow
+        DownloadStatusUi.WIFI_BLOCKED -> Icons.Default.SignalWifiOff
+        else -> null
+    }
+
+@Composable
+private fun DownloadPrimaryActionButton(
+    status: DownloadStatusUi,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onDownloadOnMobileData: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EnclavePrimaryButton(
+        text = downloadPrimaryButtonText(status),
+        onClick = downloadPrimaryButtonAction(status, onPause, onResume, onDownloadOnMobileData),
+        modifier = modifier,
+        icon = downloadPrimaryButtonIcon(status),
+    )
+}
+
+private fun downloadPrimaryButtonAction(
+    status: DownloadStatusUi,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onDownloadOnMobileData: () -> Unit,
+): () -> Unit =
+    when (status) {
+        DownloadStatusUi.DOWNLOADING, DownloadStatusUi.FINALIZING -> onPause
+        DownloadStatusUi.PAUSED -> onResume
+        DownloadStatusUi.WIFI_BLOCKED -> onDownloadOnMobileData
+        else -> onPause
+    }
 
 @Composable
 private fun DownloadCancelButton(

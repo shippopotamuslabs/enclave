@@ -77,59 +77,84 @@ fun OpenRouterRoutingSection(
     canSelectTargetProvider: Boolean = false,
     onShowProvidersSheet: () -> Unit = {},
 ) {
-    val showFallbackOptions = routing.preferredProvider == null || routing.allowFallbacks
-
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .testTag("OpenRouterPreferredProviderBox")
-                    .then(
-                        if (canSelectTargetProvider) {
-                            Modifier.clickable(onClick = onShowProvidersSheet)
-                        } else {
-                            Modifier
-                        },
-                    ),
-        ) {
-            EnclaveOutlinedTextField(
-                value = routing.preferredProvider ?: "Automatic",
-                onValueChange = {},
-                readOnly = true,
-                enabled = false,
-                label = { Text("Target Provider") },
-                supportingText =
-                    if (canSelectTargetProvider) {
-                        null
-                    } else {
-                        { Text("Select a model before choosing a target provider.") }
-                    },
-                trailingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Select target provider",
-                        tint = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        RoutingTargetProviderField(
+            routing = routing,
+            canSelectTargetProvider = canSelectTargetProvider,
+            onShowProvidersSheet = onShowProvidersSheet,
+        )
 
         RoutingSwitchRow(
             label = "Allow Fallbacks",
-            description =
-                if (routing.preferredProvider != null) {
-                    "Pinned to a provider — fallbacks disabled to keep the prompt cache warm."
-                } else {
-                    "OpenRouter may fall back to alternate providers when the primary one is unavailable."
-                },
+            description = routingFallbacksDescription(routing),
             checked = routing.allowFallbacks,
             onCheckedChange = { onRoutingChange(routing.copy(allowFallbacks = it)) },
             enabled = routing.preferredProvider == null,
         )
 
-        if (showFallbackOptions) {
+        RoutingFallbackOptions(routing = routing, onRoutingChange = onRoutingChange)
+    }
+}
+
+private fun routingFallbacksDescription(routing: OpenRouterRoutingConfigurationUi): String =
+    if (routing.preferredProvider != null) {
+        "Pinned to a provider — fallbacks disabled to keep the prompt cache warm."
+    } else {
+        "OpenRouter may fall back to alternate providers when the primary one is unavailable."
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RoutingTargetProviderField(
+    routing: OpenRouterRoutingConfigurationUi,
+    canSelectTargetProvider: Boolean,
+    onShowProvidersSheet: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag("OpenRouterPreferredProviderBox")
+                .then(
+                    if (canSelectTargetProvider) {
+                        Modifier.clickable(onClick = onShowProvidersSheet)
+                    } else {
+                        Modifier
+                    },
+                ),
+    ) {
+        EnclaveOutlinedTextField(
+            value = routing.preferredProvider ?: "Automatic",
+            onValueChange = {},
+            readOnly = true,
+            enabled = false,
+            label = { Text("Target Provider") },
+            supportingText =
+                if (canSelectTargetProvider) {
+                    null
+                } else {
+                    { Text("Select a model before choosing a target provider.") }
+                },
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = "Select target provider",
+                    tint = EnclaveThemeAccessor.colors.textMuted,
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RoutingFallbackOptions(
+    routing: OpenRouterRoutingConfigurationUi,
+    onRoutingChange: (OpenRouterRoutingConfigurationUi) -> Unit,
+) {
+    val showFallbackOptions = routing.preferredProvider == null || routing.allowFallbacks
+    if (showFallbackOptions) {
             EnclaveDropdownField(
                 label = "Provider Sort",
                 selectedOption = routing.providerSort,
@@ -172,7 +197,6 @@ fun OpenRouterRoutingSection(
                 onCheckedChange = { onRoutingChange(routing.copy(zeroDataRetention = it)) },
             )
         }
-    }
 }
 
 @Composable

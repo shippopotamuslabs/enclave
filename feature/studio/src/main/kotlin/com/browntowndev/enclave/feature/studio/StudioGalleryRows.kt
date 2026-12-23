@@ -166,41 +166,58 @@ internal fun computeStudioGenerationPlaceholderScrollIndex(
     }
 
     val activeGroupIndex = groupedGallery.indexOfFirst { group -> group.prompt == activeGenerationPrompt }
-    var itemIndex = 0
-
     if (activeGroupIndex >= 0) {
-        groupedGallery.forEachIndexed { groupIndex, group ->
-            val isActiveGenerationGroup = groupIndex == activeGroupIndex
-            val galleryRows =
-                buildStudioGalleryRows(
-                    group = group,
-                    placeholderCount = if (isActiveGenerationGroup) generationPlaceholderCount else 0,
-                )
-
-            if (groupIndex == activeGroupIndex) {
-                itemIndex += 1
-                val mediaRowCount = galleryRows.count { row -> row.mediaItems.isNotEmpty() }
-                val lastMediaRow = galleryRows.lastOrNull { row -> row.mediaItems.isNotEmpty() }
-                return when {
-                    lastMediaRow != null && lastMediaRow.placeholderCount > 0 ->
-                        itemIndex + mediaRowCount - 1
-                    galleryRows.any { row -> row.mediaItems.isEmpty() && row.placeholderCount > 0 } ->
-                        itemIndex + mediaRowCount
-                    else -> null
-                }
-            }
-
-            itemIndex += 1
-            itemIndex += galleryRows.size
-        }
-        return null
+        return activeGenerationScrollIndex(
+            groupedGallery = groupedGallery,
+            activeGroupIndex = activeGroupIndex,
+            generationPlaceholderCount = generationPlaceholderCount,
+        )
     }
 
+    var itemIndex = 0
     groupedGallery.forEach { group ->
         val galleryRows = buildStudioGalleryRows(group = group, placeholderCount = 0)
         itemIndex += 1 + galleryRows.size
     }
     return itemIndex + 1
+}
+
+private fun activeGenerationScrollIndex(
+    groupedGallery: List<StudioGalleryGroup>,
+    activeGroupIndex: Int,
+    generationPlaceholderCount: Int,
+): Int? {
+    var itemIndex = 0
+    groupedGallery.forEachIndexed { groupIndex, group ->
+        val galleryRows =
+            buildStudioGalleryRows(
+                group = group,
+                placeholderCount = if (groupIndex == activeGroupIndex) generationPlaceholderCount else 0,
+            )
+
+        if (groupIndex == activeGroupIndex) {
+            return activeGroupPlaceholderIndex(itemIndex = itemIndex + 1, galleryRows = galleryRows)
+        }
+
+        itemIndex += 1
+        itemIndex += galleryRows.size
+    }
+    return null
+}
+
+private fun activeGroupPlaceholderIndex(
+    itemIndex: Int,
+    galleryRows: List<StudioGalleryRow>,
+): Int? {
+    val mediaRowCount = galleryRows.count { row -> row.mediaItems.isNotEmpty() }
+    val lastMediaRow = galleryRows.lastOrNull { row -> row.mediaItems.isNotEmpty() }
+    return when {
+        lastMediaRow != null && lastMediaRow.placeholderCount > 0 ->
+            itemIndex + mediaRowCount - 1
+        galleryRows.any { row -> row.mediaItems.isEmpty() && row.placeholderCount > 0 } ->
+            itemIndex + mediaRowCount
+        else -> null
+    }
 }
 
 internal fun updateStudioExpandedHeaderKeys(

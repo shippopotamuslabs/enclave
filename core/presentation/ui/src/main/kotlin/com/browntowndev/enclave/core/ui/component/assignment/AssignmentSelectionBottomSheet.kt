@@ -117,14 +117,14 @@ fun AssignmentSelectionContent(
         mutableIntStateOf(0)
     }
     val tabs =
-        buildList {
-            if (hasLocalTab) add("Local Models")
-            if (hasApiTab) add("API Models")
-            if (hasProvidedTab) add("Provided Models")
-            if (hasTtsTab) add("TTS Providers")
-            if (hasLiveVoiceTab) add("Live Voice Providers")
-            if (hasMediaTab) add("Media Providers")
-        }
+        assignmentTabTitles(
+            hasLocalTab = hasLocalTab,
+            hasApiTab = hasApiTab,
+            hasProvidedTab = hasProvidedTab,
+            hasTtsTab = hasTtsTab,
+            hasLiveVoiceTab = hasLiveVoiceTab,
+            hasMediaTab = hasMediaTab,
+        )
     var viewState by remember { mutableStateOf<AssignmentSelectionView>(AssignmentSelectionView.AssetList) }
 
     Column(
@@ -132,31 +132,13 @@ fun AssignmentSelectionContent(
             modifier
                 .fillMaxWidth(),
     ) {
-        when (val state = viewState) {
-            is AssignmentSelectionView.AssetList -> {
-                EnclaveSheetHeader(
-                    title = "Assign Model to $slotLabel",
-                    onDismiss = onDismiss,
-                    onBackClick = onBack,
-                )
-            }
-            is AssignmentSelectionView.LocalConfigList -> {
-                EnclaveSheetHeader(
-                    title = state.asset.friendlyName,
-                    subtitle = "Presets",
-                    onDismiss = onDismiss,
-                    onBackClick = { viewState = AssignmentSelectionView.AssetList },
-                )
-            }
-            is AssignmentSelectionView.ApiConfigList -> {
-                EnclaveSheetHeader(
-                    title = state.asset.displayName,
-                    subtitle = "Presets",
-                    onDismiss = onDismiss,
-                    onBackClick = { viewState = AssignmentSelectionView.AssetList },
-                )
-            }
-        }
+        AssignmentSelectionHeader(
+            viewState = viewState,
+            slotLabel = slotLabel,
+            onDismiss = onDismiss,
+            onBack = onBack,
+            onViewStateChange = { viewState = it },
+        )
 
         AnimatedContent(
             targetState = viewState,
@@ -168,205 +150,391 @@ fun AssignmentSelectionContent(
         ) { state ->
             when (state) {
                 is AssignmentSelectionView.AssetList -> {
-                    Column {
-                        if (tabs.size > 1) {
-                            EnclaveSheetTabRow(
-                                selectedTabIndex = selectedTabIndex,
-                                tabs = tabs,
-                                onTabSelected = { selectedTabIndex = it },
-                            )
-                        }
-
-                        AnimatedContent(
-                            targetState =
-                                when {
-                                    hasLocalTab &&
-                                        (hasApiTab || hasProvidedTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab) ->
-                                        selectedTabIndex
-                                    hasLocalTab -> 0
-                                    hasApiTab || hasProvidedTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab -> selectedTabIndex
-                                    else -> 0
-                                },
-                            label = "AssignmentSelectionTabTransition",
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { tabIndex ->
-                            val currentTabTitle = tabs.getOrNull(tabIndex)
-                            LazyColumn(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp)
-                                        .padding(top = 16.dp, bottom = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                when (currentTabTitle) {
-                                    "Local Models" -> {
-                                        items(
-                                            items = localAssets,
-                                            key = { "local_${it.metadataId}" },
-                                            contentType = { "assignment_local_asset" },
-                                        ) { asset ->
-                                            EnclaveChevronCard(
-                                                title = asset.friendlyName,
-                                                subtitle = "${asset.providerName} • ${asset.format}",
-                                                footer = "${asset.configurations.size} Preset(s) available",
-                                                isMultimodal = asset.isMultimodal,
-                                                isSelected =
-                                                    asset.configurations.any { (selection as? AssignmentSelection.Local)?.id == it.id },
-                                                onClick = { viewState = AssignmentSelectionView.LocalConfigList(asset) },
-                                            )
-                                        }
-                                    }
-                                    "API Models" -> {
-                                        items(
-                                            items = apiAssets,
-                                            key = { "api_${it.credentialsId}" },
-                                            contentType = { "assignment_api_asset" },
-                                        ) { asset ->
-                                            EnclaveChevronCard(
-                                                title = asset.displayName,
-                                                subtitle = asset.provider.displayName,
-                                                footer = "${asset.configurations.size} Preset(s) available",
-                                                isMultimodal = asset.configurations.any { it.isMultimodal },
-                                                isSelected =
-                                                    asset.configurations.any { (selection as? AssignmentSelection.Api)?.id == it.id },
-                                                onClick = { viewState = AssignmentSelectionView.ApiConfigList(asset) },
-                                            )
-                                        }
-                                    }
-                                    "Provided Models" -> {
-                                        items(
-                                            items = providedAssets,
-                                            key = { "provided_${it.modelId}" },
-                                            contentType = { "assignment_provided_asset" },
-                                        ) { asset ->
-                                            EnclaveChevronCard(
-                                                title = asset.displayName,
-                                                subtitle = asset.modelId,
-                                                footer = "Provided",
-                                                isMultimodal = asset.isMultimodal,
-                                                isSelected = (selection as? AssignmentSelection.Provided)?.modelId == asset.modelId,
-                                                onClick = { selection = AssignmentSelection.Provided(asset.modelId) },
-                                            )
-                                        }
-                                    }
-                                    "TTS Providers" -> {
-                                        items(ttsAssets, key = { "tts_${it.id}" }, contentType = { "assignment_tts_asset" }) { asset ->
-                                            EnclaveChevronCard(
-                                                title = asset.displayName,
-                                                subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
-                                                footer = "1 Preset(s) available",
-                                                isSelected = (selection as? AssignmentSelection.Tts)?.id == asset.id,
-                                                onClick = { selection = AssignmentSelection.Tts(asset.id) },
-                                            )
-                                        }
-                                    }
-                                    "Live Voice Providers" -> {
-                                        items(
-                                            items = liveVoiceAssets,
-                                            key = { "live_voice_${it.id}" },
-                                            contentType = { "assignment_live_voice_asset" },
-                                        ) { asset ->
-                                            EnclaveChevronCard(
-                                                title = asset.displayName,
-                                                subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
-                                                footer = "1 Preset(s) available",
-                                                isSelected = (selection as? AssignmentSelection.LiveVoice)?.id == asset.id,
-                                                onClick = { selection = AssignmentSelection.LiveVoice(asset.id) },
-                                            )
-                                        }
-                                    }
-                                    "Media Providers" -> {
-                                        items(
-                                            items = mediaAssets,
-                                            key = { "media_${it.id}" },
-                                            contentType = { "assignment_media_asset" },
-                                        ) { asset ->
-                                            EnclaveChevronCard(
-                                                title = asset.displayName,
-                                                subtitle = "${asset.provider.displayName} • ${asset.modelName}",
-                                                footer = "1 Preset(s) available",
-                                                isSelected = (selection as? AssignmentSelection.Media)?.id == asset.id,
-                                                onClick = { selection = AssignmentSelection.Media(asset.id) },
-                                            )
-                                        }
-                                    }
-                                    else -> {
-                                        item {
-                                            Text(
-                                                text = "No options available.",
-                                                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                                                color = EnclaveThemeAccessor.colors.textMuted,
-                                                modifier = Modifier.padding(vertical = 16.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    AssignmentAssetListContent(
+                        lists = assignmentAssetLists(localAssets, apiAssets, providedAssets, ttsAssets, liveVoiceAssets, mediaAssets),
+                        tabs = tabs,
+                        selectedTabIndex = selectedTabIndex,
+                        hasLocalTab = hasLocalTab,
+                        hasOtherTabs = hasApiTab || hasProvidedTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab,
+                        selection = selection,
+                        onTabSelected = { selectedTabIndex = it },
+                        onSelectionChange = { selection = it },
+                        onOpenLocalConfig = { viewState = AssignmentSelectionView.LocalConfigList(it) },
+                        onOpenApiConfig = { viewState = AssignmentSelectionView.ApiConfigList(it) },
+                    )
                 }
 
                 is AssignmentSelectionView.LocalConfigList -> {
-                    LazyColumn(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .padding(top = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.asset.configurations, key = { it.id }, contentType = { "assignment_local_config" }) { config ->
-                            ConfigSelectionCard(
-                                label = config.displayName,
-                                isSelected = (selection as? AssignmentSelection.Local)?.id == config.id,
-                                onClick = { selection = AssignmentSelection.Local(config.id) },
-                            )
-                        }
-                    }
+                    AssignmentLocalConfigList(
+                        asset = state.asset,
+                        selection = selection,
+                        onSelectionChange = { selection = it },
+                    )
                 }
 
                 is AssignmentSelectionView.ApiConfigList -> {
-                    LazyColumn(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .padding(top = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.asset.configurations, key = { it.id }, contentType = { "assignment_api_config" }) { config ->
-                            ConfigSelectionCard(
-                                label = config.displayName,
-                                subtitle = config.modelId.takeIf { it.isNotBlank() },
-                                isSelected = (selection as? AssignmentSelection.Api)?.id == config.id,
-                                onClick = { selection = AssignmentSelection.Api(config.id) },
+                    AssignmentApiConfigList(
+                        asset = state.asset,
+                        selection = selection,
+                        onSelectionChange = { selection = it },
+                    )
+                }
+            }
+        }
+
+        AssignmentSelectionFooterRow(
+            selection = selection,
+            onDismiss = onDismiss,
+            onSelect = onSelect,
+        )
+    }
+}
+
+private class AssignmentAssetLists(
+    val localAssets: List<LocalModelAssetUi>,
+    val apiAssets: List<ApiModelAssetUi>,
+    val providedAssets: List<ProvidedModelAssetUi>,
+    val ttsAssets: List<TtsProviderAssetUi>,
+    val liveVoiceAssets: List<LiveVoiceProviderAssetUi>,
+    val mediaAssets: List<MediaProviderAssetUi>,
+)
+
+private fun assignmentAssetLists(
+    localAssets: List<LocalModelAssetUi>,
+    apiAssets: List<ApiModelAssetUi>,
+    providedAssets: List<ProvidedModelAssetUi>,
+    ttsAssets: List<TtsProviderAssetUi>,
+    liveVoiceAssets: List<LiveVoiceProviderAssetUi>,
+    mediaAssets: List<MediaProviderAssetUi>,
+): AssignmentAssetLists =
+    AssignmentAssetLists(
+        localAssets = localAssets,
+        apiAssets = apiAssets,
+        providedAssets = providedAssets,
+        ttsAssets = ttsAssets,
+        liveVoiceAssets = liveVoiceAssets,
+        mediaAssets = mediaAssets,
+    )
+
+private fun assignmentTabTitles(
+    hasLocalTab: Boolean,
+    hasApiTab: Boolean,
+    hasProvidedTab: Boolean,
+    hasTtsTab: Boolean,
+    hasLiveVoiceTab: Boolean,
+    hasMediaTab: Boolean,
+): List<String> =
+    buildList {
+        if (hasLocalTab) add("Local Models")
+        if (hasApiTab) add("API Models")
+        if (hasProvidedTab) add("Provided Models")
+        if (hasTtsTab) add("TTS Providers")
+        if (hasLiveVoiceTab) add("Live Voice Providers")
+        if (hasMediaTab) add("Media Providers")
+    }
+
+private fun assignmentTabTargetIndex(
+    hasLocalTab: Boolean,
+    hasOtherTabs: Boolean,
+    selectedTabIndex: Int,
+): Int =
+    when {
+        hasLocalTab && hasOtherTabs -> selectedTabIndex
+        hasLocalTab -> 0
+        hasOtherTabs -> selectedTabIndex
+        else -> 0
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AssignmentSelectionHeader(
+    viewState: AssignmentSelectionView,
+    slotLabel: String,
+    onDismiss: () -> Unit,
+    onBack: (() -> Unit)?,
+    onViewStateChange: (AssignmentSelectionView) -> Unit,
+) {
+    when (val state = viewState) {
+        is AssignmentSelectionView.AssetList -> {
+            EnclaveSheetHeader(
+                title = "Assign Model to $slotLabel",
+                onDismiss = onDismiss,
+                onBackClick = onBack,
+            )
+        }
+        is AssignmentSelectionView.LocalConfigList -> {
+            EnclaveSheetHeader(
+                title = state.asset.friendlyName,
+                subtitle = "Presets",
+                onDismiss = onDismiss,
+                onBackClick = { onViewStateChange(AssignmentSelectionView.AssetList) },
+            )
+        }
+        is AssignmentSelectionView.ApiConfigList -> {
+            EnclaveSheetHeader(
+                title = state.asset.displayName,
+                subtitle = "Presets",
+                onDismiss = onDismiss,
+                onBackClick = { onViewStateChange(AssignmentSelectionView.AssetList) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AssignmentAssetListContent(
+    lists: AssignmentAssetLists,
+    tabs: List<String>,
+    selectedTabIndex: Int,
+    hasLocalTab: Boolean,
+    hasOtherTabs: Boolean,
+    selection: AssignmentSelection?,
+    onTabSelected: (Int) -> Unit,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+    onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
+    onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+) {
+    Column {
+        if (tabs.size > 1) {
+            EnclaveSheetTabRow(
+                selectedTabIndex = selectedTabIndex,
+                tabs = tabs,
+                onTabSelected = onTabSelected,
+            )
+        }
+
+        AnimatedContent(
+            targetState = assignmentTabTargetIndex(hasLocalTab, hasOtherTabs, selectedTabIndex),
+            label = "AssignmentSelectionTabTransition",
+            modifier = Modifier.fillMaxWidth(),
+        ) { tabIndex ->
+            val currentTabTitle = tabs.getOrNull(tabIndex)
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (currentTabTitle) {
+                    "Local Models" -> assignmentLocalItems(lists, selection, onOpenLocalConfig)
+                    "API Models" -> assignmentApiItems(lists, selection, onOpenApiConfig)
+                    "Provided Models" -> assignmentProvidedItems(lists, selection, onSelectionChange)
+                    "TTS Providers" -> assignmentTtsItems(lists, selection, onSelectionChange)
+                    "Live Voice Providers" -> assignmentLiveVoiceItems(lists, selection, onSelectionChange)
+                    "Media Providers" -> assignmentMediaItems(lists, selection, onSelectionChange)
+                    else -> {
+                        item {
+                            Text(
+                                text = "No options available.",
+                                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                                color = EnclaveThemeAccessor.colors.textMuted,
+                                modifier = Modifier.padding(vertical = 16.dp),
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            EnclaveSecondaryButton(
-                text = "Cancel",
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f),
-            )
-            EnclavePrimaryButton(
-                text = "Confirm",
-                onClick = { selection?.let(onSelect) },
-                enabled = selection != null,
-                modifier = Modifier.weight(1f),
+private fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems(
+    lists: AssignmentAssetLists,
+    selection: AssignmentSelection?,
+    onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
+) {
+    items(
+        items = lists.localAssets,
+        key = { "local_${it.metadataId}" },
+        contentType = { "assignment_local_asset" },
+    ) { asset ->
+        EnclaveChevronCard(
+            title = asset.friendlyName,
+            subtitle = "${asset.providerName} • ${asset.format}",
+            footer = "${asset.configurations.size} Preset(s) available",
+            isMultimodal = asset.isMultimodal,
+            isSelected =
+                asset.configurations.any { (selection as? AssignmentSelection.Local)?.id == it.id },
+            onClick = { onOpenLocalConfig(asset) },
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
+    lists: AssignmentAssetLists,
+    selection: AssignmentSelection?,
+    onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+) {
+    items(
+        items = lists.apiAssets,
+        key = { "api_${it.credentialsId}" },
+        contentType = { "assignment_api_asset" },
+    ) { asset ->
+        EnclaveChevronCard(
+            title = asset.displayName,
+            subtitle = asset.provider.displayName,
+            footer = "${asset.configurations.size} Preset(s) available",
+            isMultimodal = asset.configurations.any { it.isMultimodal },
+            isSelected =
+                asset.configurations.any { (selection as? AssignmentSelection.Api)?.id == it.id },
+            onClick = { onOpenApiConfig(asset) },
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedItems(
+    lists: AssignmentAssetLists,
+    selection: AssignmentSelection?,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+) {
+    items(
+        items = lists.providedAssets,
+        key = { "provided_${it.modelId}" },
+        contentType = { "assignment_provided_asset" },
+    ) { asset ->
+        EnclaveChevronCard(
+            title = asset.displayName,
+            subtitle = asset.modelId,
+            footer = "Provided",
+            isMultimodal = asset.isMultimodal,
+            isSelected = (selection as? AssignmentSelection.Provided)?.modelId == asset.modelId,
+            onClick = { onSelectionChange(AssignmentSelection.Provided(asset.modelId)) },
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.assignmentTtsItems(
+    lists: AssignmentAssetLists,
+    selection: AssignmentSelection?,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+) {
+    items(lists.ttsAssets, key = { "tts_${it.id}" }, contentType = { "assignment_tts_asset" }) { asset ->
+        EnclaveChevronCard(
+            title = asset.displayName,
+            subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
+            footer = "1 Preset(s) available",
+            isSelected = (selection as? AssignmentSelection.Tts)?.id == asset.id,
+            onClick = { onSelectionChange(AssignmentSelection.Tts(asset.id)) },
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.assignmentLiveVoiceItems(
+    lists: AssignmentAssetLists,
+    selection: AssignmentSelection?,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+) {
+    items(
+        items = lists.liveVoiceAssets,
+        key = { "live_voice_${it.id}" },
+        contentType = { "assignment_live_voice_asset" },
+    ) { asset ->
+        EnclaveChevronCard(
+            title = asset.displayName,
+            subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
+            footer = "1 Preset(s) available",
+            isSelected = (selection as? AssignmentSelection.LiveVoice)?.id == asset.id,
+            onClick = { onSelectionChange(AssignmentSelection.LiveVoice(asset.id)) },
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.assignmentMediaItems(
+    lists: AssignmentAssetLists,
+    selection: AssignmentSelection?,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+) {
+    items(
+        items = lists.mediaAssets,
+        key = { "media_${it.id}" },
+        contentType = { "assignment_media_asset" },
+    ) { asset ->
+        EnclaveChevronCard(
+            title = asset.displayName,
+            subtitle = "${asset.provider.displayName} • ${asset.modelName}",
+            footer = "1 Preset(s) available",
+            isSelected = (selection as? AssignmentSelection.Media)?.id == asset.id,
+            onClick = { onSelectionChange(AssignmentSelection.Media(asset.id)) },
+        )
+    }
+}
+
+@Composable
+private fun AssignmentLocalConfigList(
+    asset: LocalModelAssetUi,
+    selection: AssignmentSelection?,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+) {
+    LazyColumn(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(asset.configurations, key = { it.id }, contentType = { "assignment_local_config" }) { config ->
+            ConfigSelectionCard(
+                label = config.displayName,
+                isSelected = (selection as? AssignmentSelection.Local)?.id == config.id,
+                onClick = { onSelectionChange(AssignmentSelection.Local(config.id)) },
             )
         }
+    }
+}
+
+@Composable
+private fun AssignmentApiConfigList(
+    asset: ApiModelAssetUi,
+    selection: AssignmentSelection?,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+) {
+    LazyColumn(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(asset.configurations, key = { it.id }, contentType = { "assignment_api_config" }) { config ->
+            ConfigSelectionCard(
+                label = config.displayName,
+                subtitle = config.modelId.takeIf { it.isNotBlank() },
+                isSelected = (selection as? AssignmentSelection.Api)?.id == config.id,
+                onClick = { onSelectionChange(AssignmentSelection.Api(config.id)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssignmentSelectionFooterRow(
+    selection: AssignmentSelection?,
+    onDismiss: () -> Unit,
+    onSelect: (AssignmentSelection) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        EnclaveSecondaryButton(
+            text = "Cancel",
+            onClick = onDismiss,
+            modifier = Modifier.weight(1f),
+        )
+        EnclavePrimaryButton(
+            text = "Confirm",
+            onClick = { selection?.let(onSelect) },
+            enabled = selection != null,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

@@ -207,47 +207,17 @@ class InferenceService : Service() {
         isRunning = true
         currentChatId = chatId
 
-        val persistenceSession =
-            if (!userMessageId.isNullOrBlank() && !assistantMessageId.isNullOrBlank()) {
-                chatGenerationProgressPersister.startSession(
-                    mode = Mode.COUNCIL,
-                    chatId = ChatId(chatId),
-                    userMessageId = MessageId(userMessageId),
-                    assistantMessageId = MessageId(assistantMessageId),
-                )
-            } else {
-                null
-            }
+        val persistenceSession = startPipelineSession(chatId, userMessageId, assistantMessageId)
 
         val pipelineJob =
             serviceScope.launch {
                 try {
                     block(persistenceSession)
                 } catch (e: CancellationException) {
-                    logger.info(TAG, "Pipeline cancelled for chat: $chatId")
-                    withContext(NonCancellable) {
-                        // Cleanup persist must never double-fault and mask
-                        // the cancellation being handled.
-                        try {
-                            persistenceSession?.flush(markIncompleteAsCancelled = true)
-                        } catch (persistError: Error) {
-                            logger.error(TAG, "Cleanup persist failed with system error", persistError)
-                        }
-                    }
+                    handlePipelineCancellation(chatId, persistenceSession)
                     throw e
                 } catch (e: Exception) {
-                    logger.error(TAG, "Pipeline error for chat $chatId: ${e.message}", e)
-                    val failedState =
-                        MessageGenerationState.Failed(
-                            IllegalStateException(e.message ?: "Unknown error"),
-                            ModelType.MAIN,
-                        )
-                    inferenceEventBus.emitPipelineState(chatId, failedState)
-                    try {
-                        persistenceSession?.applyState(failedState)
-                    } catch (persistError: Error) {
-                        logger.error(TAG, "Failure persist failed with system error", persistError)
-                    }
+                    handlePipelineFailure(chatId, e, persistenceSession)
                 } finally {
                     if (currentJob === this@launch) {
                         currentJob = null
@@ -259,6 +229,57 @@ class InferenceService : Service() {
                 }
             }
         currentJob = pipelineJob
+    }
+
+    private fun startPipelineSession(
+        chatId: String,
+        userMessageId: String?,
+        assistantMessageId: String?,
+    ): ChatGenerationProgressSession? =
+        if (!userMessageId.isNullOrBlank() && !assistantMessageId.isNullOrBlank()) {
+            chatGenerationProgressPersister.startSession(
+                mode = Mode.COUNCIL,
+                chatId = ChatId(chatId),
+                userMessageId = MessageId(userMessageId),
+                assistantMessageId = MessageId(assistantMessageId),
+            )
+        } else {
+            null
+        }
+
+    private suspend fun handlePipelineCancellation(
+        chatId: String,
+        persistenceSession: ChatGenerationProgressSession?,
+    ) {
+        logger.info(TAG, "Pipeline cancelled for chat: $chatId")
+        withContext(NonCancellable) {
+            // Cleanup persist must never double-fault and mask
+            // the cancellation being handled.
+            try {
+                persistenceSession?.flush(markIncompleteAsCancelled = true)
+            } catch (persistError: Error) {
+                logger.error(TAG, "Cleanup persist failed with system error", persistError)
+            }
+        }
+    }
+
+    private suspend fun handlePipelineFailure(
+        chatId: String,
+        e: Exception,
+        persistenceSession: ChatGenerationProgressSession?,
+    ) {
+        logger.error(TAG, "Pipeline error for chat $chatId: ${e.message}", e)
+        val failedState =
+            MessageGenerationState.Failed(
+                IllegalStateException(e.message ?: "Unknown error"),
+                ModelType.MAIN,
+            )
+        inferenceEventBus.emitPipelineState(chatId, failedState)
+        try {
+            persistenceSession?.applyState(failedState)
+        } catch (persistError: Error) {
+            logger.error(TAG, "Failure persist failed with system error", persistError)
+        }
     }
 
     override fun onDestroy() {

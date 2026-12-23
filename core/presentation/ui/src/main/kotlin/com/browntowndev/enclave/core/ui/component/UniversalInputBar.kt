@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -143,12 +144,33 @@ fun UniversalInputBar(
                         },
                     ),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
-            ) {
+            UniversalInputBarBody(
+                attachmentContent = attachmentContent,
+                inputContent = inputContent,
+                actionContent = actionContent,
+                trailingAction = trailingAction,
+                isExpanded = isExpanded,
+                maxHeightCollapsed = maxHeightCollapsed,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UniversalInputBarBody(
+    attachmentContent: (@Composable ColumnScope.() -> Unit)?,
+    inputContent: @Composable ColumnScope.() -> Unit,
+    actionContent: (@Composable RowScope.() -> Unit)?,
+    trailingAction: (@Composable (RowScope.() -> Unit)?),
+    isExpanded: Boolean,
+    maxHeightCollapsed: androidx.compose.ui.unit.Dp,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+    ) {
                 val density = LocalDensity.current
                 var attachmentHeight by remember { mutableStateOf(0.dp) }
                 var inputHeight by remember { mutableStateOf(0.dp) }
@@ -212,89 +234,112 @@ fun UniversalInputBar(
                                 ).inputBarExpandHeight(isExpandedTarget = isExpanded) { expandFraction },
                         verticalArrangement = Arrangement.Top,
                     ) {
-                        // 1. Pinned Attachment Row. No attachment content means an
-                        // effective attachment height of 0, applied in the Layout
-                        // phase above instead of a Composition-phase state write.
-                        if (attachmentContent != null) {
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .onSizeChanged { attachmentHeight = with(density) { it.height.toDp() } },
-                            ) {
-                                attachmentContent()
-                            }
-                        }
-
-                        // 2. Scrollable Input Area
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f, fill = false)
-                                    .verticalScroll(inputScrollState),
-                        ) {
-                            Box(modifier = Modifier.onSizeChanged { inputHeight = with(density) { it.height.toDp() } }) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top,
-                                ) {
-                                    Column(
-                                        modifier =
-                                            Modifier
-                                                .weight(1f)
-                                                .padding(bottom = 8.dp),
-                                    ) {
-                                        inputContent()
-                                    }
-                                }
-                            }
-                        }
+                        InputBarAttachmentSection(
+                            attachmentContent = attachmentContent,
+                            onSizeChanged = { attachmentHeight = with(density) { it.height.toDp() } },
+                        )
+                        InputBarScrollableInput(
+                            inputScrollState = inputScrollState,
+                            onSizeChanged = { inputHeight = with(density) { it.height.toDp() } },
+                            inputContent = inputContent,
+                        )
                     }
 
-                    // BOTTOM LEFT: Action Content (Attach, Mode, etc)
-                    Row(
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .animateContentSize()
-                                .padding(bottom = InputBarLayoutMetrics.actionRowBottomPadding)
-                                .heightIn(
-                                    min =
-                                        if (actionContent != null) {
-                                            InputBarLayoutMetrics.actionRowHeight
-                                        } else {
-                                            0.dp
-                                        },
-                                ),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        if (actionContent != null) {
-                            actionContent()
-
-                            if (trailingAction != null) {
-                                Spacer(Modifier.width(InputBarLayoutMetrics.trailingActionReserve))
-                            }
-                        }
-                    }
-
-                    // Bottom Right: Trailing Container (Mic, Send)
-                    if (trailingAction != null) {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(bottom = InputBarLayoutMetrics.actionRowBottomPadding)
-                                    .heightIn(min = InputBarLayoutMetrics.actionRowHeight),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            this@Row.trailingAction()
-                        }
-                    }
+                    InputBarBottomActions(actionContent = actionContent, trailingAction = trailingAction)
                 }
             }
+}
+
+@Composable
+private fun InputBarAttachmentSection(
+    attachmentContent: (@Composable ColumnScope.() -> Unit)?,
+    onSizeChanged: (androidx.compose.ui.unit.IntSize) -> Unit,
+) {
+    if (attachmentContent != null) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged(onSizeChanged),
+        ) {
+            attachmentContent()
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.InputBarScrollableInput(
+    inputScrollState: androidx.compose.foundation.ScrollState,
+    onSizeChanged: (androidx.compose.ui.unit.IntSize) -> Unit,
+    inputContent: @Composable ColumnScope.() -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(inputScrollState),
+    ) {
+        Box(modifier = Modifier.onSizeChanged(onSizeChanged)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(bottom = 8.dp),
+                ) {
+                    inputContent()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.InputBarBottomActions(
+    actionContent: (@Composable RowScope.() -> Unit)?,
+    trailingAction: (@Composable (RowScope.() -> Unit)?),
+) {
+    Row(
+        modifier =
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .animateContentSize()
+                .padding(bottom = InputBarLayoutMetrics.actionRowBottomPadding)
+                .heightIn(
+                    min =
+                        if (actionContent != null) {
+                            InputBarLayoutMetrics.actionRowHeight
+                        } else {
+                            0.dp
+                        },
+                ),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        if (actionContent != null) {
+            actionContent()
+
+            if (trailingAction != null) {
+                Spacer(Modifier.width(InputBarLayoutMetrics.trailingActionReserve))
+            }
+        }
+    }
+
+    if (trailingAction != null) {
+        Row(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = InputBarLayoutMetrics.actionRowBottomPadding)
+                    .heightIn(min = InputBarLayoutMetrics.actionRowHeight),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            this@Row.trailingAction()
         }
     }
 }
@@ -497,124 +542,211 @@ fun UniversalVoiceTrailingAction(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     if (speechState is SpeechState.Transcribing) {
-        Box(
-            modifier = modifier.size(EnclaveNeoTokens.trailingActionSize),
-            contentAlignment = Alignment.Center,
-        ) {
-            EnclaveCircularProgressIndicator(modifier = Modifier.size(24.dp))
-        }
+        VoiceTrailingProgressIndicator(modifier = modifier)
     } else {
-        val isRecording = speechState is SpeechState.Listening || speechState is SpeechState.ModelLoading
-        val isSending = hasSendableContent && !isGenerating && !speechState.isActiveVoiceInput
-        val showLiveVoiceButton =
-            onLiveVoiceClick != null &&
-                !isSending &&
-                !isGenerating &&
-                !speechState.isActiveVoiceInput
+        val isRecording = voiceIsRecording(speechState)
+        val isSending = voiceIsSending(hasSendableContent, isGenerating, speechState)
+        val showLiveVoiceButton = voiceShowsLiveButton(onLiveVoiceClick, isSending, isGenerating, speechState)
 
         Row(
             modifier = modifier.animateContentSize(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AnimatedVisibility(
+            VoiceExpandToggleAction(
                 visible = isSending && onExpandToggle != null,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally(),
-            ) {
-                val expandCollapseIcon =
-                    painterResource(
-                        id = if (isExpanded) R.drawable.collapse_content else R.drawable.expand_content,
-                    )
-                StandardTrailingAction(
-                    painter = expandCollapseIcon,
-                    onClick = {
-                        if (isExpanded) focusManager.clearFocus()
-                        onExpandToggle?.invoke()
-                    },
-                    description = if (isExpanded) "Collapse" else "Expand",
-                )
-            }
+                isExpanded = isExpanded,
+                onExpandToggle = {
+                    if (isExpanded) focusManager.clearFocus()
+                    onExpandToggle?.invoke()
+                },
+            )
             AnimatedContent(
                 targetState = isSending,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "SendMicTransition",
             ) { sending ->
-                val icon =
-                    when {
-                        isGenerating || isRecording -> Icons.Default.Stop
-                        sending -> Icons.AutoMirrored.Filled.Send
-                        else -> Icons.Default.Mic
-                    }
-
-                val stopEnabled = (isGenerating && canStop) || isRecording
-                val micEnabled = !isGenerating && !isRecording && !isGlobalInferenceBlocked
-                val sendEnabled = sending && !isGenerating && !isRecording && !isGlobalInferenceBlocked
-
-                val enabled = stopEnabled || micEnabled || sendEnabled
-
-                // Naked treatment (ENC-976): no container carries the state,
-                // so the icon tint does — the role picks error for the stop
-                // action while recording/generating, primary for send, and
-                // resting for the mic; StandardTrailingAction resolves it.
-                val tintRole =
-                    when {
-                        isRecording || isGenerating -> StandardTrailingActionTint.Error
-                        sending -> StandardTrailingActionTint.Primary
-                        else -> StandardTrailingActionTint.Resting
-                    }
-
-                val description =
-                    when {
-                        isGenerating || isRecording -> "Stop"
-                        sending -> "Send"
-                        else -> "Voice input"
-                    }
-
-                StandardTrailingAction(
-                    onClick = {
-                        when {
-                            isGenerating -> if (canStop) onStop()
-                            isRecording -> onMicClick()
-                            sending -> {
-                                keyboardController?.hide()
-                                focusManager.clearFocus()
-                                onCollapse?.invoke()
-                                onSend(inputText)
-                            }
-                            else -> onMicClick()
-                        }
+                VoiceSendMicAction(
+                    sending = sending,
+                    isGenerating = isGenerating,
+                    isRecording = isRecording,
+                    canStop = canStop,
+                    isGlobalInferenceBlocked = isGlobalInferenceBlocked,
+                    onStop = onStop,
+                    onMicClick = onMicClick,
+                    onSendAction = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        onCollapse?.invoke()
+                        onSend(inputText)
                     },
-                    icon = icon,
-                    enabled = enabled,
-                    tint = tintRole,
-                    description = description,
                 )
             }
 
             if (showLiveVoiceButton) {
-                EnclaveDisabledActionTooltip(
-                    enabled = isLiveVoiceEnabled,
-                    disabledReason = if (isLiveVoiceEnabled) null else "Assign a Live Voice provider in Settings",
-                ) {
-                    val handleLiveVoiceClick =
-                        rememberEnclaveDisabledClick(
-                            enabled = isLiveVoiceEnabled,
-                            onEnabledClick = { onLiveVoiceClick() },
-                        )
-                    StandardTrailingAction(
-                        onClick = handleLiveVoiceClick,
-                        icon = Icons.Default.GraphicEq,
-                        enabled = isLiveVoiceEnabled,
-                        // Enabled live voice is the active-state case of the
-                        // §2 bar rule: the Primary role, still naked
-                        // (ENC-976). Disabled keeps the standard alpha.
-                        tint = StandardTrailingActionTint.Primary,
-                        description = "Live voice",
-                    )
-                }
+                VoiceLiveActionButton(
+                    isLiveVoiceEnabled = isLiveVoiceEnabled,
+                    onLiveVoiceClick = onLiveVoiceClick,
+                )
             }
         }
+    }
+}
+
+private fun voiceIsRecording(speechState: SpeechState): Boolean =
+    speechState is SpeechState.Listening || speechState is SpeechState.ModelLoading
+
+private fun voiceIsSending(
+    hasSendableContent: Boolean,
+    isGenerating: Boolean,
+    speechState: SpeechState,
+): Boolean = hasSendableContent && !isGenerating && !speechState.isActiveVoiceInput
+
+private fun voiceShowsLiveButton(
+    onLiveVoiceClick: (() -> Unit)?,
+    isSending: Boolean,
+    isGenerating: Boolean,
+    speechState: SpeechState,
+): Boolean =
+    onLiveVoiceClick != null &&
+        !isSending &&
+        !isGenerating &&
+        !speechState.isActiveVoiceInput
+
+private fun voiceActionIcon(
+    isGenerating: Boolean,
+    isRecording: Boolean,
+    sending: Boolean,
+): androidx.compose.ui.graphics.vector.ImageVector =
+    when {
+        isGenerating || isRecording -> Icons.Default.Stop
+        sending -> Icons.AutoMirrored.Filled.Send
+        else -> Icons.Default.Mic
+    }
+
+private fun voiceActionTintRole(
+    isRecording: Boolean,
+    isGenerating: Boolean,
+    sending: Boolean,
+): StandardTrailingActionTint =
+    when {
+        isRecording || isGenerating -> StandardTrailingActionTint.Error
+        sending -> StandardTrailingActionTint.Primary
+        else -> StandardTrailingActionTint.Resting
+    }
+
+private fun voiceActionDescription(
+    isGenerating: Boolean,
+    isRecording: Boolean,
+    sending: Boolean,
+): String =
+    when {
+        isGenerating || isRecording -> "Stop"
+        sending -> "Send"
+        else -> "Voice input"
+    }
+
+private fun voiceActionEnabled(
+    isGenerating: Boolean,
+    isRecording: Boolean,
+    canStop: Boolean,
+    sending: Boolean,
+    isGlobalInferenceBlocked: Boolean,
+): Boolean {
+    val stopEnabled = (isGenerating && canStop) || isRecording
+    val micEnabled = !isGenerating && !isRecording && !isGlobalInferenceBlocked
+    val sendEnabled = sending && !isGenerating && !isRecording && !isGlobalInferenceBlocked
+    return stopEnabled || micEnabled || sendEnabled
+}
+
+@Composable
+private fun VoiceTrailingProgressIndicator(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.size(EnclaveNeoTokens.trailingActionSize),
+        contentAlignment = Alignment.Center,
+    ) {
+        EnclaveCircularProgressIndicator(modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun VoiceExpandToggleAction(
+    visible: Boolean,
+    isExpanded: Boolean,
+    onExpandToggle: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + expandHorizontally(),
+        exit = fadeOut() + shrinkHorizontally(),
+    ) {
+        val expandCollapseIcon =
+            painterResource(
+                id = if (isExpanded) R.drawable.collapse_content else R.drawable.expand_content,
+            )
+        StandardTrailingAction(
+            painter = expandCollapseIcon,
+            onClick = onExpandToggle,
+            description = if (isExpanded) "Collapse" else "Expand",
+        )
+    }
+}
+
+@Composable
+private fun VoiceSendMicAction(
+    sending: Boolean,
+    isGenerating: Boolean,
+    isRecording: Boolean,
+    canStop: Boolean,
+    isGlobalInferenceBlocked: Boolean,
+    onStop: () -> Unit,
+    onMicClick: () -> Unit,
+    onSendAction: () -> Unit,
+) {
+    // Naked treatment (ENC-976): no container carries the state,
+    // so the icon tint does — the role picks error for the stop
+    // action while recording/generating, primary for send, and
+    // resting for the mic; StandardTrailingAction resolves it.
+    StandardTrailingAction(
+        onClick = {
+            when {
+                isGenerating -> if (canStop) onStop()
+                isRecording -> onMicClick()
+                sending -> onSendAction()
+                else -> onMicClick()
+            }
+        },
+        icon = voiceActionIcon(isGenerating, isRecording, sending),
+        enabled = voiceActionEnabled(isGenerating, isRecording, canStop, sending, isGlobalInferenceBlocked),
+        tint = voiceActionTintRole(isRecording, isGenerating, sending),
+        description = voiceActionDescription(isGenerating, isRecording, sending),
+    )
+}
+
+@Composable
+private fun VoiceLiveActionButton(
+    isLiveVoiceEnabled: Boolean,
+    onLiveVoiceClick: (() -> Unit)?,
+) {
+    EnclaveDisabledActionTooltip(
+        enabled = isLiveVoiceEnabled,
+        disabledReason = if (isLiveVoiceEnabled) null else "Assign a Live Voice provider in Settings",
+    ) {
+        val handleLiveVoiceClick =
+            rememberEnclaveDisabledClick(
+                enabled = isLiveVoiceEnabled,
+                onEnabledClick = { onLiveVoiceClick?.invoke() },
+            )
+        StandardTrailingAction(
+            onClick = handleLiveVoiceClick,
+            icon = Icons.Default.GraphicEq,
+            enabled = isLiveVoiceEnabled,
+            // Enabled live voice is the active-state case of the
+            // §2 bar rule: the Primary role, still naked
+            // (ENC-976). Disabled keeps the standard alpha.
+            tint = StandardTrailingActionTint.Primary,
+            description = "Live voice",
+        )
     }
 }
 

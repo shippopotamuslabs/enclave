@@ -114,8 +114,6 @@ fun VaultUnlockContent(
     // toggle state. Plain `remember { mutableStateOf(initial) }` only used the first value and
     // stayed stale after AnimatedContent / unlocking transitions or prop corrections.
     var enableBiometric by remember(initialBiometricEnabled) { mutableStateOf(initialBiometricEnabled) }
-    val spec = EnclaveThemeAccessor.spec
-    val colors = spec.colors
     val showUnlockingUi =
         rememberUnlockingUiVisible(
             isUnlocking = isUnlocking,
@@ -130,81 +128,14 @@ fun VaultUnlockContent(
         verticalArrangement = Arrangement.Center,
     ) {
         when (authState) {
-            is VaultAuthUiState.Authenticated -> {
-                if (authState.user.photoUrl != null) {
-                    AsyncImage(
-                        model = authState.user.photoUrl,
-                        contentDescription = "Profile picture",
-                        modifier =
-                            Modifier
-                                .size(80.dp)
-                                .clip(spec.shapes.panel)
-                                .border(
-                                    spec.surfacePolicy.outlinedBorderWidth,
-                                    enclaveBorderColor(),
-                                    spec.shapes.panel,
-                                ),
-                    )
-                } else {
-                    VaultAccountTile()
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Welcome back, ${authState.user.displayName ?: "User"}",
-                    style = spec.typography.titleLarge.copy(letterSpacing = 0.5.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
+            is VaultAuthUiState.Authenticated -> VaultAuthenticatedHeader(user = authState.user)
+            VaultAuthUiState.Unauthenticated, VaultAuthUiState.Loading, is VaultAuthUiState.Error ->
+                VaultUnlockHeader(
+                    authErrorMessage = (authState as? VaultAuthUiState.Error)?.message,
+                    isLoading = authState is VaultAuthUiState.Loading,
+                    showGoogleSignIn = showGoogleSignInOnUnauth && !showUnlockingUi,
+                    onLoginClick = onLoginClick,
                 )
-                authState.user.email?.let { email ->
-                    Text(
-                        text = email,
-                        style = spec.typography.bodyMedium,
-                        color = colors.textMuted,
-                    )
-                }
-            }
-            VaultAuthUiState.Unauthenticated, VaultAuthUiState.Loading, is VaultAuthUiState.Error -> {
-                VaultAccountTile()
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = "Unlock Enclave",
-                    style = spec.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Enter your Enclave password to decrypt local data. Google sign-in is optional and enables cloud sync.",
-                    style = spec.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = colors.textMuted,
-                )
-
-                if (authState is VaultAuthUiState.Error) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = authState.message,
-                        style = spec.typography.bodySmall,
-                        color = colors.error,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = showGoogleSignInOnUnauth && !showUnlockingUi,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    Column {
-                        Spacer(modifier = Modifier.height(48.dp))
-                        GoogleSignInButton(
-                            onClick = onLoginClick,
-                            enabled = authState !is VaultAuthUiState.Loading,
-                            text = if (authState is VaultAuthUiState.Loading) "Signing in..." else "Sign in with Google for sync",
-                        )
-                    }
-                }
-            }
         }
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -215,179 +146,367 @@ fun VaultUnlockContent(
             label = "vault_unlocking_transition",
         ) { targetIsUnlocking ->
             if (targetIsUnlocking) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                ) {
-                    VaultLockTile(contentDescription = "Signing in")
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = unlockSyncStatus ?: "Signing In...",
-                        style = spec.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = colors.textMuted,
-                        modifier = Modifier.testTag("unlock_sync_status_text"),
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    if (errorMessage != null) {
-                        Text(
-                            text = errorMessage,
-                            style = spec.typography.bodySmall,
-                            color = colors.error,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("unlock_sync_error_text"),
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
-                    if (unlockSyncProgress != null) {
-                        val progressValue = unlockSyncProgress
-                        LinearProgressIndicator(
-                            progress = { progressValue },
-                            color = colors.accent,
-                            trackColor = colors.surfaceSunken,
-                            strokeCap = StrokeCap.Butt,
-                            gapSize = 0.dp,
-                            drawStopIndicator = {},
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(spec.shapes.panel)
-                                    .testTag("unlock_sync_progress_indicator"),
-                        )
-                    } else {
-                        LinearProgressIndicator(
-                            color = colors.accent,
-                            trackColor = colors.surfaceSunken,
-                            strokeCap = StrokeCap.Butt,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(spec.shapes.panel)
-                                    .testTag("unlock_sync_progress_indicator_indeterminate"),
-                        )
-                    }
-                }
+                VaultUnlockingBody(
+                    unlockSyncStatus = unlockSyncStatus,
+                    errorMessage = errorMessage,
+                    unlockSyncProgress = unlockSyncProgress,
+                )
             } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    VaultLockTile(contentDescription = "Vault Lock")
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "Unlock Your Vault",
-                        style = spec.typography.headlineSmall.copy(letterSpacing = 0.5.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "Your password protects the local vault key.",
-                        style = spec.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        color = colors.textMuted,
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .enclaveSurface(
-                                    backgroundColor = MaterialTheme.colorScheme.errorContainer,
-                                    borderColor = colors.error,
-                                    withShadow = false,
-                                ).padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.WarningAmber,
-                            contentDescription = null,
-                            tint = colors.error,
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Store your password in a secure place. Enclave does not store your password and it cannot be recovered if lost.",
-                            style = spec.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    EnclaveOutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("Enclave Password") },
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            EnclavePasswordVisibilityToggle(
-                                visible = passwordVisible,
-                                onToggle = { passwordVisible = !passwordVisible },
-                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                            )
-                        },
-                        keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done,
-                            ),
-                        keyboardActions =
-                            KeyboardActions(
-                                onDone = {
-                                    if (password.isNotBlank()) {
-                                        onSubmitVaultPassword(password, enableBiometric)
-                                    }
-                                },
-                            ),
-                        isError = errorMessage != null,
-                        supportingText =
-                            if (errorMessage != null) {
-                                { Text(errorMessage) }
-                            } else {
-                                null
-                            },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    if (showBiometricToggle) {
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        if (initialBiometricEnabled && onBiometricUnlockClick != null) {
-                            EnclavePrimaryButton(
-                                text = "Use Biometrics",
-                                onClick = onBiometricUnlockClick,
-                                icon = Icons.Default.Fingerprint,
-                                backgroundColor = colors.surfaceBase,
-                                contentColor = colors.accent,
-                                modifier = Modifier.testTag("use_biometrics_button"),
-                            )
-                        } else {
-                            EnclaveToggleRow(
-                                title = "Biometric Unlock",
-                                subtitle = "Use fingerprint next time",
-                                checked = enableBiometric,
-                                onCheckedChange = { enableBiometric = it },
-                                icon = Icons.Default.Fingerprint,
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    EnclavePrimaryButton(
-                        text = "Unlock",
-                        onClick = { onSubmitVaultPassword(password, enableBiometric) },
-                        enabled = password.isNotBlank(),
-                        withShadow = true,
-                    )
-                }
+                VaultPasswordFormBody(
+                    password = password,
+                    onPasswordChange = { password = it },
+                    passwordVisible = passwordVisible,
+                    onPasswordVisibleChange = { passwordVisible = it },
+                    enableBiometric = enableBiometric,
+                    onEnableBiometricChange = { enableBiometric = it },
+                    showBiometricToggle = showBiometricToggle,
+                    initialBiometricEnabled = initialBiometricEnabled,
+                    onBiometricUnlockClick = onBiometricUnlockClick,
+                    errorMessage = errorMessage,
+                    onSubmitVaultPassword = onSubmitVaultPassword,
+                )
             }
         }
     }
+}
+
+
+@Composable
+private fun VaultAuthenticatedHeader(user: VaultUserUiState) {
+    val spec = EnclaveThemeAccessor.spec
+    val colors = spec.colors
+    if (user.photoUrl != null) {
+        AsyncImage(
+            model = user.photoUrl,
+            contentDescription = "Profile picture",
+            modifier =
+                Modifier
+                    .size(80.dp)
+                    .clip(spec.shapes.panel)
+                    .border(
+                        spec.surfacePolicy.outlinedBorderWidth,
+                        enclaveBorderColor(),
+                        spec.shapes.panel,
+                    ),
+        )
+    } else {
+        VaultAccountTile()
+    }
+    Spacer(modifier = Modifier.height(16.dp))
+    Text(
+        text = "Welcome back, ${user.displayName ?: "User"}",
+        style = spec.typography.titleLarge.copy(letterSpacing = 0.5.sp),
+        fontWeight = FontWeight.Bold,
+        color = colors.textPrimary,
+    )
+    user.email?.let { email ->
+        Text(
+            text = email,
+            style = spec.typography.bodyMedium,
+            color = colors.textMuted,
+        )
+    }
+}
+
+@Composable
+private fun VaultUnlockHeader(
+    authErrorMessage: String?,
+    isLoading: Boolean,
+    showGoogleSignIn: Boolean,
+    onLoginClick: () -> Unit,
+) {
+    val spec = EnclaveThemeAccessor.spec
+    val colors = spec.colors
+    VaultAccountTile()
+    Spacer(modifier = Modifier.height(24.dp))
+    Text(
+        text = "Unlock Enclave",
+        style = spec.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        color = colors.textPrimary,
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text = "Enter your Enclave password to decrypt local data. Google sign-in is optional and enables cloud sync.",
+        style = spec.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        color = colors.textMuted,
+    )
+
+    if (authErrorMessage != null) {
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = authErrorMessage,
+            style = spec.typography.bodySmall,
+            color = colors.error,
+            textAlign = TextAlign.Center,
+        )
+    }
+
+    AnimatedVisibility(
+        visible = showGoogleSignIn,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Column {
+            Spacer(modifier = Modifier.height(48.dp))
+            GoogleSignInButton(
+                onClick = onLoginClick,
+                enabled = !isLoading,
+                text = if (isLoading) "Signing in..." else "Sign in with Google for sync",
+            )
+        }
+    }
+}
+
+@Composable
+private fun VaultUnlockingBody(
+    unlockSyncStatus: String?,
+    errorMessage: String?,
+    unlockSyncProgress: Float?,
+) {
+    val spec = EnclaveThemeAccessor.spec
+    val colors = spec.colors
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 48.dp),
+    ) {
+        VaultLockTile(contentDescription = "Signing in")
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = unlockSyncStatus ?: "Signing In...",
+            style = spec.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = colors.textMuted,
+            modifier = Modifier.testTag("unlock_sync_status_text"),
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage,
+                style = spec.typography.bodySmall,
+                color = colors.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("unlock_sync_error_text"),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+        if (unlockSyncProgress != null) {
+            val progressValue = unlockSyncProgress
+            LinearProgressIndicator(
+                progress = { progressValue },
+                color = colors.accent,
+                trackColor = colors.surfaceSunken,
+                strokeCap = StrokeCap.Butt,
+                gapSize = 0.dp,
+                drawStopIndicator = {},
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(spec.shapes.panel)
+                        .testTag("unlock_sync_progress_indicator"),
+            )
+        } else {
+            LinearProgressIndicator(
+                color = colors.accent,
+                trackColor = colors.surfaceSunken,
+                strokeCap = StrokeCap.Butt,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(spec.shapes.panel)
+                        .testTag("unlock_sync_progress_indicator_indeterminate"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VaultPasswordFormBody(
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    passwordVisible: Boolean,
+    onPasswordVisibleChange: (Boolean) -> Unit,
+    enableBiometric: Boolean,
+    onEnableBiometricChange: (Boolean) -> Unit,
+    showBiometricToggle: Boolean,
+    initialBiometricEnabled: Boolean,
+    onBiometricUnlockClick: (() -> Unit)?,
+    errorMessage: String?,
+    onSubmitVaultPassword: (password: String, enableBiometric: Boolean) -> Unit,
+) {
+    val spec = EnclaveThemeAccessor.spec
+    val colors = spec.colors
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        VaultLockTile(contentDescription = "Vault Lock")
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "Unlock Your Vault",
+            style = spec.typography.headlineSmall.copy(letterSpacing = 0.5.sp),
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Your password protects the local vault key.",
+            style = spec.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = colors.textMuted,
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .enclaveSurface(
+                        backgroundColor = MaterialTheme.colorScheme.errorContainer,
+                        borderColor = colors.error,
+                        withShadow = false,
+                    ).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Default.WarningAmber,
+                contentDescription = null,
+                tint = colors.error,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "Store your password in a secure place. Enclave does not store your password and it cannot be recovered if lost.",
+                style = spec.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+
+        VaultPasswordField(
+            password = password,
+            onPasswordChange = onPasswordChange,
+            passwordVisible = passwordVisible,
+            onPasswordVisibleChange = onPasswordVisibleChange,
+            enableBiometric = enableBiometric,
+            errorMessage = errorMessage,
+            onSubmitVaultPassword = onSubmitVaultPassword,
+        )
+
+        VaultBiometricSection(
+            showBiometricToggle = showBiometricToggle,
+            initialBiometricEnabled = initialBiometricEnabled,
+            onBiometricUnlockClick = onBiometricUnlockClick,
+            enableBiometric = enableBiometric,
+            onEnableBiometricChange = onEnableBiometricChange,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        EnclavePrimaryButton(
+            text = "Unlock",
+            onClick = { onSubmitVaultPassword(password, enableBiometric) },
+            enabled = password.isNotBlank(),
+            withShadow = true,
+        )
+    }
+}
+
+
+@Composable
+private fun VaultPasswordField(
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    passwordVisible: Boolean,
+    onPasswordVisibleChange: (Boolean) -> Unit,
+    enableBiometric: Boolean,
+    errorMessage: String?,
+    onSubmitVaultPassword: (password: String, enableBiometric: Boolean) -> Unit,
+) {
+    EnclaveOutlinedTextField(
+        value = password,
+        onValueChange = onPasswordChange,
+        label = { Text("Enclave Password") },
+        visualTransformation = vaultPasswordTransformation(passwordVisible),
+        trailingIcon = {
+            EnclavePasswordVisibilityToggle(
+                visible = passwordVisible,
+                onToggle = { onPasswordVisibleChange(!passwordVisible) },
+                contentDescription = vaultPasswordVisibilityDescription(passwordVisible),
+            )
+        },
+        keyboardOptions =
+            KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
+        keyboardActions =
+            KeyboardActions(
+                onDone = {
+                    if (password.isNotBlank()) {
+                        onSubmitVaultPassword(password, enableBiometric)
+                    }
+                },
+            ),
+        isError = errorMessage != null,
+        supportingText =
+            if (errorMessage != null) {
+                { Text(errorMessage) }
+            } else {
+                null
+            },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+private fun vaultPasswordTransformation(
+    passwordVisible: Boolean,
+): androidx.compose.ui.text.input.VisualTransformation =
+    if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation()
+
+private fun vaultPasswordVisibilityDescription(passwordVisible: Boolean): String =
+    if (passwordVisible) "Hide password" else "Show password"
+
+@Composable
+private fun VaultBiometricSection(
+    showBiometricToggle: Boolean,
+    initialBiometricEnabled: Boolean,
+    onBiometricUnlockClick: (() -> Unit)?,
+    enableBiometric: Boolean,
+    onEnableBiometricChange: (Boolean) -> Unit,
+) {
+    if (showBiometricToggle) {
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (initialBiometricEnabled && onBiometricUnlockClick != null) {
+            VaultUseBiometricsButton(onBiometricUnlockClick = onBiometricUnlockClick)
+        } else {
+            EnclaveToggleRow(
+                title = "Biometric Unlock",
+                subtitle = "Use fingerprint next time",
+                checked = enableBiometric,
+                onCheckedChange = onEnableBiometricChange,
+                icon = Icons.Default.Fingerprint,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VaultUseBiometricsButton(onBiometricUnlockClick: () -> Unit) {
+    val colors = EnclaveThemeAccessor.spec.colors
+    EnclavePrimaryButton(
+        text = "Use Biometrics",
+        onClick = onBiometricUnlockClick,
+        icon = Icons.Default.Fingerprint,
+        backgroundColor = colors.surfaceBase,
+        contentColor = colors.accent,
+        modifier = Modifier.testTag("use_biometrics_button"),
+    )
 }
 
 @Composable

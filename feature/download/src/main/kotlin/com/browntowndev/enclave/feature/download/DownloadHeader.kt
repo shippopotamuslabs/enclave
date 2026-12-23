@@ -22,6 +22,29 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.util.formatDownloadSpeed
 
+private fun downloadHeaderTitle(status: DownloadStatusUi): String =
+    when (status) {
+        DownloadStatusUi.CHECKING -> "Checking for models..."
+        DownloadStatusUi.WIFI_BLOCKED -> "Waiting for Wi-Fi..."
+        DownloadStatusUi.DOWNLOADING -> "Downloading Models"
+        DownloadStatusUi.FINALIZING -> "Extracting model files..."
+        DownloadStatusUi.PAUSED -> "Downloads Paused"
+        DownloadStatusUi.ERROR -> "Download Error"
+        DownloadStatusUi.IDLE -> "Models Ready"
+        DownloadStatusUi.READY -> "Models Ready"
+    }
+
+private fun downloadHeaderProgress(
+    status: DownloadStatusUi,
+    progress: Float,
+    postProcessProgress: Float?,
+): Float =
+    if (status == DownloadStatusUi.FINALIZING) {
+        postProcessProgress ?: progress
+    } else {
+        progress
+    }
+
 @Composable
 internal fun DownloadHeader(
     status: DownloadStatusUi,
@@ -32,6 +55,8 @@ internal fun DownloadHeader(
     speedMBs: Double?,
     eta: String?,
 ) {
+    val headerProgress = downloadHeaderProgress(status, progress, postProcessProgress)
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -48,47 +73,14 @@ internal fun DownloadHeader(
 
         // Title
         Text(
-            text =
-                when (status) {
-                    DownloadStatusUi.CHECKING -> "Checking for models..."
-                    DownloadStatusUi.WIFI_BLOCKED -> "Waiting for Wi-Fi..."
-                    DownloadStatusUi.DOWNLOADING -> "Downloading Models"
-                    DownloadStatusUi.FINALIZING -> "Extracting model files..."
-                    DownloadStatusUi.PAUSED -> "Downloads Paused"
-                    DownloadStatusUi.ERROR -> "Download Error"
-                    DownloadStatusUi.IDLE -> "Models Ready"
-                    DownloadStatusUi.READY -> "Models Ready"
-                },
+            text = downloadHeaderTitle(status),
             style = EnclaveThemeAccessor.spec.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val headerProgress =
-            if (status == DownloadStatusUi.FINALIZING) {
-                postProcessProgress ?: progress
-            } else {
-                progress
-            }
-
-        // Progress
-        if (status == DownloadStatusUi.CHECKING || status == DownloadStatusUi.WIFI_BLOCKED) {
-            LinearProgressIndicator(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(12.dp)
-                        .clip(EnclaveThemeAccessor.shapes.pillShape),
-                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-            )
-        } else {
-            DownloadProgressBar(
-                progress = headerProgress,
-                modifier = Modifier.height(12.dp),
-                animationLabel = "progress",
-            )
-        }
+        DownloadHeaderProgressBar(status = status, headerProgress = headerProgress)
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -114,34 +106,65 @@ internal fun DownloadHeader(
             )
         }
 
-        // Speed and ETA
-        if (status == DownloadStatusUi.DOWNLOADING && (speedMBs != null || eta != null)) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                speedMBs?.let {
-                    Text(
-                        text = formatDownloadSpeed(it),
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-                if (speedMBs != null && eta != null) {
-                    Text(
-                        text = " • ",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-                eta?.let {
-                    Text(
-                        text = "ETA: $it",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
+        DownloadHeaderSpeedRow(status = status, speedMBs = speedMBs, eta = eta)
+    }
+}
+
+@Composable
+private fun DownloadHeaderProgressBar(
+    status: DownloadStatusUi,
+    headerProgress: Float,
+) {
+    if (status == DownloadStatusUi.CHECKING || status == DownloadStatusUi.WIFI_BLOCKED) {
+        LinearProgressIndicator(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(EnclaveThemeAccessor.shapes.pillShape),
+            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+        )
+    } else {
+        DownloadProgressBar(
+            progress = headerProgress,
+            modifier = Modifier.height(12.dp),
+            animationLabel = "progress",
+        )
+    }
+}
+
+@Composable
+private fun DownloadHeaderSpeedRow(
+    status: DownloadStatusUi,
+    speedMBs: Double?,
+    eta: String?,
+) {
+    if (status == DownloadStatusUi.DOWNLOADING && (speedMBs != null || eta != null)) {
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            speedMBs?.let {
+                Text(
+                    text = formatDownloadSpeed(it),
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+            if (speedMBs != null && eta != null) {
+                Text(
+                    text = " \u2022 ",
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+            eta?.let {
+                Text(
+                    text = "ETA: $it",
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
             }
         }
     }

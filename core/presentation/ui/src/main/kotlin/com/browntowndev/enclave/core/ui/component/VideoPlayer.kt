@@ -87,46 +87,14 @@ fun VideoPlayer(
             playerFactory(context, localUri, autoPlay, muted)
         }
 
-    LaunchedEffect(isPlaying, controlsEnabled) {
-        controlsVisible = controlsEnabled
-        if (isPlaying && controlsEnabled) {
-            delay(CONTROL_FADE_DELAY_MILLIS)
-            controlsVisible = false
-        }
-    }
-
-    LaunchedEffect(isPlaying, playbackHandle) {
-        playbackHandle.playWhenReady = isPlaying
-    }
-
-    LaunchedEffect(isMuted, playbackHandle) {
-        playbackHandle.volume = if (isMuted) 0f else 1f
-    }
-
-    DisposableEffect(playbackHandle.player) {
-        val listener =
-            object : Player.Listener {
-                override fun onVideoSizeChanged(videoSize: VideoSize) {
-                    if (videoSize.width > 0 && videoSize.height > 0) {
-                        videoAspectRatio = (videoSize.width.toFloat() / videoSize.height.toFloat()) * videoSize.pixelWidthHeightRatio
-                    }
-                }
-            }
-        playbackHandle.player.addListener(listener)
-
-        val initialSize = playbackHandle.player.videoSize
-        if (initialSize.width > 0 && initialSize.height > 0) {
-            videoAspectRatio = (initialSize.width.toFloat() / initialSize.height.toFloat()) * initialSize.pixelWidthHeightRatio
-        }
-
-        onDispose {
-            playbackHandle.player.removeListener(listener)
-        }
-    }
-
-    DisposableEffect(playbackHandle) {
-        onDispose { playbackHandle.release() }
-    }
+    VideoPlayerEffects(
+        isPlaying = isPlaying,
+        isMuted = isMuted,
+        controlsEnabled = controlsEnabled,
+        playbackHandle = playbackHandle,
+        onControlsVisibleChange = { controlsVisible = it },
+        onAspectRatioChange = { videoAspectRatio = it },
+    )
 
     Box(
         modifier =
@@ -158,52 +126,155 @@ fun VideoPlayer(
                 Modifier.fillMaxSize(),
             )
 
-            if (controlsEnabled) {
-                AnimatedVisibility(
-                    visible = controlsVisible || !isPlaying,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.Center),
-                ) {
-                    IconButton(
-                        onClick = {
-                            isPlaying = !isPlaying
-                        },
-                        modifier =
-                            Modifier
-                                .size(64.dp)
-                                .background(EnclaveThemeAccessor.colors.mediaStage.copy(alpha = 0.52f), CircleShape),
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause video" else "Play video",
-                            tint = EnclaveThemeAccessor.colors.onMedia,
-                            modifier = Modifier.size(38.dp),
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = {
-                        isMuted = !isMuted
-                    },
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(30.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = if (isMuted) "Unmute video" else "Mute video",
-                        tint = EnclaveThemeAccessor.colors.onMedia,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            VideoPlayerControls(
+                controlsEnabled = controlsEnabled,
+                controlsVisible = controlsVisible,
+                isPlaying = isPlaying,
+                isMuted = isMuted,
+                onTogglePlay = { isPlaying = !isPlaying },
+                onToggleMute = { isMuted = !isMuted },
+            )
         }
     }
 }
+
+@Composable
+private fun VideoPlayerEffects(
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    controlsEnabled: Boolean,
+    playbackHandle: VideoPlaybackHandle,
+    onControlsVisibleChange: (Boolean) -> Unit,
+    onAspectRatioChange: (Float) -> Unit,
+) {
+    LaunchedEffect(isPlaying, controlsEnabled) {
+        onControlsVisibleChange(controlsEnabled)
+        if (isPlaying && controlsEnabled) {
+            delay(CONTROL_FADE_DELAY_MILLIS)
+            onControlsVisibleChange(false)
+        }
+    }
+
+    LaunchedEffect(isPlaying, playbackHandle) {
+        playbackHandle.playWhenReady = isPlaying
+    }
+
+    LaunchedEffect(isMuted, playbackHandle) {
+        playbackHandle.volume = if (isMuted) 0f else 1f
+    }
+
+    DisposableEffect(playbackHandle.player) {
+        val listener = videoSizeListener(onAspectRatioChange)
+        playbackHandle.player.addListener(listener)
+
+        val initialSize = playbackHandle.player.videoSize
+        if (initialSize.width > 0 && initialSize.height > 0) {
+            onAspectRatioChange(aspectRatioFor(initialSize))
+        }
+
+        onDispose {
+            playbackHandle.player.removeListener(listener)
+        }
+    }
+
+    DisposableEffect(playbackHandle) {
+        onDispose { playbackHandle.release() }
+    }
+}
+
+private fun videoSizeListener(onAspectRatioChange: (Float) -> Unit): Player.Listener =
+    object : Player.Listener {
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                onAspectRatioChange(aspectRatioFor(videoSize))
+            }
+        }
+    }
+
+private fun aspectRatioFor(videoSize: VideoSize): Float =
+    (videoSize.width.toFloat() / videoSize.height.toFloat()) * videoSize.pixelWidthHeightRatio
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.VideoPlayerControls(
+    controlsEnabled: Boolean,
+    controlsVisible: Boolean,
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    onTogglePlay: () -> Unit,
+    onToggleMute: () -> Unit,
+) {
+    if (controlsEnabled) {
+        VideoPlayPauseButton(
+            controlsVisible = controlsVisible,
+            isPlaying = isPlaying,
+            onTogglePlay = onTogglePlay,
+        )
+        VideoMuteButton(isMuted = isMuted, onToggleMute = onToggleMute)
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.VideoPlayPauseButton(
+    controlsVisible: Boolean,
+    isPlaying: Boolean,
+    onTogglePlay: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = controlsVisible || !isPlaying,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.align(Alignment.Center),
+    ) {
+        IconButton(
+            onClick = onTogglePlay,
+            modifier =
+                Modifier
+                    .size(64.dp)
+                    .background(EnclaveThemeAccessor.colors.mediaStage.copy(alpha = 0.52f), CircleShape),
+        ) {
+            Icon(
+                imageVector = videoPlayIcon(isPlaying),
+                contentDescription = videoPlayDescription(isPlaying),
+                tint = EnclaveThemeAccessor.colors.onMedia,
+                modifier = Modifier.size(38.dp),
+            )
+        }
+    }
+}
+
+private fun videoPlayIcon(isPlaying: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
+
+private fun videoPlayDescription(isPlaying: Boolean): String =
+    if (isPlaying) "Pause video" else "Play video"
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.VideoMuteButton(
+    isMuted: Boolean,
+    onToggleMute: () -> Unit,
+) {
+    IconButton(
+        onClick = onToggleMute,
+        modifier =
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .size(30.dp),
+    ) {
+        Icon(
+            imageVector = videoMuteIcon(isMuted),
+            contentDescription = videoMuteDescription(isMuted),
+            tint = EnclaveThemeAccessor.colors.onMedia,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+private fun videoMuteIcon(isMuted: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp
+
+private fun videoMuteDescription(isMuted: Boolean): String =
+    if (isMuted) "Unmute video" else "Mute video"
 
 @AndroidXOptIn(UnstableApi::class)
 @Composable

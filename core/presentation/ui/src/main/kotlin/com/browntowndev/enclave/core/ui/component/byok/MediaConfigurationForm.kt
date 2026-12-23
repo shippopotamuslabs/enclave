@@ -57,41 +57,9 @@ fun MediaConfigurationForm(
     val locksTaskToggles =
         draft.provider.toDomain().locksMediaTaskToggles(discoveredTasksForModel.map { it.toDomain() }.toSet())
 
-    // Provider Selection
-    EnclaveDropdownField(
-        label = "API Provider",
-        selectedOption = draft.provider.toDomain(),
-        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
-        onOptionSelected = { provider ->
-            onAssetChange(
-                draft.copy(
-                    provider = provider.toAssignmentUi(),
-                    baseUrl = if (provider.showsMediaBaseUrlOverride()) draft.baseUrl else null,
-                    modelName = "",
-                    tasks = emptySet(),
-                ),
-            )
-        },
-        optionLabel = { it.displayName },
-        modifier = Modifier.padding(top = 16.dp),
-    )
+    MediaProviderField(draft = draft, onAssetChange = onAssetChange)
 
-    // Capability Selection
-    EnclaveDropdownField(
-        label = "Capability",
-        selectedOption = draft.capability.toDomain(),
-        options = MediaCapability.entries,
-        onOptionSelected = { capability ->
-            onAssetChange(
-                draft.copy(
-                    capability = capability.toAssignmentUi(),
-                    modelName = "",
-                    tasks = emptySet(),
-                ),
-            )
-        },
-        optionLabel = { it.displayName },
-    )
+    MediaCapabilityField(draft = draft, onAssetChange = onAssetChange)
 
     val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 
@@ -113,8 +81,78 @@ fun MediaConfigurationForm(
         modifier = Modifier.fillMaxWidth(),
     )
 
-    // Model ID
     val canFetchModels = !discovery.isLoading && (apiKey.isNotBlank() || isKeySaved)
+    MediaModelSelectionSection(
+        draft = draft,
+        discovery = discovery,
+        canFetchModels = canFetchModels,
+        onAssetChange = onAssetChange,
+        callbacks = discoveryCallbacks,
+    )
+
+    MediaBaseUrlField(draft = draft, onAssetChange = onAssetChange)
+
+    MediaTaskTogglesSection(draft = draft, locksTaskToggles = locksTaskToggles, onAssetChange = onAssetChange)
+
+    MediaUseAsDefaultRow(draft = draft, showUseAsDefault = showUseAsDefault, onAssetChange = onAssetChange)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MediaProviderField(
+    draft: MediaProviderAssetUi,
+    onAssetChange: (MediaProviderAssetUi) -> Unit,
+) {
+    EnclaveDropdownField(
+        label = "API Provider",
+        selectedOption = draft.provider.toDomain(),
+        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
+        onOptionSelected = { provider ->
+            onAssetChange(
+                draft.copy(
+                    provider = provider.toAssignmentUi(),
+                    baseUrl = if (provider.showsMediaBaseUrlOverride()) draft.baseUrl else null,
+                    modelName = "",
+                    tasks = emptySet(),
+                ),
+            )
+        },
+        optionLabel = { it.displayName },
+        modifier = Modifier.padding(top = 16.dp),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MediaCapabilityField(
+    draft: MediaProviderAssetUi,
+    onAssetChange: (MediaProviderAssetUi) -> Unit,
+) {
+    EnclaveDropdownField(
+        label = "Capability",
+        selectedOption = draft.capability.toDomain(),
+        options = MediaCapability.entries,
+        onOptionSelected = { capability ->
+            onAssetChange(
+                draft.copy(
+                    capability = capability.toAssignmentUi(),
+                    modelName = "",
+                    tasks = emptySet(),
+                ),
+            )
+        },
+        optionLabel = { it.displayName },
+    )
+}
+
+@Composable
+private fun MediaModelSelectionSection(
+    draft: MediaProviderAssetUi,
+    discovery: ApiModelDiscoveryUiState,
+    canFetchModels: Boolean,
+    onAssetChange: (MediaProviderAssetUi) -> Unit,
+    callbacks: ModelDiscoveryFieldCallbacks,
+) {
     ModelSelectionField(
         config = ApiModelConfigUi(modelId = draft.modelName),
         discovery = discovery,
@@ -131,9 +169,15 @@ fun MediaConfigurationForm(
                 ),
             )
         },
-        callbacks = discoveryCallbacks,
+        callbacks = callbacks,
     )
+}
 
+@Composable
+private fun MediaBaseUrlField(
+    draft: MediaProviderAssetUi,
+    onAssetChange: (MediaProviderAssetUi) -> Unit,
+) {
     if (draft.provider.toDomain().showsMediaBaseUrlOverride()) {
         EnclaveOutlinedTextField(
             value = draft.baseUrl ?: "",
@@ -142,7 +186,14 @@ fun MediaConfigurationForm(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
 
+@Composable
+private fun MediaTaskTogglesSection(
+    draft: MediaProviderAssetUi,
+    locksTaskToggles: Boolean,
+    onAssetChange: (MediaProviderAssetUi) -> Unit,
+) {
     if (draft.capability.toDomain().requiresMediaTaskSelection()) {
         Text(
             text = "Supported Tasks",
@@ -153,58 +204,77 @@ fun MediaConfigurationForm(
         )
         val relevantTasks = MediaTaskUi.entries.filter { it.toDomain().kind == draft.capability.toDomain() }
         relevantTasks.forEach { task ->
-            val isChecked = task in draft.tasks
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = mediaTaskDisplayLabel(task.toDomain()),
-                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                )
-                Switch(
-                    checked = isChecked,
-                    onCheckedChange = { checked ->
-                        val newTasks = if (checked) draft.tasks + task else draft.tasks - task
-                        onAssetChange(draft.copy(tasks = newTasks))
-                    },
-                    enabled = !locksTaskToggles,
-                )
-            }
+            MediaTaskToggleRow(
+                task = task,
+                checked = task in draft.tasks,
+                enabled = !locksTaskToggles,
+                onCheckedChange = { checked ->
+                    val newTasks = if (checked) draft.tasks + task else draft.tasks - task
+                    onAssetChange(draft.copy(tasks = newTasks))
+                },
+            )
         }
     }
+}
 
-    // Use as Default Toggle
-    if (showUseAsDefault) {
+@Composable
+private fun MediaTaskToggleRow(
+    task: MediaTaskUi,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Use as Default",
-                style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = "Set this as the default model for ${draft.capability.toDomain().displayName.lowercase()} generation.",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = mediaTaskDisplayLabel(task.toDomain()),
+            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
         Switch(
-            checked = draft.useAsDefault,
-            onCheckedChange = { onAssetChange(draft.copy(useAsDefault = it)) },
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
         )
     }
-    }
+}
 
+@Composable
+private fun MediaUseAsDefaultRow(
+    draft: MediaProviderAssetUi,
+    showUseAsDefault: Boolean,
+    onAssetChange: (MediaProviderAssetUi) -> Unit,
+) {
+    if (showUseAsDefault) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Use as Default",
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Set this as the default model for ${draft.capability.toDomain().displayName.lowercase()} generation.",
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = draft.useAsDefault,
+                onCheckedChange = { onAssetChange(draft.copy(useAsDefault = it)) },
+            )
+        }
+    }
 }

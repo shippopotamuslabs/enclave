@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,85 @@ private val PromptHeaderVerticalPadding = 10.dp
 
 
 @Composable
+private fun promptHeaderSurfaceModifier(
+    omitTopBorder: Boolean,
+    showSectionDivider: Boolean,
+    borderColor: androidx.compose.ui.graphics.Color,
+): Modifier {
+    val headerBackground =
+        enclaveGlassBarColor(
+            if (omitTopBorder) {
+                EnclaveThemeAccessor.colors.surfaceRaised
+            } else {
+                EnclaveThemeAccessor.colors.surfaceSunken
+            },
+        )
+    return when {
+        omitTopBorder -> {
+            Modifier.enclaveSurfaceEdges(
+                backgroundColor = headerBackground,
+                borderColor = borderColor,
+                shape = EnclaveThemeAccessor.shapes.promptHeaderShape,
+                drawTop = false,
+                drawBottom = true,
+                drawStart = true,
+                drawEnd = true,
+                outlined = true,
+            )
+        }
+        showSectionDivider -> {
+            Modifier.enclaveSurfaceEdges(
+                backgroundColor = headerBackground,
+                borderColor = borderColor,
+                drawBottom = false,
+                drawStart = false,
+                drawEnd = false,
+                outlined = true,
+            )
+        }
+        else -> {
+            Modifier.enclaveSurface(
+                backgroundColor = headerBackground,
+                borderColor = borderColor,
+                withShadow = false,
+                outlined = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.PromptHeaderTextBox(
+    prompt: String,
+    expanded: Boolean,
+) {
+    Box(
+        modifier =
+            Modifier
+                .weight(1f)
+                .then(
+                    if (expanded) {
+                        Modifier
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    },
+                ),
+    ) {
+        Text(
+            text = prompt,
+            style = EnclaveThemeAccessor.spec.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+            maxLines = if (expanded) Int.MAX_VALUE else 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
 fun PromptHeaderDivider(
     prompt: String,
     isExpanded: Boolean? = null,
@@ -53,13 +133,11 @@ fun PromptHeaderDivider(
     val copyToClipboard = rememberCopyToClipboard("Enclave Prompt")
     val borderColor = enclaveBorderColor()
     val glass = EnclaveThemeAccessor.glass
-    val headerBackground =
-        enclaveGlassBarColor(
-            if (omitTopBorder) {
-                EnclaveThemeAccessor.colors.surfaceRaised
-            } else {
-                EnclaveThemeAccessor.colors.surfaceSunken
-            },
+    val surfaceModifier =
+        promptHeaderSurfaceModifier(
+            omitTopBorder = omitTopBorder,
+            showSectionDivider = showSectionDivider,
+            borderColor = borderColor,
         )
 
     Box(
@@ -68,40 +146,7 @@ fun PromptHeaderDivider(
                 .zIndex(1f)
                 .fillMaxWidth()
                 .enclaveGlassEffect(glass.topBar)
-                .then(
-                    when {
-                        omitTopBorder -> {
-                            Modifier.enclaveSurfaceEdges(
-                                backgroundColor = headerBackground,
-                                borderColor = borderColor,
-                                shape = EnclaveThemeAccessor.shapes.promptHeaderShape,
-                                drawTop = false,
-                                drawBottom = true,
-                                drawStart = true,
-                                drawEnd = true,
-                                outlined = true,
-                            )
-                        }
-                        showSectionDivider -> {
-                            Modifier.enclaveSurfaceEdges(
-                                backgroundColor = headerBackground,
-                                borderColor = borderColor,
-                                drawBottom = false,
-                                drawStart = false,
-                                drawEnd = false,
-                                outlined = true,
-                            )
-                        }
-                        else -> {
-                            Modifier.enclaveSurface(
-                                backgroundColor = headerBackground,
-                                borderColor = borderColor,
-                                withShadow = false,
-                                outlined = true,
-                            )
-                        }
-                    },
-                ).animateContentSize()
+                .then(surfaceModifier).animateContentSize()
                 .then(if (!expanded) Modifier.clickable { updateExpanded(true) } else Modifier),
     ) {
         Row(
@@ -115,30 +160,7 @@ fun PromptHeaderDivider(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .then(
-                            if (expanded) {
-                                Modifier
-                                    .heightIn(max = 240.dp)
-                                    .verticalScroll(rememberScrollState())
-                            } else {
-                                Modifier
-                            },
-                        ),
-            ) {
-                Text(
-                    text = prompt,
-                    style = EnclaveThemeAccessor.spec.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                    maxLines = if (expanded) Int.MAX_VALUE else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            PromptHeaderTextBox(prompt = prompt, expanded = expanded)
 
             EnclaveSecondaryIconButton(
                 onClick = { copyToClipboard(prompt) },

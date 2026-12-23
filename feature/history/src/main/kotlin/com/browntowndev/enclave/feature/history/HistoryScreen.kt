@@ -138,130 +138,167 @@ fun HistoryScreen(
                 ),
         ) {
             item {
-                EnclaveSettingsSection(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
-                            .padding(top = 8.dp, bottom = ShippopotamusSpacing.s16),
-                ) {
-                    EnclaveNavRow(
-                        title = "New Chat",
-                        icon = Icons.Default.Edit,
-                        onClick = onNewChatClick,
-                    )
-                    EnclaveNavRow(
-                        title = "Studio",
-                        icon = Icons.Default.AutoAwesome,
-                        onClick = onStudioClick,
-                    )
-                    EnclaveNavRow(
-                        title = "Gallery",
-                        icon = Icons.Default.PhotoLibrary,
-                        onClick = onGalleryClick,
-                    )
-                }
+                HistoryNavSection(
+                    onNewChatClick = onNewChatClick,
+                    onStudioClick = onStudioClick,
+                    onGalleryClick = onGalleryClick,
+                )
             }
 
             if (uiState.isLoading) {
-                items(5, key = { index -> "history-skeleton-$index" }, contentType = { HISTORY_SKELETON_CONTENT_TYPE }) {
-                    HistoryChatSkeletonItem(
-                        shimmer = shimmer,
-                        modifier = historyListItemModifier(),
-                    )
-                }
+                historySkeletonItems(shimmer = shimmer)
             } else {
                 if (uiState.pinnedChats.isNotEmpty()) {
-                    item {
-                        EnclaveSectionHeader(
-                            text = "Pinned",
-                            modifier = Modifier.padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
-                        )
-                    }
-                    items(
-                        items = uiState.pinnedChats,
-                        key = { it.id },
-                        contentType = { chat -> historyChatContentType(chat) },
-                    ) { chat ->
-                        if (chat.isSyncing) {
-                            HistoryChatSkeletonItem(
-                                shimmer = shimmer,
-                                modifier = historyListItemModifier(),
-                            )
-                        } else {
-                            HistoryChatItem(
-                                chat = chat,
-                                onClick = { onChatClick(chat.id) },
-                                onShowOptions = {
-                                    optionsState = HistoryOptionsState.Sheet(chat)
-                                },
-                                modifier = historyListItemModifier(),
-                            )
-                        }
-                    }
+                    historyChatSection(
+                        header = "Pinned",
+                        chats = uiState.pinnedChats,
+                        shimmer = shimmer,
+                        onChatClick = onChatClick,
+                        onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
+                    )
                 }
 
                 if (uiState.otherChats.isNotEmpty()) {
-                    item {
-                        EnclaveSectionHeader(
-                            text = "Recent",
-                            modifier = Modifier.padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
-                        )
-                    }
-                    items(
-                        items = uiState.otherChats,
-                        key = { it.id },
-                        contentType = { chat -> historyChatContentType(chat) },
-                    ) { chat ->
-                        if (chat.isSyncing) {
-                            HistoryChatSkeletonItem(
-                                shimmer = shimmer,
-                                modifier = historyListItemModifier(),
-                            )
-                        } else {
-                            HistoryChatItem(
-                                chat = chat,
-                                onClick = { onChatClick(chat.id) },
-                                onShowOptions = {
-                                    optionsState = HistoryOptionsState.Sheet(chat)
-                                },
-                                modifier = historyListItemModifier(),
-                            )
-                        }
-                    }
+                    historyChatSection(
+                        header = "Recent",
+                        chats = uiState.otherChats,
+                        shimmer = shimmer,
+                        onChatClick = onChatClick,
+                        onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
+                    )
                 }
             }
         }
     }
 
+    HistoryOptionsHost(
+        optionsState = optionsState,
+        sheetState = sheetState,
+        onDismissSheet = {
+            if (optionsState is HistoryOptionsState.Sheet) {
+                optionsState = HistoryOptionsState.Hidden
+            }
+        },
+        onOptionsStateChange = { optionsState = it },
+        onRenameChat = onRenameChat,
+        onUnpinChat = onUnpinChat,
+        onPinChat = onPinChat,
+        onDeleteChat = onDeleteChat,
+    )
+}
+
+@Composable
+private fun HistoryNavSection(
+    onNewChatClick: () -> Unit,
+    onStudioClick: () -> Unit,
+    onGalleryClick: () -> Unit,
+) {
+    EnclaveSettingsSection(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+                .padding(top = 8.dp, bottom = ShippopotamusSpacing.s16),
+    ) {
+        EnclaveNavRow(
+            title = "New Chat",
+            icon = Icons.Default.Edit,
+            onClick = onNewChatClick,
+        )
+        EnclaveNavRow(
+            title = "Studio",
+            icon = Icons.Default.AutoAwesome,
+            onClick = onStudioClick,
+        )
+        EnclaveNavRow(
+            title = "Gallery",
+            icon = Icons.Default.PhotoLibrary,
+            onClick = onGalleryClick,
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.historySkeletonItems(
+    shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
+) {
+    items(5, key = { index -> "history-skeleton-$index" }, contentType = { HISTORY_SKELETON_CONTENT_TYPE }) {
+        HistoryChatSkeletonItem(
+            shimmer = shimmer,
+            modifier = historyListItemModifier(),
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.historyChatSection(
+    header: String,
+    chats: List<HistoryChat>,
+    shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
+    onChatClick: (String) -> Unit,
+    onShowOptions: (HistoryChat) -> Unit,
+) {
+    item {
+        EnclaveSectionHeader(
+            text = header,
+            modifier = Modifier.padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
+        )
+    }
+    items(
+        items = chats,
+        key = { it.id },
+        contentType = { chat -> historyChatContentType(chat) },
+    ) { chat ->
+        if (chat.isSyncing) {
+            HistoryChatSkeletonItem(
+                shimmer = shimmer,
+                modifier = historyListItemModifier(),
+            )
+        } else {
+            HistoryChatItem(
+                chat = chat,
+                onClick = { onChatClick(chat.id) },
+                onShowOptions = { onShowOptions(chat) },
+                modifier = historyListItemModifier(),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HistoryOptionsHost(
+    optionsState: HistoryOptionsState,
+    sheetState: androidx.compose.material3.SheetState,
+    onDismissSheet: () -> Unit,
+    onOptionsStateChange: (HistoryOptionsState) -> Unit,
+    onRenameChat: (String, String) -> Unit,
+    onUnpinChat: (String) -> Unit,
+    onPinChat: (String) -> Unit,
+    onDeleteChat: (String) -> Unit,
+) {
     when (val state = optionsState) {
         is HistoryOptionsState.Hidden -> {}
         is HistoryOptionsState.Sheet -> {
             EnclaveModalBottomSheet(
-                onDismissRequest = {
-                    if (optionsState is HistoryOptionsState.Sheet) {
-                        optionsState = HistoryOptionsState.Hidden
-                    }
-                },
+                onDismissRequest = onDismissSheet,
                 sheetState = sheetState,
                 modifier = Modifier.testTag("ChatOptionsBottomSheet"),
             ) {
                 ChatOptionsContent(
                     isPinned = state.chat.isPinned,
                     onDelete = {
-                        optionsState = HistoryOptionsState.Dialog(state.chat)
+                        onOptionsStateChange(HistoryOptionsState.Dialog(state.chat))
                     },
                     onRename = {
                         onRenameChat(state.chat.id, "Renamed Chat")
-                        optionsState = HistoryOptionsState.Hidden
+                        onOptionsStateChange(HistoryOptionsState.Hidden)
                     },
                     onUnpin = {
                         onUnpinChat(state.chat.id)
-                        optionsState = HistoryOptionsState.Hidden
+                        onOptionsStateChange(HistoryOptionsState.Hidden)
                     },
                     onPin = {
                         onPinChat(state.chat.id)
-                        optionsState = HistoryOptionsState.Hidden
+                        onOptionsStateChange(HistoryOptionsState.Hidden)
                     },
                 )
             }
@@ -270,10 +307,10 @@ fun HistoryScreen(
             DeleteConfirmationDialog(
                 onConfirm = {
                     onDeleteChat(state.chat.id)
-                    optionsState = HistoryOptionsState.Hidden
+                    onOptionsStateChange(HistoryOptionsState.Hidden)
                 },
                 onDismiss = {
-                    optionsState = HistoryOptionsState.Hidden
+                    onOptionsStateChange(HistoryOptionsState.Hidden)
                 },
                 modifier = Modifier.testTag("DeleteConfirmationDialog"),
             )

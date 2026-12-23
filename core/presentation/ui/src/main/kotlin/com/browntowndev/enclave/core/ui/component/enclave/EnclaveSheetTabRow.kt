@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,41 +45,56 @@ fun EnclaveSheetTabRow(
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             tabs.forEachIndexed { index, title ->
-                val selected = index == selectedTabIndex
-                Column(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .clickable { onTabSelected(index) }
-                            .padding(vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = title,
-                        style = spec.typography.titleSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color =
-                            if (selected) {
-                                spec.colors.accent
-                            } else {
-                                spec.colors.textMuted
-                            },
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (selected) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth(0.6f)
-                                    .height(indicatorThickness)
-                                    .background(spec.colors.accent),
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.height(indicatorThickness))
-                    }
-                }
+                SheetTab(
+                    title = title,
+                    selected = index == selectedTabIndex,
+                    indicatorThickness = indicatorThickness,
+                    onClick = { onTabSelected(index) },
+                )
             }
         }
         HorizontalDivider(thickness = indicatorThickness, color = borderColor)
+    }
+}
+
+@Composable
+private fun RowScope.SheetTab(
+    title: String,
+    selected: Boolean,
+    indicatorThickness: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val spec = EnclaveThemeAccessor.spec
+    Column(
+        modifier =
+            Modifier
+                .weight(1f)
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = title,
+            style = spec.typography.titleSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color =
+                if (selected) {
+                    spec.colors.accent
+                } else {
+                    spec.colors.textMuted
+                },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        if (selected) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth(0.6f)
+                        .height(indicatorThickness)
+                        .background(spec.colors.accent),
+            )
+        } else {
+            Spacer(modifier = Modifier.height(indicatorThickness))
+        }
     }
 }

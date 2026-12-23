@@ -73,6 +73,33 @@ data class ProviderAuthCardActions(
     val onContinue: () -> Unit = {},
 )
 
+private fun providerAuthIcon(state: ProviderAuthCardUiState) =
+    when (state) {
+        is ProviderAuthCardUiState.Waiting -> Icons.Default.Lock
+        is ProviderAuthCardUiState.Connected -> Icons.Default.CheckCircle
+        is ProviderAuthCardUiState.Failed -> Icons.Default.WarningAmber
+    }
+
+@Composable
+private fun providerAuthTint(state: ProviderAuthCardUiState) =
+    when (state) {
+        is ProviderAuthCardUiState.Waiting -> EnclaveThemeAccessor.colors.accent
+        is ProviderAuthCardUiState.Connected -> EnclaveThemeAccessor.colors.accent
+        is ProviderAuthCardUiState.Failed -> EnclaveThemeAccessor.colors.error
+    }
+
+private fun providerAuthBody(
+    state: ProviderAuthCardUiState,
+    copy: ProviderAuthCardCopy,
+): String =
+    when (state) {
+        is ProviderAuthCardUiState.Waiting ->
+            if (state.isBrowserOpen) copy.waitingBrowserBody else copy.waitingBody
+        is ProviderAuthCardUiState.Connected ->
+            copy.connectedSummary(state.accountLogin, state.repositoryCount)
+        is ProviderAuthCardUiState.Failed -> state.message.ifBlank { copy.failedBody }
+    }
+
 /** First-class in-chat sign-in card following EnclavePanel conventions (ENC-1024). */
 @Composable
 fun ProviderAuthCard(
@@ -81,73 +108,69 @@ fun ProviderAuthCard(
     actions: ProviderAuthCardActions,
     modifier: Modifier = Modifier,
 ) {
-    val icon =
-        when (state) {
-            is ProviderAuthCardUiState.Waiting -> Icons.Default.Lock
-            is ProviderAuthCardUiState.Connected -> Icons.Default.CheckCircle
-            is ProviderAuthCardUiState.Failed -> Icons.Default.WarningAmber
-        }
-    val tint =
-        when (state) {
-            is ProviderAuthCardUiState.Waiting -> EnclaveThemeAccessor.colors.accent
-            is ProviderAuthCardUiState.Connected -> EnclaveThemeAccessor.colors.accent
-            is ProviderAuthCardUiState.Failed -> EnclaveThemeAccessor.colors.error
-        }
-    val body =
-        when (state) {
-            is ProviderAuthCardUiState.Waiting ->
-                if (state.isBrowserOpen) copy.waitingBrowserBody else copy.waitingBody
-            is ProviderAuthCardUiState.Connected ->
-                copy.connectedSummary(state.accountLogin, state.repositoryCount)
-            is ProviderAuthCardUiState.Failed -> state.message.ifBlank { copy.failedBody }
-        }
-
     EnclavePanel(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(ShippopotamusSpacing.s16)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state is ProviderAuthCardUiState.Waiting && state.isBrowserOpen) {
-                    EnclaveCircularProgressIndicator(modifier = Modifier.size(18.dp))
-                } else {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(ShippopotamusSpacing.s8))
-                Text(
-                    text = copy.title,
-                    style = EnclaveThemeAccessor.spec.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                )
-            }
+            ProviderAuthHeader(state = state, title = copy.title)
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
             Text(
-                text = body,
+                text = providerAuthBody(state, copy),
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                when (state) {
-                    is ProviderAuthCardUiState.Waiting -> {
-                        EnclaveTextButton(text = copy.cancelAction, onClick = actions.onCancel)
-                        EnclavePrimaryButton(text = copy.connectAction, onClick = actions.onConnect)
-                    }
-                    is ProviderAuthCardUiState.Connected -> {
-                        EnclavePrimaryButton(text = copy.continueAction, onClick = actions.onContinue)
-                    }
-                    is ProviderAuthCardUiState.Failed -> {
-                        EnclaveTextButton(text = copy.cancelAction, onClick = actions.onCancel)
-                        EnclavePrimaryButton(text = copy.retryAction, onClick = actions.onRetry)
-                    }
-                }
+            ProviderAuthActionsRow(state = state, copy = copy, actions = actions)
+        }
+    }
+}
+
+@Composable
+private fun ProviderAuthHeader(
+    state: ProviderAuthCardUiState,
+    title: String,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (state is ProviderAuthCardUiState.Waiting && state.isBrowserOpen) {
+            EnclaveCircularProgressIndicator(modifier = Modifier.size(18.dp))
+        } else {
+            Icon(
+                imageVector = providerAuthIcon(state),
+                contentDescription = null,
+                tint = providerAuthTint(state),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(ShippopotamusSpacing.s8))
+        Text(
+            text = title,
+            style = EnclaveThemeAccessor.spec.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
+    }
+}
+
+@Composable
+private fun ProviderAuthActionsRow(
+    state: ProviderAuthCardUiState,
+    copy: ProviderAuthCardCopy,
+    actions: ProviderAuthCardActions,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (state) {
+            is ProviderAuthCardUiState.Waiting -> {
+                EnclaveTextButton(text = copy.cancelAction, onClick = actions.onCancel)
+                EnclavePrimaryButton(text = copy.connectAction, onClick = actions.onConnect)
+            }
+            is ProviderAuthCardUiState.Connected -> {
+                EnclavePrimaryButton(text = copy.continueAction, onClick = actions.onContinue)
+            }
+            is ProviderAuthCardUiState.Failed -> {
+                EnclaveTextButton(text = copy.cancelAction, onClick = actions.onCancel)
+                EnclavePrimaryButton(text = copy.retryAction, onClick = actions.onRetry)
             }
         }
     }

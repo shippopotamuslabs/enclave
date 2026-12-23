@@ -122,103 +122,189 @@ fun GitHubRepoPicker(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (state) {
             GitHubRepoPickerUiState.Hidden -> Unit
-            GitHubRepoPickerUiState.Loading ->
-                if (copy.showLoadingSpinner) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
-                        RepoPickerMutedText(copy.loading)
-                    }
-                } else {
-                    Text(text = copy.loading)
-                }
-            is GitHubRepoPickerUiState.Failed -> {
-                RepoPickerMutedText(state.message.ifBlank { copy.failed })
-                EnclaveTextButton(text = copy.retry, onClick = actions.onRetry)
+            GitHubRepoPickerUiState.Loading -> RepoPickerLoadingContent(copy)
+            is GitHubRepoPickerUiState.Failed -> RepoPickerFailedContent(state = state, copy = copy, actions = actions)
+            is GitHubRepoPickerUiState.Disconnected ->
+                RepoPickerDisconnectedContent(state = state, copy = copy, actions = actions)
+            GitHubRepoPickerUiState.Empty -> RepoPickerEmptyContent(copy = copy, actions = actions)
+            is GitHubRepoPickerUiState.Ready ->
+                RepoPickerReadyContent(
+                    state = state,
+                    selectedRepository = selectedRepository,
+                    actions = actions,
+                    copy = copy,
+                    sections = sections,
+                    radioSelection = radioSelection,
+                    leadingIcon = leadingIcon,
+                    footer = footer,
+                    grouped = grouped,
+                )
+        }
+    }
+}
+
+@Composable
+private fun RepoPickerLoadingContent(copy: GitHubRepoPickerCopy) {
+    if (copy.showLoadingSpinner) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
+            RepoPickerMutedText(copy.loading)
+        }
+    } else {
+        Text(text = copy.loading)
+    }
+}
+
+@Composable
+private fun RepoPickerFailedContent(
+    state: GitHubRepoPickerUiState.Failed,
+    copy: GitHubRepoPickerCopy,
+    actions: GitHubRepoPickerActions,
+) {
+    RepoPickerMutedText(state.message.ifBlank { copy.failed })
+    EnclaveTextButton(text = copy.retry, onClick = actions.onRetry)
+}
+
+@Composable
+private fun RepoPickerDisconnectedContent(
+    state: GitHubRepoPickerUiState.Disconnected,
+    copy: GitHubRepoPickerCopy,
+    actions: GitHubRepoPickerActions,
+) {
+    RepoPickerMutedText(copy.connectPrompt)
+    state.message?.let { Text(text = it, color = EnclaveThemeAccessor.colors.error) }
+    EnclaveTextButton(text = copy.connectAction, onClick = actions.onConnect)
+}
+
+@Composable
+private fun RepoPickerEmptyContent(
+    copy: GitHubRepoPickerCopy,
+    actions: GitHubRepoPickerActions,
+) {
+    RepoPickerMutedText(copy.empty)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        EnclaveTextButton(text = copy.retry, onClick = actions.onRetry)
+        EnclaveTextButton(text = copy.manageApp, onClick = actions.onOpenInstallations)
+    }
+}
+
+@Composable
+private fun RepoPickerReadyContent(
+    state: GitHubRepoPickerUiState.Ready,
+    selectedRepository: String,
+    actions: GitHubRepoPickerActions,
+    copy: GitHubRepoPickerCopy,
+    sections: List<GitHubRepoPickerSection>?,
+    radioSelection: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    footer: (@Composable () -> Unit)?,
+    grouped: Boolean,
+) {
+    val readySections = sections ?: listOf(GitHubRepoPickerSection(repositories = state.repositories))
+    when {
+        sections != null && grouped ->
+            RepoPickerGroupedSectionedList(
+                readySections = readySections,
+                selectedRepository = selectedRepository,
+                radioSelection = radioSelection,
+                leadingIcon = leadingIcon,
+                onRepositorySelected = actions.onRepositorySelected,
+            )
+        sections != null ->
+            RepoPickerSectionedList(
+                readySections = readySections,
+                selectedRepository = selectedRepository,
+                radioSelection = radioSelection,
+                leadingIcon = leadingIcon,
+                onRepositorySelected = actions.onRepositorySelected,
+            )
+        grouped -> {
+            GroupedRepositoryRows(
+                repositories = readySections.single().repositories,
+                selectedRepository = selectedRepository,
+                radioSelection = radioSelection,
+                leadingIcon = leadingIcon,
+                onRepositorySelected = actions.onRepositorySelected,
+            )
+            if (selectedRepository !in state.repositories) {
+                RepoPickerChoosePrompt(copy.choosePrompt)
             }
-            is GitHubRepoPickerUiState.Disconnected -> {
-                RepoPickerMutedText(copy.connectPrompt)
-                state.message?.let { Text(text = it, color = EnclaveThemeAccessor.colors.error) }
-                EnclaveTextButton(text = copy.connectAction, onClick = actions.onConnect)
+        }
+        else -> {
+            readySections.single().repositories.forEach { repository ->
+                RepoPickerReadyRow(
+                    repository = repository,
+                    selected = repository == selectedRepository,
+                    radioSelection = radioSelection,
+                    leadingIcon = leadingIcon,
+                    onClick = { actions.onRepositorySelected(repository) },
+                )
             }
-            GitHubRepoPickerUiState.Empty -> {
-                RepoPickerMutedText(copy.empty)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EnclaveTextButton(text = copy.retry, onClick = actions.onRetry)
-                    EnclaveTextButton(text = copy.manageApp, onClick = actions.onOpenInstallations)
-                }
+            if (selectedRepository !in state.repositories) {
+                RepoPickerChoosePrompt(copy.choosePrompt)
             }
-            is GitHubRepoPickerUiState.Ready -> {
-                val readySections = sections ?: listOf(GitHubRepoPickerSection(repositories = state.repositories))
-                if (sections != null && grouped) {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                        readySections.forEach { section ->
-                            section.header?.let { header ->
-                                item(key = "section-$header") { RepoPickerSectionHeader(header) }
-                            }
-                            itemsIndexed(
-                                items = section.repositories,
-                                key = { _, repository -> "repo-$repository" },
-                                contentType = { _, _ -> "github_repo_grouped_row" },
-                            ) { index, repository ->
-                                RepoPickerGroupedLazyRow(
-                                    repository = repository,
-                                    selected = repository == selectedRepository,
-                                    radioSelection = radioSelection,
-                                    leadingIcon = leadingIcon,
-                                    isFirst = index == 0,
-                                    isLast = index == section.repositories.lastIndex,
-                                    showDivider = index > 0,
-                                    onClick = { actions.onRepositorySelected(repository) },
-                                )
-                            }
-                        }
-                    }
-                } else if (sections != null) {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                        readySections.forEach { section ->
-                            section.header?.let { header ->
-                                item(key = "section-$header") { RepoPickerSectionHeader(header) }
-                            }
-                            items(section.repositories, key = { "repo-$it" }, contentType = { "github_repo_row" }) { repository ->
-                                RepoPickerReadyRow(
-                                    repository = repository,
-                                    selected = repository == selectedRepository,
-                                    radioSelection = radioSelection,
-                                    leadingIcon = leadingIcon,
-                                    onClick = { actions.onRepositorySelected(repository) },
-                                )
-                            }
-                        }
-                    }
-                } else if (grouped) {
-                    GroupedRepositoryRows(
-                        repositories = readySections.single().repositories,
-                        selectedRepository = selectedRepository,
-                        radioSelection = radioSelection,
-                        leadingIcon = leadingIcon,
-                        onRepositorySelected = actions.onRepositorySelected,
-                    )
-                    if (selectedRepository !in state.repositories) {
-                        RepoPickerChoosePrompt(copy.choosePrompt)
-                    }
-                } else {
-                    readySections.single().repositories.forEach { repository ->
-                        RepoPickerReadyRow(
-                            repository = repository,
-                            selected = repository == selectedRepository,
-                            radioSelection = radioSelection,
-                            leadingIcon = leadingIcon,
-                            onClick = { actions.onRepositorySelected(repository) },
-                        )
-                    }
-                    if (selectedRepository !in state.repositories) {
-                        RepoPickerChoosePrompt(copy.choosePrompt)
-                    }
-                }
-                footer?.invoke()
+        }
+    }
+    footer?.invoke()
+}
+
+@Composable
+private fun RepoPickerGroupedSectionedList(
+    readySections: List<GitHubRepoPickerSection>,
+    selectedRepository: String,
+    radioSelection: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    onRepositorySelected: (String) -> Unit,
+) {
+    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+        readySections.forEach { section ->
+            section.header?.let { header ->
+                item(key = "section-$header") { RepoPickerSectionHeader(header) }
+            }
+            itemsIndexed(
+                items = section.repositories,
+                key = { _, repository -> "repo-$repository" },
+                contentType = { _, _ -> "github_repo_grouped_row" },
+            ) { index, repository ->
+                RepoPickerGroupedLazyRow(
+                    repository = repository,
+                    selected = repository == selectedRepository,
+                    radioSelection = radioSelection,
+                    leadingIcon = leadingIcon,
+                    isFirst = index == 0,
+                    isLast = index == section.repositories.lastIndex,
+                    showDivider = index > 0,
+                    onClick = { onRepositorySelected(repository) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoPickerSectionedList(
+    readySections: List<GitHubRepoPickerSection>,
+    selectedRepository: String,
+    radioSelection: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    onRepositorySelected: (String) -> Unit,
+) {
+    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+        readySections.forEach { section ->
+            section.header?.let { header ->
+                item(key = "section-$header") { RepoPickerSectionHeader(header) }
+            }
+            items(section.repositories, key = { "repo-$it" }, contentType = { "github_repo_row" }) { repository ->
+                RepoPickerReadyRow(
+                    repository = repository,
+                    selected = repository == selectedRepository,
+                    radioSelection = radioSelection,
+                    leadingIcon = leadingIcon,
+                    onClick = { onRepositorySelected(repository) },
+                )
             }
         }
     }
@@ -307,6 +393,29 @@ private fun RepoPickerGroupedLazyRow(
     }
 }
 
+private fun repoPickerSelectionModifier(
+    radioSelection: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+): Modifier =
+    if (radioSelection) {
+        Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
+
+private fun repoPickerVerticalPadding(
+    grouped: Boolean,
+    radioSelection: Boolean,
+) =
+    if (grouped) {
+        12.dp
+    } else if (radioSelection) {
+        6.dp
+    } else {
+        10.dp
+    }
+
 @Composable
 private fun RepoPickerReadyRow(
     repository: String,
@@ -316,63 +425,78 @@ private fun RepoPickerReadyRow(
     onClick: () -> Unit,
     grouped: Boolean = false,
 ) {
-    val selectionModifier =
-        if (radioSelection) {
-            Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-        } else {
-            Modifier.clickable(onClick = onClick)
-        }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .then(selectionModifier)
+                .then(repoPickerSelectionModifier(radioSelection = radioSelection, selected = selected, onClick = onClick))
                 .padding(
                     horizontal = if (grouped) 16.dp else 0.dp,
-                    vertical = if (grouped) 12.dp else if (radioSelection) 6.dp else 10.dp,
+                    vertical = repoPickerVerticalPadding(grouped = grouped, radioSelection = radioSelection),
                 ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leadingIcon != null) {
-            if (grouped) {
-                EnclaveChooserIconSlot { leadingIcon() }
-            } else {
-                leadingIcon()
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-        }
+        RepoPickerLeadingContent(leadingIcon = leadingIcon, grouped = grouped)
         Text(
             text = repository,
             modifier = Modifier.weight(1f),
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             color = EnclaveThemeAccessor.colors.textPrimary,
         )
-        if (radioSelection) {
-            val ringColor =
-                if (selected) EnclaveThemeAccessor.colors.textPrimary else EnclaveThemeAccessor.colors.textMuted
+        RepoPickerTrailingIndicator(selected = selected, radioSelection = radioSelection)
+    }
+}
+
+@Composable
+private fun RepoPickerLeadingContent(
+    leadingIcon: (@Composable () -> Unit)?,
+    grouped: Boolean,
+) {
+    if (leadingIcon != null) {
+        if (grouped) {
+            EnclaveChooserIconSlot { leadingIcon() }
+        } else {
+            leadingIcon()
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+    }
+}
+
+@Composable
+private fun RepoPickerTrailingIndicator(
+    selected: Boolean,
+    radioSelection: Boolean,
+) {
+    if (radioSelection) {
+        RepoPickerRadioIndicator(selected = selected)
+    } else if (selected) {
+        Icon(
+            imageVector = Icons.Filled.CheckCircle,
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.textPrimary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun RepoPickerRadioIndicator(selected: Boolean) {
+    val ringColor =
+        if (selected) EnclaveThemeAccessor.colors.textPrimary else EnclaveThemeAccessor.colors.textMuted
+    Box(
+        modifier =
+            Modifier
+                .size(20.dp)
+                .border(2.dp, ringColor, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
             Box(
                 modifier =
                     Modifier
-                        .size(20.dp)
-                        .border(2.dp, ringColor, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(10.dp)
-                                .background(EnclaveThemeAccessor.colors.textPrimary, CircleShape),
-                    )
-                }
-            }
-        } else if (selected) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = null,
-                tint = EnclaveThemeAccessor.colors.textPrimary,
-                modifier = Modifier.size(20.dp),
+                        .size(10.dp)
+                        .background(EnclaveThemeAccessor.colors.textPrimary, CircleShape),
             )
         }
     }

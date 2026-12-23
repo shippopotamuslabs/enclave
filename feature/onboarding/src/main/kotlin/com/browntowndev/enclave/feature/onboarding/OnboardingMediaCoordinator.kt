@@ -163,11 +163,7 @@ internal class OnboardingMediaCoordinator(
         val draft = state.mediaProviderAssetDraft
         val credentialAlias = draft.credentialAlias.takeIf { it.isNotBlank() }
         if (state.mediaApiKey.isBlank() && credentialAlias == null) return
-        val providerAtLaunch = draft.provider
-        val capabilityAtLaunch = draft.capability
-        val baseUrlAtLaunch = draft.baseUrl
-        val credentialAliasAtLaunch = draft.credentialAlias
-        val scopeAtLaunch = listOf<Any?>(providerAtLaunch, capabilityAtLaunch, baseUrlAtLaunch, credentialAliasAtLaunch)
+        val scopeAtLaunch = mediaDiscoveryScopeOf(draft)
         uiState.update {
             it.copy(
                 mediaDiscovery = it.mediaDiscovery.copy(isLoading = true),
@@ -194,27 +190,7 @@ internal class OnboardingMediaCoordinator(
                             provider = draft.provider.toDomain(),
                         ).map { it.toUi() }
                 uiState.update { current ->
-                    val currentDraft = current.mediaProviderAssetDraft
-                    if (
-                        listOf(currentDraft.provider, currentDraft.capability, currentDraft.baseUrl, currentDraft.credentialAlias) !=
-                            scopeAtLaunch
-                    ) {
-                        return@update current
-                    }
-                    current.copy(
-                        mediaDiscovery =
-                            current.mediaDiscovery.copy(
-                                models = models,
-                                filteredModels =
-                                    filterDiscoveredModels(
-                                        models,
-                                        current.mediaDiscovery,
-                                        requireChatCapability = false,
-                                    ),
-                                isLoading = false,
-                                isTruncated = result.isTruncated,
-                            ),
-                    )
+                    applyMediaDiscoverySuccess(current, scopeAtLaunch, models, result.isTruncated)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -225,29 +201,14 @@ internal class OnboardingMediaCoordinator(
                     cause = e,
                 )
                 uiState.update { current ->
-                    val currentDraft = current.mediaProviderAssetDraft
-                    if (
-                        listOf(currentDraft.provider, currentDraft.capability, currentDraft.baseUrl, currentDraft.credentialAlias) !=
-                            scopeAtLaunch
-                    ) {
-                        current
-                    } else {
-                        current.copy(
-                            mediaDiscovery = current.mediaDiscovery.copy(isLoading = false),
-                            mediaDiscoveryError = "Media model discovery failed",
-                        )
-                    }
+                    applyMediaDiscoveryFailure(current, scopeAtLaunch)
                 }
             }
         }
     }
 
     private fun enrichFalMediaTasks(asset: MediaProviderAssetUi) {
-        if (asset.provider.toDomain() != ApiProvider.FAL) return
-        val catalogModel =
-            uiState.value.mediaDiscovery.models.find { it.modelId == asset.modelName }
-        if (catalogModel != null && catalogModel.tasks.isNotEmpty()) return
-        if (uiState.value.mediaApiKey.isBlank() && asset.credentialAlias.isBlank()) return
+        if (!shouldEnrichFalMediaTasks(asset)) return
         scope.launch {
             try {
                 val detail =
@@ -260,28 +221,7 @@ internal class OnboardingMediaCoordinator(
                     ) ?: return@launch
                 if (detail.tasks.isEmpty()) return@launch
                 uiState.update { state ->
-                    val current = state.mediaProviderAssetDraft
-                    val updatedDiscovery =
-                        state.mediaDiscovery.copy(
-                            models = mergeDiscoveredModel(state.mediaDiscovery.models, detail.toUi()),
-                        )
-                    state.copy(
-                        mediaDiscovery =
-                            updatedDiscovery.copy(
-                                filteredModels =
-                                    filterDiscoveredModels(
-                                        updatedDiscovery.models,
-                                        updatedDiscovery,
-                                        requireChatCapability = false,
-                                    ),
-                            ),
-                        mediaProviderAssetDraft =
-                            if (current.modelName == asset.modelName) {
-                                current.copy(tasks = detail.tasks.map { it.toAssignmentUi() }.toSet())
-                            } else {
-                                current
-                            },
-                    )
+                    falEnrichmentUpdate(state, asset, detail)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -295,4 +235,103 @@ internal class OnboardingMediaCoordinator(
         }
     }
 
+    private fun shouldEnrichFalMediaTasks(asset: MediaProviderAssetUi): Boolean {
+        if (asset.provider.toDomain() != ApiProvider.FAL) return false
+        val catalogModel =
+            uiState.value.mediaDiscovery.models.find { it.modelId == asset.modelName }
+        if (catalogModel != null && catalogModel.tasks.isNotEmpty()) return false
+        if (uiState.value.mediaApiKey.isBlank() && asset.credentialAlias.isBlank()) return false
+        return true
+    }
+
+    private fun falEnrichmentUpdate(
+        state: OnboardingUiState,
+        asset: MediaProviderAssetUi,
+        detail: com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel,
+    ): OnboardingUiState {
+        val current = state.mediaProviderAssetDraft
+        val updatedDiscovery =
+            state.mediaDiscovery.copy(
+                models = mergeDiscoveredModel(state.mediaDiscovery.models, detail.toUi()),
+            )
+        return state.copy(
+            mediaDiscovery =
+                updatedDiscovery.copy(
+                    filteredModels =
+                        filterDiscoveredModels(
+                            updatedDiscovery.models,
+                            updatedDiscovery,
+                            requireChatCapability = false,
+                        ),
+                ),
+            mediaProviderAssetDraft =
+                if (current.modelName == asset.modelName) {
+                    current.copy(tasks = detail.tasks.map { it.toAssignmentUi() }.toSet())
+                } else {
+                    current
+                },
+        )
+    }
+
+}
+
+private data class MediaDiscoveryScope(
+    val provider: ApiProviderUi,
+    val capability: MediaCapabilityUi,
+    val baseUrl: String?,
+    val credentialAlias: String,
+)
+
+private fun mediaDiscoveryScopeOf(draft: MediaProviderAssetUi): MediaDiscoveryScope =
+    MediaDiscoveryScope(
+        provider = draft.provider,
+        capability = draft.capability,
+        baseUrl = draft.baseUrl,
+        credentialAlias = draft.credentialAlias,
+    )
+
+private fun OnboardingUiState.isMediaDiscoveryScopeCurrent(scope: MediaDiscoveryScope): Boolean {
+    val draft = mediaProviderAssetDraft
+    return draft.provider == scope.provider &&
+        draft.capability == scope.capability &&
+        draft.baseUrl == scope.baseUrl &&
+        draft.credentialAlias == scope.credentialAlias
+}
+
+private fun applyMediaDiscoverySuccess(
+    current: OnboardingUiState,
+    scope: MediaDiscoveryScope,
+    models: List<com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi>,
+    isTruncated: Boolean,
+): OnboardingUiState {
+    if (!current.isMediaDiscoveryScopeCurrent(scope)) {
+        return current
+    }
+    return current.copy(
+        mediaDiscovery =
+            current.mediaDiscovery.copy(
+                models = models,
+                filteredModels =
+                    filterDiscoveredModels(
+                        models,
+                        current.mediaDiscovery,
+                        requireChatCapability = false,
+                    ),
+                isLoading = false,
+                isTruncated = isTruncated,
+            ),
+    )
+}
+
+private fun applyMediaDiscoveryFailure(
+    current: OnboardingUiState,
+    scope: MediaDiscoveryScope,
+): OnboardingUiState {
+    if (!current.isMediaDiscoveryScopeCurrent(scope)) {
+        return current
+    }
+    return current.copy(
+        mediaDiscovery = current.mediaDiscovery.copy(isLoading = false),
+        mediaDiscoveryError = "Media model discovery failed",
+    )
 }

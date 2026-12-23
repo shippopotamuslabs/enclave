@@ -102,6 +102,45 @@ fun EnclaveTabScaffold(
     overlayBottomBar: Boolean = false,
     content: @Composable ColumnScope.(GlassChromePadding) -> Unit,
 ) {
+    val overlayStates = rememberTabOverlayStates(overlayTopBar = overlayTopBar, overlayBottomBar = overlayBottomBar)
+    EnclaveScaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = topBar,
+        bottomBar = bottomBar,
+        snackbarHostState = snackbarHostState,
+        contentWindowInsets = WindowInsets(0),
+    ) { paddingValues ->
+        // Overlay mode: content flows UNDER the top bar so the glass has
+        // something to blur; the screen's own scrollable then owns the top
+        // clearance as content padding. The source lives on this content
+        // column only — the topBar slot stays outside the source subtree.
+        val chrome = tabChromePadding(paddingValues = paddingValues, overlayStates = overlayStates)
+        Column(
+            modifier =
+                tabColumnModifier(
+                    paddingValues = paddingValues,
+                    overlayStates = overlayStates,
+                    horizontalPadding = horizontalPadding,
+                ),
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+        ) {
+            content(chrome)
+        }
+    }
+}
+
+private class TabOverlayStates(
+    val overlay: Boolean,
+    val overlayBottom: Boolean,
+    val sourceState: dev.chrisbanes.haze.HazeState?,
+)
+
+@Composable
+private fun rememberTabOverlayStates(
+    overlayTopBar: Boolean,
+    overlayBottomBar: Boolean,
+): TabOverlayStates {
     // The overlay request is honored only under an active shared glass state;
     // a screen asking for overlay outside a glass host (previews, Neo, routes
     // without a host) keeps the in-flow bar instead of a transparent one
@@ -116,39 +155,33 @@ fun EnclaveTabScaffold(
     val overlayBottomState = if (overlayBottomBar) rememberGlassHazeState() else null
     val overlayBottom = overlayBottomState != null
     val sourceState = overlayState ?: overlayBottomState
-    EnclaveScaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = topBar,
-        bottomBar = bottomBar,
-        snackbarHostState = snackbarHostState,
-        contentWindowInsets = WindowInsets(0),
-    ) { paddingValues ->
-        // Overlay mode: content flows UNDER the top bar so the glass has
-        // something to blur; the screen's own scrollable then owns the top
-        // clearance as content padding. The source lives on this content
-        // column only — the topBar slot stays outside the source subtree.
-        val topPadding = if (overlay) 0.dp else paddingValues.calculateTopPadding()
-        val bottomPadding = if (overlayBottom) 0.dp else paddingValues.calculateBottomPadding()
-        val chrome =
-            GlassChromePadding(
-                active = overlay || overlayBottom,
-                top = if (overlay) paddingValues.calculateTopPadding() else 0.dp,
-                bottom = if (overlayBottom) paddingValues.calculateBottomPadding() else 0.dp,
-            )
-        val colModifier = Modifier
-            .fillMaxSize()
-            .then(if (sourceState != null) Modifier.hazeSource(state = sourceState) else Modifier)
-            .padding(
-                top = topPadding,
-                bottom = bottomPadding,
-            )
-            .padding(horizontal = horizontalPadding)
-        Column(
-            modifier = colModifier,
-            verticalArrangement = verticalArrangement,
-            horizontalAlignment = horizontalAlignment,
-        ) {
-            content(chrome)
-        }
-    }
+    return TabOverlayStates(overlay = overlay, overlayBottom = overlayBottom, sourceState = sourceState)
+}
+
+private fun tabChromePadding(
+    paddingValues: PaddingValues,
+    overlayStates: TabOverlayStates,
+): GlassChromePadding =
+    GlassChromePadding(
+        active = overlayStates.overlay || overlayStates.overlayBottom,
+        top = if (overlayStates.overlay) paddingValues.calculateTopPadding() else 0.dp,
+        bottom = if (overlayStates.overlayBottom) paddingValues.calculateBottomPadding() else 0.dp,
+    )
+
+private fun tabColumnModifier(
+    paddingValues: PaddingValues,
+    overlayStates: TabOverlayStates,
+    horizontalPadding: Dp,
+): Modifier {
+    val topPadding = if (overlayStates.overlay) 0.dp else paddingValues.calculateTopPadding()
+    val bottomPadding = if (overlayStates.overlayBottom) 0.dp else paddingValues.calculateBottomPadding()
+    val sourceState = overlayStates.sourceState
+    return Modifier
+        .fillMaxSize()
+        .then(if (sourceState != null) Modifier.hazeSource(state = sourceState) else Modifier)
+        .padding(
+            top = topPadding,
+            bottom = bottomPadding,
+        )
+        .padding(horizontal = horizontalPadding)
 }

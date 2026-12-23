@@ -1,7 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues />
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:MultimediaGenerationService.kt$MultimediaGenerationService$override fun onStartCommand( intent: Intent?, flags: Int, startId: Int, ): Int</ID>
-  </CurrentIssues>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues/>
 </SmellBaseline>

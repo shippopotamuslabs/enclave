@@ -92,29 +92,46 @@ internal fun OptionalPackCard(
 }
 
 @Composable
+private fun optionalPackTint(status: OptionalPackStatusUi): androidx.compose.ui.graphics.Color =
+    when (status) {
+        OptionalPackStatusUi.COMPLETE,
+        OptionalPackStatusUi.DOWNLOADING,
+        OptionalPackStatusUi.FINALIZING,
+        -> EnclaveThemeAccessor.colors.accent
+        OptionalPackStatusUi.FAILED -> EnclaveThemeAccessor.colors.error
+        OptionalPackStatusUi.IDLE,
+        OptionalPackStatusUi.QUEUED,
+        OptionalPackStatusUi.SKIPPED,
+        -> EnclaveThemeAccessor.colors.textMuted
+    }
+
+private fun optionalPackIcon(status: OptionalPackStatusUi): androidx.compose.ui.graphics.vector.ImageVector =
+    when (status) {
+        OptionalPackStatusUi.COMPLETE -> Icons.Default.CheckCircle
+        OptionalPackStatusUi.FAILED -> Icons.Default.Error
+        else -> Icons.Default.CloudDownload
+    }
+
+private fun optionalPackStatusLabel(pack: OptionalPackUiModel): String =
+    when (pack.status) {
+        OptionalPackStatusUi.IDLE -> "Optional"
+        OptionalPackStatusUi.QUEUED -> "Queued"
+        OptionalPackStatusUi.DOWNLOADING ->
+            pack.speedMBs?.let { formatDownloadSpeed(it) } ?: "Downloading..."
+        OptionalPackStatusUi.FINALIZING -> "Installing..."
+        OptionalPackStatusUi.COMPLETE -> "Ready"
+        OptionalPackStatusUi.FAILED -> "Failed"
+        OptionalPackStatusUi.SKIPPED -> "Skipped"
+    }
+
+@Composable
 private fun OptionalPackHeader(pack: OptionalPackUiModel) {
+    val tint = optionalPackTint(pack.status)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tint =
-            when (pack.status) {
-                OptionalPackStatusUi.COMPLETE,
-                OptionalPackStatusUi.DOWNLOADING,
-                OptionalPackStatusUi.FINALIZING,
-                -> EnclaveThemeAccessor.colors.accent
-                OptionalPackStatusUi.FAILED -> EnclaveThemeAccessor.colors.error
-                OptionalPackStatusUi.IDLE,
-                OptionalPackStatusUi.QUEUED,
-                OptionalPackStatusUi.SKIPPED,
-                -> EnclaveThemeAccessor.colors.textMuted
-            }
-        val icon =
-            when (pack.status) {
-                OptionalPackStatusUi.COMPLETE -> Icons.Default.CheckCircle
-                OptionalPackStatusUi.FAILED -> Icons.Default.Error
-                else -> Icons.Default.CloudDownload
-            }
+        val icon = optionalPackIcon(pack.status)
         Icon(
             imageVector = icon,
             contentDescription = null,
@@ -136,19 +153,8 @@ private fun OptionalPackHeader(pack: OptionalPackUiModel) {
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
-        val statusLabel =
-            when (pack.status) {
-                OptionalPackStatusUi.IDLE -> "Optional"
-                OptionalPackStatusUi.QUEUED -> "Queued"
-                OptionalPackStatusUi.DOWNLOADING ->
-                    pack.speedMBs?.let { formatDownloadSpeed(it) } ?: "Downloading..."
-                OptionalPackStatusUi.FINALIZING -> "Installing..."
-                OptionalPackStatusUi.COMPLETE -> "Ready"
-                OptionalPackStatusUi.FAILED -> "Failed"
-                OptionalPackStatusUi.SKIPPED -> "Skipped"
-            }
         Text(
-            text = statusLabel,
+            text = optionalPackStatusLabel(pack),
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
             color = tint,
         )

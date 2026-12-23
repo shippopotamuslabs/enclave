@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,28 +66,7 @@ fun TtsConfigurationForm(
     var showModelSelectionSheet by remember { mutableStateOf(false) }
     val isKeySaved = selectedReusableCredential != null || draft.id.isNotEmpty()
 
-    // Provider Selection
-    EnclaveDropdownField(
-        label = "API Provider",
-        selectedOption = draft.provider.toDomain(),
-        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
-        onOptionSelected = { provider ->
-            // Provider changed: previous provider's model/voice/URL/
-            // credential must not leak into the new provider;
-            // null model + null baseUrl fall back to its defaults.
-            onAssetChange(
-                draft.copy(
-                    provider = provider.toAssignmentUi(),
-                    voiceName = "",
-                    modelName = null,
-                    baseUrl = null,
-                    credentialAlias = "",
-                ),
-            )
-        },
-        optionLabel = { it.displayName },
-        modifier = Modifier.padding(top = 16.dp),
-    )
+    TtsProviderField(draft = draft, onAssetChange = onAssetChange)
 
     val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 
@@ -108,8 +88,82 @@ fun TtsConfigurationForm(
         modifier = Modifier.fillMaxWidth(),
     )
 
+    TtsModelDiscoverySection(
+        draft = draft,
+        discovery = discovery,
+        apiKey = apiKey,
+        isKeySaved = isKeySaved,
+        onAssetChange = onAssetChange,
+        onFetchModels = discoveryCallbacks.onFetchModels,
+        onOpenModelSelection = { showModelSelectionSheet = true },
+    )
+
+    TtsBaseUrlField(draft = draft, onAssetChange = onAssetChange)
+
+    TtsVoiceField(draft = draft, onAssetChange = onAssetChange)
+
+    TtsUseAsDefaultRow(draft = draft, showUseAsDefault = showUseAsDefault, onAssetChange = onAssetChange)
+
+    if (showModelSelectionSheet) {
+        ModelSelectionBottomSheet(
+            availableModels = discovery.models,
+            filteredModels = discovery.filteredModels,
+            searchQuery = discovery.searchQuery,
+            providerFilters = discovery.providerFilters,
+            sortOption = discovery.sortOption,
+            onUpdateSearchQuery = discoveryCallbacks.onUpdateSearchQuery,
+            onToggleProviderFilter = discoveryCallbacks.onToggleProviderFilter,
+            onClearProviderFilters = discoveryCallbacks.onClearProviderFilters,
+            onUpdateSortOption = discoveryCallbacks.onUpdateSortOption,
+            onModelSelected = { selectedModelId ->
+                onAssetChange(draft.copy(modelName = selectedModelId))
+            },
+            onDismissRequest = { showModelSelectionSheet = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TtsProviderField(
+    draft: TtsProviderAssetUi,
+    onAssetChange: (TtsProviderAssetUi) -> Unit,
+) {
+    EnclaveDropdownField(
+        label = "API Provider",
+        selectedOption = draft.provider.toDomain(),
+        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
+        onOptionSelected = { provider ->
+            // Provider changed: previous provider's model/voice/URL/
+            // credential must not leak into the new provider;
+            // null model + null baseUrl fall back to its defaults.
+            onAssetChange(
+                draft.copy(
+                    provider = provider.toAssignmentUi(),
+                    voiceName = "",
+                    modelName = null,
+                    baseUrl = null,
+                    credentialAlias = "",
+                ),
+            )
+        },
+        optionLabel = { it.displayName },
+        modifier = Modifier.padding(top = 16.dp),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TtsModelDiscoverySection(
+    draft: TtsProviderAssetUi,
+    discovery: ApiModelDiscoveryUiState,
+    apiKey: String,
+    isKeySaved: Boolean,
+    onAssetChange: (TtsProviderAssetUi) -> Unit,
+    onFetchModels: () -> Unit,
+    onOpenModelSelection: () -> Unit,
+) {
     if (draft.provider.supportsTtsModelDiscovery) {
-        val discovery = discovery
         val hasModels = discovery.models.isNotEmpty()
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -123,7 +177,7 @@ fun TtsConfigurationForm(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
+                        .then(if (hasModels) Modifier.clickable { onOpenModelSelection() } else Modifier),
             ) {
                 EnclaveOutlinedTextField(
                     value = draft.modelName ?: draft.provider.ttsDefaultModelId ?: "",
@@ -158,29 +212,49 @@ fun TtsConfigurationForm(
             )
             DiscoveryTruncationNotice(isTruncated = discovery.isTruncated)
 
-            EnclaveTextButton(
-                onClick = discoveryCallbacks.onFetchModels,
-                enabled = !discovery.isLoading && (apiKey.isNotBlank() || isKeySaved),
-                modifier = Modifier.align(Alignment.End),
-            ) {
-                if (discovery.isLoading) {
-                    EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Loading models\u2026")
-                } else {
-                    Icon(
-                        imageVector = if (hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (hasModels) "Refresh Models" else "Discover Models")
-                }
-            }
+            TtsDiscoverModelsButton(
+                discovery = discovery,
+                hasModels = hasModels,
+                canFetch = apiKey.isNotBlank() || isKeySaved,
+                onFetchModels = onFetchModels,
+            )
         }
     }
+}
 
-    // Base URL (for proxies)
+@Composable
+private fun ColumnScope.TtsDiscoverModelsButton(
+    discovery: ApiModelDiscoveryUiState,
+    hasModels: Boolean,
+    canFetch: Boolean,
+    onFetchModels: () -> Unit,
+) {
+    EnclaveTextButton(
+        onClick = onFetchModels,
+        enabled = !discovery.isLoading && canFetch,
+        modifier = Modifier.align(Alignment.End),
+    ) {
+        if (discovery.isLoading) {
+            EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Loading models\u2026")
+        } else {
+            Icon(
+                imageVector = if (hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(if (hasModels) "Refresh Models" else "Discover Models")
+        }
+    }
+}
+
+@Composable
+private fun TtsBaseUrlField(
+    draft: TtsProviderAssetUi,
+    onAssetChange: (TtsProviderAssetUi) -> Unit,
+) {
     if (draft.provider.supportsTtsCustomBaseUrl) {
         EnclaveOutlinedTextField(
             value = draft.baseUrl ?: "",
@@ -189,8 +263,14 @@ fun TtsConfigurationForm(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
 
-    // Voice Selection
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TtsVoiceField(
+    draft: TtsProviderAssetUi,
+    onAssetChange: (TtsProviderAssetUi) -> Unit,
+) {
     val voices = TtsVoices.getVoicesForProvider(draft.provider.toDomain())
     EnclaveDropdownField(
         label = "Voice",
@@ -202,54 +282,40 @@ fun TtsConfigurationForm(
         },
         optionLabel = { it.displayName },
     )
-
-    // Use as Default Toggle
-    if (showUseAsDefault) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Use as Default",
-                style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = "Set this as the default voice model for synthesized responses.",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(
-            checked = draft.useAsDefault,
-            onCheckedChange = { onAssetChange(draft.copy(useAsDefault = it)) },
-        )
-    }
-    }
-
-    if (showModelSelectionSheet) {
-        ModelSelectionBottomSheet(
-            availableModels = discovery.models,
-            filteredModels = discovery.filteredModels,
-            searchQuery = discovery.searchQuery,
-            providerFilters = discovery.providerFilters,
-            sortOption = discovery.sortOption,
-            onUpdateSearchQuery = discoveryCallbacks.onUpdateSearchQuery,
-            onToggleProviderFilter = discoveryCallbacks.onToggleProviderFilter,
-            onClearProviderFilters = discoveryCallbacks.onClearProviderFilters,
-            onUpdateSortOption = discoveryCallbacks.onUpdateSortOption,
-            onModelSelected = { selectedModelId ->
-                onAssetChange(draft.copy(modelName = selectedModelId))
-            },
-            onDismissRequest = { showModelSelectionSheet = false },
-        )
-    }
-
 }
 
+@Composable
+private fun TtsUseAsDefaultRow(
+    draft: TtsProviderAssetUi,
+    showUseAsDefault: Boolean,
+    onAssetChange: (TtsProviderAssetUi) -> Unit,
+) {
+    if (showUseAsDefault) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Use as Default",
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Set this as the default voice model for synthesized responses.",
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = draft.useAsDefault,
+                onCheckedChange = { onAssetChange(draft.copy(useAsDefault = it)) },
+            )
+        }
+    }
+}
