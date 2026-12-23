@@ -142,13 +142,16 @@ abstract class BaseOpenAiSdkInferenceService(
 
     protected open fun supportsExplicitCacheControl(requestModelId: String): Boolean = false
 
+    /** Shared OpenAI branch decision: true when this request resolves to [ApiProvider.OPENAI]. */
+    private fun resolvesToOpenAi(options: GenerationOptions): Boolean =
+        options.resolveApiProvider(provider) == ApiProvider.OPENAI
+
     protected open fun applyPromptCacheRouting(
         builder: ChatCompletionCreateParams.Builder,
         options: GenerationOptions,
     ) {
         val conversationId = options.chatId?.value?.takeIf { it.isNotBlank() } ?: return
-        val requestProvider = options.resolveApiProvider(provider)
-        if (requestProvider == ApiProvider.OPENAI) {
+        if (resolvesToOpenAi(options)) {
             builder.promptCacheKey(conversationId)
         }
     }
@@ -161,21 +164,20 @@ abstract class BaseOpenAiSdkInferenceService(
         availableTools: List<ToolDefinition>,
         options: GenerationOptions,
     ): ResponseCreateParams? {
-        val requestProvider = options.resolveApiProvider(provider)
-        if (requestProvider == ApiProvider.OPENAI) {
-            val responseOptions = options.copy(
-                apiProvider = ApiProvider.OPENAI,
-                modelId = requestModelId,
-            )
-            val wire = ResponseWireSegmentSupport.resolveForOpenAi(responseWireSegments)
-            return OpenAiRequestMapper.mapSessionToResponseParams(
-                modelId = requestModelId,
-                wire = wire,
-                options = responseOptions,
-                availableTools = availableTools,
-            )
+        if (!resolvesToOpenAi(options)) {
+            return null
         }
-        return null
+        val responseOptions = options.copy(
+            apiProvider = ApiProvider.OPENAI,
+            modelId = requestModelId,
+        )
+        val wire = ResponseWireSegmentSupport.resolveForOpenAi(responseWireSegments)
+        return OpenAiRequestMapper.mapSessionToResponseParams(
+            modelId = requestModelId,
+            wire = wire,
+            options = responseOptions,
+            availableTools = availableTools,
+        )
     }
 
     protected open fun enablePromptCacheDiagnostics(): Boolean = false
@@ -346,7 +348,12 @@ abstract class BaseOpenAiSdkInferenceService(
     private val appendOnlySession = OpenAiAppendOnlySession(turnHost)
     private val promptCacheLog: PromptCacheDiagnosticsPort =
         promptCacheDiagnostics ?: OpenAiPromptCacheLog(turnHost)
-    private val chatRequestAssembler = OpenAiChatRequestAssembler(turnHost, appendOnlySession)
+    private val chatRequestAssembler =
+        OpenAiChatRequestAssembler(
+            paramsHost = turnHost,
+            wireMappingHost = turnHost,
+            appendOnlySession = appendOnlySession,
+        )
     private val turnStream = OpenAiSdkTurnStream(turnHost)
     private val singleTurn =
         OpenAiSdkSingleTurn(
@@ -382,15 +389,15 @@ abstract class BaseOpenAiSdkInferenceService(
         onLifecycleEvent: suspend (InferenceEvent) -> Unit,
     ): AgentModelTurnResult =
         singleTurn.completeSingleTurn(
-            sessionMessages,
-            systemPrompt,
-            contextSidecars,
-            availableTools,
-            allowToolCall,
-            onTextToken,
-            onThinkingToken,
-            options,
-            onLifecycleEvent,
+            sessionMessages = sessionMessages,
+            systemPrompt = systemPrompt,
+            contextSidecars = contextSidecars,
+            availableTools = availableTools,
+            allowToolCall = allowToolCall,
+            onTextToken = onTextToken,
+            onThinkingToken = onThinkingToken,
+            options = options,
+            onLifecycleEvent = onLifecycleEvent,
         )
 
     protected open suspend fun streamChatCompletions(
