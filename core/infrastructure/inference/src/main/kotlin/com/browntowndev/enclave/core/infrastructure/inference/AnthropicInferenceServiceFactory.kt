@@ -12,10 +12,10 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
  * Anthropic (BYOK cloud) service construction for [InferenceFactoryImpl]
- * (ENC-917): owns building the raw Muse service and its Rust-loop wrapping.
- * Extracted verbatim from the former provider dispatch in
- * `ApiInferenceServiceFactory`; [ApiInferenceServiceBuilder] delegates here
- * for [ApiProvider.ANTHROPIC] credentials only.
+ * (ENC-917): owns building the raw Muse service. Extracted verbatim from
+ * the former provider dispatch in `ApiInferenceServiceFactory`;
+ * [ApiInferenceServiceBuilder] delegates here for [ApiProvider.ANTHROPIC]
+ * credentials only and applies the Rust-loop wrap itself.
  */
 internal class AnthropicInferenceServiceFactory(
     private val anthropicClientProvider: AnthropicClientProviderPort,
@@ -25,7 +25,6 @@ internal class AnthropicInferenceServiceFactory(
     private val telemetrySupport: InferenceTelemetrySupport,
     private val telemetryEventPort: TelemetryEventPort,
     private val decryptBytesProvider: () -> ((ByteArray) -> ByteArray?)?,
-    private val rustLoopWrapperFactory: RustLoopWrapperFactory,
 ) {
     fun buildUncachedService(
         apiConfig: ApiModelConfiguration,
@@ -51,25 +50,5 @@ internal class AnthropicInferenceServiceFactory(
             telemetryEventPort = telemetryEventPort,
             providerLabel = telemetrySupport.providerLabel(ApiProvider.ANTHROPIC.name),
             decryptBytes = decryptBytesProvider(),
-        )
-
-    fun buildWrappedService(
-        apiConfig: ApiModelConfiguration,
-        apiKey: String,
-        requestHeaders: Map<String, String>,
-        resolvedBaseUrl: String?,
-        modelType: ModelType,
-    ): LlmInferencePort =
-        rustLoopWrapperFactory.wrapWithRustLoop(
-            service =
-                buildUncachedService(
-                    apiConfig = apiConfig,
-                    apiKey = apiKey,
-                    requestHeaders = requestHeaders,
-                    resolvedBaseUrl = resolvedBaseUrl,
-                    modelType = modelType,
-                ),
-            provider = ApiProvider.ANTHROPIC.name,
-            modelType = modelType,
         )
 }

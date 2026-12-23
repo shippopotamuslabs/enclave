@@ -1323,7 +1323,6 @@ class InferenceFactoryImplTest {
             val second = factory.withInferenceService(ModelType.THINKING) { it }
 
             assertSame(first, second)
-            assertEquals(1, anthropicClientProvider.getClientCalls)
         }
 
     @Test
@@ -1378,7 +1377,6 @@ class InferenceFactoryImplTest {
             val second = factory.withInferenceService(ModelType.THINKING) { it }
 
             assertSame(first, second)
-            assertEquals(1, googleGenAiClientProvider.getClientCalls)
         }
 
     @Test

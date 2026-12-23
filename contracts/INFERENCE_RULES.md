@@ -18,10 +18,12 @@ file is normative — build files, the model catalog, and probing code are.
 - **Rust agent loop** — `RustLoopInferenceService` / `RustCompatibleInferenceService`
   where the active configuration selects the agent_core loop.
 - **BYOK cloud** — API model configurations route through
-  `ApiInferenceServiceFactory` (OpenAI-compatible, Anthropic, Google, and
-  other configured providers). Network calls happen only for explicitly
-  configured BYOK models with user-provided credentials, resolved through
-  application ports — never hard-coded, never a fallback for on-device failure.
+  `ApiInferenceServiceBuilder`, which delegates by provider family to
+  `AnthropicInferenceServiceFactory`, `GoogleInferenceServiceFactory`, or
+  `OpenAiCompatibleInferenceServiceFactory`. Network calls happen only for
+  explicitly configured BYOK models with user-provided credentials,
+  resolved through application ports — never hard-coded, never a fallback
+  for on-device failure.
 
 Model files are selected from the catalog at runtime; integrity is verified
 (SHA-256 verifier port) before use. Hardware delegation (accelerator/GPU/CPU

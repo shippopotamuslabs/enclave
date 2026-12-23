@@ -369,7 +369,7 @@ class InferenceFactoryImpl
             // Chat override ("Other") drives the service via sendPrompt, so it needs the
             // RustLoopInferenceService wrapper (the raw SDK services intentionally throw on
             // sendPrompt). This mirrors the wrap applied by the slot resolution paths:
-            // the per-family factory builds the raw service, then wraps it.
+            // the builder builds the raw service, then wraps it.
             val inputs = resolveApiInputsForConfig(configId)
             return apiServiceBuilder.buildWrappedApiService(
                 apiConfig = inputs.apiConfig,
