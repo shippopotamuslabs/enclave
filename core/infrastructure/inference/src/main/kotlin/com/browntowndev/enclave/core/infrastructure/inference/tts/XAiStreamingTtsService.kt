@@ -3,10 +3,12 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePort
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import javax.inject.Inject
 
 /**
@@ -56,29 +58,24 @@ class XAiStreamingTtsService
                                 XAiTtsWebSocket.sendText(socket, text)
                             },
                             onAudioBytes = { audioBytes ->
-                                if (!isClosedForSend) {
-                                    trySend(TtsAudioChunk.Data(audioBytes))
-                                }
+                                emitAudioChunk(scope = this, audioBytes = audioBytes)
                             },
                             onDone = { message ->
                                 logger.debug(TAG, "Audio streaming complete, trace_id: ${message.trace_id}")
-                                if (!isClosedForSend) {
-                                    trySend(TtsAudioChunk.Done)
-                                    close()
-                                }
+                                completeWithDone(scope = this)
                             },
                             onError = { message ->
                                 logger.error(TAG, "Server error: ${message.message}")
-                                if (!isClosedForSend) {
-                                    trySend(TtsAudioChunk.Error(message.message ?: "Unknown server error"))
-                                    close()
-                                }
+                                failWithError(
+                                    scope = this,
+                                    message = message.message ?: "Unknown server error",
+                                )
                             },
                             onParseError = { e ->
-                                if (!isClosedForSend) {
-                                    trySend(TtsAudioChunk.Error("Failed to parse server message: ${e.message}"))
-                                    close()
-                                }
+                                failWithError(
+                                    scope = this,
+                                    message = "Failed to parse server message: ${e.message}",
+                                )
                             },
                             onUnknownMessage = { message ->
                                 logger.debug(TAG, "Unknown message type: ${message.type}")
@@ -88,23 +85,14 @@ class XAiStreamingTtsService
                             },
                             onClosed = { code, reason ->
                                 logger.debug(TAG, "WebSocket closed: $code - $reason")
-                                if (!isClosedForSend) {
-                                    trySend(TtsAudioChunk.Done)
-                                    close()
-                                }
+                                completeWithDone(scope = this)
                             },
-                            onFailure = { t, response ->
-                                val responseInfo =
-                                    response?.let { r ->
-                                        val code = r.code
-                                        val body = r.body?.string()?.take(MAX_ERROR_BODY_LENGTH)
-                                        " (HTTP $code${body?.let { ", body: $it" } ?: ""})"
-                                    } ?: ""
-                                logger.error(TAG, "WebSocket failure$responseInfo", t)
-                                if (!isClosedForSend) {
-                                    trySend(TtsAudioChunk.Error("WebSocket connection failed$responseInfo: ${t.message}", t))
-                                    close(t)
-                                }
+                            onFailure = { throwable, response ->
+                                onWebSocketFailure(
+                                    scope = this,
+                                    throwable = throwable,
+                                    response = response,
+                                )
                             },
                         ),
                     )
@@ -115,6 +103,60 @@ class XAiStreamingTtsService
                     webSocket.close(1000, "Client closed connection")
                 }
             }
+
+        private fun emitAudioChunk(
+            scope: ProducerScope<TtsAudioChunk>,
+            audioBytes: ByteArray,
+        ) {
+            if (!scope.isClosedForSend) {
+                scope.trySend(TtsAudioChunk.Data(audioBytes))
+            }
+        }
+
+        private fun completeWithDone(scope: ProducerScope<TtsAudioChunk>) {
+            if (!scope.isClosedForSend) {
+                scope.trySend(TtsAudioChunk.Done)
+                scope.close()
+            }
+        }
+
+        private fun failWithError(
+            scope: ProducerScope<TtsAudioChunk>,
+            message: String,
+            cause: Throwable? = null,
+        ) {
+            if (!scope.isClosedForSend) {
+                val chunk =
+                    if (cause != null) {
+                        TtsAudioChunk.Error(message, cause)
+                    } else {
+                        TtsAudioChunk.Error(message)
+                    }
+                scope.trySend(chunk)
+                scope.close(cause)
+            }
+        }
+
+        private fun onWebSocketFailure(
+            scope: ProducerScope<TtsAudioChunk>,
+            throwable: Throwable,
+            response: Response?,
+        ) {
+            val responseInfo = describeFailureResponse(response)
+            logger.error(TAG, "WebSocket failure$responseInfo", throwable)
+            failWithError(
+                scope = scope,
+                message = "WebSocket connection failed$responseInfo: ${throwable.message}",
+                cause = throwable,
+            )
+        }
+
+        private fun describeFailureResponse(response: Response?): String =
+            response?.let { r ->
+                val code = r.code
+                val body = r.body?.string()?.take(MAX_ERROR_BODY_LENGTH)
+                " (HTTP $code${body?.let { ", body: $it" } ?: ""})"
+            } ?: ""
 
         private companion object {
             const val TAG = "XAiStreamingTtsService"

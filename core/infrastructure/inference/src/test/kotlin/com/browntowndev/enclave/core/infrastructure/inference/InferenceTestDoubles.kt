@@ -1,29 +1,25 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.anthropic.client.AnthropicClient
 import com.browntowndev.enclave.application.port.inference.ConversationBenchmarkSnapshot
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.ConversationResponse
 import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
-import com.browntowndev.enclave.core.infrastructure.inference.fal.FalOutputSchemaResolver
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
+import com.browntowndev.enclave.core.infrastructure.inference.media.ProvidedMediaClient
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.ProviderCostEstimator
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.ProviderTelemetryNormalizer
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.SavedApiModelPricingEstimator
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TelemetryClientBuildProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.google.genai.Client
-import com.google.genai.types.Content
-import com.google.genai.types.GenerateContentConfig
 import com.openai.client.OpenAIClient
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
@@ -35,160 +31,39 @@ import okhttp3.OkHttpClient
  * them under a ForbiddenMockKInTests suppression, per contracts.
  */
 
-/** Fake for the owned [GoogleGenAiSdkClient] interface. */
-class FakeGoogleGenAiSdkClient : GoogleGenAiSdkClient {
-    var streamEvents: List<InferenceEvent> = emptyList()
-    var streamResult: GoogleSdkResult =
-        GoogleSdkResult(emittedAny = false, functionCall = null, assistantContent = null, finishReason = null)
-    var streamFailure: Throwable? = null
-    var createCachedContentResult: String = "cached-content"
-
-    /** When non-empty, successive createCachedContent calls pop results in order. */
-    val createCachedContentResultQueue = ArrayDeque<String>()
-
-    /** Full-argument records of generateContentStream calls (PromptCaching assertions). */
-    data class GenerateRequest(
-        val modelId: String,
-        val contents: List<Content>,
-        val config: GenerateContentConfig,
-        val allowToolCall: Boolean,
-    )
-
-    val generateRequests = mutableListOf<GenerateRequest>()
-
-    /** Full-argument records of createCachedContent calls (PromptCaching assertions). */
-    data class CreateCachedContentRequest(
-        val modelId: String,
-        val contents: List<Content>,
-        val systemInstruction: Content?,
-        val ttlSeconds: Long,
-    )
-
-    val createCachedContentRequests = mutableListOf<CreateCachedContentRequest>()
-
-    /** Queued results for successive createCachedContent calls (PC_06 sequence). */
-    val createCachedContentResults = ArrayDeque<String>()
-    val generateCalls = mutableListOf<String>()
-    val generateContentsHistory = mutableListOf<List<Content>>()
-    val generateConfigsHistory = mutableListOf<GenerateContentConfig>()
-    val createCachedContentCalls = mutableListOf<String>()
-    val createCachedContentTtls = mutableListOf<Long>()
-    val deleteCachedContentCalls = mutableListOf<String>()
-
-    /** Contents argument of the most recent generateContentStream call. */
-    val lastGenerateContents: List<Content>? get() = generateContentsHistory.lastOrNull()
-
-    /** Config argument of the most recent generateContentStream call. */
-    val lastGenerateConfig: GenerateContentConfig? get() = generateConfigsHistory.lastOrNull()
-
-    override suspend fun generateContentStream(
-        modelId: String,
-        contents: List<Content>,
-        config: GenerateContentConfig,
-        allowToolCall: Boolean,
-        emitEvent: suspend (InferenceEvent) -> Unit,
-    ): GoogleSdkResult {
-        generateCalls += modelId
-        generateContentsHistory += contents
-        generateConfigsHistory += config
-        generateRequests += GenerateRequest(modelId, contents, config, allowToolCall)
-        streamFailure?.let { throw it }
-        streamEvents.forEach { emitEvent(it) }
-        return streamResult
-    }
-
-    override suspend fun createCachedContent(
-        modelId: String,
-        contents: List<Content>,
-        systemInstruction: Content?,
-        tools: List<com.google.genai.types.Tool>?,
-        ttlSeconds: Long,
-    ): String {
-        createCachedContentCalls += modelId
-        createCachedContentTtls += ttlSeconds
-        createCachedContentRequests += CreateCachedContentRequest(modelId, contents, systemInstruction, ttlSeconds)
-        return if (createCachedContentResults.isNotEmpty()) {
-            createCachedContentResults.removeFirst()
-        } else if (createCachedContentResultQueue.isNotEmpty()) {
-            createCachedContentResultQueue.removeFirst()
-        } else {
-            createCachedContentResult
-        }
-    }
-
-    override suspend fun deleteCachedContent(name: String) {
-        deleteCachedContentCalls += name
-    }
-}
-
 /** Recording subclass fake for the owned [FalService]. */
 open class FakeFalService : FalService(OkHttpClient()) {
     var runSyncResult: JsonObject? = null
-    var submitQueueResult: com.browntowndev.enclave.core.infrastructure.inference.fal.FalRequest =
-        com.browntowndev.enclave.core.infrastructure.inference.fal.FalRequest(
-            requestId = "request-1",
-            statusUrl = "https://queue.test/status",
-            responseUrl = "https://queue.test/result",
-            cancelUrl = null,
-        )
-    var awaitStatusStreamResult: JsonObject? = null
-    var statusResult: JsonObject? = null
-    var resultResult: JsonObject? = null
     var downloadBytesResult: ByteArray = ByteArray(0)
     var resolveMediaBytesResult: ByteArray = ByteArray(0)
     var failure: Throwable? = null
     val runSyncCalls = mutableListOf<String>()
-    val submitQueueCalls = mutableListOf<String>()
-    val statusCalls = mutableListOf<String>()
-    val resultCalls = mutableListOf<String>()
-    val cancelCalls = mutableListOf<String>()
     val downloadBytesCalls = mutableListOf<String>()
 
-    override suspend fun runSync(apiKey: String, modelId: String, body: JsonObject, baseUrl: String?): JsonObject {
+    override suspend fun runSync(
+        apiKey: String,
+        modelId: String,
+        body: JsonObject,
+        baseUrl: String?,
+    ): JsonObject {
         runSyncCalls += modelId
         failure?.let { throw it }
         return runSyncResult ?: error("FakeFalService.runSyncResult not set")
     }
 
-    override suspend fun submitQueue(
-        apiKey: String,
-        modelId: String,
-        body: JsonObject,
-        baseUrl: String?,
-    ): com.browntowndev.enclave.core.infrastructure.inference.fal.FalRequest {
-        submitQueueCalls += modelId
-        failure?.let { throw it }
-        return submitQueueResult
-    }
-
-    override suspend fun awaitStatusStream(apiKey: String, statusUrl: String): JsonObject {
-        failure?.let { throw it }
-        return awaitStatusStreamResult ?: error("FakeFalService.awaitStatusStreamResult not set")
-    }
-
-    override suspend fun status(apiKey: String, statusUrl: String): JsonObject {
-        statusCalls += statusUrl
-        failure?.let { throw it }
-        return statusResult ?: error("FakeFalService.statusResult not set")
-    }
-
-    override suspend fun result(apiKey: String, responseUrl: String): JsonObject {
-        resultCalls += responseUrl
-        failure?.let { throw it }
-        return resultResult ?: error("FakeFalService.resultResult not set")
-    }
-
-    override suspend fun cancel(apiKey: String, statusUrl: String) {
-        cancelCalls += statusUrl
-    }
-
-    override suspend fun downloadBytes(url: String, apiKey: String?): ByteArray {
+    override suspend fun downloadBytes(
+        url: String,
+        apiKey: String?,
+    ): ByteArray {
         downloadBytesCalls += url
         failure?.let { throw it }
         return downloadBytesResult
     }
 
-    override suspend fun resolveMediaBytes(url: String, apiKey: String?): ByteArray = resolveMediaBytesResult
+    override suspend fun resolveMediaBytes(
+        url: String,
+        apiKey: String?,
+    ): ByteArray = resolveMediaBytesResult
 
     var mediaUrlsOverride: List<String>? = null
     var primaryMediaUrlsOverride: List<String>? = null
@@ -210,14 +85,36 @@ open class FakeFalService : FalService(OkHttpClient()) {
     ): List<String> = primaryVideoUrlsOverride ?: super.primaryVideoUrls(response, outputSchema)
 }
 
-/** Recording subclass fake for the owned [FalOutputSchemaResolver]. */
-class FakeFalOutputSchemaResolver : FalOutputSchemaResolver(FakeApiModelCatalogPort()) {
-    var schema: ModelGenerationOutputSchema? = null
-    val resolveCalls = mutableListOf<String>()
+/** Subclass fake for [ProvidedMediaClient]: records calls, returns [result] or throws [failure]. */
+open class FakeProvidedMediaClient :
+    ProvidedMediaClient(
+        tokenPort =
+            com.browntowndev.enclave.application.port.inference
+                .ProvidedInferenceTokenPort { "test-token" },
+        endpointsPort =
+            com.browntowndev.enclave.application.port.inference
+                .ProvidedEndpointsPort { "https://functions.test/$it" },
+        loggingPort =
+            com.browntowndev.enclave.core.testing
+                .FakeLoggingPort(),
+        okHttpClient = OkHttpClient(),
+    ) {
+    data class Call(
+        val functionName: String,
+        val body: JsonObject,
+    )
 
-    override suspend fun resolve(modelId: String, apiKey: String, baseUrl: String?): ModelGenerationOutputSchema? {
-        resolveCalls += modelId
-        return schema
+    val calls = mutableListOf<Call>()
+    var result: JsonObject = JsonObject(emptyMap())
+    var failure: Throwable? = null
+
+    override suspend fun postResult(
+        functionName: String,
+        body: JsonObject,
+    ): JsonObject {
+        calls += Call(functionName, body)
+        failure?.let { throw it }
+        return result
     }
 }
 
@@ -426,26 +323,6 @@ class FakeOpenAiClientProviderPort : OpenAiClientProviderPort {
 }
 
 /** Provider-port fake: returns whatever SDK client the test installs. */
-class FakeAnthropicClientProviderPort : AnthropicClientProviderPort {
-    lateinit var client: AnthropicClient
-    var getClientCalls = 0
-
-    data class GetClientRequest(
-        val apiKey: String,
-        val baseUrl: String?,
-        val headers: Map<String, String>,
-    )
-
-    val getClientRequests = mutableListOf<GetClientRequest>()
-
-    override fun getClient(apiKey: String, baseUrl: String?, headers: Map<String, String>): AnthropicClient {
-        getClientCalls++
-        getClientRequests += GetClientRequest(apiKey, baseUrl, headers)
-        return client
-    }
-}
-
-/** Provider-port fake: returns whatever SDK client the test installs. */
 class FakeGoogleGenAiClientProviderPort : GoogleGenAiClientProviderPort {
     lateinit var client: Client
     var getClientCalls = 0
@@ -502,8 +379,7 @@ class FakeLlamaChatSessionManager(
 ) : com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager(engineFake)
 
 /** Fake device-environment repository. */
-class FakeDeviceEnvironmentRepositoryPort :
-    com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort {
+class FakeDeviceEnvironmentRepositoryPort : com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort {
     var wifiConnected = true
     var storageAvailable = true
     var networkAvailable = true
@@ -523,8 +399,7 @@ class FakeDeviceEnvironmentRepositoryPort :
  * Subclass fake for the open [com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase]:
  * returns [resultOverride] when set, otherwise runs the real parser.
  */
-class FakeProcessThinkingTokensUseCase :
-    com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase() {
+class FakeProcessThinkingTokensUseCase : com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase() {
     var resultOverride: ThinkingState? = null
     var invocationCount = 0
 
@@ -571,7 +446,10 @@ class FakeLiteRtConversation : OnDeviceConversationPort {
     val sendMessageCalls = mutableListOf<Pair<String, GenerationOptions?>>()
     var cancelProcessCount = 0
 
-    override fun sendMessageAsync(message: String, options: GenerationOptions?): kotlinx.coroutines.flow.Flow<ConversationResponse> {
+    override fun sendMessageAsync(
+        message: String,
+        options: GenerationOptions?,
+    ): kotlinx.coroutines.flow.Flow<ConversationResponse> {
         sentMessages += message
         sendMessageCalls += message to options
         return responseFlow
@@ -733,9 +611,10 @@ class FakeToolExecutionEventPort : com.browntowndev.enclave.application.port.inf
  * Delegating fake over [com.browntowndev.enclave.core.testing.FakeDefaultModelPort]
  * that can fail getDefault with [getDefaultFailure] (e.g. an IOException).
  */
-class FakeFailingDefaultModelRepository :
-    com.browntowndev.enclave.application.port.repository.DefaultModelPort {
-    private val delegate = com.browntowndev.enclave.core.testing.FakeDefaultModelPort()
+class FakeFailingDefaultModelRepository : com.browntowndev.enclave.application.port.repository.DefaultModelPort {
+    private val delegate =
+        com.browntowndev.enclave.core.testing
+            .FakeDefaultModelPort()
     var getDefaultFailure: Throwable? = null
 
     fun seed(assignment: com.browntowndev.enclave.domain.model.config.DefaultModelAssignment) {
@@ -772,24 +651,20 @@ class FakeUtilityModelFilePort : com.browntowndev.enclave.application.port.repos
     var localModelPath: String? = null
     val resolveCalls = mutableListOf<com.browntowndev.enclave.domain.model.config.UtilityType>()
 
-    override suspend fun resolveUtilityModelPath(
-        utilityType: com.browntowndev.enclave.domain.model.config.UtilityType,
-    ): String? {
+    override suspend fun resolveUtilityModelPath(utilityType: com.browntowndev.enclave.domain.model.config.UtilityType): String? {
         resolveCalls += utilityType
         return utilityPaths[utilityType]
     }
 
-    override suspend fun resolveLocalModelPath(
-        metadata: com.browntowndev.enclave.domain.model.config.LocalModelMetadata,
-    ): String? = localModelPath
+    override suspend fun resolveLocalModelPath(metadata: com.browntowndev.enclave.domain.model.config.LocalModelMetadata): String? =
+        localModelPath
 }
 
 /**
- * Subclass fake for the concrete [com.browntowndev.enclave.core.infrastructure.inference.openai.OpenAiClientProvider]
- * (the catalog repository takes the concrete class, not the port). Records getClient calls and
- * returns [client].
+ * Port fake for [OpenAiClientProviderPort] (the catalog repository takes
+ * the port). Records getClient calls and returns [client].
  */
-class FakeOpenAiClientProvider : com.browntowndev.enclave.core.infrastructure.inference.openai.OpenAiClientProvider() {
+class FakeOpenAiClientProvider : OpenAiClientProviderPort {
     lateinit var client: com.openai.client.OpenAIClient
 
     data class GetClientRequest(
@@ -845,12 +720,16 @@ class FakeGoogleGenAiClientProvider : com.browntowndev.enclave.core.infrastructu
 /** Recording fake for the OkHttp [okhttp3.WebSocket] SDK interface (live-voice tests). */
 class RecordingWebSocket : okhttp3.WebSocket {
     val sentTexts = mutableListOf<String>()
+    val sentByteStrings = mutableListOf<okio.ByteString>()
     var sendResult = true
     var closeCount = 0
     var cancelCount = 0
 
     override fun request(): okhttp3.Request =
-        okhttp3.Request.Builder().url("https://localhost/").build()
+        okhttp3.Request
+            .Builder()
+            .url("https://localhost/")
+            .build()
 
     override fun queueSize(): Long = 0L
 
@@ -859,9 +738,15 @@ class RecordingWebSocket : okhttp3.WebSocket {
         return sendResult
     }
 
-    override fun send(bytes: okio.ByteString): Boolean = sendResult
+    override fun send(bytes: okio.ByteString): Boolean {
+        sentByteStrings += bytes
+        return sendResult
+    }
 
-    override fun close(code: Int, reason: String?): Boolean {
+    override fun close(
+        code: Int,
+        reason: String?,
+    ): Boolean {
         closeCount++
         return true
     }
@@ -870,4 +755,3 @@ class RecordingWebSocket : okhttp3.WebSocket {
         cancelCount++
     }
 }
-

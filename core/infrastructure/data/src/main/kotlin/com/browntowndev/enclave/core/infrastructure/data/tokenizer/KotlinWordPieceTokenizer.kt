@@ -32,29 +32,53 @@ class KotlinWordPieceTokenizer(
 
         for (word in cleanText.split(SharedTextPatterns.WHITESPACE_REGEX)) {
             if (word.isEmpty()) continue
-
-            var start = 0
-            while (start < word.length) {
-                var end = word.length
-                var curSubword: String? = null
-                while (start < end) {
-                    var subword = word.substring(start, end)
-                    if (start > 0) subword = "##$subword"
-                    if (vocab.containsKey(subword)) {
-                        curSubword = subword
-                        break
-                    }
-                    end--
-                }
-                if (curSubword == null) {
-                    tokens.add(UNK_TOKEN)
-                    break
-                }
-                tokens.add(curSubword)
-                start = end
-            }
+            tokenizeWord(word, tokens)
         }
 
+        return buildTokenArrays(tokens, maxLength)
+    }
+
+    private fun tokenizeWord(
+        word: String,
+        tokens: MutableList<String>,
+    ) {
+        var start = 0
+        while (start < word.length) {
+            val (subword, nextStart) = longestSubwordAt(word, start)
+            if (subword == null) {
+                tokens.add(UNK_TOKEN)
+                break
+            }
+            tokens.add(subword)
+            start = nextStart
+        }
+    }
+
+    /**
+     * The longest vocab subword starting at [start] (prefixed with `##` past
+     * the word start) paired with the index just past it, or null paired with
+     * [start] when no vocabulary entry matches.
+     */
+    private fun longestSubwordAt(
+        word: String,
+        start: Int,
+    ): Pair<String?, Int> {
+        var end = word.length
+        while (start < end) {
+            var subword = word.substring(start, end)
+            if (start > 0) subword = "##$subword"
+            if (vocab.containsKey(subword)) {
+                return subword to end
+            }
+            end--
+        }
+        return null to end
+    }
+
+    private fun buildTokenArrays(
+        tokens: List<String>,
+        maxLength: Int,
+    ): TokenizationResult {
         val limitedTokens = if (tokens.size > maxLength - 2) tokens.subList(0, maxLength - 2) else tokens
         val inputIds = LongArray(maxLength) { padId.toLong() }
         val attentionMask = LongArray(maxLength) { 0L }

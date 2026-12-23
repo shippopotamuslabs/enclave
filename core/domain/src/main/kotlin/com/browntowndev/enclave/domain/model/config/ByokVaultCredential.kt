@@ -63,7 +63,8 @@ private data class ByokVaultProviderInfo(
  * and Google speak native wire formats, so their vaulted chat routing
  * joins when a native-format proxy client lands (the server allowlist
  * already accepts their paths); fal.ai is media-only with no chat
- * surface and cannot be vaulted at all.
+ * surface, but vaultable for media (ENC-1164 server matrix row `fal`),
+ * so its server id is enrolled while proxy chat stays unsupported.
  */
 private val BYOK_VAULT_PROVIDER_INFO: Map<ApiProvider, ByokVaultProviderInfo> =
     mapOf(
@@ -74,13 +75,13 @@ private val BYOK_VAULT_PROVIDER_INFO: Map<ApiProvider, ByokVaultProviderInfo> =
         ApiProvider.GOOGLE to ByokVaultProviderInfo(serverId = "google", supportsProxyChat = false),
         ApiProvider.ZAI to ByokVaultProviderInfo(serverId = "zai", supportsProxyChat = true),
         ApiProvider.DEEPSEEK to ByokVaultProviderInfo(serverId = "deepseek", supportsProxyChat = true),
-        ApiProvider.FAL to ByokVaultProviderInfo(serverId = null, supportsProxyChat = false),
+        ApiProvider.FAL to ByokVaultProviderInfo(serverId = "fal", supportsProxyChat = false),
         ApiProvider.PROVIDED to ByokVaultProviderInfo(serverId = null, supportsProxyChat = false),
     )
 
 /**
- * Server vault provider id for the proxy allowlist, or null when the
- * provider cannot be vaulted (fal.ai is media-only with no chat surface).
+ * Server vault provider id for enrollment/proxy allowlists, or null
+ * when the provider cannot be vaulted at all.
  */
 val ApiProvider.byokVaultProviderId: String?
     get() = BYOK_VAULT_PROVIDER_INFO[this]?.serverId
@@ -127,5 +128,35 @@ fun byokSearchVaultProviderForServerId(serverId: String?): ByokSearchVaultProvid
  * slot holds a marker XOR a device key, so a non-null id implies no
  * device key is present for that search provider.
  */
-fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean =
-    !vaultCredentialId.isNullOrBlank()
+fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean = !vaultCredentialId.isNullOrBlank()
+
+/**
+ * Server vault provider id the speech relay requires for a BYOK STT
+ * session (ENC-1166; relay `expectedVaultProvider("stt")` in
+ * `relay/src/vault.ts`). A vaulted credential enrolled for any other
+ * provider answers `credential_not_found` at the relay, so only a
+ * row whose provider maps to this server id may thread its
+ * credential id into a dictation session; every other row keeps the
+ * metered Provided branch. No [ApiProvider] maps to `meta` yet (vault
+ * enrollment for speech lands separately), so this derivation is
+ * null for every credential row the shipped pickers can create today.
+ */
+const val BYOK_STT_VAULT_PROVIDER_ID = "meta"
+
+/**
+ * True when this credential is the vault-backed speech-to-text
+ * credential: a vaulted row (marker alias, no device key) whose
+ * provider is the relay's STT vault provider. Mirrors
+ * [isByokVaultProxyEligible] for the speech lane.
+ */
+val ApiCredentials.isByokVaultSttEligible: Boolean
+    get() = isByokVaulted && provider.byokVaultProviderId == BYOK_STT_VAULT_PROVIDER_ID
+
+/**
+ * The vault credential id to thread into a streaming STT session
+ * (ENC-1166), or null for the Provided branch when no vaulted STT
+ * credential exists. Reuses the `vaulted:<id>` marker parsing above;
+ * no parallel credential store is introduced.
+ */
+fun sttVaultCredentialId(credentials: List<ApiCredentials>): String? =
+    credentials.firstOrNull { it.isByokVaultSttEligible }?.byokVaultCredentialId

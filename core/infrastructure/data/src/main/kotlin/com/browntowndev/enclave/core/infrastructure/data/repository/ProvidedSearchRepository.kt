@@ -56,6 +56,19 @@ class ProvidedSearchProxyException(
     }
 }
 
+/**
+ * One row of the proxy-error mapping table: an HTTP status or a function
+ * error code maps to an exception code plus the fallback message used
+ * when the proxy body carries none. Rows are checked in list order, so
+ * precedence matches the former `when` chain exactly.
+ */
+private data class ProxyErrorSpec(
+    val statusCodes: Set<Int>,
+    val errorCode: String,
+    val exceptionCode: String,
+    val defaultMessage: String,
+)
+
 @Serializable
 private data class ProxyQueryRequest(
     val query: String,
@@ -113,6 +126,60 @@ open class ProvidedSearchRepository
             private const val HTTP_SERVICE_UNAVAILABLE = 503
             private const val HTTP_NOT_FOUND = 404
             private const val MAX_ERROR_MESSAGE_CHARS = 200
+
+            private val PROXY_ERROR_SPECS: List<ProxyErrorSpec> =
+                listOf(
+                    ProxyErrorSpec(
+                        statusCodes = setOf(HTTP_UNAUTHORIZED),
+                        errorCode = "unauthenticated",
+                        exceptionCode = ProvidedSearchProxyException.CODE_UNAUTHENTICATED,
+                        defaultMessage = "Provided search requires a signed-in user.",
+                    ),
+                    ProxyErrorSpec(
+                        statusCodes = setOf(HTTP_FORBIDDEN),
+                        errorCode = "entitlement_required",
+                        exceptionCode = ProvidedSearchProxyException.CODE_ENTITLEMENT_REQUIRED,
+                        defaultMessage = "Enclave subscription required.",
+                    ),
+                    ProxyErrorSpec(
+                        statusCodes = setOf(HTTP_TOO_MANY_REQUESTS),
+                        errorCode = "rate_limited",
+                        exceptionCode = ProvidedSearchProxyException.CODE_RATE_LIMITED,
+                        defaultMessage = "Search rate limit exceeded. Please try again later.",
+                    ),
+                    ProxyErrorSpec(
+                        statusCodes = setOf(HTTP_PAYMENT_REQUIRED),
+                        errorCode = "allowance_exhausted",
+                        exceptionCode = ProvidedSearchProxyException.CODE_ALLOWANCE_EXHAUSTED,
+                        defaultMessage = "Monthly allowance exhausted.",
+                    ),
+                    ProxyErrorSpec(
+                        statusCodes = setOf(HTTP_BAD_REQUEST),
+                        errorCode = "invalid_request",
+                        exceptionCode = ProvidedSearchProxyException.CODE_INVALID_REQUEST,
+                        defaultMessage = "Invalid search request.",
+                    ),
+                    ProxyErrorSpec(
+                        statusCodes = setOf(HTTP_NOT_FOUND),
+                        errorCode = "credential_not_found",
+                        exceptionCode = ProvidedSearchProxyException.CODE_CREDENTIAL_NOT_FOUND,
+                        defaultMessage = "BYOK credential not found.",
+                    ),
+                    ProxyErrorSpec(
+                        statusCodes = setOf(HTTP_SERVICE_UNAVAILABLE),
+                        errorCode = "search_not_configured",
+                        exceptionCode = ProvidedSearchProxyException.CODE_NOT_CONFIGURED,
+                        defaultMessage = "Search is not configured.",
+                    ),
+                )
+
+            private val UPSTREAM_PROXY_ERROR_SPEC =
+                ProxyErrorSpec(
+                    statusCodes = emptySet(),
+                    errorCode = "upstream_error",
+                    exceptionCode = ProvidedSearchProxyException.CODE_UPSTREAM_ERROR,
+                    defaultMessage = "Provided search upstream error.",
+                )
         }
 
         /**
@@ -285,55 +352,13 @@ open class ProvidedSearchRepository
         ): ProvidedSearchProxyException {
             val (code, message) = parseErrorBody(body)
             loggingPort.warning(TAG, "Provided search HTTP $status code=$code")
-            return when {
-                status == HTTP_UNAUTHORIZED || code == "unauthenticated" ->
-                    ProvidedSearchProxyException(
-                        ProvidedSearchProxyException.CODE_UNAUTHENTICATED,
-                        message.ifBlank { "Provided search requires a signed-in user." },
-                    )
-
-                status == HTTP_FORBIDDEN || code == "entitlement_required" ->
-                    ProvidedSearchProxyException(
-                        ProvidedSearchProxyException.CODE_ENTITLEMENT_REQUIRED,
-                        message.ifBlank { "Enclave subscription required." },
-                    )
-
-                status == HTTP_TOO_MANY_REQUESTS || code == "rate_limited" ->
-                    ProvidedSearchProxyException(
-                        ProvidedSearchProxyException.CODE_RATE_LIMITED,
-                        message.ifBlank { "Search rate limit exceeded. Please try again later." },
-                    )
-
-                status == HTTP_PAYMENT_REQUIRED || code == "allowance_exhausted" ->
-                    ProvidedSearchProxyException(
-                        ProvidedSearchProxyException.CODE_ALLOWANCE_EXHAUSTED,
-                        message.ifBlank { "Monthly allowance exhausted." },
-                    )
-
-                status == HTTP_BAD_REQUEST || code == "invalid_request" ->
-                    ProvidedSearchProxyException(
-                        ProvidedSearchProxyException.CODE_INVALID_REQUEST,
-                        message.ifBlank { "Invalid search request." },
-                    )
-
-                status == HTTP_NOT_FOUND || code == "credential_not_found" ->
-                    ProvidedSearchProxyException(
-                        ProvidedSearchProxyException.CODE_CREDENTIAL_NOT_FOUND,
-                        message.ifBlank { "BYOK credential not found." },
-                    )
-
-                status == HTTP_SERVICE_UNAVAILABLE || code == "search_not_configured" ->
-                    ProvidedSearchProxyException(
-                        ProvidedSearchProxyException.CODE_NOT_CONFIGURED,
-                        message.ifBlank { "Search is not configured." },
-                    )
-
-                else ->
-                    ProvidedSearchProxyException(
-                        ProvidedSearchProxyException.CODE_UPSTREAM_ERROR,
-                        message.ifBlank { "Provided search upstream error." },
-                    )
-            }
+            val spec =
+                PROXY_ERROR_SPECS.firstOrNull { status in it.statusCodes || code == it.errorCode }
+                    ?: UPSTREAM_PROXY_ERROR_SPEC
+            return ProvidedSearchProxyException(
+                spec.exceptionCode,
+                message.ifBlank { spec.defaultMessage },
+            )
         }
 
         private fun parseErrorBody(body: String): Pair<String, String> {

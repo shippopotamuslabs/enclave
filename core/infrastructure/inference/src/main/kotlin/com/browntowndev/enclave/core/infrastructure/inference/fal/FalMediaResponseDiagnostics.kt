@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference.fal
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -17,60 +16,16 @@ internal object FalMediaResponseDiagnostics {
     private const val HTTP_ERROR_MAX_CHARS = 512
     private const val URL_LOG_MAX_CHARS = 256
 
-    fun logResultFetchFailure(
-        loggingPort: LoggingPort,
-        modelId: String,
-        fetchUrl: String,
-        error: Throwable,
-    ) {
-        loggingPort.warning(TAG, "fal result fetch failed modelId=$modelId url=$fetchUrl error=${error.message}")
-    }
-
-    fun logVideoUrlExtractionFailure(
-        loggingPort: LoggingPort,
-        modelId: String,
-        request: FalRequest,
-        payload: JsonObject,
-        outputSchema: ModelGenerationOutputSchema?,
-        resultFetchFailed: Boolean,
-        resultFetchUrl: String?,
-    ) {
-        val errorHint = extractPayloadErrorMessage(payload)
-        loggingPort.warning(
-            TAG,
-            buildString {
-                append("No fal video URL extracted")
-                append(" modelId=").append(modelId)
-                append(" requestId=").append(request.requestId)
-                append(" statusUrl=").append(request.statusUrl)
-                append(" responseUrl=").append(request.responseUrl)
-                if (resultFetchUrl != null) {
-                    append(" resultFetchUrl=").append(resultFetchUrl)
-                    append(" resultFetchFailed=").append(resultFetchFailed)
-                }
-                append(" payloadKeys=").append(payload.keys.sorted())
-                if (errorHint != null) append(" apiError=").append(errorHint)
-                append(" schemaPaths=").append(outputSchema?.mediaUrlPaths?.size ?: 0)
-                append(" extraction=").append(describeExtraction(payload, outputSchema))
-                append(" body=").append(sanitizeJsonForLog(payload.toString()))
-            },
-        )
-    }
-
     fun buildVideoUrlMissingMessage(
         modelId: String,
         payload: JsonObject,
-        resultFetchFailed: Boolean,
-        resultFetchUrl: String?,
     ): String {
         val errorHint = extractPayloadErrorMessage(payload)
         return buildString {
             append("No fal video URL returned for model ")
             append(modelId)
-            when {
-                errorHint != null -> append(" (API response: ").append(errorHint).append(')')
-                resultFetchFailed && resultFetchUrl != null ->
-                    append(" (result fetch failed for ").append(resultFetchUrl).append(')')
+            if (errorHint != null) {
+                append(" (API response: ").append(errorHint).append(')')
             }
             append(". See Logcat tag ")
             append(TAG)

@@ -2,6 +2,15 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.SharedPreferences
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
@@ -17,31 +26,23 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
-import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
+import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.MediaGenerationRequest
-import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
-import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
-import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
-import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
-import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,7 +54,6 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import com.browntowndev.enclave.core.testing.TestClock
 
 /**
  * Hand-written fakes for the repository test suite, batch REPO-B (ENC-28):
@@ -499,53 +499,50 @@ class FakeTtsProviderDao : TtsProviderDao {
     override suspend fun markSynced(ids: List<String>) = Unit
 }
 
-/** Subclass fake for [TavilySearchRepository]: returns canned results or throws [searchFailure]. */
-class FakeTavilySearchRepository : TavilySearchRepository(OkHttpClient(), fakeApiKeyManager()) {
+/** Subclass fake for [TavilySearchRepository] mapper (ENC-1165): canned results keyed by query. */
+class FakeTavilySearchRepository : TavilySearchRepository() {
     val searchQueries = mutableListOf<String>()
     var resultsByQuery: Map<String, String> = emptyMap()
     var defaultResult: String = """{"results":[]}"""
     var searchFailure: Throwable? = null
 
-    override fun search(query: String): String {
+    override fun mapResponse(
+        query: String,
+        body: String,
+    ): String {
         searchQueries += query
         searchFailure?.let { throw it }
         return resultsByQuery[query] ?: defaultResult
     }
 }
 
-/** Subclass fake for [ExaSearchRepository]: returns canned results or throws [searchFailure]. */
-class FakeExaSearchRepository : ExaSearchRepository(OkHttpClient(), fakeApiKeyManager()) {
+/** Subclass fake for [ExaSearchRepository] mapper (ENC-1165): canned results keyed by query. */
+class FakeExaSearchRepository : ExaSearchRepository() {
     val searchQueries = mutableListOf<String>()
     var resultsByQuery: Map<String, String> = emptyMap()
     var defaultResult: String = """{"results":[]}"""
     var searchFailure: Throwable? = null
 
-    override fun search(query: String): String {
+    override fun mapSearchResponse(
+        query: String,
+        body: String,
+    ): String {
         searchQueries += query
         searchFailure?.let { throw it }
         return resultsByQuery[query] ?: defaultResult
     }
 }
 
-/** Subclass fake for [XSearchRepository]: returns canned results or throws [searchFailure]. */
-class FakeXSearchRepository :
-    XSearchRepository(
-        OkHttpClient(),
-        fakeApiKeyManager(),
-        XUserTimelineFetcher(OkHttpClient(), fakeApiKeyManager()),
-    ) {
+/** Subclass fake for [XSearchRepository] mapper (ENC-1165): canned results keyed by body. */
+class FakeXSearchRepository : XSearchRepository() {
     val searchQueries = mutableListOf<String>()
     var resultsByQuery: Map<String, String> = emptyMap()
     var defaultResult: String = """{"posts":[]}"""
     var searchFailure: Throwable? = null
 
-    override fun search(
-        query: String,
-        sortOrder: String,
-    ): String {
-        searchQueries += query
+    override fun mapResponse(body: String): String {
         searchFailure?.let { throw it }
-        return resultsByQuery[query] ?: defaultResult
+        return resultsByQuery[body] ?: defaultResult
     }
 }
 
@@ -638,8 +635,36 @@ class FakeProvidedSearchRepository(
  * graph is wired over `:core:support:testing` fakes but never invoked, because
  * [invoke] is overridden to return [result] (or throw [failure]).
  */
-class FakeGenerateMediaUseCase : GenerateMediaUseCase(
-    GenerateImageUseCase(
+class FakeGenerateMediaUseCase :
+    GenerateMediaUseCase(
+        GenerateImageUseCase(
+            ResolveMediaModelTypeUseCase(),
+            ResolveAssignedImageGenerationTargetUseCase(
+                FakeDefaultModelPort(),
+                FakeMediaProviderPort(),
+                LocalStableDiffusionTargetResolver(
+                    FakeLocalModelPort(),
+                    FakeUtilityModelFile(),
+                    FakeGpuCapability(),
+                    FakeLocalImageGenerationCapability(),
+                    SelectLocalImageGenerationBackendUseCase(),
+                ),
+            ),
+            FakeImageGenerationPort(),
+        ),
+        GenerateVideoUseCase(
+            ResolveMediaModelTypeUseCase(),
+            ResolveAssignedMediaProviderUseCase(
+                FakeDefaultModelPort(),
+                FakeMediaProviderPort(),
+            ),
+            FakeVideoGenerationPort(),
+        ),
+        GenerateMusicUseCase(
+            FakeDefaultModelPort(),
+            FakeMediaProviderPort(),
+            FakeMusicGenerationPort(),
+        ),
         ResolveMediaModelTypeUseCase(),
         ResolveAssignedImageGenerationTargetUseCase(
             FakeDefaultModelPort(),
@@ -652,36 +677,9 @@ class FakeGenerateMediaUseCase : GenerateMediaUseCase(
                 SelectLocalImageGenerationBackendUseCase(),
             ),
         ),
-        FakeImageGenerationPort(),
-    ),
-    GenerateVideoUseCase(
-        ResolveMediaModelTypeUseCase(),
-        ResolveAssignedMediaProviderUseCase(
-            FakeDefaultModelPort(),
-            FakeMediaProviderPort(),
-        ),
-        FakeVideoGenerationPort(),
-    ),
-    GenerateMusicUseCase(
-        FakeDefaultModelPort(),
-        FakeMediaProviderPort(),
-        FakeMusicGenerationPort(),
-    ),
-    ResolveMediaModelTypeUseCase(),
-    ResolveAssignedImageGenerationTargetUseCase(
-        FakeDefaultModelPort(),
-        FakeMediaProviderPort(),
-        LocalStableDiffusionTargetResolver(
-            FakeLocalModelPort(),
-            FakeUtilityModelFile(),
-            FakeGpuCapability(),
-            FakeLocalImageGenerationCapability(),
-            SelectLocalImageGenerationBackendUseCase(),
-        ),
-    ),
-    FakeStudioPort(),
-    TestClock(),
-) {
+        FakeStudioPort(),
+        TestClock(),
+    ) {
     val requests = mutableListOf<MediaGenerationRequest>()
     var result: Result<List<GeneratedMediaAsset>> = Result.success(emptyList())
     var failure: Throwable? = null

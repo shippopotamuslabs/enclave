@@ -24,5 +24,18 @@ interface ByokVaultPort {
         apiKey: String,
     ): ByokVaultCredential
 
+    /**
+     * Enrolls under a raw server matrix provider id (chat, search, or
+     * media rows) and returns only the new vault credential id. Used by
+     * the search/media settings flows, whose providers are not
+     * [ApiProvider] chat rows; the local marker write stays with the
+     * caller's settings storage.
+     */
+    suspend fun enrollWithServerProviderId(
+        serverProviderId: String,
+        label: String,
+        apiKey: String,
+    ): String
+
     suspend fun delete(vaultCredentialId: String)
 }

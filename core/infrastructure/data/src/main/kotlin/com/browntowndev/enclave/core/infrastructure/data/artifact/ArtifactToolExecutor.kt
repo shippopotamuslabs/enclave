@@ -161,23 +161,9 @@ open class ArtifactToolExecutor
 
             val docId = params.artifactId
             val jsonAad = AadContext("DocumentEntity", "json", docId).toBytes()
-            val currentDoc: JsonObject =
-                json.parseToJsonElement(localEncryption.decryptString(entity.json, jsonAad)) as JsonObject
-            val previousBlocks = (currentDoc["blocks"] as JsonArray)
-            val currentBlocks = previousBlocks.toMutableList()
-            val startIndex = currentBlocks.size
-            currentBlocks.addAll(params.blocks)
-
-            val updatedDoc =
-                buildJsonObject {
-                    currentDoc.forEach { (key, value) ->
-                        if (key == "blocks") {
-                            put("blocks", JsonArray(currentBlocks))
-                        } else {
-                            put(key, value)
-                        }
-                    }
-                }
+            val (currentDoc, currentBlocks) = appendedBlocks(entity = entity, params = params, jsonAad = jsonAad)
+            val startIndex = currentBlocks.size - params.blocks.size
+            val updatedDoc = updatedDocumentWithBlocks(currentDoc, currentBlocks)
 
             val mergedJson = updatedDoc.toString()
             documentValidation.validate(mergedJson).onFailure { cause ->
@@ -198,62 +184,58 @@ open class ArtifactToolExecutor
 
             documentDao.updateDocument(updatedEntity)
 
-            // Real-time embedding (fire and forget on external scope)
-            externalScope.launch {
-                params.blocks.forEachIndexed { index, blockElement ->
-                    val blockText = ArtifactBlockUtil.getVisibleText(blockElement)
-                    if (blockText.isBlank()) return@forEachIndexed
+            launchBlockEmbeddings(params = params, startIndex = startIndex)
 
-                    val blockIndex = startIndex + index
-                    val compositeId = "${params.artifactId}_$blockIndex"
-                    val hash = blockText.sha256Hex()
+            return appendSuccessResult(
+                params = params,
+                entity = entity,
+                docId = docId,
+                updatedDoc = updatedDoc,
+                totalBlocks = currentBlocks.size,
+            )
+        }
 
-                    try {
-                        val embedding = embeddingEngine.getEmbedding(blockText)
-                        val buffer =
-                            java.nio.ByteBuffer
-                                .allocate(embedding.size * 4)
-                                .order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                        for (f in embedding) buffer.putFloat(f)
-                        val vectorBlob = buffer.array()
+        private fun appendedBlocks(
+            entity: DocumentEntity,
+            params: AppendBlocksParams,
+            jsonAad: ByteArray,
+        ): Pair<JsonObject, MutableList<kotlinx.serialization.json.JsonElement>> {
+            val currentDoc: JsonObject =
+                json.parseToJsonElement(localEncryption.decryptString(entity.json, jsonAad)) as JsonObject
+            val previousBlocks = (currentDoc["blocks"] as JsonArray)
+            val currentBlocks = previousBlocks.toMutableList()
+            currentBlocks.addAll(params.blocks)
+            return currentDoc to currentBlocks
+        }
 
-                        documentDao.deleteBlockEmbedding(
-                            androidx.sqlite.db.SimpleSQLiteQuery(
-                                "DELETE FROM artifact_block_embeddings WHERE id = ?",
-                                arrayOf(compositeId),
-                            ),
-                        )
-                        documentDao.insertBlockEmbedding(
-                            androidx.sqlite.db.SimpleSQLiteQuery(
-                                "INSERT INTO artifact_block_embeddings(id, vector) VALUES (?, ?)",
-                                arrayOf(compositeId, vectorBlob),
-                            ),
-                        )
-                        embeddingDao.insertEmbeddingMetadata(EmbeddingEntity(compositeId, hash))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Best-effort: don't fail tool execution on embedding persistence failure.
+        private fun updatedDocumentWithBlocks(
+            currentDoc: JsonObject,
+            currentBlocks: List<kotlinx.serialization.json.JsonElement>,
+        ): JsonObject =
+            buildJsonObject {
+                currentDoc.forEach { (key, value) ->
+                    if (key == "blocks") {
+                        put("blocks", JsonArray(currentBlocks))
+                    } else {
+                        put(key, value)
                     }
                 }
             }
 
-            val message =
-                if (params.isComplete) {
-                    "Document complete. Total blocks: ${currentBlocks.size}. PDF/Word export is now available."
-                } else {
-                    "Appended ${params.blocks.size} blocks. Total so far: ${currentBlocks.size}. " +
-                        "Continue appending remaining sections. " +
-                        "When the document is fully written, include the final blocks AND set isComplete:true " +
-                        "in the same call — do not make a separate empty-blocks finalization call."
-                }
-
+        private fun appendSuccessResult(
+            params: AppendBlocksParams,
+            entity: DocumentEntity,
+            docId: String,
+            updatedDoc: JsonObject,
+            totalBlocks: Int,
+        ): ToolExecutionResult {
+            val message = appendCompletionMessage(params = params, totalBlocks = totalBlocks)
             return ToolExecutionResult(
                 toolName = ToolDefinition.APPEND_BLOCKS.name,
                 resultJson =
                     buildJsonObject {
                         put("status", JsonPrimitive("success"))
-                        put("totalBlocks", JsonPrimitive(currentBlocks.size))
+                        put("totalBlocks", JsonPrimitive(totalBlocks))
                         put("isComplete", JsonPrimitive(params.isComplete))
                         put("message", JsonPrimitive(message))
                         if (params.isComplete) {
@@ -270,6 +252,77 @@ open class ArtifactToolExecutor
                         }
                     }.toString(),
             )
+        }
+
+        private fun appendCompletionMessage(
+            params: AppendBlocksParams,
+            totalBlocks: Int,
+        ): String =
+            if (params.isComplete) {
+                "Document complete. Total blocks: $totalBlocks. PDF/Word export is now available."
+            } else {
+                "Appended ${params.blocks.size} blocks. Total so far: $totalBlocks. " +
+                    "Continue appending remaining sections. " +
+                    "When the document is fully written, include the final blocks AND set isComplete:true " +
+                    "in the same call — do not make a separate empty-blocks finalization call."
+            }
+
+        private fun launchBlockEmbeddings(
+            params: AppendBlocksParams,
+            startIndex: Int,
+        ) {
+            // Real-time embedding (fire and forget on external scope)
+            externalScope.launch {
+                embedAppendedBlocks(params = params, startIndex = startIndex)
+            }
+        }
+
+        private suspend fun embedAppendedBlocks(
+            params: AppendBlocksParams,
+            startIndex: Int,
+        ) {
+            params.blocks.forEachIndexed { index, blockElement ->
+                val blockText = ArtifactBlockUtil.getVisibleText(blockElement)
+                if (blockText.isBlank()) return@forEachIndexed
+
+                val blockIndex = startIndex + index
+                val compositeId = "${params.artifactId}_$blockIndex"
+                embedBlockText(blockText = blockText, compositeId = compositeId)
+            }
+        }
+
+        private suspend fun embedBlockText(
+            blockText: String,
+            compositeId: String,
+        ) {
+            val hash = blockText.sha256Hex()
+            try {
+                val embedding = embeddingEngine.getEmbedding(blockText)
+                val buffer =
+                    java.nio.ByteBuffer
+                        .allocate(embedding.size * 4)
+                        .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                for (f in embedding) buffer.putFloat(f)
+                val vectorBlob = buffer.array()
+
+                documentDao.deleteBlockEmbedding(
+                    androidx.sqlite.db.SimpleSQLiteQuery(
+                        "DELETE FROM artifact_block_embeddings WHERE id = ?",
+                        arrayOf(compositeId),
+                    ),
+                )
+                documentDao.insertBlockEmbedding(
+                    androidx.sqlite.db.SimpleSQLiteQuery(
+                        "INSERT INTO artifact_block_embeddings(id, vector) VALUES (?, ?)",
+                        arrayOf(compositeId, vectorBlob),
+                    ),
+                )
+                embeddingDao.insertEmbeddingMetadata(EmbeddingEntity(compositeId, hash))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort: don't fail tool execution on embedding persistence failure.
+            }
         }
 
         private fun toolArgumentsViolationResult(

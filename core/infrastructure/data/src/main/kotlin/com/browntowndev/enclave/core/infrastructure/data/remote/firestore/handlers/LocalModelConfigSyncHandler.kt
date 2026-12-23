@@ -61,29 +61,51 @@ internal class LocalModelConfigSyncHandler(
             "deleted" to local.deleted,
         )
 
-    override fun fromFirestore(doc: DocumentSnapshot) =
-        LocalModelConfigurationEntity(
+    override fun fromFirestore(doc: DocumentSnapshot): LocalModelConfigurationEntity {
+        val contextWindow = doc.intOrDefault(key = "context_window", defaultValue = 4096)
+        return LocalModelConfigurationEntity(
             id = LocalModelConfigurationId(doc.id),
             localModelId = LocalModelId(doc.getString("local_model_id") ?: ""),
             displayName = doc.getEncryptedField(ctx, "display_name") ?: "",
-            temperature = doc.getDouble("temperature") ?: 0.7,
-            topK = doc.getLong("top_k")?.toInt() ?: 40,
-            topP = doc.getDouble("top_p") ?: 0.95,
-            minP = doc.getDouble("min_p") ?: 0.05,
-            repetitionPenalty = doc.getDouble("repetition_penalty") ?: 1.1,
-            maxTokens = doc.getLong("max_tokens")?.toInt() ?: 4096,
-            contextWindow = doc.getLong("context_window")?.toInt() ?: 4096,
-            thinkingEnabled = doc.getBoolean("thinking_enabled") ?: false,
-            reasoningBudget =
-                doc.getLong("reasoning_budget")?.toInt()
-                    ?: LocalModelConfiguration.defaultReasoningBudget(
-                        doc.getLong("context_window")?.toInt() ?: 4096,
-                    ),
-            isSystemPreset = doc.getBoolean("is_system_preset") ?: false,
+            temperature = doc.doubleOrDefault(key = "temperature", defaultValue = 0.7),
+            topK = doc.intOrDefault(key = "top_k", defaultValue = 40),
+            topP = doc.doubleOrDefault(key = "top_p", defaultValue = 0.95),
+            minP = doc.doubleOrDefault(key = "min_p", defaultValue = 0.05),
+            repetitionPenalty = doc.doubleOrDefault(key = "repetition_penalty", defaultValue = 1.1),
+            maxTokens = doc.intOrDefault(key = "max_tokens", defaultValue = 4096),
+            contextWindow = contextWindow,
+            thinkingEnabled = doc.booleanOrDefault(key = "thinking_enabled", defaultValue = false),
+            reasoningBudget = doc.reasoningBudgetOrDefault(contextWindow = contextWindow),
+            isSystemPreset = doc.booleanOrDefault(key = "is_system_preset", defaultValue = false),
             systemPrompt = doc.getEncryptedField(ctx, "system_prompt"),
-            updatedAt = doc.getLong("updated_at") ?: 0L,
-            deleted = doc.getBoolean("deleted") ?: false,
+            updatedAt = doc.longOrDefault(key = "updated_at", defaultValue = 0L),
+            deleted = doc.booleanOrDefault(key = "deleted", defaultValue = false),
         )
+    }
+
+    private fun DocumentSnapshot.doubleOrDefault(
+        key: String,
+        defaultValue: Double,
+    ): Double = getDouble(key) ?: defaultValue
+
+    private fun DocumentSnapshot.intOrDefault(
+        key: String,
+        defaultValue: Int,
+    ): Int = getLong(key)?.toInt() ?: defaultValue
+
+    private fun DocumentSnapshot.longOrDefault(
+        key: String,
+        defaultValue: Long,
+    ): Long = getLong(key) ?: defaultValue
+
+    private fun DocumentSnapshot.booleanOrDefault(
+        key: String,
+        defaultValue: Boolean,
+    ): Boolean = getBoolean(key) ?: defaultValue
+
+    private fun DocumentSnapshot.reasoningBudgetOrDefault(contextWindow: Int): Int =
+        getLong("reasoning_budget")?.toInt()
+            ?: LocalModelConfiguration.defaultReasoningBudget(contextWindow)
 
     override suspend fun upsertLocal(
         entity: LocalModelConfigurationEntity,

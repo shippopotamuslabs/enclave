@@ -301,20 +301,22 @@ private fun MessageSnapshot.matchesWith(
     generatedMediaTypes: List<String>,
     generatedMediaPrompts: List<String>,
 ): Boolean =
-    messageId == other.messageId &&
-        modelType == other.modelType &&
-        content == other.content &&
-        thinkingRaw == other.thinkingRaw &&
-        thinkingDurationSeconds == other.thinkingDurationSeconds &&
-        thinkingStartTime == other.thinkingStartTime &&
-        thinkingEndTime == other.thinkingEndTime &&
-        isComplete == other.isComplete &&
-        messageState == other.messageState &&
-        pipelineStep == other.pipelineStep &&
-        webSearchSources == other.webSearchSources &&
-        artifacts == other.artifacts &&
-        generatedMediaUris == other.generatedMediaUris &&
-        generatedMediaAssetIds == other.generatedMediaAssetIds &&
-        generatedMediaTypes == other.generatedMediaTypes &&
-        generatedMediaPrompts == other.generatedMediaPrompts &&
-        transcriptSegments == other.transcriptSegments
+    listOf(
+        messageId == other.messageId,
+        modelType == other.modelType,
+        content == other.content,
+        thinkingRaw == other.thinkingRaw,
+        thinkingDurationSeconds == other.thinkingDurationSeconds,
+        thinkingStartTime == other.thinkingStartTime,
+        thinkingEndTime == other.thinkingEndTime,
+        isComplete == other.isComplete,
+        messageState == other.messageState,
+        pipelineStep == other.pipelineStep,
+        webSearchSources == other.webSearchSources,
+        artifacts == other.artifacts,
+        generatedMediaUris == other.generatedMediaUris,
+        generatedMediaAssetIds == other.generatedMediaAssetIds,
+        generatedMediaTypes == other.generatedMediaTypes,
+        generatedMediaPrompts == other.generatedMediaPrompts,
+        transcriptSegments == other.transcriptSegments,
+    ).all { it }

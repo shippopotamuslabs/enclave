@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.ModelConfig
@@ -28,47 +29,78 @@ class UtilityModelFileResolver
             withContext(Dispatchers.IO) {
                 val metadata = utilityModelRepository.getByUtilityType(utilityType) ?: return@withContext null
                 val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
-                if (utilityType == UtilityType.SD15_QNN_PACK) {
-                    val packSubdir =
-                        if (Sd15QnnPackCatalog.variantForAsset(metadata.sha256, metadata.localFileName)?.isCpuMnn == true) {
-                            LocalImageGenerationPaths.SD15_CPU_SUBDIR
-                        } else {
-                            LocalImageGenerationPaths.SD15_QNN_SUBDIR
-                        }
-                    val artifactsCheck =
-                        if (packSubdir == LocalImageGenerationPaths.SD15_CPU_SUBDIR) {
-                            LocalImageGenerationPaths::hasMnnArtifacts
-                        } else {
-                            LocalImageGenerationPaths::hasSd15QnnArtifacts
-                        }
-                    val packDir = File(modelsDir, packSubdir)
-                    return@withContext verifiedPackPath(packSubdir, metadata.sha256, packDir, artifactsCheck)
-                }
-                if (utilityType == UtilityType.SDXL_QNN_PACK) {
-                    val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
-                    return@withContext verifiedPackPath(
-                        LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
-                        metadata.sha256,
-                        packDir,
-                        LocalImageGenerationPaths::hasSdxlQnnArtifacts,
+                when (utilityType) {
+                    UtilityType.SD15_QNN_PACK -> resolveSd15Pack(metadata, modelsDir)
+                    UtilityType.SDXL_QNN_PACK -> resolveSdxlPack(metadata.sha256, modelsDir)
+                    UtilityType.JUGGERNAUT_XL_QNN_PACK -> resolveJuggernautPack(metadata.sha256, modelsDir)
+                    else -> resolvePlainFile(
+                        modelsDir = modelsDir,
+                        fileName = metadata.localFileName,
+                        expectedSizeInBytes = metadata.sizeInBytes,
+                        expectedSha256 = metadata.sha256,
                     )
-                }
-                if (utilityType == UtilityType.JUGGERNAUT_XL_QNN_PACK) {
-                    val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-                    return@withContext verifiedPackPath(
-                        LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR,
-                        metadata.sha256,
-                        packDir,
-                        LocalImageGenerationPaths::hasJuggernautXlQnnArtifacts,
-                    )
-                }
-                val file = safeFile(modelsDir, metadata.localFileName)
-                if (file.matches(metadata.sizeInBytes, metadata.sha256)) {
-                    file.absolutePath
-                } else {
-                    null
                 }
             }
+
+        private fun resolveSd15Pack(
+            metadata: UtilityModelMetadata,
+            modelsDir: File,
+        ): String? {
+            val packSubdir =
+                if (Sd15QnnPackCatalog.variantForAsset(metadata.sha256, metadata.localFileName)?.isCpuMnn == true) {
+                    LocalImageGenerationPaths.SD15_CPU_SUBDIR
+                } else {
+                    LocalImageGenerationPaths.SD15_QNN_SUBDIR
+                }
+            val artifactsCheck =
+                if (packSubdir == LocalImageGenerationPaths.SD15_CPU_SUBDIR) {
+                    LocalImageGenerationPaths::hasMnnArtifacts
+                } else {
+                    LocalImageGenerationPaths::hasSd15QnnArtifacts
+                }
+            val packDir = File(modelsDir, packSubdir)
+            return verifiedPackPath(packSubdir, metadata.sha256, packDir, artifactsCheck)
+        }
+
+        private fun resolveSdxlPack(
+            expectedPackSha256: String,
+            modelsDir: File,
+        ): String? {
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
+            return verifiedPackPath(
+                LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                expectedPackSha256,
+                packDir,
+                LocalImageGenerationPaths::hasSdxlQnnArtifacts,
+            )
+        }
+
+        private fun resolveJuggernautPack(
+            expectedPackSha256: String,
+            modelsDir: File,
+        ): String? {
+            val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
+            return verifiedPackPath(
+                LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR,
+                expectedPackSha256,
+                packDir,
+                LocalImageGenerationPaths::hasJuggernautXlQnnArtifacts,
+            )
+        }
+
+        private fun resolvePlainFile(
+            modelsDir: File,
+            fileName: String,
+            expectedSizeInBytes: Long,
+            expectedSha256: String,
+        ): String? {
+            val file = safeFile(modelsDir, fileName)
+            return if (file.matches(expectedSizeInBytes, expectedSha256)) {
+                file.absolutePath
+            } else {
+                null
+            }
+        }
 
         override suspend fun resolveLocalModelPath(metadata: LocalModelMetadata): String? =
             withContext(Dispatchers.IO) {
@@ -92,12 +124,12 @@ class UtilityModelFileResolver
                         LocalImageGenerationPaths::hasJuggernautXlQnnArtifacts,
                     )?.let { return@withContext it }
                 }
-                val file = safeFile(modelsDir, metadata.localFileName)
-                if (file.matches(metadata.sizeInBytes, metadata.sha256)) {
-                    file.absolutePath
-                } else {
-                    null
-                }
+                resolvePlainFile(
+                    modelsDir = modelsDir,
+                    fileName = metadata.localFileName,
+                    expectedSizeInBytes = metadata.sizeInBytes,
+                    expectedSha256 = metadata.sha256,
+                )
             }
 
         private fun verifiedPackPath(

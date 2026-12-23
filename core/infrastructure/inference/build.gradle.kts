@@ -57,9 +57,8 @@ dependencies {
     implementation(libs.litertlm.android)
     implementation(libs.onnxruntime.android)
 
-    // OpenAI
+    // OpenAI (TTS only; cloud chat runs through the inference proxy)
     implementation(libs.openai.java)
-    implementation(libs.anthropic.java)
     implementation(libs.google.genai) {
         exclude(group = "com.google.protobuf", module = "protobuf-java")
     }

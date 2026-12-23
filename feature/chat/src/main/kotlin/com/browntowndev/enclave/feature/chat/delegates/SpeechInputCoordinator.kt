@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.isActiveCaptureInput
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -119,7 +120,7 @@ class SpeechInputCoordinator
             currentInput: String,
         ) {
             val currentState = _speechState.value
-            if (currentState is SpeechState.ModelLoading || currentState is SpeechState.Listening) {
+            if (currentState.isActiveCaptureInput) {
                 _stopSpeechSignal.value = true
                 return
             }

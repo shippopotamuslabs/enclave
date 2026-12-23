@@ -314,7 +314,7 @@ class SettingsUiStateAssembler
                     sortOption = mediaState.modelSortOption,
                 )
 
-                        val providedAssetsForEditingSlot =
+            val providedAssetsForEditingSlot =
                 assignmentsState.editingSlot?.let { slot ->
                     selectableProvidedAssetsForSlot(
                         modelType = slot,
@@ -328,7 +328,7 @@ class SettingsUiStateAssembler
                         ?.providedModelId
                         ?.takeIf { id -> providedAssetsForEditingSlot.any { it.modelId == id } }
                 }
-val assignmentRows =
+            val assignmentRows =
                 buildVisibleAssignments(
                     defaultModels = defaultModels,
                     localModels = localModels,
@@ -425,16 +425,15 @@ val assignmentRows =
                         selectedReusableCredential = selectedReusableCredential,
                         presetDraft = normalizedPresetDraft,
                         connectionTestStatus = apiState.connectionTestStatus,
-                        showVaultToggle =
+                        vaultEnrollmentApplies =
                             apiState.assetDraft?.let { draft ->
-                                byokVaultToggleVisible(
+                                byokVaultEnrollmentApplies(
                                     isSignedIn = authState is AuthState.Authenticated,
                                     provider = draft.provider.toDomain(),
                                     credentialsId = draft.credentialsId,
                                     vaultCredentialId = draft.byokVaultCredentialId,
                                 )
                             } ?: false,
-                        storeInVault = apiState.storeInVault,
                         vaultSaveError = apiState.vaultSaveError,
                         parameterSupport = parameterSupport.toUi(),
                         isOpenRouterProvidersSheetOpen = apiState.isOpenRouterProvidersSheetOpen,
@@ -709,7 +708,10 @@ internal fun LocalModelAssetUi.withLocalModelPresence(
     presenceById: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow>,
 ): LocalModelAssetUi {
     val row =
-        presenceById[com.browntowndev.enclave.domain.model.config.LocalModelId(metadataId)] ?: return this
+        presenceById[
+            com.browntowndev.enclave.domain.model.config
+                .LocalModelId(metadataId),
+        ] ?: return this
     return copy(
         isFilesPresent = row.presence != PackPresenceState.NEEDS_DOWNLOAD,
         hasFailedDownload = row.hasFailedDownload,

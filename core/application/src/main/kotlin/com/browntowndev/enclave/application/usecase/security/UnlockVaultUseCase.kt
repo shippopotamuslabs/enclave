@@ -48,18 +48,12 @@ open class UnlockVaultUseCase
             return try {
                 val credentials = apiModelRepository.getAllCredentials()
                 credentials.forEach { cred ->
-                    cred.encryptedApiKey?.let { encryptedKey ->
-                        // ENC-356 slice D: AAD-bound per-credential context first, legacy
-                        // null-AAD blobs second, so pre-D rows stay readable.
-                        cryptoManager
-                            .decryptLegacyFallback(
-                                encryptedKey,
-                                VaultAadContexts.apiCredentialsEncryptedApiKey(cred.id.value),
-                            ).getOrNull()
-                            ?.let { plaintext ->
-                                apiKeyProvider.saveApiKey(cred.credentialAlias, plaintext)
-                            }
-                    }
+                    val encryptedKey = cred.encryptedApiKey ?: return@forEach
+                    restoreApiKey(
+                        credentialAlias = cred.credentialAlias,
+                        encryptedKey = encryptedKey,
+                        credentialIdValue = cred.id.value,
+                    )
                 }
                 Result.success(Unit)
             } catch (e: CancellationException) {
@@ -68,5 +62,22 @@ open class UnlockVaultUseCase
                 cryptoManager.clearKey()
                 Result.failure(e)
             }
+        }
+
+        private fun restoreApiKey(
+            credentialAlias: String,
+            encryptedKey: ByteArray,
+            credentialIdValue: String,
+        ) {
+            // ENC-356 slice D: AAD-bound per-credential context first, legacy
+            // null-AAD blobs second, so pre-D rows stay readable.
+            cryptoManager
+                .decryptLegacyFallback(
+                    encryptedKey,
+                    VaultAadContexts.apiCredentialsEncryptedApiKey(credentialIdValue),
+                ).getOrNull()
+                ?.let { plaintext ->
+                    apiKeyProvider.saveApiKey(credentialAlias, plaintext)
+                }
         }
     }

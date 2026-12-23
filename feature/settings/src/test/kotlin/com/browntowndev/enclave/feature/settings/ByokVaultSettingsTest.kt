@@ -17,8 +17,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
 import com.browntowndev.enclave.domain.model.config.isByokVaulted
@@ -59,7 +59,7 @@ class ByokVaultSettingsTest {
         emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
         clock = SystemClock(),
         enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider()),
-        deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort, repository),
+        deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
     )
 
     private fun domainAsset(
@@ -94,14 +94,14 @@ class ByokVaultSettingsTest {
     )
 
     @Test
-    fun `toggle visibility requires sign-in, proxy provider, and a new or vaulted asset`() {
-        assertTrue(byokVaultToggleVisible(true, ApiProvider.OPENAI, "", null))
-        assertTrue(byokVaultToggleVisible(true, ApiProvider.OPENAI, "local-1", "cred-1"))
-        assertFalse(byokVaultToggleVisible(false, ApiProvider.OPENAI, "", null))
-        assertFalse(byokVaultToggleVisible(true, ApiProvider.ANTHROPIC, "", null))
-        assertFalse(byokVaultToggleVisible(true, ApiProvider.GOOGLE, "", null))
-        assertFalse(byokVaultToggleVisible(true, ApiProvider.FAL, "", null))
-        assertFalse(byokVaultToggleVisible(true, ApiProvider.OPENAI, "local-1", null))
+    fun `vault enrollment applies requires sign-in, proxy provider, and a new or vaulted asset`() {
+        assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI, "", null))
+        assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI, "local-1", "cred-1"))
+        assertFalse(byokVaultEnrollmentApplies(false, ApiProvider.OPENAI, "", null))
+        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.ANTHROPIC, "", null))
+        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.GOOGLE, "", null))
+        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.FAL, "", null))
+        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI, "local-1", null))
     }
 
     @Test
@@ -115,7 +115,7 @@ class ByokVaultSettingsTest {
             val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
             val apiState =
                 MutableStateFlow(
-                    ApiProvidersTransientState(assetDraft = draftUi(), storeInVault = true),
+                    ApiProvidersTransientState(assetDraft = draftUi()),
                 )
             val currentApiKey = MutableStateFlow("sk-secret")
             var successVaultId: String? = null
@@ -152,7 +152,6 @@ class ByokVaultSettingsTest {
             assertTrue(succeeded)
             assertEquals("cred-1", successVaultId)
             assertEquals("", currentApiKey.value)
-            assertFalse(apiState.value.storeInVault)
             assertNull(apiState.value.vaultSaveError)
         }
 
@@ -166,7 +165,7 @@ class ByokVaultSettingsTest {
             val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
             val apiState =
                 MutableStateFlow(
-                    ApiProvidersTransientState(assetDraft = draftUi(), storeInVault = true),
+                    ApiProvidersTransientState(assetDraft = draftUi()),
                 )
             val currentApiKey = MutableStateFlow("sk-secret")
             var succeeded = false
@@ -191,72 +190,67 @@ class ByokVaultSettingsTest {
         }
 
     @Test
-    fun `toggle off uses the legacy local save path unchanged`() =
+    fun `signed-out typed-key save is blocked with no enroll and no local save`() =
         runTest {
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
-            apiProviderUseCases.saveApiProviderDraft.result =
-                Result.success(
-                    ApiProviderDraftSaveResult(
-                        persistedAsset =
-                            domainAsset("local-2", "openai-alias").copy(
-                                credentials =
-                                    domainAsset("local-2", "openai-alias").credentials.copy(encryptedApiKey = byteArrayOf(1)),
-                            ),
-                    ),
-                )
             val vaultPort = FakeByokVaultPort()
             val repository = FakeApiModelPort()
             val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
             val apiState =
                 MutableStateFlow(
-                    ApiProvidersTransientState(assetDraft = draftUi(), storeInVault = false),
+                    ApiProvidersTransientState(assetDraft = draftUi()),
                 )
+            var succeeded = false
+            var snackbar: String? = null
 
             coordinator.onSaveApiCredentials(
                 scope = this,
                 apiState = apiState,
                 currentApiKey = MutableStateFlow("sk-secret"),
-                onSuccess = { _, _ -> },
-                onShowSnackbar = {},
-                isSignedIn = true,
-            )
-            advanceUntilIdle()
-
-            assertTrue(vaultPort.enrollCalls.isEmpty())
-            assertEquals(
-                "sk-secret",
-                apiProviderUseCases.saveApiProviderDraft.calls
-                    .single()
-                    .apiKey,
-            )
-        }
-
-    @Test
-    fun `signed-out toggle-on state still takes the legacy path with no enroll call`() =
-        runTest {
-            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
-            apiProviderUseCases.saveApiProviderDraft.result =
-                Result.success(ApiProviderDraftSaveResult(persistedAsset = domainAsset("local-3", "openai-alias")))
-            val vaultPort = FakeByokVaultPort()
-            val repository = FakeApiModelPort()
-            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
-            val apiState =
-                MutableStateFlow(
-                    ApiProvidersTransientState(assetDraft = draftUi(), storeInVault = true),
-                )
-
-            coordinator.onSaveApiCredentials(
-                scope = this,
-                apiState = apiState,
-                currentApiKey = MutableStateFlow("sk-secret"),
-                onSuccess = { _, _ -> },
-                onShowSnackbar = {},
+                onSuccess = { _, _ -> succeeded = true },
+                onShowSnackbar = { snackbar = it },
                 isSignedIn = false,
             )
             advanceUntilIdle()
 
+            assertFalse(succeeded)
+            assertEquals("Sign in to store your provider key in your vault.", snackbar)
             assertTrue(vaultPort.enrollCalls.isEmpty())
-            assertEquals(1, apiProviderUseCases.saveApiProviderDraft.calls.size)
+            assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
+            assertTrue(repository.saveCredentialsCalls.isEmpty())
+        }
+
+    @Test
+    fun `typed-key save on an existing device-key row is blocked with no enroll and no local save`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = FakeApiModelPort()
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-3")),
+                )
+            var succeeded = false
+            var snackbar: String? = null
+
+            coordinator.onSaveApiCredentials(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow("sk-secret"),
+                onSuccess = { _, _ -> succeeded = true },
+                onShowSnackbar = { snackbar = it },
+                isSignedIn = true,
+            )
+            advanceUntilIdle()
+
+            assertFalse(succeeded)
+            assertEquals(
+                "Delete this credential and re-add it to store the key in your vault.",
+                snackbar,
+            )
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
         }
 
     @Test
@@ -273,7 +267,6 @@ class ByokVaultSettingsTest {
                 MutableStateFlow(
                     ApiProvidersTransientState(
                         assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
-                        storeInVault = true,
                     ),
                 )
             var successAsset: ApiModelAssetUi? = null
@@ -347,7 +340,10 @@ class ByokVaultSettingsTest {
             assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
             assertTrue(succeeded)
             assertNull(snackbar)
-            assertTrue(repository.getAllCredentials().isEmpty())
+            // F12: local row deletion is owned by the execute step above
+            // (the fake execute only records the call; production deletes
+            // the row there before this server delete runs).
+            assertEquals(1, repository.getAllCredentials().size)
         }
 
     @Test
@@ -454,21 +450,9 @@ class ByokVaultSettingsTest {
         }
 
     @Test
-    fun `typed-key legacy save on a vaulted draft deletes the vault credential and saves a device credential`() =
+    fun `typed-key save on a vaulted draft while signed out is blocked without touching the vault`() =
         runTest {
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
-            apiProviderUseCases.saveApiProviderDraft.result =
-                Result.success(
-                    ApiProviderDraftSaveResult(
-                        persistedAsset =
-                            domainAsset("local-9", "api-minted").copy(
-                                credentials =
-                                    domainAsset("local-9", "api-minted")
-                                        .credentials
-                                        .copy(encryptedApiKey = byteArrayOf(1)),
-                            ),
-                    ),
-                )
             val vaultPort = FakeByokVaultPort()
             val repository = seededVaultRepository()
             val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
@@ -476,44 +460,6 @@ class ByokVaultSettingsTest {
                 MutableStateFlow(
                     ApiProvidersTransientState(
                         assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
-                        storeInVault = false,
-                    ),
-                )
-            var successAsset: ApiModelAssetUi? = null
-
-            coordinator.onSaveApiCredentials(
-                scope = this,
-                apiState = apiState,
-                currentApiKey = MutableStateFlow("sk-device"),
-                onSuccess = { asset, _ -> successAsset = asset },
-                onShowSnackbar = {},
-                isSignedIn = false,
-            )
-            advanceUntilIdle()
-
-            assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
-            val savedDraft = apiProviderUseCases.saveApiProviderDraft.calls.single()
-            assertEquals("local-9", savedDraft.id.value)
-            assertEquals("sk-device", savedDraft.apiKey)
-            assertEquals("", savedDraft.credentialAlias)
-            assertNull(savedDraft.sourceCredentialAlias)
-            assertEquals("api-minted", successAsset?.credentialAlias)
-            assertNull(successAsset?.byokVaultCredentialId)
-        }
-
-    @Test
-    fun `server delete failure aborts the legacy conversion save and leaves the row unchanged`() =
-        runTest {
-            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
-            val vaultPort = FakeByokVaultPort()
-            vaultPort.deleteFailure = ProvidedInferenceException.Upstream(500, "boom")
-            val repository = seededVaultRepository()
-            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
-            val apiState =
-                MutableStateFlow(
-                    ApiProvidersTransientState(
-                        assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
-                        storeInVault = false,
                     ),
                 )
             var succeeded = false
@@ -530,14 +476,51 @@ class ByokVaultSettingsTest {
             advanceUntilIdle()
 
             assertFalse(succeeded)
-            assertNotNull(snackbar)
-            assertTrue(snackbar!!.contains("delete", ignoreCase = true))
+            assertEquals("Sign in to store your provider key in your vault.", snackbar)
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertTrue(vaultPort.deleteCalls.isEmpty())
             assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
-            assertEquals(1, repository.getAllCredentials().size)
             assertEquals(
                 ByokVaultCredentialMarker.aliasFor("cred-1"),
                 repository.getAllCredentials().single().credentialAlias,
             )
+        }
+
+    @Test
+    fun `typed-key save on an existing device-key row leaves the row unchanged`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = seededVaultRepository()
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft = draftUi(credentialsId = "local-9"),
+                    ),
+                )
+            var succeeded = false
+            var snackbar: String? = null
+
+            coordinator.onSaveApiCredentials(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow("sk-device"),
+                onSuccess = { _, _ -> succeeded = true },
+                onShowSnackbar = { snackbar = it },
+                isSignedIn = true,
+            )
+            advanceUntilIdle()
+
+            assertFalse(succeeded)
+            assertEquals(
+                "Delete this credential and re-add it to store the key in your vault.",
+                snackbar,
+            )
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertTrue(vaultPort.deleteCalls.isEmpty())
+            assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
+            assertEquals(1, repository.getAllCredentials().size)
         }
 
     @Test
@@ -557,7 +540,6 @@ class ByokVaultSettingsTest {
                 MutableStateFlow(
                     ApiProvidersTransientState(
                         assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
-                        storeInVault = false,
                     ),
                 )
             var succeeded = false
@@ -576,7 +558,9 @@ class ByokVaultSettingsTest {
             assertTrue(vaultPort.deleteCalls.isEmpty())
             assertEquals(
                 ByokVaultCredentialMarker.aliasFor("cred-1"),
-                apiProviderUseCases.saveApiProviderDraft.calls.single().credentialAlias,
+                apiProviderUseCases.saveApiProviderDraft.calls
+                    .single()
+                    .credentialAlias,
             )
         }
 
@@ -593,7 +577,6 @@ class ByokVaultSettingsTest {
                 MutableStateFlow(
                     ApiProvidersTransientState(
                         assetDraft = draftUi(baseUrl = "https://custom.example.test/v1"),
-                        storeInVault = true,
                     ),
                 )
 

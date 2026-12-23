@@ -385,13 +385,7 @@ open class ObserveInFeatureOptionalPackPromptUseCase
         ): OfferCandidatePack? {
             val catalogAssets = catalog?.assets.orEmpty()
             val candidateAsset =
-                catalogAssets.firstOrNull { asset ->
-                    !asset.metadata.requirement.isEssential &&
-                        asset.metadata.utilityType == null &&
-                        asset.configurations.any { config ->
-                            config.defaultAssignments.any { it in ChatModelConfigurationPolicy.CHAT_MODEL_TYPES }
-                        }
-                } ?: return null
+                catalogAssets.firstOrNull { asset -> isChatCandidateAsset(asset) } ?: return null
 
             val packId = InFeaturePackOfferPolicy.resolveCanonicalPackId(candidateAsset, catalog)
             val pack = catalog?.packById(packId)
@@ -403,23 +397,14 @@ open class ObserveInFeatureOptionalPackPromptUseCase
             val artifacts = candidateAssets.flatMap { it.metadata.requiredArtifacts() }
             val hasHashFail = artifacts.any { it.sha256.lowercase() in failedShas }
             val scan =
-                if (decision == OptionalPackDecision.CHOSEN && !hasHashFail) {
-                    val expectedModels =
-                        (listOf(ModelType.MAIN) + ModelType.entries.filter { it != ModelType.MAIN })
-                            .zip(candidateAssets)
-                            .toMap()
-                    suspendRunCatching {
-                        modelFileScanner.scanAndCreateDirIfNotExist(expectedModels = expectedModels)
-                    }.getOrNull()
-                } else {
-                    null
-                }
-            if (decision == OptionalPackDecision.CHOSEN && scan?.allValid == true && !hasHashFail) {
+                scanCandidateCompleteness(
+                    decision = decision,
+                    hasHashFail = hasHashFail,
+                    candidateAssets = candidateAssets,
+                )
+            if (isChosenAndComplete(decision = decision, scan = scan, hasHashFail = hasHashFail)) {
                 return null
             }
-            val hasPartial =
-                decision == OptionalPackDecision.CHOSEN &&
-                    (hasHashFail || (scan != null && !scan.allValid))
 
             return OfferCandidatePack(
                 packId = packId,
@@ -427,10 +412,58 @@ open class ObserveInFeatureOptionalPackPromptUseCase
                 totalBytes = fileSpecs.sumOf { it.totalArtifactSizeInBytes() },
                 fileSpecs = fileSpecs,
                 localFileNamesToClean = artifacts.map { it.localFileName }.distinct(),
-                hasPartialOrHashFailure = hasPartial,
+                hasPartialOrHashFailure =
+                    hasPartialCandidate(
+                        decision = decision,
+                        hasHashFail = hasHashFail,
+                        scan = scan,
+                    ),
                 failureMessage = errorMessage.takeIf { hasHashFail },
             )
         }
+
+        /** Whether a catalog asset can anchor a chat optional-pack offer. */
+        private fun isChatCandidateAsset(asset: LocalModelAsset): Boolean =
+            !asset.metadata.requirement.isEssential &&
+                asset.metadata.utilityType == null &&
+                asset.configurations.any { config ->
+                    config.defaultAssignments.any { it in ChatModelConfigurationPolicy.CHAT_MODEL_TYPES }
+                }
+
+        /** Disk-scan completeness for a CHOSEN candidate without hash failures; null otherwise. */
+        private suspend fun scanCandidateCompleteness(
+            decision: OptionalPackDecision,
+            hasHashFail: Boolean,
+            candidateAssets: List<LocalModelAsset>,
+        ): com.browntowndev.enclave.domain.model.download.ModelScanResult? {
+            if (decision != OptionalPackDecision.CHOSEN || hasHashFail) {
+                return null
+            }
+            val expectedModels =
+                (listOf(ModelType.MAIN) + ModelType.entries.filter { it != ModelType.MAIN })
+                    .zip(candidateAssets)
+                    .toMap()
+            return suspendRunCatching {
+                modelFileScanner.scanAndCreateDirIfNotExist(expectedModels = expectedModels)
+            }.getOrNull()
+        }
+
+        /** Whether a CHOSEN candidate is fully valid on disk with no hash failures. */
+        private fun isChosenAndComplete(
+            decision: OptionalPackDecision,
+            scan: com.browntowndev.enclave.domain.model.download.ModelScanResult?,
+            hasHashFail: Boolean,
+        ): Boolean =
+            decision == OptionalPackDecision.CHOSEN && scan?.allValid == true && !hasHashFail
+
+        /** Whether a CHOSEN candidate has partial or hash-failed downloads. */
+        private fun hasPartialCandidate(
+            decision: OptionalPackDecision,
+            hasHashFail: Boolean,
+            scan: com.browntowndev.enclave.domain.model.download.ModelScanResult?,
+        ): Boolean =
+            decision == OptionalPackDecision.CHOSEN &&
+                (hasHashFail || (scan != null && !scan.allValid))
 
         private companion object {
             private val ACTIVE_DOWNLOAD_STATUSES =

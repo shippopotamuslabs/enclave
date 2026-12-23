@@ -33,54 +33,28 @@ class WorkProgressParser
             workInfo: ObservedDownloadWork,
             currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate? {
-            // Reset the ENQUEUED debounce timer whenever the worker leaves ENQUEUED state.
-            if (workInfo.state != ObservedDownloadState.ENQUEUED) {
-                firstEnqueuedTime = null
-            }
+            resetEnqueuedTimerIfNeeded(workInfo.state)
 
             // Derive worker stage: tags (always set at enqueue) take priority over
             // output/progress data (only set after the worker runs).
-            val tagStage =
-                try {
-                    when {
-                        workInfo.tags.any { it == ModelDownloadWorker::class.java.name } -> DownloadWorkKeys.STAGE_DOWNLOAD
-                        workInfo.tags.any { it == DownloadFinalizeWorker::class.java.name } -> DownloadWorkKeys.STAGE_FINALIZE
-                        else -> null
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-
             val workerStage =
-                tagStage
-                    ?: runCatching { workInfo.outputData.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
-                    ?: runCatching { workInfo.progress.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
-
-            when (workInfo.state) {
-                ObservedDownloadState.SUCCEEDED -> {
-                    // In a two-worker chain, only FINALIZE success is terminal
-                    if (workerStage == DownloadWorkKeys.STAGE_DOWNLOAD) {
-                        return parseSucceededDownload(workInfo, currentDownloads)
-                    }
-                    // FINALIZE success (or legacy single-worker) is terminal
-                    return parseSucceeded(workInfo, currentDownloads)
-                }
-                ObservedDownloadState.FAILED -> {
-                    // Both download and finalize failures are terminal
-                    return parseFailed(workInfo, currentDownloads)
-                }
-                else -> { /* handled below */ }
-            }
+                resolveDownloadWorkerStage(
+                    tags = workInfo.tags,
+                    outputStage = {
+                        runCatching { workInfo.outputData.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
+                    },
+                    progressStage = {
+                        runCatching { workInfo.progress.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
+                    },
+                )
 
             return when (workInfo.state) {
-                ObservedDownloadState.RUNNING -> {
-                    // Finalizer running means bytes are done, just finalizing registry
-                    if (workerStage == DownloadWorkKeys.STAGE_FINALIZE) {
-                        buildFinalizingUpdate(workInfo, currentDownloads)
-                    } else {
-                        parseRunning(workInfo, currentDownloads)
-                    }
-                }
+                ObservedDownloadState.SUCCEEDED ->
+                    parseSucceededState(workInfo = workInfo, workerStage = workerStage, currentDownloads = currentDownloads)
+                // Both download and finalize failures are terminal
+                ObservedDownloadState.FAILED -> parseFailed(workInfo, currentDownloads)
+                ObservedDownloadState.RUNNING ->
+                    parseRunningState(workInfo = workInfo, workerStage = workerStage, currentDownloads = currentDownloads)
                 ObservedDownloadState.ENQUEUED -> parseEnqueued(workInfo, workerStage, currentDownloads)
                 ObservedDownloadState.BLOCKED -> {
                     // BLOCKED = chain prerequisite not satisfied (always the finalizer waiting on the
@@ -89,16 +63,50 @@ class WorkProgressParser
                     logger.debug(TAG, "BLOCKED state (chain dependency) — preserving current UI state")
                     null
                 }
-                ObservedDownloadState.CANCELLED -> {
-                    val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
-                    if (sessionManager.isSessionStale(workSessionId)) {
-                        logger.warning(TAG, "Ignoring stale CANCELLED: workSessionId=$workSessionId")
-                        null
-                    } else {
-                        DownloadProgressUpdate(status = DownloadStatus.PAUSED)
-                    }
-                }
+                ObservedDownloadState.CANCELLED -> parseCancelled(workInfo)
                 else -> null
+            }
+        }
+
+        private fun resetEnqueuedTimerIfNeeded(state: ObservedDownloadState) {
+            // Reset the ENQUEUED debounce timer whenever the worker leaves ENQUEUED state.
+            if (state != ObservedDownloadState.ENQUEUED) {
+                firstEnqueuedTime = null
+            }
+        }
+
+        private fun parseSucceededState(
+            workInfo: ObservedDownloadWork,
+            workerStage: String?,
+            currentDownloads: List<FileProgress>,
+        ): DownloadProgressUpdate? =
+            // In a two-worker chain, only FINALIZE success is terminal
+            if (workerStage == DownloadWorkKeys.STAGE_DOWNLOAD) {
+                parseSucceededDownload(workInfo, currentDownloads)
+            } else {
+                // FINALIZE success (or legacy single-worker) is terminal
+                parseSucceeded(workInfo, currentDownloads)
+            }
+
+        private fun parseRunningState(
+            workInfo: ObservedDownloadWork,
+            workerStage: String?,
+            currentDownloads: List<FileProgress>,
+        ): DownloadProgressUpdate =
+            // Finalizer running means bytes are done, just finalizing registry
+            if (workerStage == DownloadWorkKeys.STAGE_FINALIZE) {
+                buildFinalizingUpdate(workInfo, currentDownloads)
+            } else {
+                parseRunning(workInfo, currentDownloads)
+            }
+
+        private fun parseCancelled(workInfo: ObservedDownloadWork): DownloadProgressUpdate? {
+            val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
+            return if (sessionManager.isSessionStale(workSessionId)) {
+                logger.warning(TAG, "Ignoring stale CANCELLED: workSessionId=$workSessionId")
+                null
+            } else {
+                DownloadProgressUpdate(status = DownloadStatus.PAUSED)
             }
         }
 
@@ -182,62 +190,108 @@ class WorkProgressParser
             // so applyProgressUpdate preserves the existing list via null-coalescing.
             // Only pass a list when the worker has explicitly set file progress data.
             if (filesData == null) {
-                val etaString = if (etaSeconds > 0) formatEta(etaSeconds) else null
-                // A retry attempt may report aggregate progress before per-file data
-                // while the preserved list still carries a FAILED file. Stay in
-                // ERROR so the Retry action does not flicker away between attempts
-                // (ENC-835); otherwise pass null for currentDownloads so
-                // applyProgressUpdate preserves the existing list.
-                val failedFile = firstFailedFile(currentDownloads)
-                return DownloadProgressUpdate(
-                    status = if (failedFile != null) DownloadStatus.ERROR else DownloadStatus.DOWNLOADING,
+                return runningUpdateWithoutFiles(
                     overallProgress = overallProgress,
                     modelsComplete = modelsComplete,
                     modelsTotal = modelsTotal,
-                    currentDownloads = if (failedFile != null) currentDownloads else null,
-                    estimatedTimeRemaining = etaString,
-                    currentSpeedMBs = speedMBs.takeIf { it > 0 },
-                    waitingForUnmeteredNetwork = false,
-                    errorMessage = failedFile?.let { failedDownloadMessage(it) },
+                    etaSeconds = etaSeconds,
+                    speedMBs = speedMBs,
+                    currentDownloads = currentDownloads,
                 )
             }
 
+            val fileProgressList =
+                parseFilesWithRoles(filesData = filesData, currentDownloads = currentDownloads)
+
+            return buildRunningUpdate(
+                overallProgress = overallProgress,
+                modelsComplete = modelsComplete,
+                modelsTotal = modelsTotal,
+                downloads = fileProgressList,
+                etaSeconds = etaSeconds,
+                speedMBs = speedMBs,
+                failedFile = firstFailedFile(fileProgressList),
+            )
+        }
+
+        private fun runningUpdateWithoutFiles(
+            overallProgress: Float,
+            modelsComplete: Int,
+            modelsTotal: Int,
+            etaSeconds: Long,
+            speedMBs: Double,
+            currentDownloads: List<FileProgress>,
+        ): DownloadProgressUpdate {
+            // A retry attempt may report aggregate progress before per-file data
+            // while the preserved list still carries a FAILED file. Stay in
+            // ERROR so the Retry action does not flicker away between attempts
+            // (ENC-835); otherwise pass null for currentDownloads so
+            // applyProgressUpdate preserves the existing list.
+            val failedFile = firstFailedFile(currentDownloads)
+            return buildRunningUpdate(
+                overallProgress = overallProgress,
+                modelsComplete = modelsComplete,
+                modelsTotal = modelsTotal,
+                downloads = if (failedFile != null) currentDownloads else null,
+                etaSeconds = etaSeconds,
+                speedMBs = speedMBs,
+                failedFile = failedFile,
+            )
+        }
+
+        private fun buildRunningUpdate(
+            overallProgress: Float,
+            modelsComplete: Int,
+            modelsTotal: Int,
+            downloads: List<FileProgress>?,
+            etaSeconds: Long,
+            speedMBs: Double,
+            failedFile: FileProgress?,
+        ): DownloadProgressUpdate =
+            DownloadProgressUpdate(
+                status = if (failedFile != null) DownloadStatus.ERROR else DownloadStatus.DOWNLOADING,
+                overallProgress = overallProgress,
+                modelsComplete = modelsComplete,
+                modelsTotal = modelsTotal,
+                currentDownloads = downloads,
+                estimatedTimeRemaining = etaStringOrNull(etaSeconds),
+                currentSpeedMBs = speedMBs.takeIf { it > 0 },
+                waitingForUnmeteredNetwork = false,
+                errorMessage = failedFile?.let { failedDownloadMessage(it) },
+            )
+
+        private fun etaStringOrNull(etaSeconds: Long): String? = if (etaSeconds > 0) formatEta(etaSeconds) else null
+
+        private fun parseFilesWithRoles(
+            filesData: Array<String>,
+            currentDownloads: List<FileProgress>,
+        ): List<FileProgress> {
             val parsedFiles =
                 filesData.mapNotNull { file ->
                     parseFileProgress(file).also { parsed ->
                         if (parsed == null) logger.warning(TAG, "Failed to parse file progress: $file")
                     }
                 }
+            return parsedFiles
+                .map { parsed -> withExistingRoles(parsed = parsed, currentDownloads = currentDownloads) }
+                .sortedBy { it.filename }
+        }
 
-            val fileProgressList =
-                parsedFiles
-                    .map { parsed ->
-                        // Match by SHA256 to preserve role mapping (ModelTypes) from the orchestrator
-                        val existing =
-                            currentDownloads.firstOrNull { download ->
-                                download.sha256 == parsed.sha256
-                            }
-                        if (existing != null) {
-                            parsed.copy(modelTypes = existing.modelTypes)
-                        } else {
-                            logger.warning(TAG, "No existing FileProgress found for SHA256: ${parsed.sha256}. UI roles may be missing.")
-                            parsed
-                        }
-                    }.sortedBy { it.filename }
-            val etaString = if (etaSeconds > 0) formatEta(etaSeconds) else null
-            val failedFile = firstFailedFile(fileProgressList)
-
-            return DownloadProgressUpdate(
-                status = if (failedFile != null) DownloadStatus.ERROR else DownloadStatus.DOWNLOADING,
-                overallProgress = overallProgress,
-                modelsComplete = modelsComplete,
-                modelsTotal = modelsTotal,
-                currentDownloads = fileProgressList,
-                estimatedTimeRemaining = etaString,
-                currentSpeedMBs = speedMBs.takeIf { it > 0 },
-                waitingForUnmeteredNetwork = false,
-                errorMessage = failedFile?.let { failedDownloadMessage(it) },
-            )
+        private fun withExistingRoles(
+            parsed: FileProgress,
+            currentDownloads: List<FileProgress>,
+        ): FileProgress {
+            // Match by SHA256 to preserve role mapping (ModelTypes) from the orchestrator
+            val existing =
+                currentDownloads.firstOrNull { download ->
+                    download.sha256 == parsed.sha256
+                }
+            return if (existing != null) {
+                parsed.copy(modelTypes = existing.modelTypes)
+            } else {
+                logger.warning(TAG, "No existing FileProgress found for SHA256: ${parsed.sha256}. UI roles may be missing.")
+                parsed
+            }
         }
 
         private fun parseSucceeded(

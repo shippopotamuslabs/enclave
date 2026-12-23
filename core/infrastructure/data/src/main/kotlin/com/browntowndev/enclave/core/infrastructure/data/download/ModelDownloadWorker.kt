@@ -71,6 +71,18 @@ class ModelDownloadWorker
             private val json = Json { ignoreUnknownKeys = true }
         }
 
+        /**
+         * Per-run inputs threaded through the outcome handlers, mirroring
+         * DownloadFinalizeWorker's FinalizeInputs. Recorder and outcome stay
+         * separate parameters at the handler boundaries.
+         */
+        private data class DownloadRunContext(
+            val sessionId: String,
+            val requestKind: String,
+            val targetModelId: String?,
+            val uniqueSpecs: List<DownloadFileSpec>,
+        )
+
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
             promoteToForegroundOrRetry(recorder)?.let { return it }
 
@@ -83,27 +95,26 @@ class ModelDownloadWorker
                     )
             val targetModelId = inputData.getString(DownloadWorkKeys.KEY_TARGET_MODEL_ID)
 
-            val specs = parseDownloadSpecs()
-            if (specs == null) {
-                logger.error(TAG, "No download files specified (key ${DownloadWorkKeys.KEY_DOWNLOAD_FILES} not found)")
-                recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "no_files_specified")
-                return WorkerRunResult.failure(workDataOf(DownloadWorkKeys.KEY_ERROR_MESSAGE to "No files specified"))
-            }
+            val specs = parseDownloadSpecs() ?: return noSpecsFailure(recorder)
 
             if (specs.isEmpty()) {
                 logger.warning(TAG, "No valid file specs to download")
-                return WorkerRunResult.success(
-                    workDataOf(
-                        DownloadWorkKeys.KEY_SESSION_ID to sessionId,
-                        DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
-                        DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
-                        DownloadWorkKeys.KEY_DOWNLOADED_SHAS to "[]",
-                        DownloadWorkKeys.KEY_TARGET_MODEL_ID to (targetModelId ?: ""),
-                    ),
+                return downloadSuccessResult(
+                    sessionId = sessionId,
+                    requestKind = requestKind,
+                    targetModelId = targetModelId,
+                    downloadedShasJson = "[]",
                 )
             }
 
             val uniqueSpecs = specs.distinctBy { it.sha256 }
+            val runContext =
+                DownloadRunContext(
+                    sessionId = sessionId,
+                    requestKind = requestKind,
+                    targetModelId = targetModelId,
+                    uniqueSpecs = uniqueSpecs,
+                )
             logger.info(
                 TAG,
                 "Starting download of ${uniqueSpecs.size} unique file specs: ${uniqueSpecs.joinToString { it.remoteFileName }}",
@@ -118,142 +129,37 @@ class ModelDownloadWorker
             val targetDir = File(applicationContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
             if (!targetDir.exists()) targetDir.mkdirs()
 
-            val preservedFailures =
-                progressTracker
-                    .getFileStates()
-                    .filterValues { it.status == FileStatus.FAILED && DownloadHttpErrors.isNonRetryable(it.error) }
-                    .mapValues { (_, state) -> state.error ?: "Download failed" }
+            val preservedFailures = preservedFailures()
 
             return coroutineScope {
                 val progressChannel = Channel<Unit>(Channel.CONFLATED)
-                val progressCollector =
-                    launch {
-                        for (_ in progressChannel) {
-                            try {
-                                setProgress(progressTracker.serializeToWorkData())
-                                updateNotificationForeground()
-                                progressTracker.markProgressUpdated()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                logger.warning(TAG, "Failed to update progress: ${e.message}")
-                            }
-                        }
-                    }
+                val progressCollector = launch { collectProgressUpdates(progressChannel) }
 
                 try {
                     val outcome =
-                        downloadModelFilesUseCase(
-                            specs = uniqueSpecs,
+                        executeDownload(
+                            sessionId = sessionId,
+                            uniqueSpecs = uniqueSpecs,
                             targetDirPath = targetDir.absolutePath,
                             preservedFailures = preservedFailures,
-                            onProgressUpdate = { spec, status, bytesDownloaded, totalBytes ->
-                                progressTracker.updateFileState(sessionId, spec.sha256) {
-                                    it.copy(
-                                        status = status,
-                                        bytesDownloaded = bytesDownloaded,
-                                        totalBytes = totalBytes,
-                                    )
-                                }
-                                if (progressTracker.shouldUpdateProgress()) {
-                                    progressChannel.trySend(Unit)
-                                }
-                            },
-                            onForceProgressUpdate = {
-                                try {
-                                    setProgress(progressTracker.serializeToWorkData())
-                                } catch (e: Exception) {
-                                    logger.warning(TAG, "Failed to force progress update: ${e.message}")
-                                }
-                                progressChannel.trySend(Unit)
-                            },
+                            progressChannel = progressChannel,
                         )
 
-                    outcome.failuresBySha.forEach { (sha, message) ->
-                        progressTracker.updateFileState(sessionId, sha) {
-                            it.copy(status = FileStatus.FAILED, error = message)
-                        }
-                    }
-
-                    if (outcome.failuresBySha.isNotEmpty()) {
-                        val currentAttempt = runAttemptCount
-                        val failedStates =
-                            progressTracker
-                                .getFileStates()
-                                .values
-                                .filter { it.status == FileStatus.FAILED }
-                        val hasNonRetryableFailure = failedStates.any { DownloadHttpErrors.isNonRetryable(it.error) }
-                        // Classify by the same isNonRetryable predicate that
-                        // decides terminal vs retry below: when a
-                        // non-retryable failure caused the terminal branch,
-                        // it — not map iteration order — names the outcome.
-                        val selectedFailure =
-                            failedStates.firstOrNull { DownloadHttpErrors.isNonRetryable(it.error) }
-                                ?: failedStates.firstOrNull()
-                        val failureErrorType = DownloadHttpErrors.operationErrorType(selectedFailure?.error)
-                        recorder.recordFailure(WorkerFailureContext.forAttempt(failureErrorType, currentAttempt))
-                        try {
-                            setProgress(progressTracker.serializeToWorkData())
-                        } catch (e: Exception) {
-                            logger.warning(TAG, "Failed to flush terminal failure progress: ${e.message}")
-                        }
-                        if (hasNonRetryableFailure || currentAttempt >= ModelConfig.MAX_RETRY_ATTEMPTS) {
-                            if (hasNonRetryableFailure) {
-                                logger.error(TAG, "Non-retryable download failure detected, failing permanently")
-                            } else {
-                                logger.error(TAG, "Max retry attempts ($currentAttempt) exceeded, failing permanently")
-                            }
-                            WorkerRunResult.failure(
-                                workDataOf(
-                                    DownloadWorkKeys.KEY_ERROR_MESSAGE to
-                                        buildTerminalFailureMessage(progressTracker, currentAttempt + 1),
-                                    DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
-                                    DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
-                                    DownloadWorkKeys.KEY_SESSION_ID to sessionId,
-                                    DownloadWorkKeys.KEY_TARGET_MODEL_ID to (targetModelId ?: ""),
-                                ),
-                            )
-                        } else {
-                            logger.warning(
-                                TAG,
-                                "Download completed with ${outcome.failuresBySha.size} failed out of " +
-                                    "${uniqueSpecs.size}, will retry (attempt $currentAttempt)",
-                            )
-                            WorkerRunResult.retry()
-                        }
-                    } else {
-                        logger.info(TAG, "All ${uniqueSpecs.size} unique file specs downloaded successfully")
-                        val shasJson = Json.encodeToString(outcome.downloadedShas)
-                        WorkerRunResult.success(
-                            workDataOf(
-                                DownloadWorkKeys.KEY_SESSION_ID to sessionId,
-                                DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
-                                DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
-                                DownloadWorkKeys.KEY_DOWNLOADED_SHAS to shasJson,
-                                DownloadWorkKeys.KEY_TARGET_MODEL_ID to (targetModelId ?: ""),
-                            ),
-                        )
-                    }
+                    handleDownloadOutcome(
+                        recorder = recorder,
+                        outcome = outcome,
+                        runContext = runContext,
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    logger.error(TAG, "Download error: ${e.message}", e)
-                    val errorType = DownloadHttpErrors.operationErrorType(e)
-                    recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                    if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
-                        WorkerRunResult.failure(
-                            workDataOf(
-                                DownloadWorkKeys.KEY_ERROR_MESSAGE to
-                                    "Download failed after ${runAttemptCount + 1} attempts: ${e.message}",
-                                DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
-                                DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
-                                DownloadWorkKeys.KEY_SESSION_ID to sessionId,
-                                DownloadWorkKeys.KEY_TARGET_MODEL_ID to (targetModelId ?: ""),
-                            ),
-                        )
-                    } else {
-                        WorkerRunResult.retry()
-                    }
+                    handleDownloadException(
+                        e = e,
+                        recorder = recorder,
+                        sessionId = sessionId,
+                        requestKind = requestKind,
+                        targetModelId = targetModelId,
+                    )
                 } finally {
                     progressChannel.close()
                     progressCollector.join()
@@ -335,6 +241,201 @@ class ModelDownloadWorker
                     DownloadWorkKeys.KEY_SESSION_ID to (sessionId ?: ""),
                 ),
             )
+        }
+
+        private fun noSpecsFailure(recorder: WorkerFailureRecorder): WorkerRunResult {
+            logger.error(TAG, "No download files specified (key ${DownloadWorkKeys.KEY_DOWNLOAD_FILES} not found)")
+            recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "no_files_specified")
+            return WorkerRunResult.failure(workDataOf(DownloadWorkKeys.KEY_ERROR_MESSAGE to "No files specified"))
+        }
+
+        private fun downloadSuccessResult(
+            sessionId: String,
+            requestKind: String,
+            targetModelId: String?,
+            downloadedShasJson: String,
+        ): WorkerRunResult =
+            WorkerRunResult.success(
+                workDataOf(
+                    DownloadWorkKeys.KEY_SESSION_ID to sessionId,
+                    DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
+                    DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
+                    DownloadWorkKeys.KEY_DOWNLOADED_SHAS to downloadedShasJson,
+                    DownloadWorkKeys.KEY_TARGET_MODEL_ID to (targetModelId ?: ""),
+                ),
+            )
+
+        private fun preservedFailures(): Map<String, String> =
+            progressTracker
+                .getFileStates()
+                .filterValues { it.status == FileStatus.FAILED && DownloadHttpErrors.isNonRetryable(it.error) }
+                .mapValues { (_, state) -> state.error ?: "Download failed" }
+
+        private suspend fun collectProgressUpdates(progressChannel: Channel<Unit>) {
+            for (_ in progressChannel) {
+                try {
+                    setProgress(progressTracker.serializeToWorkData())
+                    updateNotificationForeground()
+                    progressTracker.markProgressUpdated()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.warning(TAG, "Failed to update progress: ${e.message}")
+                }
+            }
+        }
+
+        private suspend fun trySetProgressOrLog(failureMessage: String) {
+            try {
+                setProgress(progressTracker.serializeToWorkData())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warning(TAG, "$failureMessage: ${e.message}")
+            }
+        }
+
+        private suspend fun executeDownload(
+            sessionId: String,
+            uniqueSpecs: List<DownloadFileSpec>,
+            targetDirPath: String,
+            preservedFailures: Map<String, String>,
+            progressChannel: Channel<Unit>,
+        ): DownloadModelFilesUseCase.Outcome =
+            downloadModelFilesUseCase(
+                specs = uniqueSpecs,
+                targetDirPath = targetDirPath,
+                preservedFailures = preservedFailures,
+                onProgressUpdate = { spec, status, bytesDownloaded, totalBytes ->
+                    progressTracker.updateFileState(sessionId, spec.sha256) {
+                        it.copy(
+                            status = status,
+                            bytesDownloaded = bytesDownloaded,
+                            totalBytes = totalBytes,
+                        )
+                    }
+                    if (progressTracker.shouldUpdateProgress()) {
+                        progressChannel.trySend(Unit)
+                    }
+                },
+                onForceProgressUpdate = {
+                    trySetProgressOrLog("Failed to force progress update")
+                    progressChannel.trySend(Unit)
+                },
+            )
+
+        private suspend fun handleDownloadOutcome(
+            recorder: WorkerFailureRecorder,
+            outcome: DownloadModelFilesUseCase.Outcome,
+            runContext: DownloadRunContext,
+        ): WorkerRunResult {
+            outcome.failuresBySha.forEach { (sha, message) ->
+                progressTracker.updateFileState(runContext.sessionId, sha) {
+                    it.copy(status = FileStatus.FAILED, error = message)
+                }
+            }
+            return if (outcome.failuresBySha.isEmpty()) {
+                logger.info(TAG, "All ${runContext.uniqueSpecs.size} unique file specs downloaded successfully")
+                val shasJson = Json.encodeToString(outcome.downloadedShas)
+                downloadSuccessResult(
+                    sessionId = runContext.sessionId,
+                    requestKind = runContext.requestKind,
+                    targetModelId = runContext.targetModelId,
+                    downloadedShasJson = shasJson,
+                )
+            } else {
+                handleFailedOutcome(
+                    recorder = recorder,
+                    outcome = outcome,
+                    runContext = runContext,
+                )
+            }
+        }
+
+        private suspend fun handleFailedOutcome(
+            recorder: WorkerFailureRecorder,
+            outcome: DownloadModelFilesUseCase.Outcome,
+            runContext: DownloadRunContext,
+        ): WorkerRunResult {
+            val currentAttempt = runAttemptCount
+            val failedStates =
+                progressTracker
+                    .getFileStates()
+                    .values
+                    .filter { it.status == FileStatus.FAILED }
+            val hasNonRetryableFailure = failedStates.any { DownloadHttpErrors.isNonRetryable(it.error) }
+            // Classify by the same isNonRetryable predicate that
+            // decides terminal vs retry below: when a
+            // non-retryable failure caused the terminal branch,
+            // it — not map iteration order — names the outcome.
+            val selectedFailure =
+                failedStates.firstOrNull { DownloadHttpErrors.isNonRetryable(it.error) }
+                    ?: failedStates.firstOrNull()
+            val failureErrorType = DownloadHttpErrors.operationErrorType(selectedFailure?.error)
+            recorder.recordFailure(WorkerFailureContext.forAttempt(failureErrorType, currentAttempt))
+            trySetProgressOrLog("Failed to flush terminal failure progress")
+            return if (hasNonRetryableFailure || currentAttempt >= ModelConfig.MAX_RETRY_ATTEMPTS) {
+                terminalFailureResult(
+                    hasNonRetryableFailure = hasNonRetryableFailure,
+                    currentAttempt = currentAttempt,
+                    runContext = runContext,
+                )
+            } else {
+                logger.warning(
+                    TAG,
+                    "Download completed with ${outcome.failuresBySha.size} failed out of " +
+                        "${runContext.uniqueSpecs.size}, will retry (attempt $currentAttempt)",
+                )
+                WorkerRunResult.retry()
+            }
+        }
+
+        private fun terminalFailureResult(
+            hasNonRetryableFailure: Boolean,
+            currentAttempt: Int,
+            runContext: DownloadRunContext,
+        ): WorkerRunResult {
+            if (hasNonRetryableFailure) {
+                logger.error(TAG, "Non-retryable download failure detected, failing permanently")
+            } else {
+                logger.error(TAG, "Max retry attempts ($currentAttempt) exceeded, failing permanently")
+            }
+            return WorkerRunResult.failure(
+                workDataOf(
+                    DownloadWorkKeys.KEY_ERROR_MESSAGE to
+                        buildTerminalFailureMessage(progressTracker, currentAttempt + 1),
+                    DownloadWorkKeys.KEY_REQUEST_KIND to runContext.requestKind,
+                    DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
+                    DownloadWorkKeys.KEY_SESSION_ID to runContext.sessionId,
+                    DownloadWorkKeys.KEY_TARGET_MODEL_ID to (runContext.targetModelId ?: ""),
+                ),
+            )
+        }
+
+        private fun handleDownloadException(
+            e: Exception,
+            recorder: WorkerFailureRecorder,
+            sessionId: String,
+            requestKind: String,
+            targetModelId: String?,
+        ): WorkerRunResult {
+            logger.error(TAG, "Download error: ${e.message}", e)
+            val errorType = DownloadHttpErrors.operationErrorType(e)
+            recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
+            return if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
+                WorkerRunResult.failure(
+                    workDataOf(
+                        DownloadWorkKeys.KEY_ERROR_MESSAGE to
+                            "Download failed after ${runAttemptCount + 1} attempts: ${e.message}",
+                        DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
+                        DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
+                        DownloadWorkKeys.KEY_SESSION_ID to sessionId,
+                        DownloadWorkKeys.KEY_TARGET_MODEL_ID to (targetModelId ?: ""),
+                    ),
+                )
+            } else {
+                WorkerRunResult.retry()
+            }
         }
 
         private suspend fun updateNotificationForeground() {

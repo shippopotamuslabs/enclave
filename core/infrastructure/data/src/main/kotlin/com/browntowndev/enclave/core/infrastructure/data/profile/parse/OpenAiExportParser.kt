@@ -152,31 +152,36 @@ class OpenAiExportParser
         private fun extractContent(element: JsonElement?): String? {
             if (element == null || element is JsonNull) return null
             return when (element) {
-                is JsonObject -> {
-                    when (element.stringOrNull("content_type")) {
-                        "text" ->
-                            (element["parts"] as? JsonArray)?.joinToString("") { part ->
-                                when (part) {
-                                    is JsonPrimitive -> part.contentOrNull ?: ""
-                                    else -> ""
-                                }
-                            }
-                        "multimodal_text" ->
-                            (element["parts"] as? JsonArray)?.joinToString("") { part ->
-                                when (part) {
-                                    is JsonPrimitive -> part.contentOrNull ?: ""
-                                    is JsonObject -> part.stringOrNull("text") ?: ""
-                                    else -> ""
-                                }
-                            }
-                        "code" -> element.stringOrNull("text")
-                        else -> element.stringOrNull("text") ?: element.stringOrNull("content")
-                    }
-                }
+                is JsonObject -> extractObjectContent(element)
                 is JsonPrimitive -> element.contentOrNull
                 else -> null
             }
         }
+
+        private fun extractObjectContent(element: JsonObject): String? =
+            when (element.stringOrNull("content_type")) {
+                "text" -> joinTextParts(element)
+                "multimodal_text" -> joinMultimodalParts(element)
+                "code" -> element.stringOrNull("text")
+                else -> element.stringOrNull("text") ?: element.stringOrNull("content")
+            }
+
+        private fun joinTextParts(element: JsonObject): String? =
+            (element["parts"] as? JsonArray)?.joinToString("") { part ->
+                when (part) {
+                    is JsonPrimitive -> part.contentOrNull ?: ""
+                    else -> ""
+                }
+            }
+
+        private fun joinMultimodalParts(element: JsonObject): String? =
+            (element["parts"] as? JsonArray)?.joinToString("") { part ->
+                when (part) {
+                    is JsonPrimitive -> part.contentOrNull ?: ""
+                    is JsonObject -> part.stringOrNull("text") ?: ""
+                    else -> ""
+                }
+            }
 
         private fun emptyReport(total: Int) =
             ParseHealthReport(

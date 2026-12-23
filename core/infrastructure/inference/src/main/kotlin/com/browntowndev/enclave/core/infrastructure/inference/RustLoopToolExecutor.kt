@@ -50,6 +50,13 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
         ToolDefinition.X_TOOL_NAME_SET +
         ToolDefinition.CODING_TOOL_NAME_SET
 
+private val MEDIA_SIDE_EFFECT_TOOL_NAMES =
+    setOf(
+        ToolDefinition.GENERATE_IMAGE.name,
+        ToolDefinition.GENERATE_VIDEO.name,
+        ToolDefinition.GENERATE_MUSIC.name,
+    )
+
 
 /** Full eligible tool set for mapping Rust-emitted active names back to [ToolDefinition]. */
 internal fun toolDefinitionLookupPool(options: GenerationOptions): List<ToolDefinition> {
@@ -87,20 +94,11 @@ internal class RustLoopToolExecutor(
     ): List<AgentToolResult> {
         val batchReadsVault = calls.any { it.name in AgentTurnTaintTracker.PRIVATE_VAULT_TOOLS }
         if (!taintTracker.hasPrivateVaultRead && !batchReadsVault) {
-            val results =
-                coroutineScope {
-                    calls
-                        .map { call ->
-                            async(Dispatchers.IO) { executeOneTool(call, options) }
-                        }.awaitAll()
-                }
-            calls.zip(results).forEach { (call, result) ->
-                if (!result.softFailure) {
-                    taintTracker.recordToolCompleted(call.name)
-                }
-            }
-            applyHintActivationsFromToolResults(results, options)
-            return results
+            return executeUnguardedToolBatch(
+                calls = calls,
+                options = options,
+                taintTracker = taintTracker,
+            )
         }
 
         val indexedCalls = calls.withIndex().toList()
@@ -108,6 +106,51 @@ internal class RustLoopToolExecutor(
             indexedCalls.partition { (_, call) -> taintTracker.isOutboundTool(call.name) }
         val resultsByIndex = arrayOfNulls<AgentToolResult>(calls.size)
 
+        executeNonOutboundTools(
+            nonOutboundCalls = nonOutboundCalls,
+            resultsByIndex = resultsByIndex,
+            options = options,
+            taintTracker = taintTracker,
+        )
+        executeOutboundToolsSequentially(
+            outboundCalls = outboundCalls,
+            resultsByIndex = resultsByIndex,
+            options = options,
+            taintTracker = taintTracker,
+        )
+
+        val results = resultsByIndex.mapIndexed { index, result -> requireNotNull(result) { "Missing tool result at $index" } }
+        applyHintActivationsFromToolResults(results, options)
+        return results
+    }
+
+    private suspend fun executeUnguardedToolBatch(
+        calls: List<AgentToolCall>,
+        options: GenerationOptions,
+        taintTracker: AgentTurnTaintTracker,
+    ): List<AgentToolResult> {
+        val results =
+            coroutineScope {
+                calls
+                    .map { call ->
+                        async(Dispatchers.IO) { executeOneTool(call, options) }
+                    }.awaitAll()
+            }
+        calls.zip(results).forEach { (call, result) ->
+            if (!result.softFailure) {
+                taintTracker.recordToolCompleted(call.name)
+            }
+        }
+        applyHintActivationsFromToolResults(results, options)
+        return results
+    }
+
+    private suspend fun executeNonOutboundTools(
+        nonOutboundCalls: List<IndexedValue<AgentToolCall>>,
+        resultsByIndex: Array<AgentToolResult?>,
+        options: GenerationOptions,
+        taintTracker: AgentTurnTaintTracker,
+    ) {
         coroutineScope {
             nonOutboundCalls
                 .map { (index, call) ->
@@ -121,35 +164,51 @@ internal class RustLoopToolExecutor(
                 }.awaitAll()
                 .forEach { (index, result) -> resultsByIndex[index] = result }
         }
+    }
 
+    private suspend fun executeOutboundToolsSequentially(
+        outboundCalls: List<IndexedValue<AgentToolCall>>,
+        resultsByIndex: Array<AgentToolResult?>,
+        options: GenerationOptions,
+        taintTracker: AgentTurnTaintTracker,
+    ) {
         for ((index, call) in outboundCalls) {
             val result =
-                if (taintTracker.requiresOutboundConfirmation(call.name)) {
-                    val approved = outboundToolConfirmationPort.requestConfirmation(options.chatId, call.name)
-                    if (!approved) {
-                        loggingPort.warning(TAG, "Blocked tainted outbound tool call tool=${call.name}")
-                        AgentToolResult(
-                            callId = call.callId,
-                            resultJson = OUTBOUND_TOOL_BLOCKED_JSON,
-                            truncated = false,
-                            softFailure = true,
-                        )
-                    } else {
-                        executeOneTool(call, options)
-                    }
-                } else {
-                    executeOneTool(call, options)
-                }
+                executeOutboundTool(
+                    call = call,
+                    options = options,
+                    taintTracker = taintTracker,
+                )
             if (!result.softFailure) {
                 taintTracker.recordToolCompleted(call.name)
             }
             resultsByIndex[index] = result
         }
-
-        val results = resultsByIndex.mapIndexed { index, result -> requireNotNull(result) { "Missing tool result at $index" } }
-        applyHintActivationsFromToolResults(results, options)
-        return results
     }
+
+    private suspend fun executeOutboundTool(
+        call: AgentToolCall,
+        options: GenerationOptions,
+        taintTracker: AgentTurnTaintTracker,
+    ): AgentToolResult {
+        if (!taintTracker.requiresOutboundConfirmation(call.name)) {
+            return executeOneTool(call, options)
+        }
+        val approved = outboundToolConfirmationPort.requestConfirmation(options.chatId, call.name)
+        if (approved) {
+            return executeOneTool(call, options)
+        }
+        loggingPort.warning(TAG, "Blocked tainted outbound tool call tool=${call.name}")
+        return blockedOutboundToolResult(call)
+    }
+
+    private fun blockedOutboundToolResult(call: AgentToolCall): AgentToolResult =
+        AgentToolResult(
+            callId = call.callId,
+            resultJson = OUTBOUND_TOOL_BLOCKED_JSON,
+            truncated = false,
+            softFailure = true,
+        )
 
     private suspend fun codingGateResult(
         call: AgentToolCall,
@@ -365,74 +424,110 @@ internal class RustLoopToolExecutor(
         options: GenerationOptions,
         emit: suspend (InferenceEvent) -> Unit,
     ) {
-        if (toolName == ToolDefinition.WEB_SEARCH.name || toolName == ToolDefinition.X_SEARCH.name) {
-            val assistantMessageId = options.assistantMessageId ?: return
-            val webSearchOutcome = WebSearchResultParser.parse(assistantMessageId, resultJson)
-            webSearchOutcome.parsedOrNull()?.let { sources ->
-                if (sources.isNotEmpty()) {
-                    emit(InferenceEvent.WebSearchResults(sources, modelType))
-                }
-            }
-            webSearchOutcome.malformedReasonOrNull()?.let { reason ->
-                loggingPort.warning(TAG, "web search result malformed reason=$reason")
+        emitWebSearchSideEffect(
+            toolName = toolName,
+            resultJson = resultJson,
+            options = options,
+            emit = emit,
+        )
+        emitAppendBlocksSideEffect(
+            toolName = toolName,
+            argumentsJson = argumentsJson,
+            resultJson = resultJson,
+            emit = emit,
+        )
+        emitMediaSideEffect(
+            toolName = toolName,
+            resultJson = resultJson,
+            emit = emit,
+        )
+    }
+
+    private suspend fun emitWebSearchSideEffect(
+        toolName: String,
+        resultJson: String,
+        options: GenerationOptions,
+        emit: suspend (InferenceEvent) -> Unit,
+    ) {
+        val isSearchTool =
+            toolName == ToolDefinition.WEB_SEARCH.name || toolName == ToolDefinition.X_SEARCH.name
+        if (!isSearchTool) return
+        val assistantMessageId = options.assistantMessageId ?: return
+        val webSearchOutcome = WebSearchResultParser.parse(assistantMessageId, resultJson)
+        webSearchOutcome.parsedOrNull()?.let { sources ->
+            if (sources.isNotEmpty()) {
+                emit(InferenceEvent.WebSearchResults(sources, modelType))
             }
         }
+        webSearchOutcome.malformedReasonOrNull()?.let { reason ->
+            loggingPort.warning(TAG, "web search result malformed reason=$reason")
+        }
+    }
 
-        if (toolName == ToolDefinition.APPEND_BLOCKS.name) {
-            val appendBlocksOutcome = AppendBlocksToolResultParser.parseCompleteArtifact(resultJson)
-            appendBlocksOutcome.parsedOrNull()?.let { artifact ->
-                    val artifactId =
-                        try {
-                            val args = Json.parseToJsonElement(argumentsJson).jsonObject
-                            args["artifactId"]?.jsonPrimitive?.content
-                                ?: args["artifact_id"]?.jsonPrimitive?.content
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                    if (artifactId != null) {
-                        emit(
-                            InferenceEvent.Artifacts(
-                                artifacts =
-                                    listOf(
-                                        ArtifactGenerationRequest(
-                                            artifactId = artifactId,
-                                            title = artifact.title,
-                                            content = artifact.documentJson,
-                                        ),
-                                    ),
-                                modelType = modelType,
+    private suspend fun emitAppendBlocksSideEffect(
+        toolName: String,
+        argumentsJson: String,
+        resultJson: String,
+        emit: suspend (InferenceEvent) -> Unit,
+    ) {
+        if (toolName != ToolDefinition.APPEND_BLOCKS.name) return
+        val appendBlocksOutcome = AppendBlocksToolResultParser.parseCompleteArtifact(resultJson)
+        appendBlocksOutcome.parsedOrNull()?.let { artifact ->
+            val artifactId = extractAppendBlocksArtifactId(argumentsJson)
+            if (artifactId != null) {
+                emit(
+                    InferenceEvent.Artifacts(
+                        artifacts =
+                            listOf(
+                                ArtifactGenerationRequest(
+                                    artifactId = artifactId,
+                                    title = artifact.title,
+                                    content = artifact.documentJson,
+                                ),
                             ),
-                        )
-                    }
-            }
-            appendBlocksOutcome.malformedReasonOrNull()?.let { reason ->
-                loggingPort.warning(TAG, "append_blocks result malformed reason=$reason")
+                        modelType = modelType,
+                    ),
+                )
             }
         }
+        appendBlocksOutcome.malformedReasonOrNull()?.let { reason ->
+            loggingPort.warning(TAG, "append_blocks result malformed reason=$reason")
+        }
+    }
 
-        if (toolName == ToolDefinition.GENERATE_IMAGE.name ||
-            toolName == ToolDefinition.GENERATE_VIDEO.name ||
-            toolName == ToolDefinition.GENERATE_MUSIC.name
-        ) {
-            val mediaOutcome = MediaResultParser.parse(resultJson)
-            mediaOutcome.parsedOrNull()?.let { mediaResult ->
-                if (mediaResult.uris.isNotEmpty()) {
-                    emit(
-                        InferenceEvent.Media(
-                            mediaUris = mediaResult.uris,
-                            mediaIds = mediaResult.ids,
-                            mediaTypes = mediaResult.types,
-                            prompts = mediaResult.prompts,
-                            modelType = modelType,
-                        ),
-                    )
-                }
+    private fun extractAppendBlocksArtifactId(argumentsJson: String): String? =
+        try {
+            val args = Json.parseToJsonElement(argumentsJson).jsonObject
+            args["artifactId"]?.jsonPrimitive?.content
+                ?: args["artifact_id"]?.jsonPrimitive?.content
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
+    private suspend fun emitMediaSideEffect(
+        toolName: String,
+        resultJson: String,
+        emit: suspend (InferenceEvent) -> Unit,
+    ) {
+        if (toolName !in MEDIA_SIDE_EFFECT_TOOL_NAMES) return
+        val mediaOutcome = MediaResultParser.parse(resultJson)
+        mediaOutcome.parsedOrNull()?.let { mediaResult ->
+            if (mediaResult.uris.isNotEmpty()) {
+                emit(
+                    InferenceEvent.Media(
+                        mediaUris = mediaResult.uris,
+                        mediaIds = mediaResult.ids,
+                        mediaTypes = mediaResult.types,
+                        prompts = mediaResult.prompts,
+                        modelType = modelType,
+                    ),
+                )
             }
-            mediaOutcome.malformedReasonOrNull()?.let { reason ->
-                loggingPort.warning(TAG, "media result malformed reason=$reason")
-            }
+        }
+        mediaOutcome.malformedReasonOrNull()?.let { reason ->
+            loggingPort.warning(TAG, "media result malformed reason=$reason")
         }
     }
 }

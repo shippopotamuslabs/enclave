@@ -1,12 +1,8 @@
-@file:Suppress("ForbiddenMockKInTests") // OpenAIClient/AnthropicClient/genai Client are third-party SDK types; MockK is used only for them.
-
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.anthropic.client.AnthropicClient
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -24,9 +20,6 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.google.genai.Client
-import com.openai.client.OpenAIClient
-import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -35,25 +28,21 @@ import org.junit.jupiter.api.Test
 class ByokModelOnPresetInferenceTest {
     private val defaultModelRepository = FakeDefaultModelPort()
     private val apiModelRepository = FakeApiModelPort()
-    private val apiKeyProvider = FakeApiKeyProvider()
-    private val openAiClientProvider = FakeOpenAiClientProviderPort()
-    private val openAiClient = mockk<OpenAIClient>(relaxed = true)
     private val inferenceLockManager = FakeInferenceLockManager()
     private lateinit var factory: InferenceFactoryImpl
 
     @BeforeEach
     fun setUp() {
-        openAiClientProvider.client = openAiClient
         factory =
             InferenceFactoryImpl(
-                modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
-                openRouterAppInfo = OpenRouterAppInfo(packageName = "com.browntowndev.enclave", label = "Enclave"),
+                modelIntegrityVerifier =
+                    com.browntowndev.enclave.core.testing
+                        .FakeModelFileIntegrityVerifier(),
                 llamaInferenceFiles = FakeLlamaInferenceFiles(),
                 defaultModelRepository = defaultModelRepository,
                 localModelRepository = FakeLocalModelPort(),
                 activeModelProvider = FakeActiveModelProvider(),
                 apiModelRepository = apiModelRepository,
-                apiKeyProvider = apiKeyProvider,
                 processThinkingTokens = FakeProcessThinkingTokensUseCase(),
                 llamaChatSessionManagerProvider =
                     providerOf(
@@ -61,11 +50,6 @@ class ByokModelOnPresetInferenceTest {
                             .LlamaChatSessionManager(FakeLlamaEnginePort()),
                     ),
                 conversationManagerProvider = providerOf(FakeConversationManager()),
-                openAiClientProvider = openAiClientProvider,
-                anthropicClientProvider =
-                    FakeAnthropicClientProviderPort().apply { client = mockk<AnthropicClient>(relaxed = true) },
-                googleGenAiClientProvider =
-                    FakeGoogleGenAiClientProviderPort().apply { client = mockk<Client>(relaxed = true) },
                 loggingPort = FakeLoggingPort(),
                 inferenceLockManager = inferenceLockManager,
                 toolExecutionEventPort = FakeToolExecutionEventPort(),
@@ -109,38 +93,16 @@ class ByokModelOnPresetInferenceTest {
                         displayName = "OpenAI",
                         provider = ApiProvider.OPENAI,
                         baseUrl = "https://api.openai.com/v1",
-                        credentialAlias = "alias",
+                        credentialAlias =
+                            com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                                .aliasFor("cred-1"),
                     ),
                 ),
             )
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             factory.withInferenceService(ModelType.MAIN) { }
 
             assertEquals("gpt-4o", readActiveApiModelId())
-        }
-
-    @Test
-    fun `SCN-INFERENCE-002 Service Identity Model From Config`() =
-        runTest {
-            val config = apiConfiguration(modelId = "openai/gpt-5.2", credId = ApiCredentialsId("cred-1"))
-            val credentials =
-                ApiCredentials(
-                    id = ApiCredentialsId("cred-1"),
-                    displayName = "OpenAI",
-                    provider = ApiProvider.OPENAI,
-                    credentialAlias = "alias",
-                )
-            val identity =
-                invokeCreateApiIdentity(
-                    modelType = ModelType.MAIN,
-                    apiConfig = config,
-                    apiCredentials = credentials,
-                    apiKey = "secret",
-                    requestHeaders = emptyMap(),
-                    resolvedBaseUrl = "https://api.openai.com/v1",
-                )
-            assertEquals("openai/gpt-5.2", identityModelId(identity))
         }
 
     @Test
@@ -159,11 +121,12 @@ class ByokModelOnPresetInferenceTest {
                         displayName = "OpenAI",
                         provider = ApiProvider.OPENAI,
                         baseUrl = "https://api.openai.com/v1",
-                        credentialAlias = "alias",
+                        credentialAlias =
+                            com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                                .aliasFor("cred-1"),
                     ),
                 ),
             )
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             factory.withInferenceService(ModelType.MAIN) { }
 
@@ -193,33 +156,14 @@ class ByokModelOnPresetInferenceTest {
         return identityModelId(identity)
     }
 
+    private fun <T> providerOf(value: T): javax.inject.Provider<T> =
+        object : javax.inject.Provider<T> {
+            override fun get(): T = value
+        }
+
     private fun identityModelId(identity: Any): String {
         val field = identity.javaClass.getDeclaredField("modelId")
         field.isAccessible = true
         return field.get(identity) as String
     }
-
-    private fun invokeCreateApiIdentity(
-        modelType: ModelType,
-        apiConfig: ApiModelConfiguration,
-        apiCredentials: ApiCredentials,
-        apiKey: String,
-        requestHeaders: Map<String, String>,
-        resolvedBaseUrl: String?,
-    ): Any =
-        // ENC-795: createApiIdentity lives on ApiInferenceServiceBuilder; the
-        // factory exposes its builder as an internal val, so call it directly.
-        factory.apiServiceBuilder.createApiIdentity(
-            modelType = modelType,
-            apiConfig = apiConfig,
-            apiCredentials = apiCredentials,
-            apiKey = apiKey,
-            requestHeaders = requestHeaders,
-            resolvedBaseUrl = resolvedBaseUrl,
-        )
-
-    private fun <T> providerOf(value: T): javax.inject.Provider<T> =
-        object : javax.inject.Provider<T> {
-            override fun get(): T = value
-        }
 }

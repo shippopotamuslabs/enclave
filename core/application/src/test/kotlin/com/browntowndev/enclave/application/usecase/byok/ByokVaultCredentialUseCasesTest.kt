@@ -41,17 +41,18 @@ class ByokVaultCredentialUseCasesTest {
         }
 
     @Test
-    fun `delete removes server credential then local metadata row`() =
+    fun `delete removes only the server credential and never touches local rows`() =
         runTest {
             val repository = FakeApiModelPort()
             val vaultPort = FakeByokVaultPort()
             repository.saveCredentials(vaultedLocalRow(), "")
-            val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort, repository)
+            val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort)
 
             useCase("cred-1")
 
             assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
-            assertTrue(repository.deleteCredentialsCalls.contains(ApiCredentialsId("local-9")))
+            assertTrue(repository.deleteCredentialsCalls.isEmpty())
+            assertEquals(listOf("local-9"), repository.getAllCredentials().map { it.id.value })
         }
 
     @Test
@@ -145,7 +146,7 @@ class ByokVaultCredentialUseCasesTest {
         }
 
     @Test
-    fun `delete treats a server 404 credential_not_found as success and removes the local row`() =
+    fun `delete treats a server 404 credential_not_found as success`() =
         runTest {
             val repository = FakeApiModelPort()
             val vaultPort =
@@ -153,12 +154,13 @@ class ByokVaultCredentialUseCasesTest {
                     deleteFailure = ProvidedInferenceException.Upstream(404, "credential_not_found")
                 }
             repository.saveCredentials(vaultedLocalRow(), "")
-            val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort, repository)
+            val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort)
 
             useCase("cred-1")
 
-            assertTrue(repository.deleteCredentialsCalls.contains(ApiCredentialsId("local-9")))
-            assertTrue(repository.getAllCredentials().isEmpty())
+            assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
+            assertTrue(repository.deleteCredentialsCalls.isEmpty())
+            assertEquals(listOf("local-9"), repository.getAllCredentials().map { it.id.value })
         }
 
     @Test
@@ -170,7 +172,7 @@ class ByokVaultCredentialUseCasesTest {
                     deleteFailure = ProvidedInferenceException.Upstream(500, "upstream_error")
                 }
             repository.saveCredentials(vaultedLocalRow(), "")
-            val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort, repository)
+            val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort)
 
             val thrown = runCatching { useCase("cred-1") }.exceptionOrNull()
 

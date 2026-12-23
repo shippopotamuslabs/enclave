@@ -17,6 +17,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
@@ -35,62 +36,19 @@ class RealtimeAudioCaptureImpl
         @SuppressLint("MissingPermission")
         override fun captureEvents(sampleRate: Int): Flow<RealtimeCaptureEvent> =
             flow {
-                require(sampleRate > 0) { "Sample rate must be positive: $sampleRate" }
-                require(
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                        PackageManager.PERMISSION_GRANTED,
-                ) {
-                    "RECORD_AUDIO permission is required to capture microphone input"
-                }
-
-                val minBufferSize =
-                    AudioRecord.getMinBufferSize(
-                        sampleRate,
-                        AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT,
-                    )
-                require(minBufferSize > 0) { "Invalid AudioRecord buffer size: $minBufferSize" }
-
-                val bufferSize = minBufferSize * BUFFER_MULTIPLIER
-                val audioFormat =
-                    AudioFormat
-                        .Builder()
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .build()
-
+                val bufferSize = validateCapturePreconditions(sampleRate)
+                val audioFormat = buildCaptureAudioFormat(sampleRate)
                 val audioRecord =
-                    try {
-                        AudioRecord
-                            .Builder()
-                            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                            .setAudioFormat(audioFormat)
-                            .setBufferSizeInBytes(bufferSize)
-                            .build()
-                    } catch (exception: SecurityException) {
-                        throw IllegalStateException(
-                            "RECORD_AUDIO permission is required to capture microphone input",
-                            exception,
-                        )
-                    }
-
+                    createCaptureAudioRecord(
+                        audioFormat = audioFormat,
+                        bufferSize = bufferSize,
+                    )
                 require(audioRecord.state == AudioRecord.STATE_INITIALIZED) {
                     "AudioRecord failed to initialize"
                 }
 
-                val echoCanceler =
-                    if (AcousticEchoCanceler.isAvailable()) {
-                        AcousticEchoCanceler.create(audioRecord.audioSessionId)?.apply { enabled = true }
-                    } else {
-                        null
-                    }
-                val automaticGainControl =
-                    if (AutomaticGainControl.isAvailable()) {
-                        AutomaticGainControl.create(audioRecord.audioSessionId)?.apply { enabled = true }
-                    } else {
-                        null
-                    }
+                val echoCanceler = createEchoCanceler(audioRecord)
+                val automaticGainControl = createAutomaticGainControl(audioRecord)
 
                 emit(
                     RealtimeCaptureEvent.SessionStarted(
@@ -101,36 +59,118 @@ class RealtimeAudioCaptureImpl
                     ),
                 )
 
-                val frameSamples =
-                    (sampleRate * CAPTURE_FRAME_DURATION_MS / MILLIS_PER_SECOND)
-                        .coerceAtLeast(MIN_CAPTURE_FRAME_SAMPLES)
-                val shortBuffer = ShortArray(frameSamples)
+                val shortBuffer = ShortArray(computeCaptureFrameSamples(sampleRate))
                 try {
                     audioRecord.startRecording()
                     require(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                         "AudioRecord failed to start recording"
                     }
-                    while (currentCoroutineContext().isActive) {
-                        when (val readCount = audioRecord.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)) {
-                            0 -> Unit
-                            in 1..shortBuffer.size ->
-                                emit(
-                                    RealtimeCaptureEvent.Pcm16Frame(
-                                        shortBuffer.toPcm16Le(readCount),
-                                    ),
-                                )
-                            else -> throw IllegalStateException("AudioRecord read failed: $readCount")
-                        }
-                    }
+                    runCaptureLoop(
+                        audioRecord = audioRecord,
+                        shortBuffer = shortBuffer,
+                    )
                 } finally {
-                    if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                        audioRecord.stop()
-                    }
-                    audioRecord.release()
-                    echoCanceler?.release()
-                    automaticGainControl?.release()
+                    releaseCaptureResources(
+                        audioRecord = audioRecord,
+                        echoCanceler = echoCanceler,
+                        automaticGainControl = automaticGainControl,
+                    )
                 }
             }.flowOn(Dispatchers.IO)
+
+        private fun validateCapturePreconditions(sampleRate: Int): Int {
+            require(sampleRate > 0) { "Sample rate must be positive: $sampleRate" }
+            require(
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED,
+            ) {
+                "RECORD_AUDIO permission is required to capture microphone input"
+            }
+
+            val minBufferSize =
+                AudioRecord.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                )
+            require(minBufferSize > 0) { "Invalid AudioRecord buffer size: $minBufferSize" }
+            return minBufferSize * BUFFER_MULTIPLIER
+        }
+
+        private fun buildCaptureAudioFormat(sampleRate: Int): AudioFormat =
+            AudioFormat
+                .Builder()
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .build()
+
+        private fun createCaptureAudioRecord(
+            audioFormat: AudioFormat,
+            bufferSize: Int,
+        ): AudioRecord =
+            try {
+                AudioRecord
+                    .Builder()
+                    .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                    .setAudioFormat(audioFormat)
+                    .setBufferSizeInBytes(bufferSize)
+                    .build()
+            } catch (exception: SecurityException) {
+                throw IllegalStateException(
+                    "RECORD_AUDIO permission is required to capture microphone input",
+                    exception,
+                )
+            }
+
+        private fun createEchoCanceler(audioRecord: AudioRecord): AcousticEchoCanceler? =
+            if (AcousticEchoCanceler.isAvailable()) {
+                AcousticEchoCanceler.create(audioRecord.audioSessionId)?.apply { enabled = true }
+            } else {
+                null
+            }
+
+        private fun createAutomaticGainControl(audioRecord: AudioRecord): AutomaticGainControl? =
+            if (AutomaticGainControl.isAvailable()) {
+                AutomaticGainControl.create(audioRecord.audioSessionId)?.apply { enabled = true }
+            } else {
+                null
+            }
+
+        private fun computeCaptureFrameSamples(sampleRate: Int): Int =
+            (sampleRate * CAPTURE_FRAME_DURATION_MS / MILLIS_PER_SECOND)
+                .coerceAtLeast(MIN_CAPTURE_FRAME_SAMPLES)
+
+        private suspend fun FlowCollector<RealtimeCaptureEvent>.runCaptureLoop(
+            audioRecord: AudioRecord,
+            shortBuffer: ShortArray,
+        ) {
+            while (currentCoroutineContext().isActive) {
+                when (val readCount = audioRecord.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)) {
+                    0 -> Unit
+                    in 1..shortBuffer.size ->
+                        emit(
+                            RealtimeCaptureEvent.Pcm16Frame(
+                                shortBuffer.toPcm16Le(readCount),
+                            ),
+                        )
+                    else -> throw IllegalStateException("AudioRecord read failed: $readCount")
+                }
+            }
+        }
+
+        private fun releaseCaptureResources(
+            audioRecord: AudioRecord,
+            echoCanceler: AcousticEchoCanceler?,
+            automaticGainControl: AutomaticGainControl?,
+        ) {
+            if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                audioRecord.stop()
+            }
+            audioRecord.release()
+            echoCanceler?.release()
+            automaticGainControl?.release()
+        }
 
         private fun ShortArray.toPcm16Le(readCount: Int): ByteArray {
             val bytes = ByteArray(readCount * BYTES_PER_SAMPLE)

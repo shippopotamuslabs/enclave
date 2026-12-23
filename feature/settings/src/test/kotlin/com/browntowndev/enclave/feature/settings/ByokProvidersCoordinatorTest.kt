@@ -149,7 +149,7 @@ class ByokProvidersCoordinatorTest {
         }
 
     @Test
-    fun `onSaveApiCredentials persists draft clears key and updates selection`() =
+    fun `onSaveApiCredentials blank-key edit persists draft and updates selection`() =
         runTest {
             val saveDraft = apiProviderUseCases.saveApiProviderDraft
             val persistedAsset =
@@ -178,7 +178,7 @@ class ByokProvidersCoordinatorTest {
                             ),
                     ),
                 )
-            val currentApiKey = MutableStateFlow("sk-test")
+            val currentApiKey = MutableStateFlow("")
             var successAsset: ApiModelAssetUi? = null
 
             coordinator.onSaveApiCredentials(
@@ -191,7 +191,7 @@ class ByokProvidersCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(1, saveDraft.calls.size)
-            assertEquals("sk-test", saveDraft.calls.single().apiKey)
+            assertEquals("", saveDraft.calls.single().apiKey)
             assertEquals("", currentApiKey.value)
             assertEquals("saved-cred", apiState.value.selectedAsset?.credentialsId)
             assertEquals("OpenAI", apiState.value.assetDraft?.displayName)
@@ -590,7 +590,7 @@ class ByokProvidersCoordinatorTest {
         }
 
     @Test
-    fun `onSaveApiCredentials uses reusable alias when key blank and does not reset state`() =
+    fun `onSaveApiCredentials shares vaulted reusable alias when key blank and does not reset state`() =
         runTest {
             val persisted =
                 ApiModelAsset(
@@ -622,7 +622,7 @@ class ByokProvidersCoordinatorTest {
                 MutableStateFlow(
                     ApiProvidersTransientState(
                         assetDraft = asset(credentialsId = "", credentialAlias = "draft-alias"),
-                        selectedReusableApiCredentialAlias = "reuse",
+                        selectedReusableApiCredentialAlias = "vaulted:cred-9",
                         connectionTestStatus = ApiConnectionTestStatus.SUCCESS,
                         connectionTestFingerprint = "fp",
                     ),
@@ -645,7 +645,8 @@ class ByokProvidersCoordinatorTest {
             advanceUntilIdle()
 
             val call = apiProviderUseCases.saveApiProviderDraft.calls.single()
-            assertEquals("reuse", call.sourceCredentialAlias)
+            assertEquals("vaulted:cred-9", call.credentialAlias)
+            assertNull(call.sourceCredentialAlias)
             assertEquals(ApiCredentialsId(""), call.id)
             assertEquals("saved-cred", apiState.value.selectedAsset?.credentialsId)
             assertEquals("saved-cred", apiState.value.assetDraft?.credentialsId)

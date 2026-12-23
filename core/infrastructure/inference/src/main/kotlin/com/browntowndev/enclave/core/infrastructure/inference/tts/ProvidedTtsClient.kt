@@ -43,8 +43,7 @@ enum class SpeechFormat(
  * never logged.
  *
  * Logging uses the plain [LoggingPort] binding, matching the sibling
- * Provided clients (`ProvidedTranscriptionClientImpl`,
- * `ProvidedUsageClientImpl`) — reclassified from the factories'
+ * Provided clients (`ProvidedUsageClientImpl`) — reclassified from the factories'
  * previous split (composite in `TtsServiceFactory`, local-only in
  * `TtsMediaStreamFactory`). The client is a singleton: both TTS
  * factories inject this one instance instead of constructing their own.

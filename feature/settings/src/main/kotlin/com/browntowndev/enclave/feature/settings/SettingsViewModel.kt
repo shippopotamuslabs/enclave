@@ -23,7 +23,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -31,10 +30,10 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +50,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
@@ -258,8 +258,7 @@ internal class SettingsViewModel
         fun onTranscriptionModeChange(mode: TranscriptionModeUi) =
             generalDelegate.onTranscriptionModeChange(viewModelScope, mode.toDomain())
 
-        fun onDictationStyleChange(style: DictationStyleUi) =
-            generalDelegate.onDictationStyleChange(viewModelScope, style.toDomain())
+        fun onDictationStyleChange(style: DictationStyleUi) = generalDelegate.onDictationStyleChange(viewModelScope, style.toDomain())
 
         fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope, _vaultReauthSheet)
 
@@ -323,8 +322,7 @@ internal class SettingsViewModel
 
         fun onDismissDataControlsConfirmation() = dataControlsDelegate.onDismissDataControlsConfirmation(_dataControlsState)
 
-        fun onAutomaticErrorTrackingChange(enabled: Boolean) =
-            dataControlsDelegate.onAutomaticErrorTrackingChange(viewModelScope, enabled)
+        fun onAutomaticErrorTrackingChange(enabled: Boolean) = dataControlsDelegate.onAutomaticErrorTrackingChange(viewModelScope, enabled)
 
         fun onConfirmDeleteAllChats() =
             dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
@@ -449,8 +447,6 @@ internal class SettingsViewModel
                 isSignedIn = getAuthStateUseCase().value is AuthState.Authenticated,
             )
 
-        fun onStoreInVaultChange(enabled: Boolean) = apiProvidersDelegate.onStoreInVaultChange(_apiState, enabled)
-
         fun onDeleteVaultedApiModelAsset(
             id: ApiCredentialsId,
             vaultCredentialId: String,
@@ -569,8 +565,7 @@ internal class SettingsViewModel
             apiProvidersDelegate.onApiKeyChange(_apiState, _currentApiKey, key)
         }
 
-        fun onSaveApiModelConfig(onSuccess: () -> Unit) =
-            apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, _apiState, onSuccess)
+        fun onSaveApiModelConfig(onSuccess: () -> Unit) = apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, _apiState, onSuccess)
 
         fun onSelectReusableApiCredential(credentialAlias: String?) {
             val provider =
@@ -586,7 +581,12 @@ internal class SettingsViewModel
                 ),
             ) {
                 val reusableCredential = findReusableCredential(provider, credentialAlias)
-                if (_apiState.value.assetDraft?.provider?.toDomain() != provider) return@launch
+                if (_apiState.value.assetDraft
+                        ?.provider
+                        ?.toDomain() != provider
+                ) {
+                    return@launch
+                }
                 _currentApiKey.value = ""
                 _apiState.update { state ->
                     state.copy(
@@ -704,7 +704,12 @@ internal class SettingsViewModel
                         credentialAlias = credentialAlias,
                         excludeMediaProviderId = excludeMediaProviderId,
                     )
-                if (_mediaState.value.assetDraft?.provider?.toDomain() != provider) return@launch
+                if (_mediaState.value.assetDraft
+                        ?.provider
+                        ?.toDomain() != provider
+                ) {
+                    return@launch
+                }
                 _currentApiKey.value = ""
                 _mediaState.update { state ->
                     state.copy(

@@ -1,11 +1,16 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
+import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.ByokSearchVaultProvider
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -16,6 +21,9 @@ internal class SettingsSearchDelegate
         private val preferencesUseCases: SettingsPreferencesUseCases,
         private val cloudSyncControlUseCase: CloudSyncControlUseCase,
         private val errorHandler: ViewModelErrorHandler,
+        private val enrollVaultCredentialByServerIdUseCase: EnrollVaultCredentialByServerIdUseCase,
+        private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
+        private val loggingPort: LoggingPort,
     ) {
         fun onSearchEnabledChange(
             searchSkillState: MutableStateFlow<SearchSkillTransientState>,
@@ -48,7 +56,9 @@ internal class SettingsSearchDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
+                val previousVaultId = preferencesUseCases.getSettings().first().tavilyVaultCredentialId
                 preferencesUseCases.clearTavilyApiKey()
+                deleteSearchVaultCredentialBestEffort(previousVaultId)
                 currentTavilyApiKey.value = ""
             }
         }
@@ -77,7 +87,9 @@ internal class SettingsSearchDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
+                val previousVaultId = preferencesUseCases.getSettings().first().exaVaultCredentialId
                 preferencesUseCases.clearExaApiKey()
+                deleteSearchVaultCredentialBestEffort(previousVaultId)
                 currentExaApiKey.value = ""
             }
         }
@@ -128,30 +140,50 @@ internal class SettingsSearchDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                if (enabled && !isSignedIn) {
-                    when (selectedProvider) {
-                        SearchProviderUi.TAVILY -> {
-                            if (pendingTavilyKey.isBlank() && !searchSkillEditorState.tavilyKeyPresent) {
-                                throw IllegalStateException("A Tavily API key is required to enable web search with Tavily")
-                            }
-                        }
-                        SearchProviderUi.EXA -> {
-                            if (pendingExaKey.isBlank() && !searchSkillEditorState.exaKeyPresent) {
-                                throw IllegalStateException("An Exa API key is required to enable web search with Exa")
-                            }
-                        }
-                    }
+                // ENC-1165: search runs only through the Provided functions,
+                // which require sign-in. A typed key enrolls into the vault
+                // (the `vaulted:<id>` marker is what gets stored locally);
+                // no device key is ever written.
+                val searchActionPending =
+                    enabled || pendingTavilyKey.isNotBlank() || pendingExaKey.isNotBlank()
+                if (searchActionPending && !isSignedIn) {
+                    throw IllegalStateException("Sign in to use web search.")
+                }
+
+                // Enroll + store markers first (F6): a failed enrollment
+                // must not leave search persisted enabled with no key.
+                val previousSettings = preferencesUseCases.getSettings().first()
+                if (pendingTavilyKey.isNotBlank()) {
+                    enrollByServerIdAndStoreMarker(
+                        enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                        deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                        loggingPort = loggingPort,
+                        tag = TAG,
+                        serverProviderId = ByokSearchVaultProvider.TAVILY.serverId,
+                        label = "Tavily search",
+                        pendingKey = pendingTavilyKey,
+                        previousVaultCredentialId = previousSettings.tavilyVaultCredentialId,
+                        isStillReferenced = ::searchVaultCredentialStillReferenced,
+                        storeMarker = { marker -> preferencesUseCases.saveTavilyApiKey(marker) },
+                    )
+                }
+                if (pendingExaKey.isNotBlank()) {
+                    enrollByServerIdAndStoreMarker(
+                        enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                        deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                        loggingPort = loggingPort,
+                        tag = TAG,
+                        serverProviderId = ByokSearchVaultProvider.EXA.serverId,
+                        label = "Exa search",
+                        pendingKey = pendingExaKey,
+                        previousVaultCredentialId = previousSettings.exaVaultCredentialId,
+                        isStillReferenced = ::searchVaultCredentialStillReferenced,
+                        storeMarker = { marker -> preferencesUseCases.saveExaApiKey(marker) },
+                    )
                 }
 
                 preferencesUseCases.updateSearchEnabled(enabled)
                 preferencesUseCases.updateSearchProvider(selectedProvider.toDomain())
-
-                if (pendingTavilyKey.isNotBlank()) {
-                    preferencesUseCases.saveTavilyApiKey(pendingTavilyKey)
-                }
-                if (pendingExaKey.isNotBlank()) {
-                    preferencesUseCases.saveExaApiKey(pendingExaKey)
-                }
 
                 cloudSyncControlUseCase.triggerSync()
 
@@ -188,7 +220,9 @@ internal class SettingsSearchDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
+                val previousVaultId = preferencesUseCases.getSettings().first().xVaultCredentialId
                 preferencesUseCases.clearXApiKey()
+                deleteSearchVaultCredentialBestEffort(previousVaultId)
                 currentXApiKey.value = ""
             }
         }
@@ -212,15 +246,26 @@ internal class SettingsSearchDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                val keyMissing = pendingKey.isBlank() && !xSearchEditorState.apiKeyPresent
-                if (enabled && !isSignedIn && keyMissing) {
-                    throw IllegalStateException("An X API key is required to enable X search")
+                if ((enabled || pendingKey.isNotBlank()) && !isSignedIn) {
+                    throw IllegalStateException("Sign in to use X search.")
                 }
 
-                preferencesUseCases.updateXSearchEnabled(enabled)
                 if (pendingKey.isNotBlank()) {
-                    preferencesUseCases.saveXApiKey(pendingKey)
+                    enrollByServerIdAndStoreMarker(
+                        enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                        deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                        loggingPort = loggingPort,
+                        tag = TAG,
+                        serverProviderId = ByokSearchVaultProvider.X.serverId,
+                        label = "X search",
+                        pendingKey = pendingKey,
+                        previousVaultCredentialId =
+                            preferencesUseCases.getSettings().first().xVaultCredentialId,
+                        isStillReferenced = ::searchVaultCredentialStillReferenced,
+                        storeMarker = { marker -> preferencesUseCases.saveXApiKey(marker) },
+                    )
                 }
+                preferencesUseCases.updateXSearchEnabled(enabled)
 
                 cloudSyncControlUseCase.triggerSync()
 
@@ -228,5 +273,27 @@ internal class SettingsSearchDelegate
                 transientXSearchState.value = XSearchTransientState()
                 onSuccess()
             }
+        }
+
+        /** True while any search slot still stores this vault credential id. */
+        private suspend fun searchVaultCredentialStillReferenced(vaultCredentialId: String): Boolean {
+            val settings = preferencesUseCases.getSettings().first()
+            return settings.tavilyVaultCredentialId == vaultCredentialId ||
+                settings.exaVaultCredentialId == vaultCredentialId ||
+                settings.xVaultCredentialId == vaultCredentialId
+        }
+
+        private suspend fun deleteSearchVaultCredentialBestEffort(vaultCredentialId: String?) {
+            deleteVaultCredentialBestEffort(
+                deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                loggingPort = loggingPort,
+                tag = TAG,
+                vaultCredentialId = vaultCredentialId,
+                isStillReferenced = ::searchVaultCredentialStillReferenced,
+            )
+        }
+
+        private companion object {
+            const val TAG = "SettingsSearch"
         }
     }
