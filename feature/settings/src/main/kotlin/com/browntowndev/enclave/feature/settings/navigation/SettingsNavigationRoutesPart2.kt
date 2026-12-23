@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.feature.settings.navigation
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
@@ -32,15 +29,3 @@ internal fun NavGraphBuilder.profileBuilderMainRoute(onBack: () -> Unit) {
         }
     }
 }
-
-/**
- * Resolves the settings graph parent entry a destination's ViewModel is
- * scoped to (ENC-891). Binding itself happens at the graph call sites via
- * `hiltViewModel(entry)`; this helper binds nothing.
- */
-
-@Composable
-internal fun settingsGraphEntry(
-    backStackEntry: NavBackStackEntry,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
-): NavBackStackEntry = remember(backStackEntry) { graphBackStackEntry(backStackEntry) }

@@ -48,10 +48,6 @@ import org.jetbrains.kotlin.psi.psiUtil.parents
  * - Sanctioned parent-detail survival (`StudioNavGraph.kt`): `GalleryDetailRoute`
  *   and `StudioDetailRoute` scope to their parent entry so an in-flight delete
  *   or move survives popping the detail screen.
- * - Temporary Settings debt (`SettingsNavigation.kt`,
- *   `SettingsNavigationRoutes.kt`): graph-scoped `SettingsViewModel` shared
- *   across configure destinations until ENC-887 / ENC-888 / ENC-889 extract
- *   their destination-scoped ViewModels.
  */
 class ForbiddenSharedGraphViewModel(config: Config) : Rule(config) {
     override val issue =
@@ -355,9 +351,6 @@ class ForbiddenSharedGraphViewModel(config: Config) : Rule(config) {
             setOf(
                 // Sanctioned parent-detail survival (GalleryDetailRoute / StudioDetailRoute)
                 "/presentation/navigation/StudioNavGraph.kt",
-                // Temporary Settings debt until ENC-887 / ENC-888 / ENC-889 extract destination VMs
-                "/feature/settings/navigation/SettingsNavigation.kt",
-                "/feature/settings/navigation/SettingsNavigationRoutes.kt",
             )
     }
 }

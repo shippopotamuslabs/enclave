@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.settings.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -22,13 +21,13 @@ import com.browntowndev.enclave.feature.settings.MediaConfigureViewModel
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
 import com.browntowndev.enclave.feature.settings.ModelConfigurationViewModel
 import com.browntowndev.enclave.feature.settings.SettingsRoute
+import com.browntowndev.enclave.feature.settings.SettingsViewModel
 import com.browntowndev.enclave.feature.settings.TtsConfigureRoute
 import com.browntowndev.enclave.feature.settings.TtsConfigureViewModel
 
 internal fun NavGraphBuilder.settingsMainRoute(
     onNavigate: (String) -> Unit,
     onPopBackStack: () -> Unit,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
     onNavigateToProfileBuilder: () -> Unit = {},
 ) {
     composable(
@@ -37,7 +36,7 @@ internal fun NavGraphBuilder.settingsMainRoute(
         exitTransition = { settingsExitTransition() },
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
-    ) { backStackEntry ->
+    ) { _ ->
         // Glass host for the settings main route (ENC-430, ENC-423/425
         // precedent): one shared HazeState for the glazed top bar; the Neo
         // family ignores it (glass disabled in spec).
@@ -68,7 +67,11 @@ internal fun NavGraphBuilder.settingsMainRoute(
                 onNavigateToConnectors = {
                     onNavigate(SettingsDestination.CONNECTORS)
                 },
-                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
+                // ENC-911: destination binds its own destination-scoped
+                // SettingsViewModel instance (plain hiltViewModel on
+                // this entry); shared transient state lives in the
+                // @Singleton configure holders (ENC-521/ENC-525).
+                viewModel = hiltViewModel<SettingsViewModel>(),
             )
         }
     }
@@ -274,7 +277,7 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
  * transitions plus the EnclaveGlassHost wrapper (ENC-431 precedent; Neo
  * ignores the host). ViewModels stay destination-scoped per route — the
  * GitHub ViewModel is deliberately not graph-shared across destinations
- * (ForbiddenSharedGraphViewModel sanction covers SettingsViewModel only).
+ * (ForbiddenSharedGraphViewModel forbids sharing one across entries).
  */
 
 internal fun NavGraphBuilder.settingsDetailRoute(
