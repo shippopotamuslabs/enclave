@@ -30,10 +30,6 @@ class RealtimeAudioCaptureImpl
     constructor(
         @param:ApplicationContext private val context: Context,
     ) : RealtimeAudioCapturePort {
-        // RECORD_AUDIO is enforced at the top of this flow: checkSelfPermission must
-        // return PERMISSION_GRANTED before AudioRecord.Builder.build() runs, and a
-        // SecurityException from build() is also caught. Lint cannot see the check.
-        @SuppressLint("MissingPermission")
         override fun captureEvents(sampleRate: Int): Flow<RealtimeCaptureEvent> =
             flow {
                 val bufferSize = validateCapturePreconditions(sampleRate)
@@ -105,6 +101,12 @@ class RealtimeAudioCaptureImpl
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .build()
 
+        // RECORD_AUDIO is enforced before this runs: validateCapturePreconditions
+        // requires checkSelfPermission == PERMISSION_GRANTED at the top of the
+        // capture flow, and a SecurityException from build() is caught below.
+        // Lint cannot see the check, so the suppression sits here, on the
+        // function that actually calls AudioRecord.Builder.build().
+        @SuppressLint("MissingPermission")
         private fun createCaptureAudioRecord(
             audioFormat: AudioFormat,
             bufferSize: Int,
