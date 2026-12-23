@@ -16,9 +16,16 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * uncached SDK service builds, API service identity, and request-header
  * construction. Extracted verbatim from InferenceFactoryImpl (ENC-795); the
  * active-service cache and its lock stay with the factory's
- * [ActiveServiceCache], and Rust-loop wrapping lives in
- * [RustLoopWrapperFactory].
+ * [ActiveServiceCache].
+ *
+ * Per-family construction (ENC-917): raw builds delegate by provider family
+ * to [AnthropicInferenceServiceFactory], [GoogleInferenceServiceFactory],
+ * or [OpenAiCompatibleInferenceServiceFactory] — the former provider
+ * dispatch of `ApiInferenceServiceFactory`, split verbatim — and
+ * [buildWrappedApiService] applies the Rust-loop wrap once here. Identity
+ * and header construction stay here as they are shared across families.
  */
+@Suppress("LongParameterList")
 internal class ApiInferenceServiceBuilder(
     private val openAiClientProvider: OpenAiClientProviderPort,
     private val anthropicClientProvider: AnthropicClientProviderPort,
@@ -30,7 +37,39 @@ internal class ApiInferenceServiceBuilder(
     private val telemetryEventPort: TelemetryEventPort,
     private val openRouterAppInfo: OpenRouterAppInfo,
     private val decryptBytesProvider: () -> ((ByteArray) -> ByteArray?)?,
+    private val rustLoopWrapperFactory: RustLoopWrapperFactory,
 ) {
+    private val anthropicServiceFactory =
+        AnthropicInferenceServiceFactory(
+            anthropicClientProvider = anthropicClientProvider,
+            loggingPort = loggingPort,
+            toolEnvelopeParserPort = toolEnvelopeParserPort,
+            toolStreamGatePort = toolStreamGatePort,
+            telemetrySupport = telemetrySupport,
+            telemetryEventPort = telemetryEventPort,
+            decryptBytesProvider = decryptBytesProvider,
+        )
+
+    private val googleServiceFactory =
+        GoogleInferenceServiceFactory(
+            googleGenAiClientProvider = googleGenAiClientProvider,
+            loggingPort = loggingPort,
+            toolEnvelopeParserPort = toolEnvelopeParserPort,
+            toolStreamGatePort = toolStreamGatePort,
+            telemetrySupport = telemetrySupport,
+            telemetryEventPort = telemetryEventPort,
+            decryptBytesProvider = decryptBytesProvider,
+        )
+
+    private val openAiCompatibleServiceFactory =
+        OpenAiCompatibleInferenceServiceFactory(
+            openAiClientProvider = openAiClientProvider,
+            loggingPort = loggingPort,
+            toolStreamGatePort = toolStreamGatePort,
+            telemetrySupport = telemetrySupport,
+            telemetryEventPort = telemetryEventPort,
+            decryptBytesProvider = decryptBytesProvider,
+        )
     private companion object {
         const val HTTP_HEADER_ASCII_MIN = 32
         const val HTTP_HEADER_ASCII_MAX = 126
@@ -45,22 +84,54 @@ internal class ApiInferenceServiceBuilder(
         resolvedBaseUrl: String?,
         modelType: ModelType,
     ): LlmInferencePort =
-        ApiInferenceServiceFactory.buildUncachedService(
-            apiConfig = apiConfig,
-            apiCreds = apiCreds,
-            apiKey = apiKey,
-            requestHeaders = requestHeaders,
-            resolvedBaseUrl = resolvedBaseUrl,
+        when (apiCreds.provider) {
+            ApiProvider.ANTHROPIC ->
+                anthropicServiceFactory.buildUncachedService(
+                    apiConfig = apiConfig,
+                    apiKey = apiKey,
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                    modelType = modelType,
+                )
+            ApiProvider.GOOGLE ->
+                googleServiceFactory.buildUncachedService(
+                    apiConfig = apiConfig,
+                    apiKey = apiKey,
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                    modelType = modelType,
+                )
+            else ->
+                openAiCompatibleServiceFactory.buildUncachedService(
+                    apiConfig = apiConfig,
+                    apiCreds = apiCreds,
+                    apiKey = apiKey,
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                    modelType = modelType,
+                )
+        }
+
+    fun buildWrappedApiService(
+        apiConfig: ApiModelConfiguration,
+        apiCreds: ApiCredentials,
+        apiKey: String,
+        requestHeaders: Map<String, String>,
+        resolvedBaseUrl: String?,
+        modelType: ModelType,
+    ): LlmInferencePort =
+        rustLoopWrapperFactory.wrapWithRustLoop(
+            service =
+                buildUncachedApiService(
+                    apiConfig = apiConfig,
+                    apiCreds = apiCreds,
+                    apiKey = apiKey,
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                    modelType = modelType,
+                ),
+            provider = apiCreds.provider.name,
             modelType = modelType,
-            openAiClientProvider = openAiClientProvider,
-            anthropicClientProvider = anthropicClientProvider,
-            googleGenAiClientProvider = googleGenAiClientProvider,
-            loggingPort = loggingPort,
-            toolEnvelopeParserPort = toolEnvelopeParserPort,
-            toolStreamGatePort = toolStreamGatePort,
-            telemetrySupport = telemetrySupport,
-            telemetryEventPort = telemetryEventPort,
-            decryptBytes = decryptBytesProvider(),
         )
 
     internal fun createApiIdentity(

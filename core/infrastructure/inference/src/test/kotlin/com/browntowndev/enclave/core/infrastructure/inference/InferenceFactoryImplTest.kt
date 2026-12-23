@@ -1404,6 +1404,150 @@ class InferenceFactoryImplTest {
             assertNotSame(first, third)
         }
 
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService reuses Anthropic service on equal config`() =
+        runTest {
+            seedApiAssignment(
+                config =
+                    apiModelConfiguration(
+                        id = ApiModelConfigurationId("anthropic-config"),
+                        apiCredentialsId = ApiCredentialsId("anthropic-creds"),
+                        modelId = "claude-sonnet-4-20250514",
+                        displayName = "Anthropic preset",
+                    ),
+                credentials =
+                    apiCredentials(
+                        provider = ApiProvider.ANTHROPIC,
+                        baseUrl = null,
+                        id = ApiCredentialsId("anthropic-creds"),
+                    ),
+            )
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertSame(first, second)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService recreates Anthropic service when api key changes`() =
+        runTest {
+            seedApiAssignment(
+                config =
+                    apiModelConfiguration(
+                        id = ApiModelConfigurationId("anthropic-config"),
+                        apiCredentialsId = ApiCredentialsId("anthropic-creds"),
+                        modelId = "claude-sonnet-4-20250514",
+                        displayName = "Anthropic preset",
+                    ),
+                credentials =
+                    apiCredentials(
+                        provider = ApiProvider.ANTHROPIC,
+                        baseUrl = null,
+                        id = ApiCredentialsId("anthropic-creds"),
+                    ),
+            )
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+
+            apiKeyProvider.saveApiKey("alias", "secret-b")
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertNotSame(first, second)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService reuses Google service on equal config`() =
+        runTest {
+            seedApiAssignment(
+                config =
+                    apiModelConfiguration(
+                        id = ApiModelConfigurationId("google-config"),
+                        apiCredentialsId = ApiCredentialsId("google-creds"),
+                        modelId = "gemini-2.5-flash",
+                        displayName = "Google preset",
+                    ),
+                credentials =
+                    apiCredentials(
+                        provider = ApiProvider.GOOGLE,
+                        baseUrl = null,
+                        id = ApiCredentialsId("google-creds"),
+                    ),
+            )
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertSame(first, second)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService recreates Google service when model changes`() =
+        runTest {
+            var config =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("google-config"),
+                    apiCredentialsId = ApiCredentialsId("google-creds"),
+                    modelId = "gemini-2.5-flash",
+                    displayName = "Google preset",
+                )
+
+            seedApiAssignment(
+                config = config,
+                credentials =
+                    apiCredentials(
+                        provider = ApiProvider.GOOGLE,
+                        baseUrl = null,
+                        id = ApiCredentialsId("google-creds"),
+                    ),
+            )
+
+            val first = factory.withInferenceService(ModelType.THINKING) { it }
+
+            config = config.copy(modelId = "gemini-2.5-pro")
+            apiModelRepository.seedConfigurations(listOf(config))
+            val second = factory.withInferenceService(ModelType.THINKING) { it }
+
+            assertNotSame(first, second)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService reuses local llama service on equal config`() =
+        runTest {
+            val configId = LocalModelConfigurationId("config-llama-reuse")
+
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId))
+            localModelRepository.seedAssetForConfig(configId, localAsset(sha256 = "aaaaa"))
+
+            val first = factory.withInferenceService(ModelType.FAST) { it }
+            val second = factory.withInferenceService(ModelType.FAST) { it }
+
+            assertSame(first, second)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization - withInferenceService builds unwrapped LiteRt service for non-gguf local model`() =
+        runTest {
+            val configId = LocalModelConfigurationId("config-litert")
+
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId))
+            localModelRepository.seedAssetForConfig(
+                configId,
+                localAsset(sha256 = "bbbbb", fileName = "model.tflite", id = "3"),
+            )
+
+            val service = factory.withInferenceService(ModelType.FAST) { it }
+
+            assertTrue(service is LiteRtInferenceServiceImpl)
+            assertFalse(service is RustLoopInferenceService)
+        }
+
     private suspend fun seedApiAssignment(
         modelType: ModelType = ModelType.THINKING,
         config: ApiModelConfiguration =

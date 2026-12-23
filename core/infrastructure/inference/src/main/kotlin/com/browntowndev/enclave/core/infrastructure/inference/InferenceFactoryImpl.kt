@@ -164,12 +164,29 @@ class InferenceFactoryImpl
                 telemetryEventPort = telemetryEventPort,
                 openRouterAppInfo = openRouterAppInfo,
                 decryptBytesProvider = { mediaDecryptor() },
+                rustLoopWrapperFactory = rustLoopWrapperFactory,
             )
 
         private val apiServiceRegistry =
             ApiServiceRegistry(
                 cache = activeCache,
                 apiServiceBuilder = apiServiceBuilder,
+            )
+
+        private val localLlamaServiceFactory =
+            LocalLlamaInferenceServiceFactory(
+                llamaChatSessionManagerProvider = llamaChatSessionManagerProvider,
+                conversationManagerProvider = conversationManagerProvider,
+                processThinkingTokens = processThinkingTokens,
+                loggingPort = loggingPort,
+                localModelRepository = localModelRepository,
+                activeModelProvider = activeModelProvider,
+                llamaInferenceFiles = llamaInferenceFiles,
+                toolEnvelopeParserPort = toolEnvelopeParserPort,
+                toolStreamGatePort = toolStreamGatePort,
+                telemetrySupport = telemetrySupport,
+                toolExecutionEventPort = toolExecutionEventPort,
+                modelIntegrityVerifier = modelIntegrityVerifier,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
             )
 
@@ -190,8 +207,8 @@ class InferenceFactoryImpl
                 apiAssignmentResolver = apiAssignmentResolver,
                 cache = activeCache,
                 apiServiceRegistry = apiServiceRegistry,
+                localLlamaServiceFactory = localLlamaServiceFactory,
                 resolveOrCreateVaultedService = ::resolveOrCreateVaultedService,
-                createLocalService = ::createLocalService,
             )
 
         override suspend fun <T> withInferenceService(
@@ -332,30 +349,76 @@ class InferenceFactoryImpl
             }
         }
 
-        private data class ResolvedApiService(
-            val service: RustCompatibleInferenceService,
-            val providerName: String,
+        /**
+         * By-config resolution result. Exactly one build path applies:
+         * vaulted rows carry [vaultCredentialId] (and a null [apiKey]) and
+         * build the BYOK proxy service directly; device-key rows carry the
+         * resolved [apiKey] and build through [ApiInferenceServiceBuilder].
+         */
+        private data class ResolvedApiInputs(
+            val apiConfig: ApiModelConfiguration,
+            val apiCreds: ApiCredentials,
+            val apiKey: String?,
+            val requestHeaders: Map<String, String>,
+            val resolvedBaseUrl: String?,
+            val vaultCredentialId: String? = null,
         )
 
-        private suspend fun resolveRawServiceForApiConfig(configId: ApiModelConfigurationId): RustCompatibleInferenceService =
-            resolveRawApiServiceForConfig(configId).service
+        private fun buildVaultedProxyService(inputs: ResolvedApiInputs): ByokProxyInferenceServiceImpl =
+            ByokProxyInferenceServiceImpl(
+                vaultCredentialId = requireNotNull(inputs.vaultCredentialId) { "Vaulted inputs must carry a vault credential id" },
+                provider = inputs.apiCreds.provider,
+                modelId = inputs.apiConfig.modelId,
+                modelType = ModelType.MAIN,
+                tokenPort = providedTokenPort,
+                endpointPort = providedEndpointPort,
+                loggingPort = loggingPort,
+                okHttpClient = providedHttpClient,
+            )
+
+        private suspend fun resolveRawServiceForApiConfig(configId: ApiModelConfigurationId): RustCompatibleInferenceService {
+            val inputs = resolveApiInputsForConfig(configId)
+            if (inputs.vaultCredentialId != null) {
+                return buildVaultedProxyService(inputs)
+            }
+            return apiServiceBuilder.buildUncachedApiService(
+                apiConfig = inputs.apiConfig,
+                apiCreds = inputs.apiCreds,
+                apiKey = requireNotNull(inputs.apiKey) { "Device-key inputs must carry an apiKey" },
+                requestHeaders = inputs.requestHeaders,
+                resolvedBaseUrl = inputs.resolvedBaseUrl,
+                modelType = ModelType.MAIN,
+            ) as RustCompatibleInferenceService
+        }
 
         private suspend fun resolveWrappedApiServiceForConfig(configId: ApiModelConfigurationId): LlmInferencePort {
             // Chat override ("Other") drives the service via sendPrompt, so it needs the
             // RustLoopInferenceService wrapper (the raw SDK services intentionally throw on
-            // sendPrompt). This mirrors the wrap applied by the slot resolution paths.
-            val resolved = resolveRawApiServiceForConfig(configId)
-            return rustLoopWrapperFactory.wrapWithRustLoop(
-                service = resolved.service,
-                provider = resolved.providerName,
+            // sendPrompt). This mirrors the wrap applied by the slot resolution paths:
+            // the builder builds the raw service, then wraps it.
+            val inputs = resolveApiInputsForConfig(configId)
+            if (inputs.vaultCredentialId != null) {
+                return rustLoopWrapperFactory.wrapWithRustLoop(
+                    service = buildVaultedProxyService(inputs),
+                    provider = inputs.apiCreds.provider.name,
+                    modelType = ModelType.MAIN,
+                )
+            }
+            return apiServiceBuilder.buildWrappedApiService(
+                apiConfig = inputs.apiConfig,
+                apiCreds = inputs.apiCreds,
+                apiKey = requireNotNull(inputs.apiKey) { "Device-key inputs must carry an apiKey" },
+                requestHeaders = inputs.requestHeaders,
+                resolvedBaseUrl = inputs.resolvedBaseUrl,
                 modelType = ModelType.MAIN,
             )
         }
 
         /**
-         * Shared resolution for both by-config entry points: looks up the config, its
-         * credentials, and the API key, then builds the raw SDK service. Callers decide
-         * whether to wrap it in [RustLoopWrapperFactory.wrapWithRustLoop] based on how they drive inference.
+         * Shared lookup for both by-config entry points: resolves the config, its
+         * credentials, and the API key, plus normalized headers and base URL.
+         * Callers delegate to [ApiInferenceServiceBuilder]'s raw or wrapped
+         * per-family build based on how they drive inference.
          *
          * Vaulted credentials (ENC-1159) branch before the device-key
          * lookup, mirroring [ApiAssignmentResolver]: proxy-eligible rows
@@ -363,7 +426,7 @@ class InferenceFactoryImpl
          * fail with a dedicated typed mismatch, never the generic
          * "No API key for alias=vaulted:..." error.
          */
-        private suspend fun resolveRawApiServiceForConfig(configId: ApiModelConfigurationId): ResolvedApiService {
+        private suspend fun resolveApiInputsForConfig(configId: ApiModelConfigurationId): ResolvedApiInputs {
             val apiConfig =
                 apiModelRepository.getConfigurationById(configId)
                     ?: throw InferenceModelNotConfiguredException("No model configuration found for id=$configId")
@@ -381,18 +444,16 @@ class InferenceFactoryImpl
                     requireNotNull(apiCreds.byokVaultCredentialId) {
                         "Vaulted credential must carry a vault credential id"
                     }
-                val service =
-                    ByokProxyInferenceServiceImpl(
-                        vaultCredentialId = vaultCredentialId,
-                        provider = apiCreds.provider,
-                        modelId = apiConfig.modelId,
-                        modelType = ModelType.MAIN,
-                        tokenPort = providedTokenPort,
-                        endpointPort = providedEndpointPort,
-                        loggingPort = loggingPort,
-                        okHttpClient = providedHttpClient,
-                    )
-                return ResolvedApiService(service = service, providerName = apiCreds.provider.name)
+                // Vaulted rows never touch the device key store; callers
+                // build the BYOK proxy service from vaultCredentialId.
+                return ResolvedApiInputs(
+                    apiConfig = apiConfig,
+                    apiCreds = apiCreds,
+                    apiKey = null,
+                    requestHeaders = emptyMap(),
+                    resolvedBaseUrl = null,
+                    vaultCredentialId = vaultCredentialId,
+                )
             }
             val apiKey =
                 apiKeyProvider.getApiKey(apiCreds.credentialAlias)
@@ -401,16 +462,13 @@ class InferenceFactoryImpl
             val requestHeaders = apiServiceBuilder.buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
             val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
 
-            val service =
-                apiServiceBuilder.buildUncachedApiService(
-                    apiConfig = apiConfig,
-                    apiCreds = apiCreds,
-                    apiKey = apiKey,
-                    requestHeaders = requestHeaders,
-                    resolvedBaseUrl = resolvedBaseUrl,
-                    modelType = ModelType.MAIN,
-                ) as RustCompatibleInferenceService
-            return ResolvedApiService(service = service, providerName = apiCreds.provider.name)
+            return ResolvedApiInputs(
+                apiConfig = apiConfig,
+                apiCreds = apiCreds,
+                apiKey = apiKey,
+                requestHeaders = requestHeaders,
+                resolvedBaseUrl = resolvedBaseUrl,
+            )
         }
 
 
@@ -422,46 +480,6 @@ class InferenceFactoryImpl
             val cipher = EncryptedMediaFileCipher(manager)
             return { stored -> (cipher.decryptStored(stored) as? MediaFileReadResult.Ok)?.bytes }
         }
-
-
-
-        private fun createLocalService(
-            extension: String,
-            modelType: ModelType,
-        ): LlmInferencePort =
-            when (extension) {
-                "gguf" -> {
-                    rustLoopWrapperFactory.wrapWithRustLoop(
-                        service =
-                            LlamaInferenceServiceImpl(
-                                sessionManager = llamaChatSessionManagerProvider.get(),
-                                processThinkingTokens = processThinkingTokens,
-                                loggingPort = loggingPort,
-                                localModelRepository = localModelRepository,
-                                activeModelProvider = activeModelProvider,
-                                files = llamaInferenceFiles,
-                                modelType = modelType,
-                                toolEnvelopeParserPort = toolEnvelopeParserPort,
-                                toolStreamGatePort = toolStreamGatePort,
-                                telemetrySupport = telemetrySupport,
-                                modelIntegrityVerifier = modelIntegrityVerifier,
-                            ),
-                        provider = "LLAMA",
-                        modelType = modelType,
-                    )
-                }
-                else -> {
-                    LiteRtInferenceServiceImpl(
-                        conversationManager = conversationManagerProvider.get(),
-                        loggingPort = loggingPort,
-                        processThinkingTokens = processThinkingTokens,
-                        toolExecutionEventPort = toolExecutionEventPort,
-                        modelType = modelType,
-                        telemetrySupport = telemetrySupport,
-                    )
-                }
-            }
-
         /**
          * Vaulted API service (ENC-1159): same assignment/cache/Rust-loop
          * discipline as ApiServiceRegistry.resolveOrCreate, but the service talks

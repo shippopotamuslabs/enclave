@@ -14,7 +14,7 @@ import kotlinx.coroutines.CancellationException
  * shared-identity reuse and single-local-engine cache rules. Extracted
  * verbatim from InferenceFactoryImpl (ENC-795). The active-service cache is
  * owned by [ActiveServiceCache]; the factory passes the cache itself plus
- * its API-resolution and local-construction entry points.
+ * its API registry and its local llama factory (ENC-917 slice 2).
  */
 internal class LocalInferenceServiceResolver(
     private val localModelRepository: LocalModelPort,
@@ -22,8 +22,8 @@ internal class LocalInferenceServiceResolver(
     private val apiAssignmentResolver: ApiAssignmentResolver,
     private val cache: ActiveServiceCache,
     private val apiServiceRegistry: ApiServiceRegistry,
+    private val localLlamaServiceFactory: LocalLlamaInferenceServiceFactory,
     private val resolveOrCreateVaultedService: suspend (ModelType, ApiAssignmentResolution.Vaulted) -> LlmInferencePort,
-    private val createLocalService: (String, ModelType) -> LlmInferencePort,
 ) {
     /**
      * Resolves a local inference service for an explicit override config id,
@@ -178,7 +178,7 @@ internal class LocalInferenceServiceResolver(
 
             cache.removeServiceFor(slot)
 
-            val newService = createLocalService(extension, slot)
+            val newService = localLlamaServiceFactory.createLocalService(extension = extension, modelType = slot)
 
             cache.store(slot, requestedIdentity, newService)
             return@withLock newService
