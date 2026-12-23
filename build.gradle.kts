@@ -802,33 +802,46 @@ tasks.withType<de.aaschmid.gradle.plugins.cpd.Cpd>().configureEach {
     generatedBindings.forEach { exclude(it) }
 }
 
+// The two CPD token floors (ENC-926): cpdCheck gates at the higher
+// floor; cpdLowFloorReport is a report-only companion at the lower
+// one. Tune here — the assignments and the low-floor task
+// description below read from these vals.
+val cpdGatingMinimumTokenCount = 70
+val cpdLowFloorMinimumTokenCount = 30
+
 // ENC-926: the token floor is per-task, set here rather than in the
-// configureEach above, so the shared 70 cannot stack onto (override)
-// the low-floor report task below. Language, reports, and excludes
-// still come from that configureEach for both tasks; the plugin
-// derives each report's destination from its task name
+// configureEach above, so the gating floor cannot stack onto
+// (override) the low-floor report task below. Language, reports,
+// and excludes still come from that configureEach for both tasks;
+// the plugin derives each report's destination from its task name
 // (build/reports/cpd/<task>.xml|.txt), so the two runs never
-// overwrite each other.
-tasks.named("cpdCheck", de.aaschmid.gradle.plugins.cpd.Cpd::class.java).configure {
-    minimumTokenCount = 70
+// overwrite each other. Providers are captured here so the source
+// pinning in projectsEvaluated below references them directly
+// instead of re-typing task names.
+val cpdCheckProvider =
+    tasks.named("cpdCheck", de.aaschmid.gradle.plugins.cpd.Cpd::class.java)
+cpdCheckProvider.configure {
+    minimumTokenCount = cpdGatingMinimumTokenCount
 }
 
-// Report-only companion run at a 30-token floor, surfacing shorter
-// clones the 70-token cpdCheck run cannot see. ignoreFailures is
-// repeated here explicitly (the configureEach above sets it too):
-// this task must never fail a build.
-tasks.register<de.aaschmid.gradle.plugins.cpd.Cpd>("cpdLowFloorReport") {
-    description = "Run CPD analysis at the low 30-token floor (report only)"
-    minimumTokenCount = 30
-    ignoreFailures = true
-}
+// Report-only companion run at the low floor, surfacing shorter
+// clones the gating-floor cpdCheck run cannot see. ignoreFailures
+// is repeated here explicitly (the configureEach above sets it
+// too): this task must never fail a build.
+val cpdLowFloorProvider =
+    tasks.register<de.aaschmid.gradle.plugins.cpd.Cpd>("cpdLowFloorReport") {
+        description =
+            "Run CPD analysis at the low $cpdLowFloorMinimumTokenCount-token floor (report only)"
+        minimumTokenCount = cpdLowFloorMinimumTokenCount
+        ignoreFailures = true
+    }
 
 // Pin the source set only after every subproject has been evaluated:
 // the plugin otherwise collects Java source sets lazily as subprojects
 // are configured, which misses the Android modules' Kotlin directories.
 gradle.projectsEvaluated {
     // One shared file list for both CPD tasks (ENC-926): computed
-    // once here, then pinned onto each task by name.
+    // once here, then pinned onto each captured task provider.
     val cpdSources = files(
         subprojects
             .filter { it.path !in excludedModules }
@@ -836,8 +849,8 @@ gradle.projectsEvaluated {
                 cpdSourceDirs.map { sub.file(it) }
             },
     )
-    listOf("cpdCheck", "cpdLowFloorReport").forEach { taskName ->
-        tasks.named(taskName, de.aaschmid.gradle.plugins.cpd.Cpd::class.java).configure {
+    listOf(cpdCheckProvider, cpdLowFloorProvider).forEach { provider ->
+        provider.configure {
             setSource(cpdSources)
         }
     }
