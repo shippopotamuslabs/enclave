@@ -28,13 +28,7 @@ class FalQueuePoller(
                     null
                 }
             if (streamStatus != null) {
-                when (falService.statusValue(streamStatus)?.lowercase()) {
-                    "failed", "error", "cancelled" -> failGeneration(streamStatus)
-                    else -> {
-                        streamStatus.optionalQueueError()?.let { failGeneration(streamStatus) }
-                        return resolveCompletedPayload(apiKey = apiKey, request = request, status = streamStatus)
-                    }
-                }
+                return resolveStreamStatus(apiKey = apiKey, request = request, streamStatus = streamStatus)
             }
             return pollWithBackoff(apiKey = apiKey, request = request)
         } catch (cancellation: CancellationException) {
@@ -42,6 +36,19 @@ class FalQueuePoller(
             throw cancellation
         }
     }
+
+    private suspend fun resolveStreamStatus(
+        apiKey: String,
+        request: FalRequest,
+        streamStatus: JsonObject,
+    ): JsonObject =
+        when (falService.statusValue(streamStatus)?.lowercase()) {
+            "failed", "error", "cancelled" -> failGeneration(streamStatus)
+            else -> {
+                streamStatus.optionalQueueError()?.let { failGeneration(streamStatus) }
+                resolveCompletedPayload(apiKey = apiKey, request = request, status = streamStatus)
+            }
+        }
 
     private suspend fun pollWithBackoff(
         apiKey: String,

@@ -67,45 +67,10 @@ class OtelTelemetryEmitter(
         return try {
             tokenCache.refresh()
             val logger = loggerProvider()
-            var histogram: DoubleHistogram? = null
-            var operationCounter: LongCounter? = null
+            val instruments = Instruments()
             events.forEach { entity ->
                 try {
-                    when (val decoded = entity.decode()) {
-                        // ENC-281: legacy exception-record rows (written before
-                        // the OTLP path was deleted) are consumed and dropped
-                        // here; the batch still succeeds and the upload
-                        // adapter deletes the row with the rest of the batch.
-                        TelemetryDecodeResult.LegacyDrop ->
-                            loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
-
-                        is TelemetryDecodeResult.Decoded ->
-                            when (val domain = decoded.event) {
-                                is InferenceOutcome -> emitInferenceOutcome(entity, domain, logger)
-                                is ToolOutcome -> emitToolOutcome(entity, domain, logger)
-                                is OperationOutcome -> {
-                                    val counter =
-                                        operationCounter ?: meterProvider()
-                                            .counterBuilder(OPERATION_OUTCOMES_INSTRUMENT)
-                                            .setUnit("1")
-                                            .setDescription("Enclave operation outcomes")
-                                            .build()
-                                            .also { operationCounter = it }
-                                    emitOperationOutcome(entity, domain, logger, counter)
-                                }
-                                is ProviderMetric -> {
-                                    val metricHistogram =
-                                        histogram ?: meterProvider()
-                                            .histogramBuilder(PROVIDER_METRIC_INSTRUMENT)
-                                            .setUnit("1")
-                                            .setDescription("Enclave provider metric observations")
-                                            .build()
-                                            .also { histogram = it }
-                                    recordProviderMetric(domain, metricHistogram)
-                                }
-                                else -> emitFallback(entity, logger, IllegalArgumentException("Unsupported telemetry event"))
-                            }
-                    }
+                    emitDecodedEntity(entity, logger, instruments)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -119,6 +84,59 @@ class OtelTelemetryEmitter(
             failureResult(error)
         }
     }
+
+    private class Instruments {
+        var histogram: DoubleHistogram? = null
+        var operationCounter: LongCounter? = null
+    }
+
+    private fun emitDecodedEntity(
+        entity: TelemetryEventEntity,
+        logger: Logger,
+        instruments: Instruments,
+    ) {
+        when (val decoded = entity.decode()) {
+            // ENC-281: legacy exception-record rows (written before
+            // the OTLP path was deleted) are consumed and dropped
+            // here; the batch still succeeds and the upload
+            // adapter deletes the row with the rest of the batch.
+            TelemetryDecodeResult.LegacyDrop ->
+                loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
+
+            is TelemetryDecodeResult.Decoded -> emitDecodedEvent(entity, decoded, logger, instruments)
+        }
+    }
+
+    private fun emitDecodedEvent(
+        entity: TelemetryEventEntity,
+        decoded: TelemetryDecodeResult.Decoded,
+        logger: Logger,
+        instruments: Instruments,
+    ) {
+        when (val domain = decoded.event) {
+            is InferenceOutcome -> emitInferenceOutcome(entity, domain, logger)
+            is ToolOutcome -> emitToolOutcome(entity, domain, logger)
+            is OperationOutcome -> emitOperationOutcome(entity, domain, logger, instruments.operationCounter())
+            is ProviderMetric -> recordProviderMetric(domain, instruments.histogram())
+            else -> emitFallback(entity, logger, IllegalArgumentException("Unsupported telemetry event"))
+        }
+    }
+
+    private fun Instruments.operationCounter(): LongCounter =
+        operationCounter ?: meterProvider()
+            .counterBuilder(OPERATION_OUTCOMES_INSTRUMENT)
+            .setUnit("1")
+            .setDescription("Enclave operation outcomes")
+            .build()
+            .also { operationCounter = it }
+
+    private fun Instruments.histogram(): DoubleHistogram =
+        histogram ?: meterProvider()
+            .histogramBuilder(PROVIDER_METRIC_INSTRUMENT)
+            .setUnit("1")
+            .setDescription("Enclave provider metric observations")
+            .build()
+            .also { histogram = it }
 
     private fun emitInferenceOutcome(
         entity: TelemetryEventEntity,

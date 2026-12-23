@@ -158,29 +158,16 @@ internal object XAiTtsWebSocket {
                 webSocket: WebSocket,
                 text: String,
             ) {
-                try {
-                    val message = decodeServerMessage(text)
-                    when (message.type) {
-                        "audio.delta" -> {
-                            message.delta?.let { delta ->
-                                try {
-                                    onAudioBytes(Base64.getDecoder().decode(delta))
-                                } catch (e: IllegalArgumentException) {
-                                    logger.error(tag, "Failed to decode base64 audio", e)
-                                }
-                            }
-                        }
-
-                        "audio.done" -> onDone(message)
-
-                        "error" -> onError(message)
-
-                        else -> onUnknownMessage(message)
-                    }
-                } catch (e: Exception) {
-                    logger.error(tag, "Failed to parse server message", e)
-                    onParseError(e)
-                }
+                handleServerMessage(
+                    text = text,
+                    tag = tag,
+                    logger = logger,
+                    onAudioBytes = onAudioBytes,
+                    onDone = onDone,
+                    onError = onError,
+                    onParseError = onParseError,
+                    onUnknownMessage = onUnknownMessage,
+                )
             }
 
             override fun onClosing(
@@ -208,4 +195,48 @@ internal object XAiTtsWebSocket {
                 onFailure(t, response)
             }
         }
+
+    private fun handleServerMessage(
+        text: String,
+        tag: String,
+        logger: LocalLoggingPort,
+        onAudioBytes: (ByteArray) -> Unit,
+        onDone: (XAiTtsServerMessage) -> Unit,
+        onError: (XAiTtsServerMessage) -> Unit,
+        onParseError: (Exception) -> Unit,
+        onUnknownMessage: (XAiTtsServerMessage) -> Unit,
+    ) {
+        try {
+            val message = decodeServerMessage(text)
+            when (message.type) {
+                "audio.delta" -> {
+                    message.delta?.let { delta ->
+                        decodeAudioDelta(delta = delta, tag = tag, logger = logger, onAudioBytes = onAudioBytes)
+                    }
+                }
+
+                "audio.done" -> onDone(message)
+
+                "error" -> onError(message)
+
+                else -> onUnknownMessage(message)
+            }
+        } catch (e: Exception) {
+            logger.error(tag, "Failed to parse server message", e)
+            onParseError(e)
+        }
+    }
+
+    private fun decodeAudioDelta(
+        delta: String,
+        tag: String,
+        logger: LocalLoggingPort,
+        onAudioBytes: (ByteArray) -> Unit,
+    ) {
+        try {
+            onAudioBytes(Base64.getDecoder().decode(delta))
+        } catch (e: IllegalArgumentException) {
+            logger.error(tag, "Failed to decode base64 audio", e)
+        }
+    }
 }

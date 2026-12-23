@@ -227,26 +227,31 @@ object HarnessOutputSanitizer {
         for (index in openIndex until text.length) {
             val char = text[index]
             if (inString) {
-                if (escaped) {
-                    escaped = false
-                } else if (char == '\\') {
-                    escaped = true
-                } else if (char == '"') {
-                    inString = false
-                }
-            } else {
-                when (char) {
-                    '"' -> inString = true
-                    '{' -> depth++
-                    '}' -> {
-                        depth--
-                        if (depth == 0) {
-                            return index
-                        }
-                    }
-                }
+                val (newInString, newEscaped) = advanceInString(char, escaped)
+                inString = newInString
+                escaped = newEscaped
+                continue
+            }
+            when (char) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> depth--
+            }
+            if (char == '}' && depth == 0) {
+                return index
             }
         }
         return -1
     }
+
+    private fun advanceInString(
+        char: Char,
+        escaped: Boolean,
+    ): Pair<Boolean, Boolean> =
+        when {
+            escaped -> true to false
+            char == '\\' -> true to true
+            char == '"' -> false to false
+            else -> true to escaped
+        }
 }

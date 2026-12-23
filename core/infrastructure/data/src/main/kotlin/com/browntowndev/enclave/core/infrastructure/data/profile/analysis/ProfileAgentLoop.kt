@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
+import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -89,33 +90,12 @@ class ProfileAgentLoop(
                     break
                 }
                 else -> {
-                    for (call in turnResult.toolCalls) {
-                        if (call.name == RECORD_FINDING_TOOL) recordFindingCalled = true
-
-                        val request =
-                            ToolCallRequest(
-                                toolName = call.name,
-                                argumentsJson = call.argumentsJson,
-                                provider = "profile_analysis",
-                                modelType = ModelType.MAIN,
-                            )
-                        val toolResult =
-                            suspendRunCatching { toolExecutor.execute(request) }.getOrElse {
-                                loggingPort.error(TAG, "[$passName] tool execution failed: ${call.name}", it)
-                                ToolExecutionResult(
-                                    toolName = call.name,
-                                    resultJson = Json.encodeToString(LoopErrorResult(message = it.message ?: "Unknown error")),
-                                )
-                            }
-
-                        messages.add(
-                            AgentLoopMessage(
-                                id = UUID.randomUUID().toString(),
-                                role = Role.USER,
-                                content = "[Tool result: ${call.name}]\n${toolResult.resultJson}",
-                            ),
+                    recordFindingCalled =
+                        executeToolCalls(
+                            toolCalls = turnResult.toolCalls,
+                            messages = messages,
+                            recordFindingCalled = recordFindingCalled,
                         )
-                    }
                 }
             }
         }
@@ -123,6 +103,42 @@ class ProfileAgentLoop(
         if (steps >= MAX_STEPS) {
             loggingPort.warning(TAG, "[$passName] reached MAX_STEPS=$MAX_STEPS without stop signal — pass may be incomplete")
         }
+    }
+
+    private suspend fun executeToolCalls(
+        toolCalls: List<AgentRawToolCall>,
+        messages: MutableList<AgentLoopMessage>,
+        recordFindingCalled: Boolean,
+    ): Boolean {
+        var updatedRecordFindingCalled = recordFindingCalled
+        for (call in toolCalls) {
+            if (call.name == RECORD_FINDING_TOOL) updatedRecordFindingCalled = true
+
+            val request =
+                ToolCallRequest(
+                    toolName = call.name,
+                    argumentsJson = call.argumentsJson,
+                    provider = "profile_analysis",
+                    modelType = ModelType.MAIN,
+                )
+            val toolResult =
+                suspendRunCatching { toolExecutor.execute(request) }.getOrElse {
+                    loggingPort.error(TAG, "[$passName] tool execution failed: ${call.name}", it)
+                    ToolExecutionResult(
+                        toolName = call.name,
+                        resultJson = Json.encodeToString(LoopErrorResult(message = it.message ?: "Unknown error")),
+                    )
+                }
+
+            messages.add(
+                AgentLoopMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = Role.USER,
+                    content = "[Tool result: ${call.name}]\n${toolResult.resultJson}",
+                ),
+            )
+        }
+        return updatedRecordFindingCalled
     }
 
     companion object {

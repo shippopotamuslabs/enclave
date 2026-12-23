@@ -61,17 +61,28 @@ class AndroidFileAttachmentPort
 
         private fun getFileName(uri: Uri): String? {
             if (uri.scheme == "content") {
-                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (index != -1) return cursor.getString(index)
-                    }
-                }
+                val (found, displayName) = queryContentDisplayName(uri)
+                if (found) return displayName
             }
             return uri.path?.let { path ->
                 val index = path.lastIndexOf('/')
                 if (index != -1) path.substring(index + 1) else path
             }
+        }
+
+        private fun queryContentDisplayName(uri: Uri): Pair<Boolean, String?> {
+            var found = false
+            var displayName: String? = null
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index != -1) {
+                        found = true
+                        displayName = cursor.getString(index)
+                    }
+                }
+            }
+            return found to displayName
         }
 
         override suspend fun readBytes(uri: String): ByteArray =

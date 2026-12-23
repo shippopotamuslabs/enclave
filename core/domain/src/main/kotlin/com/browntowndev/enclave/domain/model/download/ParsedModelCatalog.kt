@@ -103,19 +103,12 @@ fun filterForDownload(
                 utilityAssets += asset
             }
         } else {
-            for (config in asset.configurations) {
-                for (modelType in config.defaultAssignments) {
-                    val includeSlot =
-                        when (modelType) {
-                            ModelType.IMAGE_GENERATION -> !suppressImageGenerationSlot
-                            ModelType.IMAGE_EDIT -> !suppressImageEditSlot
-                            else -> true
-                        }
-                    if (includeSlot) {
-                        slotAssignments[modelType] = asset
-                    }
-                }
-            }
+            collectSlotAssignments(
+                asset = asset,
+                slotAssignments = slotAssignments,
+                suppressImageGenerationSlot = suppressImageGenerationSlot,
+                suppressImageEditSlot = suppressImageEditSlot,
+            )
         }
     }
 
@@ -137,4 +130,25 @@ fun filterForDownload(
         suppressedPackIds = suppressedPackIds,
         packMemberAssets = packMemberAssets,
     )
+}
+
+private fun collectSlotAssignments(
+    asset: LocalModelAsset,
+    slotAssignments: MutableMap<ModelType, LocalModelAsset>,
+    suppressImageGenerationSlot: Boolean,
+    suppressImageEditSlot: Boolean,
+) {
+    for (config in asset.configurations) {
+        for (modelType in config.defaultAssignments) {
+            val includeSlot =
+                when (modelType) {
+                    ModelType.IMAGE_GENERATION -> !suppressImageGenerationSlot
+                    ModelType.IMAGE_EDIT -> !suppressImageEditSlot
+                    else -> true
+                }
+            if (includeSlot) {
+                slotAssignments[modelType] = asset
+            }
+        }
+    }
 }

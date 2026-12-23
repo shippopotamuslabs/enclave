@@ -32,27 +32,7 @@ class KotlinWordPieceTokenizer(
 
         for (word in cleanText.split(SharedTextPatterns.WHITESPACE_REGEX)) {
             if (word.isEmpty()) continue
-
-            var start = 0
-            while (start < word.length) {
-                var end = word.length
-                var curSubword: String? = null
-                while (start < end) {
-                    var subword = word.substring(start, end)
-                    if (start > 0) subword = "##$subword"
-                    if (vocab.containsKey(subword)) {
-                        curSubword = subword
-                        break
-                    }
-                    end--
-                }
-                if (curSubword == null) {
-                    tokens.add(UNK_TOKEN)
-                    break
-                }
-                tokens.add(curSubword)
-                start = end
-            }
+            tokenizeWord(word, tokens)
         }
 
         val limitedTokens = if (tokens.size > maxLength - 2) tokens.subList(0, maxLength - 2) else tokens
@@ -72,6 +52,32 @@ class KotlinWordPieceTokenizer(
         attentionMask[limitedTokens.size + 1] = 1L
 
         return TokenizationResult(inputIds, attentionMask, tokenTypeIds)
+    }
+
+    private fun tokenizeWord(
+        word: String,
+        tokens: MutableList<String>,
+    ) {
+        var start = 0
+        while (start < word.length) {
+            var end = word.length
+            var curSubword: String? = null
+            while (start < end) {
+                var subword = word.substring(start, end)
+                if (start > 0) subword = "##$subword"
+                if (vocab.containsKey(subword)) {
+                    curSubword = subword
+                    break
+                }
+                end--
+            }
+            if (curSubword == null) {
+                tokens.add(UNK_TOKEN)
+                break
+            }
+            tokens.add(curSubword)
+            start = end
+        }
     }
 
     private fun cleanText(text: String): String {

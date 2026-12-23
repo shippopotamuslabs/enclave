@@ -40,17 +40,7 @@ internal class ChatGenerationAccumulatorManager(
                 getOrCreateAccumulator(state.modelType).currentState = MessageState.ENGINE_LOADING
             }
             is MessageGenerationState.Processing -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    when (currentState) {
-                        MessageState.THINKING -> Unit
-                        MessageState.GENERATING -> {
-                            if (content.isEmpty() && thinkingRaw.isEmpty()) {
-                                currentState = MessageState.PROCESSING
-                            }
-                        }
-                        else -> currentState = MessageState.PROCESSING
-                    }
-                }
+                getOrCreateAccumulator(state.modelType).transitionToProcessing()
             }
 
             is MessageGenerationState.ThinkingLive -> {
@@ -85,17 +75,7 @@ internal class ChatGenerationAccumulatorManager(
                 }
             }
             is MessageGenerationState.MediaAttached -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    state.mediaUris.forEachIndexed { index, newUri ->
-                        if (generatedMediaUris.none { it == newUri }) {
-                            generatedMediaUris.add(newUri)
-                            // Assuming order is preserved between uris, ids, types, prompts
-                            if (index < state.mediaIds.size) generatedMediaAssetIds.add(state.mediaIds[index])
-                            if (index < state.mediaTypes.size) generatedMediaTypes.add(state.mediaTypes[index])
-                            if (index < state.prompts.size) generatedMediaPrompts.add(state.prompts[index])
-                        }
-                    }
-                }
+                getOrCreateAccumulator(state.modelType).addAttachedMedia(state)
             }
 
             is MessageGenerationState.TelemetryCaptured -> {
@@ -154,6 +134,30 @@ internal class ChatGenerationAccumulatorManager(
         }
 
         return toMessagesState()
+    }
+
+    private fun MessageAccumulator.transitionToProcessing() {
+        when (currentState) {
+            MessageState.THINKING -> Unit
+            MessageState.GENERATING -> {
+                if (content.isEmpty() && thinkingRaw.isEmpty()) {
+                    currentState = MessageState.PROCESSING
+                }
+            }
+            else -> currentState = MessageState.PROCESSING
+        }
+    }
+
+    private fun MessageAccumulator.addAttachedMedia(state: MessageGenerationState.MediaAttached) {
+        state.mediaUris.forEachIndexed { index, newUri ->
+            if (generatedMediaUris.none { it == newUri }) {
+                generatedMediaUris.add(newUri)
+                // Assuming order is preserved between uris, ids, types, prompts
+                if (index < state.mediaIds.size) generatedMediaAssetIds.add(state.mediaIds[index])
+                if (index < state.mediaTypes.size) generatedMediaTypes.add(state.mediaTypes[index])
+                if (index < state.prompts.size) generatedMediaPrompts.add(state.prompts[index])
+            }
+        }
     }
 
     /**

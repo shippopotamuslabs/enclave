@@ -184,23 +184,13 @@ open class PrepareModelDeletionUseCase
             val candidates = mutableListOf<ReassignmentCandidate>()
 
             if (!requireApiVisionOnly) {
-                localAssets.forEach { asset ->
-                    if (asset.metadata.id == excludeLocalModelId) return@forEach
-                    if (requireVisionCompatibility && !asset.metadata.isMultimodal) return@forEach
-
-                    asset.configurations.forEach { config ->
-                        if (config.id == excludeLocalConfigId) return@forEach
-                        candidates.add(
-                            ReassignmentCandidate(
-                                configId = config.id,
-                                source = ModelSource.ON_DEVICE,
-                                assetDisplayName = asset.metadata.displayName,
-                                configDisplayName = config.displayName,
-                                localModelId = asset.metadata.id,
-                            ),
-                        )
-                    }
-                }
+                addLocalCandidates(
+                    candidates = candidates,
+                    localAssets = localAssets,
+                    excludeLocalModelId = excludeLocalModelId,
+                    excludeLocalConfigId = excludeLocalConfigId,
+                    requireVisionCompatibility = requireVisionCompatibility,
+                )
             }
 
             apiAssets.forEach { asset ->
@@ -240,5 +230,32 @@ open class PrepareModelDeletionUseCase
             }
 
             return candidates
+        }
+
+        private fun addLocalCandidates(
+            candidates: MutableList<ReassignmentCandidate>,
+            localAssets: List<LocalModelAsset>,
+            excludeLocalModelId: LocalModelId?,
+            excludeLocalConfigId: LocalModelConfigurationId?,
+            requireVisionCompatibility: Boolean,
+        ) {
+            localAssets
+                .filter { it.metadata.id != excludeLocalModelId }
+                .filter { !requireVisionCompatibility || it.metadata.isMultimodal }
+                .forEach { asset ->
+                    asset.configurations
+                        .filter { it.id != excludeLocalConfigId }
+                        .forEach { config ->
+                            candidates.add(
+                                ReassignmentCandidate(
+                                    configId = config.id,
+                                    source = ModelSource.ON_DEVICE,
+                                    assetDisplayName = asset.metadata.displayName,
+                                    configDisplayName = config.displayName,
+                                    localModelId = asset.metadata.id,
+                                ),
+                            )
+                        }
+                }
         }
     }

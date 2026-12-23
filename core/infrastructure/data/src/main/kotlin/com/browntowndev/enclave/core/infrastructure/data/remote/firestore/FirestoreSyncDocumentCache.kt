@@ -42,46 +42,51 @@ internal open class FirestoreSyncDocumentCache(
 
         // Fetch roots in parallel
         val rootSnapshots = fetchDocumentsParallel(uniqueRootPaths)
-        synchronized(cache) {
-            rootSnapshots.forEach { (path, snapshot) ->
-                if (snapshot != null) {
-                    cache[path] = snapshot
-                    fetchedPaths.add(path)
-                }
-            }
-        }
+        mergeIntoCache(fetchedPaths, rootSnapshots)
 
         // Recursively resolve and fetch parents
         var currentSnapshots = rootSnapshots.values.filterNotNull()
         while (currentSnapshots.isNotEmpty()) {
             val parentRefs = mutableSetOf<String>()
             for (snapshot in currentSnapshots) {
-                val pathSegments = snapshot.reference.path.split("/")
-                if (pathSegments.size >= 4) {
-                    val collectionPath = pathSegments[2]
-                    val data = snapshot.data ?: emptyMap()
-                    val parents = FirestoreSyncDependencyGraph.requiredParents(collectionPath, data)
-                    for (parent in parents) {
-                        val parentPath = "users/$userId/${parent.collectionPath}/${parent.entityId}"
-                        if (parentPath !in fetchedPaths) {
-                            parentRefs.add(parentPath)
-                        }
-                    }
-                }
+                parentRefs.addAll(parentRefsForSnapshot(snapshot, userId, fetchedPaths))
             }
 
             if (parentRefs.isEmpty()) break
 
             val parentSnapshots = fetchDocumentsParallel(parentRefs)
-            synchronized(cache) {
-                parentSnapshots.forEach { (path, snapshot) ->
-                    if (snapshot != null) {
-                        cache[path] = snapshot
-                        fetchedPaths.add(path)
-                    }
+            mergeIntoCache(fetchedPaths, parentSnapshots)
+            currentSnapshots = parentSnapshots.values.filterNotNull()
+        }
+    }
+
+    private fun mergeIntoCache(
+        fetchedPaths: MutableSet<String>,
+        snapshots: Map<String, DocumentSnapshot?>,
+    ) {
+        synchronized(cache) {
+            snapshots.forEach { (path, snapshot) ->
+                if (snapshot != null) {
+                    cache[path] = snapshot
+                    fetchedPaths.add(path)
                 }
             }
-            currentSnapshots = parentSnapshots.values.filterNotNull()
+        }
+    }
+
+    private fun parentRefsForSnapshot(
+        snapshot: DocumentSnapshot,
+        userId: String,
+        fetchedPaths: Set<String>,
+    ): List<String> {
+        val pathSegments = snapshot.reference.path.split("/")
+        if (pathSegments.size < 4) return emptyList()
+        val collectionPath = pathSegments[2]
+        val data = snapshot.data ?: emptyMap()
+        val parents = FirestoreSyncDependencyGraph.requiredParents(collectionPath, data)
+        return parents.mapNotNull { parent ->
+            val parentPath = "users/$userId/${parent.collectionPath}/${parent.entityId}"
+            if (parentPath !in fetchedPaths) parentPath else null
         }
     }
 

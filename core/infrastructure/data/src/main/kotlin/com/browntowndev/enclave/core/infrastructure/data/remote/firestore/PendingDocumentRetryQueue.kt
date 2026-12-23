@@ -54,30 +54,39 @@ internal class PendingDocumentRetryQueue(
             var madeProgress = false
             for (entry in snapshot) {
                 val outcome = runEntry(entry)
-                when (outcome) {
-                    EntryOutcome.SUCCESS -> {
-                        mutex.withLock { pending.removeAll { it.key == entry.key } }
-                        madeProgress = true
-                    }
-                    EntryOutcome.FK_RETRY -> {
-                        val drop =
-                            mutex.withLock {
-                                val current = pending.firstOrNull { it.key == entry.key } ?: return@withLock false
-                                current.attempts += 1
-                                current.attempts >= maxAttempts
-                            }
-                        if (drop) {
-                            mutex.withLock { pending.removeAll { it.key == entry.key } }
-                            onDrop(entry.key, SQLiteConstraintException("FK never resolved after $maxAttempts attempts"))
-                        }
-                    }
-                    EntryOutcome.PERMANENT_FAIL -> {
-                        mutex.withLock { pending.removeAll { it.key == entry.key } }
-                    }
-                }
+                if (applyOutcome(entry, outcome)) madeProgress = true
             }
             if (!madeProgress) return
         }
+    }
+
+    private suspend fun applyOutcome(
+        entry: Entry,
+        outcome: EntryOutcome,
+    ): Boolean =
+        when (outcome) {
+            EntryOutcome.SUCCESS -> {
+                mutex.withLock { pending.removeAll { it.key == entry.key } }
+                true
+            }
+            EntryOutcome.FK_RETRY -> handleFkRetry(entry)
+            EntryOutcome.PERMANENT_FAIL -> {
+                mutex.withLock { pending.removeAll { it.key == entry.key } }
+                false
+            }
+        }
+
+    private suspend fun handleFkRetry(entry: Entry): Boolean {
+        val drop =
+            mutex.withLock {
+                val current = pending.firstOrNull { it.key == entry.key } ?: return@withLock false
+                current.attempts += 1
+                current.attempts >= maxAttempts
+            }
+        if (!drop) return false
+        mutex.withLock { pending.removeAll { it.key == entry.key } }
+        onDrop(entry.key, SQLiteConstraintException("FK never resolved after $maxAttempts attempts"))
+        return false
     }
 
     suspend fun size(): Int = mutex.withLock { pending.size }

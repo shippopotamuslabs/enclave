@@ -59,48 +59,56 @@ class SyncStudioMediaToCloudUseCase
         ): Boolean {
             for (media in pendingUploads) {
                 if (!isSessionValid(userId)) return false
-                try {
-                    val path = "users/$userId/media/${media.id}"
-                    var downloadUrl: String? = null
-                    val stagingRemoteUrl = media.stagingDownloadUrl
-                    if (!stagingRemoteUrl.isNullOrBlank()) {
-                        if (cloudStoragePort.exists(path)) {
-                            downloadUrl = stagingRemoteUrl
-                        }
-                    }
-
-                    if (downloadUrl == null) {
-                        val fileBytes = syncPort.readLocalMediaBytes(media.mediaUri)
-                        if (fileBytes == null) {
-                            // Surface instead of silently dropping the row to FAILED
-                            // while the worker reports success (ENC-635).
-                            failures += IllegalStateException("Local media file missing for upload ${media.id}: ${media.mediaUri}")
-                            syncPort.markUploadFailed(media.id)
-                            continue
-                        }
-                        val encryptionResult =
-                            cryptoManager.encryptBytes(
-                                fileBytes,
-                                VaultAadContexts.cloudBlob("StudioMediaEntity", media.id),
-                            )
-                        val failure = encryptionResult.exceptionOrNull()
-                        if (failure != null) {
-                            failures += failure
-                            continue
-                        }
-                        cloudStoragePort.uploadBytes(path, encryptionResult.getOrThrow())
-                        downloadUrl = cloudStoragePort.downloadUrl(path)
-                        syncPort.updateStagingUrl(media.id, downloadUrl)
-                    }
-
-                    syncPort.markUploaded(media.id, downloadUrl)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failures += e
-                }
+                uploadPendingMedium(userId = userId, media = media, failures = failures)
             }
             return true
+        }
+
+        private suspend fun uploadPendingMedium(
+            userId: String,
+            media: com.browntowndev.enclave.application.port.repository.PendingStudioMediaUpload,
+            failures: MutableList<Throwable>,
+        ) {
+            try {
+                val path = "users/$userId/media/${media.id}"
+                var downloadUrl: String? = null
+                val stagingRemoteUrl = media.stagingDownloadUrl
+                if (!stagingRemoteUrl.isNullOrBlank()) {
+                    if (cloudStoragePort.exists(path)) {
+                        downloadUrl = stagingRemoteUrl
+                    }
+                }
+
+                if (downloadUrl == null) {
+                    val fileBytes = syncPort.readLocalMediaBytes(media.mediaUri)
+                    if (fileBytes == null) {
+                        // Surface instead of silently dropping the row to FAILED
+                        // while the worker reports success (ENC-635).
+                        failures += IllegalStateException("Local media file missing for upload ${media.id}: ${media.mediaUri}")
+                        syncPort.markUploadFailed(media.id)
+                        return
+                    }
+                    val encryptionResult =
+                        cryptoManager.encryptBytes(
+                            fileBytes,
+                            VaultAadContexts.cloudBlob("StudioMediaEntity", media.id),
+                        )
+                    val failure = encryptionResult.exceptionOrNull()
+                    if (failure != null) {
+                        failures += failure
+                        return
+                    }
+                    cloudStoragePort.uploadBytes(path, encryptionResult.getOrThrow())
+                    downloadUrl = cloudStoragePort.downloadUrl(path)
+                    syncPort.updateStagingUrl(media.id, downloadUrl)
+                }
+
+                syncPort.markUploaded(media.id, downloadUrl)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failures += e
+            }
         }
 
         private suspend fun deletePendingMedia(

@@ -45,32 +45,7 @@ internal class OpenAiSdkTurnStream(
         val state = StreamAccumulationState()
 
         try {
-            client.chat().completions().createStreaming(params).use { streamResponse ->
-                val iterator = streamResponse.stream().iterator()
-                while (currentCoroutineContext().isActive && runInterruptible { iterator.hasNext() }) {
-                    val event = runInterruptible { iterator.next() }
-                    val shouldStop = processStreamEvent(event, state, emitEvent)
-                    if (shouldStop) break
-                }
-
-                if (!state.finishedEmitted && currentCoroutineContext().isActive) {
-                    loggingPort.warning(
-                        tag,
-                        "Chat stream ended without finishReason model=$modelId " +
-                            "outputTextDeltas=${state.outputTextDeltaCount} " +
-                            "reasoningChars=${state.accumulatedReasoning.length} " +
-                            "toolCallDeltas=${state.trackedToolCalls.size}",
-                    )
-                    // Throw for every truncated stream — including reasoning-only (CoT) and
-                    // mid-tool-call truncation — so the agent loop retries instead of treating
-                    // a dropped connection as a completed turn. The message must contain
-                    // "stream ended unexpectedly" so retry classification treats it as transient.
-                    throw RuntimeException(
-                        "Model stream ended unexpectedly without finish signal " +
-                            "(provider=$provider model=$modelId)",
-                    )
-                }
-            }
+            consumeChatCompletionStream(params = params, state = state, emitEvent = emitEvent)
         } catch (e: OpenAIServiceException) {
             val detail = describeException(e)
             throw RuntimeException(detail, e)
@@ -121,6 +96,39 @@ internal class OpenAiSdkTurnStream(
             cacheWriteInputTokens = state.cacheWriteInputTokens,
             costUsd = state.costUsd,
         )
+    }
+
+    private suspend fun consumeChatCompletionStream(
+        params: ChatCompletionCreateParams,
+        state: StreamAccumulationState,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        client.chat().completions().createStreaming(params).use { streamResponse ->
+            val iterator = streamResponse.stream().iterator()
+            while (currentCoroutineContext().isActive && runInterruptible { iterator.hasNext() }) {
+                val event = runInterruptible { iterator.next() }
+                val shouldStop = processStreamEvent(event, state, emitEvent)
+                if (shouldStop) break
+            }
+
+            if (!state.finishedEmitted && currentCoroutineContext().isActive) {
+                loggingPort.warning(
+                    tag,
+                    "Chat stream ended without finishReason model=$modelId " +
+                        "outputTextDeltas=${state.outputTextDeltaCount} " +
+                        "reasoningChars=${state.accumulatedReasoning.length} " +
+                        "toolCallDeltas=${state.trackedToolCalls.size}",
+                )
+                // Throw for every truncated stream — including reasoning-only (CoT) and
+                // mid-tool-call truncation — so the agent loop retries instead of treating
+                // a dropped connection as a completed turn. The message must contain
+                // "stream ended unexpectedly" so retry classification treats it as transient.
+                throw RuntimeException(
+                    "Model stream ended unexpectedly without finish signal " +
+                        "(provider=$provider model=$modelId)",
+                )
+            }
+        }
     }
 
     suspend fun streamResponses(
