@@ -1,0 +1,45 @@
+# Gitleaks config for the weekly Security Secrets Sweep
+# (.github/workflows/security-secrets.yml, ENC-952).
+#
+# LOAD-BEARING: [extend] below must stay. Without it, a custom config
+# file REPLACES the default gitleaks rules instead of adding to them,
+# and the sweep silently detects nothing (verified locally against
+# gitleaks 8.30.1, ENC-952). With it, the default rules stay in force
+# and this file only allowlists paths whose findings are known
+# by-design false positives, each justified inline below. A path
+# lands here only after a human confirms the finding is not a real
+# credential — the weekly sweep opens the tracking issue precisely to
+# force that decision. GitHub push protection (repo setting, ENC-952)
+# guards every push independently of this file, allowlisted paths
+# included. No custom [[rules]]: the defaults are the point.
+
+[extend]
+useDefault = true
+
+[allowlist]
+paths = [
+  # ENC-224: Firebase client config committed by design (see ci.yml).
+  # The embedded key is a client API key whose protection is the API
+  # restriction configured for it in Google Cloud (owner-managed), not
+  # secrecy of this file; server credentials never live here.
+  '''app/google-services\.json$''',
+
+  # scripts/native-deps-pins.sh (ENC-716) holds only public upstream
+  # commit SHAs and a published SDK digest. TOKENIZERS_CPP_COMMIT
+  # trips generic-api-key on the word "token" in the variable name.
+  '''scripts/native-deps-pins\.sh$''',
+
+  # Telemetry scrubber / error-sanitizer / telemetry-transport test
+  # fixtures: these tests embed deliberately fake secret-shaped
+  # strings (tokens, auth headers, JWTs) to exercise redaction and
+  # transport code. Basename-anchored (no directory) because history
+  # findings sit under pre-move paths (e.g. core/data/ before the
+  # core/infrastructure/data move).
+  '''TelemetryPiiScrubberTest\.kt$''',
+  '''ChatInferenceErrorSanitizerTest\.kt$''',
+  '''ChatInferenceErrorClassifierTest\.kt$''',
+  '''ChatInferenceUserErrorSanitizerTest\.kt$''',
+  '''OperationOutcomePersistenceTest\.kt$''',
+  '''OtelTelemetryEmitterTest\.kt$''',
+  '''OkHttpTelemetryOtlpTransportTest\.kt$''',
+]

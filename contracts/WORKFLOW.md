@@ -39,7 +39,10 @@ PR titles follow the house format enforced by
   emulator soak (`nightly-soak`), and the quarantine sidecar.
 - **Weekly:** CodeQL (`codeql.yml`, Friday schedule) is the
   security-scanning signal. Findings surface as a failed scheduled
-  run for triage.
+  run for triage. The secret sweep (`security-secrets.yml`,
+  ENC-952) runs in the same Friday window (02:30 UTC) over full
+  git history; it is report-only and never gates a PR (push
+  protection is the at-push control).
 
 ## 3. Quarantine
 
