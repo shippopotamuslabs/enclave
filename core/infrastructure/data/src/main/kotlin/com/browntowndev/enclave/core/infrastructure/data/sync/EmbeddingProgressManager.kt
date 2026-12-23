@@ -46,50 +46,12 @@ internal fun computeSyncIndexingStatus(
 ): SyncIndexingStatus {
     val runningInitial = initialInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
     if (runningInitial != null) {
-        val applied =
-            runningInitial.progress
-                .getLong(InitialSyncWorker.KEY_APPLIED_COUNT, 0L)
-                .coerceAtLeast(0L)
-                .toInt()
-        val total =
-            runningInitial.progress
-                .getLong(InitialSyncWorker.KEY_TOTAL_ESTIMATE, -1L)
-                .takeIf { it > 0L }
-                ?.toInt()
-        val fraction =
-            runningInitial.progress
-                .getFloat(InitialSyncWorker.KEY_PROGRESS_FRACTION, -1f)
-                .takeIf { it >= 0f }
-                ?.coerceIn(0f, 1f)
-        return SyncIndexingStatus.Running(
-            phase = SyncIndexingPhase.CLOUD_SYNC,
-            appliedCount = applied,
-            totalCount = total,
-            progressFraction = fraction,
-        )
+        return runningInitialStatus(runningInitial)
     }
 
     val runningRegen = regenInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
     if (runningRegen != null) {
-        val current =
-            runningRegen.progress
-                .getInt(EmbeddingRegenerationWorker.KEY_CURRENT, 0)
-                .coerceAtLeast(0)
-        val total =
-            runningRegen.progress
-                .getInt(EmbeddingRegenerationWorker.KEY_TOTAL, -1)
-                .takeIf { it > 0 }
-        val fraction =
-            runningRegen.progress
-                .getFloat(EmbeddingRegenerationWorker.KEY_FRACTION, -1f)
-                .takeIf { it >= 0f }
-                ?.coerceIn(0f, 1f)
-        return SyncIndexingStatus.Running(
-            phase = SyncIndexingPhase.EMBEDDING_INDEXING,
-            appliedCount = current,
-            totalCount = total,
-            progressFraction = if (total != null) fraction else null,
-        )
+        return runningRegenStatus(runningRegen)
     }
 
     val failedInitial = initialInfos.firstOrNull { it.state == WorkInfo.State.FAILED }
@@ -117,4 +79,50 @@ internal fun computeSyncIndexingStatus(
     }
 
     return SyncIndexingStatus.Idle
+}
+
+private fun runningInitialStatus(runningInitial: WorkInfo): SyncIndexingStatus.Running {
+    val applied =
+        runningInitial.progress
+            .getLong(InitialSyncWorker.KEY_APPLIED_COUNT, 0L)
+            .coerceAtLeast(0L)
+            .toInt()
+    val total =
+        runningInitial.progress
+            .getLong(InitialSyncWorker.KEY_TOTAL_ESTIMATE, -1L)
+            .takeIf { it > 0L }
+            ?.toInt()
+    val fraction =
+        runningInitial.progress
+            .getFloat(InitialSyncWorker.KEY_PROGRESS_FRACTION, -1f)
+            .takeIf { it >= 0f }
+            ?.coerceIn(0f, 1f)
+    return SyncIndexingStatus.Running(
+        phase = SyncIndexingPhase.CLOUD_SYNC,
+        appliedCount = applied,
+        totalCount = total,
+        progressFraction = fraction,
+    )
+}
+
+private fun runningRegenStatus(runningRegen: WorkInfo): SyncIndexingStatus.Running {
+    val current =
+        runningRegen.progress
+            .getInt(EmbeddingRegenerationWorker.KEY_CURRENT, 0)
+            .coerceAtLeast(0)
+    val total =
+        runningRegen.progress
+            .getInt(EmbeddingRegenerationWorker.KEY_TOTAL, -1)
+            .takeIf { it > 0 }
+    val fraction =
+        runningRegen.progress
+            .getFloat(EmbeddingRegenerationWorker.KEY_FRACTION, -1f)
+            .takeIf { it >= 0f }
+            ?.coerceIn(0f, 1f)
+    return SyncIndexingStatus.Running(
+        phase = SyncIndexingPhase.EMBEDDING_INDEXING,
+        appliedCount = current,
+        totalCount = total,
+        progressFraction = if (total != null) fraction else null,
+    )
 }

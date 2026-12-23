@@ -41,54 +41,23 @@ open class PersistVoiceTurnUseCase
             }
 
             if (hasUserText) {
-                val userPromptResult =
-                    createUserMessageUseCase(
-                        Message(
-                            id = MessageId(UUID.randomUUID().toString()),
-                            role = Role.USER,
-                            chatId = chatId,
-                            messageState = MessageState.COMPLETE,
-                            content = Content(text = userText),
-                        ),
-                    )
-                val resolvedChatId = userPromptResult.chatId
-                if (wasNewChat && userText.isNotBlank()) {
-                    val prompt = userText
-                    CoroutineScope(coroutineContext).launch {
-                        generateChatTitleUseCase(resolvedChatId, prompt)
-                    }
-                }
-                if (hasAssistantText) {
-                    saveAssistantMessage(
-                        chatId = resolvedChatId,
-                        assistantText = assistantText,
-                        createdAtMillis = userPromptResult.userMessageCreatedAtMillis + ASSISTANT_CREATED_AT_OFFSET_MS,
-                        webSearchSources = webSearchSources,
-                        assistantMessageId = assistantMessageId,
-                    )
-                }
-                return resolvedChatId
-            }
-
-            if (chatId == null) {
-                val userPromptResult =
-                    createUserMessageUseCase(
-                        Message(
-                            id = MessageId(UUID.randomUUID().toString()),
-                            role = Role.USER,
-                            chatId = null,
-                            messageState = MessageState.COMPLETE,
-                            content = Content(text = assistantText),
-                        ),
-                    )
-                saveAssistantMessage(
-                    chatId = userPromptResult.chatId,
+                return persistUserVoiceTurn(
+                    chatId = chatId,
+                    userText = userText,
                     assistantText = assistantText,
-                    createdAtMillis = userPromptResult.userMessageCreatedAtMillis + ASSISTANT_CREATED_AT_OFFSET_MS,
+                    hasAssistantText = hasAssistantText,
+                    wasNewChat = wasNewChat,
                     webSearchSources = webSearchSources,
                     assistantMessageId = assistantMessageId,
                 )
-                return userPromptResult.chatId
+            }
+
+            if (chatId == null) {
+                return persistAssistantOnlyNewChat(
+                    assistantText = assistantText,
+                    webSearchSources = webSearchSources,
+                    assistantMessageId = assistantMessageId,
+                )
             }
 
             saveAssistantMessage(
@@ -99,6 +68,69 @@ open class PersistVoiceTurnUseCase
                 assistantMessageId = assistantMessageId,
             )
             return chatId
+        }
+
+        private suspend fun persistUserVoiceTurn(
+            chatId: ChatId?,
+            userText: String,
+            assistantText: String,
+            hasAssistantText: Boolean,
+            wasNewChat: Boolean,
+            webSearchSources: List<WebSearchSource>,
+            assistantMessageId: MessageId?,
+        ): ChatId {
+            val userPromptResult =
+                createUserMessageUseCase(
+                    Message(
+                        id = MessageId(UUID.randomUUID().toString()),
+                        role = Role.USER,
+                        chatId = chatId,
+                        messageState = MessageState.COMPLETE,
+                        content = Content(text = userText),
+                    ),
+                )
+            val resolvedChatId = userPromptResult.chatId
+            if (wasNewChat && userText.isNotBlank()) {
+                val prompt = userText
+                CoroutineScope(coroutineContext).launch {
+                    generateChatTitleUseCase(resolvedChatId, prompt)
+                }
+            }
+            if (hasAssistantText) {
+                saveAssistantMessage(
+                    chatId = resolvedChatId,
+                    assistantText = assistantText,
+                    createdAtMillis = userPromptResult.userMessageCreatedAtMillis + ASSISTANT_CREATED_AT_OFFSET_MS,
+                    webSearchSources = webSearchSources,
+                    assistantMessageId = assistantMessageId,
+                )
+            }
+            return resolvedChatId
+        }
+
+        private suspend fun persistAssistantOnlyNewChat(
+            assistantText: String,
+            webSearchSources: List<WebSearchSource>,
+            assistantMessageId: MessageId?,
+        ): ChatId {
+            val userPromptResult =
+                createUserMessageUseCase(
+                    Message(
+                        id = MessageId(UUID.randomUUID().toString()),
+                        role = Role.USER,
+                        chatId = null,
+                        messageState = MessageState.COMPLETE,
+                        content = Content(text = assistantText),
+                    ),
+                )
+            saveAssistantMessage(
+                chatId = userPromptResult.chatId,
+                assistantText = assistantText,
+                createdAtMillis = userPromptResult.userMessageCreatedAtMillis + ASSISTANT_CREATED_AT_OFFSET_MS,
+                webSearchSources = webSearchSources,
+                assistantMessageId = assistantMessageId,
+            )
+            return userPromptResult.chatId
         }
 
         private suspend fun saveAssistantMessage(

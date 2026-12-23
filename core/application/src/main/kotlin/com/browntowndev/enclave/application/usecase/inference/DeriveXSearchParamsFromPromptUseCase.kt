@@ -205,6 +205,49 @@ class DeriveXSearchParamsFromPromptUseCase {
             )
         }
 
+        val (phrases, hashtags, mentions) =
+            extractPromptEntities(
+                prompt = prompt,
+                phraseRegex = phraseRegex,
+                hashtagRegex = hashtagRegex,
+                mentionRegex = mentionRegex,
+            )
+
+        val keywords =
+            extractPromptKeywords(
+                prompt = prompt,
+                phraseRegex = phraseRegex,
+                hashtagRegex = hashtagRegex,
+                mentionRegex = mentionRegex,
+            )
+
+        val params =
+            buildBoundedXSearchParams(
+                keywords = keywords,
+                phrases = phrases,
+                hashtags = hashtags,
+                mentions = mentions,
+            )
+
+        val totalTermsSize =
+            (params.keywords?.size ?: 0) +
+                (params.phrases?.size ?: 0) +
+                (params.hashtags?.size ?: 0) +
+                (params.mentions?.size ?: 0)
+
+        if (totalTermsSize == 0) {
+            return DeriveXSearchParamsResult(params = null, skipReason = "No search terms extracted")
+        }
+
+        return DeriveXSearchParamsResult(params = params, skipReason = null)
+    }
+
+    private fun extractPromptEntities(
+        prompt: String,
+        phraseRegex: Regex,
+        hashtagRegex: Regex,
+        mentionRegex: Regex,
+    ): Triple<List<String>, List<String>, List<String>> {
         val phrases =
             phraseRegex
                 .findAll(prompt)
@@ -223,7 +266,15 @@ class DeriveXSearchParamsFromPromptUseCase {
                 .map { it.groupValues[1] }
                 .toList()
                 .distinct()
+        return Triple(phrases, hashtags, mentions)
+    }
 
+    private fun extractPromptKeywords(
+        prompt: String,
+        phraseRegex: Regex,
+        hashtagRegex: Regex,
+        mentionRegex: Regex,
+    ): List<String> {
         // Strip quoted phrases, hashtags, mentions, and URLs from keyword search text
         val remainingText =
             prompt
@@ -240,8 +291,15 @@ class DeriveXSearchParamsFromPromptUseCase {
                 .map { it.trim().lowercase() }
                 .filter { it.isNotEmpty() }
 
-        val keywords = tokens.filter { it !in stopWords }.distinct().take(6)
+        return tokens.filter { it !in stopWords }.distinct().take(6)
+    }
 
+    private fun buildBoundedXSearchParams(
+        keywords: List<String>,
+        phrases: List<String>,
+        hashtags: List<String>,
+        mentions: List<String>,
+    ): XSearchParams {
         var currentKeywords = keywords.toMutableList()
         var params =
             XSearchParams(
@@ -256,17 +314,6 @@ class DeriveXSearchParamsFromPromptUseCase {
             currentKeywords.removeAt(currentKeywords.lastIndex)
             params = params.copy(keywords = currentKeywords.takeIf { it.isNotEmpty() })
         }
-
-        val totalTermsSize =
-            (params.keywords?.size ?: 0) +
-                (params.phrases?.size ?: 0) +
-                (params.hashtags?.size ?: 0) +
-                (params.mentions?.size ?: 0)
-
-        if (totalTermsSize == 0) {
-            return DeriveXSearchParamsResult(params = null, skipReason = "No search terms extracted")
-        }
-
-        return DeriveXSearchParamsResult(params = params, skipReason = null)
+        return params
     }
 }

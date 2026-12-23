@@ -125,42 +125,13 @@ class FirestoreShareRepository
             val secretKey = SecretKeySpec(key, "AES")
 
             val sharedMessages =
-                messages.map { message ->
-                    val attachedImageMediaIds =
-                        uploadEncryptedMedia(
-                            uris = message.content.imageUris,
-                            shareId = shareId,
-                            secretKey = secretKey,
-                            mediaPaths = mediaPaths,
-                            mediaList = mediaList,
-                        )
-                    val generatedMediaIds =
-                        uploadEncryptedMedia(
-                            uris = message.content.generatedMediaUris,
-                            shareId = shareId,
-                            secretKey = secretKey,
-                            mediaPaths = mediaPaths,
-                            mediaList = mediaList,
-                        )
-
-                    val fileAttachments =
-                        message.content.fileAttachments.map { attachment ->
-                            com.browntowndev.enclave.domain.model.share.SharedFileAttachment(
-                                name = attachment.name,
-                                content = attachment.content,
-                            )
-                        }
-
-                    SharedMessage(
-                        role = message.role.name.lowercase(),
-                        content = message.content.text,
-                        timestamp = message.createdAt ?: System.currentTimeMillis(),
-                        modelDisplayName = message.modelType?.name ?: "",
-                        attachedImageMediaIds = attachedImageMediaIds,
-                        generatedMediaIds = generatedMediaIds,
-                        fileAttachments = fileAttachments,
-                    )
-                }
+                buildSharedMessages(
+                    messages = messages,
+                    shareId = shareId,
+                    secretKey = secretKey,
+                    mediaPaths = mediaPaths,
+                    mediaList = mediaList,
+                )
 
             val payload =
                 com.browntowndev.enclave.domain.model.share.SharedChat(
@@ -173,6 +144,81 @@ class FirestoreShareRepository
                     sourceChatId = chatId?.value,
                 )
 
+            val encrypted =
+                encryptSharedPayload(
+                    payload = payload,
+                    secretKey = secretKey,
+                    salt = salt,
+                    key = key,
+                )
+
+            val (finalShareId, shareUrl) =
+                uploadSharePayload(
+                    shareId = shareId,
+                    encrypted = encrypted,
+                    mediaPaths = mediaPaths,
+                )
+
+            return payload.copy(id = finalShareId, shareUrl = shareUrl)
+        }
+
+        private class EncryptedSharePayload(
+            val base64Payload: String,
+            val base64Iv: String,
+            val base64Salt: String,
+            val base64Key: String,
+        )
+
+        private suspend fun buildSharedMessages(
+            messages: List<Message>,
+            shareId: String,
+            secretKey: SecretKeySpec,
+            mediaPaths: MutableList<String>,
+            mediaList: MutableList<com.browntowndev.enclave.domain.model.share.SharedMedia>,
+        ): List<SharedMessage> =
+            messages.map { message ->
+                val attachedImageMediaIds =
+                    uploadEncryptedMedia(
+                        uris = message.content.imageUris,
+                        shareId = shareId,
+                        secretKey = secretKey,
+                        mediaPaths = mediaPaths,
+                        mediaList = mediaList,
+                    )
+                val generatedMediaIds =
+                    uploadEncryptedMedia(
+                        uris = message.content.generatedMediaUris,
+                        shareId = shareId,
+                        secretKey = secretKey,
+                        mediaPaths = mediaPaths,
+                        mediaList = mediaList,
+                    )
+
+                val fileAttachments =
+                    message.content.fileAttachments.map { attachment ->
+                        com.browntowndev.enclave.domain.model.share.SharedFileAttachment(
+                            name = attachment.name,
+                            content = attachment.content,
+                        )
+                    }
+
+                SharedMessage(
+                    role = message.role.name.lowercase(),
+                    content = message.content.text,
+                    timestamp = message.createdAt ?: System.currentTimeMillis(),
+                    modelDisplayName = message.modelType?.name ?: "",
+                    attachedImageMediaIds = attachedImageMediaIds,
+                    generatedMediaIds = generatedMediaIds,
+                    fileAttachments = fileAttachments,
+                )
+            }
+
+        private fun encryptSharedPayload(
+            payload: com.browntowndev.enclave.domain.model.share.SharedChat,
+            secretKey: SecretKeySpec,
+            salt: ByteArray,
+            key: ByteArray,
+        ): EncryptedSharePayload {
             val json = Json.encodeToString(payload.toDto())
             val encryptedData = encryptBytes(json.toByteArray(StandardCharsets.UTF_8), secretKey)
             val ivBytes = encryptedData.copyOfRange(0, IV_LENGTH_BYTES)
@@ -182,17 +228,29 @@ class FirestoreShareRepository
             val base64Iv = Base64.getEncoder().encodeToString(ivBytes)
             val base64Salt = Base64.getEncoder().encodeToString(salt)
             val base64Key = Base64.getUrlEncoder().withoutPadding().encodeToString(key)
+            return EncryptedSharePayload(
+                base64Payload = base64Payload,
+                base64Iv = base64Iv,
+                base64Salt = base64Salt,
+                base64Key = base64Key,
+            )
+        }
 
+        private suspend fun uploadSharePayload(
+            shareId: String,
+            encrypted: EncryptedSharePayload,
+            mediaPaths: MutableList<String>,
+        ): Pair<String, String> {
             val result =
                 functions
                     .getHttpsCallable("uploadSharedChat")
                     .call(
                         mapOf(
                             "shareId" to shareId,
-                            "encryptedPayload" to base64Payload,
-                            "iv" to base64Iv,
+                            "encryptedPayload" to encrypted.base64Payload,
+                            "iv" to encrypted.base64Iv,
                             "encryptionVersion" to ENCRYPTION_VERSION,
-                            "salt" to base64Salt,
+                            "salt" to encrypted.base64Salt,
                             "mediaPaths" to mediaPaths,
                         ),
                     ).await()
@@ -201,9 +259,8 @@ class FirestoreShareRepository
             val data = result.data as Map<String, Any>
             val finalShareId = data["shareId"] as String
             val originalShareUrl = data["shareUrl"] as String
-            val shareUrl = originalShareUrl.withOneTimeKey(base64Key)
-
-            return payload.copy(id = finalShareId, shareUrl = shareUrl)
+            val shareUrl = originalShareUrl.withOneTimeKey(encrypted.base64Key)
+            return finalShareId to shareUrl
         }
 
         private suspend fun uploadEncryptedMedia(

@@ -83,6 +83,35 @@ internal fun runTitleGeneration(
             userMessage = userMessage,
         )
 
+    val decoderContext =
+        buildDecoderContext(
+            session = session,
+            config = config,
+            loggingPort = loggingPort,
+        )
+    val (generatedIds, outputShape) =
+        runGreedyDecoding(
+            context = decoderContext,
+            promptIds = promptIds,
+            isCancelled = isCancelled,
+        )
+
+    if (generatedIds.isEmpty()) {
+        loggingPort.warning(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
+    }
+
+    return buildGenerationDebug(
+        tokenizer = tokenizer,
+        generatedIds = generatedIds,
+        outputShape = outputShape,
+    )
+}
+
+private fun buildDecoderContext(
+    session: ai.onnxruntime.OrtSession,
+    config: TitleGenAssetConfig,
+    loggingPort: LocalLoggingPort,
+): DecoderContext {
     val environment = ai.onnxruntime.OrtEnvironment.getEnvironment()
     val inputInfo = session.inputInfo
 
@@ -98,28 +127,23 @@ internal fun runTitleGeneration(
         )
     val numLogitsToKeepTensor = createNumLogitsToKeepTensor(environment)
 
-    val decoderContext =
-        DecoderContext(
-            environment = environment,
-            session = session,
-            config = config,
-            inputInfo = inputInfo,
-            loggingPort = loggingPort,
-            numLogitsToKeepTensor = numLogitsToKeepTensor,
-            initialConvCaches = initialConvCaches,
-            initialKvCaches = initialKvCaches,
-        )
-    val (generatedIds, outputShape) =
-        runGreedyDecoding(
-            context = decoderContext,
-            promptIds = promptIds,
-            isCancelled = isCancelled,
-        )
+    return DecoderContext(
+        environment = environment,
+        session = session,
+        config = config,
+        inputInfo = inputInfo,
+        loggingPort = loggingPort,
+        numLogitsToKeepTensor = numLogitsToKeepTensor,
+        initialConvCaches = initialConvCaches,
+        initialKvCaches = initialKvCaches,
+    )
+}
 
-    if (generatedIds.isEmpty()) {
-        loggingPort.warning(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
-    }
-
+private fun buildGenerationDebug(
+    tokenizer: Lfm2BpeTokenizer,
+    generatedIds: List<Int>,
+    outputShape: String?,
+): GenerationDebug {
     val rawDecode: String? =
         if (generatedIds.isEmpty()) {
             null

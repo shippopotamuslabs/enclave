@@ -59,20 +59,7 @@ open class ImageInspectToolExecutor
                     "modelType=${request.modelType} tool=${request.toolName} question=$question",
             )
 
-            val chatId = request.chatId
-            if (chatId == null) {
-                loggingPort.warning(
-                    TAG,
-                    "Image inspect tool invoked without chat context " +
-                        "(chatId=$chatId, userMessageId=${request.userMessageId})",
-                )
-                return ToolExecutionResult(
-                    toolName = request.toolName,
-                    resultJson =
-                        """{"error": "no context", """ +
-                            """"message": "Image inspection requires chat context that is not available in this execution path."}""",
-                )
-            }
+            val chatId = request.chatId ?: return missingChatContextResult(request)
 
             val resolvedTarget =
                 resolveTarget(
@@ -111,6 +98,34 @@ open class ImageInspectToolExecutor
                     )
                 }
 
+            return imageInspectSuccess(
+                request = request,
+                resolvedTarget = resolvedTarget,
+                question = question,
+                analysis = analysis,
+            )
+        }
+
+        private fun missingChatContextResult(request: ToolCallRequest): ToolExecutionResult {
+            loggingPort.warning(
+                TAG,
+                "Image inspect tool invoked without chat context " +
+                    "(chatId=${request.chatId}, userMessageId=${request.userMessageId})",
+            )
+            return ToolExecutionResult(
+                toolName = request.toolName,
+                resultJson =
+                    """{"error": "no context", """ +
+                        """"message": "Image inspection requires chat context that is not available in this execution path."}""",
+            )
+        }
+
+        private fun imageInspectSuccess(
+            request: ToolCallRequest,
+            resolvedTarget: ResolvedImageTarget,
+            question: String,
+            analysis: String,
+        ): ToolExecutionResult {
             loggingPort.info(
                 TAG,
                 "Image inspect tool execution complete provider=${request.provider} " +

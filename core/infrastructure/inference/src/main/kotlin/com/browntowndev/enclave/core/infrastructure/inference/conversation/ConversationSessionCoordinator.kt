@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SamplerConfig
+import com.google.ai.edge.litertlm.ConversationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -36,6 +37,70 @@ internal class ConversationSessionCoordinator(
         val requestCancellationEpoch = cancellationGate.cancellationEpoch.get()
         ensureRequestActive(requestId, requestCancellationEpoch, "Request cancelled before initialization")
 
+        val requestPlan =
+            resolveConversationRequestPlan(
+                modelType = modelType,
+                configId = configId,
+                options = options,
+                activeConfig = activeConfig,
+            )
+
+        val changeFlags =
+            detectConversationChanges(
+                modelPath = modelPath,
+                desiredSignature = requestPlan.desiredSignature,
+            )
+
+        handleResourceRecreation(
+            engineChanged = changeFlags.engineChanged,
+            conversationChanged = changeFlags.conversationChanged,
+            modelType = modelType,
+            configId = configId,
+            modelPath = modelPath,
+            resolvedThinkingEnabled = requestPlan.resolvedThinkingEnabled,
+            onLoadingStarted = onLoadingStarted,
+            requestId = requestId,
+            requestCancellationEpoch = requestCancellationEpoch,
+            activeConfig = activeConfig,
+            isMultimodal = isMultimodal,
+        )
+
+        val eng = cache.engine ?: throw IllegalStateException("Engine not initialized")
+        val resolvedContextWindow = activeConfig.contextWindow ?: ConversationSignatureCache.DEFAULT_CONTEXT_WINDOW
+        return finishConversationSetup(
+            requestPlan = requestPlan,
+            changeFlags = changeFlags,
+            modelType = modelType,
+            configId = configId,
+            modelPath = modelPath,
+            activeConfig = activeConfig,
+            options = options,
+            contextWindow = resolvedContextWindow,
+            requestId = requestId,
+            requestCancellationEpoch = requestCancellationEpoch,
+            engine = eng,
+        )
+    }
+
+    private class ConversationRequestPlan(
+        val resolvedThinkingEnabled: Boolean,
+        val resolvedSystemPrompt: String,
+        val targetSamplerConfig: SamplerConfig,
+        val desiredSignature: ConversationSignature,
+    )
+
+    private class ConversationChangeFlags(
+        val engineChanged: Boolean,
+        val conversationChanged: Boolean,
+        val conversationRecreated: Boolean,
+    )
+
+    private fun resolveConversationRequestPlan(
+        modelType: ModelType,
+        configId: LocalModelConfigurationId,
+        options: GenerationOptions?,
+        activeConfig: ActiveModelConfiguration,
+    ): ConversationRequestPlan {
         val resolvedThinkingEnabled = activeConfig.thinkingEnabled
         val resolvedSystemPrompt = options?.systemPrompt ?: activeConfig.systemPrompt ?: SystemPromptTemplates.DEFAULT
         val targetSamplerConfig = resolveSamplerConfig(options, activeConfig)
@@ -49,7 +114,18 @@ internal class ConversationSessionCoordinator(
                 options = options,
                 cachedActiveToolNames = cache.activeToolNames,
             )
+        return ConversationRequestPlan(
+            resolvedThinkingEnabled = resolvedThinkingEnabled,
+            resolvedSystemPrompt = resolvedSystemPrompt,
+            targetSamplerConfig = targetSamplerConfig,
+            desiredSignature = desiredSignature,
+        )
+    }
 
+    private fun detectConversationChanges(
+        modelPath: String,
+        desiredSignature: ConversationSignature,
+    ): ConversationChangeFlags {
         val engineChanged = cache.currentModelPath != modelPath || cache.engine == null
         val conversationChanged =
             cache.currentSignature != desiredSignature ||
@@ -57,37 +133,44 @@ internal class ConversationSessionCoordinator(
                 cache.conversation?.isAlive != true ||
                 cache.hasTransientToolResults
         val conversationRecreated = engineChanged || conversationChanged
-
-        handleResourceRecreation(
+        return ConversationChangeFlags(
             engineChanged = engineChanged,
             conversationChanged = conversationChanged,
-            modelType = modelType,
-            configId = configId,
-            modelPath = modelPath,
-            resolvedThinkingEnabled = resolvedThinkingEnabled,
-            onLoadingStarted = onLoadingStarted,
-            requestId = requestId,
-            requestCancellationEpoch = requestCancellationEpoch,
-            activeConfig = activeConfig,
-            isMultimodal = isMultimodal,
+            conversationRecreated = conversationRecreated,
         )
+    }
 
-        val eng = cache.engine ?: throw IllegalStateException("Engine not initialized")
-        val resolvedContextWindow = activeConfig.contextWindow ?: ConversationSignatureCache.DEFAULT_CONTEXT_WINDOW
+    private suspend fun finishConversationSetup(
+        requestPlan: ConversationRequestPlan,
+        changeFlags: ConversationChangeFlags,
+        modelType: ModelType,
+        configId: LocalModelConfigurationId,
+        modelPath: String,
+        activeConfig: ActiveModelConfiguration,
+        options: GenerationOptions?,
+        contextWindow: Int,
+        requestId: Int,
+        requestCancellationEpoch: Int,
+        engine: com.google.ai.edge.litertlm.Engine,
+    ): OnDeviceConversationPort {
         ensureConversationExists(
             modelType = modelType,
-            desiredSignature = desiredSignature,
-            resolvedSystemPrompt = resolvedSystemPrompt,
-            targetSamplerConfig = targetSamplerConfig,
+            desiredSignature = requestPlan.desiredSignature,
+            resolvedSystemPrompt = requestPlan.resolvedSystemPrompt,
+            targetSamplerConfig = requestPlan.targetSamplerConfig,
             options = options,
             modelPath = modelPath,
-            contextWindow = resolvedContextWindow,
+            contextWindow = contextWindow,
             requestId = requestId,
             requestCancellationEpoch = requestCancellationEpoch,
-            engine = eng,
+            engine = engine,
         )
 
-        ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled immediately after conversation setup")
+        ensureRequestActive(
+            requestId,
+            requestCancellationEpoch,
+            "Cancelled immediately after conversation setup",
+        )
 
         val liteRtConversation = cache.conversation ?: throw IllegalStateException("Conversation not initialized")
         val port =
@@ -98,17 +181,17 @@ internal class ConversationSessionCoordinator(
             )
 
         updateCacheAfterSuccess(
-            desiredSignature = desiredSignature,
+            desiredSignature = requestPlan.desiredSignature,
             modelType = modelType,
             configId = configId,
-            resolvedThinkingEnabled = resolvedThinkingEnabled,
-            resolvedSystemPrompt = resolvedSystemPrompt,
+            resolvedThinkingEnabled = requestPlan.resolvedThinkingEnabled,
+            resolvedSystemPrompt = requestPlan.resolvedSystemPrompt,
             activeConfig = activeConfig,
-            targetSamplerConfig = targetSamplerConfig,
+            targetSamplerConfig = requestPlan.targetSamplerConfig,
             modelPath = modelPath,
             options = options,
-            engineChanged = engineChanged,
-            conversationRecreated = conversationRecreated,
+            engineChanged = changeFlags.engineChanged,
+            conversationRecreated = changeFlags.conversationRecreated,
         )
 
         return port
@@ -196,6 +279,52 @@ internal class ConversationSessionCoordinator(
         cache.conversation = null
         cache.conversationPort = null
 
+        val conversationConfig =
+            buildSetupConversationConfig(
+                modelType = modelType,
+                desiredSignature = desiredSignature,
+                resolvedSystemPrompt = resolvedSystemPrompt,
+                targetSamplerConfig = targetSamplerConfig,
+                options = options,
+                modelPath = modelPath,
+                contextWindow = contextWindow,
+                requestId = requestId,
+            )
+
+        ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled during conversation setup")
+
+        loggingPort.debug(
+            TAG,
+            "Creating LiteRT conversation for modelType=$modelType historySize=${cache.history.size} " +
+                "hasSearchTool=${desiredSignature.hasSearchTool} memoryBeforeCreate=${memoryDiagnostics.snapshot()}",
+        )
+        cache.conversation = engine.createConversation(conversationConfig)
+        loggingPort.debug(
+            TAG,
+            "LiteRT conversation created for modelType=$modelType memoryAfterCreate=${memoryDiagnostics.snapshot()}",
+        )
+
+        if (
+            !currentCoroutineContext().isActive ||
+            !cancellationGate.isRequestActive(requestId) ||
+            cancellationGate.cancellationEpoch.get() != requestCancellationEpoch
+        ) {
+            loggingPort.warning(TAG, "getConversation cancelled after conversation creation - cleaning up")
+            factory.closeConversation()
+            throw CancellationException("Cancelled immediately after conversation setup")
+        }
+    }
+
+    private fun buildSetupConversationConfig(
+        modelType: ModelType,
+        desiredSignature: ConversationSignature,
+        resolvedSystemPrompt: String,
+        targetSamplerConfig: SamplerConfig,
+        options: GenerationOptions?,
+        modelPath: String,
+        contextWindow: Int,
+        requestId: Int,
+    ): ConversationConfig {
         val turnSnapshot =
             LiteRtTurnSnapshot(
                 requestId = requestId,
@@ -226,39 +355,15 @@ internal class ConversationSessionCoordinator(
         val preloadNames = options?.activeTools?.map { it.name }.orEmpty()
         cache.toolActivationRegistry.seedTurnPreservingDiscovered(preloadNames)
         val seededActive = cache.toolActivationRegistry.orderedActiveNames()
-        val conversationConfig =
-            buildConversationConfig(
-                signature = desiredSignature,
-                systemPrompt = resolvedSystemPrompt,
-                history = cache.history,
-                samplerConfig = targetSamplerConfig,
-                activeBackendIsNpu = cache.activeBackendIsNpu,
-                toolContext = toolContext,
-                activeToolNames = seededActive,
-            )
-
-        ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled during conversation setup")
-
-        loggingPort.debug(
-            TAG,
-            "Creating LiteRT conversation for modelType=$modelType historySize=${cache.history.size} " +
-                "hasSearchTool=${desiredSignature.hasSearchTool} memoryBeforeCreate=${memoryDiagnostics.snapshot()}",
+        return buildConversationConfig(
+            signature = desiredSignature,
+            systemPrompt = resolvedSystemPrompt,
+            history = cache.history,
+            samplerConfig = targetSamplerConfig,
+            activeBackendIsNpu = cache.activeBackendIsNpu,
+            toolContext = toolContext,
+            activeToolNames = seededActive,
         )
-        cache.conversation = engine.createConversation(conversationConfig)
-        loggingPort.debug(
-            TAG,
-            "LiteRT conversation created for modelType=$modelType memoryAfterCreate=${memoryDiagnostics.snapshot()}",
-        )
-
-        if (
-            !currentCoroutineContext().isActive ||
-            !cancellationGate.isRequestActive(requestId) ||
-            cancellationGate.cancellationEpoch.get() != requestCancellationEpoch
-        ) {
-            loggingPort.warning(TAG, "getConversation cancelled after conversation creation - cleaning up")
-            factory.closeConversation()
-            throw CancellationException("Cancelled immediately after conversation setup")
-        }
     }
 
     private fun updateCacheAfterSuccess(

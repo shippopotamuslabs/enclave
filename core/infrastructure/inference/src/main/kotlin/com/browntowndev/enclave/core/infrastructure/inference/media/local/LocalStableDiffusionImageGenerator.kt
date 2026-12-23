@@ -77,63 +77,83 @@ open class LocalStableDiffusionImageGenerator
                     throw LocalImageGenerationError.Busy()
                 }
                 try {
-                    onProgress(ImageGenerationProgress.LoadingModel)
-                    val started = System.currentTimeMillis()
-                    onProgress(
-                        ImageGenerationProgress.Generating(
-                            step = 0,
-                            totalSteps = normalized.diffusionSteps,
-                        ),
+                    runLockedGeneration(
+                        prompt = prompt,
+                        target = target,
+                        settings = settings,
+                        normalized = normalized,
+                        outputDir = outputDir,
+                        outputPrefix = outputPrefix,
+                        onProgress = onProgress,
                     )
-                    val referenceUri = settings.referenceImageUri
-                    val mode = resolveGenerationMode(referenceUri)
-                    requireImg2ImgCapability(mode = mode, target = target)
-                    var initImage: InitImagePreparation? = null
-                    try {
-                        initImage =
-                            prepareInitImage(
-                                referenceUri = referenceUri,
-                                outputDir = outputDir,
-                                target = target,
-                            )
-                        val nativeRequest =
-                            buildNativeLocalRequest(
-                                prompt = prompt,
-                                target = target,
-                                settings = settings,
-                                normalized = normalized,
-                                outputPrefix = outputPrefix,
-                                mode = mode,
-                                initImagePath = initImage.path,
-                            )
-                        logNativeGenerationRequest(
-                            prompt = prompt,
-                            target = target,
-                            nativeRequest = nativeRequest,
-                        )
-                        val output =
-                            runEngineGeneration(
-                                nativeRequest = nativeRequest,
-                                started = started,
-                                onProgress = onProgress,
-                            )
-                        onProgress(ImageGenerationProgress.SavingOutput)
-                        LocalStableDiffusionGenerationResult(
-                            outputFileReferences = output.outputPaths,
-                            width = output.width,
-                            height = output.height,
-                            elapsedMillis = output.elapsedMillis,
-                            backend = target.selectedBackend,
-                        )
-                    } finally {
-                        initImage?.file?.delete()
-                    }
                 } finally {
                     inferenceLockManager.releaseLock(InferenceType.ON_DEVICE)
                 }
             }.recoverCatching { cause ->
                 mapGenerationFailure(cause = cause, target = target)
             }
+
+        private suspend fun runLockedGeneration(
+            prompt: String,
+            target: ImageGenerationTarget.LocalStableDiffusion,
+            settings: ImageGenerationSettings,
+            normalized: NormalizedLocalImageGenerationRequest,
+            outputDir: File,
+            outputPrefix: String,
+            onProgress: (ImageGenerationProgress) -> Unit,
+        ): LocalStableDiffusionGenerationResult {
+            onProgress(ImageGenerationProgress.LoadingModel)
+            val started = System.currentTimeMillis()
+            onProgress(
+                ImageGenerationProgress.Generating(
+                    step = 0,
+                    totalSteps = normalized.diffusionSteps,
+                ),
+            )
+            val referenceUri = settings.referenceImageUri
+            val mode = resolveGenerationMode(referenceUri)
+            requireImg2ImgCapability(mode = mode, target = target)
+            var initImage: InitImagePreparation? = null
+            try {
+                initImage =
+                    prepareInitImage(
+                        referenceUri = referenceUri,
+                        outputDir = outputDir,
+                        target = target,
+                    )
+                val nativeRequest =
+                    buildNativeLocalRequest(
+                        prompt = prompt,
+                        target = target,
+                        settings = settings,
+                        normalized = normalized,
+                        outputPrefix = outputPrefix,
+                        mode = mode,
+                        initImagePath = initImage.path,
+                    )
+                logNativeGenerationRequest(
+                    prompt = prompt,
+                    target = target,
+                    nativeRequest = nativeRequest,
+                )
+                val output =
+                    runEngineGeneration(
+                        nativeRequest = nativeRequest,
+                        started = started,
+                        onProgress = onProgress,
+                    )
+                onProgress(ImageGenerationProgress.SavingOutput)
+                return LocalStableDiffusionGenerationResult(
+                    outputFileReferences = output.outputPaths,
+                    width = output.width,
+                    height = output.height,
+                    elapsedMillis = output.elapsedMillis,
+                    backend = target.selectedBackend,
+                )
+            } finally {
+                initImage?.file?.delete()
+            }
+        }
 
         private data class InitImagePreparation(
             val path: String?,

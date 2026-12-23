@@ -7,6 +7,8 @@ import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
+import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.resolveOptionalPackSettingsState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
@@ -71,50 +73,72 @@ open class GetModelPacksForSettingsUseCase
                 utilityModelRepository.getAllActive().mapTo(mutableSetOf()) { it.utilityType }
 
             return packs.map { pack ->
-                val completeness =
-                    if (catalog != null) {
-                        verifyModelPackCompleteness(pack.packId).getOrNull()
-                    } else {
-                        modelPackVerifier.verifyPack(pack, capabilities)
-                    } ?: incompleteCompleteness(pack)
-                val diffusionSoftDeleted =
-                    pack.diffusionMemberSha256()?.let { it in softDeletedDiffusionShas } ?: false
-                val areUtilityRegistryEntriesAbsent =
-                    pack.areUtilityRegistryEntriesAbsent { it in presentUtilityTypes }
-                val (isEligible, disabledReason) = packEligibility(pack.packId, capabilities)
-                val settingsState =
-                    resolveOptionalPackSettingsState(
-                        decision = decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN,
-                        isComplete = completeness.isComplete,
-                        isDiffusionSoftDeleted = diffusionSoftDeleted,
-                        areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
-                        hasFailedDownload = pack.hasMemberShaIn(failedShas),
-                        isEligible = isEligible,
-                    )
-                val displayPack =
-                    if (pack.packId == LocalImagePackIds.SD15) {
-                        pack.copy(
-                            displayName =
-                                LocalImageGenerationBackendLabels.sd15DeviceAware(
-                                    pack.displayName,
-                                    sd15CpuFallbackActive,
-                                ),
-                        )
-                    } else {
-                        pack
-                    }
-                ModelPackSettingsRow(
-                    pack = displayPack,
-                    completeness = completeness,
-                    isDiffusionSoftDeleted = diffusionSoftDeleted,
-                    areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
-                    showDownloadAction = settingsState.showDownloadAction,
-                    disabledReason = disabledReason,
-                    isEligible = isEligible,
+                buildModelPackSettingsRow(
+                    pack = pack,
+                    catalog = catalog,
+                    capabilities = capabilities,
+                    decisions = decisions,
+                    failedShas = failedShas,
+                    presentUtilityTypes = presentUtilityTypes,
+                    softDeletedDiffusionShas = softDeletedDiffusionShas,
                     sd15CpuFallbackActive = sd15CpuFallbackActive,
-                    status = settingsState.status,
                 )
             }
+        }
+
+        private suspend fun buildModelPackSettingsRow(
+            pack: ModelPack,
+            catalog: ParsedModelCatalog?,
+            capabilities: LocalImageGenerationCapabilities,
+            decisions: Map<String, OptionalPackDecision>,
+            failedShas: Set<String>,
+            presentUtilityTypes: Set<UtilityType>,
+            softDeletedDiffusionShas: Set<String>,
+            sd15CpuFallbackActive: Boolean,
+        ): ModelPackSettingsRow {
+            val completeness =
+                if (catalog != null) {
+                    verifyModelPackCompleteness(pack.packId).getOrNull()
+                } else {
+                    modelPackVerifier.verifyPack(pack, capabilities)
+                } ?: incompleteCompleteness(pack)
+            val diffusionSoftDeleted =
+                pack.diffusionMemberSha256()?.let { it in softDeletedDiffusionShas } ?: false
+            val areUtilityRegistryEntriesAbsent =
+                pack.areUtilityRegistryEntriesAbsent { it in presentUtilityTypes }
+            val (isEligible, disabledReason) = packEligibility(pack.packId, capabilities)
+            val settingsState =
+                resolveOptionalPackSettingsState(
+                    decision = decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN,
+                    isComplete = completeness.isComplete,
+                    isDiffusionSoftDeleted = diffusionSoftDeleted,
+                    areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
+                    hasFailedDownload = pack.hasMemberShaIn(failedShas),
+                    isEligible = isEligible,
+                )
+            val displayPack =
+                if (pack.packId == LocalImagePackIds.SD15) {
+                    pack.copy(
+                        displayName =
+                            LocalImageGenerationBackendLabels.sd15DeviceAware(
+                                pack.displayName,
+                                sd15CpuFallbackActive,
+                            ),
+                    )
+                } else {
+                    pack
+                }
+            return ModelPackSettingsRow(
+                pack = displayPack,
+                completeness = completeness,
+                isDiffusionSoftDeleted = diffusionSoftDeleted,
+                areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
+                showDownloadAction = settingsState.showDownloadAction,
+                disabledReason = disabledReason,
+                isEligible = isEligible,
+                sd15CpuFallbackActive = sd15CpuFallbackActive,
+                status = settingsState.status,
+            )
         }
 
         private fun packEligibility(

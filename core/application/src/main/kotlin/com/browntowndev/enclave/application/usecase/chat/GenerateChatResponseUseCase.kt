@@ -18,6 +18,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.qualifier.DefaultDispatcher
 import com.browntowndev.enclave.domain.util.Clock
@@ -32,6 +33,7 @@ import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -114,42 +116,64 @@ open class GenerateChatResponseUseCase
                 // Observe extraction events so the accumulator marks sources as extracted
                 // in real time, ensuring the UI shows the “read” indicator during generation
                 // and the persisted snapshots carry the correct flag.
-                try {
-                    baseFlow.collect { state ->
-                        emit(
-                            handleCollectedState(
-                                state = state,
-                                accumulatorManager = accumulatorManager,
-                                flags = flags,
-                                backgroundInferenceEnabled = backgroundInferenceEnabled,
-                                chatId = chatId,
-                                assistantMessageId = assistantMessageId,
-                            ),
-                        )
-                    }
-                } finally {
-                    val notSavedSnapshot =
-                        finalizeTurnPersistence(
-                            accumulatorManager = accumulatorManager,
-                            mode = mode,
-                            backgroundInferenceEnabled = backgroundInferenceEnabled,
-                            terminalSeen = flags.terminalSeen,
-                            finishedSeen = flags.finishedSeen,
-                            userMessageId = userMessageId,
-                            assistantMessageId = assistantMessageId,
-                            chatId = chatId,
-                        )
-                    notSavedSnapshot?.let { snapshot ->
-                        if (!backgroundInferenceEnabled) {
-                            activeChatTurnSnapshotPort.publish(
-                                key = ActiveChatTurnKey(chatId, assistantMessageId),
-                                snapshot = snapshot,
-                            )
-                        }
-                        emit(snapshot)
-                    }
-                }
+                collectAndFinalizeTurn(
+                    baseFlow = baseFlow,
+                    accumulatorManager = accumulatorManager,
+                    flags = flags,
+                    mode = mode,
+                    backgroundInferenceEnabled = backgroundInferenceEnabled,
+                    chatId = chatId,
+                    userMessageId = userMessageId,
+                    assistantMessageId = assistantMessageId,
+                )
             }.buffer(FLOW_BUFFER_SIZE).flowOn(defaultDispatcher)
+
+        private suspend fun FlowCollector<AccumulatedMessages>.collectAndFinalizeTurn(
+            baseFlow: Flow<MessageGenerationState>,
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            flags: TurnProgressFlags,
+            mode: Mode,
+            backgroundInferenceEnabled: Boolean,
+            chatId: ChatId,
+            userMessageId: MessageId,
+            assistantMessageId: MessageId,
+        ) {
+            try {
+                baseFlow.collect { state ->
+                    emit(
+                        handleCollectedState(
+                            state = state,
+                            accumulatorManager = accumulatorManager,
+                            flags = flags,
+                            backgroundInferenceEnabled = backgroundInferenceEnabled,
+                            chatId = chatId,
+                            assistantMessageId = assistantMessageId,
+                        ),
+                    )
+                }
+            } finally {
+                val notSavedSnapshot =
+                    finalizeTurnPersistence(
+                        accumulatorManager = accumulatorManager,
+                        mode = mode,
+                        backgroundInferenceEnabled = backgroundInferenceEnabled,
+                        terminalSeen = flags.terminalSeen,
+                        finishedSeen = flags.finishedSeen,
+                        userMessageId = userMessageId,
+                        assistantMessageId = assistantMessageId,
+                        chatId = chatId,
+                    )
+                notSavedSnapshot?.let { snapshot ->
+                    if (!backgroundInferenceEnabled) {
+                        activeChatTurnSnapshotPort.publish(
+                            key = ActiveChatTurnKey(chatId, assistantMessageId),
+                            snapshot = snapshot,
+                        )
+                    }
+                    emit(snapshot)
+                }
+            }
+        }
 
         /**
          * Folds one streamed state into the accumulator: syncs extracted URLs, records
@@ -468,39 +492,10 @@ open class GenerateChatResponseUseCase
                             return@flow
                         }
                 emit(
-                    MessageGenerationState.TelemetryCaptured(
-                        telemetry =
-                            TurnTelemetry(
-                                id = TurnTelemetryId("override-${config.id.value}"),
-                                messageId = assistantMessageId,
-                                chatId = chatId,
-                                sequenceIndex = 0,
-                                providerKey = TelemetryProviderKey.OTHER,
-                                providerLabel = config.name,
-                                modelId = config.modelId,
-                                modelLabel = config.name,
-                                sourceKind =
-                                    if (config.isLocal) {
-                                        TelemetrySourceKind.LOCAL
-                                    } else {
-                                        TelemetrySourceKind.REMOTE
-                                    },
-                                requestStartedAtMs = 0L,
-                                firstOutputTokenAtMs = null,
-                                completedAtMs = null,
-                                inputTokens = null,
-                                outputTokens = null,
-                                reasoningTokens = null,
-                                cachedInputTokens = null,
-                                cacheReadInputTokens = null,
-                                cacheWriteInputTokens = null,
-                                cacheCreationInputTokens = null,
-                                costUsd = null,
-                                costStatus = TelemetryCostStatus.UNAVAILABLE,
-                                costSource = TelemetryCostSource.NOT_AVAILABLE,
-                                clientBuild = TelemetryClientBuild("", 0L, 1),
-                            ),
-                        modelType = ModelType.FAST,
+                    overrideTelemetryState(
+                        config = config,
+                        assistantMessageId = assistantMessageId,
+                        chatId = chatId,
                     ),
                 )
                 emitAll(
@@ -516,6 +511,46 @@ open class GenerateChatResponseUseCase
                     ),
                 )
             }
+
+        private fun overrideTelemetryState(
+            config: ActiveModelConfiguration,
+            assistantMessageId: MessageId,
+            chatId: ChatId,
+        ): MessageGenerationState.TelemetryCaptured =
+            MessageGenerationState.TelemetryCaptured(
+                telemetry =
+                    TurnTelemetry(
+                        id = TurnTelemetryId("override-${config.id.value}"),
+                        messageId = assistantMessageId,
+                        chatId = chatId,
+                        sequenceIndex = 0,
+                        providerKey = TelemetryProviderKey.OTHER,
+                        providerLabel = config.name,
+                        modelId = config.modelId,
+                        modelLabel = config.name,
+                        sourceKind =
+                            if (config.isLocal) {
+                                TelemetrySourceKind.LOCAL
+                            } else {
+                                TelemetrySourceKind.REMOTE
+                            },
+                        requestStartedAtMs = 0L,
+                        firstOutputTokenAtMs = null,
+                        completedAtMs = null,
+                        inputTokens = null,
+                        outputTokens = null,
+                        reasoningTokens = null,
+                        cachedInputTokens = null,
+                        cacheReadInputTokens = null,
+                        cacheWriteInputTokens = null,
+                        cacheCreationInputTokens = null,
+                        costUsd = null,
+                        costStatus = TelemetryCostStatus.UNAVAILABLE,
+                        costSource = TelemetryCostSource.NOT_AVAILABLE,
+                        clientBuild = TelemetryClientBuild("", 0L, 1),
+                    ),
+                modelType = ModelType.FAST,
+            )
 
         private fun executeSingleModelMode(
             prompt: String,

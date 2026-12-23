@@ -110,6 +110,15 @@ object ToolArgumentsCodec {
             ToolDefinition.APPEND_BLOCKS.name -> json.decodeFromString<AppendBlocksParamsDto>(normalized).toDomain()
             ToolDefinition.SEARCH_CURRENT_ARTIFACT.name ->
                 json.decodeFromString<SearchArtifactParamsDto>(normalized).toDomain()
+            else -> decodeSecondToolGroup(toolName, normalized)
+        }
+    }
+
+    private fun decodeSecondToolGroup(
+        toolName: String,
+        normalized: String,
+    ): ToolParameters =
+        when (toolName) {
             ToolDefinition.X_SEARCH.name -> json.decodeFromString<XSearchParamsDto>(normalized).toDomain()
             ToolDefinition.GENERATE_IMAGE.name -> json.decodeFromString<GenerateImageToolParamsDto>(normalized).toDomain()
             ToolDefinition.GENERATE_VIDEO.name -> json.decodeFromString<GenerateVideoToolParamsDto>(normalized).toDomain()
@@ -121,6 +130,14 @@ object ToolArgumentsCodec {
             ToolDefinition.SEARCH_TOOLS.name -> json.decodeFromString<SearchToolsParamsDto>(normalized).toDomain()
             ToolDefinition.READ_CONTEXT_REFERENCE.name ->
                 json.decodeFromString<ReadContextReferenceParamsDto>(normalized).toDomain()
+            else -> decodeCodingToolGroup(toolName, normalized)
+        }
+
+    private fun decodeCodingToolGroup(
+        toolName: String,
+        normalized: String,
+    ): ToolParameters =
+        when (toolName) {
             ToolDefinition.START_CODING_SESSION.name ->
                 json.decodeFromString<StartCodingSessionParamsDto>(normalized).toDomain()
             ToolDefinition.RUN_COMMAND.name -> json.decodeFromString<RunCommandParamsDto>(normalized).toDomain()
@@ -129,6 +146,14 @@ object ToolArgumentsCodec {
             ToolDefinition.EDIT_FILE.name -> json.decodeFromString<EditFileParamsDto>(normalized).toDomain()
             ToolDefinition.LIST_CODING_ENVIRONMENTS.name ->
                 json.decodeFromString<ListCodingEnvironmentsParamsDto>(normalized).toDomain()
+            else -> decodeRemainingCodingTools(toolName, normalized)
+        }
+
+    private fun decodeRemainingCodingTools(
+        toolName: String,
+        normalized: String,
+    ): ToolParameters =
+        when (toolName) {
             ToolDefinition.LIST_PROCESSES.name -> json.decodeFromString<ListProcessesParamsDto>(normalized).toDomain()
             ToolDefinition.READ_PROCESS_LOG.name ->
                 json.decodeFromString<ReadProcessLogParamsDto>(normalized).toDomain()
@@ -138,6 +163,14 @@ object ToolArgumentsCodec {
             ToolDefinition.SET_CODING_TODOS.name -> json.decodeFromString<SetCodingTodosParamsDto>(normalized).toDomain()
             ToolDefinition.STOP_CODING_SESSION.name ->
                 json.decodeFromString<StopCodingSessionParamsDto>(normalized).toDomain()
+            else -> decodeProfileToolGroup(toolName, normalized)
+        }
+
+    private fun decodeProfileToolGroup(
+        toolName: String,
+        normalized: String,
+    ): ToolParameters =
+        when (toolName) {
             ProfileAnalysisTools.LIST_CONVERSATIONS.name ->
                 json.decodeFromString<ListConversationsParamsDto>(normalized).toDomain()
             ProfileAnalysisTools.READ_CONVERSATION.name ->
@@ -149,7 +182,6 @@ object ToolArgumentsCodec {
             GENERATE_ARTIFACT_TOOL_NAME -> decodeGenerateArtifactArguments(normalized)
             else -> throw IllegalArgumentException("Unknown tool: $toolName")
         }
-    }
 
     fun decodeGenerateArtifactArguments(argumentsJson: String): GenerateArtifactParams {
         val normalized = ToolArgumentsJsonNormalizer.normalize(generateArtifactSchema, argumentsJson)
@@ -160,7 +192,9 @@ object ToolArgumentsCodec {
         json.encodeToString(GenerateArtifactParamsDto.fromDomain(params))
 
     @Suppress("CyclomaticComplexMethod")
-    fun encode(params: ToolParameters): String =
+    fun encode(params: ToolParameters): String = encodeCoreParams(params)
+
+    private fun encodeCoreParams(params: ToolParameters): String =
         when (params) {
             is WebSearchParams ->
                 json.encodeToString(WebSearchParamsDto.fromDomain(params))
@@ -182,6 +216,11 @@ object ToolArgumentsCodec {
                 json.encodeToString(XGetThreadParamsDto.fromDomain(params))
             is XTrendingParams ->
                 json.encodeToString(XTrendingParamsDto.fromDomain(params))
+            else -> encodeMediaParams(params)
+        }
+
+    private fun encodeMediaParams(params: ToolParameters): String =
+        when (params) {
             is XUserTweetsParams ->
                 json.encodeToString(XUserTweetsParamsDto.fromDomain(params))
             is XMentionSearchParams ->
@@ -202,6 +241,11 @@ object ToolArgumentsCodec {
                 json.encodeToString(SearchToolsParamsDto.fromDomain(params))
             is ReadContextReferenceParams ->
                 json.encodeToString(ReadContextReferenceParamsDto.fromDomain(params))
+            else -> encodeProfileParams(params)
+        }
+
+    private fun encodeProfileParams(params: ToolParameters): String =
+        when (params) {
             is ListConversationsParams ->
                 json.encodeToString(ListConversationsParamsDto.fromDomain(params))
             is ReadConversationParams ->
@@ -218,6 +262,11 @@ object ToolArgumentsCodec {
             is ReadFileParams -> json.encodeToString(ReadFileParamsDto.fromDomain(params))
             is WriteFileParams -> json.encodeToString(WriteFileParamsDto.fromDomain(params))
             is EditFileParams -> json.encodeToString(EditFileParamsDto.fromDomain(params))
+            else -> encodeCodingParams(params)
+        }
+
+    private fun encodeCodingParams(params: ToolParameters): String =
+        when (params) {
             is ListCodingEnvironmentsParams -> json.encodeToString(ListCodingEnvironmentsParamsDto.fromDomain())
             is ListProcessesParams -> json.encodeToString(ListProcessesParamsDto.fromDomain())
             is ReadProcessLogParams -> json.encodeToString(ReadProcessLogParamsDto.fromDomain(params))

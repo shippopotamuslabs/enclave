@@ -149,31 +149,49 @@ class DownloadProgressTracker(
                 ?.remoteFileName ?: ""
 
         // Calculate PER-FILE speed for each file
-        val filesProgress =
-            fileStates.values.map { state ->
-                val filename = state.spec.remoteFileName
-                val (fileSpeed, fileEta) =
-                    if (state.status == FileStatus.DOWNLOADING) {
-                        speedTracker.calculateSpeedAndEta(
-                            filename,
-                            state.bytesDownloaded,
-                            state.totalBytes,
-                        )
-                    } else {
-                        Pair(0.0, -1L)
-                    }
-                FileProgress(
-                    filename = filename,
-                    sha256 = state.spec.sha256,
-                    modelTypes = state.allModelTypesForFile,
-                    bytesDownloaded = state.bytesDownloaded,
-                    totalBytes = state.totalBytes,
-                    status = state.status,
-                    speedMBs = fileSpeed,
-                )
-            }
+        val filesProgress = buildFilesProgress()
 
         // Calculate AGGREGATE speed for the header as SUM of actively downloading file speeds
+        val (currentSpeedMBps, etaSeconds) = aggregateSpeedAndEta(filesProgress)
+
+        return ProgressSnapshot(
+            overallProgress = overallProgress,
+            totalBytesDownloaded = totalBytesDownloaded,
+            totalSize = totalSize,
+            completedFiles = completedFiles,
+            totalFiles = totalFiles,
+            currentFile = currentFile,
+            currentSpeedMBps = currentSpeedMBps,
+            etaSeconds = etaSeconds,
+            filesProgress = filesProgress,
+        )
+    }
+
+    private fun buildFilesProgress(): List<FileProgress> =
+        fileStates.values.map { state ->
+            val filename = state.spec.remoteFileName
+            val (fileSpeed, fileEta) =
+                if (state.status == FileStatus.DOWNLOADING) {
+                    speedTracker.calculateSpeedAndEta(
+                        filename,
+                        state.bytesDownloaded,
+                        state.totalBytes,
+                    )
+                } else {
+                    Pair(0.0, -1L)
+                }
+            FileProgress(
+                filename = filename,
+                sha256 = state.spec.sha256,
+                modelTypes = state.allModelTypesForFile,
+                bytesDownloaded = state.bytesDownloaded,
+                totalBytes = state.totalBytes,
+                status = state.status,
+                speedMBs = fileSpeed,
+            )
+        }
+
+    private fun aggregateSpeedAndEta(filesProgress: List<FileProgress>): Pair<Double, Long> {
         val downloadingFiles = filesProgress.filter { it.status == FileStatus.DOWNLOADING && (it.speedMBs ?: 0.0) > 0 }
         val currentSpeedMBps =
             if (downloadingFiles.isNotEmpty()) {
@@ -194,18 +212,7 @@ class DownloadProgressTracker(
                         null
                     }
                 }.maxOrNull() ?: -1L
-
-        return ProgressSnapshot(
-            overallProgress = overallProgress,
-            totalBytesDownloaded = totalBytesDownloaded,
-            totalSize = totalSize,
-            completedFiles = completedFiles,
-            totalFiles = totalFiles,
-            currentFile = currentFile,
-            currentSpeedMBps = currentSpeedMBps,
-            etaSeconds = etaSeconds,
-            filesProgress = filesProgress,
-        )
+        return currentSpeedMBps to etaSeconds
     }
 
     /**

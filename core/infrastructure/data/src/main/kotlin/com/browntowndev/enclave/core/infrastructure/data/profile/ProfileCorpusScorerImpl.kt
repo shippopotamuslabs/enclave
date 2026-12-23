@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile
 
+import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
 import com.browntowndev.enclave.domain.model.profile.SelectedCorpus
@@ -40,30 +41,11 @@ class ProfileCorpusScorerImpl
 
                 // Score each conversation
                 val candidates =
-                    conversations
-                        .map { conv ->
-                            val userText =
-                                dao
-                                    .getMessagesForConversation(conv.id)
-                                    .filter { it.role == "USER" }
-                                    .sortedBy { it.orderIndex }
-                                    .joinToString("\n") { it.content }
-
-                            val score =
-                                ConversationScorer.score(
-                                    userText = userText,
-                                    title = conv.title,
-                                    userTokenCount = conv.userTokenCount,
-                                    createdAtMs = conv.createdAtMs,
-                                    oldestMs = oldestMs,
-                                    newestMs = newestMs,
-                                )
-
-                            dao.updateSignalScore(conv.id, score)
-
-                            score to conv
-                        }.filter { (score, _) -> score >= ConversationScoringPolicy.MIN_ELIGIBLE_SCORE }
-                        .map { (score, conv) -> score to conv }
+                    scoreConversations(
+                        conversations = conversations,
+                        oldestMs = oldestMs,
+                        newestMs = newestMs,
+                    )
 
                 // Embed seed text for MMR diversity
                 val candidatesWithEmbeddings =
@@ -96,4 +78,34 @@ class ProfileCorpusScorerImpl
                         },
                 )
             }
+
+        private suspend fun scoreConversations(
+            conversations: List<ProfileCorpusConversationEntity>,
+            oldestMs: Long,
+            newestMs: Long,
+        ): List<Pair<Float, ProfileCorpusConversationEntity>> =
+            conversations
+                .map { conv ->
+                    val userText =
+                        dao
+                            .getMessagesForConversation(conv.id)
+                            .filter { it.role == "USER" }
+                            .sortedBy { it.orderIndex }
+                            .joinToString("\n") { it.content }
+
+                    val score =
+                        ConversationScorer.score(
+                            userText = userText,
+                            title = conv.title,
+                            userTokenCount = conv.userTokenCount,
+                            createdAtMs = conv.createdAtMs,
+                            oldestMs = oldestMs,
+                            newestMs = newestMs,
+                        )
+
+                    dao.updateSignalScore(conv.id, score)
+
+                    score to conv
+                }.filter { (score, _) -> score >= ConversationScoringPolicy.MIN_ELIGIBLE_SCORE }
+                .map { (score, conv) -> score to conv }
     }

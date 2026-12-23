@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
@@ -43,11 +44,7 @@ open class ExtractToolExecutorImpl
             val params = ToolArgumentsCodec.decode(request) as WebExtractParams
             val urls = params.urls
 
-            val settings = settingsRepository.settingsFlow.first()
-            if (!settings.searchEnabled) {
-                loggingPort.warning(TAG, "Extract tool invoked but search is disabled in settings")
-                throw IllegalStateException("Search is disabled in settings")
-            }
+            val settings = enabledSearchSettings()
 
             blockedUrlsResult(request, urls)?.let { return it }
 
@@ -56,12 +53,12 @@ open class ExtractToolExecutorImpl
 
             emitExtractingEvents(request, urls)
 
-            loggingPort.info(
-                TAG,
-                "Executing extract tool provider=${request.provider} " +
-                    "modelType=${request.modelType} tool=${request.toolName} " +
-                    "searchProvider=${settings.searchProvider} urls=${urls.size} " +
-                    "extractDepth=$extractDepth format=$format",
+            logExtractExecution(
+                request = request,
+                settings = settings,
+                urls = urls,
+                extractDepth = extractDepth,
+                format = format,
             )
 
             val inputs =
@@ -100,6 +97,43 @@ open class ExtractToolExecutorImpl
                     is ProvidedSearchCallOutcome.Failure -> return outcome.result
                 }
 
+            return extractSuccessResult(
+                request = request,
+                urls = urls,
+                resultJson = resultJson,
+            )
+        }
+
+        private fun logExtractExecution(
+            request: ToolCallRequest,
+            settings: SettingsData,
+            urls: List<String>,
+            extractDepth: String,
+            format: String,
+        ) {
+            loggingPort.info(
+                TAG,
+                "Executing extract tool provider=${request.provider} " +
+                    "modelType=${request.modelType} tool=${request.toolName} " +
+                    "searchProvider=${settings.searchProvider} urls=${urls.size} " +
+                    "extractDepth=$extractDepth format=$format",
+            )
+        }
+
+        private suspend fun enabledSearchSettings(): SettingsData {
+            val settings = settingsRepository.settingsFlow.first()
+            if (!settings.searchEnabled) {
+                loggingPort.warning(TAG, "Extract tool invoked but search is disabled in settings")
+                throw IllegalStateException("Search is disabled in settings")
+            }
+            return settings
+        }
+
+        private suspend fun extractSuccessResult(
+            request: ToolCallRequest,
+            urls: List<String>,
+            resultJson: String,
+        ): ToolExecutionResult {
             markUrlsExtracted(urls)
 
             loggingPort.info(

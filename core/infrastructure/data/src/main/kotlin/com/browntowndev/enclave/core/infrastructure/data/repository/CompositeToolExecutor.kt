@@ -66,17 +66,7 @@ class CompositeToolExecutor
             val startedAtMs = System.currentTimeMillis()
             val eventId = UUID.randomUUID().toString()
 
-            eventBus.emit(
-                ToolExecutionEvent.Started(
-                    eventId = eventId,
-                    toolName = request.toolName,
-                    argumentsJson = request.argumentsJson,
-                    chatId = request.chatId,
-                    userMessageId = request.userMessageId,
-                    modelType = request.modelType,
-                    decodedParameters = decodedArtifactParametersOrNull(request),
-                ),
-            )
+            emitStartedEvent(request = request, eventId = eventId)
 
             return try {
                 val result = routeToolExecution(request)
@@ -90,29 +80,11 @@ class CompositeToolExecutor
                     ),
                 )
 
-                if (shouldEmitCompositeToolTelemetry(request.toolName)) {
-                    if (toolResultIndicatesFailure(result.resultJson)) {
-                        telemetryEventPort.emitToolExecutionOutcome(
-                            startedAtMs = startedAtMs,
-                            toolName = request.toolName,
-                            success = false,
-                            severity = TelemetrySeverity.WARNING,
-                            errorMessage = toolResultErrorMessage(result.resultJson),
-                            provider = request.provider,
-                            modelId = request.modelId ?: request.modelType.name,
-                            loggingPort = loggingPort,
-                        )
-                    } else {
-                        telemetryEventPort.emitToolExecutionOutcome(
-                            startedAtMs = startedAtMs,
-                            toolName = request.toolName,
-                            success = true,
-                            provider = request.provider,
-                            modelId = request.modelId ?: request.modelType.name,
-                            loggingPort = loggingPort,
-                        )
-                    }
-                }
+                emitCompositeSuccessTelemetry(
+                    request = request,
+                    result = result,
+                    startedAtMs = startedAtMs,
+                )
 
                 result
             } catch (e: CancellationException) {
@@ -139,6 +111,53 @@ class CompositeToolExecutor
                     ),
                 )
                 throw e
+            }
+        }
+
+        private suspend fun emitStartedEvent(
+            request: ToolCallRequest,
+            eventId: String,
+        ) {
+            eventBus.emit(
+                ToolExecutionEvent.Started(
+                    eventId = eventId,
+                    toolName = request.toolName,
+                    argumentsJson = request.argumentsJson,
+                    chatId = request.chatId,
+                    userMessageId = request.userMessageId,
+                    modelType = request.modelType,
+                    decodedParameters = decodedArtifactParametersOrNull(request),
+                ),
+            )
+        }
+
+        private suspend fun emitCompositeSuccessTelemetry(
+            request: ToolCallRequest,
+            result: ToolExecutionResult,
+            startedAtMs: Long,
+        ) {
+            if (shouldEmitCompositeToolTelemetry(request.toolName)) {
+                if (toolResultIndicatesFailure(result.resultJson)) {
+                    telemetryEventPort.emitToolExecutionOutcome(
+                        startedAtMs = startedAtMs,
+                        toolName = request.toolName,
+                        success = false,
+                        severity = TelemetrySeverity.WARNING,
+                        errorMessage = toolResultErrorMessage(result.resultJson),
+                        provider = request.provider,
+                        modelId = request.modelId ?: request.modelType.name,
+                        loggingPort = loggingPort,
+                    )
+                } else {
+                    telemetryEventPort.emitToolExecutionOutcome(
+                        startedAtMs = startedAtMs,
+                        toolName = request.toolName,
+                        success = true,
+                        provider = request.provider,
+                        modelId = request.modelId ?: request.modelType.name,
+                        loggingPort = loggingPort,
+                    )
+                }
             }
         }
 
