@@ -1,0 +1,48 @@
+{
+  // rootDir ".." spans the repo root so this build compiles the shared
+  // server cores in ../functions/src alongside the relay (the usage
+  // ledger, entitlement docs, BYOK vault/KMS, and the callable rate
+  // limiter — imported, never forked). Output therefore nests:
+  // entrypoints live at lib/relay/src/*.js (package.json "main" and
+  // "start", the Dockerfile CMD) and the functions core at
+  // lib/functions/src/*.js. Only the functions files the relay's
+  // import graph reaches are listed; tsc pulls their transitive
+  // imports in automatically.
+  "compilerOptions": {
+    // Bare imports inside the imported functions cores resolve from
+    // functions/src upward (no node_modules there); map them to this
+    // package's installed deps. Runtime CJS resolution walks up from
+    // lib/functions/src to relay/node_modules on its own.
+    "baseUrl": ".",
+    "paths": {
+      "firebase-admin": ["node_modules/firebase-admin"],
+      "firebase-admin/*": ["node_modules/firebase-admin/*"],
+      "firebase-functions": ["node_modules/firebase-functions"],
+      "firebase-functions/v1": ["node_modules/firebase-functions/lib/v1"],
+      "firebase-functions/v2/https": ["node_modules/firebase-functions/lib/v2/providers/https"],
+      "firebase-functions/params": ["node_modules/firebase-functions/lib/params"],
+      "firebase-functions/*": ["node_modules/firebase-functions/*"],
+      "@google-cloud/kms": ["node_modules/@google-cloud/kms"]
+    },
+    "esModuleInterop": true,
+    "module": "commonjs",
+    "outDir": "lib",
+    "resolveJsonModule": true,
+    "rootDir": "..",
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "ES2022"
+  },
+  "include": [
+    "src",
+    "../functions/src/entitlement/assertEntitled.ts",
+    "../functions/src/inference/plans.ts",
+    "../functions/src/inference/usageLedger.ts",
+    "../functions/src/inference/usageLedgerFirestore.ts",
+    "../functions/src/inference/usageMeter.ts",
+    "../functions/src/inference/byokProviderMatrix.ts",
+    "../functions/src/inference/byokVaultStore.ts",
+    "../functions/src/inference/byokKms.ts",
+    "../functions/src/security/callableGuard.ts"
+  ]
+}
