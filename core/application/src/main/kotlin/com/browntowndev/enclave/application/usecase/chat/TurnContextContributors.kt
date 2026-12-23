@@ -1,29 +1,29 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
-import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.repository.MemoriesPort
-
 /** Default turn-context contributor wiring, applied at composition points. */
 object TurnContextContributors {
-    fun defaults(
-        memoriesRepository: MemoriesPort,
-        searchIntentClassifier: SearchIntentClassifierPort,
-        toolArgumentsCodecPort: ToolArgumentsCodecPort,
-        toolExecutor: ToolExecutorPort,
-    ): List<TurnContextContributor> =
+    fun defaults(dependencies: TurnContextDependencies): List<TurnContextContributor> =
         listOf(
-            MemoryTurnContextContributor(memoriesRepository = memoriesRepository),
+            MemoryTurnContextContributor(memoriesRepository = dependencies.memoriesRepository),
+            VisionRoutingContributor(
+                activeModelProvider = dependencies.activeModelProvider,
+                messageRepository = dependencies.messageRepository,
+            ),
+            MediaToolsContributor(
+                defaultModelRepository = dependencies.defaultModelRepository,
+                mediaProviderRepository = dependencies.mediaProviderRepository,
+                mediaToolDefinitionFactoryPort = dependencies.mediaToolDefinitionFactoryPort,
+                getProviderCapabilitiesUseCase = dependencies.getProviderCapabilitiesUseCase,
+            ),
             WebSearchPreRetrievalContributor(
-                searchIntentClassifier = searchIntentClassifier,
-                toolArgumentsCodecPort = toolArgumentsCodecPort,
-                toolExecutor = toolExecutor,
+                searchIntentClassifier = dependencies.searchIntentClassifier,
+                toolArgumentsCodecPort = dependencies.toolArgumentsCodecPort,
+                toolExecutor = dependencies.toolExecutor,
             ),
             XSearchPreRetrievalContributor(
-                searchIntentClassifier = searchIntentClassifier,
-                toolArgumentsCodecPort = toolArgumentsCodecPort,
-                toolExecutor = toolExecutor,
+                searchIntentClassifier = dependencies.searchIntentClassifier,
+                toolArgumentsCodecPort = dependencies.toolArgumentsCodecPort,
+                toolExecutor = dependencies.toolExecutor,
             ),
         )
 }

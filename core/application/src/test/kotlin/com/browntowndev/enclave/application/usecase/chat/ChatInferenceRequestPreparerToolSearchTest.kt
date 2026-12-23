@@ -445,11 +445,39 @@ class ChatInferenceRequestPreparerToolSearchTest {
             )
         val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
         val memoriesRepository = FakeMemoriesPort()
+        val activeModelProvider =
+            FakeActiveModelProvider(configuration = fastConfig).apply {
+                configurationsByType[ModelType.VISION] = visionConfig
+            }
+        val messageRepository =
+            FakeMessagePort(
+                initial =
+                    listOf(
+                        Message(
+                            id = MessageId("user"),
+                            chatId = ChatId("chat"),
+                            content = Content(text = ""),
+                        ),
+                    ),
+            ).apply {
+                resolvedImageTarget = imageTarget
+            }
+        val defaultModelRepository = FakeDefaultModelPort()
+        val turnContextDependencies =
+            TurnContextDependencies(
+                memoriesRepository = memoriesRepository,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
+                toolExecutor = DummyToolExecutor,
+                searchIntentClassifier = DummySearchIntentClassifier,
+                activeModelProvider = activeModelProvider,
+                messageRepository = messageRepository,
+                defaultModelRepository = defaultModelRepository,
+                mediaProviderRepository = FakeMediaProviderPort(),
+                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
+                getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
+            )
         return ChatInferenceRequestPreparer(
-            activeModelProvider =
-                FakeActiveModelProvider(configuration = fastConfig).apply {
-                    configurationsByType[ModelType.VISION] = visionConfig
-                },
+            turnContextDependencies = turnContextDependencies,
             settingsRepository =
                 FakeSettingsPort(
                     initial =
@@ -472,36 +500,14 @@ class ChatInferenceRequestPreparerToolSearchTest {
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.SignedOut
                     },
                 ),
-            messageRepository =
-                FakeMessagePort(
-                    initial =
-                        listOf(
-                            Message(
-                                id = MessageId("user"),
-                                chatId = ChatId("chat"),
-                                content = Content(text = ""),
-                            ),
-                        ),
-                ).apply {
-                    resolvedImageTarget = imageTarget
-                },
             embeddingEnginePort =
                 FakeEmbeddingEngine().apply {
                     uniformEmbedding = ToolSearchTestFixtures.genericTestEmbedding()
                 },
             promptComposer = FakePromptComposer(),
-            defaultModelRepository = FakeDefaultModelPort(),
-            mediaProviderRepository = FakeMediaProviderPort(),
-            mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-            getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             monotonicToolActivation = monotonicToolActivation,
             turnContextContributors =
-                TurnContextContributors.defaults(
-                    memoriesRepository = memoriesRepository,
-                    toolArgumentsCodecPort = toolArgumentsCodecPort,
-                    toolExecutor = DummyToolExecutor,
-                    searchIntentClassifier = DummySearchIntentClassifier,
-                ),
+                TurnContextContributors.defaults(dependencies = turnContextDependencies),
             clock = SystemClock(),)
     }
 

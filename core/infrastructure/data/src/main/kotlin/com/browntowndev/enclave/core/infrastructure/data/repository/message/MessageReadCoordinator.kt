@@ -12,7 +12,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatSummary
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
-import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.selectLatestImageBearingUserMessage
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,25 +52,23 @@ class MessageReadCoordinator
                     .getMessageById(currentUserMessageId)
                     ?.let { encryption.decryptMessageWithFiles(it, repairs) }
                     ?.toDomain()
-            if (currentUserMessage != null && currentUserMessage.content.imageUris.isNotEmpty()) {
+            // Lazy: a current message bearing images resolves here
+            // without loading the full chat history.
+            selectLatestImageBearingUserMessage(
+                currentUserMessage = currentUserMessage,
+                history = null,
+                currentUserMessageId = currentUserMessageId,
+            )?.let { resolved ->
                 readRepairApplier.apply(repairs)
-                return ResolvedImageTarget(
-                    userMessageId = currentUserMessage.id,
-                    imageUris = currentUserMessage.content.imageUris,
-                )
+                return resolved
             }
             val messages = messageDao.getMessagesByChatId(chatId).map { encryption.decryptMessageWithFiles(it, repairs).toDomain() }
             readRepairApplier.apply(repairs)
-            val latestImageMessage =
-                messages
-                    .filter { it.role == Role.USER && it.content.imageUris.isNotEmpty() && it.id != currentUserMessageId }
-                    .maxByOrNull { it.createdAt ?: 0L }
-            return latestImageMessage?.let {
-                ResolvedImageTarget(
-                    userMessageId = it.id,
-                    imageUris = it.content.imageUris,
-                )
-            }
+            return selectLatestImageBearingUserMessage(
+                currentUserMessage = currentUserMessage,
+                history = messages,
+                currentUserMessageId = currentUserMessageId,
+            )
         }
 
         suspend fun searchMessagesInChat(
