@@ -21,6 +21,10 @@ internal fun rememberSettingsSnackbarHostState(viewModel: ByokConfigureViewModel
     rememberSettingsSnackbarHostState(viewModel.snackbarMessages)
 
 @Composable
+internal fun rememberSettingsSnackbarHostState(viewModel: TtsConfigureViewModel): SnackbarHostState =
+    rememberSettingsSnackbarHostState(viewModel.snackbarMessages)
+
+@Composable
 private fun rememberSettingsSnackbarHostState(snackbarMessages: Flow<String>): SnackbarHostState {
     val snackbarHostState = remember { SnackbarHostState() }
 

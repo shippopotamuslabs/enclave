@@ -22,7 +22,7 @@ fun NavGraphBuilder.settingsGraph(
             { navController.getBackStackEntry(SettingsDestination.GRAPH) }
         settingsMainRoute(onNavigate, onPopBackStack, graphBackStackEntry, onNavigateToProfileBuilder)
         settingsByokConfigureRoute(onNavigate, onPopBackStack)
-        settingsTtsConfigureRoute(onPopBackStack, graphBackStackEntry)
+        settingsTtsConfigureRoute(onPopBackStack)
         settingsLiveVoiceConfigureRoute(onPopBackStack, graphBackStackEntry)
         settingsMediaConfigureRoute(onPopBackStack, graphBackStackEntry)
         settingsByokCustomHeadersRoute(onPopBackStack)

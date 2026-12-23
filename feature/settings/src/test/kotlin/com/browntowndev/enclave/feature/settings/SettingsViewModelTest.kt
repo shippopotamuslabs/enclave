@@ -22,7 +22,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
@@ -148,7 +147,6 @@ class SettingsViewModelTest {
 
     // ENC-27: recorded invocations replace MockK coVerify; the fakes record them (ENC-28).
     private val discoverModelsCalls get() = discoverApiModelsUseCase.calls
-    private val saveTtsProviderCalls get() = saveTtsProviderUseCase.calls
     private val setDefaultModelCalls get() = setDefaultModelUseCase.calls
     private val clearDefaultModelCalls get() = clearDefaultModelUseCase.calls
     private val executeDeletionCalls get() = executeModelDeletionWithReassignmentUseCase.calls
@@ -406,6 +404,7 @@ class SettingsViewModelTest {
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
                 byokState = byokState,
+                ttsHolder = TtsConfigureStateHolder(),
             )
         }
         viewModel = createUnsubscribedViewModel()
@@ -616,146 +615,6 @@ class SettingsViewModelTest {
 
             assertEquals("Text-to-Speech", ttsAssignment.displayLabel)
             assertEquals("None Assigned", ttsAssignment.currentModelName)
-        }
-
-    @Test
-    fun `onFetchTtsModels discovers models from TTS draft`() =
-        runTest {
-            discoverApiModelsUseCase.result =
-                ApiModelDiscoveryResult(
-                    models =
-                        listOf(
-                            DiscoveredApiModel(id = "gemini-2.5-flash-preview-tts"),
-                            DiscoveredApiModel(id = "gemini-2.5-flash"),
-                            DiscoveredApiModel(id = "gemini-3-pro-preview"),
-                        ),
-                    scope =
-                        ApiModelDiscoveryScope(
-                            provider = ApiProvider.GOOGLE,
-                            baseUrl = "",
-                            credentialAlias = null,
-                        ),
-                )
-
-            viewModel.onStartCreateTtsProviderAsset()
-            viewModel.onTtsAssetFieldChange(
-                TtsProviderAssetUi(
-                    displayName = "Google TTS",
-                    provider = ApiProvider.GOOGLE.toAssignmentUi(),
-                    voiceName = "Puck",
-                ),
-            )
-            viewModel.onApiKeyChange("google-key")
-
-            viewModel.onFetchTtsModels()
-            advanceUntilIdle()
-
-            assertEquals(1, discoverModelsCalls.size)
-            assertEquals(ApiProvider.GOOGLE, discoverModelsCalls.single().provider)
-            assertEquals("google-key", discoverModelsCalls.single().currentApiKey)
-            assertEquals(null, discoverModelsCalls.single().credentialAlias)
-            assertEquals(null, discoverModelsCalls.single().selectedModelId)
-            assertEquals(
-                listOf("gemini-2.5-flash-preview-tts"),
-                viewModel.uiState.value.ttsProviderEditor.discovery.models
-                    .map { it.modelId },
-            )
-        }
-
-    @Test
-    fun `onSaveTtsProvider sets default model when useAsDefault is true`() =
-        runTest {
-            val ttsId =
-                com.browntowndev.enclave.domain.model.config
-                    .TtsProviderId("new-tts-id")
-            saveTtsProviderUseCase.result = Result.success(ttsId)
-
-            viewModel.onStartCreateTtsProviderAsset()
-            viewModel.onTtsAssetFieldChange(
-                TtsProviderAssetUi(
-                    displayName = "Google TTS",
-                    provider = ApiProvider.GOOGLE.toAssignmentUi(),
-                    voiceName = "Puck",
-                    useAsDefault = true,
-                ),
-            )
-
-            viewModel.onSaveTtsProvider(onSuccess = {})
-            advanceUntilIdle()
-
-            assertEquals(1, saveTtsProviderCalls.size)
-            assertEquals("Google TTS", saveTtsProviderCalls.single().displayName)
-            assertEquals(
-                listOf(
-                    FakeSetDefaultModelUseCase.Args(
-                        ModelType.TTS,
-                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget
-                            .Tts(ttsId),
-                    ),
-                ),
-                setDefaultModelCalls,
-            )
-        }
-
-    @Test
-    fun `onTtsAssetFieldChange sets default immediately for existing provider`() =
-        runTest {
-            val ttsId =
-                com.browntowndev.enclave.domain.model.config
-                    .TtsProviderId("existing-tts-id")
-            val existingAsset =
-                TtsProviderAssetUi(
-                    id = ttsId.value,
-                    displayName = "Existing TTS",
-                    useAsDefault = false,
-                )
-
-            viewModel.onSelectTtsProviderAsset(existingAsset)
-
-            viewModel.onTtsAssetFieldChange(existingAsset.copy(useAsDefault = true))
-            advanceUntilIdle()
-
-            assertEquals(
-                listOf(
-                    FakeSetDefaultModelUseCase.Args(
-                        ModelType.TTS,
-                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget
-                            .Tts(ttsId),
-                    ),
-                ),
-                setDefaultModelCalls,
-            )
-            assertEquals(
-                true,
-                viewModel.uiState.value.ttsProviderEditor.assetDraft
-                    ?.useAsDefault,
-            )
-        }
-
-    @Test
-    fun `onTtsAssetFieldChange clears default immediately for existing provider`() =
-        runTest {
-            val ttsId =
-                com.browntowndev.enclave.domain.model.config
-                    .TtsProviderId("existing-tts-id")
-            val existingAsset =
-                TtsProviderAssetUi(
-                    id = ttsId.value,
-                    displayName = "Existing TTS",
-                    useAsDefault = true,
-                )
-
-            viewModel.onSelectTtsProviderAsset(existingAsset)
-
-            viewModel.onTtsAssetFieldChange(existingAsset.copy(useAsDefault = false))
-            advanceUntilIdle()
-
-            assertEquals(listOf(ModelType.TTS), clearDefaultModelCalls)
-            assertEquals(
-                false,
-                viewModel.uiState.value.ttsProviderEditor.assetDraft
-                    ?.useAsDefault,
-            )
         }
 
     @Test

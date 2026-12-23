@@ -19,6 +19,7 @@ import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
 import com.browntowndev.enclave.feature.settings.SettingsRoute
 import com.browntowndev.enclave.feature.settings.TtsConfigureRoute
+import com.browntowndev.enclave.feature.settings.TtsConfigureViewModel
 
 internal fun NavGraphBuilder.settingsMainRoute(
     onNavigate: (String) -> Unit,
@@ -102,7 +103,6 @@ internal fun NavGraphBuilder.settingsByokConfigureRoute(
 
 internal fun NavGraphBuilder.settingsTtsConfigureRoute(
     onPopBackStack: () -> Unit,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
 ) {
     composable(
         route = SettingsDestination.TTS_CONFIGURE,
@@ -110,14 +110,18 @@ internal fun NavGraphBuilder.settingsTtsConfigureRoute(
         exitTransition = { settingsExitTransition() },
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
-    ) { backStackEntry ->
+    ) { _ ->
         // Glass host for the TTS configure detail route (ENC-433,
         // ENC-431/432 precedent): one shared HazeState for the glazed back
         // header; the Neo family ignores it (glass disabled in spec).
         EnclaveGlassHost {
             TtsConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
+                // ENC-521: destination binds its own destination-scoped
+                // TtsConfigureViewModel instance (plain hiltViewModel on
+                // this entry) over the shared @Singleton
+                // TtsConfigureStateHolder.
+                viewModel = hiltViewModel<TtsConfigureViewModel>(),
             )
         }
     }

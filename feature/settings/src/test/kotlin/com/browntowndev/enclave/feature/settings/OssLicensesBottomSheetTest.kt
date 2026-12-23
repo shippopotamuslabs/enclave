@@ -609,5 +609,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
         setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
         byokState = ByokConfigureStateHolder(),
+        ttsHolder = TtsConfigureStateHolder(),
     )
 }

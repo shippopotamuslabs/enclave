@@ -49,9 +49,9 @@ import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-// ENC-943 (TooManyFunctions, 148 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LargeClass, 874 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LongParameterList, 19 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (TooManyFunctions, 120 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LargeClass, 599 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LongParameterList, 20 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel
@@ -76,12 +76,12 @@ internal class SettingsViewModel
         private val observeThemePreferencesUseCase: ObserveThemePreferencesUseCase,
         private val setThemeFamilyUseCase: SetThemeFamilyUseCase,
         private val byokState: ByokConfigureStateHolder,
+        private val ttsHolder: TtsConfigureStateHolder,
     ) : ViewModel() {
         private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
         private val _memoriesState = MutableStateFlow(MemoriesTransientState())
         private val _feedbackText = MutableStateFlow("")
         private val _localModelsState = MutableStateFlow(LocalModelsTransientState())
-        private val _ttsState = MutableStateFlow(TtsProvidersTransientState())
         private val _liveVoiceState = MutableStateFlow(LiveVoiceProvidersTransientState())
         private val _mediaState = MutableStateFlow(MediaProvidersTransientState())
         private val _assignmentState = MutableStateFlow(AssignmentDialogTransientState())
@@ -199,7 +199,7 @@ internal class SettingsViewModel
                         feedbackText = _feedbackText,
                         localModelsState = _localModelsState,
                         apiState = byokState.apiState,
-                        ttsState = _ttsState,
+                        ttsState = ttsHolder.ttsState,
                         liveVoiceState = _liveVoiceState,
                         mediaState = _mediaState,
                         searchSkillState = byokState.searchSkillState,
@@ -408,38 +408,18 @@ internal class SettingsViewModel
 
         fun onStartCreateApiModelAsset() = apiProvidersDelegate.onStartCreateApiModelAsset(byokState.apiState)
 
-        fun onShowTtsProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowTtsProvidersSheet(_ttsState, show)
+        fun onShowTtsProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowTtsProvidersSheet(ttsHolder.ttsState, show)
 
         fun onShowLiveVoiceProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowLiveVoiceProvidersSheet(_liveVoiceState, show)
 
-        fun onFetchTtsModels() = apiProvidersDelegate.onFetchTtsModels(viewModelScope, _ttsState, byokState.currentApiKey)
-
         fun onFetchLiveVoiceModels() = apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, _liveVoiceState, byokState.currentApiKey)
 
-        fun onStartCreateTtsProviderAsset() = apiProvidersDelegate.onStartCreateTtsProviderAsset(_ttsState)
+        fun onStartCreateTtsProviderAsset() = apiProvidersDelegate.onStartCreateTtsProviderAsset(ttsHolder.ttsState)
 
         fun onStartCreateLiveVoiceProviderAsset() = apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(_liveVoiceState)
 
-        fun onTtsAssetFieldChange(asset: TtsProviderAssetUi) =
-            apiProvidersDelegate.onTtsAssetFieldChange(
-                viewModelScope,
-                _ttsState,
-                byokState.currentApiKey,
-                assignmentsUseCases = assignmentUseCases,
-                asset = asset,
-            )
-
-        fun onSaveTtsProvider(onSuccess: () -> Unit) =
-            apiProvidersDelegate.onSaveTtsProvider(
-                viewModelScope,
-                _ttsState,
-                byokState.currentApiKey,
-                assignmentsUseCases = assignmentUseCases,
-                onSuccess = onSuccess,
-            )
-
         fun onSelectTtsProviderAsset(asset: TtsProviderAssetUi?) =
-            apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, _ttsState, byokState.currentApiKey, asset)
+            apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, ttsHolder.ttsState, byokState.currentApiKey, asset)
 
         fun onLiveVoiceAssetFieldChange(asset: LiveVoiceProviderAssetUi) =
             apiProvidersDelegate.onLiveVoiceAssetFieldChange(
@@ -561,60 +541,6 @@ internal class SettingsViewModel
             }
         }
 
-        fun onSelectReusableTtsApiCredential(credentialAlias: String?) {
-            val provider =
-                _ttsState.value.assetDraft
-                    ?.provider
-                    ?.toDomain()
-                    ?: _ttsState.value.selectedAsset
-                        ?.provider
-                        ?.toDomain()
-                    ?: return
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.tts.reusableCredential.select",
-                    "Failed to select reusable TTS API credential",
-                    "",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val reusableCredential =
-                    findReusableCredentialMatch(
-                        apiModelAssetsFlow,
-                        mediaProviderAssetsFlow,
-                        ttsProviderAssetsFlow,
-                        liveVoiceProviderAssetsFlow,
-                        provider,
-                        credentialAlias,
-                    )
-                val currentProvider =
-                    _ttsState.value.assetDraft
-                        ?.provider
-                        ?.toDomain()
-                        ?: _ttsState.value.selectedAsset
-                            ?.provider
-                            ?.toDomain()
-                if (currentProvider != provider) return@launch
-                byokState.currentApiKey.value = ""
-                byokState.apiState.update { state ->
-                    state.copy(
-                        discoveredApiModels = emptyList(),
-                        discoveredApiModelScope = null,
-                        isDiscoveringApiModels = false,
-                        modelSearchQuery = "",
-                        modelProviderFilters = emptySet(),
-                        modelSortOption = ModelSortOption.A_TO_Z,
-                    )
-                }
-                _ttsState.update { state ->
-                    state.copy(
-                        selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
-                        selectedReusableApiCredentialName = reusableCredential?.displayName,
-                    )
-                }
-            }
-        }
-
         fun onSelectReusableMediaApiCredential(credentialAlias: String?) {
             val draft = _mediaState.value.assetDraft ?: return
             val provider = draft.provider.toDomain()
@@ -662,24 +588,12 @@ internal class SettingsViewModel
             }
         }
 
-        fun onUpdateTtsModelSearchQuery(query: String) {
-            _ttsState.value = _ttsState.value.copy(modelSearchQuery = query)
-        }
-
         fun onUpdateLiveVoiceModelSearchQuery(query: String) {
             _liveVoiceState.value = _liveVoiceState.value.copy(modelSearchQuery = query)
         }
 
         fun onUpdateMediaModelSearchQuery(query: String) {
             _mediaState.value = _mediaState.value.copy(modelSearchQuery = query)
-        }
-
-        fun onToggleTtsModelProviderFilter(provider: String) {
-            val filters = _ttsState.value.modelProviderFilters
-            _ttsState.value =
-                _ttsState.value.copy(
-                    modelProviderFilters = if (filters.contains(provider)) filters - provider else filters + provider,
-                )
         }
 
         fun onToggleLiveVoiceModelProviderFilter(provider: String) {
@@ -698,20 +612,12 @@ internal class SettingsViewModel
                 )
         }
 
-        fun onClearTtsModelProviderFilters() {
-            _ttsState.value = _ttsState.value.copy(modelProviderFilters = emptySet())
-        }
-
         fun onClearLiveVoiceModelProviderFilters() {
             _liveVoiceState.value = _liveVoiceState.value.copy(modelProviderFilters = emptySet())
         }
 
         fun onClearMediaModelProviderFilters() {
             _mediaState.value = _mediaState.value.copy(modelProviderFilters = emptySet())
-        }
-
-        fun onUpdateTtsModelSortOption(option: ModelSortOption) {
-            _ttsState.value = _ttsState.value.copy(modelSortOption = option)
         }
 
         fun onUpdateLiveVoiceModelSortOption(option: ModelSortOption) {
@@ -884,22 +790,18 @@ internal class SettingsViewModel
             apiProvidersDelegate.onSelectApiProviderAsset(viewModelScope, byokState.apiState, byokState.currentApiKey, null)
         }
 
-        fun onBackToTtsList() {
-            byokState.currentApiKey.value = ""
-            _ttsState.value = TtsProvidersTransientState()
-        }
-
         fun onBackToLiveVoiceList() {
             byokState.currentApiKey.value = ""
             _liveVoiceState.value = LiveVoiceProvidersTransientState()
         }
 
         override fun onCleared() {
-            // ENC-521: the shared BYOK holder outlives this graph-scoped
-            // ViewModel only until the settings graph is popped; reset it so
-            // the next settings entry starts clean, as the old graph-scoped
-            // flows did.
+            // ENC-521: the shared BYOK and TTS holders outlive this
+            // graph-scoped ViewModel only until the settings graph is
+            // popped; reset them so the next settings entry starts clean,
+            // as the old graph-scoped flows did.
             byokState.reset()
+            ttsHolder.reset()
             super.onCleared()
         }
     }
