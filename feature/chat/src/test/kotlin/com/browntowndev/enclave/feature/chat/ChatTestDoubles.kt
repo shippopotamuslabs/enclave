@@ -98,6 +98,7 @@ import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseC
 import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.ResolvedAssignedModelSelection
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
@@ -109,7 +110,6 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCas
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases
-import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase

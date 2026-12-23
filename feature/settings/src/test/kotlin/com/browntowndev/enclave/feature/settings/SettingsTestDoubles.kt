@@ -71,9 +71,9 @@ import com.browntowndev.enclave.application.usecase.settings.SaveExaApiKeyUseCas
 import com.browntowndev.enclave.application.usecase.settings.SaveLiveVoiceProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveLocalModelPresetUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTavilyApiKeyUseCase
-import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveXApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.UpdateAllowMemoriesUseCase
@@ -1321,6 +1321,20 @@ class FakeSettingsApiProviderUseCases(
     override val applyApiModelMetadataDefaults: ApplyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
     override val testApiProviderConnection: FakeTestApiProviderConnectionUseCase = FakeTestApiProviderConnectionUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+
+internal data class EnabledModelsTestPair(
+    val observeEnabledModels: ObserveEnabledModelsUseCase,
+    val setModelEnabled: SetModelEnabledUseCase,
+)
+
+internal fun enabledModelsTestPair(
+    enabledModelsPort: FakeEnabledModelsPort,
+    defaultModelPort: FakeDefaultModelPort = FakeDefaultModelPort(),
+): EnabledModelsTestPair =
+    EnabledModelsTestPair(
+        observeEnabledModels = ObserveEnabledModelsUseCase(enabledModelsPort),
+        setModelEnabled = SetModelEnabledUseCase(EnabledModelsGuard(enabledModelsPort), defaultModelPort),
+    )
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases] bundle (ENC-28). */
 class FakeSettingsAssignmentUseCases(

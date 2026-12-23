@@ -6,7 +6,6 @@ import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
-import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
@@ -392,6 +391,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val updateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase()
     val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
     val enabledModelsPort = FakeEnabledModelsPort()
+    val enabledModelsPair = enabledModelsTestPair(enabledModelsPort)
 
     val settingsUseCases =
         SettingsUseCasesImpl(
@@ -452,17 +452,8 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     setDefaultModel = FakeSetDefaultModelUseCase(),
                     clearDefaultModel = FakeClearDefaultModelUseCase(),
                     resolveAssignedModelSelection = FakeResolveAssignedModelSelectionUseCase(),
-                    observeEnabledModels =
-                        ObserveEnabledModelsUseCase(
-                            enabledModelsPort,
-                        ),
-                    setModelEnabled =
-                        SetModelEnabledUseCase(
-                            EnabledModelsGuard(
-                                enabledModelsPort,
-                            ),
-                            FakeDefaultModelPort(),
-                        ),
+                    observeEnabledModels = enabledModelsPair.observeEnabledModels,
+                    setModelEnabled = enabledModelsPair.setModelEnabled,
                 ),
             deletion =
                 SettingsDeletionUseCasesImpl(

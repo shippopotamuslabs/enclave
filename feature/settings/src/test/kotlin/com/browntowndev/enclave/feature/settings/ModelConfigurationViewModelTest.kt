@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
@@ -166,6 +165,7 @@ class ModelConfigurationViewModelTest {
         val updateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase()
         val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
         val dataControlsUseCases = FakeSettingsDataControlsUseCases()
+        val enabledModelsPair = enabledModelsTestPair(enabledModelsPort, enabledModelsDefaultPort)
 
         settingsUseCases =
             SettingsUseCasesImpl(
@@ -228,17 +228,8 @@ class ModelConfigurationViewModelTest {
                         setDefaultModel = setDefaultModelUseCase,
                         clearDefaultModel = clearDefaultModelUseCase,
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
-                        observeEnabledModels =
-                            ObserveEnabledModelsUseCase(
-                                enabledModelsPort,
-                            ),
-                        setModelEnabled =
-                            SetModelEnabledUseCase(
-                                EnabledModelsGuard(
-                                    enabledModelsPort,
-                                ),
-                                enabledModelsDefaultPort,
-                            ),
+                        observeEnabledModels = enabledModelsPair.observeEnabledModels,
+                        setModelEnabled = enabledModelsPair.setModelEnabled,
                     ),
                 deletion =
                     SettingsDeletionUseCasesImpl(

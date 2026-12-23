@@ -9,7 +9,6 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
-import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
@@ -202,6 +201,7 @@ class SettingsViewModelTest {
         val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
 
         val dataControlsUseCases = FakeSettingsDataControlsUseCases()
+        val enabledModelsPair = enabledModelsTestPair(enabledModelsPort)
 
         val settingsUseCases =
             SettingsUseCasesImpl(
@@ -264,17 +264,8 @@ class SettingsViewModelTest {
                         setDefaultModel = setDefaultModelUseCase,
                         clearDefaultModel = clearDefaultModelUseCase,
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
-                        observeEnabledModels =
-                            ObserveEnabledModelsUseCase(
-                                enabledModelsPort,
-                            ),
-                        setModelEnabled =
-                            SetModelEnabledUseCase(
-                                EnabledModelsGuard(
-                                    enabledModelsPort,
-                                ),
-                                FakeDefaultModelPort(),
-                            ),
+                        observeEnabledModels = enabledModelsPair.observeEnabledModels,
+                        setModelEnabled = enabledModelsPair.setModelEnabled,
                     ),
                 deletion =
                     SettingsDeletionUseCasesImpl(
