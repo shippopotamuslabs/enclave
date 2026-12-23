@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.ui.component.vault
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WarningAmber
@@ -66,7 +65,6 @@ fun VaultMismatchConfirmDialog(
             EnclaveTextButton(
                 onClick = onConfirm,
                 enabled = !isReconciling,
-                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 VaultMismatchConfirmLabel(isReconciling = isReconciling, spec = spec)
             }
@@ -76,7 +74,6 @@ fun VaultMismatchConfirmDialog(
                 text = "Cancel",
                 onClick = onCancel,
                 enabled = !isReconciling,
-                modifier = Modifier.heightIn(min = 48.dp),
             )
         },
     )
