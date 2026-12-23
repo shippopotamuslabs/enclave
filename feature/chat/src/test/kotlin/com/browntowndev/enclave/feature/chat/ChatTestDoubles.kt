@@ -118,9 +118,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
-import com.browntowndev.enclave.application.port.inference.ProvidedTranscriptionPort
+import com.browntowndev.enclave.application.port.inference.StreamingSttPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
+import com.browntowndev.enclave.domain.model.inference.StreamingSttEvent
+import com.browntowndev.enclave.domain.model.inference.StreamingSttFailure
 
 // ---------- Ports ----------
 
@@ -455,7 +456,7 @@ class FakeListenToSpeechUseCase :
         FakeUtilityModelFile(),
         TestClock(),
         FakeSettingsPort(),
-        ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
+        StreamingSttPort { kotlinx.coroutines.flow.flowOf(StreamingSttEvent.Failed(StreamingSttFailure.SIGNED_OUT)) },
     ) {
     val events = MutableSharedFlow<SpeechState>(extraBufferCapacity = 8)
     var callCount = 0

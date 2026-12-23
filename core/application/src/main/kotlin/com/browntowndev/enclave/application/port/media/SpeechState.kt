@@ -12,6 +12,14 @@ sealed class SpeechState {
         val tick: Long,
     ) : SpeechState()
 
+    // ENC-1166: cumulative interim transcript from the streaming
+    // relay while the microphone is still hot; each value replaces
+    // the previous one and is display-only (never inserted, never
+    // promoted to the final text).
+    data class Partial(
+        val text: String,
+    ) : SpeechState()
+
     data object Transcribing : SpeechState()
 
     data class FinalText(

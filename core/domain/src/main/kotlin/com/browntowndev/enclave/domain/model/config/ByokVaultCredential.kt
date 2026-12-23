@@ -129,3 +129,34 @@ fun byokSearchVaultProviderForServerId(serverId: String?): ByokSearchVaultProvid
  * device key is present for that search provider.
  */
 fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean = !vaultCredentialId.isNullOrBlank()
+
+/**
+ * Server vault provider id the speech relay requires for a BYOK STT
+ * session (ENC-1166; relay `expectedVaultProvider("stt")` in
+ * `relay/src/vault.ts`). A vaulted credential enrolled for any other
+ * provider answers `credential_not_found` at the relay, so only a
+ * row whose provider maps to this server id may thread its
+ * credential id into a dictation session; every other row keeps the
+ * metered Provided branch. No [ApiProvider] maps to `meta` yet (vault
+ * enrollment for speech lands separately), so this derivation is
+ * null for every credential row the shipped pickers can create today.
+ */
+const val BYOK_STT_VAULT_PROVIDER_ID = "meta"
+
+/**
+ * True when this credential is the vault-backed speech-to-text
+ * credential: a vaulted row (marker alias, no device key) whose
+ * provider is the relay's STT vault provider. Mirrors
+ * [isByokVaultProxyEligible] for the speech lane.
+ */
+val ApiCredentials.isByokVaultSttEligible: Boolean
+    get() = isByokVaulted && provider.byokVaultProviderId == BYOK_STT_VAULT_PROVIDER_ID
+
+/**
+ * The vault credential id to thread into a streaming STT session
+ * (ENC-1166), or null for the Provided branch when no vaulted STT
+ * credential exists. Reuses the `vaulted:<id>` marker parsing above;
+ * no parallel credential store is introduced.
+ */
+fun sttVaultCredentialId(credentials: List<ApiCredentials>): String? =
+    credentials.firstOrNull { it.isByokVaultSttEligible }?.byokVaultCredentialId

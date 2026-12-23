@@ -32,9 +32,10 @@ import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCa
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import com.browntowndev.enclave.application.port.inference.ProvidedTranscriptionPort
+import com.browntowndev.enclave.application.port.inference.StreamingSttPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
+import com.browntowndev.enclave.domain.model.inference.StreamingSttEvent
+import com.browntowndev.enclave.domain.model.inference.StreamingSttFailure
 
 /**
  * Recording use-case fakes for the studio suites (ENC-28). Each subclasses the
@@ -70,7 +71,7 @@ class FakeListenToSpeechUseCase : ListenToSpeechUseCase(
     FakeUtilityModelFile(),
     TestClock(),
     FakeSettingsPort(),
-    ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
+    StreamingSttPort { kotlinx.coroutines.flow.flowOf(StreamingSttEvent.Failed(StreamingSttFailure.SIGNED_OUT)) },
 ) {
     val events = MutableSharedFlow<SpeechState>(extraBufferCapacity = 8)
     var callCount = 0

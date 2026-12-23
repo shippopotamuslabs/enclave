@@ -157,6 +157,11 @@ sealed class StudioSpeechStateUi {
         val tick: Long = 0L,
     ) : StudioSpeechStateUi()
 
+    /** Cumulative interim transcript while speaking (ENC-1166). */
+    data class Partial(
+        val text: String,
+    ) : StudioSpeechStateUi()
+
     data object Transcribing : StudioSpeechStateUi()
 
     data class FinalText(
@@ -171,5 +176,6 @@ sealed class StudioSpeechStateUi {
 val StudioSpeechStateUi.isActiveVoiceInput: Boolean
     get() =
         this is StudioSpeechStateUi.Listening ||
+            this is StudioSpeechStateUi.Partial ||
             this is StudioSpeechStateUi.ModelLoading ||
             this is StudioSpeechStateUi.Transcribing
