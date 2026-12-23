@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.infrastructure.inference.openai.OpenAiWireJsonSerializer
 import com.browntowndev.enclave.core.infrastructure.inference.openai.StreamedOpenAiResponse
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheDiagnosticsContext
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
@@ -14,6 +15,7 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.InferenceNetworkException
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import kotlinx.coroutines.CancellationException
@@ -59,19 +61,6 @@ internal class OpenAiSdkSingleTurn(
                     allowToolCall = allowToolCall,
                     options = options,
                 )
-            val emitProviderEvent: suspend (InferenceEvent) -> Unit = { event ->
-                when (event) {
-                    is InferenceEvent.PartialResponse -> {
-                        timing?.markFirstOutput()
-                        onTextToken(event.chunk)
-                    }
-                    is InferenceEvent.Thinking -> {
-                        timing?.markFirstOutput()
-                        onThinkingToken(event.chunk)
-                    }
-                    else -> {}
-                }
-            }
             val response =
                 streamResponsesFirst(
                     responseWireSegments = prepared.responseWireSegments,
@@ -79,87 +68,34 @@ internal class OpenAiSdkSingleTurn(
                     availableTools = availableTools,
                     options = options,
                     chatParams = prepared.chatParams,
-                    emitEvent = emitProviderEvent,
+                    emitEvent =
+                        providerEventEmitter(
+                            timing = timing,
+                            onTextToken = onTextToken,
+                            onThinkingToken = onThinkingToken,
+                        ),
                 )
+            val toolCalls = response.toRawToolCalls()
 
-            val toolCalls =
-                response.functionCalls.mapIndexed { index, call ->
-                    AgentRawToolCall(
-                        id = response.providerToolCallIds.getOrElse(index) { "" },
-                        name = call.toolName,
-                        argumentsJson = call.argumentsJson,
-                    )
-                }
-            val bufferedText = response.assistantMessageText
-
-            val diagnosticsContext =
-                PromptCacheDiagnosticsContext(
-                    requestModelId = prepared.requestModelId,
-                    chatId = options.chatId,
+            val telemetry =
+                recordTurnDiagnosticsAndTelemetry(
+                    response = response,
+                    prepared = prepared,
+                    toolCalls = toolCalls,
+                    timing = timing,
+                    captureContext = captureContext,
+                    resolvedModelId = resolvedModelId,
+                    options = options,
                     systemPrompt = systemPrompt,
-                    toolNames = availableTools.map { it.name },
-                    frozenSidecarCount = prepared.sidecarCaptureForDiagnostics.frozenOnWire.size,
-                    liveSidecarPresent = !contextSidecars.isNullOrBlank(),
+                    contextSidecars = contextSidecars,
+                    availableTools = availableTools,
+                    allowToolCall = allowToolCall,
                     sessionMessageCount = sessionMessages.size,
                 )
-            promptCache.logPromptCacheDiagnostics(
-                PromptCacheDiagnosticsPort.Turn(
-                    sequenceIndex = options.telemetrySequenceIndex,
-                    inputTokens = response.inputTokens,
-                    cacheReadInputTokens = response.cacheReadInputTokens,
-                    messages = prepared.messages,
-                    allowToolCall = allowToolCall,
-                    toolCalls = toolCalls,
-                    appendOnlyClears = prepared.appendOnlyClears,
-                    appendOnlyLastClearReason = prepared.appendOnlyLastClearReason,
-                    diagnosticsContext = diagnosticsContext,
-                    wireJsonBody = OpenAiWireJsonSerializer.serializeBody(prepared.chatParams._body()),
-                    sidecarCapture = prepared.sidecarCaptureForDiagnostics,
-                ),
-            )
 
-            val telemetrySupportForTurn = telemetrySupport
-            val telemetry =
-                if (telemetrySupportForTurn != null && timing != null && captureContext != null) {
-                    telemetrySupportForTurn
-                        .openAiTurnTelemetry(
-                            context = captureContext,
-                            providerLabel = telemetrySupportForTurn.providerLabel(provider),
-                            modelId = resolvedModelId,
-                            modelLabel = resolvedModelId,
-                            timing = timing,
-                            inputTokens = response.inputTokens,
-                            outputTokens = response.outputTokens,
-                            reasoningTokens = response.reasoningTokens,
-                            cacheReadInputTokens = response.cacheReadInputTokens,
-                            cacheWriteInputTokens = response.cacheWriteInputTokens,
-                            costUsd = response.costUsd,
-                            savedPricing = options.apiModelPricing,
-                        ).also { row ->
-                            host.logTurnTelemetry(
-                                row = row,
-                                messages = prepared.messages,
-                                allowToolCall = allowToolCall,
-                                toolCalls = toolCalls,
-                                appendOnlyClears = prepared.appendOnlyClears,
-                            )
-                        }
-                } else {
-                    null
-                }
-
-            return AgentModelTurnResult(
-                assistantText = bufferedText.takeIf { it.isNotBlank() },
+            return toTurnResult(
+                response = response,
                 toolCalls = toolCalls,
-                finishReason =
-                    if (toolCalls.isNotEmpty()) {
-                        AgentFinishReason.ToolUse
-                    } else {
-                        response.finishReason
-                            ?.let { ProviderFinishReasonMapper.fromOpenAiChatStream(it, bufferedText).finishReason }
-                            ?: AgentFinishReason.Stop
-                    },
-                providerReasoningContent = response.providerReasoningContent,
                 telemetry = telemetry,
             ).also {
                 telemetryEventPort.emitInferenceExecutionOutcome(
@@ -180,6 +116,127 @@ internal class OpenAiSdkSingleTurn(
         } catch (e: Exception) {
             reportFailedTurn(e, startedAtMs, resolvedModelId)
         }
+    }
+
+    /** Forwards streamed chunks to the turn callbacks, marking first output for telemetry timing. */
+    private fun providerEventEmitter(
+        timing: InferenceTurnTiming?,
+        onTextToken: suspend (String) -> Unit,
+        onThinkingToken: suspend (String) -> Unit,
+    ): suspend (InferenceEvent) -> Unit = { event ->
+        when (event) {
+            is InferenceEvent.PartialResponse -> {
+                timing?.markFirstOutput()
+                onTextToken(event.chunk)
+            }
+            is InferenceEvent.Thinking -> {
+                timing?.markFirstOutput()
+                onThinkingToken(event.chunk)
+            }
+            else -> {}
+        }
+    }
+
+    private fun StreamedOpenAiResponse.toRawToolCalls(): List<AgentRawToolCall> =
+        functionCalls.mapIndexed { index, call ->
+            AgentRawToolCall(
+                id = providerToolCallIds.getOrElse(index) { "" },
+                name = call.toolName,
+                argumentsJson = call.argumentsJson,
+            )
+        }
+
+    /** Logs prompt-cache diagnostics, then builds and records the turn telemetry row. */
+    private fun recordTurnDiagnosticsAndTelemetry(
+        response: StreamedOpenAiResponse,
+        prepared: PreparedOpenAiChatTurn,
+        toolCalls: List<AgentRawToolCall>,
+        timing: InferenceTurnTiming?,
+        captureContext: InferenceTelemetrySupport.CaptureContext?,
+        resolvedModelId: String,
+        options: GenerationOptions,
+        systemPrompt: String,
+        contextSidecars: String?,
+        availableTools: List<ToolDefinition>,
+        allowToolCall: Boolean,
+        sessionMessageCount: Int,
+    ): TurnTelemetry? {
+        val diagnosticsContext =
+            PromptCacheDiagnosticsContext(
+                requestModelId = prepared.requestModelId,
+                chatId = options.chatId,
+                systemPrompt = systemPrompt,
+                toolNames = availableTools.map { it.name },
+                frozenSidecarCount = prepared.sidecarCaptureForDiagnostics.frozenOnWire.size,
+                liveSidecarPresent = !contextSidecars.isNullOrBlank(),
+                sessionMessageCount = sessionMessageCount,
+            )
+        promptCache.logPromptCacheDiagnostics(
+            PromptCacheDiagnosticsPort.Turn(
+                sequenceIndex = options.telemetrySequenceIndex,
+                inputTokens = response.inputTokens,
+                cacheReadInputTokens = response.cacheReadInputTokens,
+                messages = prepared.messages,
+                allowToolCall = allowToolCall,
+                toolCalls = toolCalls,
+                appendOnlyClears = prepared.appendOnlyClears,
+                appendOnlyLastClearReason = prepared.appendOnlyLastClearReason,
+                diagnosticsContext = diagnosticsContext,
+                wireJsonBody = OpenAiWireJsonSerializer.serializeBody(prepared.chatParams._body()),
+                sidecarCapture = prepared.sidecarCaptureForDiagnostics,
+            ),
+        )
+
+        val telemetrySupportForTurn = telemetrySupport
+        return if (telemetrySupportForTurn != null && timing != null && captureContext != null) {
+            telemetrySupportForTurn
+                .openAiTurnTelemetry(
+                    context = captureContext,
+                    providerLabel = telemetrySupportForTurn.providerLabel(provider),
+                    modelId = resolvedModelId,
+                    modelLabel = resolvedModelId,
+                    timing = timing,
+                    inputTokens = response.inputTokens,
+                    outputTokens = response.outputTokens,
+                    reasoningTokens = response.reasoningTokens,
+                    cacheReadInputTokens = response.cacheReadInputTokens,
+                    cacheWriteInputTokens = response.cacheWriteInputTokens,
+                    costUsd = response.costUsd,
+                    savedPricing = options.apiModelPricing,
+                ).also { row ->
+                    host.logTurnTelemetry(
+                        row = row,
+                        messages = prepared.messages,
+                        allowToolCall = allowToolCall,
+                        toolCalls = toolCalls,
+                        appendOnlyClears = prepared.appendOnlyClears,
+                    )
+                }
+        } else {
+            null
+        }
+    }
+
+    private fun toTurnResult(
+        response: StreamedOpenAiResponse,
+        toolCalls: List<AgentRawToolCall>,
+        telemetry: TurnTelemetry?,
+    ): AgentModelTurnResult {
+        val bufferedText = response.assistantMessageText
+        return AgentModelTurnResult(
+            assistantText = bufferedText.takeIf { it.isNotBlank() },
+            toolCalls = toolCalls,
+            finishReason =
+                if (toolCalls.isNotEmpty()) {
+                    AgentFinishReason.ToolUse
+                } else {
+                    response.finishReason
+                        ?.let { ProviderFinishReasonMapper.fromOpenAiChatStream(it, bufferedText).finishReason }
+                        ?: AgentFinishReason.Stop
+                },
+            providerReasoningContent = response.providerReasoningContent,
+            telemetry = telemetry,
+        )
     }
 
     private suspend fun reportFailedTurn(

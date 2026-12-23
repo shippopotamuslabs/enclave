@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
-import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerFactory
-import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
@@ -10,23 +8,11 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.OpenAiCompatibleVolatilePlacement
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContext
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toAppendOnlySyncMessages
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toToolsFingerprint
-import com.browntowndev.enclave.core.infrastructure.inference.openai.PreRetrievalContextSidecar
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheSidecarDiagnostics
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.SidecarWireCapture
-import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
-import com.browntowndev.enclave.core.infrastructure.inference.wire.COMPACT_SUMMARY_WIRE_LABEL
-import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
-import com.browntowndev.enclave.core.infrastructure.inference.wire.lastNonToolResultUserIndex
-import com.browntowndev.enclave.core.infrastructure.inference.wire.toMetadataJsonObject
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionStreamOptions
-import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
 import com.openai.models.chat.completions.ChatCompletionToolChoiceOption
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
 internal data class PreparedOpenAiChatTurn(
     val messages: List<ChatCompletionMessageParam>,
@@ -38,19 +24,20 @@ internal data class PreparedOpenAiChatTurn(
     val requestModelId: String,
 )
 
-/** Builds one OpenAI chat-completions request from the agent-loop transcript. */
+/**
+ * Builds one OpenAI chat-completions request from the agent-loop transcript, delegating
+ * wire-session mapping to [OpenAiWireSessionMapper] and append-only/sidecar bookkeeping
+ * to [OpenAiAppendOnlyBookkeeper].
+ */
 internal class OpenAiChatRequestAssembler(
     private val host: OpenAiChatRequestHost,
-    private val appendOnlySession: OpenAiAppendOnlySession,
+    appendOnlySession: OpenAiAppendOnlySession,
 ) {
-    private val modelId get() = host.modelId
     private val provider get() = host.provider
-    private val loggingPort get() = host.loggingPort
-    private val tag get() = host.tag
-    private val maxImages get() = host.maxImages
     private val useStrictToolSchemas get() = host.useStrictToolSchemas
-    private val decryptBytes get() = host.decryptBytes
-    private val wireMapper get() = host.wireMapper
+
+    private val wireSessionMapper = OpenAiWireSessionMapper(host)
+    private val appendOnlyBookkeeper = OpenAiAppendOnlyBookkeeper(appendOnlySession)
 
     fun prepare(
         sessionMessages: List<AgentLoopMessage>,
@@ -60,13 +47,37 @@ internal class OpenAiChatRequestAssembler(
         allowToolCall: Boolean,
         options: GenerationOptions,
     ): PreparedOpenAiChatTurn {
-        val mapped = mapSessionBodies(sessionMessages, options)
-        val appendOnlySync = syncAppendOnlyContext(sessionMessages, systemPrompt, availableTools, options, contextSidecars)
+        val mapped =
+            wireSessionMapper.map(
+                sessionMessages = sessionMessages,
+                options = options,
+            )
+        val appendOnlySync =
+            appendOnlyBookkeeper.sync(
+                sessionMessages = sessionMessages,
+                systemPrompt = systemPrompt,
+                availableTools = availableTools,
+                options = options,
+                contextSidecars = contextSidecars,
+            )
         val appendOnly = appendOnlySync.appendOnly
-        val stableSystem = resolveStableSystemPrepend(systemPrompt, mapped)
-        val insertIndices = resolveInsertIndices(sessionMessages, mapped)
+        val stableSystem =
+            wireSessionMapper.stableSystemPrepend(
+                systemPrompt = systemPrompt,
+                mapped = mapped,
+            )
+        val insertIndices =
+            appendOnlyBookkeeper.resolveInsertIndices(
+                sessionMessages = sessionMessages,
+                chatSessionIndexToMappedIndex = mapped.chatBody.sessionIndexToMappedIndex,
+                responseSessionIndexToMappedIndex = mapped.responseBody.sessionIndexToMappedIndex,
+            )
         val livePreRetrievalSidecar =
-            freezePreRetrievalSidecar(appendOnly, options, insertIndices.preRetrieval)
+            appendOnlyBookkeeper.freezePreRetrievalSidecar(
+                appendOnly = appendOnly,
+                options = options,
+                preRetrievalInsertIndex = insertIndices.preRetrieval,
+            )
         val messages =
             assembleMessages(
                 stableSystemMessage = stableSystem.message,
@@ -87,7 +98,7 @@ internal class OpenAiChatRequestAssembler(
                 systemPromptPrepended = stableSystem.prepended,
             )
         val sidecarWireCapture =
-            captureSidecarWireState(
+            appendOnlyBookkeeper.captureWireState(
                 appendOnly = appendOnly,
                 wireSidecar = appendOnlySync.wireSidecar,
                 livePreRetrievalSidecarText = livePreRetrievalSidecar?.text,
@@ -95,7 +106,7 @@ internal class OpenAiChatRequestAssembler(
                 mappedBodySize = mapped.chatBody.params.size,
             )
         val sidecarCaptureForDiagnostics =
-            finalizeSidecarFreeze(
+            appendOnlyBookkeeper.finalizeSidecarFreeze(
                 appendOnly = appendOnly,
                 wireSidecar = appendOnlySync.wireSidecar,
                 tailInsertIndex = insertIndices.tail,
@@ -118,181 +129,6 @@ internal class OpenAiChatRequestAssembler(
             appendOnlyLastClearReason = appendOnly.lastClearReason,
             requestModelId = mapped.requestModelId,
         )
-    }
-
-    private data class MappedSessionBodies(
-        val requestModelId: String,
-        val useExplicitCacheControl: Boolean,
-        val chatBody: MappedSessionBody,
-        val responseBody: AgentLoopOpenAiResponseMapper.MappedResponseSessionBody,
-    )
-
-    /** Session mapping: transcript rows to chat-completions params and Responses segments. */
-    private fun mapSessionBodies(
-        sessionMessages: List<AgentLoopMessage>,
-        options: GenerationOptions,
-    ): MappedSessionBodies {
-        val lastUserIndex = sessionMessages.lastNonToolResultUserIndex()
-        val imageUris = options.imageUris.take(maxImages)
-        val requestModelId = options.modelId ?: modelId
-        val useExplicitCacheControl = host.supportsExplicitCacheControl(requestModelId)
-        val cacheControlIndex =
-            if (useExplicitCacheControl) {
-                sessionMessages.dropLast(1).indexOfLast { it.role == Role.USER }.takeIf { it >= 0 }
-            } else {
-                null
-            }
-        val mappedSession =
-            sessionMessages.toMappedSessionBody(
-                imageUris = imageUris,
-                imageTargetIndex = lastUserIndex,
-                cacheControlIndex = cacheControlIndex,
-                useExplicitCacheControl = useExplicitCacheControl,
-                requestModelId = requestModelId,
-                options = options,
-            )
-        val mappedResponseSession =
-            AgentLoopOpenAiResponseMapper.mapSession(
-                sessionMessages = sessionMessages,
-                imageUris = imageUris,
-                imageTargetIndex = lastUserIndex,
-                loggingPort = loggingPort,
-                tag = tag,
-                modelId = requestModelId,
-                decryptBytes = decryptBytes,
-            )
-        return MappedSessionBodies(
-            requestModelId = requestModelId,
-            useExplicitCacheControl = useExplicitCacheControl,
-            chatBody = mappedSession,
-            responseBody = mappedResponseSession,
-        )
-    }
-
-    private data class AppendOnlySync(
-        val appendOnly: ProviderAppendOnlyContext,
-        val wireSidecar: ResolvedSidecar?,
-    )
-
-    /** Append-only sync: open the per-chat context, pin the stable prefix, replay the transcript. */
-    private fun syncAppendOnlyContext(
-        sessionMessages: List<AgentLoopMessage>,
-        systemPrompt: String,
-        availableTools: List<ToolDefinition>,
-        options: GenerationOptions,
-        contextSidecars: String?,
-    ): AppendOnlySync {
-        val appendOnly = appendOnlySession.ensureAppendOnlyContext(options.chatId)
-        appendOnly.ensureStablePrefix(
-            systemPrompt = systemPrompt,
-            toolsFingerprint = availableTools.toToolsFingerprint(),
-        )
-        appendOnly.syncMessages(
-            sessionMessages.toAppendOnlySyncMessages(),
-            transcriptRevision = options.transcriptRevision,
-        )
-        val wireSidecar = appendOnly.resolveContextSidecarsForWire(contextSidecars)
-        return AppendOnlySync(appendOnly = appendOnly, wireSidecar = wireSidecar)
-    }
-
-    private data class StableSystemPrepend(
-        val prepended: Boolean,
-        val message: ChatCompletionMessageParam?,
-    )
-
-    /** The stable system prompt is prepended only when no stable system row is already mapped. */
-    private fun resolveStableSystemPrepend(
-        systemPrompt: String,
-        mapped: MappedSessionBodies,
-    ): StableSystemPrepend {
-        val prepended =
-            systemPrompt.isNotBlank() &&
-                mapped.chatBody.params.none { it.isStableSessionSystemMessage() }
-        val message =
-            if (prepended) {
-                ChatCompletionMessageParam.ofSystem(
-                    buildSystemPromptMessage(
-                        content = systemPrompt,
-                        useCacheControl = mapped.useExplicitCacheControl,
-                    ),
-                )
-            } else {
-                null
-            }
-        return StableSystemPrepend(prepended = prepended, message = message)
-    }
-
-    private data class InsertIndices(
-        val tail: Int,
-        val responseTail: Int,
-        val preRetrieval: Int?,
-        val responsePreRetrieval: Int?,
-    )
-
-    /** Insert-index resolution for sidecars in both the chat body and the Responses segments. */
-    private fun resolveInsertIndices(
-        sessionMessages: List<AgentLoopMessage>,
-        mapped: MappedSessionBodies,
-    ): InsertIndices =
-        InsertIndices(
-            tail =
-                resolveTailMappedInsertIndex(
-                    sessionMessages = sessionMessages,
-                    sessionIndexToMappedIndex = mapped.chatBody.sessionIndexToMappedIndex,
-                ),
-            responseTail =
-                resolveTailMappedInsertIndex(
-                    sessionMessages = sessionMessages,
-                    sessionIndexToMappedIndex = mapped.responseBody.sessionIndexToMappedIndex,
-                ),
-            preRetrieval =
-                resolvePreRetrievalMappedInsertIndex(
-                    sessionMessages = sessionMessages,
-                    sessionIndexToMappedIndex = mapped.chatBody.sessionIndexToMappedIndex,
-                ),
-            responsePreRetrieval =
-                resolvePreRetrievalMappedInsertIndex(
-                    sessionMessages = sessionMessages,
-                    sessionIndexToMappedIndex = mapped.responseBody.sessionIndexToMappedIndex,
-                ),
-        )
-
-    /** Sidecar freeze: pin this turn's pre-retrieval sidecar, or surface it live when not frozen. */
-    private fun freezePreRetrievalSidecar(
-        appendOnly: ProviderAppendOnlyContext,
-        options: GenerationOptions,
-        preRetrievalInsertIndex: Int?,
-    ): ResolvedSidecar? {
-        val preRetrievalSidecarText =
-            options.volatileTurnContext
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let(PreRetrievalContextSidecar::format)
-        val preRetrievalSidecarMarker =
-            preRetrievalSidecarText?.let { SidecarMarkerFactory.newMarker(it) }
-        if (
-            preRetrievalSidecarMarker != null &&
-            preRetrievalInsertIndex != null &&
-            !appendOnly.hasFrozenPreRetrievalSidecar()
-        ) {
-            appendOnly.endTurnFreezeSidecar(
-                sidecarText = preRetrievalSidecarText,
-                markerId = preRetrievalSidecarMarker.markerId,
-                mappedInsertIndex = preRetrievalInsertIndex,
-            )
-        }
-        return if (
-            appendOnly.hasFrozenPreRetrievalSidecar() ||
-            preRetrievalSidecarMarker == null ||
-            preRetrievalSidecarText == null
-        ) {
-            null
-        } else {
-            ResolvedSidecar(
-                text = preRetrievalSidecarText,
-                markerId = preRetrievalSidecarMarker.markerId,
-            )
-        }
     }
 
     private fun assembleMessages(
@@ -415,216 +251,6 @@ internal class OpenAiChatRequestAssembler(
                 reasoningBudget = options.reasoningBudget,
             )
         }
-    }
-
-    private fun buildSystemPromptMessage(
-        content: String,
-        useCacheControl: Boolean,
-    ): ChatCompletionSystemMessageParam =
-        if (useCacheControl) {
-            ChatCompletionSystemMessageParam
-                .builder()
-                .contentOfArrayOfContentParts(
-                    listOf(OpenRouterPromptCacheSupport.cachedSystemTextPart(content)),
-                ).build()
-        } else {
-            ChatCompletionSystemMessageParam.builder().content(content).build()
-        }
-
-    private data class MappedSessionBody(
-        val params: List<ChatCompletionMessageParam>,
-        val sessionIndexToMappedIndex: IntArray,
-    )
-
-    private fun List<AgentLoopMessage>.toMappedSessionBody(
-        imageUris: List<String>,
-        imageTargetIndex: Int,
-        cacheControlIndex: Int?,
-        useExplicitCacheControl: Boolean,
-        requestModelId: String,
-        options: GenerationOptions,
-    ): MappedSessionBody {
-        val sessionIndexToMappedIndex = IntArray(size) { -1 }
-        val pendingToolCallIds = mutableSetOf<String>()
-        val params = mutableListOf<ChatCompletionMessageParam>()
-        forEachIndexed { index, message ->
-            val attachImages = index == imageTargetIndex && imageUris.isNotEmpty()
-            val useCacheControl = (index == cacheControlIndex && !attachImages) ||
-                (useExplicitCacheControl && message.role == Role.SYSTEM && !message.isVolatileOrEngineSystemMessage())
-            val imageUrisForRow = if (attachImages) imageUris else emptyList()
-            val kind = message.classify(attachImages = attachImages, pendingToolCallIds = pendingToolCallIds)
-            var keptAssistantToolCallIds: List<String> = emptyList()
-            val mappedParam: ChatCompletionMessageParam? =
-                when (kind) {
-                    is AgentLoopRowKind.SystemPrompt ->
-                        wireMapper.systemPrompt(kind.content, useCacheControl)
-                    is AgentLoopRowKind.UserText ->
-                        wireMapper.userText(kind.content, imageUrisForRow, useCacheControl)
-                    is AgentLoopRowKind.EngineInternal ->
-                        kind.wireText.takeIf { it.isNotBlank() }?.let(wireMapper::engineInternal)
-                    is AgentLoopRowKind.CompactSummary ->
-                        wireMapper.compactSummary(kind.content, useCacheControl)
-                    is AgentLoopRowKind.ToolResult ->
-                        wireMapper.toolResult(kind.toolCallId, kind.content, kind.isOrphan, useCacheControl)
-                    is AgentLoopRowKind.AssistantText ->
-                        wireMapper.assistantText(
-                            content = kind.content,
-                            toolCalls = kind.toolCalls,
-                            reasoningContent = kind.reasoningContent,
-                            useCacheControl = useCacheControl,
-                            requestModelId = requestModelId,
-                            options = options,
-                            messageId = message.id,
-                        )?.also { keptAssistantToolCallIds = it.toolCallIds }?.param
-                    null -> null
-                }
-            if (mappedParam != null) {
-                sessionIndexToMappedIndex[index] = params.size
-                pendingToolCallIds.addAll(keptAssistantToolCallIds)
-                params.add(mappedParam)
-            }
-        }
-        return MappedSessionBody(
-            params = params,
-            sessionIndexToMappedIndex = sessionIndexToMappedIndex,
-        )
-    }
-
-    /**
-     * Live tail anchor: last session message that maps to provider history, excluding engine-internal
-     * payloads (tool budget, nudges) that would shift the sidecar away from the tool-result tail.
-     */
-    private fun resolvePreRetrievalMappedInsertIndex(
-        sessionMessages: List<AgentLoopMessage>,
-        sessionIndexToMappedIndex: IntArray,
-    ): Int? {
-        val userSessionIndex =
-            sessionMessages.indexOfLast { message ->
-                message.role == Role.USER && !message.metadataJson.isToolCallMetadata()
-            }
-        if (userSessionIndex < 0) return null
-        return sessionIndexToMappedIndex.getOrNull(userSessionIndex)?.takeIf { it >= 0 }
-    }
-
-    private fun resolveTailMappedInsertIndex(
-        sessionMessages: List<AgentLoopMessage>,
-        sessionIndexToMappedIndex: IntArray,
-    ): Int {
-        if (sessionMessages.isEmpty()) return 0
-        val anchorSessionIndex =
-            sessionMessages.indices.lastOrNull { index ->
-                !EngineInternalMessageMapper.isEngineInternalMessage(sessionMessages[index].metadataJson)
-            } ?: 0
-        val mappedIndex = sessionIndexToMappedIndex.getOrNull(anchorSessionIndex) ?: -1
-        if (mappedIndex >= 0) {
-            val isToolResult = sessionMessages.getOrNull(anchorSessionIndex)?.metadataJson?.isToolCallMetadata() == true
-            return OpenAiCompatibleVolatilePlacement.tailMappedInsertIndex(
-                mappedBodySize = mappedIndex + 1,
-                isToolResult = isToolResult,
-            )
-        }
-        val lastMappedIndex = sessionIndexToMappedIndex.lastOrNull { it >= 0 } ?: -1
-        val lastMappedSessionIndex = sessionIndexToMappedIndex.indexOfLast { it == lastMappedIndex }
-        val isToolResult = if (lastMappedSessionIndex >= 0) {
-            sessionMessages.getOrNull(lastMappedSessionIndex)?.metadataJson?.isToolCallMetadata() == true
-        } else {
-            false
-        }
-        return OpenAiCompatibleVolatilePlacement.tailMappedInsertIndex(
-            mappedBodySize = (lastMappedIndex + 1).coerceAtLeast(0),
-            isToolResult = isToolResult,
-        )
-    }
-
-    /**
-     * True for real transcript system rows, not volatile sidecars or engine-internal system rows
-     * (budget, compaction summary) that must not suppress the stable system prompt prepend.
-     */
-    private fun ChatCompletionMessageParam.isStableSessionSystemMessage(): Boolean = isSystem() && !isVolatileOrEngineSystemMessage()
-
-    private fun ChatCompletionMessageParam.isVolatileOrEngineSystemMessage(): Boolean {
-        if (!isSystem()) return false
-        return isVolatileOrEngineSystemText(asSystem().systemContentText())
-    }
-
-    private fun AgentLoopMessage.isVolatileOrEngineSystemMessage(): Boolean {
-        if (role != Role.SYSTEM) return false
-        return isVolatileOrEngineSystemText(content)
-    }
-
-    /**
-     * Shared volatility predicate over system-message text, whatever shape produced it.
-     * formatForProviderWire collapses _agent payloads to ""; a real stable session
-     * system message is never blank. Treat blank as volatile so it cannot suppress
-     * the stable system-prompt prepend (which would drop the system message off the
-     * wire and break prefix-based prompt caching on tool-result sub-turns).
-     */
-    private fun isVolatileOrEngineSystemText(text: String): Boolean =
-        text.isBlank() ||
-            PreRetrievalContextSidecar.isSidecarText(text) ||
-            text.startsWith("State ledger JSON:") ||
-            text.startsWith("Tool context index JSON:") ||
-            text.startsWith("File context index JSON:") ||
-            EngineInternalMessageMapper.isEngineInternalWireText(text) ||
-            text.startsWith(COMPACT_SUMMARY_WIRE_LABEL)
-
-    /**
-     * Text of a system message in either wire shape: plain text, or the array of
-     * content parts built when explicit cache control is enabled for the model.
-     */
-    private fun ChatCompletionSystemMessageParam.systemContentText(): String {
-        val content = contentOrThrow()
-        return when {
-            content.isText() -> content.asText()
-            content.isArrayOfContentParts() ->
-                content.asArrayOfContentParts().joinToString("") { part -> part.textOrThrow() }
-            else -> ""
-        }
-    }
-
-    private fun String.isToolCallMetadata(): Boolean =
-        toMetadataJsonObject()?.get("call_id")?.jsonPrimitive?.contentOrNull != null
-
-    private fun captureSidecarWireState(
-        appendOnly: ProviderAppendOnlyContext,
-        wireSidecar: ResolvedSidecar?,
-        livePreRetrievalSidecarText: String?,
-        tailInsertIndex: Int,
-        mappedBodySize: Int,
-    ): SidecarWireCapture {
-        val frozenOnWire =
-            appendOnly.frozenSidecarsForWireReplay().map { snapshot ->
-                PromptCacheSidecarDiagnostics.slotFrom(
-                    mappedInsertIndex = snapshot.mappedInsertIndex,
-                    text = snapshot.text,
-                )
-            }
-        return SidecarWireCapture(
-            frozenOnWire = frozenOnWire,
-            liveSidecarText = wireSidecar?.text,
-            preRetrievalSidecarText = livePreRetrievalSidecarText,
-            tailInsertIndex = tailInsertIndex,
-            mappedBodySize = mappedBodySize,
-            frozenAfterFreezeCount = appendOnly.frozenSidecarsForWireReplay().size,
-        )
-    }
-
-    private fun finalizeSidecarFreeze(
-        appendOnly: ProviderAppendOnlyContext,
-        wireSidecar: ResolvedSidecar?,
-        tailInsertIndex: Int,
-        sidecarWireCapture: SidecarWireCapture,
-    ): SidecarWireCapture {
-        if (wireSidecar != null) {
-            appendOnly.endTurnFreezeSidecar(
-                sidecarText = wireSidecar.text,
-                markerId = wireSidecar.markerId,
-                mappedInsertIndex = tailInsertIndex,
-            )
-        }
-        return sidecarWireCapture.copy(
-            frozenAfterFreezeCount = appendOnly.frozenSidecarsForWireReplay().size,
-        )
     }
 
     private fun GenerationOptions.safeMaxCompletionTokens(): Int? {
