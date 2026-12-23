@@ -99,20 +99,23 @@ open class ExtractToolExecutorImpl
                     SearchProvider.TAVILY -> settings.tavilyKeyPresent
                     SearchProvider.EXA -> settings.exaKeyPresent
                 }
-            val proxySearchRepository = providedSearchRepository
-            val providedRepository =
-                if (proxySearchRepository != null &&
-                    shouldUseProvidedSearch(
-                        defaultModelPort = defaultModelPort,
-                        modelType = request.modelType,
-                        byokKeyPresent = byokKeyPresent,
-                        providedSearchRepository = proxySearchRepository,
-                    )
-                ) {
-                    proxySearchRepository
-                } else {
-                    null
+            val vaultCredentialId =
+                when (settings.searchProvider) {
+                    SearchProvider.TAVILY -> settings.tavilyVaultCredentialId
+                    SearchProvider.EXA -> settings.exaVaultCredentialId
                 }
+            val proxySearchRepository = providedSearchRepository
+            val route =
+                resolveProvidedSearchRoute(
+                    defaultModelPort = defaultModelPort,
+                    modelType = request.modelType,
+                    byokKeyPresent = byokKeyPresent,
+                    vaultCredentialId = vaultCredentialId,
+                    providedSearchRepository = proxySearchRepository,
+                )
+            val providedRepository =
+                if (route != ProvidedSearchRoute.Direct) proxySearchRepository else null
+            val byokCredentialId = route.byokCredentialId(vaultCredentialId)
 
             val resultJson =
                 try {
@@ -124,10 +127,11 @@ open class ExtractToolExecutorImpl
                                         urls = urls,
                                         extractDepth = extractDepth,
                                         format = format,
+                                        credentialId = byokCredentialId,
                                     )
                                 }
                                 SearchProvider.EXA -> {
-                                    providedRepository.exaExtract(urls = urls)
+                                    providedRepository.exaExtract(urls = urls, credentialId = byokCredentialId)
                                 }
                             }
 

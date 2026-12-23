@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.config
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.settings.SearchProvider
 
 /**
  * Metadata for a BYOK credential held server-side in the Enclave vault
@@ -91,3 +92,40 @@ val ApiProvider.supportsByokVaultProxyChat: Boolean
 /** The provider for a server vault id, or null when the id is not a vault provider. */
 fun apiProviderForByokVaultServerId(serverId: String?): ApiProvider? =
     serverId?.let { id -> BYOK_VAULT_PROVIDER_INFO.entries.firstOrNull { it.value.serverId == id }?.key }
+
+/**
+ * ENC-1162: vaultable search providers. Server ids mirror the
+ * functions `BYOK_SEARCH_PROVIDER_MATRIX` rows. `X` is the X
+ * recent-search API (api.x.com), distinct from the `xai` chat provider.
+ */
+enum class ByokSearchVaultProvider(
+    val serverId: String,
+) {
+    TAVILY("tavily"),
+    EXA("exa"),
+    X("xai-x"),
+}
+
+/** The vault search provider behind a web-search selection. */
+val SearchProvider.byokVaultSearchProvider: ByokSearchVaultProvider
+    get() =
+        when (this) {
+            SearchProvider.TAVILY -> ByokSearchVaultProvider.TAVILY
+            SearchProvider.EXA -> ByokSearchVaultProvider.EXA
+        }
+
+/** The search vault provider for a server id, or null when it is not a search provider. */
+fun byokSearchVaultProviderForServerId(serverId: String?): ByokSearchVaultProvider? =
+    ByokSearchVaultProvider.entries.firstOrNull { it.serverId == serverId }
+
+/**
+ * Search vault eligibility (ENC-1162): a vault marker id is present.
+ * Deliberately separate from [ApiCredentials.isByokVaultProxyEligible]:
+ * search credentials are not `ApiCredentials` rows (they live behind the
+ * search settings aliases) and their providers have no chat surface, so
+ * the chat predicate over `ApiProvider` cannot gate them. A search alias
+ * slot holds a marker XOR a device key, so a non-null id implies no
+ * device key is present for that search provider.
+ */
+fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean =
+    !vaultCredentialId.isNullOrBlank()

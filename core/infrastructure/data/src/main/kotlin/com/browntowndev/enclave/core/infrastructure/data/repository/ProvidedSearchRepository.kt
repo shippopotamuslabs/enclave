@@ -15,6 +15,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,7 +31,8 @@ import javax.inject.Singleton
  * Distinct proxy-failure kinds for Provided search (ENC-1156), mapped
  * from the function error vocabulary (`unauthenticated`,
  * `entitlement_required`, `rate_limited`, `allowance_exhausted`,
- * `invalid_request`, `search_not_configured`, `upstream_error`) plus
+ * `invalid_request`, `search_not_configured`, `upstream_error`, plus
+ * the ENC-1162 BYOK-branch `credential_not_found`) plus
  * client-side `network_error` / `not_configured`. Tool executors catch
  * this ahead of the BYOK upstream surface so auth, entitlement,
  * allowance, and upstream failures stay distinguishable in the tool
@@ -49,6 +52,7 @@ class ProvidedSearchProxyException(
         const val CODE_NOT_CONFIGURED = "not_configured"
         const val CODE_NETWORK_ERROR = "network_error"
         const val CODE_UPSTREAM_ERROR = "upstream_error"
+        const val CODE_CREDENTIAL_NOT_FOUND = "credential_not_found"
     }
 }
 
@@ -107,6 +111,7 @@ open class ProvidedSearchRepository
             private const val HTTP_BAD_REQUEST = 400
             private const val HTTP_TOO_MANY_REQUESTS = 429
             private const val HTTP_SERVICE_UNAVAILABLE = 503
+            private const val HTTP_NOT_FOUND = 404
             private const val MAX_ERROR_MESSAGE_CHARS = 200
         }
 
@@ -118,16 +123,21 @@ open class ProvidedSearchRepository
          */
         open suspend fun isAvailable(): Boolean = tokenPort.idToken()?.isNotBlank() == true
 
-        open suspend fun tavilySearch(query: String): String =
+        open suspend fun tavilySearch(
+            query: String,
+            credentialId: String? = null,
+        ): String =
             execute(
                 functionName = PROVIDED_WEB_SEARCH_FUNCTION,
                 bodyJson = Json.encodeToString(ProxyQueryRequest(query)),
+                credentialId = credentialId,
             ) { body -> tavilySearchRepository.mapResponse(query, body) }
 
         open suspend fun tavilyExtract(
             urls: List<String>,
             extractDepth: String,
             format: String,
+            credentialId: String? = null,
         ): String =
             execute(
                 functionName = PROVIDED_WEB_EXTRACT_FUNCTION,
@@ -135,35 +145,48 @@ open class ProvidedSearchRepository
                     Json.encodeToString(
                         ProxyTavilyExtractRequest(urls, extractDepth, format),
                     ),
+                credentialId = credentialId,
             ) { body -> tavilySearchRepository.mapExtractResponse(body) }
 
-        open suspend fun exaSearch(query: String): String =
+        open suspend fun exaSearch(
+            query: String,
+            credentialId: String? = null,
+        ): String =
             execute(
                 functionName = PROVIDED_EXA_SEARCH_FUNCTION,
                 bodyJson = Json.encodeToString(ProxyQueryRequest(query)),
+                credentialId = credentialId,
             ) { body -> exaSearchRepository.mapSearchResponse(query, body) }
 
-        open suspend fun exaExtract(urls: List<String>): String =
+        open suspend fun exaExtract(
+            urls: List<String>,
+            credentialId: String? = null,
+        ): String =
             execute(
                 functionName = PROVIDED_EXA_CONTENTS_FUNCTION,
                 bodyJson = Json.encodeToString(ProxyUrlsRequest(urls)),
+                credentialId = credentialId,
             ) { body -> exaSearchRepository.mapContentsResponse(body) }
 
         open suspend fun xSearch(
             query: String,
             sortOrder: String,
+            credentialId: String? = null,
         ): String =
             execute(
                 functionName = PROVIDED_X_SEARCH_FUNCTION,
                 bodyJson = Json.encodeToString(ProxyXSearchRequest(query, sortOrder)),
+                credentialId = credentialId,
             ) { body -> xSearchRepository.mapResponse(body) }
 
         private suspend fun execute(
             functionName: String,
             bodyJson: String,
+            credentialId: String? = null,
             mapBody: (String) -> String,
         ): String {
-            val (status, body) = postCall(functionName, bodyJson).getOrThrow()
+            val (status, body) =
+                postCall(functionName, withCredentialId(bodyJson, credentialId)).getOrThrow()
             if (status != HTTP_OK) {
                 throw proxyError(status, body)
             }
@@ -239,6 +262,23 @@ open class ProvidedSearchRepository
                 )
             }
 
+        /**
+         * ENC-1162: the BYOK branch envelope. `credentialId` rides beside
+         * the operation fields; the body is otherwise identical to the
+         * Provided-branch request. Null keeps today's bytes untouched.
+         */
+        private fun withCredentialId(
+            bodyJson: String,
+            credentialId: String?,
+        ): String {
+            if (credentialId == null) return bodyJson
+            val root = Json.parseToJsonElement(bodyJson) as? JsonObject ?: return bodyJson
+            return buildJsonObject {
+                root.forEach { (key, value) -> put(key, value) }
+                put("credentialId", credentialId)
+            }.toString()
+        }
+
         private fun proxyError(
             status: Int,
             body: String,
@@ -274,6 +314,12 @@ open class ProvidedSearchRepository
                     ProvidedSearchProxyException(
                         ProvidedSearchProxyException.CODE_INVALID_REQUEST,
                         message.ifBlank { "Invalid search request." },
+                    )
+
+                status == HTTP_NOT_FOUND || code == "credential_not_found" ->
+                    ProvidedSearchProxyException(
+                        ProvidedSearchProxyException.CODE_CREDENTIAL_NOT_FOUND,
+                        message.ifBlank { "BYOK credential not found." },
                     )
 
                 status == HTTP_SERVICE_UNAVAILABLE || code == "search_not_configured" ->

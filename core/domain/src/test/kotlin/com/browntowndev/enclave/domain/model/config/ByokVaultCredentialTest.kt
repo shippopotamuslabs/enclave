@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.config
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -106,5 +107,27 @@ class ByokVaultCredentialTest {
         assertFalse(ApiProvider.GOOGLE.supportsByokVaultProxyChat)
         assertFalse(ApiProvider.FAL.supportsByokVaultProxyChat)
         assertFalse(ApiProvider.PROVIDED.supportsByokVaultProxyChat)
+    }
+    @Test
+    fun `search vault providers carry the server search ids`() {
+        assertEquals("tavily", SearchProvider.TAVILY.byokVaultSearchProvider.serverId)
+        assertEquals("exa", SearchProvider.EXA.byokVaultSearchProvider.serverId)
+        assertEquals("xai-x", ByokSearchVaultProvider.X.serverId)
+        assertEquals(ByokSearchVaultProvider.TAVILY, byokSearchVaultProviderForServerId("tavily"))
+        assertEquals(ByokSearchVaultProvider.EXA, byokSearchVaultProviderForServerId("exa"))
+        assertEquals(ByokSearchVaultProvider.X, byokSearchVaultProviderForServerId("xai-x"))
+        assertNull(byokSearchVaultProviderForServerId("openai"))
+        assertNull(byokSearchVaultProviderForServerId(null))
+        // Chat reverse lookup still rejects search ids: no ApiProvider row.
+        assertNull(apiProviderForByokVaultServerId("tavily"))
+        assertNull(apiProviderForByokVaultServerId("xai-x"))
+    }
+
+    @Test
+    fun `search vault eligibility is the marker check, independent of chat providers`() {
+        assertTrue(isByokVaultSearchEligible("cred-1"))
+        assertFalse(isByokVaultSearchEligible(null))
+        assertFalse(isByokVaultSearchEligible(""))
+        assertFalse(isByokVaultSearchEligible("  "))
     }
 }

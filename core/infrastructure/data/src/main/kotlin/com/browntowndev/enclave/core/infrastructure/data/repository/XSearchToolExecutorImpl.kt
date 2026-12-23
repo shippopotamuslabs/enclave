@@ -53,25 +53,24 @@ open class XSearchToolExecutorImpl
                     "queryChars=${query.length} sortOrder=${params.sort_order.name}",
             )
 
+            val vaultCredentialId = settings.xVaultCredentialId
             val proxySearchRepository = providedSearchRepository
+            val route =
+                resolveProvidedSearchRoute(
+                    defaultModelPort = defaultModelPort,
+                    modelType = request.modelType,
+                    byokKeyPresent = settings.xApiKeyPresent,
+                    vaultCredentialId = vaultCredentialId,
+                    providedSearchRepository = proxySearchRepository,
+                )
             val providedRepository =
-                if (proxySearchRepository != null &&
-                    shouldUseProvidedSearch(
-                        defaultModelPort = defaultModelPort,
-                        modelType = request.modelType,
-                        byokKeyPresent = settings.xApiKeyPresent,
-                        providedSearchRepository = proxySearchRepository,
-                    )
-                ) {
-                    proxySearchRepository
-                } else {
-                    null
-                }
+                if (route != ProvidedSearchRoute.Direct) proxySearchRepository else null
+            val byokCredentialId = route.byokCredentialId(vaultCredentialId)
 
             val resultJson =
                 try {
                     if (providedRepository != null) {
-                        providedRepository.xSearch(query, params.sort_order.name)
+                        providedRepository.xSearch(query, params.sort_order.name, byokCredentialId)
                     } else {
                         xSearchRepository.search(query, params.sort_order.name)
                     }

@@ -577,14 +577,24 @@ class FakeProvidedSearchRepository(
 
     override suspend fun isAvailable(): Boolean = available
 
-    override suspend fun tavilySearch(query: String): String {
+    val credentialIds = mutableListOf<String?>()
+
+    override suspend fun tavilySearch(
+        query: String,
+        credentialId: String?,
+    ): String {
         tavilyQueries += query
+        credentialIds += credentialId
         failure?.let { throw it }
         return tavilyResult
     }
 
-    override suspend fun exaSearch(query: String): String {
+    override suspend fun exaSearch(
+        query: String,
+        credentialId: String?,
+    ): String {
         exaQueries += query
+        credentialIds += credentialId
         failure?.let { throw it }
         return exaResult
     }
@@ -593,14 +603,20 @@ class FakeProvidedSearchRepository(
         urls: List<String>,
         extractDepth: String,
         format: String,
+        credentialId: String?,
     ): String {
         tavilyExtractCalls += urls
+        credentialIds += credentialId
         failure?.let { throw it }
         return tavilyExtractResult
     }
 
-    override suspend fun exaExtract(urls: List<String>): String {
+    override suspend fun exaExtract(
+        urls: List<String>,
+        credentialId: String?,
+    ): String {
         exaExtractCalls += urls
+        credentialIds += credentialId
         failure?.let { throw it }
         return exaExtractResult
     }
@@ -608,8 +624,10 @@ class FakeProvidedSearchRepository(
     override suspend fun xSearch(
         query: String,
         sortOrder: String,
+        credentialId: String?,
     ): String {
         xQueries += query
+        credentialIds += credentialId
         failure?.let { throw it }
         return xResult
     }
