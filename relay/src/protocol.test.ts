@@ -120,6 +120,55 @@ test("finish and cancel frames carry no payload", () => {
   assert.equal(parseClientFrame('{"type":"finish","extra":1}'), null);
 });
 
+test("credentialId must match the vault-minted charset (no slashes, dots, %, whitespace)", () => {
+  for (const bad of ["../../x", "a/b", "..", "%2e%2e", "has space", "a.b", "a%20b", ""]) {
+    assert.equal(
+      parseClientFrame(
+        JSON.stringify({ type: "start", kind: "stt", idToken: "tok", credentialId: bad }),
+      ),
+      null,
+      `credentialId ${JSON.stringify(bad)} must be rejected`,
+    );
+  }
+  // randomUUID-shaped ids (the only legitimate wire values) pass.
+  assert.notEqual(
+    parseClientFrame(
+      JSON.stringify({
+        type: "start",
+        kind: "stt",
+        idToken: "tok",
+        credentialId: "3f8a2c1e-9b4d-4e5f-a6b7-c8d9e0f1a2b3",
+      }),
+    ),
+    null,
+  );
+});
+
+test("duplicate allowlisted keys in the raw frame are rejected", () => {
+  assert.equal(
+    parseClientFrame(
+      '{"type":"start","kind":"stt","idToken":"tok","credentialId":"a","credentialId":"b"}',
+    ),
+    null,
+  );
+  assert.equal(
+    parseClientFrame('{"type":"text","text":"one","text":"two"}'),
+    null,
+  );
+  // Key-like text inside a string value is not a duplicate key.
+  assert.deepEqual(
+    parseClientFrame('{"type":"text","text":"say \\"credentialId\\": \\"x\\" twice"}'),
+    { type: "text", text: 'say "credentialId": "x" twice' },
+  );
+  // Keywords array strings are values at depth 2, not top-level keys.
+  assert.notEqual(
+    parseClientFrame(
+      '{"type":"start","kind":"stt","idToken":"tok","keywords":["\\"type\\":\\"x\\""]}',
+    ),
+    null,
+  );
+});
+
 test("malformed frames are rejected", () => {
   assert.equal(parseClientFrame("not json"), null);
   assert.equal(parseClientFrame('{"type":"bogus"}'), null);

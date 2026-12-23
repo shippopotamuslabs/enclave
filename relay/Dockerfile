@@ -17,6 +17,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY relay/package.json relay/package-lock.json ./relay/
 RUN cd relay && npm ci --omit=dev
-COPY --from=build /app/relay/lib ./relay/lib
+COPY --from=build --chown=node:node /app/relay/lib ./relay/lib
 WORKDIR /app/relay
+# Non-root runtime: files above are world-readable (npm ci output) or
+# node-owned (compiled lib), so the `node` user can read/execute them.
+USER node
 CMD ["node", "lib/relay/src/index.js"]

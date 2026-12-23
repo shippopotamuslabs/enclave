@@ -18,10 +18,12 @@
  * - A client cancel/disconnect aborts the upstream immediately and
  *   produces no final/done frame.
  * - Metering settlement (Provided only): success settles; a failure
- *   before the first transcript/audio byte releases the hold; a
- *   failure after bytes flowed settles with outcome `aborted` — the
- *   upstream already metered what was delivered (the providedTts
- *   rule). Settlement happens exactly once per session.
+ *   before the first transcript/audio byte (or, for TTS, before any
+ *   text was sent upstream) releases the hold; a failure after bytes
+ *   flowed — or after TTS text was sent upstream — settles with
+ *   outcome `aborted` — the upstream already metered what was
+ *   delivered (the providedTts rule). Settlement happens exactly
+ *   once per session.
  * - Every failure reaches the client as one `error` frame with a
  *   stable reason code, followed by a close.
  */
@@ -29,6 +31,7 @@ import { randomUUID } from "node:crypto";
 import type WebSocket from "ws";
 import type { UsageMeter } from "../../functions/src/inference/usageMeter";
 import { AuthError, type VerifyAuth } from "./auth";
+import { exceedsBackpressureHighWater } from "./backpressure";
 import type { MetaSession, MetaSessionFactory } from "./metaClient";
 import {
   STT_LEDGER_NOTE,
@@ -40,6 +43,7 @@ import {
 import {
   CloseCode,
   encodeRelayFrame,
+  MAX_AUDIO_BYTES,
   parseClientFrame,
   type ClientFrame,
   type RelayFrame,
@@ -54,8 +58,9 @@ const START_FRAME_TIMEOUT_MS = 10_000;
 const MAX_SESSION_MS = 11 * 60_000;
 /** STT audio buffered before the provider session exists (~5s PCM16). */
 const MAX_PENDING_AUDIO_BYTES = 160_000;
-/** STT total budget: 10 minutes of 16 kHz PCM16 mono. */
-const MAX_AUDIO_BYTES = 600 * 32_000;
+// STT total budget (MAX_AUDIO_BYTES) lives in protocol.ts, derived from
+// MAX_AUDIO_SECONDS at PCM16 bytes-per-second — the same constant the
+// STT reserve in metering.ts is computed from.
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
 export type SessionLog = (event: string, fields?: Record<string, unknown>) => void;
@@ -83,6 +88,8 @@ export type SessionDeps = {
   now?: () => number;
   /** Test seam: the production default is MAX_AUDIO_BYTES. */
   maxAudioBytes?: number;
+  /** Test seam: the production default is MAX_SESSION_MS (11 minutes). */
+  maxSessionMs?: number;
 };
 
 type Phase = "awaiting-start" | "starting" | "streaming" | "finishing" | "closed";
@@ -142,15 +149,19 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
     fail("protocol-timeout", CloseCode.BAD_REQUEST);
   }, START_FRAME_TIMEOUT_MS);
 
+  // Absolute cap in ANY phase (awaiting-start/starting included): a
+  // hung gate or upstream handshake must not pin the socket and any
+  // ledger hold past MAX_SESSION_MS. Only a live streaming STT turn
+  // is force-finished instead of failed.
   const sessionTimer = setTimeout(() => {
-    if (phase !== "streaming" || !upstream) return;
-    if (kind === "stt") {
+    if (phase === "closed") return;
+    if (kind === "stt" && phase === "streaming" && upstream) {
       phase = "finishing";
       (upstream as MetaSession).finish();
     } else {
       fail("provider-unavailable", CloseCode.INTERNAL);
     }
-  }, MAX_SESSION_MS);
+  }, deps.maxSessionMs ?? MAX_SESSION_MS);
 
   const isClosed = () => phase === "closed";
 
@@ -182,7 +193,10 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
   }
 
   function flowed(): boolean {
-    return transcriptFlowed || audioFlowed || audioBytes > 0;
+    // TTS text already sent upstream counts as flowed: the upstream
+    // may meter on text receipt, so a cancel after text-sent (before
+    // the first audio.delta) settles aborted, never releases.
+    return transcriptFlowed || audioFlowed || audioBytes > 0 || ttsTextSent;
   }
 
   /** Exactly-once Provided settlement; BYOK never reaches the ledger. */
@@ -452,6 +466,12 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
         },
         onAudio: (mp3) => {
           if (phase === "closed") return;
+          if (exceedsBackpressureHighWater(socket.bufferedAmount)) {
+            // Client is not draining: fail with a stable error frame
+            // (no partial done) instead of queueing unboundedly.
+            fail("internal", CloseCode.INTERNAL);
+            return;
+          }
           audioFlowed = true;
           audioBytes += mp3.length;
           if (socket.readyState === socket.OPEN) {

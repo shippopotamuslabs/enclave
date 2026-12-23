@@ -65,6 +65,10 @@ export type RelayFrame =
 
 /** Audio sample rate the STT upstream consumes, bytes per second of PCM16 mono. */
 export const PCM16_16KHZ_BYTES_PER_SECOND = 32_000;
+/** Longest STT session the relay accepts, in seconds (10 minutes). */
+export const MAX_AUDIO_SECONDS = 600;
+/** STT total byte budget derived from MAX_AUDIO_SECONDS at PCM16/16kHz. */
+export const MAX_AUDIO_BYTES = MAX_AUDIO_SECONDS * PCM16_16KHZ_BYTES_PER_SECOND;
 /** TTS utterance cap (mirrors functions providedTts MAX_TEXT_CHARS). */
 export const MAX_TTS_TEXT_CHARS = 4096;
 /** Voice slug cap; xAI slugs are short lowercase words. */
@@ -73,6 +77,86 @@ export const MAX_VOICE_CHARS = 64;
 export const MAX_ID_TOKEN_CHARS = 8192;
 /** Vault credential ids are Firestore doc ids minted by the vault. */
 export const MAX_CREDENTIAL_ID_CHARS = 256;
+/**
+ * Vault-minted credential ids are server-generated randomUUIDs, so the
+ * wire charset is alphanumerics plus `-`/`_` only. Anything else (`/`,
+ * `..`, `%`, whitespace, ...) is rejected at the protocol layer rather
+ * than reaching the vault store's Firestore doc-id path.
+ */
+export const CREDENTIAL_ID_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
+
+/** Allowlisted top-level keys across client frames (duplicate-scan set). */
+const DUPLICATE_SCAN_KEYS = new Set([
+  "type",
+  "kind",
+  "idToken",
+  "credentialId",
+  "voice",
+  "keywords",
+  "text",
+]);
+
+function isCredentialId(value: unknown): value is string {
+  return typeof value === "string" && CREDENTIAL_ID_PATTERN.test(value);
+}
+
+/**
+ * Scan the RAW frame text for duplicate occurrences of allowlisted
+ * top-level keys. JSON.parse is last-wins on duplicates, so this runs
+ * before parse semantics are trusted: a frame repeating an allowlisted
+ * key is rejected outright, making the wire contract exact for clients
+ * on lenient JSON stacks. Only strings at object depth 1 followed by
+ * `:` count as keys, so key-like text inside string values (and inside
+ * the nested keywords array) never false-positives.
+ */
+function hasDuplicateAllowlistedKey(text: string): boolean {
+  const seen = new Set<string>();
+  let braceDepth = 0;
+  let bracketDepth = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      // Capture the string token, decoding escapes for the key compare.
+      let decoded = "";
+      i++;
+      while (i < text.length && text[i] !== '"') {
+        if (text[i] === "\\" && i + 1 < text.length) {
+          const esc = text[i + 1];
+          if (esc === "u" && /^[0-9a-fA-F]{4}$/.test(text.slice(i + 2, i + 6))) {
+            decoded += String.fromCharCode(parseInt(text.slice(i + 2, i + 6), 16));
+            i += 6;
+          } else {
+            decoded += esc === "n" ? "\n" : esc === "t" ? "\t" : esc === "r" ? "\r" : esc;
+            i += 2;
+          }
+        } else {
+          decoded += text[i];
+          i++;
+        }
+      }
+      i++; // closing quote (or end of input on malformed frames)
+      // A string at top-object level followed by `:` is a key.
+      let j = i;
+      while (j < text.length && (text[j] === " " || text[j] === "\t" || text[j] === "\n" || text[j] === "\r")) {
+        j++;
+      }
+      if (braceDepth === 1 && bracketDepth === 0 && text[j] === ":" && DUPLICATE_SCAN_KEYS.has(decoded)) {
+        if (seen.has(decoded)) {
+          return true;
+        }
+        seen.add(decoded);
+      }
+      continue;
+    }
+    if (ch === "{") braceDepth++;
+    else if (ch === "}") braceDepth--;
+    else if (ch === "[") bracketDepth++;
+    else if (ch === "]") bracketDepth--;
+    i++;
+  }
+  return false;
+}
 
 export const CloseCode = {
   NORMAL: 1000,
@@ -96,6 +180,9 @@ function isBoundedNonEmptyString(value: unknown, maxChars: number): value is str
 
 /** Parse and validate a client text frame; null when malformed. */
 export function parseClientFrame(text: string): ClientFrame | null {
+  if (hasDuplicateAllowlistedKey(text)) {
+    return null;
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -120,7 +207,7 @@ export function parseClientFrame(text: string): ClientFrame | null {
       }
       let credentialId: string | undefined;
       if (frame.credentialId !== undefined) {
-        if (!isBoundedNonEmptyString(frame.credentialId, MAX_CREDENTIAL_ID_CHARS)) {
+        if (!isCredentialId(frame.credentialId)) {
           return null;
         }
         credentialId = frame.credentialId;

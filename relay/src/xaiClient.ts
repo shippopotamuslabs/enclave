@@ -20,6 +20,9 @@
  * natively without PCM configuration.
  */
 import WebSocket from "ws";
+import { UPSTREAM_MAX_PAYLOAD_BYTES, XAI_HANDSHAKE_TIMEOUT_MS } from "./upstreamLimits";
+
+export { UPSTREAM_MAX_PAYLOAD_BYTES, XAI_HANDSHAKE_TIMEOUT_MS };
 
 export const XAI_TTS_URL = "wss://api.x.ai/v1/tts";
 export const XAI_TTS_BIT_RATE = 128_000;
@@ -58,11 +61,18 @@ export function buildXaiTtsUrl(voice: string): string {
   );
 }
 
+export type XaiSessionOptions = {
+  /** Test seam: the production default is XAI_HANDSHAKE_TIMEOUT_MS. */
+  handshakeTimeoutMs?: number;
+};
+
 export const createXaiSessionAt =
-  (urlForVoice: (voice: string) => string): XaiSessionFactory =>
+  (urlForVoice: (voice: string) => string, options: XaiSessionOptions = {}): XaiSessionFactory =>
   (args, events) => {
     const socket = new WebSocket(urlForVoice(args.voice), {
       headers: { Authorization: `Bearer ${args.apiKey}` },
+      handshakeTimeout: options.handshakeTimeoutMs ?? XAI_HANDSHAKE_TIMEOUT_MS,
+      maxPayload: UPSTREAM_MAX_PAYLOAD_BYTES,
     });
     let settled = false;
 

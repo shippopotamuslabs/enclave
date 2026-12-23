@@ -25,6 +25,10 @@
  * Nothing about transcripts or keys is logged here.
  */
 import WebSocket from "ws";
+import { exceedsBackpressureHighWater } from "./backpressure";
+import { UPSTREAM_MAX_PAYLOAD_BYTES } from "./upstreamLimits";
+
+export { UPSTREAM_MAX_PAYLOAD_BYTES };
 
 export const META_REALTIME_URL = "wss://api.meta.ai/v1/asr/realtime";
 export const META_MODEL = "muse-voice-transcribe-1.0";
@@ -79,7 +83,7 @@ export type MetaSessionOptions = {
 export const createMetaSessionAt =
   (url: string, options: MetaSessionOptions = {}): MetaSessionFactory =>
   (args, events) => {
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(url, { maxPayload: UPSTREAM_MAX_PAYLOAD_BYTES });
     let acked = false;
     let settled = false;
     let finishing = false;
@@ -186,6 +190,10 @@ export const createMetaSessionAt =
           preAckAudio = [];
           preAckBytes = 0;
           for (const chunk of buffered) {
+            if (exceedsBackpressureHighWater(socket.bufferedAmount)) {
+              settleError("provider-unavailable");
+              return;
+            }
             socket.send(chunk);
           }
           if (endStreamDeferred) {
@@ -255,6 +263,11 @@ export const createMetaSessionAt =
             return;
           }
           preAckAudio.push(pcm);
+          return;
+        }
+        if (exceedsBackpressureHighWater(socket.bufferedAmount)) {
+          // Upstream is not draining: fail rather than queue unboundedly.
+          settleError("provider-unavailable");
           return;
         }
         if (socket.readyState === WebSocket.OPEN) {

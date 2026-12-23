@@ -51,8 +51,11 @@ import { createVaultKeyLoader } from "./vault";
 import { createXaiSession, DEFAULT_XAI_VOICE } from "./xaiClient";
 
 const log: SessionLog = (event, fields) => {
-  // Reason codes, durations and byte counts only: never tokens, keys,
-  // transcript text, TTS text, or audio.
+  // Relay logs carry reason codes, durations and byte counts only:
+  // never tokens, keys, transcript text, TTS text, or audio. Shared
+  // functions ledger code imported into this process may additionally
+  // log uid/reservation identifiers on its allowance/settle paths —
+  // identifiers only, never tokens, transcripts, or keys.
   console.log(JSON.stringify({ event, ...fields }));
 };
 

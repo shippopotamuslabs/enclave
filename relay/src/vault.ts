@@ -12,7 +12,10 @@
  * Any miss — no such credential, or a provider mismatch — returns
  * `undefined`, so the session layer answers every miss with the same
  * indistinguishable `credential_not_found` error frame: the relay
- * never leaks whether an id exists under a different provider.
+ * never leaks whether an id exists under a different provider. A
+ * store read that throws (e.g. an odd-segment doc id the Firestore
+ * SDK rejects) is likewise mapped to `undefined` rather than
+ * propagating as an internal error.
  */
 
 import {
@@ -38,7 +41,13 @@ export function createVaultKeyLoader(deps: {
   kms: KmsEnvelopeClient;
 }): LoadVaultKey {
   return async (uid, credentialId, kind) => {
-    const record = await deps.store.get(uid, credentialId);
+    let record;
+    try {
+      record = await deps.store.get(uid, credentialId);
+    } catch {
+      // e.g. an odd-segment doc id: indistinguishable from a miss.
+      return undefined;
+    }
     if (!record || record.provider !== expectedVaultProvider(kind)) {
       return undefined;
     }

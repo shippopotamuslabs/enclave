@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import WebSocket, { WebSocketServer } from "ws";
 import { AuthError } from "./auth";
 import { createMetaSessionAt } from "./metaClient";
@@ -119,7 +120,7 @@ async function fakeMetaUpstream(opts: {
 
 // ---- Fake xAI upstream --------------------------------------------------
 
-type XaiScript = "happy" | "failBeforeAudio" | "stallAfterAudio";
+type XaiScript = "happy" | "failBeforeAudio" | "stallAfterAudio" | "stallBeforeAudio";
 
 async function fakeXaiUpstream(script: XaiScript) {
   const wss = new WebSocketServer({ port: 0 });
@@ -152,6 +153,8 @@ async function fakeXaiUpstream(script: XaiScript) {
           socket.send(JSON.stringify({ type: "audio.done", trace_id: "t-1" }));
         } else if (script === "failBeforeAudio") {
           socket.send(JSON.stringify({ type: "error", message: "SECRET-DETAIL" }));
+        } else if (script === "stallBeforeAudio") {
+          // Accept the text, send nothing back.
         } else {
           socket.send(delta("mp3-chunk-1"));
         }
@@ -183,6 +186,8 @@ async function startRelay(opts: {
   assertEntitled?: SessionDeps["assertEntitled"];
   rateLimiter?: SessionDeps["rateLimiter"];
   loadVaultKey?: SessionDeps["loadVaultKey"];
+  xaiFactory?: SessionDeps["xaiFactory"];
+  maxSessionMs?: number;
 }): Promise<RelayHarness> {
   const repo = opts.repo ?? createInMemoryUsageLedgerRepository();
   const meterCalls: MeterCall[] = [];
@@ -201,9 +206,12 @@ async function startRelay(opts: {
     getProvidedApiKey: (kind) =>
       kind === "stt" ? "provided-meta-key" : "provided-xai-key",
     metaFactory: createMetaSessionAt(opts.metaUrl),
-    xaiFactory: createXaiSessionAt((voice) =>
-      buildXaiTtsUrl(voice).replace("wss://api.x.ai", opts.xaiUrl),
-    ),
+    xaiFactory:
+      opts.xaiFactory ??
+      createXaiSessionAt((voice) =>
+        buildXaiTtsUrl(voice).replace("wss://api.x.ai", opts.xaiUrl),
+      ),
+    maxSessionMs: opts.maxSessionMs,
     defaultTtsVoice: "eve",
     log: (event, fields) => logs.push(JSON.stringify({ event, ...fields })),
   };
@@ -457,7 +465,7 @@ test("Provided STT: reserve lands before upstream connect, settles by audio dura
     client.sendJson({ type: "start", kind: "stt", idToken: "good-token" });
     await until(() => client.frameOfType("ready") !== undefined, "ready frame");
     await until(() => meta.state.reservedAtConnect !== null, "connect probe");
-    assert.equal(meta.state.reservedAtConnect, 6_000);
+    assert.equal(meta.state.reservedAtConnect, 60_000);
     client.socket.send(Buffer.alloc(96_000)); // 3s of PCM16/16kHz
     await until(() => client.frameOfType("partial") !== undefined, "partial frame");
     client.sendJson({ type: "finish" });
@@ -627,7 +635,7 @@ test("BYOK TTS: vault xai key at upstream, requested voice, zero ledger writes",
   }
 });
 
-test("Provided TTS failure before first audio byte: hold released, provider detail not leaked", async () => {
+test("Provided TTS failure after text sent, before first audio byte: settles aborted (text counts as flowed), provider detail not leaked", async () => {
   const meta = await fakeMetaUpstream({ script: "happy" });
   const xai = await fakeXaiUpstream("failBeforeAudio");
   const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
@@ -645,14 +653,17 @@ test("Provided TTS failure before first audio byte: hold released, provider deta
     assert.equal(client.binary.length, 0);
     const summary = await untilSummary(
       relay.repo,
-      (s) => s !== undefined && s.reservedComputeMicroUsd === 0,
-      "released summary",
+      (s) => s?.settledComputeMicroUsd === 15_000 && s?.reservedComputeMicroUsd === 0,
+      "aborted summary",
     );
-    assert.equal(summary?.settledComputeMicroUsd, 0);
+    assert.equal(summary?.settledComputeMicroUsd, 15_000);
     assert.deepEqual(
       relay.meterCalls.map((c) => c.op),
-      ["reserve", "release"],
+      ["reserve", "settle"],
     );
+    const entry = await relay.repo.getEntry(UID, periodKeyNow(), "res-1");
+    assert.equal(entry?.status, "aborted");
+    assert.equal(entry?.costMicroUsd, 15_000);
     assert.ok(!relay.logs.join("\n").includes("SECRET-DETAIL"));
     assert.ok(!relay.logs.join("\n").includes("never heard"));
   } finally {
@@ -714,5 +725,125 @@ test("TTS cancel after audio flowed settles aborted at the fixed charge", async 
     relay.close();
     meta.close();
     xai.close();
+  }
+});
+
+test("TTS cancel after text sent upstream, before first audio: settles aborted at fixed charge, not release", async () => {
+  const meta = await fakeMetaUpstream({ script: "happy" });
+  const xai = await fakeXaiUpstream("stallBeforeAudio");
+  const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
+  try {
+    const client = connectClient(relay.url);
+    await client.opened;
+    client.sendJson({ type: "start", kind: "tts", idToken: "good-token" });
+    await until(() => client.frameOfType("ready") !== undefined, "ready frame");
+    client.sendJson({ type: "text", text: "cancel after this is sent" });
+    // Wait until the text actually reached the upstream (text.sent),
+    // while it has produced no audio yet.
+    await until(() => xai.state.frames.length === 2, "text frames upstream");
+    client.sendJson({ type: "cancel" });
+    await client.closed;
+    await until(() => xai.state.closed, "upstream abort");
+    assert.equal(client.frameOfType("done"), undefined);
+    assert.equal(client.binary.length, 0);
+    await untilSummary(
+      relay.repo,
+      (s) => s?.settledComputeMicroUsd === 15_000 && s?.reservedComputeMicroUsd === 0,
+      "aborted settle 15000",
+    );
+    assert.deepEqual(
+      relay.meterCalls.map((c) => c.op),
+      ["reserve", "settle"],
+    );
+    const entry = await relay.repo.getEntry(UID, periodKeyNow(), "res-1");
+    assert.equal(entry?.status, "aborted");
+    assert.equal(entry?.costMicroUsd, 15_000);
+  } finally {
+    relay.close();
+    meta.close();
+    xai.close();
+  }
+});
+
+// ---- Absolute session cap / handshake-timeout tests ---------------------
+
+test("starting-phase session hits the absolute session cap: error frame, hold released", async () => {
+  const meta = await fakeMetaUpstream({ script: "happy" });
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: "ws://127.0.0.1:1",
+    maxSessionMs: 75,
+    // Upstream factory that never becomes ready: session stays in
+    // "starting" phase, where the old streaming-only cap never fired.
+    xaiFactory: () => ({ sendText: () => {}, abort: () => {} }),
+  });
+  try {
+    const client = connectClient(relay.url);
+    await client.opened;
+    client.sendJson({ type: "start", kind: "tts", idToken: "good-token" });
+    await client.closed;
+    assert.deepEqual(client.frameOfType("error"), {
+      type: "error",
+      reason: "provider-unavailable",
+    });
+    assert.equal(client.frameOfType("ready"), undefined);
+    const summary = await untilSummary(
+      relay.repo,
+      (s) => s !== undefined && s.reservedComputeMicroUsd === 0,
+      "released summary",
+    );
+    assert.equal(summary?.settledComputeMicroUsd, 0);
+    assert.deepEqual(
+      relay.meterCalls.map((c) => c.op),
+      ["reserve", "release"],
+    );
+    const entry = await relay.repo.getEntry(UID, periodKeyNow(), "res-1");
+    assert.equal(entry, undefined);
+  } finally {
+    relay.close();
+    meta.close();
+  }
+});
+
+test("xAI handshake that never completes errors within timeout and releases the Provided hold", async () => {
+  // HTTP server that never answers the upgrade: handshake never completes.
+  const hang = createServer(() => {});
+  await new Promise<void>((resolve) => hang.listen(0, resolve));
+  const hangPort = (hang.address() as { port: number }).port;
+  const meta = await fakeMetaUpstream({ script: "happy" });
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: "ws://127.0.0.1:1",
+    xaiFactory: createXaiSessionAt(() => `ws://127.0.0.1:${hangPort}/v1/tts`, {
+      handshakeTimeoutMs: 100,
+    }),
+  });
+  try {
+    const client = connectClient(relay.url);
+    await client.opened;
+    client.sendJson({ type: "start", kind: "tts", idToken: "good-token" });
+    await client.closed;
+    assert.deepEqual(client.frameOfType("error"), {
+      type: "error",
+      reason: "provider-unavailable",
+    });
+    assert.equal(client.closeCode, 1011);
+    const summary = await untilSummary(
+      relay.repo,
+      (s) => s !== undefined && s.reservedComputeMicroUsd === 0,
+      "released summary",
+    );
+    assert.equal(summary?.settledComputeMicroUsd, 0);
+    assert.deepEqual(
+      relay.meterCalls.map((c) => c.op),
+      ["reserve", "release"],
+    );
+    const entry = await relay.repo.getEntry(UID, periodKeyNow(), "res-1");
+    assert.equal(entry, undefined);
+  } finally {
+    relay.close();
+    meta.close();
+    hang.closeAllConnections?.();
+    hang.close();
   }
 });

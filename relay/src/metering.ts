@@ -9,9 +9,13 @@
  * - STT: 100 micro-USD per audio second, aligned with the one-shot
  *   broker's whisper placeholder (functions/src/inference/
  *   providedTranscription.ts TRANSCRIPTION_MICRO_USD_PER_SECOND = 100,
- *   "$0.006/minute"). Reserve is one minute of audio (6,000), settled
- *   down to the actual session audio duration. Placeholder — retune
- *   when real Meta pricing is confirmed.
+ *   "$0.006/minute"). Reserve is the cost of a maximum-length
+ *   session (MAX_AUDIO_SECONDS × 100 = 60,000), settled down to the
+ *   actual session audio duration. The session byte cap
+ *   (protocol.ts MAX_AUDIO_BYTES, derived from the same
+ *   MAX_AUDIO_SECONDS) enforces that maximum, so settle can never
+ *   exceed the reserve by construction. Placeholder — retune when
+ *   real Meta pricing is confirmed.
  * - TTS: a fixed 15,000 micro-USD per session, aligned with the
  *   legacy Provided TTS charge (functions/src/inference/providedTts.ts
  *   PROVIDED_TTS_COST_MICRO_USD = 15_000). Reserve == settle.
@@ -19,12 +23,17 @@
  * The BYOK (vault) branch never touches these: no ledger writes.
  */
 
-import { PCM16_16KHZ_BYTES_PER_SECOND } from "./protocol";
+import { MAX_AUDIO_SECONDS, PCM16_16KHZ_BYTES_PER_SECOND } from "./protocol";
 
 /** Placeholder STT price: 100 micro-USD per second of session audio. */
 export const STT_MICRO_USD_PER_SECOND = 100;
-/** Placeholder STT reserve: one minute of audio at the per-second price. */
-export const STT_RESERVE_MICRO_USD = 60 * STT_MICRO_USD_PER_SECOND;
+/**
+ * Placeholder STT reserve: a maximum-length session (MAX_AUDIO_SECONDS,
+ * the same constant the session byte cap derives from) at the
+ * per-second price. Settle is the actual duration and is therefore
+ * always <= this reserve.
+ */
+export const STT_RESERVE_MICRO_USD = MAX_AUDIO_SECONDS * STT_MICRO_USD_PER_SECOND;
 /** Fixed placeholder TTS charge per session (legacy providedTts value). */
 export const TTS_COST_MICRO_USD = 15_000;
 

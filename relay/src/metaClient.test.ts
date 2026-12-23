@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WebSocketServer, type WebSocket } from "ws";
-import { createMetaSessionAt, type MetaSessionEvents } from "./metaClient";
+import {
+  createMetaSessionAt,
+  UPSTREAM_MAX_PAYLOAD_BYTES,
+  type MetaSessionEvents,
+} from "./metaClient";
 // Ported from the Bloviate ASR relay suite (BLO-235) for ENC-1163:
 // the Meta wire handling is unchanged, including Bloviate test data.
 import { until } from "./testUntil";
@@ -171,6 +175,23 @@ test("a provider that never acks fails the session at the ack timeout", async ()
     await until(() => state.socket !== null, "connection");
     await until(() => events.length === 1, "error event");
     assert.deepEqual(events, ["error:provider-unavailable"]);
+  } finally {
+    close();
+  }
+});
+
+test("upstream maxPayload is 1 MiB and an oversized frame fails the session", async () => {
+  assert.equal(UPSTREAM_MAX_PAYLOAD_BYTES, 1_048_576);
+  const { state, close, url } = await fakeMetaServer();
+  const { events, sink } = collectEvents();
+  try {
+    createMetaSessionAt(url)({ apiKey: "k", keywords: [] }, sink);
+    await until(() => state.socket !== null, "connection");
+    state.socket?.send(JSON.stringify({ sessionId: "sess-big" }));
+    await until(() => events.length === 1, "ready event");
+    state.socket?.send(Buffer.alloc(UPSTREAM_MAX_PAYLOAD_BYTES + 1, 0x61));
+    await until(() => events.length === 2, "error event");
+    assert.deepEqual(events, ["ready:sess-big", "error:provider-unavailable"]);
   } finally {
     close();
   }

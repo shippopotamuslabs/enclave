@@ -38,11 +38,12 @@ key resolution → ledger reserve (Provided only).
 Uses functions' shared ledger core (`usageLedger`/`usageMeter`,
 imported — one pool, one implementation):
 
-- **STT**: reserve 6,000 micro-USD (one minute at the placeholder
-  100 micro-USD/second, from `src/metering.ts`, aligned with the
-  one-shot broker's whisper placeholder); settle by actual session
-  audio duration (seconds × 100). Placeholder — retune when real
-  Meta pricing is confirmed.
+- **STT**: reserve 60,000 micro-USD (a maximum-length session: the
+  600-second session byte cap × the placeholder 100 micro-USD/second,
+  from `src/metering.ts`, aligned with the one-shot broker's whisper
+  placeholder); settle by actual session audio duration
+  (seconds × 100), always ≤ the reserve by construction. Placeholder
+  — retune when real Meta pricing is confirmed.
 - **TTS**: fixed 15,000 micro-USD per session (the legacy
   `providedTts` charge), reserve == settle.
 - Failure before the first transcript/audio byte releases the hold;
@@ -55,9 +56,12 @@ imported — one pool, one implementation):
   this service's Secret Manager mounts; vault keys exist only
   unwrapped in-process for the life of one session.
 - Partials and TTS text are forwarded verbatim, never stored or
-  logged. Logs carry reason codes, kind/branch, durations and byte
-  counts only — never tokens, keys, transcript text, TTS text, or
-  audio, and never provider error payloads.
+  logged. Relay logs carry reason codes, kind/branch, durations and
+  byte counts only — never tokens, keys, transcript text, TTS text,
+  or audio, and never provider error payloads. (Shared functions
+  ledger code imported into this process may additionally log
+  uid/reservation identifiers on its allowance/settle paths —
+  identifiers only, never tokens, transcripts, or keys.)
 - Cancel or disconnect aborts the upstream immediately and produces
   no final/done frame.
 - Vault enrollment accepts provider `meta` (functions
@@ -77,7 +81,7 @@ gcloud run deploy enclave-speech-relay \
   --project enclave-497101 \
   --region us-central1 \
   --allow-unauthenticated \
-  --service-account enclave-usage-ledger@enclave-497101.iam.gserviceaccount.com \
+  --service-account enclave-speech-relay@enclave-497101.iam.gserviceaccount.com \
   --set-secrets META_API_KEY=META_API_KEY:latest,SPACEXAI_API_KEY=SPACEXAI_API_KEY:latest \
   --set-env-vars STT_VOICE_MODEL=<voice-slug> \
   --min-instances 0 --max-instances 2 \
@@ -91,12 +95,16 @@ Notes for the deployer:
   names none. The code default is the app's current xAI default voice
   (`eve`, `TtsVoices.xAiVoices`); set the env var to the deployed
   value at deploy time.
-- The service runs as `enclave-usage-ledger@…` (Firestore-only ledger
-  identity today). Before first deploy, grant that service account:
-  Secret Manager Secret Accessor on `META_API_KEY` and
-  `SPACEXAI_API_KEY`, and KMS decryption (`roles/cloudkms.cryptoKeyUser`
-  scoped to the BYOK key) for vault unwraps. Firestore ledger access
-  already rides with that identity.
+- The service runs as the dedicated
+  `enclave-speech-relay@enclave-497101.iam.gserviceaccount.com`
+  identity (not the shared functions ledger SA). Before first deploy,
+  grant that service account:
+  - `roles/datastore.user` (Firestore ledger/vault access),
+  - `roles/firebaseauth.viewer` (revocation-checked token verification),
+  - Secret Manager Secret Accessor (`roles/secretmanager.secretAccessor`)
+    on `META_API_KEY` and `SPACEXAI_API_KEY`,
+  - `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the BYOK key, when
+    that key is created, for vault unwraps.
 - Scales to zero when idle. The stable URL is the Cloud Run URL's
   `/v1/speech/realtime` path over wss.
 

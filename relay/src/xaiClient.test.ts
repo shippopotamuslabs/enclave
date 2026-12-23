@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
   buildXaiTtsUrl,
   createXaiSessionAt,
+  XAI_HANDSHAKE_TIMEOUT_MS,
   type XaiSessionEvents,
 } from "./xaiClient";
 import { until } from "./testUntil";
@@ -117,6 +119,46 @@ test("provider error maps to a stable reason without the provider message", asyn
       JSON.stringify({ type: "error", message: "provider-secret-detail" }),
     );
     await until(() => events.length === 2, "error event");
+    assert.deepEqual(events, ["ready", "error:provider-unavailable"]);
+  } finally {
+    close();
+  }
+});
+
+test("handshake timeout constant is 10s and a never-completing handshake errors", async () => {
+  assert.equal(XAI_HANDSHAKE_TIMEOUT_MS, 10_000);
+  // HTTP server that accepts the TCP/upgrade request but never responds:
+  // the ws handshake can never complete.
+  const server = createServer(() => {
+    // Deliberately never respond.
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const port = (server.address() as { port: number }).port;
+  const { events, sink } = collectEvents();
+  try {
+    createXaiSessionAt((voice) => `ws://127.0.0.1:${port}/v1/tts?voice=${voice}`, {
+      handshakeTimeoutMs: 100,
+    })({ apiKey: "k", voice: "eve" }, sink);
+    await until(() => events.length === 1, "handshake-timeout error");
+    assert.deepEqual(events, ["error:provider-unavailable"]);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+  }
+});
+
+test("an upstream frame over the 1 MiB maxPayload fails the session", async () => {
+  const { state, close, url } = await fakeXaiServer();
+  const { events, sink } = collectEvents();
+  try {
+    createXaiSessionAt((voice) => `${url}?voice=${voice}`)(
+      { apiKey: "k", voice: "eve" },
+      sink,
+    );
+    await until(() => state.socket !== null, "connection");
+    await until(() => events.length === 1, "ready");
+    state.socket?.send(Buffer.alloc(1_048_576 + 1, 0x61));
+    await until(() => events.length === 2, "maxPayload error");
     assert.deepEqual(events, ["ready", "error:provider-unavailable"]);
   } finally {
     close();

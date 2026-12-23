@@ -63,6 +63,21 @@ test("provider mismatch and missing credential both return undefined", async () 
   assert.equal(await load("uid-1", "cred-1", "tts"), "xai-secret-key");
 });
 
+test("a throwing store.get maps to undefined (credential_not_found path), not a throw", async () => {
+  const throwingStore: ByokVaultStore = {
+    async put() {},
+    async get() {
+      // e.g. the Firestore SDK rejecting an odd-segment doc id.
+      throw new Error("Invalid document reference. ...");
+    },
+    async delete() {
+      return false;
+    },
+  };
+  const load = createVaultKeyLoader({ store: throwingStore, kms: fakeKms });
+  assert.equal(await load("uid-1", "../../x", "stt"), undefined);
+});
+
 test("seal/open roundtrip matches functions' envelope (sanity)", async () => {
   const record = await recordFor("meta", "roundtrip-key");
   assert.equal(await openByokApiKey(fakeKms, record), "roundtrip-key");
