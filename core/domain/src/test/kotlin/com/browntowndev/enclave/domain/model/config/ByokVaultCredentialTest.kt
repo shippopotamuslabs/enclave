@@ -37,10 +37,11 @@ class ByokVaultCredentialTest {
 
     @Test
     fun `vault alias with a device key blob is not vaulted`() {
-        val creds = credentials(
-            alias = ByokVaultCredentialMarker.aliasFor("cred-42"),
-            encryptedKey = byteArrayOf(9),
-        )
+        val creds =
+            credentials(
+                alias = ByokVaultCredentialMarker.aliasFor("cred-42"),
+                encryptedKey = byteArrayOf(9),
+            )
         assertFalse(creds.isByokVaulted)
     }
 
@@ -51,7 +52,7 @@ class ByokVaultCredentialTest {
     }
 
     @Test
-    fun `provider vault ids cover the server matrix and exclude fal`() {
+    fun `provider vault ids cover the server matrix including fal media`() {
         assertEquals("openai", ApiProvider.OPENAI.byokVaultProviderId)
         assertEquals("anthropic", ApiProvider.ANTHROPIC.byokVaultProviderId)
         assertEquals("google", ApiProvider.GOOGLE.byokVaultProviderId)
@@ -59,7 +60,7 @@ class ByokVaultCredentialTest {
         assertEquals("xai", ApiProvider.XAI.byokVaultProviderId)
         assertEquals("zai", ApiProvider.ZAI.byokVaultProviderId)
         assertEquals("deepseek", ApiProvider.DEEPSEEK.byokVaultProviderId)
-        assertNull(ApiProvider.FAL.byokVaultProviderId)
+        assertEquals("fal", ApiProvider.FAL.byokVaultProviderId)
         assertNull(ApiProvider.PROVIDED.byokVaultProviderId)
     }
 
@@ -93,7 +94,7 @@ class ByokVaultCredentialTest {
         assertEquals(ApiProvider.OPENAI, apiProviderForByokVaultServerId("openai"))
         assertEquals(ApiProvider.ANTHROPIC, apiProviderForByokVaultServerId("anthropic"))
         assertEquals(ApiProvider.DEEPSEEK, apiProviderForByokVaultServerId("deepseek"))
-        assertNull(apiProviderForByokVaultServerId("fal"))
+        assertEquals(ApiProvider.FAL, apiProviderForByokVaultServerId("fal"))
         assertNull(apiProviderForByokVaultServerId("no-such-provider"))
         assertNull(apiProviderForByokVaultServerId(null))
         assertNull(apiProviderForByokVaultServerId(""))
@@ -108,6 +109,7 @@ class ByokVaultCredentialTest {
         assertFalse(ApiProvider.FAL.supportsByokVaultProxyChat)
         assertFalse(ApiProvider.PROVIDED.supportsByokVaultProxyChat)
     }
+
     @Test
     fun `search vault providers carry the server search ids`() {
         assertEquals("tavily", SearchProvider.TAVILY.byokVaultSearchProvider.serverId)

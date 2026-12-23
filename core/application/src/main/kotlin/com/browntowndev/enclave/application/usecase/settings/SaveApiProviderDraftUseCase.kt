@@ -1,11 +1,12 @@
 package com.browntowndev.enclave.application.usecase.settings
 
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
-import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -22,8 +23,13 @@ open class SaveApiProviderDraftUseCase
             suspendRunCatching {
                 val existingAssets = getApiModelAssetsUseCase().first()
                 val isNewAsset = draft.id.value.isEmpty()
+                // F3: a vault-marker alias is final — the key lives in the
+                // server vault, so signature matching (which needs key
+                // material) must not discard it for a generated slug.
+                val hasVaultMarkerAlias =
+                    ByokVaultCredentialMarker.vaultCredentialIdFromAlias(draft.credentialAlias) != null
                 val linkedExistingAsset =
-                    if (isNewAsset) {
+                    if (isNewAsset && !hasVaultMarkerAlias) {
                         apiModelRepository
                             .findMatchingCredentials(
                                 provider = draft.provider,
@@ -40,7 +46,7 @@ open class SaveApiProviderDraftUseCase
                         null
                     }
                 val finalAlias =
-                    if (isNewAsset && linkedExistingAsset == null) {
+                    if (isNewAsset && linkedExistingAsset == null && !hasVaultMarkerAlias) {
                         generateUniqueAlias(
                             provider = draft.provider.name,
                             existingAliases = apiModelRepository.getAllCredentialAliases(),

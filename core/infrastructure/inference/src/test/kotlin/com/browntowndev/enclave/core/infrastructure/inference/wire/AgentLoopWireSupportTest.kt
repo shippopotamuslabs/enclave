@@ -23,24 +23,26 @@ class AgentLoopWireSupportTest {
 
     @Test
     fun `metadata extracts tool call id`() {
-        val msg = AgentLoopMessage(
-            id = "t1",
-            role = Role.USER,
-            content = "{}",
-            metadataJson = """{"call_id":"call_xyz"}""",
-        )
+        val msg =
+            AgentLoopMessage(
+                id = "t1",
+                role = Role.USER,
+                content = "{}",
+                metadataJson = """{"call_id":"call_xyz"}""",
+            )
         assertEquals("call_xyz", msg.metadata().toolCallId)
         assertTrue(msg.hasToolCallMetadata())
     }
 
     @Test
     fun `metadata parses raw_tool_calls with id name and arguments`() {
-        val msg = AgentLoopMessage(
-            id = "a1",
-            role = Role.ASSISTANT,
-            content = "",
-            metadataJson = """{"raw_tool_calls":[{"id":"call_1","name":"web_search","arguments_json":"{\"q\":\"test\"}"}]}""",
-        )
+        val msg =
+            AgentLoopMessage(
+                id = "a1",
+                role = Role.ASSISTANT,
+                content = "",
+                metadataJson = """{"raw_tool_calls":[{"id":"call_1","name":"web_search","arguments_json":"{\"q\":\"test\"}"}]}""",
+            )
         val meta = msg.metadata()
         assertEquals(1, meta.rawToolCalls.size)
         assertEquals("call_1", meta.rawToolCalls[0].id)
@@ -50,23 +52,25 @@ class AgentLoopWireSupportTest {
 
     @Test
     fun `raw_tool_calls drops entries without a name`() {
-        val msg = AgentLoopMessage(
-            id = "a1",
-            role = Role.ASSISTANT,
-            content = "",
-            metadataJson = """{"raw_tool_calls":[{"id":"call_1","arguments_json":"{}"}]}""",
-        )
+        val msg =
+            AgentLoopMessage(
+                id = "a1",
+                role = Role.ASSISTANT,
+                content = "",
+                metadataJson = """{"raw_tool_calls":[{"id":"call_1","arguments_json":"{}"}]}""",
+            )
         assertTrue(msg.metadata().rawToolCalls.isEmpty())
     }
 
     @Test
     fun `raw_tool_calls treats blank id as null but keeps the entry`() {
-        val msg = AgentLoopMessage(
-            id = "a1",
-            role = Role.ASSISTANT,
-            content = "",
-            metadataJson = """{"raw_tool_calls":[{"id":"","name":"web_search","arguments_json":"{}"}]}""",
-        )
+        val msg =
+            AgentLoopMessage(
+                id = "a1",
+                role = Role.ASSISTANT,
+                content = "",
+                metadataJson = """{"raw_tool_calls":[{"id":"","name":"web_search","arguments_json":"{}"}]}""",
+            )
         val calls = msg.metadata().rawToolCalls
         assertEquals(1, calls.size)
         assertEquals("web_search", calls[0].name)
@@ -75,23 +79,25 @@ class AgentLoopWireSupportTest {
 
     @Test
     fun `raw_tool_calls defaults missing arguments_json to empty object`() {
-        val msg = AgentLoopMessage(
-            id = "a1",
-            role = Role.ASSISTANT,
-            content = "",
-            metadataJson = """{"raw_tool_calls":[{"id":"call_1","name":"web_search"}]}""",
-        )
+        val msg =
+            AgentLoopMessage(
+                id = "a1",
+                role = Role.ASSISTANT,
+                content = "",
+                metadataJson = """{"raw_tool_calls":[{"id":"call_1","name":"web_search"}]}""",
+            )
         assertEquals("{}", msg.metadata().rawToolCalls[0].argumentsJson)
     }
 
     @Test
     fun `metadata extracts provider_reasoning content`() {
-        val msg = AgentLoopMessage(
-            id = "a1",
-            role = Role.ASSISTANT,
-            content = "ok",
-            metadataJson = """{"provider_reasoning":{"reasoning_content":"hidden chain"}}""",
-        )
+        val msg =
+            AgentLoopMessage(
+                id = "a1",
+                role = Role.ASSISTANT,
+                content = "ok",
+                metadataJson = """{"provider_reasoning":{"reasoning_content":"hidden chain"}}""",
+            )
         assertEquals("hidden chain", msg.metadata().providerReasoningContent)
     }
 
@@ -109,12 +115,13 @@ class AgentLoopWireSupportTest {
 
     @Test
     fun `metadata flags engine internal rows`() {
-        val msg = AgentLoopMessage(
-            id = "budget",
-            role = Role.ASSISTANT,
-            content = "<system_context>\nTool budget: 1/35 used.\n</system_context>",
-            metadataJson = """{"agent_tool_budget":true}""",
-        )
+        val msg =
+            AgentLoopMessage(
+                id = "budget",
+                role = Role.ASSISTANT,
+                content = "<system_context>\nTool budget: 1/35 used.\n</system_context>",
+                metadataJson = """{"agent_tool_budget":true}""",
+            )
         assertTrue(msg.metadata().isEngineInternal)
     }
 
@@ -126,48 +133,52 @@ class AgentLoopWireSupportTest {
 
     @Test
     fun `lastNonToolResultUserIndex skips tool result rows`() {
-        val messages = listOf(
-            AgentLoopMessage(id = "u1", role = Role.USER, content = "Search"),
-            AgentLoopMessage(id = "a1", role = Role.ASSISTANT, content = ""),
-            AgentLoopMessage(
-                id = "t1",
-                role = Role.USER,
-                content = "{}",
-                metadataJson = """{"call_id":"call_1"}""",
-            ),
-        )
+        val messages =
+            listOf(
+                AgentLoopMessage(id = "u1", role = Role.USER, content = "Search"),
+                AgentLoopMessage(id = "a1", role = Role.ASSISTANT, content = ""),
+                AgentLoopMessage(
+                    id = "t1",
+                    role = Role.USER,
+                    content = "{}",
+                    metadataJson = """{"call_id":"call_1"}""",
+                ),
+            )
         assertEquals(0, messages.lastNonToolResultUserIndex())
     }
 
     @Test
     fun `lastNonToolResultUserIndex returns last real user index`() {
-        val messages = listOf(
-            AgentLoopMessage(id = "u1", role = Role.USER, content = "first"),
-            AgentLoopMessage(id = "a1", role = Role.ASSISTANT, content = "reply"),
-            AgentLoopMessage(id = "u2", role = Role.USER, content = "second"),
-        )
+        val messages =
+            listOf(
+                AgentLoopMessage(id = "u1", role = Role.USER, content = "first"),
+                AgentLoopMessage(id = "a1", role = Role.ASSISTANT, content = "reply"),
+                AgentLoopMessage(id = "u2", role = Role.USER, content = "second"),
+            )
         assertEquals(2, messages.lastNonToolResultUserIndex())
     }
 
     @Test
     fun `lastNonToolResultUserIndex returns minus one when no user rows`() {
-        val messages = listOf(
-            AgentLoopMessage(id = "a1", role = Role.ASSISTANT, content = "reply"),
-        )
+        val messages =
+            listOf(
+                AgentLoopMessage(id = "a1", role = Role.ASSISTANT, content = "reply"),
+            )
         assertEquals(-1, messages.lastNonToolResultUserIndex())
     }
 
     @Test
     fun `lastNonEngineInternalIndex skips engine internal rows`() {
-        val messages = listOf(
-            AgentLoopMessage(id = "u1", role = Role.USER, content = "hi"),
-            AgentLoopMessage(
-                id = "budget",
-                role = Role.ASSISTANT,
-                content = "<system_context>\nTool budget: 1/35 used.\n</system_context>",
-                metadataJson = """{"agent_tool_budget":true}""",
-            ),
-        )
+        val messages =
+            listOf(
+                AgentLoopMessage(id = "u1", role = Role.USER, content = "hi"),
+                AgentLoopMessage(
+                    id = "budget",
+                    role = Role.ASSISTANT,
+                    content = "<system_context>\nTool budget: 1/35 used.\n</system_context>",
+                    metadataJson = """{"agent_tool_budget":true}""",
+                ),
+            )
         assertEquals(0, messages.lastNonEngineInternalIndex())
     }
 
@@ -191,31 +202,5 @@ class AgentLoopWireSupportTest {
     @Test
     fun `formatCompactSummary prepends wire label`() {
         assertEquals("[Conversation summary]\nthe summary", formatCompactSummary("the summary"))
-    }
-
-    @Test
-    fun `truncateForLogs keeps short values unchanged`() {
-        assertEquals("short", truncateForLogs("short"))
-    }
-
-    @Test
-    fun `truncateForLogs truncates long values with sentinel`() {
-        val long = "x".repeat(MAX_LOG_BODY_CHARS + 100)
-        val truncated = truncateForLogs(long)
-        assertEquals(MAX_LOG_BODY_CHARS + "...<truncated>".length, truncated.length)
-        assertTrue(truncated.endsWith("...<truncated>"))
-    }
-
-    @Test
-    fun `describeInferenceException renders class and message`() {
-        val described = describeInferenceException(IllegalStateException("boom"))
-        assertTrue(described.startsWith("exception=IllegalStateException"))
-        assertTrue(described.contains("message=boom"))
-    }
-
-    @Test
-    fun `describeInferenceException omits message when blank`() {
-        val described = describeInferenceException(IllegalStateException(""))
-        assertEquals("exception=IllegalStateException", described)
     }
 }

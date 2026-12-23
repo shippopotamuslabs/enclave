@@ -1,29 +1,41 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class SettingsSearchDelegateTest {
     private val preferencesUseCases = FakeSettingsPreferencesUseCases()
-    private val cloudSyncPort = com.browntowndev.enclave.core.testing.FakeCloudSyncPort()
+    private val cloudSyncPort =
+        com.browntowndev.enclave.core.testing
+            .FakeCloudSyncPort()
     private val errorHandler = FakeViewModelErrorHandler()
+    private val vaultPort =
+        com.browntowndev.enclave.core.testing
+            .FakeByokVaultPort()
     private val delegate =
         SettingsSearchDelegate(
             preferencesUseCases = preferencesUseCases,
-            cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
+            cloudSyncControlUseCase =
+                com.browntowndev.enclave.application.usecase.sync
+                    .CloudSyncControlUseCase(cloudSyncPort),
             errorHandler = errorHandler,
+            enrollVaultCredentialByServerIdUseCase =
+                com.browntowndev.enclave.application.usecase.byok
+                    .EnrollVaultCredentialByServerIdUseCaseImpl(vaultPort),
+            deleteByokVaultCredentialUseCase =
+                com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl(
+                    vaultPort,
+                ),
+            loggingPort =
+                com.browntowndev.enclave.core.testing
+                    .FakeLoggingPort(),
         )
 
     @BeforeEach
@@ -48,7 +60,7 @@ class SettingsSearchDelegateTest {
                 transientSearchSkillState = transient,
                 currentTavilyApiKey = MutableStateFlow(""),
                 currentExaApiKey = MutableStateFlow(""),
-                isSignedIn = false,
+                isSignedIn = true,
                 onSuccess = {},
             )
 
@@ -139,7 +151,7 @@ class SettingsSearchDelegateTest {
             )
 
             assertEquals(
-                "A Tavily API key is required to enable web search with Tavily",
+                "Sign in to use web search.",
                 errorHandler.handledThrowables.single().message,
             )
             assertEquals(emptyList<Boolean>(), preferencesUseCases.updateSearchEnabled.calls)
@@ -185,10 +197,68 @@ class SettingsSearchDelegateTest {
             )
 
             assertEquals(
-                "An X API key is required to enable X search",
+                "Sign in to use X search.",
                 errorHandler.handledThrowables.single().message,
             )
             assertEquals(emptyList<Boolean>(), preferencesUseCases.updateXSearchEnabled.calls)
             assertEquals(false, saved)
+        }
+
+    @Test
+    fun `typed Tavily key enrolls into the vault and only the marker is stored`() =
+        runTest {
+            val transient = MutableStateFlow(SearchSkillTransientState(enabled = true, selectedProvider = SearchProviderUi.TAVILY))
+            val editor =
+                SearchSkillEditorUiState(
+                    enabled = false,
+                    selectedProvider = SearchProviderUi.TAVILY,
+                    tavilyKeyPresent = false,
+                    exaKeyPresent = false,
+                )
+            var saved = false
+
+            delegate.onSaveSearchSkillSettings(
+                scope = this,
+                searchSkillEditorState = editor,
+                transientSearchSkillState = transient,
+                currentTavilyApiKey = MutableStateFlow("tvly-secret-key"),
+                currentExaApiKey = MutableStateFlow(""),
+                isSignedIn = true,
+                onSuccess = { saved = true },
+            )
+
+            advanceUntilIdle()
+
+            assertEquals(1, vaultPort.enrollByServerIdCalls.size)
+            val call = vaultPort.enrollByServerIdCalls.single()
+            assertEquals("tavily", call.first)
+            assertEquals("tvly-secret-key", call.third)
+            assertEquals(listOf("vaulted:cred-server-1"), preferencesUseCases.saveTavilyApiKey.calls)
+            assertEquals(listOf(true), preferencesUseCases.updateSearchEnabled.calls)
+            assertEquals(true, saved)
+        }
+
+    @Test
+    fun `typed X key enrolls with the server provider id`() =
+        runTest {
+            val transient = MutableStateFlow(XSearchTransientState(enabled = true))
+            val editor = XSearchEditorUiState(enabled = false, apiKeyPresent = false)
+            var saved = false
+
+            delegate.onSaveXSearchSettings(
+                scope = this,
+                xSearchEditorState = editor,
+                transientXSearchState = transient,
+                currentXApiKey = MutableStateFlow("x-secret-key"),
+                isSignedIn = true,
+                onSuccess = { saved = true },
+            )
+
+            advanceUntilIdle()
+
+            assertEquals(1, vaultPort.enrollByServerIdCalls.size)
+            assertEquals("xai-x", vaultPort.enrollByServerIdCalls.single().first)
+            assertEquals(listOf("vaulted:cred-server-1"), preferencesUseCases.saveXApiKey.calls)
+            assertEquals(true, saved)
         }
 }

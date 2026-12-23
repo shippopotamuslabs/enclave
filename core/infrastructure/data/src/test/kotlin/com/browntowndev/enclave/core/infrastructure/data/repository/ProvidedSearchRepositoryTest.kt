@@ -28,9 +28,9 @@ class ProvidedSearchRepositoryTest {
             tokenPort = tokenPort,
             endpointsPort = endpointsPort,
             loggingPort = FakeLoggingPort(),
-            tavilySearchRepository = FakeTavilySearchRepository(),
-            exaSearchRepository = FakeExaSearchRepository(),
-            xSearchRepository = FakeXSearchRepository(),
+            tavilySearchRepository = TavilySearchRepository(),
+            exaSearchRepository = ExaSearchRepository(),
+            xSearchRepository = XSearchRepository(),
         )
 
     @Test
@@ -73,7 +73,10 @@ class ProvidedSearchRepositoryTest {
             assertTrue(result.contains("two"))
             assertEquals(
                 "https://example.test/providedExaSearch",
-                interceptor.requests.single().url.toString(),
+                interceptor.requests
+                    .single()
+                    .url
+                    .toString(),
             )
         }
 
@@ -94,7 +97,10 @@ class ProvidedSearchRepositoryTest {
             assertTrue(result.contains("user2"))
             assertEquals(
                 "https://example.test/providedXSearch",
-                interceptor.requests.single().url.toString(),
+                interceptor.requests
+                    .single()
+                    .url
+                    .toString(),
             )
         }
 
@@ -179,6 +185,7 @@ class ProvidedSearchRepositoryTest {
             assertEquals(ProvidedSearchProxyException.CODE_UPSTREAM_ERROR, error.code)
             assertNotNull(error.cause)
         }
+
     @Test
     fun `credentialId rides beside the operation fields in the request body`() =
         runTest {
@@ -192,7 +199,10 @@ class ProvidedSearchRepositoryTest {
             repository.tavilySearch("cats", credentialId = "cred-1")
 
             val bodyBuffer = Buffer()
-            interceptor.requests.single().body!!.writeTo(bodyBuffer)
+            interceptor.requests
+                .single()
+                .body!!
+                .writeTo(bodyBuffer)
             val sent = bodyBuffer.readUtf8()
             assertTrue(sent.contains("\"query\":\"cats\""))
             assertTrue(sent.contains("\"credentialId\":\"cred-1\""))

@@ -3,13 +3,11 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
@@ -31,11 +29,8 @@ open class SearchToolExecutorImpl
     constructor(
         private val loggingPort: LoggingPort,
         private val settingsRepository: SettingsPort,
-        private val tavilySearchRepository: TavilySearchRepository,
-        private val exaSearchRepository: ExaSearchRepository,
         private val telemetryEventPort: TelemetryEventPort? = null,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
-        private val defaultModelPort: DefaultModelPort? = null,
         private val providedSearchRepository: ProvidedSearchRepository? = null,
     ) : ToolExecutorPort {
         companion object {
@@ -62,33 +57,41 @@ open class SearchToolExecutorImpl
                     "searchProvider=${settings.searchProvider} queryChars=${query.length}",
             )
 
-            val byokKeyPresent = settings.byokKeyPresent()
-            val vaultCredentialId = settings.vaultCredentialId()
-            val proxySearchRepository = providedSearchRepository
-            val route =
-                resolveProvidedSearchRoute(
-                    defaultModelPort = defaultModelPort,
-                    modelType = request.modelType,
-                    byokKeyPresent = byokKeyPresent,
-                    vaultCredentialId = vaultCredentialId,
-                    providedSearchRepository = proxySearchRepository,
-                )
-            val providedRepository =
-                if (route != ProvidedSearchRoute.Direct) proxySearchRepository else null
-            val byokCredentialId = route.byokCredentialId(vaultCredentialId)
-
-            val resultJson =
-                try {
-                    runSelectedSearch(
-                        settings = settings,
-                        query = query,
-                        providedRepository = providedRepository,
-                        byokCredentialId = byokCredentialId,
+            val inputs =
+                resolveWebSearchInputs(settings, providedSearchRepository)
+                    ?: return unavailableProvidedResult(
+                        toolName = request.toolName,
+                        message = "Web search runs through Enclave functions and requires sign-in.",
                     )
-                } catch (e: ProvidedSearchProxyException) {
-                    return providedProxyFailure(request = request, startedAtMs = startedAtMs, error = e)
-                } catch (e: UpstreamProviderException) {
-                    return upstreamFailure(request = request, startedAtMs = startedAtMs, error = e)
+            val byokCredentialId = inputs.byokCredentialId
+
+            val outcome =
+                executeProvidedSearchCall(
+                    toolName = request.toolName,
+                    tag = TAG,
+                    loggingPort = loggingPort,
+                    proxyLogPrefix = "Provided search",
+                    networkLogPrefix = "Search",
+                    onFailure = { errorMessage ->
+                        telemetryEventPort?.emitToolExecutionOutcome(
+                            startedAtMs = startedAtMs,
+                            toolName = request.toolName,
+                            success = false,
+                            severity = TelemetrySeverity.WARNING,
+                            errorMessage = errorMessage,
+                            loggingPort = loggingPort,
+                        )
+                    },
+                ) {
+                    when (settings.searchProvider) {
+                        SearchProvider.TAVILY -> inputs.repository.tavilySearch(query, byokCredentialId)
+                        SearchProvider.EXA -> inputs.repository.exaSearch(query, byokCredentialId)
+                    }
+                }
+            val resultJson =
+                when (outcome) {
+                    is ProvidedSearchCallOutcome.Success -> outcome.resultJson
+                    is ProvidedSearchCallOutcome.Failure -> return outcome.result
                 }
 
             registerResultUrls(request = request, resultJson = resultJson)
@@ -118,90 +121,6 @@ open class SearchToolExecutorImpl
                 loggingPort.warning(TAG, "Search tool invoked but search is disabled in settings")
                 throw IllegalStateException("Search is disabled in settings")
             }
-        }
-
-        private suspend fun runSelectedSearch(
-            settings: SettingsData,
-            query: String,
-            providedRepository: ProvidedSearchRepository?,
-            byokCredentialId: String?,
-        ): String =
-            if (providedRepository != null) {
-                runProvidedSearch(
-                    providedRepository = providedRepository,
-                    searchProvider = settings.searchProvider,
-                    query = query,
-                    byokCredentialId = byokCredentialId,
-                )
-            } else {
-                runDirectSearch(searchProvider = settings.searchProvider, query = query)
-            }
-
-        private suspend fun runProvidedSearch(
-            providedRepository: ProvidedSearchRepository,
-            searchProvider: SearchProvider,
-            query: String,
-            byokCredentialId: String?,
-        ): String =
-            when (searchProvider) {
-                SearchProvider.TAVILY -> providedRepository.tavilySearch(query, byokCredentialId)
-                SearchProvider.EXA -> providedRepository.exaSearch(query, byokCredentialId)
-            }
-
-        private suspend fun runDirectSearch(
-            searchProvider: SearchProvider,
-            query: String,
-        ): String =
-            when (searchProvider) {
-                SearchProvider.TAVILY -> tavilySearchRepository.search(query)
-                SearchProvider.EXA -> exaSearchRepository.search(query)
-            }
-
-        private suspend fun providedProxyFailure(
-            request: ToolCallRequest,
-            startedAtMs: Long,
-            error: ProvidedSearchProxyException,
-        ): ToolExecutionResult {
-            loggingPort.warning(TAG, "Provided search failed code=${error.code}")
-            telemetryEventPort?.emitToolExecutionOutcome(
-                startedAtMs = startedAtMs,
-                toolName = request.toolName,
-                success = false,
-                severity = TelemetrySeverity.WARNING,
-                errorMessage = error.message,
-                loggingPort = loggingPort,
-            )
-            return ToolExecutionResult(
-                toolName = request.toolName,
-                resultJson = providedProxyErrorJson(error),
-            )
-        }
-
-        private suspend fun upstreamFailure(
-            request: ToolCallRequest,
-            startedAtMs: Long,
-            error: UpstreamProviderException,
-        ): ToolExecutionResult {
-            loggingPort.warning(
-                TAG,
-                "Search failed with network error: ${
-                    com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-                        .scrub(error.message)
-                        .orEmpty()
-                }",
-            )
-            telemetryEventPort?.emitToolExecutionOutcome(
-                startedAtMs = startedAtMs,
-                toolName = request.toolName,
-                success = false,
-                severity = TelemetrySeverity.WARNING,
-                errorMessage = error.message,
-                loggingPort = loggingPort,
-            )
-            return ToolExecutionResult(
-                toolName = request.toolName,
-                resultJson = "{\"success\":false,\"error\":\"Network error: ${error.message}\"}",
-            )
         }
 
         private fun registerResultUrls(

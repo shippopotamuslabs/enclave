@@ -52,5 +52,18 @@ internal fun createSettingsApiProvidersDelegate(
                 mediaUseCases = mediaUseCases,
                 fetchApiProviderModelDetailUseCase = FakeFetchApiProviderModelDetailUseCase(),
                 errorHandler = errorHandler,
+                enrollVaultCredentialByServerIdUseCase =
+                    com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCaseImpl(
+                        com.browntowndev.enclave.core.testing
+                            .FakeByokVaultPort(),
+                    ),
+                deleteByokVaultCredentialUseCase =
+                    com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl(
+                        com.browntowndev.enclave.core.testing
+                            .FakeByokVaultPort(),
+                    ),
+                loggingPort =
+                    com.browntowndev.enclave.core.testing
+                        .FakeLoggingPort(),
             ),
     )

@@ -1,20 +1,16 @@
-@file:Suppress("ForbiddenMockKInTests") // OpenAIClient/AnthropicClient/genai Client are third-party SDK types; MockK is used only for them.
-
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.anthropic.client.AnthropicClient
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.core.infrastructure.inference.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.infrastructure.inference.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
@@ -36,15 +32,10 @@ import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import com.google.genai.Client
-import com.openai.client.OpenAIClient
-import io.mockk.mockk
-import javax.inject.Provider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -54,27 +45,21 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import javax.inject.Provider
 
 class InferenceFactoryImplTest {
     private val defaultModelRepository = FakeFailingDefaultModelRepository()
     private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
     private val apiModelRepository = FakeApiModelPort()
-    private val apiKeyProvider = FakeApiKeyProvider()
     private val processThinkingTokens = FakeProcessThinkingTokensUseCase()
     private val llamaEngine = FakeLlamaEnginePort()
     private val llamaSessionManager = LlamaChatSessionManager(llamaEngine)
     private val conversationProvider: Provider<ConversationManagerPort> = providerOf(FakeConversationManager())
-    private val openAiClientProvider = FakeOpenAiClientProviderPort()
-    private val anthropicClientProvider = FakeAnthropicClientProviderPort()
-    private val googleGenAiClientProvider = FakeGoogleGenAiClientProviderPort()
     private val loggingPort = FakeLoggingPort()
     private val inferenceLockManager = FakeInferenceLockManager()
     private val agentLoopPort = FakeAgentLoopPort()
     private val toolExecutor = FakeToolExecutor()
-    private val openAiClient = mockk<OpenAIClient>(relaxed = true)
-    private val anthropicClient = mockk<AnthropicClient>(relaxed = true)
-    private val googleClient = mockk<Client>(relaxed = true)
     private val embeddingEnginePort: EmbeddingEnginePort = FakeEmbeddingEngine()
     private val telemetryEventPort = FakeTelemetryEventPort()
 
@@ -82,26 +67,19 @@ class InferenceFactoryImplTest {
 
     @BeforeEach
     fun setUp() {
-        openAiClientProvider.client = openAiClient
-        anthropicClientProvider.client = anthropicClient
-        googleGenAiClientProvider.client = googleClient
-
         factory =
             InferenceFactoryImpl(
-                modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
-                openRouterAppInfo = OpenRouterAppInfo(packageName = "com.browntowndev.enclave", label = "Enclave"),
+                modelIntegrityVerifier =
+                    com.browntowndev.enclave.core.testing
+                        .FakeModelFileIntegrityVerifier(),
                 llamaInferenceFiles = FakeLlamaInferenceFiles(),
                 defaultModelRepository = defaultModelRepository,
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 apiModelRepository = apiModelRepository,
-                apiKeyProvider = apiKeyProvider,
                 processThinkingTokens = processThinkingTokens,
                 llamaChatSessionManagerProvider = providerOf(llamaSessionManager),
                 conversationManagerProvider = conversationProvider,
-                openAiClientProvider = openAiClientProvider,
-                anthropicClientProvider = anthropicClientProvider,
-                googleGenAiClientProvider = googleGenAiClientProvider,
                 loggingPort = loggingPort,
                 inferenceLockManager = inferenceLockManager,
                 toolExecutionEventPort = FakeToolExecutionEventPort(),
@@ -231,73 +209,21 @@ class InferenceFactoryImplTest {
                     modelId = "gpt-4o",
                     displayName = "Thinking preset",
                 )
-            val credentials = apiCredentials()
+            val credentials =
+                apiCredentials().copy(
+                    credentialAlias =
+                        com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                            .aliasFor("cred-1"),
+                    encryptedApiKey = null,
+                )
 
             defaultModelRepository.seed(assignment)
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             val first = factory.withInferenceService(ModelType.THINKING) { it }
 
             config = config.copy(modelId = "gpt-5")
-            apiModelRepository.seedConfigurations(listOf(config))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(first, second)
-        }
-
-    @Test
-    fun `withInferenceService recreates API service when api key changes under same config and alias`() =
-        runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-4o",
-                    displayName = "Thinking preset",
-                )
-            val credentials = apiCredentials()
-            var apiKey = "secret-a"
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", apiKey)
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            apiKey = "secret-b"
-            apiKeyProvider.saveApiKey("alias", apiKey)
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(first, second)
-        }
-
-    @Test
-    fun `withInferenceService recreates OpenRouter service when preferred provider changes`() =
-        runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("9"))
-            var config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("9"),
-                    modelId = "openai/gpt-5.2:nitro",
-                    displayName = "Router preset",
-                    openRouterRouting = OpenRouterRoutingConfiguration(preferredProvider = "together"),
-                )
-            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER)
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            config =
-                config.copy(
-                    openRouterRouting = OpenRouterRoutingConfiguration(preferredProvider = "deepinfra"),
-                )
             apiModelRepository.seedConfigurations(listOf(config))
             val second = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -331,7 +257,13 @@ class InferenceFactoryImplTest {
                     modelId = "gpt-4o",
                     displayName = "API preset",
                 )
-            val credentials = apiCredentials()
+            val credentials =
+                apiCredentials().copy(
+                    credentialAlias =
+                        com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                            .aliasFor("cred-1"),
+                    encryptedApiKey = null,
+                )
 
             // First load local model
             defaultModelRepository.seed(localAssignment)
@@ -343,7 +275,6 @@ class InferenceFactoryImplTest {
             defaultModelRepository.seed(apiAssignment)
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             val apiService = factory.withInferenceService(ModelType.FAST) { it }
 
@@ -396,7 +327,13 @@ class InferenceFactoryImplTest {
                     modelId = "gpt-4o",
                     displayName = "API preset",
                 )
-            val credentials = apiCredentials()
+            val credentials =
+                apiCredentials().copy(
+                    credentialAlias =
+                        com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                            .aliasFor("cred-1"),
+                    encryptedApiKey = null,
+                )
 
             // Load local model for both FAST and THINKING
             defaultModelRepository.seed(localAssignmentFast)
@@ -413,7 +350,6 @@ class InferenceFactoryImplTest {
             defaultModelRepository.seed(apiAssignmentThinking)
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             val apiServiceThinking = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -422,37 +358,6 @@ class InferenceFactoryImplTest {
             // FAST should still return the same local instance
             val localServiceFastAfterSwitch = factory.withInferenceService(ModelType.FAST) { it }
             assertEquals(localServiceFast, localServiceFastAfterSwitch)
-        }
-
-    @Test
-    fun `withInferenceService keeps separate API service instances per model type`() =
-        runTest {
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-5",
-                    displayName = "Shared preset",
-                )
-            val credentials = apiCredentials()
-
-            defaultModelRepository.seed(
-                DefaultModelAssignment(
-                    modelType = ModelType.FAST,
-                    apiConfigId = ApiModelConfigurationId("7"),
-                ))
-            defaultModelRepository.seed(
-                DefaultModelAssignment(
-                    modelType = ModelType.THINKING,
-                    apiConfigId = ApiModelConfigurationId("7"),
-                ))
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val fastService = factory.withInferenceService(ModelType.FAST) { it }
-            val thinkingService = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(fastService, thinkingService)
         }
 
     @Test
@@ -465,12 +370,19 @@ class InferenceFactoryImplTest {
                     modelId = "openai/gpt-5.2:nitro",
                     displayName = "Router preset",
                 )
-            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER)
+            val credentials =
+                apiCredentials(
+                    provider = ApiProvider.OPENROUTER,
+                ).copy(
+                    credentialAlias =
+                        com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                            .aliasFor("cred-1"),
+                    encryptedApiKey = null,
+                )
 
             defaultModelRepository.seed(assignment)
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             val service = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -485,110 +397,41 @@ class InferenceFactoryImplTest {
         }
 
     @Test
-    fun `withInferenceService routes openrouter credentials to dedicated service`() =
-        runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("9"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("9"),
-                    modelId = "openai/gpt-5.2:nitro",
-                    displayName = "Router preset",
-                )
-            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER)
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val service = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertTrue(service is RustLoopInferenceService)
-            val request = openAiClientProvider.getClientRequests.last()
-            assertEquals("secret", request.apiKey)
-            assertEquals(ApiProvider.OPENROUTER.defaultBaseUrl(), request.baseUrl)
-        }
-
-    @Test
-    fun `withInferenceService routes anthropic credentials to dedicated service`() =
-        runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("10"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("10"),
-                    apiCredentialsId = ApiCredentialsId("12"),
-                    modelId = "claude-sonnet-4-20250514",
-                    displayName = "Anthropic preset",
-                )
-            val credentials =
-                apiCredentials(
-                    provider = ApiProvider.ANTHROPIC,
-                    baseUrl = null,
-                    id = ApiCredentialsId("12"),
-                )
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val service = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertTrue(service is RustLoopInferenceService)
-            val request = anthropicClientProvider.getClientRequests.last()
-            assertEquals("secret", request.apiKey)
-            assertEquals(null, request.baseUrl)
-            assertEquals(emptyMap<String, String>(), request.headers)
-        }
-
-    @Test
-    fun `withInferenceService routes google credentials to dedicated service`() =
-        runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("13"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("13"),
-                    apiCredentialsId = ApiCredentialsId("12"),
-                    modelId = "gemini-2.5-flash",
-                    displayName = "Google preset",
-                )
-            val credentials =
-                apiCredentials(
-                    provider = ApiProvider.GOOGLE,
-                    baseUrl = null,
-                    id = ApiCredentialsId("12"),
-                )
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val service = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertTrue(service is RustLoopInferenceService)
-            val request = googleGenAiClientProvider.getClientRequests.last()
-            assertEquals("secret", request.apiKey)
-            assertEquals(ApiProvider.GOOGLE.defaultBaseUrl(), request.baseUrl)
-            assertEquals(emptyMap<String, String>(), request.headers)
-        }
-
-    @Test
     fun `withInferenceService rejects fal credentials for chat inference`() =
         runTest {
+            val configId = ApiModelConfigurationId("fal-config")
+            val credsId = ApiCredentialsId("fal-creds")
+            defaultModelRepository.seed(
+                DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = configId),
+            )
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    apiModelConfiguration(
+                        id = configId,
+                        apiCredentialsId = credsId,
+                        modelId = "fal-ai/flux-pro/kontext",
+                        displayName = "FAL preset",
+                    ),
+                ),
+            )
+            apiModelRepository.seedCredentials(
+                listOf(
+                    apiCredentials(id = credsId, provider = ApiProvider.FAL).copy(
+                        credentialAlias =
+                            com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                                .aliasFor("cred-fal"),
+                        encryptedApiKey = null,
+                    ),
+                ),
+            )
+
             val thrown =
                 runCatching {
-                    resolveApiService(
-                        provider = ApiProvider.FAL,
-                        modelType = ModelType.THINKING,
-                        apiConfigId = ApiModelConfigurationId("fal-config"),
-                        apiCredentialsId = ApiCredentialsId("fal-creds"),
-                        modelId = "fal-ai/flux-pro/kontext",
-                    )
+                    factory.withInferenceService(ModelType.THINKING) { it }
                 }.exceptionOrNull()
 
-            assertTrue(thrown is IllegalStateException)
-            assertEquals("fal.ai is media-only and cannot be used for chat inference.", thrown?.message)
+            assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
+            assertTrue(thrown?.message?.contains("cannot be used for chat yet") == true, thrown?.message)
         }
 
     @Test
@@ -596,23 +439,25 @@ class InferenceFactoryImplTest {
         runTest {
             val configId = ApiModelConfigurationId("fal-raw-config")
             val credsId = ApiCredentialsId("fal-raw-creds")
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "fal-ai/flux-pro/kontext",
-                    displayName = "FAL preset",
-                )))
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    apiModelConfiguration(
+                        id = configId,
+                        apiCredentialsId = credsId,
+                        modelId = "fal-ai/flux-pro/kontext",
+                        displayName = "FAL preset",
+                    ),
+                ),
+            )
             apiModelRepository.seedCredentials(listOf(apiCredentials(id = credsId, provider = ApiProvider.FAL)))
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             val thrown =
                 runCatching {
                     factory.withRawApiServiceForConfig(configId) { it }
                 }.exceptionOrNull()
 
-            assertTrue(thrown is IllegalStateException)
-            assertEquals("fal.ai is media-only and cannot be used for chat inference.", thrown?.message)
+            assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
+            assertTrue(thrown?.message?.contains("must be stored in your BYOK vault") == true, thrown?.message)
         }
 
     @Test
@@ -623,16 +468,22 @@ class InferenceFactoryImplTest {
             defaultModelRepository.seed(
                 DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = configId),
             )
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "gpt-5",
-                    displayName = "Vault preset",
-                )))
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    apiModelConfiguration(
+                        id = configId,
+                        apiCredentialsId = credsId,
+                        modelId = "gpt-5",
+                        displayName = "Vault preset",
+                    ),
+                ),
+            )
+
             fun vaultedCreds(vaultId: String) =
                 apiCredentials(id = credsId, provider = ApiProvider.OPENAI).copy(
-                    credentialAlias = com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor(vaultId),
+                    credentialAlias =
+                        com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                            .aliasFor(vaultId),
                     encryptedApiKey = null,
                 )
             apiModelRepository.seedCredentials(listOf(vaultedCreds("cred-1")))
@@ -655,18 +506,26 @@ class InferenceFactoryImplTest {
         runTest {
             val configId = ApiModelConfigurationId("vault-raw-config")
             val credsId = ApiCredentialsId("vault-raw-creds")
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "gpt-5",
-                    displayName = "Vault preset",
-                )))
-            apiModelRepository.seedCredentials(listOf(
-                apiCredentials(id = credsId, provider = ApiProvider.OPENAI).copy(
-                    credentialAlias = com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor("cred-9"),
-                    encryptedApiKey = null,
-                )))
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    apiModelConfiguration(
+                        id = configId,
+                        apiCredentialsId = credsId,
+                        modelId = "gpt-5",
+                        displayName = "Vault preset",
+                    ),
+                ),
+            )
+            apiModelRepository.seedCredentials(
+                listOf(
+                    apiCredentials(id = credsId, provider = ApiProvider.OPENAI).copy(
+                        credentialAlias =
+                            com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                                .aliasFor("cred-9"),
+                        encryptedApiKey = null,
+                    ),
+                ),
+            )
 
             val service = factory.withRawApiServiceForConfig(configId) { it }
 
@@ -679,18 +538,26 @@ class InferenceFactoryImplTest {
         runTest {
             val configId = ApiModelConfigurationId("vault-raw-anthropic-config")
             val credsId = ApiCredentialsId("vault-raw-anthropic-creds")
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "claude-sonnet-4-5",
-                    displayName = "Vault Anthropic preset",
-                )))
-            apiModelRepository.seedCredentials(listOf(
-                apiCredentials(id = credsId, provider = ApiProvider.ANTHROPIC).copy(
-                    credentialAlias = com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor("cred-7"),
-                    encryptedApiKey = null,
-                )))
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    apiModelConfiguration(
+                        id = configId,
+                        apiCredentialsId = credsId,
+                        modelId = "claude-sonnet-4-5",
+                        displayName = "Vault Anthropic preset",
+                    ),
+                ),
+            )
+            apiModelRepository.seedCredentials(
+                listOf(
+                    apiCredentials(id = credsId, provider = ApiProvider.ANTHROPIC).copy(
+                        credentialAlias =
+                            com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                                .aliasFor("cred-7"),
+                        encryptedApiKey = null,
+                    ),
+                ),
+            )
 
             val thrown =
                 runCatching {
@@ -721,162 +588,6 @@ class InferenceFactoryImplTest {
     }
 
     @Test
-    fun `withInferenceService resolves default baseUrl for openrouter when configured baseUrl is null`() =
-        runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("9"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("9"),
-                    modelId = "openai/gpt-5.2:nitro",
-                    displayName = "Router preset",
-                )
-            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, baseUrl = null)
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val service = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertTrue(service is RustLoopInferenceService)
-            // Verify the client provider was called with the resolved base URL
-            val request = openAiClientProvider.getClientRequests.last()
-            assertEquals("secret", request.apiKey)
-            assertEquals("https://openrouter.ai/api/v1", request.baseUrl)
-        }
-
-    @Test
-    fun `SCN-FACTORY-001 factory builds DeepSeekInferenceServiceImpl for DEEPSEEK credentials`() =
-        runTest {
-            val configId = ApiModelConfigurationId("deepseek-config")
-            val credsId = ApiCredentialsId("deepseek-creds")
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "deepseek-chat",
-                    displayName = "DeepSeek preset",
-                )))
-            apiModelRepository.seedCredentials(listOf(
-                apiCredentials(
-                    id = credsId,
-                    provider = ApiProvider.DEEPSEEK,
-                    baseUrl = null,
-                )))
-            apiKeyProvider.saveApiKey("alias", "ds-secret")
-
-            val service = factory.withRawApiServiceForConfig(configId) { it }
-
-            assertTrue(service.javaClass.name.contains("DeepSeekInferenceServiceImpl"))
-        }
-
-    @Test
-    fun `SCN-FACTORY-002 blank base URL resolves to official DeepSeek endpoint`() =
-        runTest {
-            val configId = ApiModelConfigurationId("deepseek-config-2")
-            val credsId = ApiCredentialsId("deepseek-creds-2")
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "deepseek-chat",
-                    displayName = "DeepSeek preset",
-                )))
-            apiModelRepository.seedCredentials(listOf(
-                apiCredentials(
-                    id = credsId,
-                    provider = ApiProvider.DEEPSEEK,
-                    baseUrl = "   ",
-                )))
-            apiKeyProvider.saveApiKey("alias", "ds-secret")
-
-            factory.withRawApiServiceForConfig(configId) { it }
-
-            val request = openAiClientProvider.getClientRequests.last()
-            assertEquals("ds-secret", request.apiKey)
-            assertEquals("https://api.deepseek.com", request.baseUrl)
-        }
-
-    @Test
-    fun `withInferenceService routes zai credentials to openai client with default base url`() =
-        runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("zai-config"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("zai-config"),
-                    modelId = "glm-4.6",
-                    displayName = "Z.ai preset",
-                )
-            val credentials = apiCredentials(provider = ApiProvider.ZAI, baseUrl = null)
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val service = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertTrue(service is RustLoopInferenceService)
-            val request = openAiClientProvider.getClientRequests.last()
-            assertEquals("secret", request.apiKey)
-            assertEquals("https://api.z.ai/api/paas/v4", request.baseUrl)
-        }
-
-    @Test
-    fun `withInferenceService resolves default baseUrl for xAI when configured baseUrl is blank`() =
-        runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("9"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("9"),
-                    modelId = "grok-2",
-                    displayName = "xAI preset",
-                )
-            val credentials = apiCredentials(provider = ApiProvider.XAI, baseUrl = "   ")
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val service = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertTrue(service is RustLoopInferenceService)
-            // Verify the client provider was called with the resolved base URL
-            val request = openAiClientProvider.getClientRequests.last()
-            assertEquals("secret", request.apiKey)
-            assertEquals("https://api.x.ai/v1", request.baseUrl)
-        }
-
-    @Test
-    fun `withInferenceService uses configured baseUrl when valid`() =
-        runTest {
-            val customUrl = "https://custom.endpoint.com/v1"
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("9"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("9"),
-                    modelId = "openai/gpt-5.2:nitro",
-                    displayName = "Router preset",
-                )
-            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, baseUrl = customUrl)
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
-
-            val service = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertTrue(service is RustLoopInferenceService)
-            // Verify the client provider was called with the custom base URL
-            val request = openAiClientProvider.getClientRequests.last()
-            assertEquals("secret", request.apiKey)
-            assertEquals(customUrl, request.baseUrl)
-        }
-
-    @Test
     fun `withInferenceService routes vision slot through API services only`() =
         runTest {
             val assignment = DefaultModelAssignment(modelType = ModelType.VISION, apiConfigId = ApiModelConfigurationId("vision-config"))
@@ -895,10 +606,14 @@ class InferenceFactoryImplTest {
                     apiCredentials(
                         provider = ApiProvider.OPENAI,
                         id = ApiCredentialsId("vision-creds"),
+                    ).copy(
+                        credentialAlias =
+                            com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                                .aliasFor("cred-1"),
+                        encryptedApiKey = null,
                     ),
                 ),
             )
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             val service = factory.withInferenceService(ModelType.VISION) { it }
 
@@ -921,7 +636,6 @@ class InferenceFactoryImplTest {
             assertEquals("io fail", thrown?.message)
             assertTrue((thrown as InferenceIOException).cause is java.io.IOException)
         }
-
 
     @Test
     fun `withInferenceService fails explicitly when no default assignment exists`() =
@@ -952,7 +666,7 @@ class InferenceFactoryImplTest {
         }
 
     @Test
-    fun `withInferenceService fails loudly with auth telemetry instead of misleading no-config error when API key is missing`() =
+    fun `withInferenceService fails loudly with vault telemetry instead of misleading no-config error when credential is not vaulted`() =
         runTest {
             val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-fast"))
             val apiConfig =
@@ -978,17 +692,17 @@ class InferenceFactoryImplTest {
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
             assertTrue(
-                thrown?.message?.contains("API key is missing for FAST") == true,
-                "Expected explicit missing-API-key message, got: ${thrown?.message}",
+                thrown?.message?.contains("must be stored in your BYOK vault") == true,
+                "Expected explicit vault-required message, got: ${thrown?.message}",
             )
             assertTrue(
-                loggingPort.errorCalls.any { it.message.contains("Assignment mismatch: API key missing") },
+                loggingPort.errorCalls.any { it.message.contains("Assignment mismatch: device API key cannot drive cloud chat") },
             )
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("inference.assignment_resolve", outcome.operationName)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+            assertEquals(OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED, outcome.errorType)
         }
 
     @Test
@@ -1056,14 +770,14 @@ class InferenceFactoryImplTest {
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
             assertTrue(
                 loggingPort.warningCalls.any { (_, message) ->
-                    message.contains("Assignment mismatch: API key missing") &&
+                    message.contains("Assignment mismatch: device API key cannot drive cloud chat") &&
                         message.contains("falling back to assigned local configuration")
                 },
             )
         }
 
     @Test
-    fun `withInferenceService fails loudly with specific mismatch telemetry when VISION API key is missing`() =
+    fun `withInferenceService fails loudly with specific mismatch telemetry when VISION credential is not vaulted`() =
         runTest {
             val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-vision"))
             val apiConfig =
@@ -1089,14 +803,14 @@ class InferenceFactoryImplTest {
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
             assertTrue(
-                thrown?.message?.contains("API key is missing for VISION") == true,
-                "Expected explicit missing-API-key message for VISION, got: ${thrown?.message}",
+                thrown?.message?.contains("must be stored in your BYOK vault") == true,
+                "Expected explicit vault-required message for VISION, got: ${thrown?.message}",
             )
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("inference.assignment_resolve", outcome.operationName)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+            assertEquals(OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED, outcome.errorType)
         }
 
     @Test
@@ -1162,123 +876,6 @@ class InferenceFactoryImplTest {
             val second = factory.withInferenceService(ModelType.THINKING) { it }
 
             assertSame(first, second)
-            assertEquals(1, openAiClientProvider.getClientCalls)
-        }
-
-    @Test
-    @Tag("characterization")
-    fun `characterization - withInferenceService reuses API service when only display name changes`() =
-        runTest {
-            var config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-4o",
-                    displayName = "Thinking preset",
-                )
-
-            seedApiAssignment(config = config)
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            config = config.copy(displayName = "Renamed preset")
-            apiModelRepository.seedConfigurations(listOf(config))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertSame(first, second)
-        }
-
-    @Test
-    @Tag("characterization")
-    fun `characterization - withInferenceService recreates API service when custom headers change`() =
-        runTest {
-            var config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-4o",
-                    displayName = "Thinking preset",
-                )
-
-            seedApiAssignment(config = config)
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            config = config.copy(customHeaders = mapOf("X-Test" to "one"))
-            apiModelRepository.seedConfigurations(listOf(config))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(first, second)
-            assertEquals("one", openAiClientProvider.getClientRequests.last().headers["X-Test"])
-        }
-
-    @Test
-    @Tag("characterization")
-    fun `characterization - withInferenceService recreates API service when base URL changes`() =
-        runTest {
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-4o",
-                    displayName = "Thinking preset",
-                )
-            var credentials = apiCredentials()
-
-            seedApiAssignment(credentials = credentials)
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            credentials = credentials.copy(baseUrl = "https://custom.endpoint.com/v1")
-            apiModelRepository.seedCredentials(listOf(credentials))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(first, second)
-            assertEquals("https://custom.endpoint.com/v1", openAiClientProvider.getClientRequests.last().baseUrl)
-        }
-
-    @Test
-    @Tag("characterization")
-    fun `characterization - withInferenceService recreates API service when reasoning effort changes`() =
-        runTest {
-            var config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-4o",
-                    displayName = "Thinking preset",
-                )
-
-            seedApiAssignment(config = config)
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            config = config.copy(reasoningEffort = ApiReasoningEffort.HIGH)
-            apiModelRepository.seedConfigurations(listOf(config))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(first, second)
-        }
-
-    @Test
-    @Tag("characterization")
-    fun `characterization - withInferenceService recreates API service when config id changes`() =
-        runTest {
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-4o",
-                    displayName = "Thinking preset",
-                )
-
-            seedApiAssignment(config = config)
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            val renamedConfig = config.copy(id = ApiModelConfigurationId("8"))
-            defaultModelRepository.seed(
-                DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("8")),
-            )
-            apiModelRepository.seedConfigurations(listOf(renamedConfig))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(first, second)
         }
 
     @Test
@@ -1406,117 +1003,6 @@ class InferenceFactoryImplTest {
 
     @Test
     @Tag("characterization")
-    fun `characterization - withInferenceService reuses Anthropic service on equal config`() =
-        runTest {
-            seedApiAssignment(
-                config =
-                    apiModelConfiguration(
-                        id = ApiModelConfigurationId("anthropic-config"),
-                        apiCredentialsId = ApiCredentialsId("anthropic-creds"),
-                        modelId = "claude-sonnet-4-20250514",
-                        displayName = "Anthropic preset",
-                    ),
-                credentials =
-                    apiCredentials(
-                        provider = ApiProvider.ANTHROPIC,
-                        baseUrl = null,
-                        id = ApiCredentialsId("anthropic-creds"),
-                    ),
-            )
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertSame(first, second)
-        }
-
-    @Test
-    @Tag("characterization")
-    fun `characterization - withInferenceService recreates Anthropic service when api key changes`() =
-        runTest {
-            seedApiAssignment(
-                config =
-                    apiModelConfiguration(
-                        id = ApiModelConfigurationId("anthropic-config"),
-                        apiCredentialsId = ApiCredentialsId("anthropic-creds"),
-                        modelId = "claude-sonnet-4-20250514",
-                        displayName = "Anthropic preset",
-                    ),
-                credentials =
-                    apiCredentials(
-                        provider = ApiProvider.ANTHROPIC,
-                        baseUrl = null,
-                        id = ApiCredentialsId("anthropic-creds"),
-                    ),
-            )
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            apiKeyProvider.saveApiKey("alias", "secret-b")
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(first, second)
-        }
-
-    @Test
-    @Tag("characterization")
-    fun `characterization - withInferenceService reuses Google service on equal config`() =
-        runTest {
-            seedApiAssignment(
-                config =
-                    apiModelConfiguration(
-                        id = ApiModelConfigurationId("google-config"),
-                        apiCredentialsId = ApiCredentialsId("google-creds"),
-                        modelId = "gemini-2.5-flash",
-                        displayName = "Google preset",
-                    ),
-                credentials =
-                    apiCredentials(
-                        provider = ApiProvider.GOOGLE,
-                        baseUrl = null,
-                        id = ApiCredentialsId("google-creds"),
-                    ),
-            )
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertSame(first, second)
-        }
-
-    @Test
-    @Tag("characterization")
-    fun `characterization - withInferenceService recreates Google service when model changes`() =
-        runTest {
-            var config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("google-config"),
-                    apiCredentialsId = ApiCredentialsId("google-creds"),
-                    modelId = "gemini-2.5-flash",
-                    displayName = "Google preset",
-                )
-
-            seedApiAssignment(
-                config = config,
-                credentials =
-                    apiCredentials(
-                        provider = ApiProvider.GOOGLE,
-                        baseUrl = null,
-                        id = ApiCredentialsId("google-creds"),
-                    ),
-            )
-
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-
-            config = config.copy(modelId = "gemini-2.5-pro")
-            apiModelRepository.seedConfigurations(listOf(config))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
-
-            assertNotSame(first, second)
-        }
-
-    @Test
-    @Tag("characterization")
     fun `characterization - withInferenceService reuses local llama service on equal config`() =
         runTest {
             val configId = LocalModelConfigurationId("config-llama-reuse")
@@ -1556,14 +1042,19 @@ class InferenceFactoryImplTest {
                 modelId = "gpt-4o",
                 displayName = "Thinking preset",
             ),
-        credentials: ApiCredentials = apiCredentials(),
+        credentials: ApiCredentials =
+            apiCredentials().copy(
+                credentialAlias =
+                    com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                        .aliasFor("cred-1"),
+                encryptedApiKey = null,
+            ),
     ) {
         defaultModelRepository.seed(
             DefaultModelAssignment(modelType = modelType, apiConfigId = config.id),
         )
         apiModelRepository.seedConfigurations(listOf(config))
         apiModelRepository.seedCredentials(listOf(credentials))
-        apiKeyProvider.saveApiKey("alias", "secret")
     }
 
     private fun apiCredentials(
@@ -1594,36 +1085,6 @@ class InferenceFactoryImplTest {
             openRouterRouting = openRouterRouting,
         )
 
-    private suspend fun resolveApiService(
-        provider: ApiProvider,
-        modelType: ModelType,
-        apiConfigId: ApiModelConfigurationId,
-        apiCredentialsId: ApiCredentialsId,
-        modelId: String,
-    ): com.browntowndev.enclave.application.port.inference.LlmInferencePort {
-        seedApiAssignment(
-            modelType = modelType,
-            config =
-                apiModelConfiguration(
-                    id = apiConfigId,
-                    apiCredentialsId = apiCredentialsId,
-                    modelId = modelId,
-                    displayName = "${provider.name} preset",
-                ),
-            credentials =
-                apiCredentials(
-                    id = apiCredentialsId,
-                    provider = provider,
-                    baseUrl =
-                        when (provider) {
-                            ApiProvider.OPENAI -> "https://api.openai.com/v1"
-                            else -> provider.defaultBaseUrl()
-                        },
-                ),
-        )
-        return factory.withInferenceService(modelType) { it }
-    }
-
     private fun <T> providerOf(value: T): Provider<T> =
         object : Provider<T> {
             override fun get(): T = value
@@ -1644,9 +1105,6 @@ class InferenceFactoryImplTest {
 
             assertTrue(service is RustLoopInferenceService)
             assertEquals(listOf(InferenceType.BYOK), inferenceLockManager.acquiredTypes)
-            assertTrue(openAiClientProvider.getClientRequests.isEmpty())
-            assertTrue(anthropicClientProvider.getClientRequests.isEmpty())
-            assertTrue(googleGenAiClientProvider.getClientRequests.isEmpty())
         }
 
     @Test

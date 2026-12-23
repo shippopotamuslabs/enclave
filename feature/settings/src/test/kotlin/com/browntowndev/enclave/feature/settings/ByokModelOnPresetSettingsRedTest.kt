@@ -247,7 +247,7 @@ class ByokModelOnPresetSettingsRedTest {
                     ApiProvidersTransientState(
                         assetDraft =
                             ApiModelAssetUi(
-                                credentialsId = "",
+                                credentialsId = "cred",
                                 displayName = "My Key",
                                 provider = ApiProvider.OPENAI.toAssignmentUi(),
                                 baseUrl = null,
@@ -256,7 +256,7 @@ class ByokModelOnPresetSettingsRedTest {
                             ),
                     ),
                 )
-            val currentApiKey = MutableStateFlow("sk-x")
+            val currentApiKey = MutableStateFlow("")
 
             coordinator.onSaveApiCredentials(this, apiState, currentApiKey, onSuccess = { _, _ -> }, onShowSnackbar = {})
             advanceUntilIdle()

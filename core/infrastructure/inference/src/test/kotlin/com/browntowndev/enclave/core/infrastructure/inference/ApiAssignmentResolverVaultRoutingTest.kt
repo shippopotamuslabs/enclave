@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -19,10 +18,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-1159 routing decisions at the assignment seam: vaulted →
- * Vaulted (proxy), device-key → Resolved (direct, unchanged),
- * signed-out/no-key → Mismatch (no vault offer invented), vaulted
- * native-format provider → Mismatch until a native proxy client lands.
+ * ENC-1159/ENC-1165 routing decisions at the assignment seam: vaulted →
+ * Vaulted (proxy), device-key → Mismatch (direct chat is gone),
+ * no-key → Mismatch, vaulted native-format provider → Mismatch until a
+ * native proxy client lands.
  */
 class ApiAssignmentResolverVaultRoutingTest {
     private suspend fun resolverWith(
@@ -42,10 +41,6 @@ class ApiAssignmentResolverVaultRoutingTest {
         val resolver =
             ApiAssignmentResolver(
                 apiModelRepository = repository,
-                apiKeyProvider =
-                    FakeApiKeyProvider().apply {
-                        if (deviceKey != null) saveApiKey(creds.credentialAlias, deviceKey)
-                    },
                 loggingPort = FakeLoggingPort(),
                 telemetryEventPort = FakeTelemetryEventPort(),
             )
@@ -81,18 +76,18 @@ class ApiAssignmentResolverVaultRoutingTest {
         }
 
     @Test
-    fun `device-key credential still resolves direct with its key`() =
+    fun `device-key credential is a vault-required mismatch (no direct chat)`() =
         runTest {
             val (resolver, configId) =
                 resolverWith(
                     creds(alias = "api-creds-1", encryptedKey = byteArrayOf(1)),
                     deviceKey = "sk-device",
                 )
-            val resolution = resolver.resolve(ModelType.MAIN, configId)
-            assertTrue(resolution is ApiAssignmentResolution.Resolved, "$resolution")
-            assertEquals(
-                "sk-device",
-                (resolution as ApiAssignmentResolution.Resolved).apiKey,
+            val resolution = resolver.resolve(ModelType.MAIN, configId) as ApiAssignmentResolution.Mismatch
+            assertEquals(OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED, resolution.errorType)
+            assertTrue(
+                resolution.userMessage.contains("must be stored in your BYOK vault"),
+                resolution.userMessage,
             )
         }
 
@@ -146,7 +141,7 @@ class ApiAssignmentResolverVaultRoutingTest {
         }
 
     @Test
-    fun `vaulted credential short-circuits the keystore lookup`() =
+    fun `vaulted credential resolves Vaulted without any device key`() =
         runTest {
             val repository = FakeApiModelPort()
             val vaultCreds = creds(alias = ByokVaultCredentialMarker.aliasFor("cred-42"))
@@ -159,15 +154,9 @@ class ApiAssignmentResolverVaultRoutingTest {
                     displayName = "GPT-5",
                 )
             val configId = repository.saveConfiguration(config)
-            val keyProvider =
-                FakeApiKeyProvider().apply {
-                    // Even a stray keystore entry under the vault alias must be ignored.
-                    saveApiKey(vaultCreds.credentialAlias, "sk-stray")
-                }
             val resolver =
                 ApiAssignmentResolver(
                     apiModelRepository = repository,
-                    apiKeyProvider = keyProvider,
                     loggingPort = FakeLoggingPort(),
                     telemetryEventPort = FakeTelemetryEventPort(),
                 )
@@ -175,6 +164,5 @@ class ApiAssignmentResolverVaultRoutingTest {
             val resolution = resolver.resolve(ModelType.MAIN, configId)
 
             assertTrue(resolution is ApiAssignmentResolution.Vaulted, "$resolution")
-            assertTrue(keyProvider.getApiKeyCalls.isEmpty(), "${keyProvider.getApiKeyCalls}")
         }
 }

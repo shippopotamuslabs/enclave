@@ -1,15 +1,33 @@
 package com.browntowndev.enclave.core.infrastructure.inference
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.model.inference.AgentLoopWireKeys
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilities
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
@@ -19,32 +37,10 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.application.port.inference.AgentLoopPort
-import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.application.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import com.browntowndev.enclave.domain.util.InferencePromptContentBuilder
-import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.resetAppendOnlyForNewPrompt
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -57,6 +53,7 @@ import javax.inject.Provider
 private const val TAG = "RustLoopInferenceService"
 private const val DEFAULT_CONTEXT_WINDOW = 128_000
 private const val HIGH_CONTEXT_WINDOW_THRESHOLD = 128_000
+
 /** Matches agent_core [`DEFAULT_TOOL_OUTPUT_TTL_TURNS`]. */
 private const val CONTEXT_REFERENCE_TTL_TURNS = 2
 private const val CONTEXT_REFERENCE_POLICY_PREAMBLE =
@@ -151,7 +148,6 @@ class RustLoopInferenceService(
         channelFlow {
             val startedAtMs = System.currentTimeMillis()
             try {
-                inner.resetAppendOnlyForNewPrompt(options.chatId)
                 activeChatId = options.chatId
                 toolActivationRegistry.seedTurn(options.activeTools.map { it.name })
                 val taintTracker = AgentTurnTaintTracker()
@@ -436,9 +432,7 @@ class RustLoopInferenceService(
             includedFiles = options.includedFiles,
         )
 
-    private suspend fun buildContextSidecars(
-        contextReferenceIds: List<String>,
-    ): String? {
+    private suspend fun buildContextSidecars(contextReferenceIds: List<String>): String? {
         val isNetworkAvailable = deviceEnvironmentRepository.isNetworkAvailable()
         val networkStatus =
             if (isNetworkAvailable) {
@@ -494,5 +488,4 @@ class RustLoopInferenceService(
             -> true
             else -> false
         }
-
 }

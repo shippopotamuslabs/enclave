@@ -4,12 +4,10 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
@@ -30,13 +28,10 @@ open class ExtractToolExecutorImpl
     constructor(
         private val loggingPort: LoggingPort,
         private val settingsRepository: SettingsPort,
-        private val tavilySearchRepository: TavilySearchRepository,
-        private val exaSearchRepository: ExaSearchRepository,
         private val webSearchSourceDao: WebSearchSourceDao,
         private val eventBus: ToolExecutionEventBus,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
-        private val defaultModelPort: DefaultModelPort? = null,
         private val providedSearchRepository: ProvidedSearchRepository? = null,
     ) : ToolExecutorPort {
         companion object {
@@ -69,27 +64,40 @@ open class ExtractToolExecutorImpl
                     "extractDepth=$extractDepth format=$format",
             )
 
+            val inputs =
+                resolveWebSearchInputs(settings, providedSearchRepository)
+                    ?: return unavailableProvidedResult(
+                        toolName = request.toolName,
+                        message = "Web extract runs through Enclave functions and requires sign-in.",
+                    )
+            val byokCredentialId = inputs.byokCredentialId
+
+            val outcome =
+                executeProvidedSearchCall(
+                    toolName = request.toolName,
+                    tag = TAG,
+                    loggingPort = loggingPort,
+                    proxyLogPrefix = "Provided extract",
+                    networkLogPrefix = "Extract",
+                ) {
+                    when (settings.searchProvider) {
+                        SearchProvider.TAVILY -> {
+                            inputs.repository.tavilyExtract(
+                                urls = urls,
+                                extractDepth = extractDepth,
+                                format = format,
+                                credentialId = byokCredentialId,
+                            )
+                        }
+                        SearchProvider.EXA -> {
+                            inputs.repository.exaExtract(urls = urls, credentialId = byokCredentialId)
+                        }
+                    }
+                }
             val resultJson =
-                try {
-                    dispatchExtract(
-                        request = request,
-                        settings = settings,
-                        urls = urls,
-                        extractDepth = extractDepth,
-                        format = format,
-                    )
-                } catch (e: ProvidedSearchProxyException) {
-                    loggingPort.warning(TAG, "Provided extract failed code=${e.code}")
-                    return ToolExecutionResult(
-                        toolName = request.toolName,
-                        resultJson = providedProxyErrorJson(e),
-                    )
-                } catch (e: UpstreamProviderException) {
-                    loggingPort.warning(TAG, "Extract failed with network error: ${e.message}")
-                    return ToolExecutionResult(
-                        toolName = request.toolName,
-                        resultJson = "{\"success\":false,\"error\":\"Network error: ${e.message}\"}",
-                    )
+                when (outcome) {
+                    is ProvidedSearchCallOutcome.Success -> outcome.resultJson
+                    is ProvidedSearchCallOutcome.Failure -> return outcome.result
                 }
 
             markUrlsExtracted(urls)
@@ -143,87 +151,6 @@ open class ExtractToolExecutorImpl
                 )
             }
         }
-
-        private suspend fun dispatchExtract(
-            request: ToolCallRequest,
-            settings: com.browntowndev.enclave.application.port.repository.SettingsData,
-            urls: List<String>,
-            extractDepth: String,
-            format: String,
-        ): String {
-            val byokKeyPresent = settings.byokKeyPresent()
-            val vaultCredentialId = settings.vaultCredentialId()
-            val proxySearchRepository = providedSearchRepository
-            val route =
-                resolveProvidedSearchRoute(
-                    defaultModelPort = defaultModelPort,
-                    modelType = request.modelType,
-                    byokKeyPresent = byokKeyPresent,
-                    vaultCredentialId = vaultCredentialId,
-                    providedSearchRepository = proxySearchRepository,
-                )
-            val byokCredentialId = route.byokCredentialId(vaultCredentialId)
-            val providedRepository =
-                if (route != ProvidedSearchRoute.Direct) proxySearchRepository else null
-            return if (providedRepository != null) {
-                extractViaProvided(
-                    providedRepository = providedRepository,
-                    searchProvider = settings.searchProvider,
-                    urls = urls,
-                    extractDepth = extractDepth,
-                    format = format,
-                    credentialId = byokCredentialId,
-                )
-            } else {
-                extractViaDirect(
-                    searchProvider = settings.searchProvider,
-                    urls = urls,
-                    extractDepth = extractDepth,
-                    format = format,
-                )
-            }
-        }
-
-        private suspend fun extractViaProvided(
-            providedRepository: ProvidedSearchRepository,
-            searchProvider: SearchProvider,
-            urls: List<String>,
-            extractDepth: String,
-            format: String,
-            credentialId: String?,
-        ): String =
-            when (searchProvider) {
-                SearchProvider.TAVILY -> {
-                    providedRepository.tavilyExtract(
-                        urls = urls,
-                        extractDepth = extractDepth,
-                        format = format,
-                        credentialId = credentialId,
-                    )
-                }
-                SearchProvider.EXA -> {
-                    providedRepository.exaExtract(urls = urls, credentialId = credentialId)
-                }
-            }
-
-        private suspend fun extractViaDirect(
-            searchProvider: SearchProvider,
-            urls: List<String>,
-            extractDepth: String,
-            format: String,
-        ): String =
-            when (searchProvider) {
-                SearchProvider.TAVILY -> {
-                    tavilySearchRepository.extract(
-                        urls = urls,
-                        extractDepth = extractDepth,
-                        format = format,
-                    )
-                }
-                SearchProvider.EXA -> {
-                    exaSearchRepository.extract(urls = urls)
-                }
-            }
 
         private suspend fun markUrlsExtracted(urls: List<String>) {
             for (url in urls) {

@@ -55,10 +55,6 @@ class CompositeToolExecutor
         private val artifactToolExecutor: ArtifactToolExecutor,
         private val searchArtifactToolExecutor: com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifactToolExecutor,
         private val xSearchToolExecutor: XSearchToolExecutorImpl,
-        private val xGetThreadToolExecutor: XGetThreadToolExecutor,
-        private val xTrendingToolExecutor: XTrendingToolExecutor,
-        private val xUserTweetsToolExecutor: XUserTweetsToolExecutor,
-        private val xMentionSearchToolExecutor: XMentionSearchToolExecutor,
         private val mediaToolExecutor: MediaToolExecutor,
         private val cacCodingToolExecutor: CacCodingToolExecutor,
         private val eventBus: ToolExecutionEventBus,
@@ -170,10 +166,21 @@ class CompositeToolExecutor
                 ToolDefinition.APPEND_BLOCKS.name to { request -> artifactToolExecutor.execute(request) },
                 ToolDefinition.SEARCH_CURRENT_ARTIFACT.name to { request -> searchArtifactToolExecutor.execute(request) },
                 ToolDefinition.X_SEARCH.name to { request -> xSearchToolExecutor.execute(request) },
-                ToolDefinition.X_GET_THREAD.name to { request -> xGetThreadToolExecutor.execute(request) },
-                ToolDefinition.X_TRENDING.name to { request -> xTrendingToolExecutor.execute(request) },
-                ToolDefinition.X_USER_TWEETS.name to { request -> xUserTweetsToolExecutor.execute(request) },
-                ToolDefinition.X_MENTION_SEARCH.name to { request -> xMentionSearchToolExecutor.execute(request) },
+                // ENC-1165: thread/trending/user-timeline/mention lookups have no
+                // Provided function (server matrix allows only recent search);
+                // soft-fail instead of calling api.x.com directly.
+                ToolDefinition.X_GET_THREAD.name to { request ->
+                    ToolExecutionResult(request.toolName, unsupportedXLookupJson())
+                },
+                ToolDefinition.X_TRENDING.name to { request ->
+                    ToolExecutionResult(request.toolName, unsupportedXLookupJson())
+                },
+                ToolDefinition.X_USER_TWEETS.name to { request ->
+                    ToolExecutionResult(request.toolName, unsupportedXLookupJson())
+                },
+                ToolDefinition.X_MENTION_SEARCH.name to { request ->
+                    ToolExecutionResult(request.toolName, unsupportedXLookupJson())
+                },
                 ToolDefinition.GENERATE_IMAGE.name to { request -> mediaToolExecutor.execute(request) },
                 ToolDefinition.GENERATE_VIDEO.name to { request -> mediaToolExecutor.execute(request) },
                 ToolDefinition.GENERATE_MUSIC.name to { request -> mediaToolExecutor.execute(request) },
@@ -217,6 +224,15 @@ class CompositeToolExecutor
             )
 
         private fun shouldEmitCompositeToolTelemetry(toolName: String): Boolean = toolName != ToolDefinition.WEB_SEARCH.name
+
+        private fun unsupportedXLookupJson(): String =
+            buildJsonObject {
+                put("error", "unsupported")
+                put(
+                    "message",
+                    "This X lookup is not available through Enclave functions. Use x_search (recent search) instead.",
+                )
+            }.toString()
 
         private fun noActiveCodingSessionJson(): String {
             val failure = CacToolSoftFailure(CacToolErrorCode.NO_ACTIVE_CODING_SESSION)
