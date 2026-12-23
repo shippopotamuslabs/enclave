@@ -1,21 +1,20 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -24,9 +23,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
+/**
+ * Primary CTA on the Material 3 [Button] primitive (ENC-1062): spec pill
+ * shape, caller [backgroundColor]/[contentColor] fed through
+ * [ButtonDefaults.buttonColors] (the `surfaceVariant`/`onSurfaceVariant`
+ * pair renders while disabled), the former 52dp minimum height and
+ * 16dp/14dp content padding, and the primitive's state layers in place of
+ * the press morph. [withShadow] is retained for source compatibility; the
+ * Tonal filled treatment draws no border or hard shadow, so it has no
+ * visual effect.
+ */
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// ENC-1062 (UnusedParameter): withShadow retained for call-site compatibility; the Tonal filled treatment draws no shadow, so the Material wrapper ignores it.
+@Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclavePrimaryButton(
     text: String,
@@ -43,8 +54,8 @@ fun EnclavePrimaryButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        backgroundColor = if (enabled) backgroundColor else MaterialTheme.colorScheme.surfaceVariant,
-        withShadow = withShadow ?: enabled,
+        backgroundColor = backgroundColor,
+        contentColor = contentColor,
     ) {
         if (icon != null) {
             Icon(
@@ -70,7 +81,8 @@ fun EnclavePrimaryButton(
  * so a monochrome vector drawable renders in the button foreground color.
  */
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// ENC-1062 (UnusedParameter): withShadow retained for call-site compatibility; the Tonal filled treatment draws no shadow, so the Material wrapper ignores it.
+@Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclavePrimaryButton(
     text: String,
@@ -87,8 +99,8 @@ fun EnclavePrimaryButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        backgroundColor = if (enabled) backgroundColor else MaterialTheme.colorScheme.surfaceVariant,
-        withShadow = withShadow ?: enabled,
+        backgroundColor = backgroundColor,
+        contentColor = contentColor,
     ) {
         Icon(
             painter = painter,
@@ -106,7 +118,7 @@ fun EnclavePrimaryButton(
     }
 }
 
-// ENC-943 (LongParameterList, 6 params): shared press/surface contract for both icon variants.; grouping rejected: a holder would scatter the contract both variants must unpack.
+// ENC-943 (LongParameterList, 6 params): shared Material contract for both icon variants.; grouping rejected: a holder would scatter the contract both variants must unpack.
 @Suppress("LongParameterList")
 @Composable
 private fun EnclavePrimaryButtonSurface(
@@ -114,29 +126,25 @@ private fun EnclavePrimaryButtonSurface(
     modifier: Modifier,
     enabled: Boolean,
     backgroundColor: Color,
-    withShadow: Boolean,
+    contentColor: Color,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val borderColor = enclaveBorderColor()
-    Row(
+    Button(
+        onClick = onClick,
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .enclaveButtonPress(
-                    enclaveButtonPressArgs = EnclaveButtonPressArgs(
-                        press = rememberEnclaveButtonPressState(),
-                        backgroundColor = backgroundColor,
-                        borderColor = borderColor,
-                        withShadow = withShadow,
-                        shadowColor = enclaveShadowColor(),
-                        shadowOffset = enclaveButtonShadowOffset(),
-                        enabled = enabled,
-                        onClick = onClick,
-                    ),
-                ).padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+                .heightIn(min = 52.dp),
+        enabled = enabled,
+        shape = EnclaveThemeAccessor.shapes.pillShape,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = backgroundColor,
+                contentColor = contentColor,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         content = content,
     )
 }

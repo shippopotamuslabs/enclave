@@ -1,26 +1,18 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
@@ -30,7 +22,11 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 /**
  * Dense in-content icon action: message action rows, bubble actions, small
  * popup/overlay dismissals. Renders a small boxed tile (spec surface,
- * muted onSurfaceVariant tint) at tile size.
+ * muted onSurfaceVariant tint) at tile size on the Material 3
+ * [FilledIconButton] primitive (ENC-1062); the panel shape and caller
+ * [backgroundColor]/[iconTint] pass through unchanged. The former
+ * [borderColor] argument is retained for source compatibility — the Tonal
+ * filled treatment is borderless, so it has no visual effect.
  *
  * This is NOT the bar icon button: never use it on a top bar, header, or list
  * row that follows the bar treatment — use [EnclaveIconButton] there. The two
@@ -38,7 +34,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * jobs (ENC-976); do not add a third variant or restyle call sites locally.
  */
 // ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// ENC-1062 (UnusedParameter): borderColor retained for call-site compatibility; the Tonal filled treatment is borderless, so the Material wrapper ignores it.
+@Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclaveSecondaryIconButton(
     onClick: () -> Unit,
@@ -51,30 +48,31 @@ fun EnclaveSecondaryIconButton(
     iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     borderColor: Color = enclaveBorderColor(),
 ) {
-    EnclaveIconButtonSurface(
-        enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
-            onClick = onClick,
-            enabled = enabled,
-            size = size,
-            backgroundColor = backgroundColor,
-            borderColor = borderColor,
-            withShadow = false,
-            shadowOffset = enclaveButtonShadowOffset(),
-            icon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = iconTint,
-            )
-        },
-        ),
-        modifier = modifier,
-    )
+    FilledIconButton(
+        onClick = onClick,
+        modifier = modifier.size(size),
+        enabled = enabled,
+        shape = EnclaveThemeAccessor.shapes.panel,
+        colors =
+            IconButtonDefaults.filledIconButtonColors(
+                containerColor = backgroundColor,
+                contentColor = iconTint,
+                disabledContainerColor = backgroundColor,
+                disabledContentColor = iconTint,
+            ),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+        )
+    }
 }
 
 /** Painter overload of [EnclaveSecondaryIconButton]; same contract. */
 // ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// ENC-1062 (UnusedParameter): borderColor retained for call-site compatibility; the Tonal filled treatment is borderless, so the Material wrapper ignores it.
+@Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclaveSecondaryIconButton(
     onClick: () -> Unit,
@@ -87,25 +85,25 @@ fun EnclaveSecondaryIconButton(
     iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     borderColor: Color = enclaveBorderColor(),
 ) {
-    EnclaveIconButtonSurface(
-        enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
-            onClick = onClick,
-            enabled = enabled,
-            size = size,
-            backgroundColor = backgroundColor,
-            borderColor = borderColor,
-            withShadow = false,
-            shadowOffset = enclaveButtonShadowOffset(),
-            icon = {
-            Icon(
-                painter = icon,
-                contentDescription = contentDescription,
-                tint = iconTint,
-            )
-        },
-        ),
-        modifier = modifier,
-    )
+    FilledIconButton(
+        onClick = onClick,
+        modifier = modifier.size(size),
+        enabled = enabled,
+        shape = EnclaveThemeAccessor.shapes.panel,
+        colors =
+            IconButtonDefaults.filledIconButtonColors(
+                containerColor = backgroundColor,
+                contentColor = iconTint,
+                disabledContainerColor = backgroundColor,
+                disabledContentColor = iconTint,
+            ),
+    ) {
+        Icon(
+            painter = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+        )
+    }
 }
 
 /**
@@ -115,18 +113,21 @@ fun EnclaveSecondaryIconButton(
  *
  * Default treatment is NAKED: no container background, no border, no shadow —
  * the bar or row provides the surface, and the icon renders in the whitish
- * onSurface tint. Press feedback is the bounded ripple only. Primary/filled
- * color is reserved for active or selected states and for filled emphasis
- * elements (icon tiles, toggles, primary buttons); never pass
+ * onSurface tint on the Material 3 [IconButton] primitive (ENC-1062).
+ * Primary/filled color is reserved for active or selected states and for
+ * filled emphasis elements (icon tiles, toggles, primary buttons); never pass
  * [androidx.compose.material3.ColorScheme.primary] as the resting tint here.
  *
  * A container is available only for the documented exceptions: pass a
- * non-null [backgroundColor] (and [withShadow] where the button floats over
- * scrolling content, e.g. the scroll-to-bottom FAB, or sits on a media
- * surface). [backgroundColor] is nullable precisely so naked is a stated
- * contract, not a sentinel value: null means no surface is drawn, and
- * [borderColor] / [withShadow] are container-only — they are ignored while
- * [backgroundColor] is null. Call sites must not restyle the default
+ * non-null [backgroundColor] (where the button floats over scrolling
+ * content, e.g. the scroll-to-bottom FAB, or sits on a media surface) and
+ * the primitive renders its filled variant in that color. [backgroundColor]
+ * is nullable precisely so naked is a stated contract, not a sentinel
+ * value: null means no surface is drawn, and [borderColor] / [withShadow]
+ * are container-only — they are ignored while [backgroundColor] is null,
+ * and under the borderless, shadowless Tonal filled treatment they have no
+ * visual effect in the container case either; both parameters are retained
+ * for source compatibility. Call sites must not restyle the default
  * locally; a new resting treatment belongs in this component as a
  * documented variant.
  *
@@ -140,7 +141,8 @@ fun EnclaveSecondaryIconButton(
  * [EnclavePasswordVisibilityToggle] rather than calling this directly.
  */
 // ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// ENC-1062 (UnusedParameter): borderColor/withShadow retained for call-site compatibility; the Tonal treatment is borderless and shadowless, so the Material wrapper ignores them.
+@Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclaveIconButton(
     onClick: () -> Unit,
@@ -160,8 +162,7 @@ fun EnclaveIconButton(
         enabled = enabled,
         size = size,
         backgroundColor = backgroundColor,
-        borderColor = borderColor,
-        withShadow = withShadow,
+        iconTint = iconTint,
         iconContent = {
             Icon(
                 imageVector = icon,
@@ -174,7 +175,8 @@ fun EnclaveIconButton(
 
 /** Painter overload of [EnclaveIconButton]; same contract. */
 // ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// ENC-1062 (UnusedParameter): borderColor/withShadow retained for call-site compatibility; the Tonal treatment is borderless and shadowless, so the Material wrapper ignores them.
+@Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclaveIconButton(
     onClick: () -> Unit,
@@ -194,8 +196,7 @@ fun EnclaveIconButton(
         enabled = enabled,
         size = size,
         backgroundColor = backgroundColor,
-        borderColor = borderColor,
-        withShadow = withShadow,
+        iconTint = iconTint,
         iconContent = {
             Icon(
                 painter = icon,
@@ -206,7 +207,7 @@ fun EnclaveIconButton(
     )
 }
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 private fun EnclaveIconButtonCore(
@@ -215,106 +216,36 @@ private fun EnclaveIconButtonCore(
     enabled: Boolean,
     size: Dp,
     backgroundColor: Color?,
-    borderColor: Color,
-    withShadow: Boolean,
+    iconTint: Color,
     iconContent: @Composable () -> Unit,
 ) {
-    EnclaveIconButtonSurface(
-        enclaveIconButtonSurfaceArgs = EnclaveIconButtonSurfaceArgs(
+    if (backgroundColor == null) {
+        IconButton(
             onClick = onClick,
+            modifier = modifier.size(size),
             enabled = enabled,
-            size = size,
-            backgroundColor = backgroundColor,
-            borderColor = borderColor,
-            withShadow = withShadow,
-            shadowOffset = enclaveButtonShadowOffset(),
-            icon = iconContent,
-        ),
-        modifier = modifier,
-    )
-}
-
-private data class EnclaveIconButtonSurfaceArgs(
-    val onClick: () -> Unit,
-    val enabled: Boolean,
-    val size: Dp,
-    val backgroundColor: Color?,
-    val borderColor: Color,
-    val withShadow: Boolean,
-    val shadowOffset: Dp,
-    val icon: @Composable () -> Unit,
-)
-
-/**
- * Single rendering path for both icon-button treatments (ENC-976). A null
- * [backgroundColor] is the naked treatment: no surface, border, or shadow is
- * drawn — the caller's bar/row is the surface — and the chain falls back to
- * a plain clip + clickable whose ripple stays bounded to the panel shape so
- * press feedback matches the container path. A non-null [backgroundColor]
- * draws the container via `enclaveSurfaceClipClickable`, and only then do
- * [borderColor] and [withShadow] apply.
- */
-@Composable
-private fun EnclaveIconButtonSurface(
-    enclaveIconButtonSurfaceArgs: EnclaveIconButtonSurfaceArgs,
-    modifier: Modifier,
-) {
-    val shadowColor = enclaveShadowColor()
-    val interactionSource = remember { MutableInteractionSource() }
-    val showShadow =
-        enclaveIconButtonSurfaceArgs
-            .backgroundColor != null && enclaveIconButtonSurfaceArgs
-            
-            
-            
-            .withShadow && enclaveIconButtonSurfaceArgs
-            .enabled
-    val panelShape = EnclaveThemeAccessor.shapes.panel
-
-    Box(modifier = modifier) {
-        Box(
-            modifier =
-                Modifier
-                    .then(
-                        if (showShadow) {
-                            Modifier.padding(end =
-                                enclaveIconButtonSurfaceArgs.shadowOffset, bottom = enclaveIconButtonSurfaceArgs.shadowOffset)
-                        } else {
-                            Modifier
-                        },
-                    ).size(enclaveIconButtonSurfaceArgs.size)
-                    .semantics { role = Role.Button }
-                    .then(
-                        if (enclaveIconButtonSurfaceArgs.backgroundColor != null) {
-                            Modifier.enclaveSurfaceClipClickable(
-                                enclaveSurfaceClipClickableArgs = EnclaveSurfaceClipClickableArgs(
-                                    indication = ripple(bounded = true),
-                                    interactionSource = interactionSource,
-                                    enabled = enclaveIconButtonSurfaceArgs.enabled,
-                                    onClick = enclaveIconButtonSurfaceArgs.onClick,
-                                    backgroundColor = enclaveIconButtonSurfaceArgs.backgroundColor,
-                                    borderColor = enclaveIconButtonSurfaceArgs.borderColor,
-                                    withShadow = showShadow,
-                                    shadowColor = shadowColor,
-                                    shadowOffset = enclaveIconButtonSurfaceArgs.shadowOffset,
-                                ),
-                                shape = panelShape,
-                            )
-                        } else {
-                            Modifier
-                                .clip(panelShape)
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = ripple(bounded = true),
-                                    enabled = enclaveIconButtonSurfaceArgs.enabled,
-                                    onClick = enclaveIconButtonSurfaceArgs.onClick,
-                                )
-                        },
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            enclaveIconButtonSurfaceArgs.icon()
-        }
+            colors =
+                IconButtonDefaults.iconButtonColors(
+                    contentColor = iconTint,
+                    disabledContentColor = iconTint,
+                ),
+            content = iconContent,
+        )
+    } else {
+        FilledIconButton(
+            onClick = onClick,
+            modifier = modifier.size(size),
+            enabled = enabled,
+            shape = EnclaveThemeAccessor.shapes.panel,
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = backgroundColor,
+                    contentColor = iconTint,
+                    disabledContainerColor = backgroundColor,
+                    disabledContentColor = iconTint,
+                ),
+            content = iconContent,
+        )
     }
 }
 

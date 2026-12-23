@@ -14,18 +14,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusComponentMetrics
 
 /**
  * Borderless text action on the Material 3 [TextButton] primitive (ENC-1028
- * slice d): transparent container, rectangular shape (the former hand-rolled
- * clickable drew an unclipped rectangular ripple), 12dp/8dp content padding,
- * and [ShippopotamusComponentMetrics.minTouchTarget] baked in as the minimum
+ * slice d; pill shape per the ENC-1052 ratification in ENC-1062):
+ * transparent container, spec pill shape, 12dp/8dp content padding, and
+ * [ShippopotamusComponentMetrics.minTouchTarget] baked in as the minimum
  * height in both variants, alongside the primitive's own 48dp minimum
  * interactive size. The label dims to 38% alpha when disabled. Button-role
  * semantics, focus, and hover/press state layers come from the primitive.
@@ -108,7 +108,7 @@ private fun EnclaveTextButtonSurface(
         onClick = onClick,
         modifier = modifier.heightIn(min = ShippopotamusComponentMetrics.minTouchTarget),
         enabled = enabled,
-        shape = RectangleShape,
+        shape = EnclaveThemeAccessor.shapes.pillShape,
         colors = colors,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         content = content,
