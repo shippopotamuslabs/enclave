@@ -49,7 +49,9 @@ internal open class FirestoreSyncDocumentCache(
         while (currentSnapshots.isNotEmpty()) {
             val parentRefs = mutableSetOf<String>()
             for (snapshot in currentSnapshots) {
-                parentRefs.addAll(parentRefsForSnapshot(snapshot, userId, fetchedPaths))
+                parentRefs.addAll(
+                    parentRefsForSnapshot(snapshot = snapshot, userId = userId, fetchedPaths = fetchedPaths),
+                )
             }
 
             if (parentRefs.isEmpty()) break

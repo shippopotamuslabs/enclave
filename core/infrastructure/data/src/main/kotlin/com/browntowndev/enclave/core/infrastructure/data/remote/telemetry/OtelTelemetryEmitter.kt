@@ -70,7 +70,7 @@ class OtelTelemetryEmitter(
             val instruments = Instruments()
             events.forEach { entity ->
                 try {
-                    emitDecodedEntity(entity, logger, instruments)
+                    emitDecodedEntity(entity = entity, logger = logger, instruments = instruments)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -103,7 +103,13 @@ class OtelTelemetryEmitter(
             TelemetryDecodeResult.LegacyDrop ->
                 loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
 
-            is TelemetryDecodeResult.Decoded -> emitDecodedEvent(entity, decoded, logger, instruments)
+            is TelemetryDecodeResult.Decoded ->
+                emitDecodedEvent(
+                    entity = entity,
+                    decoded = decoded,
+                    logger = logger,
+                    instruments = instruments,
+                )
         }
     }
 
@@ -116,7 +122,13 @@ class OtelTelemetryEmitter(
         when (val domain = decoded.event) {
             is InferenceOutcome -> emitInferenceOutcome(entity, domain, logger)
             is ToolOutcome -> emitToolOutcome(entity, domain, logger)
-            is OperationOutcome -> emitOperationOutcome(entity, domain, logger, instruments.operationCounter())
+            is OperationOutcome ->
+                emitOperationOutcome(
+                    entity = entity,
+                    outcome = domain,
+                    logger = logger,
+                    counter = instruments.operationCounter(),
+                )
             is ProviderMetric -> recordProviderMetric(domain, instruments.histogram())
             else -> emitFallback(entity, logger, IllegalArgumentException("Unsupported telemetry event"))
         }

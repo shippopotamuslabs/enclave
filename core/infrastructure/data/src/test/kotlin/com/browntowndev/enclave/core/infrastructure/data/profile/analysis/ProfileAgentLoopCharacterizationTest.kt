@@ -1,15 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeProfileAnalysisInferencePort
+import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
-import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -19,39 +17,17 @@ import org.junit.jupiter.api.Test
 
 @Tag("characterization")
 class ProfileAgentLoopCharacterizationTest {
-    private class FakeInferencePort(
-        private val turns: ArrayDeque<AgentModelTurnResult>,
-    ) : ProfileAnalysisInferencePort {
-        override suspend fun completeTurn(
-            configId: ApiModelConfigurationId,
-            messages: List<AgentLoopMessage>,
-            systemPrompt: String,
-            tools: List<ToolDefinition>,
-            onTextToken: suspend (String) -> Unit,
-        ): AgentModelTurnResult = turns.removeFirst()
-
-        override suspend fun getContextWindowTokens(configId: ApiModelConfigurationId): Int = 4096
-    }
-
-    private class FakeToolExecutor(
-        private val failingTools: Set<String> = emptySet(),
-    ) : ToolExecutorPort {
-        val executed = mutableListOf<String>()
-
-        override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
-            executed += request.toolName
-            if (request.toolName in failingTools) throw RuntimeException("boom-${request.toolName}")
-            return ToolExecutionResult(toolName = request.toolName, resultJson = """{"ok":true}""")
-        }
-    }
-
     private fun newLoop(
         turns: List<AgentModelTurnResult>,
         toolExecutor: FakeToolExecutor,
         requireRecordFinding: Boolean = true,
-    ): ProfileAgentLoop =
-        ProfileAgentLoop(
-            inferencePort = FakeInferencePort(ArrayDeque(turns)),
+    ): ProfileAgentLoop {
+        val inferencePort =
+            FakeProfileAnalysisInferencePort().apply {
+                completeTurnHandler = { callIndex -> turns[callIndex] }
+            }
+        return ProfileAgentLoop(
+            inferencePort = inferencePort,
             configId = ApiModelConfigurationId("config-1"),
             systemPrompt = "system",
             tools = emptyList(),
@@ -60,6 +36,7 @@ class ProfileAgentLoopCharacterizationTest {
             passName = "test",
             requireRecordFinding = requireRecordFinding,
         )
+    }
 
     private fun turn(toolName: String?): AgentModelTurnResult =
         AgentModelTurnResult(
@@ -76,7 +53,7 @@ class ProfileAgentLoopCharacterizationTest {
     @Test
     fun `tool calls execute in order and record finding suppresses nudge`() =
         runTest {
-            val toolExecutor = FakeToolExecutor()
+            val toolExecutor = FakeToolExecutor().apply { resultJson = """{"ok":true}""" }
             val loop =
                 newLoop(
                     turns = listOf(turn("search"), turn("record_finding"), turn(null)),
@@ -86,7 +63,7 @@ class ProfileAgentLoopCharacterizationTest {
 
             loop.run(messages)
 
-            assertEquals(listOf("search", "record_finding"), toolExecutor.executed)
+            assertEquals(listOf("search", "record_finding"), toolExecutor.executedRequests.map { it.toolName })
             assertTrue(messages.any { it.content == "[Tool result: search]\n{\"ok\":true}" })
             assertTrue(messages.any { it.content == "[Tool result: record_finding]\n{\"ok\":true}" })
             assertTrue(messages.none { it.content.contains("not called") })
@@ -95,7 +72,15 @@ class ProfileAgentLoopCharacterizationTest {
     @Test
     fun `failing tool appends error result and loop continues`() =
         runTest {
-            val toolExecutor = FakeToolExecutor(failingTools = setOf("explode"))
+            val toolExecutor =
+                FakeToolExecutor().apply {
+                    behavior = { request ->
+                        if (request.toolName == "explode") {
+                            throw RuntimeException("boom-${request.toolName}")
+                        }
+                        ToolExecutionResult(toolName = request.toolName, resultJson = "{}")
+                    }
+                }
             val loop =
                 newLoop(
                     turns = listOf(turn("explode"), turn(null)),
@@ -106,7 +91,7 @@ class ProfileAgentLoopCharacterizationTest {
 
             loop.run(messages)
 
-            assertEquals(listOf("explode"), toolExecutor.executed)
+            assertEquals(listOf("explode"), toolExecutor.executedRequests.map { it.toolName })
             assertTrue(messages.any { it.content.startsWith("[Tool result: explode]") && it.content.contains("boom-explode") })
         }
 }
