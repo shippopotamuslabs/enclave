@@ -1354,6 +1354,105 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `blocked message clears on search query change`() =
+        runTest {
+            enabledModelsPort.seed(
+                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
+                    enabledModelIds = setOf("openai/gpt-5"),
+                    isSeeded = true,
+                ),
+            )
+            enabledModelsDefaultPort.emitDefaults(
+                listOf(
+                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
+                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
+                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                        providedModelId = "openai/gpt-5",
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+
+            viewModel.onEnabledModelsSearchQueryChange(query = "deepseek")
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
+        }
+
+    @Test
+    fun `blocked message clears on lab change`() =
+        runTest {
+            enabledModelsPort.seed(
+                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
+                    enabledModelIds = setOf("openai/gpt-5"),
+                    isSeeded = true,
+                ),
+            )
+            enabledModelsDefaultPort.emitDefaults(
+                listOf(
+                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
+                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
+                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                        providedModelId = "openai/gpt-5",
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+
+            viewModel.onEnabledModelsLabChange(lab = "openai")
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
+        }
+
+    @Test
+    fun `blocked message clears on sort change`() =
+        runTest {
+            enabledModelsPort.seed(
+                com.browntowndev.enclave.domain.model.config.EnabledModelsState(
+                    enabledModelIds = setOf("openai/gpt-5"),
+                    isSeeded = true,
+                ),
+            )
+            enabledModelsDefaultPort.emitDefaults(
+                listOf(
+                    com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
+                        modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
+                        source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                        providedModelId = "openai/gpt-5",
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
+
+            viewModel.onEnabledModelsSortChange(sort = EnabledModelsSortUi.PRICE)
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
+        }
+
+    @Test
+    fun `blank model id toggle shows invalid model message`() =
+        runTest {
+            viewModel.onToggleEnabledModel(modelId = "", enabled = true)
+            advanceUntilIdle()
+
+            assertEquals(
+                "Could not update this model.",
+                viewModel.uiState.value.enabledModels.blockedMessage,
+            )
+        }
+
+    @Test
     fun `search query filters enabled models by name`() =
         runTest {
             viewModel.onEnabledModelsSearchQueryChange(query = "deepseek")

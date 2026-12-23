@@ -78,7 +78,6 @@ internal fun EnabledModelsList(
     }
 }
 
-
 private fun androidx.compose.foundation.lazy.LazyListScope.enabledModelsHeaderItems(
     state: EnabledModelsUiState,
     onSearchQueryChange: (String) -> Unit,
@@ -132,7 +131,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.enabledModelsHeaderIt
     }
     enabledModelsCountItem(state = state)
 }
-
 
 private fun androidx.compose.foundation.lazy.LazyListScope.enabledModelsCountItem(state: EnabledModelsUiState) {
     item(key = "enabled-models-count") {

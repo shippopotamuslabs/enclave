@@ -2,7 +2,6 @@ package com.browntowndev.enclave.domain.model.config
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -43,8 +42,10 @@ class ProvidedModelCatalogTest {
 
     @Test
     fun `mirrors vision capability flags`() {
-        assertTrue(ProvidedModelCatalog.models.single { it.modelId == "openai/gpt-5" }.isMultimodal)
-        assertTrue(!ProvidedModelCatalog.models.single { it.modelId == "deepseek/deepseek-chat-v3.1" }.isMultimodal)
+        assertEquals(
+            listOf(true, true, true, true, false, true),
+            ProvidedModelCatalog.models.map { it.isMultimodal },
+        )
     }
 
     @Test
