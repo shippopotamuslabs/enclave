@@ -14,8 +14,15 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
+import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -28,13 +35,23 @@ import org.junit.jupiter.api.Test
 class GetChatCapablePresetsUseCaseTest {
     private lateinit var localRepo: FakeLocalModelPort
     private lateinit var apiRepo: FakeApiModelPort
+    private lateinit var authManager: FakeAuthManager
+    private lateinit var enabledModelsPort: FakeEnabledModelsPort
     private lateinit var useCase: GetChatCapablePresetsUseCase
 
     @BeforeEach
     fun setup() {
         localRepo = FakeLocalModelPort()
         apiRepo = FakeApiModelPort()
-        useCase = GetChatCapablePresetsUseCase(localRepo, apiRepo)
+        authManager = FakeAuthManager()
+        enabledModelsPort = FakeEnabledModelsPort()
+        useCase = GetChatCapablePresetsUseCase(localRepo, apiRepo, authManager, enabledModelsPort)
+    }
+
+    private fun signIn() {
+        authManager.setAuthState(
+            AuthState.Authenticated(UserProfile(uid = "uid-1", displayName = "User", email = null, photoUrl = null)),
+        )
     }
 
     @Test
@@ -99,6 +116,43 @@ class GetChatCapablePresetsUseCaseTest {
 
             assertEquals(emptyList<LocalModelAsset>(), presets.localAssets)
             assertEquals(emptyList<ApiModelAsset>(), presets.apiAssets)
+        }
+
+    @Test
+    @DisplayName("ENC-1034 — signed-in emits provided filtered by enabled allowlist")
+    fun signedIn_emitsProvidedFilteredByEnabled() =
+        runTest {
+            signIn()
+            enabledModelsPort.seed(
+                EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+            )
+
+            val presets = useCase().first()
+
+            assertEquals(listOf("openai/gpt-5"), presets.providedAssets.map { it.modelId })
+        }
+
+    @Test
+    @DisplayName("ENC-1034 — signed-out emits no provided assets")
+    fun signedOut_emitsNoProvided() =
+        runTest {
+            val presets = useCase().first()
+
+            assertEquals(emptyList<ProvidedCatalogModel>(), presets.providedAssets)
+        }
+
+    @Test
+    @DisplayName("ENC-1034 — unseeded allowlist passes the full catalog when signed in")
+    fun unseeded_passesCatalog() =
+        runTest {
+            signIn()
+
+            val presets = useCase().first()
+
+            assertEquals(
+                ProvidedModelCatalog.models.map { it.modelId },
+                presets.providedAssets.map { it.modelId },
+            )
         }
 
     private fun localAsset(

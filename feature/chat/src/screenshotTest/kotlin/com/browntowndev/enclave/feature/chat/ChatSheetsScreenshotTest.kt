@@ -12,6 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionTab
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
@@ -161,6 +169,86 @@ private fun ChatTopBarOverflowMenuSample() {
         ) {
             ChatTopBarOverflowMenuContent(onNewChatClick = {}, onViewChatStatsClick = {})
         }
+    }
+}
+
+private val ModelOverrideLocalSample =
+    LocalModelAssetUi(
+        metadataId = "local-1",
+        huggingFaceModelName = "huggingface/Qwen-3-8B",
+        friendlyName = "Qwen 3 8B",
+        providerName = "HuggingFace",
+        format = "GGUF",
+        remoteFileName = "qwen-3-8b.gguf",
+        sizeInBytes = 42L,
+        configurations = listOf(LocalModelConfigUi(id = "cfg-1", displayName = "Fast Preset")),
+    )
+
+private val ModelOverrideApiSample =
+    ApiModelAssetUi(
+        credentialsId = "cred-1",
+        displayName = "OpenRouter",
+        provider = ApiProviderUi.OPENROUTER,
+        baseUrl = null,
+        credentialAlias = "openrouter",
+        configurations =
+            listOf(
+                ApiModelConfigUi(
+                    id = "api-cfg-1",
+                    credentialsId = "cred-1",
+                    modelId = "anthropic/claude-3.5-sonnet",
+                ),
+            ),
+    )
+
+@Composable
+private fun ModelOverrideSheetWithProvidedSample() {
+    EnclaveStagedSheet {
+        AssignmentSelectionContent(
+            slotLabel = "Other",
+            localAssets = listOf(ModelOverrideLocalSample),
+            apiAssets = listOf(ModelOverrideApiSample),
+            ttsAssets = emptyList(),
+            liveVoiceAssets = emptyList(),
+            mediaAssets = emptyList(),
+            providedAssets =
+                listOf(
+                    ProvidedModelAssetUi(
+                        modelId = "openai/gpt-5",
+                        displayName = "OpenAI: GPT-5",
+                        isMultimodal = true,
+                    ),
+                    ProvidedModelAssetUi(
+                        modelId = "anthropic/claude-sonnet-4.5",
+                        displayName = "Anthropic: Claude Sonnet 4.5",
+                        isMultimodal = true,
+                    ),
+                ),
+            selectedProvidedModelId = "openai/gpt-5",
+            // Show the Provided tab content (incl. the
+            // partner-infrastructure line) in goldens.
+            initialTab = AssignmentSelectionTab.Provided,
+            onDismiss = {},
+            onSelect = {},
+        )
+    }
+}
+
+@Composable
+private fun ModelOverrideSheetWithoutProvidedSample() {
+    EnclaveStagedSheet {
+        AssignmentSelectionContent(
+            slotLabel = "Other",
+            localAssets = listOf(ModelOverrideLocalSample),
+            apiAssets = listOf(ModelOverrideApiSample),
+            ttsAssets = emptyList(),
+            liveVoiceAssets = emptyList(),
+            mediaAssets = emptyList(),
+            providedAssets = emptyList(),
+            selectedProvidedModelId = null,
+            onDismiss = {},
+            onSelect = {},
+        )
     }
 }
 
@@ -343,4 +431,60 @@ fun EmptyStateNeoLightPreview() {
 @Composable
 fun EmptyStateNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { EmptyStateSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithProvided Tonal Light", showBackground = true)
+@Composable
+fun ModelOverrideWithProvidedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ModelOverrideSheetWithProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithProvided Tonal Dark", showBackground = true)
+@Composable
+fun ModelOverrideWithProvidedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ModelOverrideSheetWithProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithProvided Neo Light", showBackground = true)
+@Composable
+fun ModelOverrideWithProvidedNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelOverrideSheetWithProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithProvided Neo Dark", showBackground = true)
+@Composable
+fun ModelOverrideWithProvidedNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelOverrideSheetWithProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithoutProvided Tonal Light", showBackground = true)
+@Composable
+fun ModelOverrideWithoutProvidedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ModelOverrideSheetWithoutProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithoutProvided Tonal Dark", showBackground = true)
+@Composable
+fun ModelOverrideWithoutProvidedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ModelOverrideSheetWithoutProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithoutProvided Neo Light", showBackground = true)
+@Composable
+fun ModelOverrideWithoutProvidedNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelOverrideSheetWithoutProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithoutProvided Neo Dark", showBackground = true)
+@Composable
+fun ModelOverrideWithoutProvidedNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelOverrideSheetWithoutProvidedSample() }
 }

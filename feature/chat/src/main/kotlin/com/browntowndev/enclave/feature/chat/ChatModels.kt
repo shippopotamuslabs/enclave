@@ -131,6 +131,8 @@ data class ChatUiState(
     val isModelOverrideSheetVisible: Boolean = false,
     val modelOverrideSheetLocalAssets: List<com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi> = emptyList(),
     val modelOverrideSheetApiAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi> = emptyList(),
+    val modelOverrideSheetProvidedAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> = emptyList(),
+    val modelOverrideSheetSelectedProvidedModelId: String? = null,
     val responseStatsSheet: ResponseStatsSheetUiState = ResponseStatsSheetUiState(),
     val chatStatsSheet: ChatStatsSheetUiState = ChatStatsSheetUiState(),
     val pendingOutboundToolConfirmation: OutboundToolConfirmationUi? = null,

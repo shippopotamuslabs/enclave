@@ -27,7 +27,10 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -1135,5 +1138,84 @@ class InferenceFactoryImplTest {
             }.exceptionOrNull()
 
         assertTrue(thrown is IllegalArgumentException, "expected IllegalArgumentException but was $thrown")
+    }
+    @Test
+    fun `withProvidedServiceForModel builds a fresh service and acquires and releases the BYOK lock on each call`() =
+        runTest {
+            val configId = ProvidedModelConfigurationId("openai/gpt-5")
+            var captured: com.browntowndev.enclave.application.port.inference.LlmInferencePort? = null
+
+            val first =
+                factory.withProvidedServiceForModel(configId) { service ->
+                    captured = service
+                    service.setHistory(listOf(ChatMessage(role = Role.USER, content = "hi")))
+                    service
+                }
+
+            // closeSession ran in the finally after the block: the wrapped
+            // service cleared the history the block installed.
+            assertHistoryCleared(first)
+
+            val second = factory.withProvidedServiceForModel(configId) { it }
+
+            assertNotSame(first, second)
+            assertSame(first, captured)
+            assertEquals(listOf(InferenceType.BYOK, InferenceType.BYOK), inferenceLockManager.acquiredTypes)
+            assertEquals(listOf(InferenceType.BYOK, InferenceType.BYOK), inferenceLockManager.releasedTypes)
+        }
+
+    @Test
+    fun `withProvidedServiceForModel throws InferenceBusyException and does not run the block when the lock is busy`() =
+        runTest {
+            inferenceLockManager.acquireResult = false
+            var blockRan = false
+
+            val thrown =
+                runCatching {
+                    factory.withProvidedServiceForModel(ProvidedModelConfigurationId("openai/gpt-5")) { service ->
+                        blockRan = true
+                        service
+                    }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceBusyException, "$thrown")
+            assertFalse(blockRan)
+            assertEquals(listOf(InferenceType.BYOK), inferenceLockManager.acquiredTypes)
+            assertTrue(inferenceLockManager.releasedTypes.isEmpty())
+        }
+
+    @Test
+    fun `withProvidedServiceForModel releases the lock and closes the service when the block throws`() =
+        runTest {
+            val configId = ProvidedModelConfigurationId("openai/gpt-5")
+            val boom = RuntimeException("boom")
+            var captured: com.browntowndev.enclave.application.port.inference.LlmInferencePort? = null
+
+            val thrown =
+                runCatching {
+                    factory.withProvidedServiceForModel(configId) { service ->
+                        captured = service
+                        service.setHistory(listOf(ChatMessage(role = Role.USER, content = "hi")))
+                        throw boom
+                    }
+                }.exceptionOrNull()
+
+            assertSame(boom, thrown)
+            assertEquals(listOf(InferenceType.BYOK), inferenceLockManager.acquiredTypes)
+            assertEquals(listOf(InferenceType.BYOK), inferenceLockManager.releasedTypes)
+            assertHistoryCleared(captured)
+
+            // The lock is free again: the next acquire succeeds.
+            val next = factory.withProvidedServiceForModel(configId) { it }
+            assertTrue(next is RustLoopInferenceService)
+            assertEquals(listOf(InferenceType.BYOK, InferenceType.BYOK), inferenceLockManager.releasedTypes)
+        }
+
+    // closeSession must clear the wrapped service history, so a closed
+    // service retains no conversation between provided-service calls.
+    private fun assertHistoryCleared(service: com.browntowndev.enclave.application.port.inference.LlmInferencePort?) {
+        val historyField = RustLoopInferenceService::class.java.getDeclaredField("conversationHistory")
+        historyField.isAccessible = true
+        assertTrue((historyField.get(service) as List<*>).isEmpty())
     }
 }

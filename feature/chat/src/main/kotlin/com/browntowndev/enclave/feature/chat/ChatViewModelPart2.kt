@@ -99,9 +99,31 @@ fun ChatViewModel.onModelOverrideSelected(
                 ),
             )
         }
+        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Provided -> {
+            applyProvidedOverride(sheetAssets, selection.modelId)
+        }
         else -> Unit
     }
     mutableModelOverrideSheetVisibleFlow().value = false
+}
+
+private fun ChatViewModel.applyProvidedOverride(
+    sheetAssets: ModelOverrideSheetAssets,
+    providedModelId: String,
+) {
+    val displayName =
+        sheetAssets.providedAssets
+            .firstOrNull { it.modelId == providedModelId }
+            ?.displayName
+            ?: providedModelId
+    chatInputCoordinator.onModelOverrideSelected(
+        ChatModelOverride.Provided(
+            configId =
+                com.browntowndev.enclave.domain.model.config
+                    .ProvidedModelConfigurationId(providedModelId),
+            displayName = displayName,
+        ),
+    )
 }
 
 fun ChatViewModel.onImagesSelected(uris: List<String>) {

@@ -44,6 +44,31 @@ internal class InferenceFactoryLocalRunner(
         return runBlockReleasingLock(lockType, service, block)
     }
 
+    internal suspend fun <T> withProvidedServiceForModelImpl(
+        configId: com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId,
+        block: suspend (LlmInferencePort) -> T,
+    ): T {
+        // Provided override is network inference through the proxy, under the
+        // BYOK lock family. The service is uncached, so no cached on-device
+        // service is evicted.
+        val lockType = InferenceType.BYOK
+        acquireOrThrow(lockType)
+        loggingPort.info(TAG, "AgentLoop: [agent_core] providedOverrideConfigId=$configId")
+        val service =
+            resolveServiceLocked(lockType) {
+                providedServiceResolver.buildProvidedService(
+                    catalogModelId = configId.value,
+                    modelType = ModelType.FAST,
+                )
+            }
+        return runBlockReleasingLock(
+            lockType = lockType,
+            service = service,
+            block = block,
+            onComplete = { service.closeSession() },
+        )
+    }
+
     internal suspend fun <T> withInferenceServiceForLocalConfigImpl(
         configId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId,
         block: suspend (LlmInferencePort) -> T,
@@ -83,11 +108,16 @@ internal class InferenceFactoryLocalRunner(
         lockType: InferenceType,
         service: LlmInferencePort,
         block: suspend (LlmInferencePort) -> T,
+        onComplete: suspend () -> Unit = {},
     ): T =
         try {
             block(service)
         } finally {
-            inferenceLockManager.releaseLock(lockType)
+            try {
+                onComplete()
+            } finally {
+                inferenceLockManager.releaseLock(lockType)
+            }
         }
 }
 

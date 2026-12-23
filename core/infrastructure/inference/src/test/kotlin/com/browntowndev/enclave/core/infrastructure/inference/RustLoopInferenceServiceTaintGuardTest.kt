@@ -291,5 +291,10 @@ class RustLoopInferenceServiceTaintGuardTest {
             configId: com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId,
             block: suspend (LlmInferencePort) -> T,
         ): T = throw UnsupportedOperationException()
+
+        override suspend fun <T> withProvidedServiceForModel(
+            configId: com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId,
+            block: suspend (LlmInferencePort) -> T,
+        ): T = throw UnsupportedOperationException()
     }
 }

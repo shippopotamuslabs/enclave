@@ -23,6 +23,7 @@ import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMedi
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
@@ -202,6 +203,7 @@ class ChatViewModel
                     ModelOverrideSheetAssets(
                         localAssets = presets.localAssets.map(localModelAssetUiMapper::map),
                         apiAssets = presets.apiAssets.map(apiModelAssetUiMapper::map),
+                        providedAssets = presets.providedAssets.map { it.toUi() },
                     )
                 }.stateIn(
                     scope = viewModelScope,
@@ -447,6 +449,7 @@ internal data class UiInputs(
 internal data class ModelOverrideSheetAssets(
     val localAssets: List<com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi> = emptyList(),
     val apiAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi> = emptyList(),
+    val providedAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> = emptyList(),
 )
 
 internal data class UiInputsWithPolicy(

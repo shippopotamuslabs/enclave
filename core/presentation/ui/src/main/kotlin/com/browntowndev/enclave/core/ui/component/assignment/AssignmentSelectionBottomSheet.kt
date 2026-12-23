@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +63,23 @@ fun AssignmentSelectionBottomSheet(
     }
 }
 
+/**
+ * Tabs of the assignment picker, in display order. Each entry carries its
+ * display title so a rename touches this declaration only, and content
+ * dispatch switches on the entry — never on the title string.
+ */
+enum class AssignmentSelectionTab(
+    val title: String,
+) {
+    Local("Local Models"),
+    Api("API Models"),
+    Provided("Enclave Cloud"),
+    Tts("TTS Providers"),
+    LiveVoice("Live Voice Providers"),
+    Media("Media Providers"),
+    ;
+}
+
 private sealed interface AssignmentSelectionView {
     data object AssetList : AssignmentSelectionView
 
@@ -92,6 +108,7 @@ fun AssignmentSelectionContent(
     onSelect: (AssignmentSelection) -> Unit,
     providedAssets: List<ProvidedModelAssetUi> = emptyList(),
     selectedProvidedModelId: String? = null,
+    initialTab: AssignmentSelectionTab? = null,
     modifier: Modifier = Modifier,
 ) {
     // Single sealed selection (F5). Preselection is gated on visible
@@ -105,17 +122,21 @@ fun AssignmentSelectionContent(
     val hasLiveVoiceTab = liveVoiceAssets.isNotEmpty()
     val hasMediaTab = mediaAssets.isNotEmpty()
     val hasProvidedTab = providedAssets.isNotEmpty()
-    val selectedTabIndexState =
-        remember(hasLocalTab, hasApiTab, hasTtsTab, hasLiveVoiceTab, hasMediaTab, hasProvidedTab) {
-            mutableIntStateOf(0)
-        }
+    val availableTabs =
+        rememberAssignmentTabs(
+            AssignmentTabAvailability(
+                hasLocalTab = hasLocalTab,
+                hasApiTab = hasApiTab,
+                hasProvidedTab = hasProvidedTab,
+                hasTtsTab = hasTtsTab,
+                hasLiveVoiceTab = hasLiveVoiceTab,
+                hasMediaTab = hasMediaTab,
+            ),
+        )
+    val selectedTabState = rememberSelectedAssignmentTab(availableTabs, initialTab)
     var viewState by remember { mutableStateOf<AssignmentSelectionView>(AssignmentSelectionView.AssetList) }
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth(),
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         AssignmentSelectionHeader(
             viewState = viewState,
             slotLabel = slotLabel,
@@ -135,11 +156,11 @@ fun AssignmentSelectionContent(
                     liveVoiceAssets = liveVoiceAssets,
                     mediaAssets = mediaAssets,
                 ),
-            selectedTabIndexState = selectedTabIndexState,
+            tabState = AssignmentTabState(tabs = availableTabs, selectedTabState = selectedTabState),
             selectionState = selectionState,
             callbacks =
                 AssignmentSelectionCallbacks(
-                    onTabSelected = { selectedTabIndexState.intValue = it },
+                    onTabSelected = { selectedTabState.value = it },
                     onSelectionChange = { selection = it },
                     onOpenLocalConfig = { viewState = AssignmentSelectionView.LocalConfigList(it) },
                     onOpenApiConfig = { viewState = AssignmentSelectionView.ApiConfigList(it) },
@@ -163,7 +184,7 @@ internal class AssignmentAssetLists(
     val mediaAssets: List<MediaProviderAssetUi>,
 )
 
-private data class AssignmentTabTitlesArgs(
+private data class AssignmentTabAvailability(
     val hasLocalTab: Boolean,
     val hasApiTab: Boolean,
     val hasProvidedTab: Boolean,
@@ -172,29 +193,31 @@ private data class AssignmentTabTitlesArgs(
     val hasMediaTab: Boolean,
 )
 
-private fun assignmentTabTitles(
-    assignmentTabTitlesArgs: AssignmentTabTitlesArgs,
-): List<String> {
-    return buildList {
-        if (assignmentTabTitlesArgs.hasLocalTab) add("Local Models")
-        if (assignmentTabTitlesArgs.hasApiTab) add("API Models")
-        if (assignmentTabTitlesArgs.hasProvidedTab) add("Provided Models")
-        if (assignmentTabTitlesArgs.hasTtsTab) add("TTS Providers")
-        if (assignmentTabTitlesArgs.hasLiveVoiceTab) add("Live Voice Providers")
-        if (assignmentTabTitlesArgs.hasMediaTab) add("Media Providers")
+@Composable
+private fun rememberAssignmentTabs(availability: AssignmentTabAvailability): List<AssignmentSelectionTab> =
+    remember(availability) {
+        AssignmentSelectionTab.entries.filter { tab ->
+            when (tab) {
+                AssignmentSelectionTab.Local -> availability.hasLocalTab
+                AssignmentSelectionTab.Api -> availability.hasApiTab
+                AssignmentSelectionTab.Provided -> availability.hasProvidedTab
+                AssignmentSelectionTab.Tts -> availability.hasTtsTab
+                AssignmentSelectionTab.LiveVoice -> availability.hasLiveVoiceTab
+                AssignmentSelectionTab.Media -> availability.hasMediaTab
+            }
+        }
     }
-}
 
-private fun assignmentTabTargetIndex(
-    hasLocalTab: Boolean,
-    hasOtherTabs: Boolean,
-    selectedTabIndex: Int,
-): Int =
-    when {
-        hasLocalTab && hasOtherTabs -> selectedTabIndex
-        hasLocalTab -> 0
-        hasOtherTabs -> selectedTabIndex
-        else -> 0
+// A null initial tab (the production default) selects the first available
+// tab. A requested tab that is not available falls back to that first tab
+// instead of indexing past the available list.
+@Composable
+private fun rememberSelectedAssignmentTab(
+    availableTabs: List<AssignmentSelectionTab>,
+    initialTab: AssignmentSelectionTab?,
+): androidx.compose.runtime.MutableState<AssignmentSelectionTab?> =
+    remember(availableTabs, initialTab) {
+        mutableStateOf(initialTab?.takeIf { it in availableTabs } ?: availableTabs.firstOrNull())
     }
 
 @Composable
@@ -211,10 +234,15 @@ private fun rememberAssignmentSelectionState(
     }
 
 private class AssignmentSelectionCallbacks(
-    val onTabSelected: (Int) -> Unit,
+    val onTabSelected: (AssignmentSelectionTab) -> Unit,
     val onSelectionChange: (AssignmentSelection?) -> Unit,
     val onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
     val onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+)
+
+private class AssignmentTabState(
+    val tabs: List<AssignmentSelectionTab>,
+    val selectedTabState: androidx.compose.runtime.MutableState<AssignmentSelectionTab?>,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -222,7 +250,7 @@ private class AssignmentSelectionCallbacks(
 private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAnimatedContent(
     viewState: AssignmentSelectionView,
     lists: AssignmentAssetLists,
-    selectedTabIndexState: androidx.compose.runtime.MutableIntState,
+    tabState: AssignmentTabState,
     selectionState: androidx.compose.runtime.MutableState<AssignmentSelection?>,
     callbacks: AssignmentSelectionCallbacks,
 ) {
@@ -239,21 +267,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAn
                 AssignmentAssetListContent(
                     assignmentAssetListContentArgs = AssignmentAssetListContentArgs(
                         lists = lists,
-                        tabs = assignmentTabTitles(
-                            assignmentTabTitlesArgs = AssignmentTabTitlesArgs(
-                                hasLocalTab = lists.localAssets.isNotEmpty(),
-                                hasApiTab = lists.apiAssets.isNotEmpty(),
-                                hasProvidedTab = lists.providedAssets.isNotEmpty(),
-                                hasTtsTab = lists.ttsAssets.isNotEmpty(),
-                                hasLiveVoiceTab = lists.liveVoiceAssets.isNotEmpty(),
-                                hasMediaTab = lists.mediaAssets.isNotEmpty(),
-                            ),
-                        ),
-                        selectedTabIndex = selectedTabIndexState.intValue,
-                        hasLocalTab = lists.localAssets.isNotEmpty(),
-                        hasOtherTabs = lists.apiAssets.isNotEmpty() || lists.providedAssets.isNotEmpty() ||
-                            lists.ttsAssets.isNotEmpty() || lists.liveVoiceAssets.isNotEmpty() ||
-                            lists.mediaAssets.isNotEmpty(),
+                        tabs = tabState.tabs,
+                        selectedTab = tabState.selectedTabState.value,
                         selection = selectionState.value,
                         onTabSelected = callbacks.onTabSelected,
                         onSelectionChange = callbacks.onSelectionChange,
@@ -318,12 +333,10 @@ private fun AssignmentSelectionHeader(
 
 private data class AssignmentAssetListContentArgs(
     val lists: AssignmentAssetLists,
-    val tabs: List<String>,
-    val selectedTabIndex: Int,
-    val hasLocalTab: Boolean,
-    val hasOtherTabs: Boolean,
+    val tabs: List<AssignmentSelectionTab>,
+    val selectedTab: AssignmentSelectionTab?,
     val selection: AssignmentSelection?,
-    val onTabSelected: (Int) -> Unit,
+    val onTabSelected: (AssignmentSelectionTab) -> Unit,
     val onSelectionChange: (AssignmentSelection?) -> Unit,
     val onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
     val onOpenApiConfig: (ApiModelAssetUi) -> Unit,
@@ -334,30 +347,21 @@ private data class AssignmentAssetListContentArgs(
 private fun AssignmentAssetListContent(
     assignmentAssetListContentArgs: AssignmentAssetListContentArgs,
 ) {
+    val args = assignmentAssetListContentArgs
     Column {
-        if (assignmentAssetListContentArgs.tabs.size > 1) {
+        if (args.tabs.size > 1) {
             EnclaveSheetTabRow(
-                selectedTabIndex = assignmentAssetListContentArgs.selectedTabIndex,
-                tabs = assignmentAssetListContentArgs.tabs,
-                onTabSelected = assignmentAssetListContentArgs.onTabSelected,
+                selectedTabIndex = args.tabs.indexOf(args.selectedTab).coerceAtLeast(0),
+                tabs = args.tabs.map { it.title },
+                onTabSelected = { index -> args.tabs.getOrNull(index)?.let(args.onTabSelected) },
             )
         }
 
         AnimatedContent(
-            targetState =
-                assignmentTabTargetIndex(assignmentAssetListContentArgs
-                    
-                    
-                    
-                    
-                    
-                    .hasLocalTab, assignmentAssetListContentArgs
-                    
-                    .hasOtherTabs, assignmentAssetListContentArgs.selectedTabIndex),
+            targetState = args.selectedTab,
             label = "AssignmentSelectionTabTransition",
             modifier = Modifier.fillMaxWidth(),
-        ) { tabIndex ->
-            val currentTabTitle = assignmentAssetListContentArgs.tabs.getOrNull(tabIndex)
+        ) { tab ->
             LazyColumn(
                 modifier =
                     Modifier
@@ -366,20 +370,20 @@ private fun AssignmentAssetListContent(
                         .padding(top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                when (currentTabTitle) {
-                    "Local Models" -> assignmentLocalItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
-                        .selection, assignmentAssetListContentArgs.onOpenLocalConfig)
-                    "API Models" -> assignmentApiItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
-                        .selection, assignmentAssetListContentArgs.onOpenApiConfig)
-                    "Provided Models" -> assignmentProvidedItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
-                        .selection, assignmentAssetListContentArgs.onSelectionChange)
-                    "TTS Providers" -> assignmentTtsItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
-                        .selection, assignmentAssetListContentArgs.onSelectionChange)
-                    "Live Voice Providers" -> assignmentLiveVoiceItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
-                        .selection, assignmentAssetListContentArgs.onSelectionChange)
-                    "Media Providers" -> assignmentMediaItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
-                        .selection, assignmentAssetListContentArgs.onSelectionChange)
-                    else -> {
+                when (tab) {
+                    AssignmentSelectionTab.Local ->
+                        assignmentLocalItems(args.lists, args.selection, args.onOpenLocalConfig)
+                    AssignmentSelectionTab.Api ->
+                        assignmentApiItems(args.lists, args.selection, args.onOpenApiConfig)
+                    AssignmentSelectionTab.Provided ->
+                        assignmentProvidedItems(args.lists, args.selection, args.onSelectionChange)
+                    AssignmentSelectionTab.Tts ->
+                        assignmentTtsItems(args.lists, args.selection, args.onSelectionChange)
+                    AssignmentSelectionTab.LiveVoice ->
+                        assignmentLiveVoiceItems(args.lists, args.selection, args.onSelectionChange)
+                    AssignmentSelectionTab.Media ->
+                        assignmentMediaItems(args.lists, args.selection, args.onSelectionChange)
+                    null -> {
                         item {
                             Text(
                                 text = "No options available.",

@@ -6,6 +6,8 @@ import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
@@ -415,7 +417,7 @@ class FakeGetChatUseCase : GetChatUseCase(FakeChatPort()) {
 
 /** Flow-backed [GetChatCapablePresetsUseCase] fake (ENC-28). */
 class FakeGetChatCapablePresetsUseCase :
-    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort()) {
+    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort()) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))
     var callCount = 0

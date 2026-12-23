@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.ui.component.assignment
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetConfigDefaults
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import java.util.UUID
@@ -61,6 +62,14 @@ data class ProvidedModelAssetUi(
     val displayName: String,
     val isMultimodal: Boolean = false,
 )
+
+/** Shared Provided catalog row mapper; sits beside [ProvidedModelAssetUi] so both features map catalog rows identically. */
+fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi =
+    ProvidedModelAssetUi(
+        modelId = modelId,
+        displayName = displayName,
+        isMultimodal = isMultimodal,
+    )
 
 /**
  * The single picker selection (ENC-1154 F5): exactly one variant is chosen,

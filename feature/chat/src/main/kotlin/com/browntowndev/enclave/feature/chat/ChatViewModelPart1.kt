@@ -111,12 +111,19 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
         mutableModelOverrideSheetVisibleFlow(),
         modelOverrideSheetAssetsStateFlow(),
     ) { reduceResult, responseStatsSheet, chatStatsSheet, isSheetVisible, sheetAssets ->
+        val selectedProvidedModelId =
+            (chatInputCoordinator.selectedModelOverride.value as? ChatModelOverride.Provided)
+                ?.configId
+                ?.value
+                ?.takeIf { id -> sheetAssets.providedAssets.any { it.modelId == id } }
         reduceResult.uiState.copy(
             responseStatsSheet = responseStatsSheet,
             chatStatsSheet = chatStatsSheet,
             isModelOverrideSheetVisible = isSheetVisible,
             modelOverrideSheetLocalAssets = sheetAssets.localAssets,
             modelOverrideSheetApiAssets = sheetAssets.apiAssets,
+            modelOverrideSheetProvidedAssets = sheetAssets.providedAssets,
+            modelOverrideSheetSelectedProvidedModelId = selectedProvidedModelId,
         )
     }
 }

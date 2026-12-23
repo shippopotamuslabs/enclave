@@ -2372,6 +2372,11 @@ class RustLoopInferenceServiceTest {
             configId: ApiModelConfigurationId,
             block: suspend (LlmInferencePort) -> T,
         ): T = block(service)
+
+        override suspend fun <T> withProvidedServiceForModel(
+            configId: com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId,
+            block: suspend (LlmInferencePort) -> T,
+        ): T = block(service)
     }
 
     private class RecordingInferenceService(

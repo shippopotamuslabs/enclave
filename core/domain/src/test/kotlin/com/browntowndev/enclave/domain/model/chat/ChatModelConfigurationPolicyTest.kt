@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -61,6 +62,20 @@ class ChatModelConfigurationPolicyTest {
                 DefaultModelAssignment(
                     modelType = ModelType.MAIN,
                     apiConfigId = ApiModelConfigurationId("api-chat-1"),
+                ),
+            )
+
+        assertTrue(ChatModelConfigurationPolicy.hasConfiguredChatModel(assignments))
+    }
+
+    @Test
+    fun `returns true when any chat slot has a provided assignment`() {
+        val assignments =
+            listOf(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "openai/gpt-5",
                 ),
             )
 

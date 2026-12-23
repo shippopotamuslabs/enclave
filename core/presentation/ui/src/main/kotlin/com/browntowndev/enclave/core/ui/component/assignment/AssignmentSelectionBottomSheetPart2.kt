@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -15,12 +16,21 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedItems(
     lists: AssignmentAssetLists,
     selection: AssignmentSelection?,
     onSelectionChange: (AssignmentSelection?) -> Unit,
 ) {
+    item(key = "provided_partner_infrastructure_note", contentType = "assignment_provided_note") {
+        Text(
+            text = "Runs on partner infrastructure via OpenRouter",
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     items(
         items = lists.providedAssets,
         key = { "provided_${it.modelId}" },
@@ -29,7 +39,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedIt
         EnclaveChevronCard(
             title = asset.displayName,
             subtitle = asset.modelId,
-            footer = "Provided",
+            footer = "Enclave Cloud",
             isMultimodal = asset.isMultimodal,
             isSelected = (selection as? AssignmentSelection.Provided)?.modelId == asset.modelId,
             onClick = { onSelectionChange(AssignmentSelection.Provided(asset.modelId)) },

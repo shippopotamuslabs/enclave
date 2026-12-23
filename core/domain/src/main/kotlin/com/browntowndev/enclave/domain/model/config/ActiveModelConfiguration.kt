@@ -33,4 +33,5 @@ data class ActiveModelConfiguration(
     val apiModelPricing: ApiModelSavedPricing? = null,
     val apiBaseUrl: String? = null,
     val includeReasoningContentOnRequest: Boolean = false,
+    val isProvided: Boolean = false,
 )

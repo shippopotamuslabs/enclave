@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
@@ -19,6 +20,7 @@ class FakeInferenceFactory(
     val invokedModelTypes = mutableListOf<ModelType>()
     val invokedLocalConfigIds = mutableListOf<LocalModelConfigurationId>()
     val invokedApiConfigIds = mutableListOf<ApiModelConfigurationId>()
+    val invokedProvidedConfigIds = mutableListOf<ProvidedModelConfigurationId>()
 
     var blockGate: CompletableDeferred<Unit>? = null
 
@@ -68,6 +70,16 @@ class FakeInferenceFactory(
         block: suspend (LlmInferencePort) -> T,
     ): T {
         invokedApiConfigIds += configId
+        enter()
+        blockGate?.await()
+        return block(llm)
+    }
+
+    override suspend fun <T> withProvidedServiceForModel(
+        configId: ProvidedModelConfigurationId,
+        block: suspend (LlmInferencePort) -> T,
+    ): T {
+        invokedProvidedConfigIds += configId
         enter()
         blockGate?.await()
         return block(llm)
