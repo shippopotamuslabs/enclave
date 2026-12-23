@@ -535,7 +535,7 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
-        it('always strips caller-supplied models and drops unknown/invalid provider fields', async () => {
+        it('always strips caller-supplied models and unknown provider keys (ENC-1077)', async () => {
             const upstreamBody = {
                 id: 'chatcmpl-1',
                 choices: [{ message: { role: 'assistant', content: 'hello' } }],
@@ -548,13 +548,7 @@ describe('inferenceProxy (ENC-740)', () => {
                         model: VALID_MODEL,
                         messages: [{ role: 'user', content: 'hi' }],
                         models: ['some/non-catalog-model'],
-                        provider: {
-                            order: ['bad slug with spaces', ''],
-                            data_collection: 'maybe',
-                            sort: 'random',
-                            allow_fallbacks: 'yes',
-                            unknown_key: 'dropped',
-                        },
+                        provider: { unknown_key: 'dropped', max_price: { prompt: 1 } },
                     },
                 }),
                 deps,
@@ -569,7 +563,37 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(sentBody.model).to.equal(VALID_MODEL);
         });
 
-        it('forwards allowlisted pinned provider routing and drops models (ENC-1077)', async () => {
+        it('rejects malformed known provider routing or privacy fields with 400 (ENC-1077)', async () => {
+            const badProviders: unknown[] = [
+                'openai',
+                { order: ['amazon/../evil'] },
+                { only: ['a//b'] },
+                { only: [] },
+                { order: ['bad slug with spaces'] },
+                { data_collection: 'DENY' },
+                { zdr: 'true' },
+                { allow_fallbacks: 'yes' },
+                { sort: 'random' },
+            ];
+            for (const provider of badProviders) {
+                const { deps, fetch } = makeDeps({}, []);
+                const res = await run(
+                    makeRequest({
+                        body: {
+                            model: VALID_MODEL,
+                            messages: [{ role: 'user', content: 'hi' }],
+                            provider,
+                        },
+                    }),
+                    deps,
+                );
+                expect(res.statusCode, JSON.stringify(provider)).to.equal(400);
+                expect(res.errorBody().error.code).to.equal('invalid_request');
+                expect(fetch.calls).to.have.lengthOf(0);
+            }
+        });
+
+        it('forwards allowlisted pinned provider routing with data_collection deny and drops models (ENC-1077)', async () => {
             const upstreamBody = {
                 id: 'chatcmpl-1',
                 choices: [{ message: { role: 'assistant', content: 'hello' } }],
@@ -583,9 +607,10 @@ describe('inferenceProxy (ENC-740)', () => {
                         messages: [{ role: 'user', content: 'hi' }],
                         models: ['evil/fallback'],
                         provider: {
-                            order: ['amazon-bedrock/eu-west-1', 'amazon-bedrock/eu-west-1'],
+                            order: ['amazon-bedrock/eu-west-1', 'Amazon-Bedrock/EU-West-1'],
                             only: ['amazon-bedrock/eu-west-1'],
                             allow_fallbacks: false,
+                            data_collection: 'deny',
                             max_price: { prompt: 0.01 },
                         },
                     },
@@ -602,6 +627,7 @@ describe('inferenceProxy (ENC-740)', () => {
                 order: ['amazon-bedrock/eu-west-1'],
                 only: ['amazon-bedrock/eu-west-1'],
                 allow_fallbacks: false,
+                data_collection: 'deny',
             });
         });
 

@@ -191,7 +191,7 @@ function modelNotInCatalog(): Extract<
  * Request validation and upstream-body construction: checks the
  * caller's model/messages shape, resolves the model against the
  * Remote Config roster (ENC-1042), and builds the upstream body
- * (routing fields stripped, streaming usage requested). Never touches
+ * (`models` stripped, allowlisted `provider` routing validated, streaming usage requested). Never touches
  * the response; the handler sends failures.
  *
  * ENC-1044: only on a roster `not_found` does resolution fall back to
@@ -272,9 +272,19 @@ export async function validateCatalogRequest(
     };
     // Catalog allowlist pins model selection; never forward model-fallback lists.
     delete upstreamBody.models;
-    const sanitizedProvider = sanitizeProviderRouting(callerBody.provider);
-    if (sanitizedProvider !== undefined) {
-        upstreamBody.provider = sanitizedProvider;
+    const providerResult = sanitizeProviderRouting(
+        hasOwn(callerBody, 'provider') ? callerBody.provider : undefined,
+    );
+    if (!providerResult.ok) {
+        return {
+            ok: false,
+            status: 400,
+            code: 'invalid_request',
+            message: 'Invalid provider routing configuration.',
+        };
+    }
+    if (providerResult.value !== undefined) {
+        upstreamBody.provider = providerResult.value;
     } else {
         delete upstreamBody.provider;
     }
@@ -288,70 +298,98 @@ export async function validateCatalogRequest(
     return { ok: true, model, catalogModel, catalogSource, stream, upstreamBody };
 }
 
-const PROVIDER_SLUG_PATTERN = /^[a-z0-9][a-z0-9._/-]{0,63}$/i;
+const PROVIDER_SLUG_PATTERN = /^[a-z0-9]+([._-][a-z0-9]+)*(\/[a-z0-9]+([._-][a-z0-9]+)*)*$/i;
+const MAX_PROVIDER_SLUG_LENGTH = 64;
 const MAX_PROVIDER_SLUGS = 16;
 const ALLOWED_DATA_COLLECTION = new Set(['allow', 'deny']);
 const ALLOWED_PROVIDER_SORT = new Set(['price', 'latency', 'throughput']);
 
-function sanitizeProviderSlugList(value: unknown): string[] | undefined {
-    if (!Array.isArray(value)) {
-        return undefined;
+function hasOwn(obj: Record<string, unknown>, key: string): boolean {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+type ProviderSanitizeResult =
+    | { ok: true; value: Record<string, unknown> | undefined }
+    | { ok: false };
+
+function sanitizeProviderSlugList(
+    value: unknown,
+): { ok: true; value: string[] } | { ok: false } {
+    if (!Array.isArray(value) || value.length === 0 || value.length > MAX_PROVIDER_SLUGS) {
+        return { ok: false };
     }
     const seen = new Set<string>();
     const result: string[] = [];
     for (const item of value) {
         if (typeof item !== 'string') {
-            continue;
+            return { ok: false };
         }
         const trimmed = item.trim();
-        if (!PROVIDER_SLUG_PATTERN.test(trimmed) || seen.has(trimmed)) {
-            continue;
+        if (
+            trimmed.length === 0 ||
+            trimmed.length > MAX_PROVIDER_SLUG_LENGTH ||
+            trimmed.includes('..') ||
+            !PROVIDER_SLUG_PATTERN.test(trimmed)
+        ) {
+            return { ok: false };
         }
-        seen.add(trimmed);
-        result.push(trimmed);
-        if (result.length >= MAX_PROVIDER_SLUGS) {
-            break;
+        const key = trimmed.toLowerCase();
+        if (!seen.has(key)) {
+            seen.add(key);
+            result.push(trimmed);
         }
     }
-    return result.length > 0 ? result : undefined;
+    return { ok: true, value: result };
 }
 
 /**
  * Allowlists the safe OpenRouter `provider` routing fields for Provided
- * inference (ENC-1077). Unknown keys and invalid enum/type values are
- * dropped; returns `undefined` when nothing valid remains.
+ * inference (ENC-1077). Unknown keys are dropped; malformed known routing
+ * or privacy fields fail closed so constraints are never silently ignored.
  */
-export function sanitizeProviderRouting(
-    raw: unknown,
-): Record<string, unknown> | undefined {
+function sanitizeProviderRouting(raw: unknown): ProviderSanitizeResult {
+    if (raw === undefined || raw === null) {
+        return { ok: true, value: undefined };
+    }
     if (!isRecord(raw)) {
-        return undefined;
+        return { ok: false };
     }
     const out: Record<string, unknown> = {};
-    const order = sanitizeProviderSlugList(raw.order);
-    if (order !== undefined) {
-        out.order = order;
+    if (hasOwn(raw, 'order')) {
+        const order = sanitizeProviderSlugList(raw.order);
+        if (!order.ok) {
+            return { ok: false };
+        }
+        out.order = order.value;
     }
-    const only = sanitizeProviderSlugList(raw.only);
-    if (only !== undefined) {
-        out.only = only;
+    if (hasOwn(raw, 'only')) {
+        const only = sanitizeProviderSlugList(raw.only);
+        if (!only.ok) {
+            return { ok: false };
+        }
+        out.only = only.value;
     }
-    if (typeof raw.allow_fallbacks === 'boolean') {
-        out.allow_fallbacks = raw.allow_fallbacks;
+    for (const key of ['allow_fallbacks', 'require_parameters', 'zdr'] as const) {
+        if (hasOwn(raw, key)) {
+            if (typeof raw[key] !== 'boolean') {
+                return { ok: false };
+            }
+            out[key] = raw[key];
+        }
     }
-    if (typeof raw.require_parameters === 'boolean') {
-        out.require_parameters = raw.require_parameters;
-    }
-    if (typeof raw.zdr === 'boolean') {
-        out.zdr = raw.zdr;
-    }
-    if (typeof raw.data_collection === 'string' && ALLOWED_DATA_COLLECTION.has(raw.data_collection)) {
+    if (hasOwn(raw, 'data_collection')) {
+        if (typeof raw.data_collection !== 'string' || !ALLOWED_DATA_COLLECTION.has(raw.data_collection)) {
+            return { ok: false };
+        }
         out.data_collection = raw.data_collection;
     }
-    if (typeof raw.sort === 'string' && ALLOWED_PROVIDER_SORT.has(raw.sort)) {
+    if (hasOwn(raw, 'sort')) {
+        if (typeof raw.sort !== 'string' || !ALLOWED_PROVIDER_SORT.has(raw.sort)) {
+            return { ok: false };
+        }
         out.sort = raw.sort;
     }
-    return Object.keys(out).length > 0 ? out : undefined;
+    return { ok: true, value: Object.keys(out).length > 0 ? out : undefined };
 }
 
 /**
