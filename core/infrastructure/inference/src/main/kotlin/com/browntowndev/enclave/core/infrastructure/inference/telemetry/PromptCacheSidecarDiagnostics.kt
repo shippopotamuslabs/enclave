@@ -6,6 +6,21 @@ import com.browntowndev.enclave.domain.util.shortSha256Hex
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
 
+data class SidecarSlotCapture(
+    val mappedInsertIndex: Int,
+    val textHash: String,
+    val textLength: Int,
+)
+
+data class SidecarWireCapture(
+    val frozenOnWire: List<SidecarSlotCapture>,
+    val liveSidecarText: String?,
+    val preRetrievalSidecarText: String?,
+    val tailInsertIndex: Int,
+    val mappedBodySize: Int,
+    val frozenAfterFreezeCount: Int,
+)
+
 /**
  * Sidecar-focused prompt-cache diagnostics. Sidecar freeze/replay is the leading
  * suspect for DeepSeek prefix-cache misses; these logs correlate wire placement,
@@ -17,21 +32,6 @@ internal object PromptCacheSidecarDiagnostics {
 
     private const val CONTENT_PROBE_CHARS = 160
     private const val LOG_SLOT_PREVIEW_CHARS = 8
-
-    data class SidecarSlotCapture(
-        val mappedInsertIndex: Int,
-        val textHash: String,
-        val textLength: Int,
-    )
-
-    data class SidecarWireCapture(
-        val frozenOnWire: List<SidecarSlotCapture>,
-        val liveSidecarText: String?,
-        val preRetrievalSidecarText: String?,
-        val tailInsertIndex: Int,
-        val mappedBodySize: Int,
-        val frozenAfterFreezeCount: Int,
-    )
 
     data class WireSystemPlacement(
         val wireIndex: Int,
