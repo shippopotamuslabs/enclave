@@ -13,9 +13,9 @@ val architectureTestImplementation: Configuration = configurations.getByName("ar
 val architectureTestRuntimeOnly: Configuration = configurations.getByName("architectureTestRuntimeOnly")
 
 dependencies {
-    compileOnly("io.gitlab.arturbosch.detekt:detekt-api:1.23.8")
-    testImplementation("io.gitlab.arturbosch.detekt:detekt-api:1.23.8")
-    testImplementation("io.gitlab.arturbosch.detekt:detekt-parser:1.23.8")
+    compileOnly(libs.detekt.api)
+    testImplementation(libs.detekt.api)
+    testImplementation(libs.detekt.parser)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 

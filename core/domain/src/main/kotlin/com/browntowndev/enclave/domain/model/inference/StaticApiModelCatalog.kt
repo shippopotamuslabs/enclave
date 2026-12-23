@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.domain.model.inference
 
-import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 
 /**
@@ -13,8 +12,12 @@ import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
  * the model ids already named by [ApiProviderModelPolicy]. Google also
  * appends its TTS default from [TtsProviderPolicy]; capability
  * derivation marks that row non-chat so chat pickers never offer it.
- * Fal rows are the featured media models with their maintained task
- * sets. `ZAI` has no in-repo model-id constant and serves an empty list.
+ * Fal is discovery-only (ENC-950): no curated model ids live in code,
+ * so `FAL` serves an empty list until a server catalog function
+ * exists (the ENC-1168 named gap). The media configure UI handles the
+ * empty catalog by falling back to manual model-ID entry with manual
+ * task toggles, and generation forwards only the user-selected id.
+ * `ZAI` likewise serves an empty list.
  *
  * Dynamic provider fields (live pricing, context windows, endpoint
  * routing) are a named gap until a server catalog function exists.
@@ -48,7 +51,7 @@ object StaticApiModelCatalog {
                     DiscoveredApiModel(id = "deepseek-chat", name = "DeepSeek Chat"),
                     DiscoveredApiModel(id = "deepseek-reasoner", name = "DeepSeek Reasoner"),
                 )
-            ApiProvider.FAL -> featuredFalModels
+            ApiProvider.FAL -> emptyList()
             ApiProvider.ZAI, ApiProvider.PROVIDED -> emptyList()
         }
 
@@ -63,53 +66,4 @@ object StaticApiModelCatalog {
                 )
             }
 
-    private val featuredFalModels: List<DiscoveredApiModel> =
-        listOf(
-            DiscoveredApiModel(
-                id = "fal-ai/flux-pro/kontext",
-                name = "FLUX Pro Kontext",
-                isChatCapable = false,
-                isImageGenerationCapable = true,
-                tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
-            ),
-            DiscoveredApiModel(
-                id = "fal-ai/recraft/v3",
-                name = "Recraft V3",
-                isChatCapable = false,
-                isImageGenerationCapable = true,
-                tasks = setOf(MediaTask.TEXT_TO_IMAGE),
-            ),
-            DiscoveredApiModel(
-                id = "fal-ai/kling-video/v2.1/master/image-to-video",
-                name = "Kling Video 2.1",
-                isChatCapable = false,
-                isVideoGenerationCapable = true,
-                tasks = setOf(MediaTask.IMAGE_TO_VIDEO),
-            ),
-            DiscoveredApiModel(
-                id = "fal-ai/minimax/video-01",
-                name = "MiniMax Video 01",
-                isChatCapable = false,
-                isVideoGenerationCapable = true,
-                tasks = setOf(MediaTask.TEXT_TO_VIDEO),
-            ),
-            DiscoveredApiModel(
-                id = "fal-ai/minimax/speech-02-hd",
-                name = "MiniMax Speech 02 HD",
-                isChatCapable = false,
-                isAudioGenerationCapable = true,
-            ),
-            DiscoveredApiModel(
-                id = "fal-ai/stable-audio",
-                name = "Stable Audio",
-                isChatCapable = false,
-                isAudioGenerationCapable = true,
-            ),
-            DiscoveredApiModel(
-                id = "fal-ai/ace-step",
-                name = "ACE-Step",
-                isChatCapable = false,
-                isAudioGenerationCapable = true,
-            ),
-        )
 }

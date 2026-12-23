@@ -1,0 +1,424 @@
+# Security — Dependency Scanning (ENC-951).
+#
+# Direction (Sean): dependency vulnerability scanning runs on a weekly
+# schedule and when dependency manifests change on a PR — never on
+# unrelated PRs, and never in the per-PR required gate. This workflow
+# is therefore deliberately NOT part of ci.yml's required checks and
+# must not be added to branch protection; branch-protection changes
+# are repo settings and out of scope here regardless.
+#
+# Triggers:
+#   - schedule: Friday 02:00 UTC — 30 minutes after CodeQL's Friday
+#     01:30 UTC slot (codeql.yml, ENC-555): same quiet weekly window,
+#     no exact collision with CodeQL's long-running job.
+#   - pull_request path-filtered to dependency manifests/lockfiles
+#     ONLY (see `paths:` below): a PR that touches none of these
+#     shows no check from this workflow at all. A PR that does touch
+#     one gets an advisory scan: findings are reported in the step
+#     summaries and job outputs but never fail the PR run (the
+#     `verdict` job below fails a PR run only when a scanner itself
+#     broke, which is signal the author should see).
+#   - workflow_dispatch: manual run, treated like schedule (findings
+#     turn the run red so a human-initiated check has a clear signal).
+#
+# Scanner logic lives in .github/scripts/security_* (parsers, the
+# shared scan loop, the catalog query, the tracking-issue updater)
+# with offline unit tests beside it (test_security_*), exercised by
+# the script-tests job below. This file only wires triggers, tool
+# installs, and job plumbing.
+#
+# Jobs:
+#   - cargo-audit: crates.io advisories (RustSec) via cargo-audit
+#     against every first-party Cargo.lock (root workspace lock, the
+#     agent_core submodule lock, the in-tree classifier_core lock).
+#   - osv-lockfiles: OSV via the osv-scanner binary against the npm
+#     lockfiles (functions/, relay/), the Python requirements file
+#     (scripts/requirements-chat-title.txt — the repo's only
+#     first-party requirements file; there is no functions-python),
+#     and any Gradle lockfiles (`**/*.lockfile`; none exist yet, the
+#     glob is future-proofing that costs nothing today).
+#   - osv-gradle-catalog: the Gradle version catalog
+#     (gradle/libs.versions.toml) queried against OSV's Maven
+#     ecosystem. No Gradle run is involved (deliberate: this
+#     workflow must stay cheap); entries without a declared version
+#     (BOM/platform-managed) cannot be queried this way and are
+#     counted and named in the summary instead of silently skipped.
+#     Transitive dependencies are likewise out of scope until a
+#     resolved lockfile exists — declared versions only.
+#   - track-issues: schedule/dispatch only. When the total advisory
+#     count is non-zero, opens or updates ONE tracking issue with
+#     per-ecosystem counts and advisory IDs (deduped by title
+#     search; see that job). Zero findings = no issue, no comment.
+#   - verdict: the single red/green decision. Scanner EXECUTION
+#     failures (tool crash, missing lockfile, unparseable output)
+#     fail the run on every event. Findings fail only
+#     schedule/dispatch runs ("findings surface as a failed
+#     scheduled run for triage", mirroring codeql.yml); on PRs they
+#     are warnings in the summary, never a failure.
+#
+# Proof standard: every scan job writes its lockfiles-scanned list
+# and per-ecosystem advisory counts — including explicit zeros — to
+# $GITHUB_STEP_SUMMARY. A run that cannot produce those numbers is
+# an execution failure, not a silent pass.
+#
+# Tool pinning: actions/checkout follows the repo-wide `@v7`
+# convention (ci.yml/codeql.yml). The scanner tooling itself is
+# pinned exactly, because it is security tooling: cargo-audit
+# 0.23.0 (`--locked`) and the osv-scanner v2.8.1 binary verified
+# against its published SHA-256. Bumping either is a one-line
+# change here. The wrapper actions were considered and rejected on
+# evidence, not preference: rustsec/audit-check@v2.0.0 declares no
+# outputs (its action.yml has inputs only), so its results cannot
+# be counted into the step summary; google/osv-scanner-action v2
+# is a Docker sub-action whose reusable workflow forbids
+# --format/--output and emits SARIF only (needing
+# security-events: write this workflow deliberately avoids). The
+# binary pinned here is the same upstream osv-scanner the action
+# container wraps (ghcr.io/google/osv-scanner-action:v2.8.1).
+#
+# Out of scope (submodule-internal manifests are their upstream
+# repos' problems, not this repo's scan surface):
+#   third_party/whisper.cpp/**, third_party/whisper-android/**
+#   (incl. its own gradle/libs.versions.toml), contracts/gospel/**.
+# agent_core/docgen_core ARE scanned: they are workspace members
+# whose crates ship in this app (root Cargo.toml), and the
+# agent_core submodule pin is a first-class PR path below.
+
+name: "Security — Dependency Scanning"
+
+"on":
+  schedule:
+    # Aligned with codeql.yml's Friday window (01:30 UTC), offset
+    # 30 minutes so the two weekly scans do not stack exactly.
+    - cron: "0 2 * * 5"
+  pull_request:
+    paths:
+      # Rust (crates.io): workspace lock + manifests, the agent_core
+      # submodule gitlink (a pin bump shows in a superproject PR as
+      # the gitlink path itself, not as files inside it), the
+      # in-tree classifier_core lock/manifest, and the docgen_core
+      # gitlink (its crates resolve into the root lock).
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "desktop/**/Cargo.toml"
+      - "third_party/agent_core"
+      - "third_party/classifier_core/Cargo.lock"
+      - "third_party/classifier_core/Cargo.toml"
+      - "third_party/docgen_core"
+      # Gradle: version catalog + any future lockfiles.
+      - "gradle/libs.versions.toml"
+      - "**/*.lockfile"
+      # JavaScript/TypeScript (npm).
+      - "functions/package-lock.json"
+      - "functions/package.json"
+      - "relay/package-lock.json"
+      - "relay/package.json"
+      # Python (PyPI): the repo's only first-party requirements file.
+      - "scripts/requirements-chat-title.txt"
+      # This workflow itself: a scanner change must prove it runs.
+      - ".github/workflows/security-dependencies.yml"
+      # Scanner logic + tests: logic edits must trigger a proof run
+      # (script-tests job) of this workflow.
+      - ".github/scripts/security_*"
+      - ".github/scripts/test_security_*"
+  workflow_dispatch:
+
+# Group shape as ci.yml (ENC-502) but WITHOUT event_name (ENC-951
+# fix round): a cron run and a manual dispatch on the same ref must
+# serialize, or both can pass the tracker's dedupe check before
+# either creates the issue and open duplicates. Schedule runs are
+# never cancelled (a superseded weekly scan finishing is worth
+# more than the compute it costs); superseded PR runs may cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least-privilege floor for the whole workflow. The only job that
+# elevates is track-issues (issues: write), schedule/dispatch only.
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Pinned scanner tool versions (see header). Bump deliberately.
+  CARGO_AUDIT_VERSION: "0.23.0"
+  OSV_SCANNER_VERSION: "v2.8.1"
+  # SHA-256 of osv-scanner_linux_amd64 from the v2.8.1 release
+  # (osv-scanner_SHA256SUMS in google/osv-scanner releases).
+  OSV_SCANNER_SHA256: "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
+
+jobs:
+  # -------------------------------------------------------------------
+  # cargo-audit (crates.io / RustSec advisories)
+  # -------------------------------------------------------------------
+  cargo-audit:
+    name: cargo-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      findings_total: ${{ steps.scan.outputs.findings_total }}
+      advisory_summary: ${{ steps.scan.outputs.advisory_summary }}
+      exec_failed: ${{ steps.scan.outputs.exec_failed }}
+    steps:
+      - uses: actions/checkout@v7
+      # agent_core's own Cargo.lock lives in the submodule; docgen_core's
+      # manifest keeps the workspace shape the root lock was resolved
+      # against. Whisper submodules are not scanned (see header).
+      - uses: ./.github/actions/fetch-submodules
+        with:
+          whisper-android: "false"
+          agent-core: "true"
+          docgen-core: "true"
+      - uses: ./.github/actions/rust-toolchain
+      - name: Install cargo-audit (pinned)
+        run: |
+          set -euo pipefail
+          cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+          cargo audit --version
+      - name: Refresh RustSec advisory DB
+        # Explicit so a DB-fetch failure is an execution failure here,
+        # not a misleading "findings" exit code from the scan below.
+        run: cargo audit update-db
+      - name: Scan Cargo.lock files (cargo-audit)
+        # Shared loop + parser live in .github/scripts/security_scan.py
+        # (unit-tested by the script-tests job). The runner exits 1
+        # itself on execution failure; findings exit 0 here and the
+        # verdict job owns schedule redness.
+        id: scan
+        run: python3 .github/scripts/security_scan.py cargo
+  # -------------------------------------------------------------------
+  # OSV-Scanner over lockfiles (npm, PyPI requirements, Gradle
+  # lockfiles when they appear). OSV over Cargo.lock is deliberately
+  # NOT duplicated here: the cargo-audit job above is the crates.io
+  # authority (RustSec DB, incl. unmaintained/unsound/yanked).
+  # -------------------------------------------------------------------
+  osv-lockfiles:
+    name: osv-lockfiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      findings_total: ${{ steps.scan.outputs.findings_total }}
+      advisory_summary: ${{ steps.scan.outputs.advisory_summary }}
+      exec_failed: ${{ steps.scan.outputs.exec_failed }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install osv-scanner (pinned, hash-verified)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/osv"
+          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/osv/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/osv/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv/osv-scanner"
+          "$RUNNER_TEMP/osv/osv-scanner" --version
+      - name: Scan lockfiles (osv-scanner)
+        # Shared loop + parser live in .github/scripts/security_scan.py
+        # (unit-tested by the script-tests job). The runner exits 1
+        # itself on execution failure; findings exit 0 here and the
+        # verdict job owns schedule redness.
+        id: scan
+        run: python3 .github/scripts/security_scan.py osv --osv-bin "$RUNNER_TEMP/osv/osv-scanner"
+  # -------------------------------------------------------------------
+  # OSV over the Gradle version catalog (declared Maven versions).
+  # Deliberately no Gradle invocation: cheap, and the catalog is the
+  # declared-version surface. Versionless (BOM/platform-managed)
+  # entries and transitive deps are NOT covered here — they are
+  # counted/named in the summary, and full resolution coverage
+  # arrives automatically if/when Gradle lockfiles exist (the
+  # osv-lockfiles job globs them).
+  # -------------------------------------------------------------------
+  osv-gradle-catalog:
+    name: osv-gradle-catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      findings_total: ${{ steps.scan.outputs.findings_total }}
+      advisory_summary: ${{ steps.scan.outputs.advisory_summary }}
+      exec_failed: ${{ steps.scan.outputs.exec_failed }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Query OSV for catalog-declared Maven versions
+        # Logic lives in .github/scripts/security_catalog_scan.py
+        # (unit-tested with a stubbed OSV transport). The script exits
+        # 1 itself on execution failure; findings exit 0 and the
+        # verdict job owns schedule redness.
+        id: scan
+        run: python3 .github/scripts/security_catalog_scan.py
+  # -------------------------------------------------------------------
+  # Tracking issue (schedule/dispatch only, non-zero findings only).
+  # ONE issue, deduped by exact title among open issues
+  # (listForRepo — no search-index lag, no label prerequisite).
+  # Zero-finding runs neither create nor comment: no issue spam
+  # (ENC-951). Consequence, accepted deliberately: after remediation
+  # the issue stays open until a human closes it; the weekly run
+  # summary is the zero-proof, and the next non-zero run updates
+  # the same issue. PR runs never reach this job.
+  # Gated on all three scan jobs having SUCCEEDED: findings never
+  # fail a scan job, so success+findings counts are trustworthy;
+  # an execution-failed scan job makes the run red via `verdict`
+  # instead of posting partial counts here.
+  # -------------------------------------------------------------------
+  track-issues:
+    name: track-dependency-issues
+    needs: [cargo-audit, osv-lockfiles, osv-gradle-catalog]
+    if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.cargo-audit.result == 'success' && needs.osv-lockfiles.result == 'success' && needs.osv-gradle-catalog.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      # The tracker logic lives in .github/scripts/security_tracker.js
+      # (unit-tested by the script-tests job). github-script has no
+      # script-file input, so the file is loaded into a step output
+      # and passed verbatim as the script.
+      - name: Load tracker script
+        id: load
+        run: |
+          set -euo pipefail
+          { echo "script<<ENC951JS_EOF"; cat .github/scripts/security_tracker.js; echo "ENC951JS_EOF"; } >> "$GITHUB_OUTPUT"
+      - name: Open or update the ENC-951 tracking issue
+        uses: actions/github-script@v9.0.0
+        env:
+          CARGO_TOTAL: ${{ needs.cargo-audit.outputs.findings_total }}
+          OSV_TOTAL: ${{ needs.osv-lockfiles.outputs.findings_total }}
+          CATALOG_TOTAL: ${{ needs.osv-gradle-catalog.outputs.findings_total }}
+          CARGO_ADVISORY: ${{ needs.cargo-audit.outputs.advisory_summary }}
+          OSV_ADVISORY: ${{ needs.osv-lockfiles.outputs.advisory_summary }}
+          CATALOG_ADVISORY: ${{ needs.osv-gradle-catalog.outputs.advisory_summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: ${{ steps.load.outputs.script }}
+
+  # -------------------------------------------------------------------
+  # Script tests (ENC-951): scanner logic lives in
+  # .github/scripts/security_* with offline unit tests beside it.
+  # This job is the proof run for logic edits (the PR path filter
+  # includes the script + test files, so unrelated PRs still show
+  # no check from this workflow). A failure here fails `verdict`:
+  # shipped logic that fails its own tests must not read green.
+  # -------------------------------------------------------------------
+  script-tests:
+    name: script-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Python unit tests (runner, parsers, catalog)
+        run: python3 -m unittest discover -s .github/scripts -p 'test_security_*.py'
+      - name: Tracker unit tests (node:test, fakes)
+        run: node --test .github/scripts/test_security_tracker.mjs
+
+  # -------------------------------------------------------------------
+  # Verdict: the run's single red/green decision.
+  #   - Any scan job failure/cancellation = execution failure =
+  #     red on EVERY event (a broken scanner must never look clean).
+  #   - Findings > 0 on schedule/workflow_dispatch = red (triage
+  #     signal, mirroring codeql.yml's weekly contract).
+  #   - Findings > 0 on pull_request = warning only, green: this
+  #     workflow is advisory on PRs and is NOT a required check.
+  # track-issues is needed only so the verdict job observes its
+  # result; a skipped tracker (PR runs, zero findings) is normal.
+  # A FAILED tracker also fails the run: schedule red is the
+  # signal that new advisories exist AND could not be filed.
+  # script-tests failure likewise fails the run: logic that fails
+  # its own offline tests must never read green.
+  # -------------------------------------------------------------------
+  verdict:
+    name: dependency-scan-verdict
+    needs: [cargo-audit, osv-lockfiles, osv-gradle-catalog, track-issues, script-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Decide run color
+        env:
+          CARGO_RESULT: ${{ needs.cargo-audit.result }}
+          OSV_RESULT: ${{ needs.osv-lockfiles.result }}
+          CATALOG_RESULT: ${{ needs.osv-gradle-catalog.result }}
+          TRACK_RESULT: ${{ needs.track-issues.result }}
+          SCRIPT_RESULT: ${{ needs.script-tests.result }}
+          CARGO_EXEC_FAILED: ${{ needs.cargo-audit.outputs.exec_failed }}
+          OSV_EXEC_FAILED: ${{ needs.osv-lockfiles.outputs.exec_failed }}
+          CATALOG_EXEC_FAILED: ${{ needs.osv-gradle-catalog.outputs.exec_failed }}
+          CARGO_TOTAL: ${{ needs.cargo-audit.outputs.findings_total }}
+          OSV_TOTAL: ${{ needs.osv-lockfiles.outputs.findings_total }}
+          CATALOG_TOTAL: ${{ needs.osv-gradle-catalog.outputs.findings_total }}
+        run: |
+          set -uo pipefail
+          fail=0
+          check_result() {
+            # $1 label, $2 result
+            if [ "$2" = "failure" ] || [ "$2" = "cancelled" ]; then
+              echo "::error::$1 ended with result=$2 (execution failure)"
+              fail=1
+            fi
+          }
+          check_result "cargo-audit" "$CARGO_RESULT"
+          check_result "osv-lockfiles" "$OSV_RESULT"
+          check_result "osv-gradle-catalog" "$CATALOG_RESULT"
+          check_result "track-dependency-issues" "$TRACK_RESULT"
+          check_result "script-tests" "$SCRIPT_RESULT"
+          # exec_failed outputs are read here (not dead writes): a
+          # scanner that reports exec_failed=true fails the run even
+          # if its job somehow concluded success. Uniform with the
+          # result checks above (ENC-951 item 3).
+          check_exec_failed() {
+            if [ "$2" = "true" ]; then
+              echo "::error::$1 reported exec_failed=true (execution failure)"
+              fail=1
+            fi
+          }
+          check_exec_failed "cargo-audit" "${CARGO_EXEC_FAILED:-}"
+          check_exec_failed "osv-lockfiles" "${OSV_EXEC_FAILED:-}"
+          check_exec_failed "osv-gradle-catalog" "${CATALOG_EXEC_FAILED:-}"
+          total=$(( ${CARGO_TOTAL:-0} + ${OSV_TOTAL:-0} + ${CATALOG_TOTAL:-0} ))
+          # UNKNOWN presentation (ENC-951 item 10): a failed/cancelled
+          # scan job's partial total must never read as complete.
+          scan_unknown=0
+          for r in "$CARGO_RESULT" "$OSV_RESULT" "$CATALOG_RESULT"; do
+            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then scan_unknown=1; fi
+          done
+          cell() {
+            if [ "$1" = "failure" ] || [ "$1" = "cancelled" ]; then
+              echo "UNKNOWN (execution failure)"
+            else
+              echo "${2:-unknown}"
+            fi
+          }
+          {
+            echo "## Dependency scan — verdict (ENC-951)"
+            echo ""
+            echo "Event: ${GITHUB_EVENT_NAME}"
+            echo ""
+            echo "| Ecosystem | Scan job result | Advisory instances |"
+            echo "|---|---|---|"
+            echo "| crates.io (cargo-audit) | ${CARGO_RESULT} | $(cell "$CARGO_RESULT" "${CARGO_TOTAL:-}") |"
+            echo "| npm/PyPI/Gradle lockfiles (osv-scanner) | ${OSV_RESULT} | $(cell "$OSV_RESULT" "${OSV_TOTAL:-}") |"
+            echo "| Gradle catalog / Maven (OSV query) | ${CATALOG_RESULT} | $(cell "$CATALOG_RESULT" "${CATALOG_TOTAL:-}") |"
+            echo "| Tracking issue update | ${TRACK_RESULT} | — |"
+            echo "| Script tests (offline unit tests) | ${SCRIPT_RESULT} | — |"
+            echo ""
+            if [ "$scan_unknown" -eq 1 ]; then
+              echo "**Total advisory instances: UNKNOWN (a scan job failed/cancelled — partial totals are not presented as complete)**"
+            else
+              echo "**Total advisory instances: ${total}**"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$total" -gt 0 ]; then
+            if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+              echo "::warning::${total} advisory instance(s) found. Advisory only — this workflow is not a required check and does not fail manifest PRs. Details in the scan jobs' step summaries."
+            else
+              echo "::error::${total} advisory instance(s) found on a ${GITHUB_EVENT_NAME} run (scheduled/manual scans surface findings as a red run for triage)."
+              fail=1
+            fi
+          elif [ "$fail" -eq 0 ]; then
+            echo "No advisory instances reported (see per-job summaries for coverage proof)."
+          else
+            echo "::error::Run is red from execution failure above; advisory totals from failed jobs are unknown, not zero."
+          fi
+          exit "$fail"

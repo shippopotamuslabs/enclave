@@ -124,12 +124,12 @@ export const PROVIDED_MEDIA_OPERATIONS = {
 export type ProvidedMediaOperationId = keyof typeof PROVIDED_MEDIA_OPERATIONS;
 
 /**
- * Server-side model allowlist for the Provided branch, derived from
- * the Android fal catalog (`featuredFalModelIds` in
- * `ApiModelCatalogRepositoryImpl.kt`) and the adapter defaults
- * (`fal-ai/flux-pro/kontext`, `fal-ai/minimax/video-01`). Models
- * discovered dynamically by the Android client are NOT runnable on
- * the server key until pinned here with a confirmed unit charge.
+ * Server-side model allowlist for the Provided branch: a server
+ * metering pin — models listed here carry a confirmed unit charge the
+ * server key may be spent at. The Android client seeds no fal model
+ * ids (ENC-950); models there are user-selected. Models discovered
+ * dynamically by the Android client are NOT runnable on the server
+ * key until pinned here with a confirmed unit charge.
  */
 export const PROVIDED_MEDIA_MODEL_ALLOWLIST: Record<
     ProvidedMediaOperationId,

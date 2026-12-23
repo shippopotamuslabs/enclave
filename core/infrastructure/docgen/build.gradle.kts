@@ -27,7 +27,9 @@ dependencies {
     implementation(libs.uniffi.kotlin.runtime) {
         exclude(group = "net.java.dev.jna", module = "jna")
     }
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation(libs.jna.android) {
+        artifact { type = "aar" }
+    }
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 

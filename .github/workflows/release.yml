@@ -20,6 +20,37 @@
 #                 (ENC-766); when unset or absent on the runner, the job
 #                 downloads the pinned QAIRT Community SDK instead
 #                 (ENC-824, scripts/provision-qairt-sdk.sh).
+#
+# ENC-953: MobSF static scan of the exact release APK, in this
+# workflow only (workflow_dispatch — never PRs, never nightly).
+# The scan step below runs the upstream MobSF server from its
+# official Docker image (opensecurity/mobile-security-framework-
+# mobsf, pinned by digest; the ticket's `mobilesecurityframework/
+# mobsf` name does not exist on Docker Hub) and drives it over its
+# REST API (scripts/mobsf-scan.sh). Ordering is deliberate: the
+# GitHub Release is created FIRST, then the scan runs against
+# the same $APK_NAME workspace file the release uploaded (the
+# report's embedded SHA-256/MD5 are verified against it), then
+# the report is attached. A scan timeout therefore leaves the
+# published release intact. mobsfscan was
+# rejected: it is a source-code SAST CLI, a different tool that
+# does not analyze the shipped APK binary/manifest.
+# Default MobSF profile, no custom config file. Coverage expected
+# is MobSF's standard Android APK static analysis: exported
+# components and intent filters; manifest posture (debuggable,
+# allowBackup, cleartext traffic, network-security config);
+# WebView settings and other code-analysis rules (including crypto
+# misuse); hardcoded and binary secrets; permissions/trackers;
+# certificate analysis; and native (.so) library analysis.
+# REPORT, NOT A GATE: findings never fail the job and infra
+# failures degrade to a loud warning; the Release is already
+# published by scan time and is never affected either way.
+# (Sean triages findings; promotion to a gate is a follow-up
+# decision). The JSON report (plus PDF when generation succeeds)
+# is attached to the GitHub Release as extra assets and uploaded
+# as a workflow-run artifact. Extra assets do not disturb the
+# latest.json/APK-name contract above: consumers fetch those two
+# assets by exact name (see scripts/resolve-version-code.sh).
 name: Release
 
 "on":
@@ -358,3 +389,50 @@ jobs:
             --title "Enclave v${VERSION_NAME}" \
             --notes-file notes.md \
             "$apk_name" "${apk_name}.sha256" latest.json
+      # ENC-953: MobSF scan, deliberately BETWEEN Create (above)
+      # and Attach (below): the Release is already published, so
+      # even a job timeout during the scan leaves it intact.
+      # scripts/mobsf-scan.sh drives the pinned MobSF image over
+      # its REST API (upload -> synchronous scan -> report_json
+      # poll -> download_pdf), verifies the report's MD5/SHA-256
+      # against $APK_NAME (the same workspace file Create just
+      # uploaded), and exports report_found/json_report/
+      # pdf_report as step outputs (id: mobsf) for Attach below.
+      - name: MobSF scan of release APK (ENC-953, report only)
+        id: mobsf
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          # v4.6.9 index digest (resolved via docker buildx
+          # imagetools inspect); bump tag and digest together.
+          MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf:v4.6.9@sha256:14646df326970ba21558c3c67e0a4ab9e9d92f7938ecb7b1a780c8cc536e16b0
+        run: ./scripts/mobsf-scan.sh
+      # ENC-953: attach the scan's report (outputs of id: mobsf)
+      # to the Release as extra assets; best-effort, never gates.
+      - name: Attach MobSF report to GitHub Release (ENC-953)
+        if: steps.mobsf.outputs.report_found == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOBSF_JSON_REPORT: ${{ steps.mobsf.outputs.json_report }}
+          MOBSF_PDF_REPORT: ${{ steps.mobsf.outputs.pdf_report }}
+        run: |
+          set -euo pipefail
+          assets=()
+          for f in "$MOBSF_JSON_REPORT" "$MOBSF_PDF_REPORT"; do
+            if [ -n "$f" ] && [ -s "$f" ]; then
+              assets+=("$f")
+            fi
+          done
+          gh release upload "v${VERSION_NAME}" "${assets[@]}" --clobber
+          echo "Attached MobSF report asset(s) to v${VERSION_NAME}: ${assets[*]}" >> "$GITHUB_STEP_SUMMARY"
+      # ENC-953: archive the report with this run too; the
+      # permanent copy is the Release asset attached above.
+      - name: Upload MobSF report artifact (ENC-953)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2 — full-SHA pin: no movable refs in the publishing job
+        with:
+          name: mobsf-report-v${{ inputs.versionName }}
+          path: mobsf-report/
+          if-no-files-found: warn
+          retention-days: 90

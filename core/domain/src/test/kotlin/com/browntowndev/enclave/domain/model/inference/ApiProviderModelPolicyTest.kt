@@ -34,15 +34,6 @@ class ApiProviderModelPolicyTest {
     }
 
     @Test
-    fun `fal tts and music model candidates exclude cross-capability ids`() {
-        assertTrue(ApiProviderModelPolicy.isFalTtsModelCandidate("fal-ai/minimax/speech-02-hd"))
-        assertFalse(ApiProviderModelPolicy.isFalTtsModelCandidate("fal-ai/elevenlabs/tts/turbo-v2.5"))
-        assertFalse(ApiProviderModelPolicy.isFalTtsModelCandidate("fal-ai/stable-audio"))
-        assertTrue(ApiProviderModelPolicy.isFalMusicModelCandidate("fal-ai/stable-audio"))
-        assertFalse(ApiProviderModelPolicy.isFalMusicModelCandidate("fal-ai/minimax/speech-02-hd"))
-    }
-
-    @Test
     fun `tts model candidacy is provider specific`() {
         // Google: `-tts` / `-tts-preview` suffixes only.
         assertTrue(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.GOOGLE, "gemini-3.1-flash-tts-preview"))
@@ -56,7 +47,7 @@ class ApiProviderModelPolicyTest {
             ),
         )
         // ENC-1168: fal TTS candidacy is always false (direct fal TTS
-        // deleted); the isFalTtsModelCandidate predicate itself stays.
+        // deleted). ENC-950: no id-based fal candidate predicates remain.
         assertFalse(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.FAL, "fal-ai/minimax/speech-02-hd"))
         assertFalse(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.FAL, "fal-ai/stable-audio"))
         assertFalse(
@@ -715,19 +706,19 @@ class ApiProviderModelPolicyTest {
         assertEquals(
             listOf("img-model", "fal-ai/flux-pro/kontext"),
             ApiProviderModelPolicy
-                .filterMediaModels(models, MediaCapability.IMAGE, ApiProvider.OPENAI)
+                .filterMediaModels(models, MediaCapability.IMAGE)
                 .map { it.id },
         )
         assertEquals(
             listOf("vid-model"),
             ApiProviderModelPolicy
-                .filterMediaModels(models, MediaCapability.VIDEO, ApiProvider.OPENAI)
+                .filterMediaModels(models, MediaCapability.VIDEO)
                 .map { it.id },
         )
         assertEquals(
             listOf("audio-model"),
             ApiProviderModelPolicy
-                .filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.GOOGLE)
+                .filterMediaModels(models, MediaCapability.MUSIC)
                 .map { it.id },
         )
         assertEquals(
@@ -736,25 +727,27 @@ class ApiProviderModelPolicyTest {
                 .filterMediaModels(
                     models,
                     MediaCapability.IMAGE,
-                    ApiProvider.FAL,
                     requiredTasks = setOf(MediaTask.EDIT_IMAGE),
                 ).map { it.id },
         )
     }
 
     @Test
-    fun `filterMediaModels FAL MUSIC uses id candidacy over the audio flag` () {
+    fun `filterMediaModels FAL MUSIC uses audio-generation metadata over model id` () {
         val models =
             listOf(
                 DiscoveredApiModel(id = "fal-ai/stable-audio", isAudioGenerationCapable = true),
                 DiscoveredApiModel(id = "fal-ai/minimax/speech-02-hd", isAudioGenerationCapable = true),
                 DiscoveredApiModel(id = "fal-ai/ace-step"),
+                DiscoveredApiModel(id = "vendor/custom-music", isAudioGenerationCapable = true),
             )
 
+        // ENC-950: candidacy follows discovered metadata only; model-id
+        // substrings neither include (ace-step) nor exclude (speech) models.
         assertEquals(
-            listOf("fal-ai/stable-audio", "fal-ai/ace-step"),
+            listOf("fal-ai/stable-audio", "fal-ai/minimax/speech-02-hd", "vendor/custom-music"),
             ApiProviderModelPolicy
-                .filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.FAL)
+                .filterMediaModels(models, MediaCapability.MUSIC)
                 .map { it.id },
         )
     }

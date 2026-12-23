@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.PROVIDED_IMAGE_GENERA
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
+import com.browntowndev.enclave.domain.model.media.ReferenceImageField
 import com.browntowndev.enclave.domain.model.media.VisualGenerationSettings
 import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
 import kotlinx.coroutines.CancellationException
@@ -29,10 +30,11 @@ private data class FalResolvedSettings(
     val generationCount: Int,
 )
 
-/** Optional reference image plus edit-support flag for one Fal request (ENC-936 grouping). */
+/** Optional reference image, edit-support flag, and schema field for one Fal request (ENC-936 grouping). */
 private class FalReferenceImage(
     val bytes: ByteArray?,
     val supported: Boolean,
+    val field: ReferenceImageField?,
 )
 
 /**
@@ -56,6 +58,7 @@ open class FalImageGenerationAdapter
             settings: GenerationSettings,
             referenceImage: ByteArray? = null,
             supportsEdit: Boolean = false,
+            referenceImageField: ReferenceImageField? = null,
         ): Result<List<ByteArray>> =
             withContext(Dispatchers.IO) {
                 try {
@@ -78,7 +81,12 @@ open class FalImageGenerationAdapter
                                             visualSettings = visualSettings,
                                             generationCount = generationCount,
                                         ),
-                                    reference = FalReferenceImage(bytes = referenceImage, supported = supportsEdit),
+                                    reference =
+                                        FalReferenceImage(
+                                            bytes = referenceImage,
+                                            supported = supportsEdit,
+                                            field = referenceImageField,
+                                        ),
                                 ),
                         )
                     val urls =
@@ -145,21 +153,40 @@ open class FalImageGenerationAdapter
                 ?.imageResolution
                 ?.takeIf { it.isNotBlank() }
                 ?.let { put("resolution", it) }
-            putReferenceImage(reference, model.modelId)
+            putReferenceImage(reference)
             model.vaultCredentialId?.takeIf { it.isNotBlank() }?.let { put("credentialId", it) }
         }
 
+        /**
+         * ENC-950: the reference-image wire shape comes from the model
+         * schema descriptor ([ReferenceImageField]), never the model id.
+         * Without a descriptor the fal queue flat `image_url` convention
+         * applies for every model (the same shape the video adapter
+         * always uses); discovered nested/flat descriptors override it.
+         *
+         * Producer gap: no production producer populates descriptors yet
+         * (the fal catalog seam serves no schemas today — ENC-1168
+         * follow-on), so the flat default is the production path today.
+         * Models whose schema requires a nested field remain a
+         * producer-gap limitation until discovery supplies schemas; a
+         * fal-side rejection then surfaces as an ordinary API error.
+         * The descriptor path is ready the moment a producer lands.
+         */
         private fun kotlinx.serialization.json.JsonObjectBuilder.putReferenceImage(
             reference: FalReferenceImage,
-            modelId: String,
         ) {
             val bytes = reference.bytes
             if (bytes == null || !reference.supported) return
             val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(bytes)}"
-            if (modelId.contains("kontext", ignoreCase = true)) {
-                put("image_url", dataUri)
+            val field = reference.field
+            if (field != null && field.nestedUrlObject) {
+                putJsonObject(field.name) { put("url", dataUri) }
             } else {
-                putJsonObject("image") { put("url", dataUri) }
+                put(field?.name ?: DEFAULT_REFERENCE_IMAGE_FIELD, dataUri)
             }
+        }
+
+        private companion object {
+            const val DEFAULT_REFERENCE_IMAGE_FIELD = "image_url"
         }
     }

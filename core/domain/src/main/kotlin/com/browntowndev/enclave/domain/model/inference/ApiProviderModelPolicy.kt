@@ -207,24 +207,16 @@ object ApiProviderModelPolicy {
     ): List<DiscoveredApiModel> =
         models.filter { model -> isTtsModelCandidate(provider, model.id, model.isAudioGenerationCapable) }
 
-    fun isFalTtsModelCandidate(modelId: String): Boolean {
-        val lower = modelId.lowercase()
-        return (lower.contains("tts") || lower.contains("speech")) &&
-            !lower.contains("stable-audio") &&
-            !lower.contains("ace-step") &&
-            !lower.contains("elevenlabs")
-    }
-
     /**
-     * Media-discovery candidacy shared by Settings and onboarding: capability
-     * flags per provider (FAL music uses the id-based music candidacy instead
-     * of the audio flag), optionally narrowed to models offering one of
-     * [requiredTasks] when the draft's tasks are known.
+     * Media-discovery candidacy shared by Settings and onboarding: the
+     * model's discovered capability flag for [capability] (every provider,
+     * including fal — ENC-950 removed the id-substring candidacy), optionally
+     * narrowed to models offering one of [requiredTasks] when the draft's
+     * tasks are known.
      */
     fun filterMediaModels(
         models: List<DiscoveredApiModel>,
         capability: MediaCapability,
-        provider: ApiProvider,
         requiredTasks: Set<MediaTask> = emptySet(),
     ): List<DiscoveredApiModel> =
         models.filter { model ->
@@ -232,13 +224,7 @@ object ApiProviderModelPolicy {
                 when (capability) {
                     MediaCapability.IMAGE -> model.isImageGenerationCapable
                     MediaCapability.VIDEO -> model.isVideoGenerationCapable
-                    MediaCapability.MUSIC -> {
-                        if (provider == ApiProvider.FAL) {
-                            isFalMusicModelCandidate(model.id)
-                        } else {
-                            model.isAudioGenerationCapable
-                        }
-                    }
+                    MediaCapability.MUSIC -> model.isAudioGenerationCapable
                 }
             matchesCapability &&
                 (requiredTasks.isEmpty() || model.tasks.any { it in requiredTasks })
@@ -255,14 +241,4 @@ object ApiProviderModelPolicy {
             models + detail
         }
 
-    fun isFalMusicModelCandidate(modelId: String): Boolean {
-        val lower = modelId.lowercase()
-        val isTtsOrSpeech = lower.contains("tts") || lower.contains("speech") || lower.contains("elevenlabs")
-        val hasMusicHints =
-            lower.contains("stable-audio") ||
-                lower.contains("ace-step") ||
-                lower.contains("music") ||
-                lower.contains("audio")
-        return hasMusicHints && !isTtsOrSpeech
-    }
 }
