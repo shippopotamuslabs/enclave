@@ -33,127 +33,154 @@ internal class ChatGenerationAccumulatorManager(
     internal val messages: Map<MessageId, MessageAccumulator>
         get() = _messages
 
-    @Suppress("CyclomaticComplexMethod")
     suspend fun reduce(state: MessageGenerationState): AccumulatedMessages {
         when (state) {
-            is MessageGenerationState.EngineLoading -> {
-                getOrCreateAccumulator(state.modelType).currentState = MessageState.ENGINE_LOADING
-            }
-            is MessageGenerationState.Processing -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    when (currentState) {
-                        MessageState.THINKING -> Unit
-                        MessageState.GENERATING -> {
-                            if (content.isEmpty() && thinkingRaw.isEmpty()) {
-                                currentState = MessageState.PROCESSING
-                            }
-                        }
-                        else -> currentState = MessageState.PROCESSING
-                    }
-                }
-            }
+            is MessageGenerationState.CompletedButNotSaved -> onCompletedButNotSaved(state)
 
-            is MessageGenerationState.ThinkingLive -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    appendThinking(state.thinkingChunk)
-                    currentState = MessageState.THINKING
-                }
-            }
+            is MessageGenerationState.EngineLoading,
+            is MessageGenerationState.Processing,
+            is MessageGenerationState.ThinkingLive,
+            is MessageGenerationState.AnswerStreamBoundary,
+            is MessageGenerationState.GeneratingText,
+            is MessageGenerationState.WebSearchSourcesAttached,
+            -> reduceStreamState(state)
 
-            is MessageGenerationState.AnswerStreamBoundary -> {
-                getOrCreateAccumulator(state.modelType).markAnswerStreamBoundaryIfNeeded()
-            }
-
-            is MessageGenerationState.GeneratingText -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    appendContent(state.textDelta)
-                    currentState = MessageState.GENERATING
-                }
-            }
-
-            is MessageGenerationState.WebSearchSourcesAttached -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    webSearchSources.addAll(state.sources)
-                }
-            }
-
-            is MessageGenerationState.ArtifactsAttached -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    val merged = mergeArtifactGenerationRequests(artifacts.toList(), state.artifacts)
-                    artifacts.clear()
-                    artifacts.addAll(merged)
-                }
-            }
-            is MessageGenerationState.MediaAttached -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    state.mediaUris.forEachIndexed { index, newUri ->
-                        if (generatedMediaUris.none { it == newUri }) {
-                            generatedMediaUris.add(newUri)
-                            // Assuming order is preserved between uris, ids, types, prompts
-                            if (index < state.mediaIds.size) generatedMediaAssetIds.add(state.mediaIds[index])
-                            if (index < state.mediaTypes.size) generatedMediaTypes.add(state.mediaTypes[index])
-                            if (index < state.prompts.size) generatedMediaPrompts.add(state.prompts[index])
-                        }
-                    }
-                }
-            }
-
-            is MessageGenerationState.TelemetryCaptured -> {
-                getOrCreateAccumulator(state.modelType).addTelemetry(state.telemetry)
-            }
-
-            is MessageGenerationState.ModelApiRetryScheduled -> {
-                getOrCreateAccumulator(state.modelType).clearStreamingContent()
-            }
-
-            is MessageGenerationState.StepCompleted,
-            is MessageGenerationState.Finished,
-            -> {
-                val modelType =
-                    when (state) {
-                        is MessageGenerationState.StepCompleted -> state.modelType
-                        is MessageGenerationState.Finished -> state.modelType
-                    }
-                getOrCreateAccumulator(modelType).apply {
-                    isComplete = true
-                    currentState = MessageState.COMPLETE
-                }
-            }
-
-            is MessageGenerationState.Blocked -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    replaceContent("[Blocked: ${state.reason}]")
-                    isComplete = true
-                    currentState = MessageState.COMPLETE
-                }
-            }
-
-            is MessageGenerationState.Failed -> {
-                getOrCreateAccumulator(state.modelType).apply {
-                    // Record the typed classification only (ENC-275): rendered
-                    // copy is presentation's job, derived from these fields at
-                    // the display boundary. Accumulated content keeps whatever
-                    // partial streamed text was generated before the failure.
-                    val failure = ChatInferenceErrorClassifier.classify(state.error)
-                    failureErrorCategory = failure.category
-                    failureKind = failure.kind
-                    failureProviderDetail = failure.providerDetail
-                    isComplete = true
-                    currentState = MessageState.COMPLETE
-                }
-            }
-
-            is MessageGenerationState.CompletedButNotSaved -> {
-                // Persistence failed for the whole turn, so every accumulated
-                // message is flagged not-saved while keeping its generated content.
-                if (_messages.isEmpty()) {
-                    getOrCreateAccumulator(state.modelType)
-                }
-                flagCompletedButNotSaved()
-            }
+            else -> reduceCompletionState(state)
         }
 
         return toMessagesState()
+    }
+
+    /** Stream-accumulation states (engine loading through attached sources). */
+    private suspend fun reduceStreamState(state: MessageGenerationState) {
+        when (state) {
+            is MessageGenerationState.EngineLoading -> onEngineLoading(state)
+            is MessageGenerationState.Processing -> onProcessing(state)
+            is MessageGenerationState.ThinkingLive -> onThinkingLive(state)
+            is MessageGenerationState.AnswerStreamBoundary -> onAnswerStreamBoundary(state)
+            is MessageGenerationState.GeneratingText -> onGeneratingText(state)
+            is MessageGenerationState.WebSearchSourcesAttached -> onWebSearchSourcesAttached(state)
+            else -> Unit
+        }
+    }
+
+    /** Attached-content and terminal states (artifacts through failure). */
+    private suspend fun reduceCompletionState(state: MessageGenerationState) {
+        when (state) {
+            is MessageGenerationState.ArtifactsAttached -> onArtifactsAttached(state)
+            is MessageGenerationState.MediaAttached -> onMediaAttached(state)
+            is MessageGenerationState.TelemetryCaptured -> onTelemetryCaptured(state)
+            is MessageGenerationState.ModelApiRetryScheduled -> onModelApiRetryScheduled(state)
+            is MessageGenerationState.StepCompleted,
+            is MessageGenerationState.Finished,
+            -> onStepOrFinished(state)
+
+            is MessageGenerationState.Blocked -> onBlocked(state)
+            is MessageGenerationState.Failed -> onFailed(state)
+            else -> Unit
+        }
+    }
+
+    private suspend fun onEngineLoading(state: MessageGenerationState.EngineLoading) {
+        getOrCreateAccumulator(state.modelType).currentState = MessageState.ENGINE_LOADING
+    }
+
+    private suspend fun onProcessing(state: MessageGenerationState.Processing) {
+        applyProcessing(getOrCreateAccumulator(state.modelType))
+    }
+
+    private suspend fun onThinkingLive(state: MessageGenerationState.ThinkingLive) {
+        getOrCreateAccumulator(state.modelType).apply {
+            appendThinking(state.thinkingChunk)
+            currentState = MessageState.THINKING
+        }
+    }
+
+    private suspend fun onAnswerStreamBoundary(state: MessageGenerationState.AnswerStreamBoundary) {
+        getOrCreateAccumulator(state.modelType).markAnswerStreamBoundaryIfNeeded()
+    }
+
+    private suspend fun onGeneratingText(state: MessageGenerationState.GeneratingText) {
+        getOrCreateAccumulator(state.modelType).apply {
+            appendContent(state.textDelta)
+            currentState = MessageState.GENERATING
+        }
+    }
+
+    private suspend fun onWebSearchSourcesAttached(state: MessageGenerationState.WebSearchSourcesAttached) {
+        getOrCreateAccumulator(state.modelType).apply {
+            webSearchSources.addAll(state.sources)
+        }
+    }
+
+    private suspend fun onArtifactsAttached(state: MessageGenerationState.ArtifactsAttached) {
+        getOrCreateAccumulator(state.modelType).apply {
+            val merged = mergeArtifactGenerationRequests(artifacts.toList(), state.artifacts)
+            artifacts.clear()
+            artifacts.addAll(merged)
+        }
+    }
+
+    private suspend fun onMediaAttached(state: MessageGenerationState.MediaAttached) {
+        addMediaIfAbsent(
+            accumulator = getOrCreateAccumulator(state.modelType),
+            mediaUris = state.mediaUris,
+            mediaIds = state.mediaIds,
+            mediaTypes = state.mediaTypes,
+            prompts = state.prompts,
+        )
+    }
+
+    private suspend fun onTelemetryCaptured(state: MessageGenerationState.TelemetryCaptured) {
+        getOrCreateAccumulator(state.modelType).addTelemetry(state.telemetry)
+    }
+
+    private suspend fun onModelApiRetryScheduled(state: MessageGenerationState.ModelApiRetryScheduled) {
+        getOrCreateAccumulator(state.modelType).clearStreamingContent()
+    }
+
+    /** Step completion and finish both mark the accumulator complete. */
+    private suspend fun onStepOrFinished(state: MessageGenerationState) {
+        val modelType =
+            when (state) {
+                is MessageGenerationState.StepCompleted -> state.modelType
+                is MessageGenerationState.Finished -> state.modelType
+                else -> return
+            }
+        getOrCreateAccumulator(modelType).apply {
+            isComplete = true
+            currentState = MessageState.COMPLETE
+        }
+    }
+
+    private suspend fun onCompletedButNotSaved(state: MessageGenerationState.CompletedButNotSaved) {
+        // Persistence failed for the whole turn, so every accumulated
+        // message is flagged not-saved while keeping its generated content.
+        if (_messages.isEmpty()) {
+            getOrCreateAccumulator(state.modelType)
+        }
+        flagCompletedButNotSaved()
+    }
+
+    /**
+     * Adds media uris not already present, aligning ids/types/prompts by index when
+     * supplied (order is assumed preserved between uris, ids, types, prompts).
+     */
+    private fun addMediaIfAbsent(
+        accumulator: MessageAccumulator,
+        mediaUris: List<String>,
+        mediaIds: List<String>,
+        mediaTypes: List<String>,
+        prompts: List<String>,
+    ) {
+        mediaUris.forEachIndexed { index, newUri ->
+            if (accumulator.generatedMediaUris.none { it == newUri }) {
+                accumulator.generatedMediaUris.add(newUri)
+                if (index < mediaIds.size) accumulator.generatedMediaAssetIds.add(mediaIds[index])
+                if (index < mediaTypes.size) accumulator.generatedMediaTypes.add(mediaTypes[index])
+                if (index < prompts.size) accumulator.generatedMediaPrompts.add(prompts[index])
+            }
+        }
     }
 
     /**
@@ -165,61 +192,81 @@ internal class ChatGenerationAccumulatorManager(
         snapshot.messages.forEach { (messageId, messageSnapshot) ->
             // Find or create the accumulator for this message
             val accumulator =
-                _messages.getOrPut(messageId) {
-                    MessageAccumulator(
-                        messageId = messageId,
-                        modelType = messageSnapshot.modelType,
-                        pipelineStep = messageSnapshot.pipelineStep,
-                        clock = clock,
-                    ).apply {
-                        content.append(messageSnapshot.content)
-                        thinkingRaw.append(messageSnapshot.thinkingRaw)
-                        thinkingStartTime = messageSnapshot.thinkingStartTime
-                        thinkingEndTime = messageSnapshot.thinkingEndTime
-                        isComplete = messageSnapshot.isComplete
-                        currentState = messageSnapshot.messageState
-                        failureErrorCategory = messageSnapshot.failureErrorCategory
-                        failureKind = messageSnapshot.failureKind
-                        failureProviderDetail = messageSnapshot.failureProviderDetail
-                        completedButNotSaved = messageSnapshot.completedButNotSaved
-                    }
-                }
+                accumulatorForSnapshot(
+                    messageId = messageId,
+                    snapshot = messageSnapshot,
+                )
 
             if (messageSnapshot.transcriptSegments.isNotEmpty()) {
                 accumulator.restoreTranscriptSegments(messageSnapshot.transcriptSegments)
             }
 
-            // Sync artifacts (merge so port-attached placeholders upgrade when inference emits the full doc)
-            val mergedArtifacts =
-                mergeArtifactGenerationRequests(accumulator.artifacts.toList(), messageSnapshot.artifacts)
-            accumulator.artifacts.clear()
-            accumulator.artifacts.addAll(mergedArtifacts)
-
-            // Sync web search sources
-            messageSnapshot.webSearchSources.forEach { snapshotSource ->
-                if (accumulator.webSearchSources.none { it.url == snapshotSource.url }) {
-                    accumulator.webSearchSources.add(snapshotSource)
-                }
-            }
-
-            // Sync media
-            messageSnapshot.generatedMediaUris.forEachIndexed { index, snapshotUri ->
-                if (accumulator.generatedMediaUris.none { it == snapshotUri }) {
-                    accumulator.generatedMediaUris.add(snapshotUri)
-                    if (index < messageSnapshot.generatedMediaAssetIds.size) {
-                        accumulator.generatedMediaAssetIds.add(messageSnapshot.generatedMediaAssetIds[index])
-                    }
-                    if (index < messageSnapshot.generatedMediaTypes.size) {
-                        accumulator.generatedMediaTypes.add(messageSnapshot.generatedMediaTypes[index])
-                    }
-                    if (index < messageSnapshot.generatedMediaPrompts.size) {
-                        accumulator.generatedMediaPrompts.add(messageSnapshot.generatedMediaPrompts[index])
-                    }
-                }
-            }
+            syncSnapshotArtifacts(
+                accumulator = accumulator,
+                snapshot = messageSnapshot,
+            )
+            syncSnapshotSources(
+                accumulator = accumulator,
+                snapshot = messageSnapshot,
+            )
+            addMediaIfAbsent(
+                accumulator = accumulator,
+                mediaUris = messageSnapshot.generatedMediaUris,
+                mediaIds = messageSnapshot.generatedMediaAssetIds,
+                mediaTypes = messageSnapshot.generatedMediaTypes,
+                prompts = messageSnapshot.generatedMediaPrompts,
+            )
 
             messageSnapshot.telemetryRows.forEach { row ->
                 accumulator.addTelemetryIfAbsent(row)
+            }
+        }
+    }
+
+    /** Finds the accumulator for [messageId], creating it seeded from [snapshot] when absent. */
+    private fun accumulatorForSnapshot(
+        messageId: MessageId,
+        snapshot: MessageSnapshot,
+    ): MessageAccumulator =
+        _messages.getOrPut(messageId) {
+            MessageAccumulator(
+                messageId = messageId,
+                modelType = snapshot.modelType,
+                pipelineStep = snapshot.pipelineStep,
+                clock = clock,
+            ).apply {
+                content.append(snapshot.content)
+                thinkingRaw.append(snapshot.thinkingRaw)
+                thinkingStartTime = snapshot.thinkingStartTime
+                thinkingEndTime = snapshot.thinkingEndTime
+                isComplete = snapshot.isComplete
+                currentState = snapshot.messageState
+                failureErrorCategory = snapshot.failureErrorCategory
+                failureKind = snapshot.failureKind
+                failureProviderDetail = snapshot.failureProviderDetail
+                completedButNotSaved = snapshot.completedButNotSaved
+            }
+        }
+
+    /** Merges snapshot artifacts (port-attached placeholders upgrade when inference emits the full doc). */
+    private fun syncSnapshotArtifacts(
+        accumulator: MessageAccumulator,
+        snapshot: MessageSnapshot,
+    ) {
+        val mergedArtifacts =
+            mergeArtifactGenerationRequests(accumulator.artifacts.toList(), snapshot.artifacts)
+        accumulator.artifacts.clear()
+        accumulator.artifacts.addAll(mergedArtifacts)
+    }
+
+    /** Adds snapshot web search sources whose URLs are not already present. */
+    private fun syncSnapshotSources(
+        accumulator: MessageAccumulator,
+        snapshot: MessageSnapshot,
+    ) {
+        snapshot.webSearchSources.forEach { snapshotSource ->
+            if (accumulator.webSearchSources.none { it.url == snapshotSource.url }) {
+                accumulator.webSearchSources.add(snapshotSource)
             }
         }
     }
@@ -286,7 +333,7 @@ internal class ChatGenerationAccumulatorManager(
         }
     }
 
-    private suspend fun getOrCreateAccumulator(modelType: ModelType): MessageAccumulator {
+    internal suspend fun getOrCreateAccumulator(modelType: ModelType): MessageAccumulator {
         val messageId =
             if (mode != Mode.COUNCIL) {
                 defaultAssistantMessageId
@@ -311,6 +358,42 @@ internal class ChatGenerationAccumulatorManager(
                 clock = clock,
             )
         }
+    }
+}
+
+/** Processing only advances the state when not thinking and not already generating content. */
+private fun applyProcessing(accumulator: MessageAccumulator) {
+    when (accumulator.currentState) {
+        MessageState.THINKING -> Unit
+        MessageState.GENERATING -> {
+            if (accumulator.content.isEmpty() && accumulator.thinkingRaw.isEmpty()) {
+                accumulator.currentState = MessageState.PROCESSING
+            }
+        }
+        else -> accumulator.currentState = MessageState.PROCESSING
+    }
+}
+
+private suspend fun ChatGenerationAccumulatorManager.onBlocked(state: MessageGenerationState.Blocked) {
+    getOrCreateAccumulator(state.modelType).apply {
+        replaceContent("[Blocked: ${state.reason}]")
+        isComplete = true
+        currentState = MessageState.COMPLETE
+    }
+}
+
+private suspend fun ChatGenerationAccumulatorManager.onFailed(state: MessageGenerationState.Failed) {
+    getOrCreateAccumulator(state.modelType).apply {
+        // Record the typed classification only (ENC-275): rendered
+        // copy is presentation's job, derived from these fields at
+        // the display boundary. Accumulated content keeps whatever
+        // partial streamed text was generated before the failure.
+        val failure = ChatInferenceErrorClassifier.classify(state.error)
+        failureErrorCategory = failure.category
+        failureKind = failure.kind
+        failureProviderDetail = failure.providerDetail
+        isComplete = true
+        currentState = MessageState.COMPLETE
     }
 }
 

@@ -2,8 +2,10 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.security.getApiKeyForProvider
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
+import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePort
 import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
@@ -11,6 +13,7 @@ import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 
@@ -50,117 +53,17 @@ class PlayStreamingTtsAudioUseCase
                 try {
                     emit(StreamingPlaybackStatus.Initializing)
 
-                    val selection =
-                        resolveAssignedModelSelectionUseCase(ModelType.TTS)
-                    if (selection == null) {
-                        val failure = IllegalStateException("No TTS provider assigned.")
-                        streamingAudioPlayer.stop()
-                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
-                        return@flow
-                    }
-
-                    val ttsAsset =
-                        selection.ttsAsset
-                    if (ttsAsset == null) {
-                        val failure = IllegalStateException("Assigned TTS model selection is invalid.")
-                        streamingAudioPlayer.stop()
-                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
-                        return@flow
-                    }
-
-                    val apiKey =
-                        apiKeyProvider.getApiKeyForProvider(ttsAsset.provider, ttsAsset.credentialAlias)
-                    if (apiKey == null) {
-                        val failure =
-                            IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}")
-                        streamingAudioPlayer.stop()
-                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
-                        return@flow
-                    }
-
-                    val streamingService =
-                        ttsServiceFactory.createStreaming(
-                            provider = ttsAsset.provider,
-                            apiKey = apiKey,
-                            baseUrl = ttsAsset.baseUrl,
-                        )
-
-                    if (streamingService != null) {
-                        // Provider supports streaming — use low-latency streaming path.
-                        // The initialized player must be stopped when the stream is
-                        // cancelled or fails with an Error, not only on ordinary
-                        // Exception/Error-chunk paths; stop() is a plain
-                        // non-suspend fun and is safe from a cancelled coroutine.
-                        try {
-                            streamingAudioPlayer.initialize(StreamingAudioConfig.PCM_16_24KHZ_MONO)
-                            emit(StreamingPlaybackStatus.Playing)
-
-                            var hasError = false
-                            var hasStartedPlayback = false
-
-                            streamingService
-                                .synthesizeSpeechStreaming(
-                                    text = text,
-                                    voice = ttsAsset.voiceName,
-                                    modelId = ttsAsset.modelName,
-                                ).collect { chunk ->
-                                    when (chunk) {
-                                        is TtsAudioChunk.Data -> {
-                                            streamingAudioPlayer.enqueueChunk(chunk.bytes)
-                                            if (!hasStartedPlayback) {
-                                                streamingAudioPlayer.startPlayback()
-                                                hasStartedPlayback = true
-                                            }
-                                        }
-
-                                        is TtsAudioChunk.Done -> {
-                                        }
-
-                                        is TtsAudioChunk.Error -> {
-                                            streamingAudioPlayer.stop()
-                                            hasError = true
-                                            emit(StreamingPlaybackStatus.Error(chunk.message, chunk.cause))
-                                            return@collect
-                                        }
-                                    }
-                                }
-
-                            if (!hasError) {
-                                emit(StreamingPlaybackStatus.Completed)
-                            }
-                        } catch (e: CancellationException) {
+                    when (val resolution = resolveTtsContext()) {
+                        is TtsContextResolution.Failed -> {
                             streamingAudioPlayer.stop()
-                            throw e
-                        } catch (e: Error) {
-                            streamingAudioPlayer.stop()
-                            throw e
+                            emit(StreamingPlaybackStatus.Error(resolution.failure.message.orEmpty(), resolution.failure))
                         }
-                    } else {
-                        // Provider doesn't support streaming — fall back to batch mode
-                        emit(StreamingPlaybackStatus.Playing)
 
-                        val ttsService =
-                            ttsServiceFactory.create(
-                                provider = ttsAsset.provider,
-                                apiKey = apiKey,
-                                baseUrl = ttsAsset.baseUrl,
+                        is TtsContextResolution.Ready ->
+                            playWithContext(
+                                context = resolution.context,
+                                text = text,
                             )
-
-                        val audioBytes =
-                            ttsService
-                                .synthesizeSpeech(
-                                    text = text,
-                                    voice = ttsAsset.voiceName,
-                                    modelId = ttsAsset.modelName,
-                                ).getOrThrow()
-
-                        // Batch playback blocks until MediaPlayer completes.
-                        // After playback, the use case emits Completed and the ViewModel
-                        // calls stop(). The stop() is safe — AndroidAudioPlayer.stop()
-                        // handles a null MediaPlayer gracefully.
-                        audioPlayer.playAudio(audioBytes)
-
-                        emit(StreamingPlaybackStatus.Completed)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -169,6 +72,172 @@ class PlayStreamingTtsAudioUseCase
                     emit(StreamingPlaybackStatus.Error(e.message ?: "Unknown error", e))
                 }
             }
+
+        /** Resolved playback inputs: the assigned TTS asset and its API key. */
+        private data class TtsContext(
+            val asset: TtsProviderAsset,
+            val apiKey: String,
+        )
+
+        /** Outcome of resolving [TtsContext]: ready inputs or the blocking failure. */
+        private sealed interface TtsContextResolution {
+            data class Ready(
+                val context: TtsContext,
+            ) : TtsContextResolution
+
+            data class Failed(
+                val failure: IllegalStateException,
+            ) : TtsContextResolution
+        }
+
+        /** Resolves the assigned TTS asset and its API key, or the failure that blocks playback. */
+        private suspend fun resolveTtsContext(): TtsContextResolution {
+            val selection =
+                resolveAssignedModelSelectionUseCase(ModelType.TTS)
+                    ?: return TtsContextResolution.Failed(IllegalStateException("No TTS provider assigned."))
+            val ttsAsset =
+                selection.ttsAsset
+                    ?: return TtsContextResolution.Failed(
+                        IllegalStateException("Assigned TTS model selection is invalid."),
+                    )
+            val apiKey =
+                apiKeyProvider.getApiKeyForProvider(ttsAsset.provider, ttsAsset.credentialAlias)
+                    ?: return TtsContextResolution.Failed(
+                        IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}"),
+                    )
+            return TtsContextResolution.Ready(
+                TtsContext(asset = ttsAsset, apiKey = apiKey),
+            )
+        }
+
+        /** Plays [context] through the streaming path when supported, else the batch path. */
+        private suspend fun FlowCollector<StreamingPlaybackStatus>.playWithContext(
+            context: TtsContext,
+            text: String,
+        ) {
+            val streamingService =
+                ttsServiceFactory.createStreaming(
+                    provider = context.asset.provider,
+                    apiKey = context.apiKey,
+                    baseUrl = context.asset.baseUrl,
+                )
+            if (streamingService != null) {
+                playStreaming(
+                    service = streamingService,
+                    context = context,
+                    text = text,
+                )
+            } else {
+                playBatch(
+                    context = context,
+                    text = text,
+                )
+            }
+        }
+
+        /**
+         * Streaming playback: initializes the player and forwards chunks as they arrive.
+         * The initialized player must be stopped when the stream is cancelled or fails with an
+         * Error, not only on ordinary Exception/Error-chunk paths; stop() is a plain
+         * non-suspend fun and is safe from a cancelled coroutine.
+         */
+        private suspend fun FlowCollector<StreamingPlaybackStatus>.playStreaming(
+            service: StreamingTtsServicePort,
+            context: TtsContext,
+            text: String,
+        ) {
+            try {
+                streamingAudioPlayer.initialize(StreamingAudioConfig.PCM_16_24KHZ_MONO)
+                emit(StreamingPlaybackStatus.Playing)
+
+                val playbackState = StreamingPlaybackState()
+                service
+                    .synthesizeSpeechStreaming(
+                        text = text,
+                        voice = context.asset.voiceName,
+                        modelId = context.asset.modelName,
+                    ).collect { chunk ->
+                        playbackState.handleChunk(
+                            chunk = chunk,
+                            player = streamingAudioPlayer,
+                            onError = { message, cause -> emit(StreamingPlaybackStatus.Error(message, cause)) },
+                        )
+                    }
+
+                if (!playbackState.hasError) {
+                    emit(StreamingPlaybackStatus.Completed)
+                }
+            } catch (e: CancellationException) {
+                streamingAudioPlayer.stop()
+                throw e
+            } catch (e: Error) {
+                streamingAudioPlayer.stop()
+                throw e
+            }
+        }
+
+        /** Applies one streaming chunk: plays data (starting playback once), stops and reports errors. */
+        private suspend fun StreamingPlaybackState.handleChunk(
+            chunk: TtsAudioChunk,
+            player: StreamingAudioPlayerPort,
+            onError: suspend (message: String, cause: Throwable?) -> Unit,
+        ) {
+            when (chunk) {
+                is TtsAudioChunk.Data -> {
+                    player.enqueueChunk(chunk.bytes)
+                    if (!hasStartedPlayback) {
+                        player.startPlayback()
+                        hasStartedPlayback = true
+                    }
+                }
+
+                is TtsAudioChunk.Done -> Unit
+
+                is TtsAudioChunk.Error -> {
+                    player.stop()
+                    hasError = true
+                    onError(chunk.message, chunk.cause)
+                }
+            }
+        }
+
+        /** Per-stream flags: an error was emitted, and playback has started. */
+        private class StreamingPlaybackState {
+            var hasError = false
+            var hasStartedPlayback = false
+        }
+
+        /** Batch playback fallback: synthesizes the full audio, then plays it to completion. */
+        private suspend fun FlowCollector<StreamingPlaybackStatus>.playBatch(
+            context: TtsContext,
+            text: String,
+        ) {
+            // Provider doesn't support streaming — fall back to batch mode
+            emit(StreamingPlaybackStatus.Playing)
+
+            val ttsService =
+                ttsServiceFactory.create(
+                    provider = context.asset.provider,
+                    apiKey = context.apiKey,
+                    baseUrl = context.asset.baseUrl,
+                )
+
+            val audioBytes =
+                ttsService
+                    .synthesizeSpeech(
+                        text = text,
+                        voice = context.asset.voiceName,
+                        modelId = context.asset.modelName,
+                    ).getOrThrow()
+
+            // Batch playback blocks until MediaPlayer completes.
+            // After playback, the use case emits Completed and the ViewModel
+            // calls stop(). The stop() is safe — AndroidAudioPlayer.stop()
+            // handles a null MediaPlayer gracefully.
+            audioPlayer.playAudio(audioBytes)
+
+            emit(StreamingPlaybackStatus.Completed)
+        }
 
         /**
          * Stops any currently playing audio (streaming or batch).

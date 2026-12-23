@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -186,57 +187,79 @@ object ToolSchemaGenerator {
     private fun generateProperties(klass: KClass<*>): Map<String, JsonElement> {
         val properties = mutableMapOf<String, JsonElement>()
         propertiesInDeclarationOrder(klass).forEach { prop ->
-            val toolParam = toolParamFor(klass, prop)
-            val name =
-                prop.findAnnotation<SerialName>()?.value
-                    ?: prop.javaField?.getAnnotation(SerialName::class.java)?.value
-                    ?: prop.name
-
-            properties[name] =
+            properties[propertyName(prop)] =
                 buildJsonObject {
-                    val propClass = prop.returnType.jvmErasure
-                    val type = mapType(propClass)
-
-                    if (toolParam != null && toolParam.description.isNotBlank()) {
-                        put("description", toolParam.description)
-                    }
-
-                    when (type) {
-                        "array" -> {
-                            put("type", "array")
-                            val itemTypeArg =
-                                prop.returnType.arguments
-                                    .firstOrNull()
-                                    ?.type
-                                    ?.jvmErasure
-                            if (itemTypeArg != null) {
-                                putJsonObject("items") {
-                                    val itemSchema = generateSchemaForClass(itemTypeArg)
-                                    itemSchema.forEach { (key, value) -> put(key, value) }
-                                }
-                            }
-                        }
-                        "string" -> {
-                            put("type", "string")
-                            if (propClass.java.isEnum) {
-                                putJsonArray("enum") {
-                                    propClass.java.enumConstants?.forEach { enumValue ->
-                                        add(JsonPrimitive(enumValue.toString()))
-                                    }
-                                }
-                            }
-                        }
-                        "integer" -> put("type", "integer")
-                        "number" -> put("type", "number")
-                        "boolean" -> put("type", "boolean")
-                        "object" -> {
-                            val objSchema = generateSchemaForClass(propClass)
-                            objSchema.forEach { (key, value) -> put(key, value) }
-                        }
-                    }
+                    putDescriptionIfPresent(toolParamFor(klass, prop))
+                    putTypeSchema(
+                        prop = prop,
+                        propClass = prop.returnType.jvmErasure,
+                    )
                 }
         }
         return properties
+    }
+
+    /** Wire property name: `@SerialName` value when present, otherwise the declared name. */
+    private fun propertyName(prop: KProperty<*>): String =
+        prop.findAnnotation<SerialName>()?.value
+            ?: prop.javaField?.getAnnotation(SerialName::class.java)?.value
+            ?: prop.name
+
+    /** Adds the `@ToolParam` description when the parameter declares a non-blank one. */
+    private fun JsonObjectBuilder.putDescriptionIfPresent(toolParam: ToolParam?) {
+        if (toolParam != null && toolParam.description.isNotBlank()) {
+            put("description", toolParam.description)
+        }
+    }
+
+    /** Adds the JSON-Schema shape for [prop] under its mapped [propClass] type. */
+    private fun JsonObjectBuilder.putTypeSchema(
+        prop: KProperty<*>,
+        propClass: KClass<*>,
+    ) {
+        when (mapType(propClass)) {
+            "array" -> putArraySchema(prop)
+            "string" -> {
+                put("type", "string")
+                putEnumValues(propClass)
+            }
+
+            "integer" -> put("type", "integer")
+            "number" -> put("type", "number")
+            "boolean" -> put("type", "boolean")
+            "object" -> putObjectSchema(propClass)
+        }
+    }
+
+    /** Adds the array shape, including the item schema when the element type is known. */
+    private fun JsonObjectBuilder.putArraySchema(prop: KProperty<*>) {
+        put("type", "array")
+        val itemTypeArg =
+            prop.returnType.arguments
+                .firstOrNull()
+                ?.type
+                ?.jvmErasure
+        if (itemTypeArg != null) {
+            putJsonObject("items") {
+                generateSchemaForClass(itemTypeArg).forEach { (key, value) -> put(key, value) }
+            }
+        }
+    }
+
+    /** Inlines the object schema generated for [klass] into this builder. */
+    private fun JsonObjectBuilder.putObjectSchema(klass: KClass<*>) {
+        generateSchemaForClass(klass).forEach { (key, value) -> put(key, value) }
+    }
+
+    /** Adds the enum value list when [klass] is an enum type. */
+    private fun JsonObjectBuilder.putEnumValues(klass: KClass<*>) {
+        if (klass.java.isEnum) {
+            putJsonArray("enum") {
+                klass.java.enumConstants?.forEach { enumValue ->
+                    add(JsonPrimitive(enumValue.toString()))
+                }
+            }
+        }
     }
 
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -248,73 +271,93 @@ object ToolSchemaGenerator {
         }
         val type = mapType(klass)
         if (type != "object" && type != "array") {
-            return buildJsonObject {
-                put("type", type)
-                if (klass.java.isEnum) {
-                    putJsonArray("enum") {
-                        klass.java.enumConstants?.forEach { enumValue ->
-                            add(JsonPrimitive(enumValue.toString()))
-                        }
-                    }
+            return primitiveSchemaFor(
+                klass = klass,
+                type = type,
+            )
+        }
+        if (klass.isSealed) {
+            return sealedSchemaFor(klass)
+        }
+        return objectSchemaFor(klass)
+    }
+
+    /** Schema for a primitive-typed class: its JSON type plus enum values when applicable. */
+    private fun primitiveSchemaFor(
+        klass: KClass<*>,
+        type: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("type", type)
+            putEnumValues(klass)
+        }
+
+    /** Schema for a plain object class: generated properties plus its required list. */
+    private fun objectSchemaFor(klass: KClass<*>): JsonObject =
+        buildJsonObject {
+            put("type", "object")
+            put("properties", JsonObject(generateProperties(klass)))
+            val req = getRequired(klass)
+            if (req.isNotEmpty()) {
+                putJsonArray("required") {
+                    req.forEach { add(JsonPrimitive(it)) }
                 }
             }
         }
-        if (klass.isSealed) {
-            val discriminator = klass.findAnnotation<JsonClassDiscriminator>()?.discriminator ?: "type"
-            return buildJsonObject {
-                putJsonArray("oneOf") {
-                    klass.sealedSubclasses.forEach { subclass ->
-                        add(
-                            buildJsonObject {
-                                put("type", "object")
-                                val subProperties = generateProperties(subclass).toMutableMap()
 
-                                // Add discriminator
-                                val serialName =
-                                    subclass.findAnnotation<SerialName>()?.value
-                                        ?: subclass.simpleName ?: ""
-
-                                subProperties[discriminator] =
-                                    buildJsonObject {
-                                        put("type", "string")
-                                        putJsonArray("enum") { add(JsonPrimitive(serialName)) }
-                                    }
-
-                                put("properties", JsonObject(subProperties))
-                                val req = getRequired(subclass).toMutableList()
-                                if (!req.contains(discriminator)) req.add(discriminator)
-                                putJsonArray("required") {
-                                    req.forEach { add(JsonPrimitive(it)) }
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        } else {
-            return buildJsonObject {
-                put("type", "object")
-                put("properties", JsonObject(generateProperties(klass)))
-                val req = getRequired(klass)
-                if (req.isNotEmpty()) {
-                    putJsonArray("required") {
-                        req.forEach { add(JsonPrimitive(it)) }
-                    }
+    /** Schema for a sealed class: one object variant per subclass, tagged by discriminator. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    private fun sealedSchemaFor(klass: KClass<*>): JsonObject {
+        val discriminator =
+            klass.findAnnotation<JsonClassDiscriminator>()?.discriminator ?: "type"
+        return buildJsonObject {
+            putJsonArray("oneOf") {
+                klass.sealedSubclasses.forEach { subclass ->
+                    add(
+                        sealedSubclassSchema(
+                            subclass = subclass,
+                            discriminator = discriminator,
+                        ),
+                    )
                 }
             }
         }
     }
 
+    /** One sealed-variant object schema, with the discriminator injected as a required enum. */
+    private fun sealedSubclassSchema(
+        subclass: KClass<*>,
+        discriminator: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("type", "object")
+            val subProperties = generateProperties(subclass).toMutableMap()
+            subProperties[discriminator] = discriminatorProperty(serialNameFor(subclass))
+            put("properties", JsonObject(subProperties))
+            val req = getRequired(subclass).toMutableList()
+            if (!req.contains(discriminator)) req.add(discriminator)
+            putJsonArray("required") {
+                req.forEach { add(JsonPrimitive(it)) }
+            }
+        }
+
+    /** Discriminator property schema pinning the variant to a single serial-name value. */
+    private fun discriminatorProperty(serialName: String): JsonObject =
+        buildJsonObject {
+            put("type", "string")
+            putJsonArray("enum") { add(JsonPrimitive(serialName)) }
+        }
+
+    /** Variant serial name: `@SerialName` value, falling back to the class simple name. */
+    private fun serialNameFor(subclass: KClass<*>): String =
+        subclass.findAnnotation<SerialName>()?.value
+            ?: subclass.simpleName
+            ?: ""
+
     private fun getRequired(klass: KClass<*>): List<String> =
         propertiesInDeclarationOrder(klass)
-            .filter { prop ->
-                val toolParam = toolParamFor(klass, prop)
-                toolParam?.required != false
-            }.map { prop ->
-                prop.findAnnotation<SerialName>()?.value
-                    ?: prop.javaField?.getAnnotation(SerialName::class.java)?.value
-                    ?: prop.name
-            }
+            .filter { prop -> toolParamFor(klass, prop)?.required != false }
+            .map { prop -> propertyName(prop) }
 
     private fun mapType(klass: KClass<*>): String =
         when (klass) {
