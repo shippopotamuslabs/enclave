@@ -1,0 +1,93 @@
+name: Firestore Rules
+
+# ENC-954: emulator-based Firestore/Storage security-rules suites
+# (functions/src/*.rules.test.ts via `npm run test:rules`).
+#
+# Trigger design:
+#   - pull_request / push (main): paths-filtered to the rules files,
+#     firebase.json, and the rules-test inputs. This closes the gap in
+#     ci.yml, whose functions-tests job is gated on functions/** only:
+#     a PR touching just firestore.rules or firebase.json never ran the
+#     emulator suites. (ci.yml functions-tests still runs test:rules on
+#     push and on functions/** PRs; the overlap on push is accepted.)
+#   - schedule: weekly backstop (Mondays 04:17 UTC) so emulator/toolchain
+#     or rules drift that no PR touches still fails loudly within a week.
+#   - workflow_dispatch: manual replay.
+#
+# This workflow is deliberately NOT a required PR check; it is a
+# change-triggered proof plus a weekly backstop, per ENC-954. The
+# emulator runs headlessly via `firebase emulators:exec` (UI disabled
+# in firebase.json), requiring only Node 24 and a JDK on the runner.
+
+"on":
+  pull_request:
+    paths:
+      - firestore.rules
+      - storage.rules
+      - firebase.json
+      - functions/package.json
+      - functions/package-lock.json
+      - functions/tsconfig.json
+      - 'functions/src/*.rules.test.ts'
+      - functions/src/sharedChatTestHelpers.ts
+      - functions/src/sharedChatUpload.ts
+      - functions/src/syncEventFeed.ts
+      - core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/firestore/FirestoreSyncCollectionOrder.kt
+      - core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/firestore/FirestoreSyncDependencyGraph.kt
+      - .github/workflows/firestore-rules.yml
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - storage.rules
+      - firebase.json
+      - functions/package.json
+      - functions/package-lock.json
+      - functions/tsconfig.json
+      - 'functions/src/*.rules.test.ts'
+      - functions/src/sharedChatTestHelpers.ts
+      - functions/src/sharedChatUpload.ts
+      - functions/src/syncEventFeed.ts
+      - core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/firestore/FirestoreSyncCollectionOrder.kt
+      - core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/firestore/FirestoreSyncDependencyGraph.kt
+      - .github/workflows/firestore-rules.yml
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-rules:
+    name: firestore-rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - name: Read the Java version pin
+        id: java-version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^enclave\.javaVersion=//p' "$GITHUB_WORKSPACE/gradle.properties")
+          [ -n "$version" ] || { echo "::error::enclave.javaVersion missing from gradle.properties"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: ${{ steps.java-version.outputs.version }}
+          distribution: temurin
+      - name: Run Firestore/Storage rules suites against the emulators
+        working-directory: functions
+        run: |
+          npm ci
+          npm run test:rules
