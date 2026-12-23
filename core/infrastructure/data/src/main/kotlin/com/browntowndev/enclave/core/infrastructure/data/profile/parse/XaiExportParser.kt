@@ -62,21 +62,14 @@ class XaiExportParser
                 var chunk = chunker.nextObject()
                 while (chunk != null) {
                     totalEntries++
-                    runCatching {
-                        val obj = parserJson.parseToJsonElement(chunk) as? JsonObject
-                        if (obj != null) {
-                            val record = parseConversation(obj)
-                            if (record != null) {
-                                records.add(record)
-                                totalMessages += record.messages.size
-                                messagesWithText += record.messages.count { it.content.isNotBlank() }
-                            } else {
-                                skipped++
-                            }
-                        } else {
-                            skipped++
-                        }
-                    }.onFailure { skipped++ }
+                    val record = parseChunkObject(chunk)
+                    if (record != null) {
+                        records.add(record)
+                        totalMessages += record.messages.size
+                        messagesWithText += record.messages.count { it.content.isNotBlank() }
+                    } else {
+                        skipped++
+                    }
                     chunk = chunker.nextObject()
                 }
             }
@@ -91,6 +84,12 @@ class XaiExportParser
                     skippedMalformed = skipped,
                 )
         }
+
+        private fun parseChunkObject(chunk: String): ConversationRecord? =
+            runCatching {
+                val obj = parserJson.parseToJsonElement(chunk) as? JsonObject ?: return@runCatching null
+                parseConversation(obj)
+            }.getOrNull()
 
         private fun parseConversation(obj: JsonObject): ConversationRecord? {
             val convObj = obj["conversation"] as? JsonObject ?: return null

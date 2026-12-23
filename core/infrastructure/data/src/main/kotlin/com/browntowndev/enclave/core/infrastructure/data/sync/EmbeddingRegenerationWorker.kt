@@ -143,27 +143,13 @@ class EmbeddingRegenerationWorker
                                 KEY_FRACTION to fraction,
                             ),
                         )
-                        val now = clock.currentTimeMillis()
-                        if (current == 0 || current == total || now - lastNotificationUpdateMs >= NOTIFICATION_UPDATE_INTERVAL_MS) {
-                            lastNotificationUpdateMs = now
-                            val text =
-                                if (total > 0) {
-                                    "Indexing items ($current/$total)..."
-                                } else {
-                                    "Indexing messages and memories..."
-                                }
-                            trySetSyncForeground(
-                                SyncForegroundNotificationHelper.buildForegroundInfo(
-                                    context = applicationContext,
-                                    notificationId = SyncForegroundNotificationHelper.EMBEDDING_INDEXING_NOTIFICATION_ID,
-                                    title = "Indexing Enclave data",
-                                    text = text,
-                                    progressFraction = if (total > 0) fraction else null,
-                                ),
-                                loggingPort,
-                                TAG,
+                        lastNotificationUpdateMs =
+                            maybeUpdateForegroundNotification(
+                                current = current,
+                                total = total,
+                                fraction = fraction,
+                                lastNotificationUpdateMs = lastNotificationUpdateMs,
                             )
-                        }
                     },
                 )
                 null
@@ -173,15 +159,53 @@ class EmbeddingRegenerationWorker
                 loggingPort.info(TAG, "Deferring embedding indexing until embedding model is installed: ${e.message}")
                 WorkerRunResult.success()
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Embedding regeneration failed", e)
-                val errorType = e.genericOperationErrorType()
-                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
-                    coordinator.markFailed(pending)
-                    WorkerRunResult.retry()
-                } else {
-                    runGuardedCleanup { coordinator.markTerminallyFailed() }
-                    WorkerRunResult.failure(workDataOf(KEY_ERROR to (e.message ?: "Indexing failed")))
-                }
+                handleBatchFailure(e, recorder, pending)
             }
+
+        private suspend fun maybeUpdateForegroundNotification(
+            current: Int,
+            total: Int,
+            fraction: Float,
+            lastNotificationUpdateMs: Long,
+        ): Long {
+            val now = clock.currentTimeMillis()
+            if (current != 0 && current != total && now - lastNotificationUpdateMs < NOTIFICATION_UPDATE_INTERVAL_MS) {
+                return lastNotificationUpdateMs
+            }
+            val text =
+                if (total > 0) {
+                    "Indexing items ($current/$total)..."
+                } else {
+                    "Indexing messages and memories..."
+                }
+            trySetSyncForeground(
+                SyncForegroundNotificationHelper.buildForegroundInfo(
+                    context = applicationContext,
+                    notificationId = SyncForegroundNotificationHelper.EMBEDDING_INDEXING_NOTIFICATION_ID,
+                    title = "Indexing Enclave data",
+                    text = text,
+                    progressFraction = if (total > 0) fraction else null,
+                ),
+                loggingPort,
+                TAG,
+            )
+            return now
+        }
+
+        private suspend fun handleBatchFailure(
+            e: Exception,
+            recorder: WorkerFailureRecorder,
+            pending: PendingWork,
+        ): WorkerRunResult {
+            loggingPort.error(TAG, "Embedding regeneration failed", e)
+            val errorType = e.genericOperationErrorType()
+            recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
+            return if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
+                coordinator.markFailed(pending)
+                WorkerRunResult.retry()
+            } else {
+                runGuardedCleanup { coordinator.markTerminallyFailed() }
+                WorkerRunResult.failure(workDataOf(KEY_ERROR to (e.message ?: "Indexing failed")))
+            }
+        }
     }

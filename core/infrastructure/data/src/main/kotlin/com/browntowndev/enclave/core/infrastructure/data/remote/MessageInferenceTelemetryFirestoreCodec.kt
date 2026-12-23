@@ -34,40 +34,59 @@ internal fun messageInferenceTelemetryToFirestoreMap(local: MessageInferenceTele
         "deleted" to local.deleted,
     )
 
+private data class RequiredTelemetryFields(
+    val messageId: String,
+    val chatId: String,
+    val providerKey: String,
+    val providerLabel: String,
+    val modelId: String,
+    val modelLabel: String,
+    val sourceKind: String,
+    val requestStartedAtMs: Long,
+)
+
 @Suppress("ComplexCondition")
-internal fun messageInferenceTelemetryFromFirestore(doc: DocumentSnapshot): MessageInferenceTelemetryEntity? {
-    val messageId = doc.getString("messageId")
-    val chatId = doc.getString("chatId")
-    val providerKey = doc.getString("providerKey")
-    val providerLabel = doc.getString("providerLabel")
-    val modelId = doc.getString("modelId")
-    val modelLabel = doc.getString("modelLabel")
-    val sourceKind = doc.getString("sourceKind")
+private fun requiredTelemetryFields(doc: DocumentSnapshot): RequiredTelemetryFields? {
+    val messageId = doc.getString("messageId")?.takeIf { it.isNotBlank() }
+    val chatId = doc.getString("chatId")?.takeIf { it.isNotBlank() }
+    val providerKey = doc.getString("providerKey")?.takeIf { it.isNotBlank() }
+    val providerLabel = doc.getString("providerLabel")?.takeIf { it.isNotBlank() }
+    val modelId = doc.getString("modelId")?.takeIf { it.isNotBlank() }
+    val modelLabel = doc.getString("modelLabel")?.takeIf { it.isNotBlank() }
+    val sourceKind = doc.getString("sourceKind")?.takeIf { it.isNotBlank() }
     val requestStartedAtMs = doc.getLong("requestStartedAtMs")
     if (
-        messageId.isNullOrBlank() ||
-        chatId.isNullOrBlank() ||
-        providerKey.isNullOrBlank() ||
-        providerLabel.isNullOrBlank() ||
-        modelId.isNullOrBlank() ||
-        modelLabel.isNullOrBlank() ||
-        sourceKind.isNullOrBlank() ||
-        requestStartedAtMs == null
+        messageId == null || chatId == null || providerKey == null || providerLabel == null ||
+            modelId == null || modelLabel == null || sourceKind == null || requestStartedAtMs == null
     ) {
         return null
     }
-
-    return MessageInferenceTelemetryEntity(
-        id = doc.id,
+    return RequiredTelemetryFields(
         messageId = messageId,
         chatId = chatId,
-        sequenceIndex = doc.getLong("sequenceIndex")?.toInt() ?: 0,
         providerKey = providerKey,
         providerLabel = providerLabel,
         modelId = modelId,
         modelLabel = modelLabel,
         sourceKind = sourceKind,
         requestStartedAtMs = requestStartedAtMs,
+    )
+}
+
+internal fun messageInferenceTelemetryFromFirestore(doc: DocumentSnapshot): MessageInferenceTelemetryEntity? {
+    val required = requiredTelemetryFields(doc) ?: return null
+
+    return MessageInferenceTelemetryEntity(
+        id = doc.id,
+        messageId = required.messageId,
+        chatId = required.chatId,
+        sequenceIndex = doc.getLong("sequenceIndex")?.toInt() ?: 0,
+        providerKey = required.providerKey,
+        providerLabel = required.providerLabel,
+        modelId = required.modelId,
+        modelLabel = required.modelLabel,
+        sourceKind = required.sourceKind,
+        requestStartedAtMs = required.requestStartedAtMs,
         firstOutputTokenAtMs = doc.getLong("firstOutputTokenAtMs"),
         completedAtMs = doc.getLong("completedAtMs"),
         inputTokens = doc.getLong("inputTokens")?.toInt(),

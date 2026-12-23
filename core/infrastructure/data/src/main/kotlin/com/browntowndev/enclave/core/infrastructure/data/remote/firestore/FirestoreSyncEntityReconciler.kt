@@ -194,61 +194,74 @@ internal open class FirestoreSyncEntityReconciler(
         }
     }
 
-    private suspend fun listLocalActiveEntityIds(collectionPath: String): List<String> =
-        when (collectionPath) {
-            "chats" ->
+    private val localActiveIdProviders: Map<String, suspend () -> List<String>> =
+        mapOf(
+            "chats" to {
                 ctx.daos.chatDao
                     .getAllChats()
                     .first()
                     .map { it.id.value }
-            "messages" ->
+            },
+            "messages" to {
                 ctx.daos.messageDao
                     .getAllMessages()
                     .first()
                     .map { it.message.id.value }
-            "memories" -> ctx.daos.memoriesDao.getAllIds()
-            "documents" -> ctx.daos.documentDao.getAllIds()
-            "api_credentials" ->
+            },
+            "memories" to { ctx.daos.memoriesDao.getAllIds() },
+            "documents" to { ctx.daos.documentDao.getAllIds() },
+            "api_credentials" to {
                 ctx.daos.apiCredentialsDao
                     .getAll()
                     .map { it.id.value }
-            "local_models" ->
+            },
+            "local_models" to {
                 ctx.daos.localModelsDao
                     .getAll()
                     .map { it.id.value }
-            "utility_models" ->
+            },
+            "utility_models" to {
                 ctx.daos.utilityModelsDao
                     .getAll()
                     .map { it.id.value }
-            "tts_providers" ->
+            },
+            "tts_providers" to {
                 ctx.daos.ttsProviderDao
                     .getTtsProvidersSync()
                     .map { it.id }
-            "live_voice_providers" ->
+            },
+            "live_voice_providers" to {
                 ctx.daos.liveVoiceProviderDao
                     .getLiveVoiceProvidersSync()
                     .map { it.id }
-            "media_providers" ->
+            },
+            "media_providers" to {
                 ctx.daos.mediaProviderDao
                     .observeAllMediaProviders()
                     .first()
                     .map { it.id }
-            "studio_albums" ->
+            },
+            "studio_albums" to {
                 ctx.daos.studioAlbumDao
                     .observeAllAlbums()
                     .first()
                     .map { it.id }
-            "studio_gallery" ->
+            },
+            "studio_gallery" to {
                 ctx.daos.studioMediaDao
                     .getAllMedia()
                     .first()
                     .map { it.id }
-            "default_models" ->
+            },
+            "default_models" to {
                 ctx.daos.defaultModelsDao
                     .getAll()
                     .map { it.modelType.name }
-            else -> emptyList()
-        }
+            },
+        )
+
+    private suspend fun listLocalActiveEntityIds(collectionPath: String): List<String> =
+        localActiveIdProviders[collectionPath]?.invoke() ?: emptyList()
 
     private companion object {
         const val PAGE_SIZE = 200L

@@ -53,30 +53,51 @@ internal class DefaultModelSyncHandler(
      * null-source documents with exactly one FK and no provided id decode
      * exactly as before.
      */
-    override fun fromFirestore(doc: DocumentSnapshot): DefaultModelEntity? {
-        val localConfigId = doc.getString("local_config_id")?.let { LocalModelConfigurationId(it) }
-        val apiConfigId = doc.getString("api_config_id")?.let { ApiModelConfigurationId(it) }
-        val ttsProviderId = doc.getString("tts_provider_id")?.let { TtsProviderId(it) }
-        val mediaProviderId = doc.getString("media_provider_id")?.let { MediaProviderId(it) }
-        val liveVoiceProviderId = doc.getString("live_voice_provider_id")?.let { LiveVoiceProviderId(it) }
-        val source = doc.getString("source")?.let { runCatching { ModelSource.valueOf(it) }.getOrNull() }
-        val providedModelId = doc.getString("provided_model_id")
-        val fkCount =
-            listOf(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId).count { it != null }
-        val invalidReason =
-            if (source == ModelSource.PROVIDED) {
-                when {
-                    providedModelId.isNullOrBlank() -> "PROVIDED document has a blank or missing provided_model_id"
-                    fkCount != 0 -> "PROVIDED document carries $fkCount config FK(s)"
-                    else -> null
-                }
-            } else {
-                when {
-                    providedModelId != null -> "non-PROVIDED document carries provided_model_id"
-                    fkCount != 1 -> "non-PROVIDED document has $fkCount FK(s), expected exactly one"
-                    else -> null
-                }
+    private data class DefaultModelIds(
+        val localConfigId: LocalModelConfigurationId?,
+        val apiConfigId: ApiModelConfigurationId?,
+        val ttsProviderId: TtsProviderId?,
+        val mediaProviderId: MediaProviderId?,
+        val liveVoiceProviderId: LiveVoiceProviderId?,
+        val source: ModelSource?,
+        val providedModelId: String?,
+    )
+
+    private fun decodeIds(doc: DocumentSnapshot): DefaultModelIds =
+        DefaultModelIds(
+            localConfigId = doc.getString("local_config_id")?.let { LocalModelConfigurationId(it) },
+            apiConfigId = doc.getString("api_config_id")?.let { ApiModelConfigurationId(it) },
+            ttsProviderId = doc.getString("tts_provider_id")?.let { TtsProviderId(it) },
+            mediaProviderId = doc.getString("media_provider_id")?.let { MediaProviderId(it) },
+            liveVoiceProviderId = doc.getString("live_voice_provider_id")?.let { LiveVoiceProviderId(it) },
+            source = doc.getString("source")?.let { runCatching { ModelSource.valueOf(it) }.getOrNull() },
+            providedModelId = doc.getString("provided_model_id"),
+        )
+
+    private fun invalidReasonFor(
+        ids: DefaultModelIds,
+        fkCount: Int,
+    ): String? =
+        if (ids.source == ModelSource.PROVIDED) {
+            when {
+                ids.providedModelId.isNullOrBlank() -> "PROVIDED document has a blank or missing provided_model_id"
+                fkCount != 0 -> "PROVIDED document carries $fkCount config FK(s)"
+                else -> null
             }
+        } else {
+            when {
+                ids.providedModelId != null -> "non-PROVIDED document carries provided_model_id"
+                fkCount != 1 -> "non-PROVIDED document has $fkCount FK(s), expected exactly one"
+                else -> null
+            }
+        }
+
+    override fun fromFirestore(doc: DocumentSnapshot): DefaultModelEntity? {
+        val ids = decodeIds(doc)
+        val fkCount =
+            listOf(ids.localConfigId, ids.apiConfigId, ids.ttsProviderId, ids.mediaProviderId, ids.liveVoiceProviderId)
+                .count { it != null }
+        val invalidReason = invalidReasonFor(ids = ids, fkCount = fkCount)
         if (invalidReason != null) {
             ctx.loggingPort.warning(
                 FirestoreSyncContext.TAG,
@@ -86,13 +107,13 @@ internal class DefaultModelSyncHandler(
         }
         return DefaultModelEntity(
             modelType = ModelType.valueOf(doc.id),
-            localConfigId = localConfigId,
-            apiConfigId = apiConfigId,
-            ttsProviderId = ttsProviderId,
-            mediaProviderId = mediaProviderId,
-            liveVoiceProviderId = liveVoiceProviderId,
-            source = source,
-            providedModelId = providedModelId,
+            localConfigId = ids.localConfigId,
+            apiConfigId = ids.apiConfigId,
+            ttsProviderId = ids.ttsProviderId,
+            mediaProviderId = ids.mediaProviderId,
+            liveVoiceProviderId = ids.liveVoiceProviderId,
+            source = ids.source,
+            providedModelId = ids.providedModelId,
             updatedAt = doc.getLong("updated_at") ?: 0L,
             deleted = doc.getBoolean("deleted") ?: false,
         )

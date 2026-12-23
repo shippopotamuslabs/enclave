@@ -53,37 +53,54 @@ internal class FirestoreBackedSyncEventQueryGateway(
     ): FirestoreSyncEventListenerRegistration {
         val registration =
             buildQuery(queryShape).addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    loggingPort.error(FirestoreSyncContext.TAG, "sync_events listener error", error)
-                    return@addSnapshotListener
-                }
-                if (snapshot == null) return@addSnapshotListener
-                val events =
-                    snapshot.documentChanges
-                        .filter { change ->
-                            change.type == com.google.firebase.firestore.DocumentChange.Type.ADDED ||
-                                change.type == com.google.firebase.firestore.DocumentChange.Type.MODIFIED
-                        }.map { change ->
-                            FirestoreSyncEventCodec.parse(change.document.data)
-                        }
-                if (events.isEmpty()) return@addSnapshotListener
-                externalScope.launch {
-                    try {
-                        onEvents(events)
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (failure: Throwable) {
-                        loggingPort.error(
-                            FirestoreSyncContext.TAG,
-                            "sync_events listener dispatch failed",
-                            failure,
-                        )
-                        throw failure
-                    }
-                }
+                handleSnapshot(snapshot = snapshot, error = error, onEvents = onEvents)
             }
         return object : FirestoreSyncEventListenerRegistration {
             override fun remove() = registration.remove()
+        }
+    }
+
+    private fun handleSnapshot(
+        snapshot: com.google.firebase.firestore.QuerySnapshot?,
+        error: com.google.firebase.firestore.FirebaseFirestoreException?,
+        onEvents: suspend (List<FirestoreSyncEvent>) -> Unit,
+    ) {
+        if (error != null) {
+            loggingPort.error(FirestoreSyncContext.TAG, "sync_events listener error", error)
+            return
+        }
+        if (snapshot == null) return
+        val events = addedOrModifiedEvents(snapshot)
+        if (events.isEmpty()) return
+        launchEventDispatch(onEvents, events)
+    }
+
+    private fun addedOrModifiedEvents(snapshot: com.google.firebase.firestore.QuerySnapshot): List<FirestoreSyncEvent> =
+        snapshot.documentChanges
+            .filter { change ->
+                change.type == com.google.firebase.firestore.DocumentChange.Type.ADDED ||
+                    change.type == com.google.firebase.firestore.DocumentChange.Type.MODIFIED
+            }.map { change ->
+                FirestoreSyncEventCodec.parse(change.document.data)
+            }
+
+    private fun launchEventDispatch(
+        onEvents: suspend (List<FirestoreSyncEvent>) -> Unit,
+        events: List<FirestoreSyncEvent>,
+    ) {
+        externalScope.launch {
+            try {
+                onEvents(events)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Throwable) {
+                loggingPort.error(
+                    FirestoreSyncContext.TAG,
+                    "sync_events listener dispatch failed",
+                    failure,
+                )
+                throw failure
+            }
         }
     }
 
