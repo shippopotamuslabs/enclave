@@ -49,7 +49,6 @@ fun EnclavePrimaryButton(
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     withShadow: Boolean? = null,
 ) {
-    val actualContent = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
     EnclavePrimaryButtonSurface(
         onClick = onClick,
         modifier = modifier,
@@ -61,7 +60,6 @@ fun EnclavePrimaryButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = actualContent,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -70,7 +68,6 @@ fun EnclavePrimaryButton(
             text = text,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = actualContent,
         )
     }
 }
@@ -94,7 +91,6 @@ fun EnclavePrimaryButton(
     withShadow: Boolean? = null,
     modifier: Modifier = Modifier,
 ) {
-    val actualContent = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
     EnclavePrimaryButtonSurface(
         onClick = onClick,
         modifier = modifier,
@@ -105,7 +101,6 @@ fun EnclavePrimaryButton(
         Icon(
             painter = painter,
             contentDescription = null,
-            tint = actualContent,
             modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -113,7 +108,6 @@ fun EnclavePrimaryButton(
             text = text,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = actualContent,
         )
     }
 }

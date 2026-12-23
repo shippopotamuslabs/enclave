@@ -71,7 +71,6 @@ fun GoogleSignInButton(
             text = text,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
-            color = textColor,
         )
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -48,25 +49,21 @@ fun EnclaveSecondaryIconButton(
     iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     borderColor: Color = enclaveBorderColor(),
 ) {
-    FilledIconButton(
+    EnclaveSecondaryIconButtonCore(
         onClick = onClick,
-        modifier = modifier.size(size),
+        modifier = modifier,
         enabled = enabled,
-        shape = EnclaveThemeAccessor.shapes.panel,
-        colors =
-            IconButtonDefaults.filledIconButtonColors(
-                containerColor = backgroundColor,
-                contentColor = iconTint,
-                disabledContainerColor = backgroundColor,
-                disabledContentColor = iconTint,
-            ),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = iconTint,
-        )
-    }
+        size = size,
+        backgroundColor = backgroundColor,
+        iconTint = iconTint,
+        iconContent = {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+            )
+        },
+    )
 }
 
 /** Painter overload of [EnclaveSecondaryIconButton]; same contract. */
@@ -85,25 +82,55 @@ fun EnclaveSecondaryIconButton(
     iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     borderColor: Color = enclaveBorderColor(),
 ) {
+    EnclaveSecondaryIconButtonCore(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        size = size,
+        backgroundColor = backgroundColor,
+        iconTint = iconTint,
+        iconContent = {
+            Icon(
+                painter = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+            )
+        },
+    )
+}
+
+@Composable
+internal fun enclaveFilledIconButtonColors(
+    containerColor: Color,
+    contentColor: Color,
+): IconButtonColors =
+    IconButtonDefaults.filledIconButtonColors(
+        containerColor = containerColor,
+        contentColor = contentColor,
+        disabledContainerColor = containerColor,
+        disabledContentColor = contentColor,
+    )
+
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
+@Composable
+private fun EnclaveSecondaryIconButtonCore(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    size: Dp,
+    backgroundColor: Color,
+    iconTint: Color,
+    iconContent: @Composable () -> Unit,
+) {
     FilledIconButton(
         onClick = onClick,
         modifier = modifier.size(size),
         enabled = enabled,
         shape = EnclaveThemeAccessor.shapes.panel,
-        colors =
-            IconButtonDefaults.filledIconButtonColors(
-                containerColor = backgroundColor,
-                contentColor = iconTint,
-                disabledContainerColor = backgroundColor,
-                disabledContentColor = iconTint,
-            ),
-    ) {
-        Icon(
-            painter = icon,
-            contentDescription = contentDescription,
-            tint = iconTint,
-        )
-    }
+        colors = enclaveFilledIconButtonColors(containerColor = backgroundColor, contentColor = iconTint),
+        content = iconContent,
+    )
 }
 
 /**
@@ -237,13 +264,7 @@ private fun EnclaveIconButtonCore(
             modifier = modifier.size(size),
             enabled = enabled,
             shape = EnclaveThemeAccessor.shapes.panel,
-            colors =
-                IconButtonDefaults.filledIconButtonColors(
-                    containerColor = backgroundColor,
-                    contentColor = iconTint,
-                    disabledContainerColor = backgroundColor,
-                    disabledContentColor = iconTint,
-                ),
+            colors = enclaveFilledIconButtonColors(containerColor = backgroundColor, contentColor = iconTint),
             content = iconContent,
         )
     }
