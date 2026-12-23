@@ -109,7 +109,7 @@ class DataStoreThemePreferencesRepositoryTest {
 
             assertEquals(1, logging.exceptionalRecords.size)
             val record = logging.exceptionalRecords.single()
-            assertEquals(DataStoreThemePreferencesRepository.TAG, record.tag)
+            assertEquals("DataStoreThemePreferences", record.tag)
             assertTrue(record.message.contains("NeoBrutalist"), "record must name the stored value: ${record.message}")
             assertNotNull(record.throwable)
             assertNull(store.data.first()[stringPreferencesKey("theme_family")], "legacy key must be deleted")
