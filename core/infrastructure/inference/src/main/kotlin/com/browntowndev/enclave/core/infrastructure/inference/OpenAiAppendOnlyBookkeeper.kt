@@ -13,9 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toTools
 import com.browntowndev.enclave.core.infrastructure.inference.openai.PreRetrievalContextSidecar
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheSidecarDiagnostics
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.SidecarWireCapture
-import com.browntowndev.enclave.core.infrastructure.inference.wire.toMetadataJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import com.browntowndev.enclave.core.infrastructure.inference.wire.hasToolCallMetadata
 
 /** Append-only context opened for this turn, plus the sidecar resolved for the wire. */
 internal data class AppendOnlySync(
@@ -178,7 +176,7 @@ internal class OpenAiAppendOnlyBookkeeper(
     ): Int? {
         val userSessionIndex =
             sessionMessages.indexOfLast { message ->
-                message.role == Role.USER && !message.metadataJson.isToolCallMetadata()
+                message.role == Role.USER && !message.hasToolCallMetadata()
             }
         if (userSessionIndex < 0) return null
         return sessionIndexToMappedIndex.getOrNull(userSessionIndex)?.takeIf { it >= 0 }
@@ -195,7 +193,7 @@ internal class OpenAiAppendOnlyBookkeeper(
             } ?: 0
         val mappedIndex = sessionIndexToMappedIndex.getOrNull(anchorSessionIndex) ?: -1
         if (mappedIndex >= 0) {
-            val isToolResult = sessionMessages.getOrNull(anchorSessionIndex)?.metadataJson?.isToolCallMetadata() == true
+            val isToolResult = sessionMessages.getOrNull(anchorSessionIndex)?.hasToolCallMetadata() == true
             return OpenAiCompatibleVolatilePlacement.tailMappedInsertIndex(
                 mappedBodySize = mappedIndex + 1,
                 isToolResult = isToolResult,
@@ -204,7 +202,7 @@ internal class OpenAiAppendOnlyBookkeeper(
         val lastMappedIndex = sessionIndexToMappedIndex.lastOrNull { it >= 0 } ?: -1
         val lastMappedSessionIndex = sessionIndexToMappedIndex.indexOfLast { it == lastMappedIndex }
         val isToolResult = if (lastMappedSessionIndex >= 0) {
-            sessionMessages.getOrNull(lastMappedSessionIndex)?.metadataJson?.isToolCallMetadata() == true
+            sessionMessages.getOrNull(lastMappedSessionIndex)?.hasToolCallMetadata() == true
         } else {
             false
         }
@@ -213,7 +211,4 @@ internal class OpenAiAppendOnlyBookkeeper(
             isToolResult = isToolResult,
         )
     }
-
-    private fun String.isToolCallMetadata(): Boolean =
-        toMetadataJsonObject()?.get("call_id")?.jsonPrimitive?.contentOrNull != null
 }

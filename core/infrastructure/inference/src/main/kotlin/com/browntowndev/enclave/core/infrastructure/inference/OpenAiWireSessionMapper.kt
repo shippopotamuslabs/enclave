@@ -36,7 +36,7 @@ internal data class StableSystemPrepend(
  * Responses segments), applying image capping/attachment and prompt-cache control placement.
  */
 internal class OpenAiWireSessionMapper(
-    private val host: OpenAiChatRequestHost,
+    private val host: OpenAiWireMappingHost,
 ) {
     private val modelId get() = host.modelId
     private val loggingPort get() = host.loggingPort

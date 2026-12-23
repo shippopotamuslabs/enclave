@@ -30,13 +30,14 @@ internal data class PreparedOpenAiChatTurn(
  * to [OpenAiAppendOnlyBookkeeper].
  */
 internal class OpenAiChatRequestAssembler(
-    private val host: OpenAiChatRequestHost,
+    private val paramsHost: OpenAiChatParamsHost,
+    wireMappingHost: OpenAiWireMappingHost,
     appendOnlySession: OpenAiAppendOnlySession,
 ) {
-    private val provider get() = host.provider
-    private val useStrictToolSchemas get() = host.useStrictToolSchemas
+    private val provider get() = paramsHost.provider
+    private val useStrictToolSchemas get() = paramsHost.useStrictToolSchemas
 
-    private val wireSessionMapper = OpenAiWireSessionMapper(host)
+    private val wireSessionMapper = OpenAiWireSessionMapper(wireMappingHost)
     private val appendOnlyBookkeeper = OpenAiAppendOnlyBookkeeper(appendOnlySession)
 
     fun prepare(
@@ -193,11 +194,11 @@ internal class OpenAiChatRequestAssembler(
                 .model(requestModelId)
                 .messages(messages)
 
-        val toolsAvailable = availableTools.isNotEmpty() && host.supportsClientToolsForModel(requestModelId)
+        val toolsAvailable = availableTools.isNotEmpty() && paramsHost.supportsClientToolsForModel(requestModelId)
         if (toolsAvailable) {
             availableTools.forEach { builder.addTool(it.toChatCompletionTool(strict = useStrictToolSchemas)) }
             builder.parallelToolCalls(false)
-            if (host.shouldIncludeToolChoice(requestModelId, toolsAvailable, options)) {
+            if (paramsHost.shouldIncludeToolChoice(requestModelId, toolsAvailable, options)) {
                 val toolChoice =
                     if (allowToolCall) {
                         ChatCompletionToolChoiceOption.ofAuto(ChatCompletionToolChoiceOption.Auto.AUTO)
@@ -212,26 +213,26 @@ internal class OpenAiChatRequestAssembler(
             options.reasoningEffort?.let { builder.reasoningEffort(ReasoningMapper.toSdkEffort(it)) }
         }
         if (!options.temperatureDisabled && parameterSupport?.supportsTemperature != false) {
-            options.temperature?.let { builder.temperature(host.toApiTemperature(it)) }
+            options.temperature?.let { builder.temperature(paramsHost.toApiTemperature(it)) }
         }
         if (!options.topPDisabled && parameterSupport?.supportsTopP != false) {
-            options.topP?.let { builder.topP(host.toApiTopP(it)) }
+            options.topP?.let { builder.topP(paramsHost.toApiTopP(it)) }
         }
         if (!options.maxTokensDisabled && parameterSupport?.supportsMaxTokens != false) {
             options.safeMaxCompletionTokens()?.let { tokenLimit ->
-                host.applyMaxOutputTokens(
+                paramsHost.applyMaxOutputTokens(
                     builder = builder,
                     tokenLimit = tokenLimit,
                     requestModelId = requestModelId,
                 )
             }
         }
-        host.applyProviderChatExtras(
+        paramsHost.applyProviderChatExtras(
             builder = builder,
             requestModelId = requestModelId,
             options = options,
         )
-        host.applyPromptCacheRouting(builder = builder, options = options)
+        paramsHost.applyPromptCacheRouting(builder = builder, options = options)
 
         builder.streamOptions(
             ChatCompletionStreamOptions.builder().includeUsage(true).build(),

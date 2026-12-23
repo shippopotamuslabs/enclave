@@ -49,6 +49,15 @@ internal class OpenAiSdkSingleTurn(
     ): AgentModelTurnResult {
         val startedAtMs = System.currentTimeMillis()
         val resolvedModelId = options.modelId ?: modelId
+        val inputs =
+            TurnInputs(
+                sessionMessages = sessionMessages,
+                systemPrompt = systemPrompt,
+                contextSidecars = contextSidecars,
+                availableTools = availableTools,
+                allowToolCall = allowToolCall,
+                options = options,
+            )
         try {
             val timing = telemetrySupport?.let { InferenceTurnTiming() }
             val captureContext = telemetrySupport?.captureContext(options)
@@ -79,18 +88,13 @@ internal class OpenAiSdkSingleTurn(
 
             val telemetry =
                 recordTurnDiagnosticsAndTelemetry(
+                    inputs = inputs,
                     response = response,
                     prepared = prepared,
                     toolCalls = toolCalls,
                     timing = timing,
                     captureContext = captureContext,
                     resolvedModelId = resolvedModelId,
-                    options = options,
-                    systemPrompt = systemPrompt,
-                    contextSidecars = contextSidecars,
-                    availableTools = availableTools,
-                    allowToolCall = allowToolCall,
-                    sessionMessageCount = sessionMessages.size,
                 )
 
             return toTurnResult(
@@ -146,38 +150,43 @@ internal class OpenAiSdkSingleTurn(
             )
         }
 
+    /** Static inputs of one turn, threaded into diagnostics/telemetry recording. */
+    private data class TurnInputs(
+        val sessionMessages: List<AgentLoopMessage>,
+        val systemPrompt: String,
+        val contextSidecars: String?,
+        val availableTools: List<ToolDefinition>,
+        val allowToolCall: Boolean,
+        val options: GenerationOptions,
+    )
+
     /** Logs prompt-cache diagnostics, then builds and records the turn telemetry row. */
     private fun recordTurnDiagnosticsAndTelemetry(
+        inputs: TurnInputs,
         response: StreamedOpenAiResponse,
         prepared: PreparedOpenAiChatTurn,
         toolCalls: List<AgentRawToolCall>,
         timing: InferenceTurnTiming?,
         captureContext: InferenceTelemetrySupport.CaptureContext?,
         resolvedModelId: String,
-        options: GenerationOptions,
-        systemPrompt: String,
-        contextSidecars: String?,
-        availableTools: List<ToolDefinition>,
-        allowToolCall: Boolean,
-        sessionMessageCount: Int,
     ): TurnTelemetry? {
         val diagnosticsContext =
             PromptCacheDiagnosticsContext(
                 requestModelId = prepared.requestModelId,
-                chatId = options.chatId,
-                systemPrompt = systemPrompt,
-                toolNames = availableTools.map { it.name },
+                chatId = inputs.options.chatId,
+                systemPrompt = inputs.systemPrompt,
+                toolNames = inputs.availableTools.map { it.name },
                 frozenSidecarCount = prepared.sidecarCaptureForDiagnostics.frozenOnWire.size,
-                liveSidecarPresent = !contextSidecars.isNullOrBlank(),
-                sessionMessageCount = sessionMessageCount,
+                liveSidecarPresent = !inputs.contextSidecars.isNullOrBlank(),
+                sessionMessageCount = inputs.sessionMessages.size,
             )
         promptCache.logPromptCacheDiagnostics(
             PromptCacheDiagnosticsPort.Turn(
-                sequenceIndex = options.telemetrySequenceIndex,
+                sequenceIndex = inputs.options.telemetrySequenceIndex,
                 inputTokens = response.inputTokens,
                 cacheReadInputTokens = response.cacheReadInputTokens,
                 messages = prepared.messages,
-                allowToolCall = allowToolCall,
+                allowToolCall = inputs.allowToolCall,
                 toolCalls = toolCalls,
                 appendOnlyClears = prepared.appendOnlyClears,
                 appendOnlyLastClearReason = prepared.appendOnlyLastClearReason,
@@ -202,12 +211,12 @@ internal class OpenAiSdkSingleTurn(
                     cacheReadInputTokens = response.cacheReadInputTokens,
                     cacheWriteInputTokens = response.cacheWriteInputTokens,
                     costUsd = response.costUsd,
-                    savedPricing = options.apiModelPricing,
+                    savedPricing = inputs.options.apiModelPricing,
                 ).also { row ->
                     host.logTurnTelemetry(
                         row = row,
                         messages = prepared.messages,
-                        allowToolCall = allowToolCall,
+                        allowToolCall = inputs.allowToolCall,
                         toolCalls = toolCalls,
                         appendOnlyClears = prepared.appendOnlyClears,
                     )

@@ -42,16 +42,20 @@ internal interface OpenAiTurnStreamingHost : OpenAiTurnLogging {
     val baseUrl: String?
 }
 
-/** Request-assembly hooks: sampling, tools, and provider chat extras. */
-internal interface OpenAiChatRequestHost : OpenAiTurnLogging {
+/** Wire-session mapping hooks, used by [OpenAiWireSessionMapper] only. */
+internal interface OpenAiWireMappingHost : OpenAiTurnLogging {
     val modelId: String
-    val provider: String
     val maxImages: Int
-    val useStrictToolSchemas: Boolean
     val decryptBytes: ((ByteArray) -> ByteArray?)?
     val wireMapper: OpenAiWireMessageMapper
 
     fun supportsExplicitCacheControl(requestModelId: String): Boolean
+}
+
+/** Request-params hooks: sampling, tools, and provider chat extras, used by [OpenAiChatRequestAssembler] only. */
+internal interface OpenAiChatParamsHost {
+    val provider: String
+    val useStrictToolSchemas: Boolean
 
     fun supportsClientToolsForModel(requestModelId: String): Boolean
 
@@ -129,12 +133,14 @@ internal interface OpenAiSingleTurnHost : OpenAiTurnLogging {
  * Full host surface implemented once by [BaseOpenAiSdkInferenceService]'s forwarding
  * object. Extracted collaborators depend only on the narrow contract they use
  * ([OpenAiTurnLogging], [OpenAiPromptCacheHost], [OpenAiTurnStreamingHost],
- * [OpenAiChatRequestHost], or [OpenAiSingleTurnHost]), never on this composite.
+ * [OpenAiWireMappingHost], [OpenAiChatParamsHost], or [OpenAiSingleTurnHost]), never
+ * on this composite.
  */
 internal interface OpenAiSdkTurnHost :
     OpenAiPromptCacheHost,
     OpenAiTurnStreamingHost,
-    OpenAiChatRequestHost,
+    OpenAiWireMappingHost,
+    OpenAiChatParamsHost,
     OpenAiSingleTurnHost
 
 internal fun String.toOpenAiApiProviderOrNull(): ApiProvider? =

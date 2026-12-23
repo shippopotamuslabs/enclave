@@ -348,7 +348,12 @@ abstract class BaseOpenAiSdkInferenceService(
     private val appendOnlySession = OpenAiAppendOnlySession(turnHost)
     private val promptCacheLog: PromptCacheDiagnosticsPort =
         promptCacheDiagnostics ?: OpenAiPromptCacheLog(turnHost)
-    private val chatRequestAssembler = OpenAiChatRequestAssembler(turnHost, appendOnlySession)
+    private val chatRequestAssembler =
+        OpenAiChatRequestAssembler(
+            paramsHost = turnHost,
+            wireMappingHost = turnHost,
+            appendOnlySession = appendOnlySession,
+        )
     private val turnStream = OpenAiSdkTurnStream(turnHost)
     private val singleTurn =
         OpenAiSdkSingleTurn(
