@@ -23,7 +23,7 @@ fun NavGraphBuilder.settingsGraph(
         settingsMainRoute(onNavigate, onPopBackStack, graphBackStackEntry, onNavigateToProfileBuilder)
         settingsByokConfigureRoute(onNavigate, onPopBackStack)
         settingsTtsConfigureRoute(onPopBackStack)
-        settingsLiveVoiceConfigureRoute(onPopBackStack, graphBackStackEntry)
+        settingsLiveVoiceConfigureRoute(onPopBackStack)
         settingsMediaConfigureRoute(onPopBackStack, graphBackStackEntry)
         settingsByokCustomHeadersRoute(onPopBackStack)
         settingsLocalModelConfigureRoute(onPopBackStack, graphBackStackEntry)

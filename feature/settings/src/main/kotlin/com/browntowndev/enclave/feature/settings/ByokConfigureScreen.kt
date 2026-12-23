@@ -14,7 +14,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 @Composable
 internal fun LiveVoiceConfigureRoute(
     onNavigateBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
+    viewModel: LiveVoiceConfigureViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)

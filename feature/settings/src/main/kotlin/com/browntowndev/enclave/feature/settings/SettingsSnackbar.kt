@@ -25,6 +25,10 @@ internal fun rememberSettingsSnackbarHostState(viewModel: TtsConfigureViewModel)
     rememberSettingsSnackbarHostState(viewModel.snackbarMessages)
 
 @Composable
+internal fun rememberSettingsSnackbarHostState(viewModel: LiveVoiceConfigureViewModel): SnackbarHostState =
+    rememberSettingsSnackbarHostState(viewModel.snackbarMessages)
+
+@Composable
 private fun rememberSettingsSnackbarHostState(snackbarMessages: Flow<String>): SnackbarHostState {
     val snackbarHostState = remember { SnackbarHostState() }
 

@@ -273,7 +273,7 @@ class SettingsUiStateFactory
          * gets an inert default here, once, instead of per-destination fake
          * flows at each call site.
          */
-        // ENC-943 (LongParameterList, 13 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         internal fun observeDestinationUiState(
             persistedSettings: Flow<SettingsData>,
@@ -285,6 +285,7 @@ class SettingsUiStateFactory
             authState: Flow<AuthState>,
             apiState: StateFlow<ApiProvidersTransientState>,
             ttsState: StateFlow<TtsProvidersTransientState> = MutableStateFlow(TtsProvidersTransientState()),
+            liveVoiceState: StateFlow<LiveVoiceProvidersTransientState> = MutableStateFlow(LiveVoiceProvidersTransientState()),
             searchSkillState: StateFlow<SearchSkillTransientState>,
             deletionState: StateFlow<DeletionTransientState>,
             currentTavilyApiKey: StateFlow<String>,
@@ -306,7 +307,7 @@ class SettingsUiStateFactory
                     localModelsState = MutableStateFlow(LocalModelsTransientState()),
                     apiState = apiState,
                     ttsState = ttsState,
-                    liveVoiceState = MutableStateFlow(LiveVoiceProvidersTransientState()),
+                    liveVoiceState = liveVoiceState,
                     mediaState = MutableStateFlow(MediaProvidersTransientState()),
                     searchSkillState = searchSkillState,
                     assignmentsState = MutableStateFlow(AssignmentDialogTransientState()),
