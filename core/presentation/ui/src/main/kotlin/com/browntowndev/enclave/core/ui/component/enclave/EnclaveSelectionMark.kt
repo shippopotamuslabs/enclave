@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,16 +18,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * Neo-brutalist grid selection mark (square tile, not a Material circular checkbox).
+ * Grid selection mark (square tile, not a Material circular checkbox):
+ * a plain spec-shaped fill with no toggle semantics of its own — every
+ * production parent owns selection through its own clickable surface, so
+ * the mark stays a passive indicator (ENC-1068). The former surface
+ * engine drew only this fill under the Tonal borderless, shadowless
+ * policy; a plain [background] in the spec panel shape renders the same
+ * pixels without the engine node.
  */
 @Composable
 fun EnclaveSelectionMark(
     selected: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val borderColor = enclaveBorderColor()
     val backgroundColor =
         if (selected) {
             MaterialTheme.colorScheme.primary
@@ -40,11 +47,7 @@ fun EnclaveSelectionMark(
                 .size(28.dp)
                 .semantics {
                     contentDescription = if (selected) "Selected" else "Not selected"
-                }.enclaveSurface(
-                    backgroundColor = backgroundColor,
-                    borderColor = borderColor,
-                    withShadow = selected,
-                ),
+                }.background(backgroundColor, EnclaveThemeAccessor.shapes.panel),
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
