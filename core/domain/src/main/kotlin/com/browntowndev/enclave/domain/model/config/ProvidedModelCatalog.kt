@@ -92,5 +92,7 @@ object ProvidedModelCatalog {
             ),
         )
 
+    val modelIds: Set<String> get() = models.map { it.modelId }.toSet()
+
     fun findByModelId(modelId: String?): ProvidedCatalogModel? = models.firstOrNull { it.modelId == modelId }
 }

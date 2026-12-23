@@ -200,6 +200,64 @@ private fun EnabledModelRow(
     }
 }
 
+private val previewEnabledModels =
+    listOf(
+        EnabledModelUi(
+            id = "anthropic/claude-sonnet-4.5",
+            displayName = "Anthropic: Claude Sonnet 4.5",
+            lab = "anthropic",
+            priceLabel = "$3.00 in / $15.00 out per 1M tokens",
+            contextLabel = "1,000,000 context",
+            capabilityLabel = "Vision · Reasoning",
+            isEnabled = true,
+        ),
+        EnabledModelUi(
+            id = "deepseek/deepseek-chat-v3.1",
+            displayName = "DeepSeek: DeepSeek V3.1",
+            lab = "deepseek",
+            priceLabel = "$0.25 in / $0.95 out per 1M tokens",
+            contextLabel = "163,840 context",
+            capabilityLabel = "Reasoning",
+            isEnabled = false,
+        ),
+        EnabledModelUi(
+            id = "google/gemini-3-flash-preview",
+            displayName = "Google: Gemini 3 Flash Preview",
+            lab = "google",
+            priceLabel = "$0.50 in / $3.00 out per 1M tokens",
+            contextLabel = "1,048,576 context",
+            capabilityLabel = "Vision · Reasoning",
+            isEnabled = false,
+        ),
+        EnabledModelUi(
+            id = "google/gemini-3.1-pro-preview",
+            displayName = "Google: Gemini 3.1 Pro Preview",
+            lab = "google",
+            priceLabel = "$2.00 in / $12.00 out per 1M tokens",
+            contextLabel = "1,048,576 context",
+            capabilityLabel = "Vision · Reasoning",
+            isEnabled = false,
+        ),
+        EnabledModelUi(
+            id = "openai/gpt-5",
+            displayName = "OpenAI: GPT-5",
+            lab = "openai",
+            priceLabel = "$1.25 in / $10.00 out per 1M tokens",
+            contextLabel = "400,000 context",
+            capabilityLabel = "Vision · Reasoning",
+            isEnabled = true,
+        ),
+        EnabledModelUi(
+            id = "x-ai/grok-4.20",
+            displayName = "SpaceXSI: Grok 4.20",
+            lab = "x-ai",
+            priceLabel = "$1.25 in / $2.50 out per 1M tokens",
+            contextLabel = "2,000,000 context",
+            capabilityLabel = "Vision · Reasoning",
+            isEnabled = false,
+        ),
+    )
+
 @Preview(showBackground = true, name = "Enabled Models Section")
 @Composable
 private fun PreviewEnabledModelsList() {
@@ -209,14 +267,12 @@ private fun PreviewEnabledModelsList() {
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
             EnabledModelsList(
                 state =
-                    buildEnabledModelsUiState(
-                        enabledState =
-                            com.browntowndev.enclave.domain.model.config.EnabledModelsState(
-                                enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
-                                isSeeded = true,
-                            ),
-                        transient = EnabledModelsTransientState(tab = ModelConfigurationTabUi.ENABLED_MODELS),
-                        defaultModels = emptyList(),
+                    EnabledModelsUiState(
+                        tab = ModelConfigurationTabUi.ENABLED_MODELS,
+                        labs = listOf("anthropic", "deepseek", "google", "openai", "x-ai"),
+                        models = previewEnabledModels,
+                        enabledCount = 2,
+                        totalCount = 6,
                     ),
                 onSearchQueryChange = {},
                 onLabChange = {},

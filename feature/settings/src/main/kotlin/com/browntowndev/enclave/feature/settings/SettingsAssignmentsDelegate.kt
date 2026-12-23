@@ -52,6 +52,34 @@ internal class SettingsAssignmentsDelegate
             }
         }
 
+        fun onModelConfigurationTabChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            tab: ModelConfigurationTabUi,
+        ) {
+            enabledModelsTransient.update { it.copy(tab = tab, blockedMessage = null) }
+        }
+
+        fun onEnabledModelsSearchQueryChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            query: String,
+        ) {
+            enabledModelsTransient.update { it.copy(searchQuery = query, blockedMessage = null) }
+        }
+
+        fun onEnabledModelsLabChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            lab: String?,
+        ) {
+            enabledModelsTransient.update { it.copy(selectedLab = lab, blockedMessage = null) }
+        }
+
+        fun onEnabledModelsSortChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            sort: EnabledModelsSortUi,
+        ) {
+            enabledModelsTransient.update { it.copy(sort = sort, blockedMessage = null) }
+        }
+
         /**
          * Toggles one catalog model through the allowlist use case (ENC-644).
          * The current catalog ids seed an unseeded store as the baseline, so
@@ -76,10 +104,7 @@ internal class SettingsAssignmentsDelegate
                     assignmentUseCases.setModelEnabled(
                         modelId = modelId,
                         enabled = enabled,
-                        baselineModelIds =
-                            ProvidedModelCatalog.models
-                                .map { it.modelId }
-                                .toSet(),
+                        baselineModelIds = ProvidedModelCatalog.modelIds,
                     )
                 enabledModelsTransient.update { current ->
                     when (outcome) {

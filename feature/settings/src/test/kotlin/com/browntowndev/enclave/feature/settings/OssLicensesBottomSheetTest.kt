@@ -2,9 +2,12 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -388,6 +391,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val clearExaApiKeyUseCase = FakeClearExaApiKeyUseCase()
     val updateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase()
     val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
+    val enabledModelsPort = FakeEnabledModelsPort()
 
     val settingsUseCases =
         SettingsUseCasesImpl(
@@ -449,15 +453,15 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     clearDefaultModel = FakeClearDefaultModelUseCase(),
                     resolveAssignedModelSelection = FakeResolveAssignedModelSelectionUseCase(),
                     observeEnabledModels =
-                        com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase(
-                            com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+                        ObserveEnabledModelsUseCase(
+                            enabledModelsPort,
                         ),
                     setModelEnabled =
-                        com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase(
-                            com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard(
-                                com.browntowndev.enclave.core.testing.FakeEnabledModelsPort(),
+                        SetModelEnabledUseCase(
+                            EnabledModelsGuard(
+                                enabledModelsPort,
                             ),
-                            com.browntowndev.enclave.core.testing.FakeDefaultModelPort(),
+                            FakeDefaultModelPort(),
                         ),
                 ),
             deletion =

@@ -217,8 +217,7 @@ internal data class SettingsRepositoryMetaSlice(
     val defaultModels: List<DefaultModelAssignment>,
     val authState: AuthState,
     val entitlementState: EntitlementState,
-    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState =
-        com.browntowndev.enclave.domain.model.config.EnabledModelsState(),
+    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState,
 )
 
 internal data class SettingsRepositorySlice(
@@ -231,8 +230,7 @@ internal data class SettingsRepositorySlice(
     val defaultModels: List<DefaultModelAssignment>,
     val authState: AuthState,
     val entitlementState: EntitlementState,
-    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState =
-        com.browntowndev.enclave.domain.model.config.EnabledModelsState(),
+    val enabledModelsState: com.browntowndev.enclave.domain.model.config.EnabledModelsState,
 )
 
 internal data class SettingsEditorPrimarySlice(
@@ -255,7 +253,7 @@ internal data class SettingsEditorSecondarySlice(
 internal data class SettingsEditorTertiarySlice(
     val memoriesState: MemoriesTransientState,
     val dataControlsState: DataControlsTransientState,
-    val enabledModelsTransient: EnabledModelsTransientState = EnabledModelsTransientState(),
+    val enabledModelsTransient: EnabledModelsTransientState,
 )
 
 internal data class SettingsEditorSlice(
@@ -272,7 +270,7 @@ internal data class SettingsEditorSlice(
     val deletionState: DeletionTransientState,
     val memoriesState: MemoriesTransientState,
     val dataControlsState: DataControlsTransientState,
-    val enabledModelsTransient: EnabledModelsTransientState = EnabledModelsTransientState(),
+    val enabledModelsTransient: EnabledModelsTransientState,
 )
 
 internal data class SettingsSearchKeysSlice(

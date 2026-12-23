@@ -110,7 +110,7 @@ internal fun selectableProvidedAssetsForSlot(
     enabledModelsState: EnabledModelsState = EnabledModelsState(),
 ): List<ProvidedModelAssetUi> =
     if (isSignedIn && modelType.isProvidedEligible) {
-        val catalogIds = ProvidedModelCatalog.models.map { it.modelId }.toSet()
+        val catalogIds = ProvidedModelCatalog.modelIds
         val effectiveIds = enabledModelsState.effectiveEnabledIds(catalogIds)
         ProvidedModelCatalog.models
             .filter { it.modelId in effectiveIds }
