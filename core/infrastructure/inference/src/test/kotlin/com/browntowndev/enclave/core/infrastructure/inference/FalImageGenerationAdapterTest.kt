@@ -4,9 +4,11 @@ import com.browntowndev.enclave.core.infrastructure.inference.media.FalImageGene
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
+import com.browntowndev.enclave.domain.model.media.ReferenceImageField
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -173,6 +175,88 @@ class FalImageGenerationAdapterTest {
 
             assertTrue(result.isFailure)
             assertTrue(result.exceptionOrNull()?.message?.contains("upstream_error") == true)
+        }
+
+    @Test
+    fun generateImage_nestedSchemaField_shapesReferenceImageAsUrlObject() =
+        runTest {
+            providedMediaClient.result =
+                buildJsonObject { put("image_url", "https://cdn.test/image.png") }
+            falService.resolveMediaBytesResult = "png".toByteArray()
+            val reference = "ref".toByteArray()
+            val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(reference)}"
+
+            val result =
+                adapter.generateImage(
+                    prompt = "draw",
+                    vaultCredentialId = null,
+                    modelId = "vendor/custom",
+                    settings = ImageGenerationSettings(),
+                    referenceImage = reference,
+                    supportsEdit = true,
+                    referenceImageField = ReferenceImageField(name = "image", nestedUrlObject = true),
+                )
+
+            assertTrue(result.isSuccess)
+            val body = providedMediaClient.calls.single().body
+            assertEquals(dataUri, body["image"]?.jsonObject?.get("url")?.jsonPrimitive?.content)
+            assertNull(body["image_url"])
+        }
+
+    @Test
+    fun generateImage_flatSchemaField_shapesReferenceImageUnderDeclaredName() =
+        runTest {
+            providedMediaClient.result =
+                buildJsonObject { put("image_url", "https://cdn.test/image.png") }
+            falService.resolveMediaBytesResult = "png".toByteArray()
+            val reference = "ref".toByteArray()
+            val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(reference)}"
+
+            val result =
+                adapter.generateImage(
+                    prompt = "draw",
+                    vaultCredentialId = null,
+                    modelId = "vendor/custom",
+                    settings = ImageGenerationSettings(),
+                    referenceImage = reference,
+                    supportsEdit = true,
+                    referenceImageField = ReferenceImageField(name = "input_image", nestedUrlObject = false),
+                )
+
+            assertTrue(result.isSuccess)
+            val body = providedMediaClient.calls.single().body
+            assertEquals(dataUri, body["input_image"]?.jsonPrimitive?.content)
+        }
+
+    @Test
+    fun generateImage_withoutSchemaField_defaultsToFlatImageUrlRegardlessOfModelId() =
+        runTest {
+            providedMediaClient.result =
+                buildJsonObject { put("image_url", "https://cdn.test/image.png") }
+            falService.resolveMediaBytesResult = "png".toByteArray()
+            val reference = "ref".toByteArray()
+            val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(reference)}"
+
+            // ENC-950: no schema descriptor -> fal queue flat default for
+            // every model id; the id text itself never selects the shape
+            // (the former "kontext" substring branch is deleted).
+            listOf("fal-ai/flux-pro/kontext", "vendor/plain").forEach { modelId ->
+                val result =
+                    adapter.generateImage(
+                        prompt = "draw",
+                        vaultCredentialId = null,
+                        modelId = modelId,
+                        settings = ImageGenerationSettings(),
+                        referenceImage = reference,
+                        supportsEdit = true,
+                    )
+                assertTrue(result.isSuccess)
+            }
+
+            providedMediaClient.calls.forEach { call ->
+                assertEquals(dataUri, call.body["image_url"]?.jsonPrimitive?.content)
+                assertNull(call.body["image"])
+            }
         }
 
     @Test

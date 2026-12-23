@@ -8,7 +8,9 @@ import javax.inject.Inject
 /**
  * ENC-1165: there is no Provided music function, so cloud music
  * generation has no server-side path and fails unsupported instead of
- * calling a provider API directly from the device.
+ * calling a provider API directly from the device. ENC-950: an
+ * unselected model surfaces first as a visible configuration failure;
+ * no default model is ever substituted.
  */
 class MusicGenerationPortImpl
     @Inject
@@ -17,10 +19,18 @@ class MusicGenerationPortImpl
             prompt: String,
             provider: MediaProviderAsset,
             settings: GenerationSettings,
-        ): Result<ByteArray> =
-            Result.failure(
+        ): Result<ByteArray> {
+            if (provider.modelName.isNullOrBlank()) {
+                return Result.failure(
+                    IllegalStateException(
+                        "No model selected for this music provider. Select a model in Settings.",
+                    ),
+                )
+            }
+            return Result.failure(
                 UnsupportedOperationException(
                     "Music generation is not available through Enclave functions yet.",
                 ),
             )
+        }
     }

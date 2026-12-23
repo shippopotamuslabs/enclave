@@ -3,6 +3,11 @@ package com.browntowndev.enclave.core.infrastructure.inference.repository
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.media.ImageInputRequirement
+import com.browntowndev.enclave.domain.model.media.ModelGenerationInputSchema
+import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
+import com.browntowndev.enclave.domain.model.media.OutputMediaKind
+import com.browntowndev.enclave.domain.model.media.OutputMediaUrlPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -58,22 +63,121 @@ class DiscoveredApiModelCapabilitySupportTest {
 
     @Test
     @Tag("characterization")
-    fun `fal models keep their declared tasks`() {
+    fun `fal models keep declared flags and tasks without name derivation`() {
         val model =
             DiscoveredApiModel(
                 id = "fal-ai/flux-pro/kontext",
                 name = "FLUX Pro Kontext",
+                isImageGenerationCapable = true,
                 tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
             )
 
-        val result =
-            model.applyCatalogCapabilities(
-                provider = ApiProvider.FAL,
-                supportedGenerationMethods = listOf("image"),
-            )
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
 
         assertTrue(result?.isImageGenerationCapable == true)
         assertEquals(setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE), result?.tasks)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `fal image capability derives from output schema kind alone`() {
+        val model =
+            DiscoveredApiModel(
+                id = "vendor/custom-1",
+                outputSchema =
+                    ModelGenerationOutputSchema(
+                        mediaUrlPaths =
+                            listOf(
+                                OutputMediaUrlPath(
+                                    segments = listOf("images", OutputMediaUrlPath.ARRAY_ANY, "url"),
+                                    kind = OutputMediaKind.IMAGE,
+                                ),
+                            ),
+                    ),
+            )
+
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
+
+        assertTrue(result?.isImageGenerationCapable == true)
+        assertEquals(setOf(MediaTask.TEXT_TO_IMAGE), result?.tasks)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `fal video tasks derive from output kind and required image input`() {
+        val model =
+            DiscoveredApiModel(
+                id = "vendor/custom-2",
+                inputSchema = ModelGenerationInputSchema(imageInput = ImageInputRequirement.REQUIRED),
+                outputSchema =
+                    ModelGenerationOutputSchema(
+                        mediaUrlPaths =
+                            listOf(
+                                OutputMediaUrlPath(
+                                    segments = listOf("video", "url"),
+                                    kind = OutputMediaKind.VIDEO,
+                                ),
+                            ),
+                    ),
+            )
+
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
+
+        assertTrue(result?.isVideoGenerationCapable == true)
+        assertEquals(setOf(MediaTask.TEXT_TO_VIDEO, MediaTask.IMAGE_TO_VIDEO), result?.tasks)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `fal audio capability derives from audio output kind`() {
+        val model =
+            DiscoveredApiModel(
+                id = "vendor/custom-3",
+                outputSchema =
+                    ModelGenerationOutputSchema(
+                        mediaUrlPaths =
+                            listOf(
+                                OutputMediaUrlPath(
+                                    segments = listOf("audio", "url"),
+                                    kind = OutputMediaKind.AUDIO,
+                                ),
+                            ),
+                    ),
+            )
+
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
+
+        assertTrue(result?.isAudioGenerationCapable == true)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `fal edit task derives from image input requirement on declared image model`() {
+        val model =
+            DiscoveredApiModel(
+                id = "vendor/custom-4",
+                isImageGenerationCapable = true,
+                tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                inputSchema = ModelGenerationInputSchema(imageInput = ImageInputRequirement.OPTIONAL),
+            )
+
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
+
+        assertEquals(setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE), result?.tasks)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `fal model id substrings alone grant no media capability`() {
+        val model = DiscoveredApiModel(id = "fal-ai/flux-pro/video-audio-music")
+
+        val result = model.applyCatalogCapabilities(provider = ApiProvider.FAL)
+
+        assertFalse(result?.isImageGenerationCapable == true)
+        assertFalse(result?.isVideoGenerationCapable == true)
+        assertFalse(result?.isAudioGenerationCapable == true)
+        assertFalse(result?.isChatCapable == true)
+        assertEquals(emptySet<MediaTask>(), result?.tasks)
     }
 
     @Test

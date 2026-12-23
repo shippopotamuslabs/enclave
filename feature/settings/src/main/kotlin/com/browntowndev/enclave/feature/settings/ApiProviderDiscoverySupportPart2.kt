@@ -29,10 +29,6 @@ internal fun List<DiscoveredApiModel>.filterTtsModels(provider: ApiProvider): Li
 
 internal fun List<DiscoveredApiModel>.filterChatModels(): List<DiscoveredApiModel> = filter { it.isChatCapable }
 
-internal fun String.isFalTtsModelCandidate(): Boolean = ApiProviderModelPolicy.isFalTtsModelCandidate(this)
-
-internal fun String.isFalMusicModelCandidate(): Boolean = ApiProviderModelPolicy.isFalMusicModelCandidate(this)
-
 internal fun ApiModelAssetUi.toDiscoveryScope(): ApiModelDiscoveryScope =
     ApiModelDiscoveryScope(
         provider = provider.toDomain(),

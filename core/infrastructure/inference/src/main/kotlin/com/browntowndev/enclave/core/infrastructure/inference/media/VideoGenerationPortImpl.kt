@@ -35,6 +35,17 @@ class VideoGenerationPortImpl
                 )
             }
 
+            // ENC-950: an unselected fal model is a visible configuration
+            // failure — no default model is ever substituted. The selected
+            // id (any fal model, listed or not) is forwarded as-is.
+            val selectedModelId =
+                provider.modelName?.trim()?.takeIf { it.isNotBlank() }
+                    ?: return Result.failure(
+                        IllegalStateException(
+                            "No fal model selected for this media provider. Select a model in Settings.",
+                        ),
+                    )
+
             val referenceImageBytes =
                 (settings as? VisualGenerationSettings)?.referenceImageUri?.let { uri ->
                     studioRepository.readMediaBytes(uri)
@@ -44,7 +55,7 @@ class VideoGenerationPortImpl
                 prompt = prompt,
                 vaultCredentialId =
                     ByokVaultCredentialMarker.vaultCredentialIdFromAlias(provider.credentialAlias),
-                modelId = provider.modelName ?: "fal-ai/minimax/video-01",
+                modelId = selectedModelId,
                 settings = settings,
                 referenceImage = referenceImageBytes,
                 supportsImageToVideo = MediaTask.IMAGE_TO_VIDEO in provider.tasks,

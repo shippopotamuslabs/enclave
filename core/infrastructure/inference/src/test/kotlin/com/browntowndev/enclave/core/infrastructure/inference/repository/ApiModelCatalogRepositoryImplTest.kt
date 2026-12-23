@@ -32,12 +32,15 @@ class ApiModelCatalogRepositoryImplTest {
         }
 
     @Test
-    fun `fetchModels serves featured fal models with media tasks`() =
+    fun `fetchModels serves no fal rows and fetchModel returns null for fal ids`() =
         runTest {
+            // ENC-950: fal is discovery-only (no curated seed); the
+            // configure UI falls back to manual model-ID entry, and
+            // generation forwards only the user-selected ID.
             val catalog = repo.fetchModels(ApiProvider.FAL, apiKey = "key")
 
-            assertTrue(catalog.models.map { it.id }.contains("fal-ai/flux-pro/kontext"))
-            assertTrue(catalog.models.none { it.isChatCapable })
+            assertTrue(catalog.models.isEmpty())
+            assertNull(repo.fetchModel(ApiProvider.FAL, "key", "fal-ai/flux-pro/kontext"))
         }
 
     @Test

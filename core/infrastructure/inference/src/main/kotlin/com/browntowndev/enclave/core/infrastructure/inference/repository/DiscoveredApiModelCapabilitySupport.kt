@@ -2,6 +2,10 @@ package com.browntowndev.enclave.core.infrastructure.inference.repository
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.media.OutputMediaKind
+
+internal fun DiscoveredApiModel.outputHasKind(kind: OutputMediaKind): Boolean =
+    outputSchema?.mediaUrlPaths?.any { it.kind == kind } == true
 
 internal fun String.mediaHintMatches(value: String): Boolean = contains(value, ignoreCase = true)
 
@@ -11,8 +15,9 @@ internal fun String.startsWithAny(vararg values: String): Boolean = values.any {
 
 /**
  * Applies catalog capability derivation for [provider]: blacklisted ids return null, media
- * flags are derived from the id and generation methods, and non-FAL models get tasks
- * derived from their media flags (FAL models keep their declared tasks).
+ * flags are derived per provider, and non-FAL models get tasks derived from their media
+ * flags. FAL models keep their declared tasks plus schema-derived tasks (ENC-950):
+ * capabilities come from declared flags and input/output schema signals, never the id.
  */
 internal fun DiscoveredApiModel.applyCatalogCapabilities(
     provider: ApiProvider,
@@ -35,11 +40,7 @@ internal fun DiscoveredApiModel.applyCatalogCapabilities(
             supportedGenerationMethods = supportedGenerationMethods,
             isVideoGenOverride = isVideoGenOverride,
         )
-    val isMusicGen =
-        resolveIsMusicGen(
-            provider = provider,
-            supportedGenerationMethods = supportedGenerationMethods,
-        )
+    val isMusicGen = resolveIsMusicGen(provider = provider)
     val isMediaOnly =
         resolveIsMediaOnly(
             isImageGen = isImageGen,
@@ -84,9 +85,10 @@ private fun DiscoveredApiModel.resolveIsImageGen(
             id.mediaHintMatchesAny("imagen-3", "nano-banana") || predictImagen
         }
         ApiProvider.XAI -> isImageGenOverride ?: false
-        ApiProvider.FAL ->
-            supportedGenerationMethods.any { it.mediaHintMatches("image") } ||
-                id.mediaHintMatchesAny("flux", "imagen", "seedream", "recraft", "ideogram", "stable-diffusion")
+        // ENC-950: fal capabilities come from discovered metadata only —
+        // the declared flag or an IMAGE output-schema kind. The model id
+        // text never grants capability.
+        ApiProvider.FAL -> isImageGenerationCapable || outputHasKind(OutputMediaKind.IMAGE)
         else -> false
     }
 
@@ -100,9 +102,8 @@ private fun DiscoveredApiModel.resolveIsVideoGen(
             id.contains("veo", ignoreCase = true) ||
                 supportedGenerationMethods.any { it.equals("predictLongRunning", ignoreCase = true) }
         ApiProvider.XAI -> isVideoGenOverride ?: false
-        ApiProvider.FAL ->
-            supportedGenerationMethods.any { it.mediaHintMatches("video") } ||
-                id.mediaHintMatchesAny("video", "kling", "seedance", "wan", "hailuo")
+        // ENC-950: declared flag or VIDEO output-schema kind only.
+        ApiProvider.FAL -> isVideoGenerationCapable || outputHasKind(OutputMediaKind.VIDEO)
         else -> false
     }
 

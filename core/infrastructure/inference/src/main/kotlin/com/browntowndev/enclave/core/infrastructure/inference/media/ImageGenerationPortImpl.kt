@@ -3,9 +3,12 @@ package com.browntowndev.enclave.core.infrastructure.inference.media
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.ImageGenerationPort
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaTask
@@ -14,8 +17,10 @@ import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
+import com.browntowndev.enclave.domain.model.media.ReferenceImageField
 import com.browntowndev.enclave.domain.model.media.VisualGenerationSettings
 import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 class ImageGenerationPortImpl
@@ -26,6 +31,9 @@ class ImageGenerationPortImpl
         private val gpuCapabilityPort: GpuCapabilityPort,
         private val localStableDiffusionImageGenerator: LocalStableDiffusionImageGenerator,
         private val falAdapter: FalImageGenerationAdapter,
+        private val apiModelCatalog: ApiModelCatalogPort,
+        private val apiKeyProvider: ApiKeyProviderPort,
+        private val loggingPort: LoggingPort,
     ) : ImageGenerationPort {
         override suspend fun generateImage(
             prompt: String,
@@ -141,16 +149,7 @@ class ImageGenerationPortImpl
             referenceImageBytes: ByteArray?,
         ): Result<List<ByteArray>> =
             when (provider.provider) {
-                ApiProvider.FAL ->
-                    falAdapter.generateImage(
-                        prompt = prompt,
-                        vaultCredentialId =
-                            ByokVaultCredentialMarker.vaultCredentialIdFromAlias(provider.credentialAlias),
-                        modelId = provider.modelName ?: "fal-ai/flux-pro/kontext",
-                        settings = settings,
-                        referenceImage = referenceImageBytes,
-                        supportsEdit = MediaTask.EDIT_IMAGE in provider.tasks,
-                    )
+                ApiProvider.FAL -> generateFalImage(prompt, provider, settings, referenceImageBytes)
                 else ->
                     Result.failure(
                         UnsupportedOperationException(
@@ -159,4 +158,81 @@ class ImageGenerationPortImpl
                         ),
                     )
             }
+
+        /**
+         * ENC-950: an unselected fal model is a visible configuration
+         * failure — no default model is ever substituted. The selected
+         * id (any fal model, listed or not) is forwarded as-is.
+         */
+        private suspend fun generateFalImage(
+            prompt: String,
+            provider: MediaProviderAsset,
+            settings: GenerationSettings,
+            referenceImageBytes: ByteArray?,
+        ): Result<List<ByteArray>> {
+            val selectedModelId =
+                provider.modelName?.trim()?.takeIf { it.isNotBlank() }
+                    ?: return Result.failure(
+                        IllegalStateException(
+                            "No fal model selected for this media provider. Select a model in Settings.",
+                        ),
+                    )
+            val supportsEdit = MediaTask.EDIT_IMAGE in provider.tasks
+            return falAdapter.generateImage(
+                prompt = prompt,
+                vaultCredentialId =
+                    ByokVaultCredentialMarker.vaultCredentialIdFromAlias(provider.credentialAlias),
+                modelId = selectedModelId,
+                settings = settings,
+                referenceImage = referenceImageBytes,
+                supportsEdit = supportsEdit,
+                referenceImageField =
+                    resolveReferenceImageField(
+                        provider = provider,
+                        modelId = selectedModelId,
+                        referenceImageBytes = referenceImageBytes,
+                        supportsEdit = supportsEdit,
+                    ),
+            )
+        }
+
+        /**
+         * Best-effort schema lookup for the reference-image field shape
+         * (ENC-950), mirroring `ResolveMediaProviderCapabilitiesUseCase`:
+         * an absent descriptor leaves the adapter's fal-queue flat
+         * default in place. Lookup failures are logged (message only,
+         * never the api key) before falling back to that default.
+         * Cancellation always propagates.
+         */
+        private suspend fun resolveReferenceImageField(
+            provider: MediaProviderAsset,
+            modelId: String,
+            referenceImageBytes: ByteArray?,
+            supportsEdit: Boolean,
+        ): ReferenceImageField? {
+            if (referenceImageBytes == null || !supportsEdit) return null
+            return try {
+                val apiKey = apiKeyProvider.getApiKey(provider.credentialAlias).orEmpty()
+                apiModelCatalog
+                    .fetchModel(
+                        provider = ApiProvider.FAL,
+                        apiKey = apiKey,
+                        modelId = modelId,
+                        baseUrl = provider.baseUrl,
+                    )?.inputSchema?.referenceImageField
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                loggingPort.warning(
+                    TAG,
+                    "fal reference-image schema lookup failed modelId=$modelId " +
+                        "provider=${provider.provider} error=${failure.message}",
+                )
+                null
+            }
+        }
+
+        private companion object {
+            const val TAG = "ImageGenerationPort"
+        }
     }
