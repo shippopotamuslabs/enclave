@@ -47,13 +47,21 @@ module.exports = async ({ github, context, core }) => {
     '---',
     'Updated by `.github/workflows/security-dependencies.yml` (ENC-951) on scheduled runs with non-zero findings only. Clean weekly runs do not comment here; close this issue manually once remediated.',
   ].join('\n');
-  const { data: openIssues } = await github.rest.issues.listForRepo({
-    owner: context.repo.owner,
-    repo: context.repo.repo,
-    state: 'open',
-    per_page: 100,
-  });
-  const existing = openIssues.find((i) => i.title === TITLE);
+  // Paginated exact-title search: page 1 alone would miss the
+  // tracking issue once a repo carries 100+ open issues (ENC-951).
+  let existing = null;
+  for (let page = 1; page <= 10 && !existing; page++) {
+    const { data: batch } = await github.rest.issues.listForRepo({
+      owner: context.repo.owner,
+      repo: context.repo.repo,
+      state: 'open',
+      per_page: 100,
+      page,
+    });
+    if (!batch.length) break;
+    existing = batch.find((i) => i.title === TITLE) || null;
+    if (batch.length < 100) break;
+  }
   if (existing) {
     await github.rest.issues.createComment({
       owner: context.repo.owner,

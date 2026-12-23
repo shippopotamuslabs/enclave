@@ -114,9 +114,17 @@ def parse_osv_lockfile(lf, json_path, adv_path, log_path):
     scanned = "?"
     try:
         with open(log_path) as fh:
-            m = re.search(r"found (\d+) packages", fh.read())
+            log_text = fh.read()
+        m = re.search(r"found (\d+) packages", log_text)
         if m:
-            scanned = m.group(1)
+            scanned = int(m.group(1))
+            # osv-scanner also logs "Filtered M local/unscannable
+            # package/s" (e.g. loose PyPI specifiers it cannot pin):
+            # those were never scanned, so they must not inflate the
+            # ingestion proof (ENC-951 fix round).
+            f = re.search(r"Filtered (\d+) local/unscannable", log_text)
+            if f:
+                scanned -= int(f.group(1))
     except OSError:
         pass
     vuln_packages = 0

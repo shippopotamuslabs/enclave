@@ -100,8 +100,8 @@ name: "Security — Dependency Scanning"
       # gitlink (its crates resolve into the root lock).
       - "Cargo.lock"
       - "Cargo.toml"
+      - "desktop/**/Cargo.toml"
       - "third_party/agent_core"
-      - "third_party/agent_core/Cargo.lock"
       - "third_party/classifier_core/Cargo.lock"
       - "third_party/classifier_core/Cargo.toml"
       - "third_party/docgen_core"
@@ -123,11 +123,14 @@ name: "Security — Dependency Scanning"
       - ".github/scripts/test_security_*"
   workflow_dispatch:
 
-# Same group shape as ci.yml (ENC-502). Schedule runs are never
-# cancelled (a superseded weekly scan finishing is worth more than
-# the compute it costs); superseded PR runs may cancel.
+# Group shape as ci.yml (ENC-502) but WITHOUT event_name (ENC-951
+# fix round): a cron run and a manual dispatch on the same ref must
+# serialize, or both can pass the tracker's dedupe check before
+# either creates the issue and open duplicates. Schedule runs are
+# never cancelled (a superseded weekly scan finishing is worth
+# more than the compute it costs); superseded PR runs may cancel.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least-privilege floor for the whole workflow. The only job that
@@ -203,7 +206,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/osv"
-          curl -fL -o "$RUNNER_TEMP/osv/osv-scanner" \
+          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/osv/osv-scanner" \
             "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
           echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/osv/osv-scanner" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/osv/osv-scanner"
@@ -339,6 +342,9 @@ jobs:
           CATALOG_RESULT: ${{ needs.osv-gradle-catalog.result }}
           TRACK_RESULT: ${{ needs.track-issues.result }}
           SCRIPT_RESULT: ${{ needs.script-tests.result }}
+          CARGO_EXEC_FAILED: ${{ needs.cargo-audit.outputs.exec_failed }}
+          OSV_EXEC_FAILED: ${{ needs.osv-lockfiles.outputs.exec_failed }}
+          CATALOG_EXEC_FAILED: ${{ needs.osv-gradle-catalog.outputs.exec_failed }}
           CARGO_TOTAL: ${{ needs.cargo-audit.outputs.findings_total }}
           OSV_TOTAL: ${{ needs.osv-lockfiles.outputs.findings_total }}
           CATALOG_TOTAL: ${{ needs.osv-gradle-catalog.outputs.findings_total }}
@@ -357,7 +363,33 @@ jobs:
           check_result "osv-gradle-catalog" "$CATALOG_RESULT"
           check_result "track-dependency-issues" "$TRACK_RESULT"
           check_result "script-tests" "$SCRIPT_RESULT"
+          # exec_failed outputs are read here (not dead writes): a
+          # scanner that reports exec_failed=true fails the run even
+          # if its job somehow concluded success. Uniform with the
+          # result checks above (ENC-951 item 3).
+          check_exec_failed() {
+            if [ "$2" = "true" ]; then
+              echo "::error::$1 reported exec_failed=true (execution failure)"
+              fail=1
+            fi
+          }
+          check_exec_failed "cargo-audit" "${CARGO_EXEC_FAILED:-}"
+          check_exec_failed "osv-lockfiles" "${OSV_EXEC_FAILED:-}"
+          check_exec_failed "osv-gradle-catalog" "${CATALOG_EXEC_FAILED:-}"
           total=$(( ${CARGO_TOTAL:-0} + ${OSV_TOTAL:-0} + ${CATALOG_TOTAL:-0} ))
+          # UNKNOWN presentation (ENC-951 item 10): a failed/cancelled
+          # scan job's partial total must never read as complete.
+          scan_unknown=0
+          for r in "$CARGO_RESULT" "$OSV_RESULT" "$CATALOG_RESULT"; do
+            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then scan_unknown=1; fi
+          done
+          cell() {
+            if [ "$1" = "failure" ] || [ "$1" = "cancelled" ]; then
+              echo "UNKNOWN (execution failure)"
+            else
+              echo "${2:-unknown}"
+            fi
+          }
           {
             echo "## Dependency scan — verdict (ENC-951)"
             echo ""
@@ -365,13 +397,17 @@ jobs:
             echo ""
             echo "| Ecosystem | Scan job result | Advisory instances |"
             echo "|---|---|---|"
-            echo "| crates.io (cargo-audit) | ${CARGO_RESULT} | ${CARGO_TOTAL:-unknown} |"
-            echo "| npm/PyPI/Gradle lockfiles (osv-scanner) | ${OSV_RESULT} | ${OSV_TOTAL:-unknown} |"
-            echo "| Gradle catalog / Maven (OSV query) | ${CATALOG_RESULT} | ${CATALOG_TOTAL:-unknown} |"
+            echo "| crates.io (cargo-audit) | ${CARGO_RESULT} | $(cell "$CARGO_RESULT" "${CARGO_TOTAL:-}") |"
+            echo "| npm/PyPI/Gradle lockfiles (osv-scanner) | ${OSV_RESULT} | $(cell "$OSV_RESULT" "${OSV_TOTAL:-}") |"
+            echo "| Gradle catalog / Maven (OSV query) | ${CATALOG_RESULT} | $(cell "$CATALOG_RESULT" "${CATALOG_TOTAL:-}") |"
             echo "| Tracking issue update | ${TRACK_RESULT} | — |"
             echo "| Script tests (offline unit tests) | ${SCRIPT_RESULT} | — |"
             echo ""
-            echo "**Total advisory instances: ${total}**"
+            if [ "$scan_unknown" -eq 1 ]; then
+              echo "**Total advisory instances: UNKNOWN (a scan job failed/cancelled — partial totals are not presented as complete)**"
+            else
+              echo "**Total advisory instances: ${total}**"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$total" -gt 0 ]; then
             if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then

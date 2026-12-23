@@ -37,11 +37,32 @@ QUERY_CHUNK = 1000  # OSV querybatch per-call limit; chunk anyway.
 
 
 def build_queries(catalog):
-    """Split catalog libraries into OSV queries and skipped entries."""
+    """Split catalog libraries into OSV queries and skipped entries.
+
+    String-form libraries (`alias = "group:name:version"`) are
+    parsed and queried like table form. [plugins] entries are never
+    queried (no plugin-artifact coordinate mapping is invented
+    here) but every one is NAMED in the skipped list — never silent.
+    """
     versions_table = catalog.get("versions", {}) or {}
     libraries = catalog.get("libraries", {}) or {}
+    plugins = catalog.get("plugins", {}) or {}
     queries, skipped = [], []
+    for alias, raw in sorted(plugins.items()):
+        skipped.append(f"plugin:{alias} ([plugins] entry — out of scope for OSV query, named per ENC-951)")
     for alias, lib in sorted(libraries.items()):
+        if isinstance(lib, str):
+            parts = lib.split(":")
+            if len(parts) == 3 and all(parts):
+                queries.append({
+                    "package": {"name": f"{parts[0]}:{parts[1]}", "ecosystem": "Maven"},
+                    "version": parts[2],
+                })
+            elif len(parts) == 2 and all(parts):
+                skipped.append(f"{alias} (string form without version — BOM/platform-managed)")
+            else:
+                skipped.append(f"{alias} (unparseable string form: {lib!r})")
+            continue
         if not isinstance(lib, dict):
             skipped.append(f"{alias} (non-table entry)")
             continue
@@ -80,14 +101,28 @@ def fetch_affected(queries, opener):
     return instances, affected
 
 
-def _urlopen_opener(url, payload):
+def _urlopen_opener(url, payload, _open=None, _sleep=None, attempts=3):
+    """POST one querybatch with bounded retries (transient network
+    blips must not red the weekly scan; persistent failure still
+    propagates as an execution failure). Timeout honored per attempt."""
+    import time
+    _open = _open or urllib.request.urlopen
+    _sleep = _sleep or time.sleep
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        return json.load(resp)
+    last_exc = None
+    for attempt in range(attempts):
+        try:
+            with _open(req, timeout=120) as resp:
+                return json.load(resp)
+        except (OSError, ValueError) as exc:  # URLError/HTTPError are OSError kin; bad JSON too
+            last_exc = exc
+            if attempt + 1 < attempts:
+                _sleep(2 ** attempt)
+    raise last_exc
 
 
 def render_summary(catalog_path, n_libraries, n_queries, skipped, affected, instances):

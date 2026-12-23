@@ -236,6 +236,18 @@ class ParserUnitTest(ScanTestBase):
         self.assertEqual(count, 0)
         self.assertIn("| ? |", row)
 
+    def test_osv_parser_subtracts_filtered_unscannable(self):
+        path = self.fixture("z.json", OSV_CLEAN_JSON)
+        log = self.fixture("z.log",
+                           "found 4 packages\n"
+                           "Filtered 2 local/unscannable package/s from the scan.\n")
+        row, count = ss.parse_osv_lockfile(
+            "scripts/requirements-chat-title.txt", path,
+            os.path.join(self.tmp, "adv.md"), log)
+        self.assertEqual(count, 0)
+        # 4 found - 2 filtered = 2 actually scanned (no PyPI overstatement).
+        self.assertIn("| 2 | 0 | 0 | 0 |", row)
+
     def test_gradle_lockfile_discovery_excludes_third_party(self):
         self.write_file("sub/app.lockfile", "")
         self.write_file("third_party/skip.lockfile", "")
