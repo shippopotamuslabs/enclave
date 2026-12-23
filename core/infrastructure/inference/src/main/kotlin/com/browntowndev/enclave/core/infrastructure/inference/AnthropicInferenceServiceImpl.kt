@@ -82,6 +82,20 @@ class AnthropicInferenceServiceImpl(
         val streamedInputJson: StringBuilder = StringBuilder(),
     )
 
+    private class AnthropicStreamState {
+        var emittedAny = false
+        var outputTextDeltaCount = 0
+        var thinkingTextDeltaCount = 0
+        var stopReason: String? = null
+        var receivedMessageStop = false
+        var inputTokens: Int? = null
+        var outputTokens: Int? = null
+        var reasoningTokens: Int? = null
+        var cacheCreationInputTokens: Int? = null
+        var cacheReadInputTokens: Int? = null
+        val pendingToolUses = mutableMapOf<Long, PendingToolUse>()
+    }
+
     companion object {
         private const val TAG = "AnthropicInferenceService"
         private const val PROVIDER = "ANTHROPIC"
@@ -348,172 +362,212 @@ class AnthropicInferenceServiceImpl(
         logRequest(params)
         client.messages().createStreaming(params).use { streamResponse ->
             val iterator = streamResponse.stream().iterator()
-            var emittedAny = false
-            var outputTextDeltaCount = 0
-            var thinkingTextDeltaCount = 0
-            var stopReason: String? = null
-            var receivedMessageStop = false
-            var inputTokens: Int? = null
-            var outputTokens: Int? = null
-            var reasoningTokens: Int? = null
-            var cacheCreationInputTokens: Int? = null
-            var cacheReadInputTokens: Int? = null
-            val pendingToolUses = mutableMapOf<Long, PendingToolUse>()
+            val state = AnthropicStreamState()
 
             while (currentCoroutineContext().isActive && runInterruptible { iterator.hasNext() }) {
                 val event = runInterruptible { iterator.next() }
-                if (event.messageStart().isPresent) {
-                    val usage =
-                        event
-                            .messageStart()
-                            .get()
-                            .message()
-                            .usage()
-                    inputTokens = usage.inputTokens().toInt()
-                    outputTokens = usage.outputTokens().toInt()
-                    // messageStart is guaranteed-first in the Anthropic streaming protocol, so an
-                    // unconditional assignment here is intentional. Use the same guarded override
-                    // pattern as the cache fields below so the semantics are uniform.
-                    AnthropicReasoningTokenExtractor.extract(usage)?.let { reasoningTokens = it }
-                    val cacheCreationOpt = usage.cacheCreationInputTokens()
-                    val cacheReadOpt = usage.cacheReadInputTokens()
-                    loggingPort.debug(
-                        TAG,
-                        @Suppress("MaxLineLength")
-                        "Anthropic messageStart usage provider=$providerLabel model=$modelId inputTokens=$inputTokens outputTokens=$outputTokens reasoningTokens=$reasoningTokens cacheCreation=${cacheCreationOpt.map { it.toString() }.orElse("absent")} cacheRead=${cacheReadOpt.map { it.toString() }.orElse("absent")}",
-                    )
-                    cacheCreationInputTokens = cacheCreationOpt.map { it.toInt() }.orElse(null)
-                    cacheReadInputTokens = cacheReadOpt.map { it.toInt() }.orElse(null)
-                }
-                val contentBlockStart = event.contentBlockStart()
-                if (contentBlockStart.isPresent) {
-                    val startEvent = contentBlockStart.get()
-                    val block = contentBlockStart.get().contentBlock()
-                    val startText = block.text().map { it.text() }.orElse("")
-                    if (startText.isNotEmpty()) {
-                        outputTextDeltaCount++
-                        emittedAny = true
-                        emitEvent(InferenceEvent.PartialResponse(startText, modelType))
-                    }
-
-                    val startThinking = block.thinking().map { it.thinking() }.orElse("")
-                    if (startThinking.isNotEmpty()) {
-                        thinkingTextDeltaCount++
-                        emittedAny = true
-                        emitEvent(InferenceEvent.Thinking(startThinking, modelType))
-                    }
-                    if (block.isToolUse()) {
-                        val startedToolUse = block.asToolUse()
-                        pendingToolUses[startEvent.index()] =
-                            PendingToolUse(
-                                id = startedToolUse.id(),
-                                toolName = startedToolUse.name(),
-                                initialInput = startedToolUse._input(),
-                            )
-                    }
-                }
-                val contentBlockDelta = event.contentBlockDelta()
-                if (contentBlockDelta.isPresent) {
-                    val deltaEvent = contentBlockDelta.get()
-                    val delta = deltaEvent.delta()
-                    val textDelta = delta.text()
-                    if (textDelta.isPresent) {
-                        val text = textDelta.get().text()
-                        if (text.isNotEmpty()) {
-                            outputTextDeltaCount++
-                            emittedAny = true
-                            emitEvent(InferenceEvent.PartialResponse(text, modelType))
-                        }
-                    }
-                    val thinkingDelta = delta.thinking()
-                    if (thinkingDelta.isPresent) {
-                        val text = thinkingDelta.get().thinking()
-                        if (text.isNotEmpty()) {
-                            thinkingTextDeltaCount++
-                            emittedAny = true
-                            emitEvent(InferenceEvent.Thinking(text, modelType))
-                        }
-                    }
-                    val inputJsonDelta = delta.inputJson()
-                    if (inputJsonDelta.isPresent) {
-                        pendingToolUses[deltaEvent.index()]
-                            ?.streamedInputJson
-                            ?.append(inputJsonDelta.get().partialJson())
-                    }
-                }
-                if (event.messageStop().isPresent) {
-                    receivedMessageStop = true
-                    loggingPort.debug(
-                        TAG,
-                        @Suppress("MaxLineLength")
-                        "Anthropic stream completed model=$modelId outputTextDeltas=$outputTextDeltaCount thinkingTextDeltas=$thinkingTextDeltaCount",
-                    )
-                }
-                if (event.messageDelta().isPresent) {
-                    val deltaEvent = event.messageDelta().get()
-                    stopReason =
-                        deltaEvent
-                            .delta()
-                            .stopReason()
-                            .map { it.toString() }
-                            .orElse(stopReason)
-                    val usage = deltaEvent.usage()
-                    outputTokens = usage.outputTokens().toInt()
-                    usage.inputTokens().ifPresent { inputTokens = it.toInt() }
-                    val cacheCreationDeltaOpt = usage.cacheCreationInputTokens()
-                    val cacheReadDeltaOpt = usage.cacheReadInputTokens()
-                    loggingPort.debug(
-                        TAG,
-                        @Suppress("MaxLineLength")
-                        "Anthropic messageDelta usage model=$modelId cacheCreation=${cacheCreationDeltaOpt.map { it.toString() }.orElse("absent")} cacheRead=${cacheReadDeltaOpt.map { it.toString() }.orElse("absent")} priorCacheCreation=$cacheCreationInputTokens priorCacheRead=$cacheReadInputTokens",
-                    )
-                    if (cacheCreationDeltaOpt.isPresent) {
-                        cacheCreationInputTokens = cacheCreationDeltaOpt.get().toInt()
-                    }
-                    if (cacheReadDeltaOpt.isPresent) {
-                        cacheReadInputTokens = cacheReadDeltaOpt.get().toInt()
-                    }
-                    AnthropicReasoningTokenExtractor.extract(usage)?.let { reasoningTokens = it }
-                    loggingPort.debug(TAG, "Anthropic stream message delta model=$modelId")
-                }
+                handleMessageStart(event = event, state = state)
+                handleContentBlockStart(event = event, state = state, emitEvent = emitEvent)
+                handleContentBlockDelta(event = event, state = state, emitEvent = emitEvent)
+                handleMessageStop(event = event, state = state)
+                handleMessageDelta(event = event, state = state)
             }
 
-            if (
-                isAnthropicStreamDisconnect(stopReason, receivedMessageStop) &&
-                currentCoroutineContext().isActive
-            ) {
-                loggingPort.warning(
-                    TAG,
-                    "Anthropic stream ended without messageStop model=$modelId " +
-                        "outputTextDeltas=$outputTextDeltaCount thinkingTextDeltas=$thinkingTextDeltaCount " +
-                        "pendingToolUses=${pendingToolUses.size}",
-                )
-                // Throw for every truncated stream — including thinking-only (CoT) and
-                // mid-tool-use truncation — so the agent loop retries instead of treating
-                // a dropped connection as a completed turn. The message must contain
-                // "stream ended unexpectedly" so retry classification treats it as transient.
-                throw RuntimeException(
-                    "Model stream ended unexpectedly without finish signal " +
-                        "(provider=$PROVIDER model=$modelId)",
-                )
-            }
-
-            val capturedToolUses =
-                pendingToolUses.entries
-                    .sortedBy { it.key }
-                    .mapNotNull { (_, pending) -> pending.toCapturedToolUse() }
+            requireAnthropicMessageStop(state)
             return StreamedAnthropicResponse(
-                emittedAny = emittedAny,
-                toolUses = capturedToolUses,
-                stopReason = stopReason,
-                inputTokens = inputTokens,
-                outputTokens = outputTokens,
-                reasoningTokens = reasoningTokens,
-                cacheCreationInputTokens = cacheCreationInputTokens,
-                cacheReadInputTokens = cacheReadInputTokens,
+                emittedAny = state.emittedAny,
+                toolUses = capturedAnthropicToolUses(state),
+                stopReason = state.stopReason,
+                inputTokens = state.inputTokens,
+                outputTokens = state.outputTokens,
+                reasoningTokens = state.reasoningTokens,
+                cacheCreationInputTokens = state.cacheCreationInputTokens,
+                cacheReadInputTokens = state.cacheReadInputTokens,
             )
         }
     }
+
+    private fun handleMessageStart(
+        event: RawMessageStreamEvent,
+        state: AnthropicStreamState,
+    ) {
+        if (!event.messageStart().isPresent) return
+        val usage =
+            event
+                .messageStart()
+                .get()
+                .message()
+                .usage()
+        state.inputTokens = usage.inputTokens().toInt()
+        state.outputTokens = usage.outputTokens().toInt()
+        // messageStart is guaranteed-first in the Anthropic streaming protocol, so an
+        // unconditional assignment here is intentional. Use the same guarded override
+        // pattern as the cache fields below so the semantics are uniform.
+        AnthropicReasoningTokenExtractor.extract(usage)?.let { state.reasoningTokens = it }
+        val cacheCreationOpt = usage.cacheCreationInputTokens()
+        val cacheReadOpt = usage.cacheReadInputTokens()
+        loggingPort.debug(
+            TAG,
+            @Suppress("MaxLineLength")
+            "Anthropic messageStart usage provider=$providerLabel model=$modelId inputTokens=${state.inputTokens} outputTokens=${state.outputTokens} reasoningTokens=${state.reasoningTokens} cacheCreation=${cacheCreationOpt.map { it.toString() }.orElse("absent")} cacheRead=${cacheReadOpt.map { it.toString() }.orElse("absent")}",
+        )
+        state.cacheCreationInputTokens = cacheCreationOpt.map { it.toInt() }.orElse(null)
+        state.cacheReadInputTokens = cacheReadOpt.map { it.toInt() }.orElse(null)
+    }
+
+    private suspend fun handleContentBlockStart(
+        event: RawMessageStreamEvent,
+        state: AnthropicStreamState,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        val contentBlockStart = event.contentBlockStart()
+        if (!contentBlockStart.isPresent) return
+        val startEvent = contentBlockStart.get()
+        val block = contentBlockStart.get().contentBlock()
+        val startText = block.text().map { it.text() }.orElse("")
+        if (startText.isNotEmpty()) {
+            state.outputTextDeltaCount++
+            state.emittedAny = true
+            emitEvent(InferenceEvent.PartialResponse(startText, modelType))
+        }
+        val startThinking = block.thinking().map { it.thinking() }.orElse("")
+        if (startThinking.isNotEmpty()) {
+            state.thinkingTextDeltaCount++
+            state.emittedAny = true
+            emitEvent(InferenceEvent.Thinking(startThinking, modelType))
+        }
+        if (block.isToolUse()) {
+            val startedToolUse = block.asToolUse()
+            state.pendingToolUses[startEvent.index()] =
+                PendingToolUse(
+                    id = startedToolUse.id(),
+                    toolName = startedToolUse.name(),
+                    initialInput = startedToolUse._input(),
+                )
+        }
+    }
+
+    private suspend fun handleContentBlockDelta(
+        event: RawMessageStreamEvent,
+        state: AnthropicStreamState,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        if (!event.contentBlockDelta().isPresent) return
+        emitTextDeltaIfPresent(event = event, state = state, emitEvent = emitEvent)
+        emitThinkingDeltaIfPresent(event = event, state = state, emitEvent = emitEvent)
+        appendInputJsonDelta(event = event, state = state)
+    }
+
+    private suspend fun emitTextDeltaIfPresent(
+        event: RawMessageStreamEvent,
+        state: AnthropicStreamState,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        val textDelta = event.contentBlockDelta().get().delta().text()
+        if (!textDelta.isPresent) return
+        val text = textDelta.get().text()
+        if (text.isEmpty()) return
+        state.outputTextDeltaCount++
+        state.emittedAny = true
+        emitEvent(InferenceEvent.PartialResponse(text, modelType))
+    }
+
+    private suspend fun emitThinkingDeltaIfPresent(
+        event: RawMessageStreamEvent,
+        state: AnthropicStreamState,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        val thinkingDelta = event.contentBlockDelta().get().delta().thinking()
+        if (!thinkingDelta.isPresent) return
+        val text = thinkingDelta.get().thinking()
+        if (text.isEmpty()) return
+        state.thinkingTextDeltaCount++
+        state.emittedAny = true
+        emitEvent(InferenceEvent.Thinking(text, modelType))
+    }
+
+    private fun appendInputJsonDelta(
+        event: RawMessageStreamEvent,
+        state: AnthropicStreamState,
+    ) {
+        val deltaEvent = event.contentBlockDelta().get()
+        val inputJsonDelta = deltaEvent.delta().inputJson()
+        if (!inputJsonDelta.isPresent) return
+        state.pendingToolUses[deltaEvent.index()]
+            ?.streamedInputJson
+            ?.append(inputJsonDelta.get().partialJson())
+    }
+
+    private fun handleMessageStop(
+        event: RawMessageStreamEvent,
+        state: AnthropicStreamState,
+    ) {
+        if (!event.messageStop().isPresent) return
+        state.receivedMessageStop = true
+        loggingPort.debug(
+            TAG,
+            @Suppress("MaxLineLength")
+            "Anthropic stream completed model=$modelId outputTextDeltas=${state.outputTextDeltaCount} thinkingTextDeltas=${state.thinkingTextDeltaCount}",
+        )
+    }
+
+    private fun handleMessageDelta(
+        event: RawMessageStreamEvent,
+        state: AnthropicStreamState,
+    ) {
+        if (!event.messageDelta().isPresent) return
+        val deltaEvent = event.messageDelta().get()
+        state.stopReason =
+            deltaEvent
+                .delta()
+                .stopReason()
+                .map { it.toString() }
+                .orElse(state.stopReason)
+        val usage = deltaEvent.usage()
+        state.outputTokens = usage.outputTokens().toInt()
+        usage.inputTokens().ifPresent { state.inputTokens = it.toInt() }
+        val cacheCreationDeltaOpt = usage.cacheCreationInputTokens()
+        val cacheReadDeltaOpt = usage.cacheReadInputTokens()
+        loggingPort.debug(
+            TAG,
+            @Suppress("MaxLineLength")
+            "Anthropic messageDelta usage model=$modelId cacheCreation=${cacheCreationDeltaOpt.map { it.toString() }.orElse("absent")} cacheRead=${cacheReadDeltaOpt.map { it.toString() }.orElse("absent")} priorCacheCreation=${state.cacheCreationInputTokens} priorCacheRead=${state.cacheReadInputTokens}",
+        )
+        if (cacheCreationDeltaOpt.isPresent) {
+            state.cacheCreationInputTokens = cacheCreationDeltaOpt.get().toInt()
+        }
+        if (cacheReadDeltaOpt.isPresent) {
+            state.cacheReadInputTokens = cacheReadDeltaOpt.get().toInt()
+        }
+        AnthropicReasoningTokenExtractor.extract(usage)?.let { state.reasoningTokens = it }
+        loggingPort.debug(TAG, "Anthropic stream message delta model=$modelId")
+    }
+
+    private suspend fun requireAnthropicMessageStop(state: AnthropicStreamState) {
+        val disconnected =
+            isAnthropicStreamDisconnect(state.stopReason, state.receivedMessageStop) &&
+                currentCoroutineContext().isActive
+        if (!disconnected) return
+        loggingPort.warning(
+            TAG,
+            "Anthropic stream ended without messageStop model=$modelId " +
+                "outputTextDeltas=${state.outputTextDeltaCount} thinkingTextDeltas=${state.thinkingTextDeltaCount} " +
+                "pendingToolUses=${state.pendingToolUses.size}",
+        )
+        // Throw for every truncated stream — including thinking-only (CoT) and
+        // mid-tool-use truncation — so the agent loop retries instead of treating
+        // a dropped connection as a completed turn. The message must contain
+        // "stream ended unexpectedly" so retry classification treats it as transient.
+        throw RuntimeException(
+            "Model stream ended unexpectedly without finish signal " +
+                "(provider=$PROVIDER model=$modelId)",
+        )
+    }
+
+    private fun capturedAnthropicToolUses(state: AnthropicStreamState): List<CapturedToolUse> =
+        state.pendingToolUses.entries
+            .sortedBy { it.key }
+            .mapNotNull { (_, pending) -> pending.toCapturedToolUse() }
 
     private fun PendingToolUse.toCapturedToolUse(): CapturedToolUse? =
         runCatching {

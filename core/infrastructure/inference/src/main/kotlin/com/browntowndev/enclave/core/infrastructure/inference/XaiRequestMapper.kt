@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -74,38 +75,31 @@ object XaiRequestMapper {
                 .store(false)
                 .inputOfResponse(input)
 
-        val provider = options.apiProvider
-        val optModelId = options.modelId
-        val parameterSupport =
-            if (provider != null && optModelId != null) {
-                ApiProviderModelPolicy.parameterSupport(provider, optModelId)
-            } else {
-                null
-            }
+        val parameterSupport = resolveXaiParameterSupport(options)
 
         sanitizedOptions.reasoningEffort?.let { builder.reasoning(ReasoningMapper.toSdkReasoning(it)) }
-        if (!options.temperatureDisabled && parameterSupport?.supportsTemperature != false) {
-            options.temperature?.let { builder.temperature(it.toDouble()) }
-        }
-        if (!options.topPDisabled && parameterSupport?.supportsTopP != false) {
-            options.topP?.let { builder.topP(it.toDouble()) }
-        }
-        if (!options.maxTokensDisabled && parameterSupport?.supportsMaxTokens != false) {
-            sanitizedOptions.maxTokens?.let { builder.maxOutputTokens(it.toLong()) }
-        }
+        applyXaiTemperature(
+            builder = builder,
+            options = options,
+            parameterSupport = parameterSupport,
+        )
+        applyXaiTopP(
+            builder = builder,
+            options = options,
+            parameterSupport = parameterSupport,
+        )
+        applyXaiMaxTokens(
+            builder = builder,
+            options = options,
+            parameterSupport = parameterSupport,
+            sanitizedOptions = sanitizedOptions,
+        )
 
-        val toolsPayload = mutableListOf<Map<String, Any>>()
-
-        if (modelId.startsWith("grok-4.20")) {
-            toolsPayload.add(mapOf("type" to "web_search"))
-            toolsPayload.add(mapOf("type" to "x_search"))
-            toolsPayload.add(mapOf("type" to "code_execution"))
-        }
-
-        if (availableTools.isNotEmpty() && !isMultiAgentModel(modelId)) {
-            toolsPayload.addAll(availableTools.map { it.toResponseToolPayloadMap() })
-        }
-
+        val toolsPayload =
+            buildXaiToolsPayload(
+                modelId = modelId,
+                availableTools = availableTools,
+            )
         if (toolsPayload.isNotEmpty()) {
             builder.putAdditionalBodyProperty("tools", JsonValue.from(toolsPayload))
         }
@@ -117,6 +111,62 @@ object XaiRequestMapper {
                 builder.putAdditionalHeader(ProviderInferenceConstants.XAI_CONVERSATION_ID_HEADER, conversationId)
             }
         return builder.build()
+    }
+
+    private fun resolveXaiParameterSupport(options: GenerationOptions): ApiModelParameterSupport? {
+        val provider = options.apiProvider
+        val optModelId = options.modelId
+        if (provider != null && optModelId != null) {
+            return ApiProviderModelPolicy.parameterSupport(provider, optModelId)
+        }
+        return null
+    }
+
+    private fun applyXaiTemperature(
+        builder: ResponseCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: ApiModelParameterSupport?,
+    ) {
+        if (!options.temperatureDisabled && parameterSupport?.supportsTemperature != false) {
+            options.temperature?.let { builder.temperature(it.toDouble()) }
+        }
+    }
+
+    private fun applyXaiTopP(
+        builder: ResponseCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: ApiModelParameterSupport?,
+    ) {
+        if (!options.topPDisabled && parameterSupport?.supportsTopP != false) {
+            options.topP?.let { builder.topP(it.toDouble()) }
+        }
+    }
+
+    private fun applyXaiMaxTokens(
+        builder: ResponseCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: ApiModelParameterSupport?,
+        sanitizedOptions: SanitizedXaiRequestOptions,
+    ) {
+        if (!options.maxTokensDisabled && parameterSupport?.supportsMaxTokens != false) {
+            sanitizedOptions.maxTokens?.let { builder.maxOutputTokens(it.toLong()) }
+        }
+    }
+
+    private fun buildXaiToolsPayload(
+        modelId: String,
+        availableTools: List<ToolDefinition>,
+    ): MutableList<Map<String, Any>> {
+        val toolsPayload = mutableListOf<Map<String, Any>>()
+        if (modelId.startsWith("grok-4.20")) {
+            toolsPayload.add(mapOf("type" to "web_search"))
+            toolsPayload.add(mapOf("type" to "x_search"))
+            toolsPayload.add(mapOf("type" to "code_execution"))
+        }
+        if (availableTools.isNotEmpty() && !isMultiAgentModel(modelId)) {
+            toolsPayload.addAll(availableTools.map { it.toResponseToolPayloadMap() })
+        }
+        return toolsPayload
     }
 
     fun isMultiAgentModel(modelId: String): Boolean = ApiProviderModelPolicy.isXaiMultiAgentModel(modelId)

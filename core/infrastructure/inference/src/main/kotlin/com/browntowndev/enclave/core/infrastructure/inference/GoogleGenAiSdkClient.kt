@@ -6,11 +6,14 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.genai.Caches
 import com.google.genai.Client
 import com.google.genai.Models
+import com.google.genai.types.Candidate
 import com.google.genai.types.Content
 import com.google.genai.types.CreateCachedContentConfig
 import com.google.genai.types.DeleteCachedContentConfig
 import com.google.genai.types.FunctionCall
 import com.google.genai.types.GenerateContentConfig
+import com.google.genai.types.GenerateContentResponse
+import com.google.genai.types.Part
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -107,7 +110,6 @@ internal class GoogleGenAiSdkClientImpl(
         }
     }
 
-    @Suppress("NestedBlockDepth")
     override suspend fun generateContentStream(
         modelId: String,
         contents: List<Content>,
@@ -117,6 +119,31 @@ internal class GoogleGenAiSdkClientImpl(
     ): GoogleSdkResult {
         logRequestDetails(modelId, contents)
 
+        val state = StreamAccumulation()
+        runInterruptible(Dispatchers.IO) {
+            modelsApi.generateContentStream(modelId, contents, config)
+        }.use { responseStream ->
+            val iterator = responseStream.iterator()
+            while (currentCoroutineContext().isActive && runInterruptible(Dispatchers.IO) { iterator.hasNext() }) {
+                val response = runInterruptible(Dispatchers.IO) { iterator.next() }
+                processStreamResponse(response = response, state = state, emitEvent = emitEvent)
+            }
+        }
+        requireStreamFinishSignal(state = state, modelId = modelId)
+
+        return GoogleSdkResult(
+            emittedAny = state.emittedAny,
+            functionCall = state.lastFunctionCall,
+            assistantContent = state.assistantContent,
+            finishReason = state.finishReason,
+            promptTokens = state.promptTokens,
+            completionTokens = state.completionTokens,
+            cachedContentTokens = state.cachedContentTokens,
+            thoughtsTokens = state.thoughtsTokens,
+        )
+    }
+
+    private class StreamAccumulation {
         var emittedAny = false
         var outputTextDeltaCount = 0
         var lastFunctionCall: FunctionCall? = null
@@ -126,75 +153,96 @@ internal class GoogleGenAiSdkClientImpl(
         var completionTokens: Int? = null
         var cachedContentTokens: Int? = null
         var thoughtsTokens: Int? = null
+    }
 
-        runInterruptible(Dispatchers.IO) {
-            modelsApi.generateContentStream(modelId, contents, config)
-        }.use { responseStream ->
-            val iterator = responseStream.iterator()
-            while (currentCoroutineContext().isActive && runInterruptible(Dispatchers.IO) { iterator.hasNext() }) {
-                val response = runInterruptible(Dispatchers.IO) { iterator.next() }
-
-                response.usageMetadata().orElse(null)?.let { meta ->
-                    meta.promptTokenCount().ifPresent { promptTokens = it }
-                    meta.candidatesTokenCount().ifPresent { completionTokens = it }
-                    meta.cachedContentTokenCount().ifPresent { cachedContentTokens = it }
-                    meta.thoughtsTokenCount().ifPresent { thoughtsTokens = it }
-                }
-
-                response.candidates().orElse(emptyList()).forEach { candidate ->
-                    finishReason = candidate.finishReason().map { it.toString() }.orElse(finishReason)
-                    val content = candidate.content().orElse(null)
-                    if (content != null) {
-                        assistantContent = content
-                        content.parts().orElse(emptyList()).forEach { part ->
-                            val text = part.text().orElse("")
-                            if (text.isNotBlank()) {
-                                emittedAny = true
-                                if (part.thought().orElse(false)) {
-                                    emitEvent(InferenceEvent.Thinking(text, modelType))
-                                } else {
-                                    outputTextDeltaCount++
-                                    emitEvent(InferenceEvent.PartialResponse(text, modelType))
-                                }
-                            }
-                        }
-                    }
-                }
-                lastFunctionCall = response.functionCalls()?.firstOrNull() ?: lastFunctionCall
-
-                val responseText = response.text().orEmpty()
-                if (responseText.isNotBlank() && !emittedAny) {
-                    outputTextDeltaCount++
-                    emitEvent(InferenceEvent.PartialResponse(responseText, modelType))
-                    emittedAny = true
-                }
-            }
+    private suspend fun processStreamResponse(
+        response: GenerateContentResponse,
+        state: StreamAccumulation,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        accumulateUsageMetadata(response = response, state = state)
+        response.candidates().orElse(emptyList()).forEach { candidate ->
+            processCandidate(candidate = candidate, state = state, emitEvent = emitEvent)
         }
+        state.lastFunctionCall = response.functionCalls()?.firstOrNull() ?: state.lastFunctionCall
+        emitFallbackResponseText(response = response, state = state, emitEvent = emitEvent)
+    }
+
+    private fun accumulateUsageMetadata(
+        response: GenerateContentResponse,
+        state: StreamAccumulation,
+    ) {
+        response.usageMetadata().orElse(null)?.let { meta ->
+            meta.promptTokenCount().ifPresent { state.promptTokens = it }
+            meta.candidatesTokenCount().ifPresent { state.completionTokens = it }
+            meta.cachedContentTokenCount().ifPresent { state.cachedContentTokens = it }
+            meta.thoughtsTokenCount().ifPresent { state.thoughtsTokens = it }
+        }
+    }
+
+    private suspend fun processCandidate(
+        candidate: Candidate,
+        state: StreamAccumulation,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        state.finishReason =
+            candidate.finishReason().map { it.toString() }.orElse(state.finishReason)
+        val content = candidate.content().orElse(null) ?: return
+        state.assistantContent = content
+        content.parts().orElse(emptyList()).forEach { part ->
+            processCandidatePart(part = part, state = state, emitEvent = emitEvent)
+        }
+    }
+
+    private suspend fun processCandidatePart(
+        part: Part,
+        state: StreamAccumulation,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        val text = part.text().orElse("")
+        if (text.isBlank()) return
+        state.emittedAny = true
+        if (part.thought().orElse(false)) {
+            emitEvent(InferenceEvent.Thinking(text, modelType))
+        } else {
+            state.outputTextDeltaCount++
+            emitEvent(InferenceEvent.PartialResponse(text, modelType))
+        }
+    }
+
+    private suspend fun emitFallbackResponseText(
+        response: GenerateContentResponse,
+        state: StreamAccumulation,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        val responseText = response.text().orEmpty()
+        if (responseText.isBlank() || state.emittedAny) return
+        state.outputTextDeltaCount++
+        emitEvent(InferenceEvent.PartialResponse(responseText, modelType))
+        state.emittedAny = true
+    }
+
+    private suspend fun requireStreamFinishSignal(
+        state: StreamAccumulation,
+        modelId: String,
+    ) {
         // A function call is a complete unit even when the terminal chunk is lost, so it
         // exempts the guard. Everything else without a finish reason — including
         // thinking-only (CoT) streams and zero-delta streams — is a truncated turn.
         // The message must contain "stream ended unexpectedly" so retry classification
         // treats it as transient.
-        if (finishReason == null && lastFunctionCall == null && currentCoroutineContext().isActive) {
-            loggingPort.warning(
-                TAG,
-                "Gemini stream ended without finishReason model=$modelId " +
-                    "outputTextDeltas=$outputTextDeltaCount emittedAny=$emittedAny",
-            )
-            throw RuntimeException(
-                "Model stream ended unexpectedly without finish signal (provider=Google model=$modelId)",
-            )
-        }
-
-        return GoogleSdkResult(
-            emittedAny = emittedAny,
-            functionCall = lastFunctionCall,
-            assistantContent = assistantContent,
-            finishReason = finishReason,
-            promptTokens = promptTokens,
-            completionTokens = completionTokens,
-            cachedContentTokens = cachedContentTokens,
-            thoughtsTokens = thoughtsTokens,
+        val missingFinishSignal =
+            state.finishReason == null &&
+                state.lastFunctionCall == null &&
+                currentCoroutineContext().isActive
+        if (!missingFinishSignal) return
+        loggingPort.warning(
+            TAG,
+            "Gemini stream ended without finishReason model=$modelId " +
+                "outputTextDeltas=${state.outputTextDeltaCount} emittedAny=${state.emittedAny}",
+        )
+        throw RuntimeException(
+            "Model stream ended unexpectedly without finish signal (provider=Google model=$modelId)",
         )
     }
 

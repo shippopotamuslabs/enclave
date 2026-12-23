@@ -57,6 +57,27 @@ internal object OpenAiCompatibleResponseSidecarPlacement {
             return result
         }
 
+        val markersByUserIndex =
+            groupSidecarMarkersByUserIndex(
+                realUserInputIndices = realUserInputIndices,
+                frozenSidecars = frozenSidecars,
+                preRetrievalSidecar = preRetrievalSidecar,
+                preRetrievalInsertIndex = preRetrievalInsertIndex,
+                currentSidecar = currentSidecar,
+                tailInsertIndex = tailInsertIndex,
+            )
+        result.addAll(buildRebuiltSegments(mappedSegments = mappedSegments, markersByUserIndex = markersByUserIndex))
+        return result
+    }
+
+    private fun groupSidecarMarkersByUserIndex(
+        realUserInputIndices: List<Int>,
+        frozenSidecars: List<FrozenSidecarSnapshot>,
+        preRetrievalSidecar: ResolvedSidecar?,
+        preRetrievalInsertIndex: Int?,
+        currentSidecar: ResolvedSidecar?,
+        tailInsertIndex: Int,
+    ): Map<Int, List<SidecarMarker>> {
         // Helper to anchor any target index to the last real user input segment at or before that index.
         fun findUserAnchorIndex(targetIndex: Int): Int {
             val anchor = realUserInputIndices.lastOrNull { it <= targetIndex }
@@ -86,20 +107,25 @@ internal object OpenAiCompatibleResponseSidecarPlacement {
             val anchorIndex = findUserAnchorIndex(tailInsertIndex)
             addMarker(anchorIndex, SidecarMarker(currentSidecar.markerId, currentSidecar.text))
         }
+        return markersByUserIndex
+    }
 
-        // Rebuild mappedSegments and add them.
-        for (index in mappedSegments.indices) {
-            val segment = mappedSegments[index]
-            val markers = markersByUserIndex[index]
-            if (markers != null && markers.isNotEmpty() && segment is ResponseWireSegment.Input) {
-                result.add(embedMarkersIntoInputSegment(segment, markers))
-            } else {
-                result.add(segment)
+    private fun buildRebuiltSegments(
+        mappedSegments: List<ResponseWireSegment>,
+        markersByUserIndex: Map<Int, List<SidecarMarker>>,
+    ): List<ResponseWireSegment> =
+        buildList {
+            // Rebuild mappedSegments and add them.
+            for (index in mappedSegments.indices) {
+                val segment = mappedSegments[index]
+                val markers = markersByUserIndex[index]
+                if (markers != null && markers.isNotEmpty() && segment is ResponseWireSegment.Input) {
+                    add(embedMarkersIntoInputSegment(segment, markers))
+                } else {
+                    add(segment)
+                }
             }
         }
-
-        return result
-    }
 
     private fun isRealUserInputSegment(segment: ResponseWireSegment): Boolean {
         if (segment !is ResponseWireSegment.Input) return false

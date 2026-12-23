@@ -194,39 +194,22 @@ internal class OpenAiChatRequestAssembler(
                 .model(requestModelId)
                 .messages(messages)
 
-        val toolsAvailable = availableTools.isNotEmpty() && paramsHost.supportsClientToolsForModel(requestModelId)
-        if (toolsAvailable) {
-            availableTools.forEach { builder.addTool(it.toChatCompletionTool(strict = useStrictToolSchemas)) }
-            builder.parallelToolCalls(false)
-            if (paramsHost.shouldIncludeToolChoice(requestModelId, toolsAvailable, options)) {
-                val toolChoice =
-                    if (allowToolCall) {
-                        ChatCompletionToolChoiceOption.ofAuto(ChatCompletionToolChoiceOption.Auto.AUTO)
-                    } else {
-                        ChatCompletionToolChoiceOption.ofAuto(ChatCompletionToolChoiceOption.Auto.NONE)
-                    }
-                builder.toolChoice(toolChoice)
-            }
-        }
-
-        if (parameterSupport?.supportsReasoningEffort != false) {
-            options.reasoningEffort?.let { builder.reasoningEffort(ReasoningMapper.toSdkEffort(it)) }
-        }
-        if (!options.temperatureDisabled && parameterSupport?.supportsTemperature != false) {
-            options.temperature?.let { builder.temperature(paramsHost.toApiTemperature(it)) }
-        }
-        if (!options.topPDisabled && parameterSupport?.supportsTopP != false) {
-            options.topP?.let { builder.topP(paramsHost.toApiTopP(it)) }
-        }
-        if (!options.maxTokensDisabled && parameterSupport?.supportsMaxTokens != false) {
-            options.safeMaxCompletionTokens()?.let { tokenLimit ->
-                paramsHost.applyMaxOutputTokens(
-                    builder = builder,
-                    tokenLimit = tokenLimit,
-                    requestModelId = requestModelId,
-                )
-            }
-        }
+        applyChatTools(
+            builder = builder,
+            availableTools = availableTools,
+            allowToolCall = allowToolCall,
+            options = options,
+            requestModelId = requestModelId,
+        )
+        applyReasoningEffort(builder = builder, options = options, parameterSupport = parameterSupport)
+        applyTemperature(builder = builder, options = options, parameterSupport = parameterSupport)
+        applyTopP(builder = builder, options = options, parameterSupport = parameterSupport)
+        applyMaxTokens(
+            builder = builder,
+            options = options,
+            parameterSupport = parameterSupport,
+            requestModelId = requestModelId,
+        )
         paramsHost.applyProviderChatExtras(
             builder = builder,
             requestModelId = requestModelId,
@@ -238,6 +221,76 @@ internal class OpenAiChatRequestAssembler(
             ChatCompletionStreamOptions.builder().includeUsage(true).build(),
         )
         return builder.build()
+    }
+
+    private fun applyChatTools(
+        builder: ChatCompletionCreateParams.Builder,
+        availableTools: List<ToolDefinition>,
+        allowToolCall: Boolean,
+        options: GenerationOptions,
+        requestModelId: String,
+    ) {
+        val toolsAvailable = availableTools.isNotEmpty() && paramsHost.supportsClientToolsForModel(requestModelId)
+        if (!toolsAvailable) return
+        availableTools.forEach { builder.addTool(it.toChatCompletionTool(strict = useStrictToolSchemas)) }
+        builder.parallelToolCalls(false)
+        if (paramsHost.shouldIncludeToolChoice(requestModelId, toolsAvailable, options)) {
+            builder.toolChoice(chatToolChoice(allowToolCall))
+        }
+    }
+
+    private fun chatToolChoice(allowToolCall: Boolean): ChatCompletionToolChoiceOption =
+        if (allowToolCall) {
+            ChatCompletionToolChoiceOption.ofAuto(ChatCompletionToolChoiceOption.Auto.AUTO)
+        } else {
+            ChatCompletionToolChoiceOption.ofAuto(ChatCompletionToolChoiceOption.Auto.NONE)
+        }
+
+    private fun applyReasoningEffort(
+        builder: ChatCompletionCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: ApiModelParameterSupport?,
+    ) {
+        if (parameterSupport?.supportsReasoningEffort != false) {
+            options.reasoningEffort?.let { builder.reasoningEffort(ReasoningMapper.toSdkEffort(it)) }
+        }
+    }
+
+    private fun applyTemperature(
+        builder: ChatCompletionCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: ApiModelParameterSupport?,
+    ) {
+        if (!options.temperatureDisabled && parameterSupport?.supportsTemperature != false) {
+            options.temperature?.let { builder.temperature(paramsHost.toApiTemperature(it)) }
+        }
+    }
+
+    private fun applyTopP(
+        builder: ChatCompletionCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: ApiModelParameterSupport?,
+    ) {
+        if (!options.topPDisabled && parameterSupport?.supportsTopP != false) {
+            options.topP?.let { builder.topP(paramsHost.toApiTopP(it)) }
+        }
+    }
+
+    private fun applyMaxTokens(
+        builder: ChatCompletionCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: ApiModelParameterSupport?,
+        requestModelId: String,
+    ) {
+        if (!options.maxTokensDisabled && parameterSupport?.supportsMaxTokens != false) {
+            options.safeMaxCompletionTokens()?.let { tokenLimit ->
+                paramsHost.applyMaxOutputTokens(
+                    builder = builder,
+                    tokenLimit = tokenLimit,
+                    requestModelId = requestModelId,
+                )
+            }
+        }
     }
 
     private fun parameterSupport(

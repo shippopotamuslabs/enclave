@@ -173,32 +173,76 @@ internal class ProvidedSseParser(
         state: SseState,
     ) {
         val obj = element as? JsonObject ?: return
-        val toolCalls = state.toolCalls
         val incomingId = (obj["id"] as? JsonPrimitive)?.contentOrNull
         val fn = obj["function"] as? JsonObject
         val incomingName = (fn?.get("name") as? JsonPrimitive)?.contentOrNull
         val explicitIndex = (obj["index"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+        val index =
+            resolveToolCallIndex(
+                explicitIndex = explicitIndex,
+                incomingId = incomingId,
+                incomingName = incomingName,
+                state = state,
+            )
+        val tracked = state.toolCalls.getOrPut(index) { TrackedToolCall() }
+        applyToolCallDeltaFields(
+            tracked = tracked,
+            incomingId = incomingId,
+            incomingName = incomingName,
+            fn = fn,
+        )
+        state.lastToolCallIndex = index
+    }
+
+    private fun applyToolCallDeltaFields(
+        tracked: TrackedToolCall,
+        incomingId: String?,
+        incomingName: String?,
+        fn: JsonObject?,
+    ) {
+        incomingId?.let { tracked.id = it }
+        incomingName?.let { tracked.name = it }
+        (fn?.get("arguments") as? JsonPrimitive)?.contentOrNull?.let { tracked.arguments.append(it) }
+    }
+
+    private fun resolveToolCallIndex(
+        explicitIndex: Int?,
+        incomingId: String?,
+        incomingName: String?,
+        state: SseState,
+    ): Int {
+        val toolCalls = state.toolCalls
         val lastIndex = state.lastToolCallIndex
         val lastTracked = lastIndex?.let { toolCalls[it] }
         // Index-less continuation fragments append to the most recently
         // touched call; only a delta carrying a new id/name that differs
         // from that call reserves a fresh index.
-        val carriesNewCall =
-            (incomingId != null && lastTracked?.id != null && incomingId != lastTracked.id) ||
-                (incomingName != null && lastTracked?.name != null && incomingName != lastTracked.name)
-        val index =
-            explicitIndex ?: when {
-                toolCalls.isEmpty() -> 0
-                carriesNewCall -> (toolCalls.keys.maxOrNull() ?: -1) + 1
-                lastIndex != null && toolCalls.containsKey(lastIndex) -> lastIndex
-                toolCalls.size == 1 -> toolCalls.keys.single()
-                else -> toolCalls.keys.maxOrNull() ?: 0
-            }
-        val tracked = toolCalls.getOrPut(index) { TrackedToolCall() }
-        incomingId?.let { tracked.id = it }
-        incomingName?.let { tracked.name = it }
-        (fn?.get("arguments") as? JsonPrimitive)?.contentOrNull?.let { tracked.arguments.append(it) }
-        state.lastToolCallIndex = index
+        val hasNewCallIdentity =
+            carriesNewCall(
+                incomingId = incomingId,
+                incomingName = incomingName,
+                lastTracked = lastTracked,
+            )
+        return when {
+            explicitIndex != null -> explicitIndex
+            toolCalls.isEmpty() -> 0
+            hasNewCallIdentity -> (toolCalls.keys.maxOrNull() ?: -1) + 1
+            lastIndex != null && toolCalls.containsKey(lastIndex) -> lastIndex
+            toolCalls.size == 1 -> toolCalls.keys.single()
+            else -> toolCalls.keys.maxOrNull() ?: 0
+        }
+    }
+
+    private fun carriesNewCall(
+        incomingId: String?,
+        incomingName: String?,
+        lastTracked: TrackedToolCall?,
+    ): Boolean {
+        val idDiffers =
+            incomingId != null && lastTracked?.id != null && incomingId != lastTracked.id
+        val nameDiffers =
+            incomingName != null && lastTracked?.name != null && incomingName != lastTracked.name
+        return idDiffers || nameDiffers
     }
 
     private companion object {

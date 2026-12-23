@@ -43,66 +43,91 @@ internal class OpenAiSdkTurnStream(
     ): StreamedOpenAiResponse {
         logChatRequest(params)
         val state = StreamAccumulationState()
+        collectChatCompletionStream(params = params, state = state, emitEvent = emitEvent)
+        return buildChatStreamResponse(
+            state = state,
+            params = params,
+            chatId = chatId,
+            userMessageId = userMessageId,
+            assistantMessageId = assistantMessageId,
+        )
+    }
 
+    private suspend fun collectChatCompletionStream(
+        params: ChatCompletionCreateParams,
+        state: StreamAccumulationState,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
         try {
             client.chat().completions().createStreaming(params).use { streamResponse ->
-                val iterator = streamResponse.stream().iterator()
-                while (currentCoroutineContext().isActive && runInterruptible { iterator.hasNext() }) {
-                    val event = runInterruptible { iterator.next() }
-                    val shouldStop = processStreamEvent(event, state, emitEvent)
-                    if (shouldStop) break
-                }
-
-                if (!state.finishedEmitted && currentCoroutineContext().isActive) {
-                    loggingPort.warning(
-                        tag,
-                        "Chat stream ended without finishReason model=$modelId " +
-                            "outputTextDeltas=${state.outputTextDeltaCount} " +
-                            "reasoningChars=${state.accumulatedReasoning.length} " +
-                            "toolCallDeltas=${state.trackedToolCalls.size}",
-                    )
-                    // Throw for every truncated stream — including reasoning-only (CoT) and
-                    // mid-tool-call truncation — so the agent loop retries instead of treating
-                    // a dropped connection as a completed turn. The message must contain
-                    // "stream ended unexpectedly" so retry classification treats it as transient.
-                    throw RuntimeException(
-                        "Model stream ended unexpectedly without finish signal " +
-                            "(provider=$provider model=$modelId)",
-                    )
-                }
+                consumeChatEventStream(
+                    iterator = streamResponse.stream().iterator(),
+                    state = state,
+                    emitEvent = emitEvent,
+                )
+                requireChatStreamFinished(state)
             }
         } catch (e: OpenAIServiceException) {
             val detail = describeException(e)
             throw RuntimeException(detail, e)
         }
+    }
 
+    private suspend fun consumeChatEventStream(
+        iterator: Iterator<com.openai.models.chat.completions.ChatCompletionChunk>,
+        state: StreamAccumulationState,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ) {
+        while (currentCoroutineContext().isActive && runInterruptible { iterator.hasNext() }) {
+            val event = runInterruptible { iterator.next() }
+            val shouldStop = processStreamEvent(event = event, state = state, emitEvent = emitEvent)
+            if (shouldStop) break
+        }
+    }
+
+    private suspend fun requireChatStreamFinished(state: StreamAccumulationState) {
+        val truncated = !state.finishedEmitted && currentCoroutineContext().isActive
+        if (!truncated) return
+        loggingPort.warning(
+            tag,
+            "Chat stream ended without finishReason model=$modelId " +
+                "outputTextDeltas=${state.outputTextDeltaCount} " +
+                "reasoningChars=${state.accumulatedReasoning.length} " +
+                "toolCallDeltas=${state.trackedToolCalls.size}",
+        )
+        // Throw for every truncated stream — including reasoning-only (CoT) and
+        // mid-tool-call truncation — so the agent loop retries instead of treating
+        // a dropped connection as a completed turn. The message must contain
+        // "stream ended unexpectedly" so retry classification treats it as transient.
+        throw RuntimeException(
+            "Model stream ended unexpectedly without finish signal " +
+                "(provider=$provider model=$modelId)",
+        )
+    }
+
+    private fun buildChatStreamResponse(
+        state: StreamAccumulationState,
+        params: ChatCompletionCreateParams,
+        chatId: ChatId?,
+        userMessageId: MessageId?,
+        assistantMessageId: MessageId?,
+    ): StreamedOpenAiResponse {
         val functionCalls = mutableListOf<ToolCallRequest>()
         val providerToolCallIds = mutableListOf<String>()
         val providerToolItemIds = mutableListOf<String>()
 
         state.trackedToolCalls.entries.sortedBy { it.key }.forEach { (_, tracked) ->
-            if (tracked.name != null) {
-                val argsJson =
-                    if (tracked.argsTruncated) {
-                        OpenAiSdkStreamCaps.TOOL_ARGS_TRUNCATED_PAYLOAD
-                    } else {
-                        tracked.arguments.toString()
-                    }
-                functionCalls.add(
-                    ToolCallRequest(
-                        toolName = requireNotNull(tracked.name) { "Tracked tool call must have a name" },
-                        argumentsJson = argsJson,
-                        provider = provider,
-                        modelType = modelType,
-                        modelId = params.model().map { it.toString() }.orElse(modelId),
-                        chatId = chatId,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                    ),
-                )
-                providerToolCallIds.add(tracked.id ?: "")
-                providerToolItemIds.add("fc_${tracked.id ?: ""}")
-            }
+            val request =
+                streamedToolCallRequest(
+                    tracked = tracked,
+                    params = params,
+                    chatId = chatId,
+                    userMessageId = userMessageId,
+                    assistantMessageId = assistantMessageId,
+                ) ?: return@forEach
+            functionCalls.add(request)
+            providerToolCallIds.add(tracked.id ?: "")
+            providerToolItemIds.add("fc_${tracked.id ?: ""}")
         }
 
         return StreamedOpenAiResponse(
@@ -120,6 +145,32 @@ internal class OpenAiSdkTurnStream(
             cacheReadInputTokens = state.cacheReadInputTokens,
             cacheWriteInputTokens = state.cacheWriteInputTokens,
             costUsd = state.costUsd,
+        )
+    }
+
+    private fun streamedToolCallRequest(
+        tracked: TrackedToolCall,
+        params: ChatCompletionCreateParams,
+        chatId: ChatId?,
+        userMessageId: MessageId?,
+        assistantMessageId: MessageId?,
+    ): ToolCallRequest? {
+        val toolName = tracked.name ?: return null
+        val argsJson =
+            if (tracked.argsTruncated) {
+                OpenAiSdkStreamCaps.TOOL_ARGS_TRUNCATED_PAYLOAD
+            } else {
+                tracked.arguments.toString()
+            }
+        return ToolCallRequest(
+            toolName = requireNotNull(toolName) { "Tracked tool call must have a name" },
+            argumentsJson = argsJson,
+            provider = provider,
+            modelType = modelType,
+            modelId = params.model().map { it.toString() }.orElse(modelId),
+            chatId = chatId,
+            userMessageId = userMessageId,
+            assistantMessageId = assistantMessageId,
         )
     }
 

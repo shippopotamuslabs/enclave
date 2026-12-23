@@ -70,29 +70,12 @@ internal object PromptCachePrefixDiagnostics {
         currentInputTokens: Int?,
     ): Comparison {
         val reasons = mutableListOf<String>()
-        if (previous != null) {
-            if (previous.systemHash != current.systemHash) {
-                reasons += "system"
-            }
-            if (previous.toolsHash != current.toolsHash) {
-                reasons += "tools"
-            }
-            if (previous.wireHash != current.wireHash) {
-                reasons += "wire"
-            }
-            if (previous.frozenSidecarCount != current.frozenSidecarCount) {
-                reasons += "frozen_sidecar_count"
-            }
-            if (previous.liveSidecarPresent != current.liveSidecarPresent) {
-                reasons += "live_sidecar"
-            }
-        }
+        previous?.let { reasons += shapeChangeReasons(previous = it, current = current) }
         val inputDelta =
-            if (previousInputTokens != null && currentInputTokens != null) {
-                currentInputTokens - previousInputTokens
-            } else {
-                null
-            }
+            computeInputTokenDelta(
+                previousInputTokens = previousInputTokens,
+                currentInputTokens = currentInputTokens,
+            )
         if (inputDelta != null && inputDelta < 0) {
             reasons += "input_shrunk"
         }
@@ -104,6 +87,28 @@ internal object PromptCachePrefixDiagnostics {
             inputTokenDelta = inputDelta,
         )
     }
+
+    private fun shapeChangeReasons(
+        previous: PrefixShape,
+        current: PrefixShape,
+    ): List<String> =
+        listOfNotNull(
+            if (previous.systemHash != current.systemHash) "system" else null,
+            if (previous.toolsHash != current.toolsHash) "tools" else null,
+            if (previous.wireHash != current.wireHash) "wire" else null,
+            if (previous.frozenSidecarCount != current.frozenSidecarCount) "frozen_sidecar_count" else null,
+            if (previous.liveSidecarPresent != current.liveSidecarPresent) "live_sidecar" else null,
+        )
+
+    private fun computeInputTokenDelta(
+        previousInputTokens: Int?,
+        currentInputTokens: Int?,
+    ): Int? =
+        if (previousInputTokens != null && currentInputTokens != null) {
+            currentInputTokens - previousInputTokens
+        } else {
+            null
+        }
 
     fun renderWireBody(
         systemPrompt: String,

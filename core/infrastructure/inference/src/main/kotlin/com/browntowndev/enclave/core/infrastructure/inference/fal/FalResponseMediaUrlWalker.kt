@@ -31,56 +31,92 @@ internal object FalResponseMediaUrlWalker {
     }
 
     fun collectUrlCandidates(root: JsonElement): List<FalMediaUrlCandidate> {
-        val candidates = mutableListOf<FalMediaUrlCandidate>()
+        val state = UrlWalkState()
+        visitElement(element = root, state = state)
+        return state.candidates
+    }
 
-        fun visit(
-            element: JsonElement,
-            sequenceIndex: () -> Int,
-        ) {
-            when (element) {
-                is JsonObject -> {
-                    for ((key, value) in element.entries) {
-                        when {
-                            key.isKnownMediaUrlKey() && value is JsonPrimitive -> {
-                                value.contentOrNull?.let { url ->
-                                    if (!key.isQueueControlUrlKey()) {
-                                        candidates +=
-                                            FalMediaUrlCandidate(
-                                                url = url,
-                                                priority = key.mediaUrlPriority(),
-                                                index = sequenceIndex(),
-                                                key = key,
-                                                kind = key.toOutputMediaKind(),
-                                            )
-                                    }
-                                }
-                            }
-                            key.isKnownMediaContainerKey() && value is JsonPrimitive -> {
-                                value.contentOrNull?.takeIf { it.isMediaUrl() }?.let { url ->
-                                    candidates +=
-                                        FalMediaUrlCandidate(
-                                            url = url,
-                                            priority = PRIMARY_MEDIA_URL_PRIORITY,
-                                            index = sequenceIndex(),
-                                            key = key,
-                                            kind = key.toOutputMediaKind(),
-                                        )
-                                }
-                            }
-                            key.isVideoArtifactKey() || key.isImageArtifactKey() || key.isAudioArtifactKey() ->
-                                candidates.addArtifactCandidates(key, value, sequenceIndex)
-                        }
-                        visit(value, sequenceIndex)
-                    }
-                }
-                is JsonArray -> element.forEach { visit(it, sequenceIndex) }
-                else -> Unit
+    private class UrlWalkState {
+        val candidates = mutableListOf<FalMediaUrlCandidate>()
+        private var nextIndex = 0
+
+        fun sequenceIndex(): Int = nextIndex++
+    }
+
+    private fun visitElement(
+        element: JsonElement,
+        state: UrlWalkState,
+    ) {
+        when (element) {
+            is JsonObject -> visitObjectEntries(objectElement = element, state = state)
+            is JsonArray -> element.forEach { visitElement(element = it, state = state) }
+            else -> Unit
+        }
+    }
+
+    private fun visitObjectEntries(
+        objectElement: JsonObject,
+        state: UrlWalkState,
+    ) {
+        for ((key, value) in objectElement.entries) {
+            visitObjectEntry(key = key, value = value, state = state)
+            visitElement(element = value, state = state)
+        }
+    }
+
+    private fun visitObjectEntry(
+        key: String,
+        value: JsonElement,
+        state: UrlWalkState,
+    ) {
+        when {
+            key.isKnownMediaUrlKey() && value is JsonPrimitive ->
+                visitKnownUrlEntry(key = key, value = value, state = state)
+            key.isKnownMediaContainerKey() && value is JsonPrimitive ->
+                visitContainerEntry(key = key, value = value, state = state)
+            key.isVideoArtifactKey() || key.isImageArtifactKey() || key.isAudioArtifactKey() ->
+                state.candidates.addArtifactCandidates(
+                    key = key,
+                    value = value,
+                    sequenceIndex = state::sequenceIndex,
+                )
+        }
+    }
+
+    private fun visitKnownUrlEntry(
+        key: String,
+        value: JsonPrimitive,
+        state: UrlWalkState,
+    ) {
+        value.contentOrNull?.let { url ->
+            if (!key.isQueueControlUrlKey()) {
+                state.candidates +=
+                    FalMediaUrlCandidate(
+                        url = url,
+                        priority = key.mediaUrlPriority(),
+                        index = state.sequenceIndex(),
+                        key = key,
+                        kind = key.toOutputMediaKind(),
+                    )
             }
         }
+    }
 
-        var index = 0
-        visit(root) { index++ }
-        return candidates
+    private fun visitContainerEntry(
+        key: String,
+        value: JsonPrimitive,
+        state: UrlWalkState,
+    ) {
+        value.contentOrNull?.takeIf { it.isMediaUrl() }?.let { url ->
+            state.candidates +=
+                FalMediaUrlCandidate(
+                    url = url,
+                    priority = PRIMARY_MEDIA_URL_PRIORITY,
+                    index = state.sequenceIndex(),
+                    key = key,
+                    kind = key.toOutputMediaKind(),
+                )
+        }
     }
 
     private fun JsonObject.containsMediaArtifactKey(): Boolean =

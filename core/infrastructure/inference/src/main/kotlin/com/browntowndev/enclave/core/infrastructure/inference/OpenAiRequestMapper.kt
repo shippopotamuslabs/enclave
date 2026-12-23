@@ -95,15 +95,7 @@ object OpenAiRequestMapper {
         additionalHeaders: Map<String, String>,
         additionalBodyProperties: Map<String, Any>,
         parameterSupport: com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport? =
-            run {
-                val provider = options.apiProvider
-                val optModelId = options.modelId
-                if (provider != null && optModelId != null) {
-                    ApiProviderModelPolicy.parameterSupport(provider, optModelId)
-                } else {
-                    null
-                }
-            },
+            resolveResponseParameterSupport(options),
     ): ResponseCreateParams {
         val builder =
             ResponseCreateParams
@@ -111,32 +103,106 @@ object OpenAiRequestMapper {
                 .model(modelId)
                 .inputOfResponse(input)
 
+        applyResponseInstructionsAndExtras(
+            builder = builder,
+            instructions = instructions,
+            store = store,
+            additionalHeaders = additionalHeaders,
+            additionalBodyProperties = additionalBodyProperties,
+        )
+        options.reasoningEffort?.let { builder.reasoning(ReasoningMapper.toSdkReasoning(it)) }
+        applyResponseTemperature(
+            builder = builder,
+            options = options,
+            parameterSupport = parameterSupport,
+        )
+        applyResponseTopP(
+            builder = builder,
+            options = options,
+            parameterSupport = parameterSupport,
+        )
+        applyResponseMaxTokens(
+            builder = builder,
+            options = options,
+            parameterSupport = parameterSupport,
+        )
+        applyResponseTools(builder = builder, availableTools = availableTools)
+        applyResponsePromptCacheKey(builder = builder, options = options)
+        return builder.build()
+    }
+
+    private fun resolveResponseParameterSupport(
+        options: GenerationOptions,
+    ): com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport? {
+        val provider = options.apiProvider
+        val optModelId = options.modelId
+        if (provider != null && optModelId != null) {
+            return ApiProviderModelPolicy.parameterSupport(provider, optModelId)
+        }
+        return null
+    }
+
+    private fun applyResponseInstructionsAndExtras(
+        builder: ResponseCreateParams.Builder,
+        instructions: String?,
+        store: Boolean?,
+        additionalHeaders: Map<String, String>,
+        additionalBodyProperties: Map<String, Any>,
+    ) {
         instructions?.let(builder::instructions)
         store?.let(builder::store)
         additionalHeaders.forEach { (key, value) -> builder.putAdditionalHeader(key, value) }
         additionalBodyProperties.forEach { (key, value) ->
             builder.putAdditionalBodyProperty(key, JsonValue.from(value))
         }
+    }
 
-        options.reasoningEffort?.let { builder.reasoning(ReasoningMapper.toSdkReasoning(it)) }
+    private fun applyResponseTemperature(
+        builder: ResponseCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport?,
+    ) {
         if (!options.temperatureDisabled && parameterSupport?.supportsTemperature != false) {
             options.temperature?.let { builder.temperature(it.toDouble()) }
         }
+    }
+
+    private fun applyResponseTopP(
+        builder: ResponseCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport?,
+    ) {
         if (!options.topPDisabled && parameterSupport?.supportsTopP != false) {
             options.topP?.let { builder.topP(it.toDouble()) }
         }
+    }
+
+    private fun applyResponseMaxTokens(
+        builder: ResponseCreateParams.Builder,
+        options: GenerationOptions,
+        parameterSupport: com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport?,
+    ) {
         if (!options.maxTokensDisabled && parameterSupport?.supportsMaxTokens != false) {
             options.maxTokens?.let { builder.maxOutputTokens(it.toLong()) }
         }
-        if (availableTools.isNotEmpty()) {
-            availableTools.forEach { builder.addTool(it.toResponsesTool()) }
-        }
+    }
 
+    private fun applyResponseTools(
+        builder: ResponseCreateParams.Builder,
+        availableTools: List<ToolDefinition>,
+    ) {
+        if (availableTools.isEmpty()) return
+        availableTools.forEach { builder.addTool(it.toResponsesTool()) }
+    }
+
+    private fun applyResponsePromptCacheKey(
+        builder: ResponseCreateParams.Builder,
+        options: GenerationOptions,
+    ) {
         options.chatId
             ?.value
             ?.takeIf { it.isNotBlank() }
             ?.let(builder::promptCacheKey)
-        return builder.build()
     }
 
 

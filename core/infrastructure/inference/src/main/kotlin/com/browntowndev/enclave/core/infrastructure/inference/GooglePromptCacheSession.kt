@@ -70,69 +70,99 @@ internal class GooglePromptCacheSession(
             return null
         }
 
-        var reuseCache = false
         val stableSignature =
             CacheSignature.from(
                 systemPrompt = systemPrompt,
                 stableHistory = stableHistory,
                 availableTools = availableTools,
             )
-        if (activeCacheName != null) {
-            val cached = cachedSignature
-            if (cached != null && stableSignature.startsWith(cached)) {
-                val delta = stableHistory.subList(cached.messages.size, stableHistory.size)
-                val deltaContents = delta.mapNotNull(mapToContent)
-                val deltaTokens =
-                    GooglePromptCacheTokenEstimator.countContentsTokens(
-                        modelId = modelId,
-                        contents = deltaContents,
-                    )
-                if (deltaTokens < cacheThresholdTokens) {
-                    reuseCache = true
-                }
-            }
-        }
+        val reuseCache =
+            shouldReuseCachedPrefix(
+                stableHistory = stableHistory,
+                stableSignature = stableSignature,
+                mapToContent = mapToContent,
+                cacheThresholdTokens = cacheThresholdTokens,
+            )
 
         if (!reuseCache) {
             activeCacheName?.let { deleteCacheQuietly(it) }
             clearLocalState()
-            try {
-                val systemInstruction =
-                    if (systemPrompt.isNotBlank()) {
-                        Content.fromParts(Part.fromText(systemPrompt))
-                    } else {
-                        null
-                    }
-                val tools =
-                    if (availableTools.isNotEmpty()) {
-                        availableTools.map { it.toGoogleTool() }
-                    } else {
-                        null
-                    }
-                val cacheName =
-                    sdkClient.createCachedContent(
-                        modelId = modelId,
-                        contents = cachedContents,
-                        systemInstruction = systemInstruction,
-                        tools = tools,
-                        ttlSeconds = MIN_CACHE_TTL_SECONDS,
-                    )
-                activeCacheName = cacheName
-                cachedSignature = stableSignature
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loggingPort.warning(
-                    tag,
-                    "Failed to create cached content on server: ${e.message}. " +
-                        "Falling back to standard non-cached generation.",
-                )
-                clearLocalState()
-            }
+            createStablePrefixCache(
+                systemPrompt = systemPrompt,
+                availableTools = availableTools,
+                cachedContents = cachedContents,
+                stableSignature = stableSignature,
+            )
         }
 
         return activeCacheName
     }
+
+    private suspend fun shouldReuseCachedPrefix(
+        stableHistory: List<AgentLoopMessage>,
+        stableSignature: CacheSignature,
+        mapToContent: (AgentLoopMessage) -> Content?,
+        cacheThresholdTokens: Int,
+    ): Boolean {
+        if (activeCacheName == null) return false
+        val cached = cachedSignature ?: return false
+        if (!stableSignature.startsWith(cached)) return false
+        val delta = stableHistory.subList(cached.messages.size, stableHistory.size)
+        val deltaContents = delta.mapNotNull(mapToContent)
+        val deltaTokens =
+            GooglePromptCacheTokenEstimator.countContentsTokens(
+                modelId = modelId,
+                contents = deltaContents,
+            )
+        return deltaTokens < cacheThresholdTokens
+    }
+
+    private suspend fun createStablePrefixCache(
+        systemPrompt: String,
+        availableTools: List<ToolDefinition>,
+        cachedContents: List<Content>,
+        stableSignature: CacheSignature,
+    ): String? {
+        val systemInstruction = buildCacheSystemInstruction(systemPrompt)
+        val tools = buildCacheTools(availableTools)
+        return try {
+            val cacheName =
+                sdkClient.createCachedContent(
+                    modelId = modelId,
+                    contents = cachedContents,
+                    systemInstruction = systemInstruction,
+                    tools = tools,
+                    ttlSeconds = MIN_CACHE_TTL_SECONDS,
+                )
+            activeCacheName = cacheName
+            cachedSignature = stableSignature
+            cacheName
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loggingPort.warning(
+                tag,
+                "Failed to create cached content on server: ${e.message}. " +
+                    "Falling back to standard non-cached generation.",
+            )
+            clearLocalState()
+            null
+        }
+    }
+
+    private fun buildCacheSystemInstruction(systemPrompt: String): Content? =
+        if (systemPrompt.isNotBlank()) {
+            Content.fromParts(Part.fromText(systemPrompt))
+        } else {
+            null
+        }
+
+    private fun buildCacheTools(availableTools: List<ToolDefinition>) =
+        if (availableTools.isNotEmpty()) {
+            availableTools.map { it.toGoogleTool() }
+        } else {
+            null
+        }
 
     fun deltaHistory(stableHistory: List<AgentLoopMessage>): List<AgentLoopMessage> =
         if (activeCacheName != null) {

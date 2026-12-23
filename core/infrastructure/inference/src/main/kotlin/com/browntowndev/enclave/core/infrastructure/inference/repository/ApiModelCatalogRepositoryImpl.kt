@@ -161,63 +161,79 @@ private fun parseFalModels(response: FalModelsResponse): List<DiscoveredApiModel
         .sortedBy(DiscoveredApiModel::id)
 }
 
-@Suppress("ReturnCount")
 private fun deriveFalTasks(
     modelId: String,
     category: String?,
     isImageGen: Boolean,
     isVideoGen: Boolean,
     imageInput: ImageInputRequirement?,
-): Set<MediaTask> {
-    if (category != null) {
-        when (category) {
-            "text-to-image" -> return setOf(MediaTask.TEXT_TO_IMAGE)
-            "image-to-image" -> return setOf(MediaTask.EDIT_IMAGE)
-            "text-to-video" -> return setOf(MediaTask.TEXT_TO_VIDEO)
-            "image-to-video" -> return setOf(MediaTask.IMAGE_TO_VIDEO)
-        }
+): Set<MediaTask> =
+    falTasksForCategory(category)
+        ?: falTasksForModelIdHint(modelId)
+        ?: falTasksForImageInput(
+            imageInput = imageInput,
+            isImageGen = isImageGen,
+            isVideoGen = isVideoGen,
+        )
+        ?: falTasksForKnownModel(modelId)
+
+private fun falTasksForCategory(category: String?): Set<MediaTask>? =
+    when (category) {
+        "text-to-image" -> setOf(MediaTask.TEXT_TO_IMAGE)
+        "image-to-image" -> setOf(MediaTask.EDIT_IMAGE)
+        "text-to-video" -> setOf(MediaTask.TEXT_TO_VIDEO)
+        "image-to-video" -> setOf(MediaTask.IMAGE_TO_VIDEO)
+        else -> null
     }
 
+private val imageToVideoModelIdHints =
+    listOf("/image-to-video", "/i2v", "img2vid", "img-to-video", "image2video")
+
+private fun falTasksForModelIdHint(modelId: String): Set<MediaTask>? {
     val cleanId = modelId.lowercase()
-    val isImageToVideo =
-        listOf("/image-to-video", "/i2v", "img2vid", "img-to-video", "image2video")
-            .any { cleanId.contains(it) }
-    if (isImageToVideo) {
-        return setOf(MediaTask.IMAGE_TO_VIDEO)
+    return when {
+        imageToVideoModelIdHints.any { cleanId.contains(it) } -> setOf(MediaTask.IMAGE_TO_VIDEO)
+        cleanId.contains("/text-to-video") -> setOf(MediaTask.TEXT_TO_VIDEO)
+        cleanId.contains("/text-to-image") -> setOf(MediaTask.TEXT_TO_IMAGE)
+        else -> null
     }
-    if (cleanId.contains("/text-to-video")) {
-        return setOf(MediaTask.TEXT_TO_VIDEO)
-    }
-    if (cleanId.contains("/text-to-image")) {
-        return setOf(MediaTask.TEXT_TO_IMAGE)
+}
+
+private fun falTasksForImageInput(
+    imageInput: ImageInputRequirement?,
+    isImageGen: Boolean,
+    isVideoGen: Boolean,
+): Set<MediaTask>? =
+    when {
+        imageInput == null -> null
+        isImageGen -> imageTasksForInput(imageInput)
+        isVideoGen -> videoTasksForInput(imageInput)
+        else -> null
     }
 
-    if (imageInput != null) {
-        if (isImageGen) {
-            when (imageInput) {
-                ImageInputRequirement.NONE -> return setOf(MediaTask.TEXT_TO_IMAGE)
-                ImageInputRequirement.REQUIRED -> return setOf(MediaTask.EDIT_IMAGE)
-                ImageInputRequirement.OPTIONAL -> return setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE)
-            }
-        }
-        if (isVideoGen) {
-            when (imageInput) {
-                ImageInputRequirement.NONE -> return setOf(MediaTask.TEXT_TO_VIDEO)
-                ImageInputRequirement.REQUIRED -> return setOf(MediaTask.IMAGE_TO_VIDEO)
-                ImageInputRequirement.OPTIONAL -> return setOf(MediaTask.TEXT_TO_VIDEO, MediaTask.IMAGE_TO_VIDEO)
-            }
-        }
+private fun imageTasksForInput(imageInput: ImageInputRequirement): Set<MediaTask> =
+    when (imageInput) {
+        ImageInputRequirement.NONE -> setOf(MediaTask.TEXT_TO_IMAGE)
+        ImageInputRequirement.REQUIRED -> setOf(MediaTask.EDIT_IMAGE)
+        ImageInputRequirement.OPTIONAL -> setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE)
     }
 
+private fun videoTasksForInput(imageInput: ImageInputRequirement): Set<MediaTask> =
+    when (imageInput) {
+        ImageInputRequirement.NONE -> setOf(MediaTask.TEXT_TO_VIDEO)
+        ImageInputRequirement.REQUIRED -> setOf(MediaTask.IMAGE_TO_VIDEO)
+        ImageInputRequirement.OPTIONAL -> setOf(MediaTask.TEXT_TO_VIDEO, MediaTask.IMAGE_TO_VIDEO)
+    }
+
+private fun falTasksForKnownModel(modelId: String): Set<MediaTask> {
     val cleanModelId = modelId.trim().removeSuffix("/")
-    when (cleanModelId) {
-        "fal-ai/flux-pro/kontext" -> return setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE)
-        "fal-ai/recraft/v3" -> return setOf(MediaTask.TEXT_TO_IMAGE)
-        "fal-ai/kling-video/v2.1/master/image-to-video" -> return setOf(MediaTask.IMAGE_TO_VIDEO)
-        "fal-ai/minimax/video-01" -> return setOf(MediaTask.TEXT_TO_VIDEO)
+    return when (cleanModelId) {
+        "fal-ai/flux-pro/kontext" -> setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE)
+        "fal-ai/recraft/v3" -> setOf(MediaTask.TEXT_TO_IMAGE)
+        "fal-ai/kling-video/v2.1/master/image-to-video" -> setOf(MediaTask.IMAGE_TO_VIDEO)
+        "fal-ai/minimax/video-01" -> setOf(MediaTask.TEXT_TO_VIDEO)
+        else -> emptySet()
     }
-
-    return emptySet()
 }
 
 private val falTaskCategories =

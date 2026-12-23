@@ -50,11 +50,7 @@ object GoogleRequestMapper {
                 }
 
         val builder = GenerateContentConfig.builder()
-        options.temperature?.let { builder.temperature(it) }
-        options.topP?.let { builder.topP(it) }
-        options.topK?.let { builder.topK(it.toFloat()) }
-        options.maxTokens?.let { builder.maxOutputTokens(it) }
-        resolveThinkingConfig(options)?.let { builder.thinkingConfig(it) }
+        applySamplingOptions(builder, options)
         applyTools(builder, options)
 
         buildSystemInstruction(history, options.systemPrompt)
@@ -98,6 +94,99 @@ object GoogleRequestMapper {
         val latestIndex = sessionMessages.lastIndex
         val liveSidecarInsertIndex = lastUserIndex.coerceAtLeast(0)
 
+        val configBuilder = GenerateContentConfig.builder()
+        applySamplingOptions(configBuilder, options)
+        applySessionTools(
+            configBuilder = configBuilder,
+            availableTools = availableTools,
+            allowToolCall = allowToolCall,
+        )
+        applyCacheOrSystemInstruction(
+            configBuilder = configBuilder,
+            activeCacheName = activeCacheName,
+            systemPrompt = systemPrompt,
+        )
+
+        val contentsToSend =
+            buildSessionContents(
+                sessionMessages = sessionMessages,
+                deltaHistory = deltaHistory,
+                latestMessage = latestMessage,
+                latestIndex = latestIndex,
+                lastUserIndex = lastUserIndex,
+                imageUris = imageUris,
+                appendOnly = appendOnly,
+                wireSidecar = wireSidecar,
+                liveSidecarInsertIndex = liveSidecarInsertIndex,
+                decryptBytes = decryptBytes,
+            )
+
+        return Request(
+            contents = contentsToSend,
+            config = configBuilder.build(),
+        )
+    }
+
+    private fun applySamplingOptions(
+        builder: GenerateContentConfig.Builder,
+        options: GenerationOptions,
+    ) {
+        options.temperature?.let { builder.temperature(it) }
+        options.topP?.let { builder.topP(it) }
+        options.topK?.let { builder.topK(it.toFloat()) }
+        options.maxTokens?.let { builder.maxOutputTokens(it) }
+        resolveThinkingConfig(options)?.let { builder.thinkingConfig(it) }
+    }
+
+    private fun applySessionTools(
+        configBuilder: GenerateContentConfig.Builder,
+        availableTools: List<ToolDefinition>,
+        allowToolCall: Boolean,
+    ) {
+        if (availableTools.isEmpty()) return
+        configBuilder.tools(availableTools.map { it.toGoogleTool() })
+        val mode =
+            if (allowToolCall) {
+                FunctionCallingConfigMode.Known.AUTO
+            } else {
+                FunctionCallingConfigMode.Known.NONE
+            }
+        configBuilder.toolConfig(
+            ToolConfig
+                .builder()
+                .functionCallingConfig(
+                    FunctionCallingConfig
+                        .builder()
+                        .mode(mode)
+                        .build(),
+                ).build(),
+        )
+    }
+
+    private fun applyCacheOrSystemInstruction(
+        configBuilder: GenerateContentConfig.Builder,
+        activeCacheName: String?,
+        systemPrompt: String,
+    ) {
+        if (activeCacheName != null) {
+            configBuilder.cachedContent(activeCacheName)
+        } else if (systemPrompt.isNotBlank()) {
+            configBuilder.systemInstruction(Content.fromParts(Part.fromText(systemPrompt)))
+        }
+    }
+
+    private fun buildSessionContents(
+        sessionMessages: List<AgentLoopMessage>,
+        deltaHistory: List<AgentLoopMessage>,
+        latestMessage: AgentLoopMessage,
+        latestIndex: Int,
+        lastUserIndex: Int,
+        imageUris: List<String>,
+        appendOnly: ProviderAppendOnlyContext,
+        wireSidecar: ResolvedSidecar?,
+        liveSidecarInsertIndex: Int,
+        decryptBytes: ((ByteArray) -> ByteArray?)?,
+    ): List<Content> {
         fun sidecarMarkersForIndex(index: Int): List<SidecarMarker> =
             SessionIndexVolatilePlacement.sidecarMarkersForSessionIndex(
                 sessionIndex = index,
@@ -122,52 +211,13 @@ object GoogleRequestMapper {
                 decryptBytes = decryptBytes,
             )
 
-        val configBuilder = GenerateContentConfig.builder()
-        options.temperature?.let { configBuilder.temperature(it) }
-        options.topP?.let { configBuilder.topP(it) }
-        options.topK?.let { configBuilder.topK(it.toFloat()) }
-        options.maxTokens?.let { configBuilder.maxOutputTokens(it) }
-        resolveThinkingConfig(options)?.let { configBuilder.thinkingConfig(it) }
-
-        if (availableTools.isNotEmpty()) {
-            configBuilder.tools(availableTools.map { it.toGoogleTool() })
-            val mode =
-                if (allowToolCall) {
-                    FunctionCallingConfigMode.Known.AUTO
-                } else {
-                    FunctionCallingConfigMode.Known.NONE
-                }
-            configBuilder.toolConfig(
-                ToolConfig
-                    .builder()
-                    .functionCallingConfig(
-                        FunctionCallingConfig
-                            .builder()
-                            .mode(mode)
-                            .build(),
-                    ).build(),
-            )
-        }
-
-        if (activeCacheName != null) {
-            configBuilder.cachedContent(activeCacheName)
-        } else if (systemPrompt.isNotBlank()) {
-            configBuilder.systemInstruction(Content.fromParts(Part.fromText(systemPrompt)))
-        }
-
-        val contentsToSend =
-            buildList {
-                deltaHistory.forEach { msg ->
-                    val index = sessionMessages.indexOfFirst { it.id == msg.id }
-                    mapAtIndex(msg, index, attachImages = false)?.let(::add)
-                }
-                mapAtIndex(latestMessage, latestIndex, attachImages = true)?.let(::add)
+        return buildList {
+            deltaHistory.forEach { msg ->
+                val index = sessionMessages.indexOfFirst { it.id == msg.id }
+                mapAtIndex(msg, index, attachImages = false)?.let(::add)
             }
-
-        return Request(
-            contents = contentsToSend,
-            config = configBuilder.build(),
-        )
+            mapAtIndex(latestMessage, latestIndex, attachImages = true)?.let(::add)
+        }
     }
 
     private fun toContent(message: ChatMessage): Content =
@@ -277,22 +327,23 @@ private fun ToolDefinition.googleToolProperties(): Map<String, Schema> {
     return map
 }
 
+private fun googleSchemaType(typeStr: String?): Type =
+    when (typeStr) {
+        "string" -> Type(Type.Known.STRING)
+        "integer" -> Type(Type.Known.INTEGER)
+        "number" -> Type(Type.Known.NUMBER)
+        "boolean" -> Type(Type.Known.BOOLEAN)
+        "array" -> Type(Type.Known.ARRAY)
+        "object" -> Type(Type.Known.OBJECT)
+        else -> Type(Type.Known.STRING)
+    }
+
 private fun kotlinx.serialization.json.JsonElement.toGoogleSchemaExt(): Schema {
     val builder = Schema.builder()
     when (this) {
         is kotlinx.serialization.json.JsonObject -> {
             val typeStr = (get("type") as? kotlinx.serialization.json.JsonPrimitive)?.content
-            val type =
-                when (typeStr) {
-                    "string" -> Type(Type.Known.STRING)
-                    "integer" -> Type(Type.Known.INTEGER)
-                    "number" -> Type(Type.Known.NUMBER)
-                    "boolean" -> Type(Type.Known.BOOLEAN)
-                    "array" -> Type(Type.Known.ARRAY)
-                    "object" -> Type(Type.Known.OBJECT)
-                    else -> Type(Type.Known.STRING)
-                }
-            builder.type(type)
+            builder.type(googleSchemaType(typeStr))
             (get("description") as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { builder.description(it) }
             if (typeStr == "array") {
                 get("items")?.toGoogleSchemaExt()?.let { builder.items(it) }

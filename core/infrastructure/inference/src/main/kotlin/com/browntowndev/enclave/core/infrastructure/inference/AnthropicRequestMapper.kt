@@ -65,38 +65,15 @@ internal object AnthropicRequestMapper {
                 .builder()
                 .model(requestModelId)
 
-        var maxTokens =
-            if (!options.maxTokensDisabled) {
-                options.maxTokens?.toLong() ?: DEFAULT_MAX_TOKENS
-            } else {
-                DEFAULT_MAX_TOKENS
-            }
-        val thinkingBudget = resolveThinkingBudget(options)
-        if (thinkingBudget != null) {
-            if (maxTokens <= thinkingBudget) {
-                // Thinking tokens count against max_tokens; +1 would leave a single token for the
-                // visible answer and the turn would end mid-thought with stop_reason=max_tokens.
-                maxTokens = thinkingBudget + DEFAULT_MAX_TOKENS
-            }
-            val clampedBudget = thinkingBudget.coerceAtMost(maxTokens - 1)
-            builder.thinking(
-                ThinkingConfigEnabled
-                    .builder()
-                    .budgetTokens(clampedBudget)
-                    .build(),
-            )
-        }
-        builder.maxTokens(maxTokens)
+        val thinkingSetup = resolveThinkingSetup(options)
+        thinkingSetup.thinkingConfig?.let { builder.thinking(it) }
+        builder.maxTokens(thinkingSetup.maxTokens)
 
         val useCaching = AnthropicPromptCacheSupport.supportsPromptCaching(requestModelId)
         val stableTailIndex = AnthropicPromptCacheSupport.stableHistoryTailIndex(sessionMessages)
 
-        if (systemPrompt.isNotBlank()) {
-            val systemBlockBuilder = TextBlockParam.builder().text(systemPrompt)
-            if (useCaching) {
-                systemBlockBuilder.cacheControl(AnthropicPromptCacheSupport.ephemeralCacheControl())
-            }
-            builder.systemOfTextBlockParams(listOf(systemBlockBuilder.build()))
+        resolveSystemBlocks(systemPrompt = systemPrompt, useCaching = useCaching)?.let {
+            builder.systemOfTextBlockParams(it)
         }
 
         val liveSidecarInsertIndex = lastUserIndex.coerceAtLeast(0)
@@ -118,44 +95,91 @@ internal object AnthropicRequestMapper {
                 pendingToolCallIds = pendingToolCallIds,
             )
             val mapped: MessageParam? =
-                when (kind) {
-                    is AgentLoopRowKind.SystemPrompt -> null // systemPrompt set on the builder above
-                    is AgentLoopRowKind.UserText ->
-                        wireMapper.userText(
-                            content = embeddedContent,
-                            imageUris = if (kind.attachImages) imageUris else emptyList(),
-                            useCacheControl = attachCacheBreakpoint,
-                        )
-                    is AgentLoopRowKind.EngineInternal ->
-                        wireMapper.engineInternal(kind.wireText, useCacheControl = attachCacheBreakpoint)
-                    is AgentLoopRowKind.CompactSummary ->
-                        wireMapper.compactSummary(embeddedContent, attachCacheBreakpoint)
-                    is AgentLoopRowKind.ToolResult ->
-                        wireMapper.toolResult(
-                            toolCallId = kind.toolCallId,
-                            content = embeddedContent,
-                            isOrphan = kind.isOrphan,
-                            useCacheControl = attachCacheBreakpoint,
-                        )
-                    is AgentLoopRowKind.AssistantText ->
-                        wireMapper.assistantText(
-                            content = embeddedContent,
-                            toolCalls = kind.toolCalls,
-                            reasoningContent = kind.reasoningContent,
-                            useCacheControl = attachCacheBreakpoint,
-                        )
-                    null -> null
-                }
-            mapped?.let {
-                builder.addMessage(it)
-                if (kind is AgentLoopRowKind.AssistantText) {
-                    pendingToolCallIds.addAll(kind.toolCalls.mapNotNull { tc -> tc.id })
-                }
-            }
+                mapSessionMessage(
+                    kind = kind,
+                    embeddedContent = embeddedContent,
+                    imageUris = imageUris,
+                    attachCacheBreakpoint = attachCacheBreakpoint,
+                    wireMapper = wireMapper,
+                )
+            mapped?.let { builder.addMessage(it) }
+            pendingToolCallIds.addAll(
+                pendingToolCallIdsToRecord(kind = kind, mapped = mapped),
+            )
         }
 
-        if (availableTools.isNotEmpty()) {
-            availableTools.forEachIndexed { idx, toolDef ->
+        val toolsSetup =
+            resolveTools(
+                availableTools = availableTools,
+                useCaching = useCaching,
+                allowToolCall = allowToolCall,
+            )
+        toolsSetup.tools.forEach { builder.addTool(it) }
+        if (toolsSetup.includeNoneToolChoice) {
+            builder.toolChoice(ToolChoice.ofNone(ToolChoiceNone.builder().build()))
+        }
+        return builder.build()
+    }
+
+    private data class ThinkingSetup(
+        val maxTokens: Long,
+        val thinkingConfig: ThinkingConfigEnabled?,
+    )
+
+    private data class ToolsSetup(
+        val tools: List<Tool>,
+        val includeNoneToolChoice: Boolean,
+    )
+
+    private fun resolveThinkingSetup(options: GenerationOptions): ThinkingSetup {
+        var maxTokens = resolveMaxTokens(options)
+        val thinkingBudget = resolveThinkingBudget(options)
+        if (thinkingBudget == null) {
+            return ThinkingSetup(maxTokens = maxTokens, thinkingConfig = null)
+        }
+        if (maxTokens <= thinkingBudget) {
+            // Thinking tokens count against max_tokens; +1 would leave a single token for the
+            // visible answer and the turn would end mid-thought with stop_reason=max_tokens.
+            maxTokens = thinkingBudget + DEFAULT_MAX_TOKENS
+        }
+        val clampedBudget = thinkingBudget.coerceAtMost(maxTokens - 1)
+        val thinkingConfig =
+            ThinkingConfigEnabled
+                .builder()
+                .budgetTokens(clampedBudget)
+                .build()
+        return ThinkingSetup(maxTokens = maxTokens, thinkingConfig = thinkingConfig)
+    }
+
+    private fun resolveMaxTokens(options: GenerationOptions): Long =
+        if (!options.maxTokensDisabled) {
+            options.maxTokens?.toLong() ?: DEFAULT_MAX_TOKENS
+        } else {
+            DEFAULT_MAX_TOKENS
+        }
+
+    private fun resolveSystemBlocks(
+        systemPrompt: String,
+        useCaching: Boolean,
+    ): List<TextBlockParam>? {
+        if (systemPrompt.isBlank()) return null
+        val systemBlockBuilder = TextBlockParam.builder().text(systemPrompt)
+        if (useCaching) {
+            systemBlockBuilder.cacheControl(AnthropicPromptCacheSupport.ephemeralCacheControl())
+        }
+        return listOf(systemBlockBuilder.build())
+    }
+
+    private fun resolveTools(
+        availableTools: List<ToolDefinition>,
+        useCaching: Boolean,
+        allowToolCall: Boolean,
+    ): ToolsSetup {
+        if (availableTools.isEmpty()) {
+            return ToolsSetup(tools = emptyList(), includeNoneToolChoice = false)
+        }
+        val tools =
+            availableTools.mapIndexed { idx, toolDef ->
                 val isLast = idx == availableTools.size - 1
                 val cacheControl =
                     if (useCaching && isLast) {
@@ -163,13 +187,56 @@ internal object AnthropicRequestMapper {
                     } else {
                         null
                     }
-                builder.addTool(toolDef.toAnthropicTool(cacheControl))
+                toolDef.toAnthropicTool(cacheControl)
             }
-            if (!allowToolCall) {
-                builder.toolChoice(ToolChoice.ofNone(ToolChoiceNone.builder().build()))
-            }
+        return ToolsSetup(tools = tools, includeNoneToolChoice = !allowToolCall)
+    }
+
+    private fun mapSessionMessage(
+        kind: AgentLoopRowKind?,
+        embeddedContent: String,
+        imageUris: List<String>,
+        attachCacheBreakpoint: Boolean,
+        wireMapper: AnthropicWireMessageMapper,
+    ): MessageParam? =
+        when (kind) {
+            is AgentLoopRowKind.SystemPrompt -> null // systemPrompt set on the builder above
+            is AgentLoopRowKind.UserText ->
+                wireMapper.userText(
+                    content = embeddedContent,
+                    imageUris = if (kind.attachImages) imageUris else emptyList(),
+                    useCacheControl = attachCacheBreakpoint,
+                )
+            is AgentLoopRowKind.EngineInternal ->
+                wireMapper.engineInternal(kind.wireText, useCacheControl = attachCacheBreakpoint)
+            is AgentLoopRowKind.CompactSummary ->
+                wireMapper.compactSummary(embeddedContent, attachCacheBreakpoint)
+            is AgentLoopRowKind.ToolResult ->
+                wireMapper.toolResult(
+                    toolCallId = kind.toolCallId,
+                    content = embeddedContent,
+                    isOrphan = kind.isOrphan,
+                    useCacheControl = attachCacheBreakpoint,
+                )
+            is AgentLoopRowKind.AssistantText ->
+                wireMapper.assistantText(
+                    content = embeddedContent,
+                    toolCalls = kind.toolCalls,
+                    reasoningContent = kind.reasoningContent,
+                    useCacheControl = attachCacheBreakpoint,
+                )
+            null -> null
         }
-        return builder.build()
+
+    private fun pendingToolCallIdsToRecord(
+        kind: AgentLoopRowKind?,
+        mapped: MessageParam?,
+    ): List<String> {
+        if (mapped == null) return emptyList()
+        if (kind is AgentLoopRowKind.AssistantText) {
+            return kind.toolCalls.mapNotNull { tc -> tc.id }
+        }
+        return emptyList()
     }
 
     private fun embedIndexSidecars(

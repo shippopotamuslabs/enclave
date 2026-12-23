@@ -11,6 +11,12 @@ import com.browntowndev.enclave.core.infrastructure.inference.wire.lastNonToolRe
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
 
+/** One mapped row: wire param (null when dropped) plus assistant tool-call ids to track. */
+private data class MappedRowParam(
+    val param: ChatCompletionMessageParam?,
+    val keptToolCallIds: List<String>,
+)
+
 /** Chat-completions body mapped from the session, with its session-to-mapped index. */
 internal data class MappedSessionBody(
     val params: List<ChatCompletionMessageParam>,
@@ -136,38 +142,29 @@ internal class OpenAiWireSessionMapper(
         val params = mutableListOf<ChatCompletionMessageParam>()
         forEachIndexed { index, message ->
             val attachImages = index == imageTargetIndex && imageUris.isNotEmpty()
-            val useCacheControl = (index == cacheControlIndex && !attachImages) ||
-                (useExplicitCacheControl && message.role == Role.SYSTEM && !message.isVolatileOrEngineSystemMessage())
+            val useCacheControl =
+                useCacheControlForRow(
+                    index = index,
+                    message = message,
+                    cacheControlIndex = cacheControlIndex,
+                    attachImages = attachImages,
+                    useExplicitCacheControl = useExplicitCacheControl,
+                )
             val imageUrisForRow = if (attachImages) imageUris else emptyList()
             val kind = message.classify(attachImages = attachImages, pendingToolCallIds = pendingToolCallIds)
-            var keptAssistantToolCallIds: List<String> = emptyList()
-            val mappedParam: ChatCompletionMessageParam? =
-                when (kind) {
-                    is AgentLoopRowKind.SystemPrompt ->
-                        wireMapper.systemPrompt(kind.content, useCacheControl)
-                    is AgentLoopRowKind.UserText ->
-                        wireMapper.userText(kind.content, imageUrisForRow, useCacheControl)
-                    is AgentLoopRowKind.EngineInternal ->
-                        kind.wireText.takeIf { it.isNotBlank() }?.let(wireMapper::engineInternal)
-                    is AgentLoopRowKind.CompactSummary ->
-                        wireMapper.compactSummary(kind.content, useCacheControl)
-                    is AgentLoopRowKind.ToolResult ->
-                        wireMapper.toolResult(kind.toolCallId, kind.content, kind.isOrphan, useCacheControl)
-                    is AgentLoopRowKind.AssistantText ->
-                        wireMapper.assistantText(
-                            content = kind.content,
-                            toolCalls = kind.toolCalls,
-                            reasoningContent = kind.reasoningContent,
-                            useCacheControl = useCacheControl,
-                            requestModelId = requestModelId,
-                            options = options,
-                            messageId = message.id,
-                        )?.also { keptAssistantToolCallIds = it.toolCallIds }?.param
-                    null -> null
-                }
+            val mapped =
+                mapRowParam(
+                    kind = kind,
+                    message = message,
+                    imageUrisForRow = imageUrisForRow,
+                    useCacheControl = useCacheControl,
+                    requestModelId = requestModelId,
+                    options = options,
+                )
+            val mappedParam = mapped.param
             if (mappedParam != null) {
                 sessionIndexToMappedIndex[index] = params.size
-                pendingToolCallIds.addAll(keptAssistantToolCallIds)
+                pendingToolCallIds.addAll(mapped.keptToolCallIds)
                 params.add(mappedParam)
             }
         }
@@ -181,6 +178,68 @@ internal class OpenAiWireSessionMapper(
      * True for real transcript system rows, not volatile sidecars or engine-internal system rows
      * (budget, compaction summary) that must not suppress the stable system prompt prepend.
      */
+    private fun useCacheControlForRow(
+        index: Int,
+        message: AgentLoopMessage,
+        cacheControlIndex: Int?,
+        attachImages: Boolean,
+        useExplicitCacheControl: Boolean,
+    ): Boolean {
+        val isCacheControlRow = index == cacheControlIndex && !attachImages
+        val isStableSystemRow =
+            useExplicitCacheControl && message.role == Role.SYSTEM && !message.isVolatileOrEngineSystemMessage()
+        return isCacheControlRow || isStableSystemRow
+    }
+
+    private fun mapRowParam(
+        kind: AgentLoopRowKind?,
+        message: AgentLoopMessage,
+        imageUrisForRow: List<String>,
+        useCacheControl: Boolean,
+        requestModelId: String,
+        options: GenerationOptions,
+    ): MappedRowParam =
+        when (kind) {
+            is AgentLoopRowKind.SystemPrompt ->
+                MappedRowParam(
+                    param = wireMapper.systemPrompt(kind.content, useCacheControl),
+                    keptToolCallIds = emptyList(),
+                )
+            is AgentLoopRowKind.UserText ->
+                MappedRowParam(
+                    param = wireMapper.userText(kind.content, imageUrisForRow, useCacheControl),
+                    keptToolCallIds = emptyList(),
+                )
+            is AgentLoopRowKind.EngineInternal ->
+                MappedRowParam(
+                    param = kind.wireText.takeIf { it.isNotBlank() }?.let(wireMapper::engineInternal),
+                    keptToolCallIds = emptyList(),
+                )
+            is AgentLoopRowKind.CompactSummary ->
+                MappedRowParam(
+                    param = wireMapper.compactSummary(kind.content, useCacheControl),
+                    keptToolCallIds = emptyList(),
+                )
+            is AgentLoopRowKind.ToolResult ->
+                MappedRowParam(
+                    param = wireMapper.toolResult(kind.toolCallId, kind.content, kind.isOrphan, useCacheControl),
+                    keptToolCallIds = emptyList(),
+                )
+            is AgentLoopRowKind.AssistantText ->
+                wireMapper.assistantText(
+                    content = kind.content,
+                    toolCalls = kind.toolCalls,
+                    reasoningContent = kind.reasoningContent,
+                    useCacheControl = useCacheControl,
+                    requestModelId = requestModelId,
+                    options = options,
+                    messageId = message.id,
+                )?.let { mapped ->
+                    MappedRowParam(param = mapped.param, keptToolCallIds = mapped.toolCallIds)
+                } ?: MappedRowParam(param = null, keptToolCallIds = emptyList())
+            null -> MappedRowParam(param = null, keptToolCallIds = emptyList())
+        }
+
     private fun ChatCompletionMessageParam.isStableSessionSystemMessage(): Boolean = isSystem() && !isVolatileOrEngineSystemMessage()
 
     private fun ChatCompletionMessageParam.isVolatileOrEngineSystemMessage(): Boolean {
