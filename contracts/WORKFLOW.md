@@ -41,8 +41,12 @@ PR titles follow the house format enforced by
   security-scanning signal. Findings surface as a failed scheduled
   run for triage. The secret sweep (`security-secrets.yml`,
   ENC-952) runs in the same Friday window (02:30 UTC) over full
-  git history; it is report-only and never gates a PR (push
-  protection is the at-push control).
+  git history; findings likewise fail the scheduled run for triage
+  (redacted rule/file:line summary + report artifact; rotate, purge
+  history, force-push). It never gates a PR (no PR trigger). Push
+  protection is the intended at-push control but is currently
+  DISABLED pending the ENC-952 settings flip (manual; the API
+  cannot enable it) — until then this sweep is the only control.
 
 ## 3. Quarantine
 

@@ -8,10 +8,15 @@
 # and this file only allowlists paths whose findings are known
 # by-design false positives, each justified inline below. A path
 # lands here only after a human confirms the finding is not a real
-# credential — the weekly sweep opens the tracking issue precisely to
-# force that decision. GitHub push protection (repo setting, ENC-952)
-# guards every push independently of this file, allowlisted paths
-# included. No custom [[rules]]: the defaults are the point.
+# credential — the weekly sweep fails its scheduled run precisely to
+# force that decision. GitHub push protection (ENC-952 settings
+# flip) will guard every push independently of this file,
+# allowlisted paths included, but it is currently DISABLED pending
+# that manual flip (the API cannot enable it) — until then this
+# sweep is the only control. No custom [[rules]]: the defaults are
+# the point. Paths are exact and anchored (^...$) on purpose: a
+# future file move reopens triage instead of silently staying
+# allowlisted.
 
 [extend]
 useDefault = true
@@ -22,24 +27,28 @@ paths = [
   # The embedded key is a client API key whose protection is the API
   # restriction configured for it in Google Cloud (owner-managed), not
   # secrecy of this file; server credentials never live here.
-  '''app/google-services\.json$''',
+  '''^app/google-services\.json$''',
 
   # scripts/native-deps-pins.sh (ENC-716) holds only public upstream
   # commit SHAs and a published SDK digest. TOKENIZERS_CPP_COMMIT
   # trips generic-api-key on the word "token" in the variable name.
-  '''scripts/native-deps-pins\.sh$''',
+  '''^scripts/native-deps-pins\.sh$''',
 
   # Telemetry scrubber / error-sanitizer / telemetry-transport test
   # fixtures: these tests embed deliberately fake secret-shaped
   # strings (tokens, auth headers, JWTs) to exercise redaction and
-  # transport code. Basename-anchored (no directory) because history
-  # findings sit under pre-move paths (e.g. core/data/ before the
-  # core/infrastructure/data move).
-  '''TelemetryPiiScrubberTest\.kt$''',
-  '''ChatInferenceErrorSanitizerTest\.kt$''',
-  '''ChatInferenceErrorClassifierTest\.kt$''',
-  '''ChatInferenceUserErrorSanitizerTest\.kt$''',
-  '''OperationOutcomePersistenceTest\.kt$''',
-  '''OtelTelemetryEmitterTest\.kt$''',
-  '''OkHttpTelemetryOtlpTransportTest\.kt$''',
+  # transport code. Exact current paths:
+  '''^core/domain/src/test/kotlin/com/browntowndev/enclave/domain/util/telemetry/TelemetryPiiScrubberTest\.kt$''',
+  '''^core/application/src/test/kotlin/com/browntowndev/enclave/application/usecase/chat/ChatInferenceErrorSanitizerTest\.kt$''',
+  '''^core/application/src/test/kotlin/com/browntowndev/enclave/application/usecase/chat/ChatInferenceErrorClassifierTest\.kt$''',
+  '''^core/infrastructure/data/src/test/kotlin/com/browntowndev/enclave/core/infrastructure/data/repository/OperationOutcomePersistenceTest\.kt$''',
+  '''^core/infrastructure/data/src/test/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/telemetry/OtelTelemetryEmitterTest\.kt$''',
+
+  # Same fixtures under pre-move paths (flagged in history):
+  # core/data/... predates the core/infrastructure/data move;
+  # ChatInferenceUserErrorSanitizerTest was flagged at its old
+  # core/domain/.../model/chat location.
+  '''^core/data/src/test/kotlin/com/browntowndev/enclave/core/data/remote/telemetry/OtelTelemetryEmitterTest\.kt$''',
+  '''^core/data/src/test/kotlin/com/browntowndev/enclave/core/data/remote/telemetry/OkHttpTelemetryOtlpTransportTest\.kt$''',
+  '''^core/domain/src/test/kotlin/com/browntowndev/enclave/domain/model/chat/ChatInferenceUserErrorSanitizerTest\.kt$''',
 ]
