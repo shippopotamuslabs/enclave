@@ -2,15 +2,12 @@ package com.browntowndev.enclave.core.ui.component
 
 import android.content.Context
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -22,6 +19,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import java.util.Locale
 
@@ -31,20 +29,16 @@ internal fun AudioPlayPauseButton(
     onTogglePlay: () -> Unit,
 ) {
     val spec = EnclaveThemeAccessor.spec
-    IconButton(
+    EnclaveIconButton(
         onClick = onTogglePlay,
-        modifier =
-            Modifier
-                .size(80.dp)
-                .background(spec.colors.onMedia, CircleShape),
-    ) {
-        Icon(
-            imageVector = audioPlayIcon(isPlaying),
-            contentDescription = audioPlayDescription(isPlaying),
-            tint = spec.colors.mediaStage,
-            modifier = Modifier.size(48.dp),
-        )
-    }
+        icon = audioPlayIcon(isPlaying),
+        contentDescription = audioPlayDescription(isPlaying),
+        size = 80.dp,
+        backgroundColor = spec.colors.onMedia,
+        iconTint = spec.colors.mediaStage,
+        shape = CircleShape,
+        iconSize = 48.dp,
+    )
 }
 
 private fun audioPlayIcon(isPlaying: Boolean): androidx.compose.ui.graphics.vector.ImageVector =

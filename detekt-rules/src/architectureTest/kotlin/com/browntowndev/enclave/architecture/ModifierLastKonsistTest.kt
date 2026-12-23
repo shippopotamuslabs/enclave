@@ -890,12 +890,14 @@ class ModifierLastKonsistTest {
                     "ck:()->Unit=,icon:ImageVector=,contentDescription:String?=,modifier:Modifi" +
                     "er=Modifier,enabled:Boolean=true,size:Dp=EnclaveTokens.iconButtonSize,b" +
                     "ackgroundColor:Color?=null,iconTint:Color=MaterialTheme.colorScheme.onSurf" +
-                    "ace,borderColor:Color=enclaveBorderColor(),withShadow:Boolean=false)",
+                    "ace,borderColor:Color=enclaveBorderColor(),withShadow:Boolean=false,shape:Shape=EnclaveT" +
+                    "hemeAccessor.shapes.panel,iconSize:Dp?=null)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton(onCli" +
                     "ck:()->Unit=,icon:Painter=,contentDescription:String?=,modifier:Modifier=M" +
                     "odifier,enabled:Boolean=true,size:Dp=EnclaveTokens.iconButtonSize,backg" +
                     "roundColor:Color?=null,iconTint:Color=MaterialTheme.colorScheme.onSurface," +
-                    "borderColor:Color=enclaveBorderColor(),withShadow:Boolean=false)",
+                    "borderColor:Color=enclaveBorderColor(),withShadow:Boolean=false,shape:Shape=EnclaveTheme" +
+                    "Accessor.shapes.panel,iconSize:Dp?=null)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveMediaActionButto" +
                     "n(icon:ImageVector=,label:String=,onClick:()->Unit=,modifier:Modifier=Modi" +
                     "fier,enabled:Boolean=true,isDestructive:Boolean=false,showLabel:Boolean=tr" +

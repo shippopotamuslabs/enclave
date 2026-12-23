@@ -20,7 +20,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -42,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 
@@ -303,20 +303,45 @@ private fun AudioMuteButton(
     isMuted: Boolean,
     onToggleMute: () -> Unit,
 ) {
-    IconButton(
+    EnclaveIconButton(
         onClick = onToggleMute,
-        modifier = Modifier.size(48.dp),
+        icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        contentDescription = if (isMuted) "Unmute" else "Mute",
+        size = 48.dp,
+        backgroundColor = null,
+        iconTint = EnclaveThemeAccessor.spec.colors.onMedia,
+    )
+}
+
+/**
+ * Staged audio-player chrome for screenshot tests (ENC-1048): the live
+ * [AudioPlayer] needs an ExoPlayer, so the content column renders over
+ * the spec `mediaStage` ground here. The animated visualizer background
+ * is omitted so the golden is a deterministic frame.
+ */
+@Composable
+internal fun AudioPlayerChromePreviewContent() {
+    val spec = EnclaveThemeAccessor.spec
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(spec.colors.mediaStage),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = audioMuteIcon(isMuted),
-            contentDescription = audioMuteDescription(isMuted),
-            tint = EnclaveThemeAccessor.spec.colors.onMedia,
+        AudioPlayerContent(
+            isMuted = false,
+            isPlaying = true,
+            currentPosition = 30_000L,
+            duration = 90_000L,
+            callbacks =
+                AudioPlayerCallbacks(
+                    onDragging = {},
+                    onPositionChange = {},
+                    onSeekFinished = {},
+                    onToggleMute = {},
+                    onTogglePlay = {},
+                ),
         )
     }
 }
-
-private fun audioMuteIcon(isMuted: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
-    if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp
-
-private fun audioMuteDescription(isMuted: Boolean): String =
-    if (isMuted) "Unmute" else "Mute"

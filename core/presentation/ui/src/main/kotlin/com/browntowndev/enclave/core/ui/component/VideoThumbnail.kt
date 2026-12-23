@@ -8,18 +8,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.util.loadVideoFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -59,24 +58,25 @@ fun VideoThumbnail(
             contentScale = ContentScale.Crop,
         )
     } else {
+        val spec = EnclaveThemeAccessor.spec
         val shimmer =
             rememberEnclaveShimmer(
-                baseColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                highlightColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                baseColor = spec.colors.textPrimary.copy(alpha = 0.06f),
+                highlightColor = spec.colors.textPrimary.copy(alpha = 0.16f),
                 label = "video_shimmer",
             )
 
         Box(
             modifier =
                 modifier
-                    .background(Color.Black)
+                    .background(spec.colors.mediaStage)
                     .shimmerEffect(shimmer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Default.Videocam,
                 contentDescription = contentDescription,
-                tint = Color.White.copy(alpha = 0.7f),
+                tint = spec.colors.onMedia.copy(alpha = 0.7f),
                 modifier = Modifier.size(32.dp),
             )
         }

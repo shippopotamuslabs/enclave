@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -13,8 +14,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +29,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import androidx.annotation.OptIn as AndroidXOptIn
 
@@ -45,20 +45,17 @@ internal fun androidx.compose.foundation.layout.BoxScope.VideoPlayPauseButton(
         exit = fadeOut(),
         modifier = Modifier.align(Alignment.Center),
     ) {
-        IconButton(
+        EnclaveIconButton(
             onClick = onTogglePlay,
-            modifier =
-                Modifier
-                    .size(64.dp)
-                    .background(EnclaveThemeAccessor.colors.mediaStage.copy(alpha = 0.52f), CircleShape),
-        ) {
-            Icon(
-                imageVector = videoPlayIcon(isPlaying),
-                contentDescription = videoPlayDescription(isPlaying),
-                tint = EnclaveThemeAccessor.colors.onMedia,
-                modifier = Modifier.size(38.dp),
-            )
-        }
+            icon = videoPlayIcon(isPlaying),
+            contentDescription = videoPlayDescription(isPlaying),
+            modifier = Modifier.align(Alignment.Center),
+            size = 64.dp,
+            backgroundColor = EnclaveThemeAccessor.colors.mediaStage.copy(alpha = 0.52f),
+            iconTint = EnclaveThemeAccessor.colors.onMedia,
+            shape = CircleShape,
+            iconSize = 38.dp,
+        )
     }
 }
 
@@ -73,21 +70,19 @@ internal fun androidx.compose.foundation.layout.BoxScope.VideoMuteButton(
     isMuted: Boolean,
     onToggleMute: () -> Unit,
 ) {
-    IconButton(
+    EnclaveIconButton(
         onClick = onToggleMute,
+        icon = videoMuteIcon(isMuted),
+        contentDescription = videoMuteDescription(isMuted),
         modifier =
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(8.dp)
-                .size(30.dp),
-    ) {
-        Icon(
-            imageVector = videoMuteIcon(isMuted),
-            contentDescription = videoMuteDescription(isMuted),
-            tint = EnclaveThemeAccessor.colors.onMedia,
-            modifier = Modifier.size(20.dp),
-        )
-    }
+                .padding(8.dp),
+        size = 30.dp,
+        backgroundColor = null,
+        iconTint = EnclaveThemeAccessor.colors.onMedia,
+        iconSize = 20.dp,
+    )
 }
 
 private fun videoMuteIcon(isMuted: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
@@ -180,3 +175,28 @@ private class ExoVideoPlaybackHandle(
 }
 
 internal const val CONTROL_FADE_DELAY_MILLIS = 1_000L
+
+/**
+ * Staged video-player chrome for screenshot tests (ENC-1048): the live
+ * [VideoPlayer] needs an ExoPlayer, so the play/pause and mute controls
+ * render over the spec `mediaStage` ground here.
+ */
+@Composable
+internal fun VideoPlayerChromePreviewContent() {
+    Box(
+        modifier =
+            Modifier
+                .size(320.dp, 240.dp)
+                .background(EnclaveThemeAccessor.colors.mediaStage),
+    ) {
+        VideoPlayPauseButton(
+            controlsVisible = true,
+            isPlaying = false,
+            onTogglePlay = {},
+        )
+        VideoMuteButton(
+            isMuted = true,
+            onToggleMute = {},
+        )
+    }
+}
