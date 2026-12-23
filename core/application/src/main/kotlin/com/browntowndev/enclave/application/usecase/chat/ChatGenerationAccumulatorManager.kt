@@ -153,6 +153,29 @@ internal class ChatGenerationAccumulatorManager(
         }
     }
 
+    private suspend fun onBlocked(state: MessageGenerationState.Blocked) {
+        getOrCreateAccumulator(state.modelType).apply {
+            replaceContent("[Blocked: ${state.reason}]")
+            isComplete = true
+            currentState = MessageState.COMPLETE
+        }
+    }
+
+    private suspend fun onFailed(state: MessageGenerationState.Failed) {
+        getOrCreateAccumulator(state.modelType).apply {
+            // Record the typed classification only (ENC-275): rendered
+            // copy is presentation's job, derived from these fields at
+            // the display boundary. Accumulated content keeps whatever
+            // partial streamed text was generated before the failure.
+            val failure = ChatInferenceErrorClassifier.classify(state.error)
+            failureErrorCategory = failure.category
+            failureKind = failure.kind
+            failureProviderDetail = failure.providerDetail
+            isComplete = true
+            currentState = MessageState.COMPLETE
+        }
+    }
+
     private suspend fun onCompletedButNotSaved(state: MessageGenerationState.CompletedButNotSaved) {
         // Persistence failed for the whole turn, so every accumulated
         // message is flagged not-saved while keeping its generated content.
@@ -333,7 +356,7 @@ internal class ChatGenerationAccumulatorManager(
         }
     }
 
-    internal suspend fun getOrCreateAccumulator(modelType: ModelType): MessageAccumulator {
+    private suspend fun getOrCreateAccumulator(modelType: ModelType): MessageAccumulator {
         val messageId =
             if (mode != Mode.COUNCIL) {
                 defaultAssistantMessageId
@@ -371,29 +394,6 @@ private fun applyProcessing(accumulator: MessageAccumulator) {
             }
         }
         else -> accumulator.currentState = MessageState.PROCESSING
-    }
-}
-
-private suspend fun ChatGenerationAccumulatorManager.onBlocked(state: MessageGenerationState.Blocked) {
-    getOrCreateAccumulator(state.modelType).apply {
-        replaceContent("[Blocked: ${state.reason}]")
-        isComplete = true
-        currentState = MessageState.COMPLETE
-    }
-}
-
-private suspend fun ChatGenerationAccumulatorManager.onFailed(state: MessageGenerationState.Failed) {
-    getOrCreateAccumulator(state.modelType).apply {
-        // Record the typed classification only (ENC-275): rendered
-        // copy is presentation's job, derived from these fields at
-        // the display boundary. Accumulated content keeps whatever
-        // partial streamed text was generated before the failure.
-        val failure = ChatInferenceErrorClassifier.classify(state.error)
-        failureErrorCategory = failure.category
-        failureKind = failure.kind
-        failureProviderDetail = failure.providerDetail
-        isComplete = true
-        currentState = MessageState.COMPLETE
     }
 }
 

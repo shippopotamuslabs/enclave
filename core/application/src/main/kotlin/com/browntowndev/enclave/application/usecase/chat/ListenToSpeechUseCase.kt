@@ -180,7 +180,6 @@ open class ListenToSpeechUseCase
                             cloudFailure?.let { failure ->
                                 "${cloudFailureMessage(failure)} Local Whisper model is not downloaded."
                             } ?: "Whisper model is not downloaded.",
-                        initialized = false,
                     )
                 }
                 // Recorded on the capture immediately so the caller's finally
@@ -197,7 +196,6 @@ open class ListenToSpeechUseCase
                 rawTranscript = rawTranscript,
                 usedLocalFallback = usedLocalFallback,
                 errorMessage = null,
-                initialized = capture.whisperInitialized,
             )
         }
 
@@ -222,12 +220,11 @@ open class ListenToSpeechUseCase
             }
         }
 
-        /** Outcome of [transcribeBuffer]: transcript (when produced), fallback flag, blocking error, init state. */
+        /** Outcome of [transcribeBuffer]: transcript (when produced), fallback flag, blocking error. */
         private data class TranscriptionOutcome(
             val rawTranscript: String?,
             val usedLocalFallback: Boolean,
             val errorMessage: String?,
-            val initialized: Boolean,
         )
 
         /**
