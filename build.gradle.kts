@@ -700,7 +700,7 @@ subprojects {
             // when the file already exists, type-resolution tasks preferring
             // per-variant baseline-<variant>.xml files); this convention,
             // registered after apply, wins for all of them.
-            baseline.convention(layout.file(detektBaselineFile))
+            baseline.convention(objects.fileProperty().fileValue(detektBaselineFile))
         }
 
         tasks.matching { it.name.startsWith("assemble") }.configureEach {
