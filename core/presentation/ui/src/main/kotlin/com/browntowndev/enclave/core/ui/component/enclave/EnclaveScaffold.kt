@@ -34,12 +34,12 @@ import dev.chrisbanes.haze.hazeSource
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveScaffold(
-    modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     containerColor: Color = EnclaveThemeAccessor.colors.surfaceBase,
+    modifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
@@ -98,7 +98,6 @@ fun EnclaveScaffold(
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveTabScaffold(
-    modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
@@ -108,6 +107,7 @@ fun EnclaveTabScaffold(
     overlayTopBar: Boolean = false,
     overlayBottomBar: Boolean = false,
     contentBackgroundColor: Color = EnclaveThemeAccessor.colors.surfaceBase,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.(GlassChromePadding) -> Unit,
 ) {
     val overlayStates = rememberTabOverlayStates(overlayTopBar = overlayTopBar, overlayBottomBar = overlayBottomBar)
