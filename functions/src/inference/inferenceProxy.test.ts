@@ -14,6 +14,7 @@ import {
     UsageLedgerRepository,
 } from './usageLedger';
 import { createUsageMeter, UsageMeter } from './usageMeter';
+import { CatalogModel, ProvidedRosterSource } from './providedRoster';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
@@ -153,6 +154,28 @@ interface Harness {
     ledger: UsageLedgerRepository;
 }
 
+const GPT5_MODEL: CatalogModel = {
+    modelId: VALID_MODEL,
+    upstreamId: VALID_MODEL,
+    displayName: 'OpenAI: GPT-5',
+    enabled: true,
+    contextLength: 400000,
+    maxOutputTokens: 128000,
+    capabilities: { vision: true, reasoning: true, tools: true },
+    pricing: { promptUsdPerMillion: 1.25, completionUsdPerMillion: 10.0 },
+};
+
+/** Fake RC-backed roster source (ENC-1042): enabled entries only resolve. */
+function fakeRosterSource(models: CatalogModel[] = [GPT5_MODEL]): ProvidedRosterSource {
+    return {
+        getRoster: async () => ({ roster: models, defaultEnabledIds: models.map((m) => m.modelId) }),
+        resolveCatalogModel: async (modelId) => {
+            const model = models.find((m) => m.modelId === modelId && m.enabled);
+            return model ? { kind: 'found', model } : { kind: 'not_found' };
+        },
+    };
+}
+
 function makeDeps(
     overrides: Partial<InferenceProxyDeps> = {},
     fetchResponses: Response[] = [],
@@ -182,6 +205,7 @@ function makeDeps(
             usageEvents.push(event);
         },
         usageMeter,
+        providedRoster: fakeRosterSource(),
         nowMs: () => 1_700_000_000_000,
         ...overrides,
     };
@@ -377,6 +401,45 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
             expect(fetch.calls).to.have.lengthOf(0);
             res.expectNoRawKey();
+        });
+
+        it('rejects a roster-disabled model with 400 model_not_in_catalog (ENC-1042)', async () => {
+            const { deps, fetch } = makeDeps({
+                providedRoster: fakeRosterSource([{ ...GPT5_MODEL, enabled: false }]),
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(fetch.calls).to.have.lengthOf(0);
+        });
+
+        it('unavailable roster is a 502 upstream_error with no fallback (ENC-1042)', async () => {
+            const { deps, fetch } = makeDeps({
+                providedRoster: {
+                    getRoster: async () => undefined,
+                    resolveCatalogModel: async () => ({ kind: 'unavailable' }),
+                },
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(502);
+            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(fetch.calls).to.have.lengthOf(0);
+        });
+
+        it('rewrites the upstream body model to the roster upstreamId (ENC-1042)', async () => {
+            const upstreamBody = { id: 'x', choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } };
+            const { deps, fetch } = makeDeps(
+                {
+                    providedRoster: fakeRosterSource([
+                        { ...GPT5_MODEL, upstreamId: 'openai/gpt-5:routed' },
+                    ]),
+                },
+                [jsonResponse(200, upstreamBody)],
+            );
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<string, unknown>;
+            expect(sentBody.model).to.equal('openai/gpt-5:routed');
         });
 
         it('rejects unprovisioned keys with 403 key_not_provisioned', async () => {

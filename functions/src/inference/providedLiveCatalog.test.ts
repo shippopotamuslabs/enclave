@@ -294,6 +294,133 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         expect(res.errorBody().error.code).to.equal('upstream_error');
     });
 
+    it('rejects non-POST with 405 method_not_allowed and no upstream call', async () => {
+        const { deps, fetch } = makeHarness();
+        const req = new FakeRequest();
+        req.method = 'GET';
+
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(req, res, deps);
+
+        expect(res.statusCode).to.equal(405);
+        expect(res.errorBody().error.code).to.equal('method_not_allowed');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('rate-limited callers get 429 rate_limited and no upstream call', async () => {
+        const { deps, fetch } = makeHarness({
+            rateLimiter: {
+                assertAndRecord: async () => { throw codedError('resource-exhausted'); },
+            } as ProvidedLiveCatalogDeps['rateLimiter'],
+        });
+
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+
+        expect(res.statusCode).to.equal(429);
+        expect(res.errorBody().error.code).to.equal('rate_limited');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('an unexpected gate throw is a 500 internal, never a hang', async () => {
+        const { deps, fetch } = makeHarness({
+            assertEntitled: async () => { throw new Error('boom'); },
+        });
+
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+
+        expect(res.statusCode).to.equal(500);
+        expect(res.errorBody().error.code).to.equal('internal');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('a generic upstreamKey throw is a 500 internal', async () => {
+        const { deps, fetch } = makeHarness({
+            upstreamKey: async () => { throw new Error('secret store down'); },
+        });
+
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+
+        expect(res.statusCode).to.equal(500);
+        expect(res.errorBody().error.code).to.equal('internal');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('200 with an unparseable JSON body is a 502 upstream_error', async () => {
+        const { deps, fetch } = makeHarness();
+        fetch.responseFactory = () => new Response('not json', { status: 200 });
+
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+
+        expect(res.statusCode).to.equal(502);
+        expect(res.errorBody().error.code).to.equal('upstream_error');
+        expect(fetch.calls).to.have.lengthOf(1);
+    });
+
+    it('a non-JSON upstream error body passes through with the generic message', async () => {
+        const { deps, fetch } = makeHarness();
+        fetch.responseFactory = () => new Response('Bad Gateway', { status: 503 });
+
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+
+        expect(res.statusCode).to.equal(503);
+        expect(res.errorBody().error.code).to.equal('upstream_error');
+        expect(res.errorBody().error.message).to.equal('Upstream provider error.');
+    });
+
+    it('cache is a miss exactly at expiresAt', async () => {
+        const { deps, fetch, setNow } = makeHarness();
+
+        const first = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), first, deps);
+        expect(fetch.calls).to.have.lengthOf(1);
+
+        setNow(NOW + LIVE_CATALOG_CACHE_TTL_MS);
+        const second = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), second, deps);
+        expect(second.statusCode).to.equal(200);
+        expect(fetch.calls).to.have.lengthOf(2);
+    });
+
+    it('concurrent cold-cache requests trigger exactly one upstream fetch', async () => {
+        const { deps, fetch } = makeHarness();
+        fetch.responseFactory = async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            return new Response(JSON.stringify(livePayload()), { status: 200 });
+        };
+
+        const first = new FakeResponse();
+        const second = new FakeResponse();
+        await Promise.all([
+            handleProvidedLiveCatalogRequest(new FakeRequest(), first, deps),
+            handleProvidedLiveCatalogRequest(new FakeRequest(), second, deps),
+        ]);
+
+        expect(first.statusCode).to.equal(200);
+        expect(second.statusCode).to.equal(200);
+        expect(second.modelsBody().models.map((m) => m.id)).to.deep.equal(
+            first.modelsBody().models.map((m) => m.id),
+        );
+        expect(fetch.calls).to.have.lengthOf(1);
+    });
+
+    it('duplicate ids in the live payload keep the first maxOutputTokens value', () => {
+        const models = normalizeOpenRouterLiveModels({
+            data: [
+                { id: 'acme/dup', top_provider: { max_completion_tokens: 111 } },
+                { id: 'acme/dup', top_provider: { max_completion_tokens: 222 } },
+            ],
+        });
+        const dup = models.find((m) => m.id === 'acme/dup');
+        // normalizeProviderModels keeps both rows; the max-output map is first-wins.
+        expect(models.filter((m) => m.id === 'acme/dup').every((m) => m.maxOutputTokens === 111)).to.equal(true);
+        expect(dup?.maxOutputTokens).to.equal(111);
+    });
+
     it('empty upstream data array is malformed, not an empty success', async () => {
         const { deps, fetch } = makeHarness();
         fetch.responseFactory = () =>

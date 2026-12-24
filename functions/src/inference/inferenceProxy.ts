@@ -1,4 +1,3 @@
-import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
@@ -8,7 +7,11 @@ import {
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
-import { CatalogModel, resolveCatalogModel } from './catalog';
+import {
+    CatalogModel,
+    getDefaultProvidedRosterSource,
+    ProvidedRosterSource,
+} from './providedRoster';
 import {
     INFERENCE_PROXY_SERVICE_ACCOUNT,
     InferenceProxyErrorCode,
@@ -26,18 +29,13 @@ import {
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
-import { createFirestoreKeyProvisioningRepository } from './keyProvisioning';
 import { SseUsageExtractor } from './sseUsage';
 import {
-    createDefaultUpstreamKeyResolver,
+    getDefaultUpstreamKeyResolver,
     KeyNotProvisionedError,
     ResolvedUpstreamKey,
     UpstreamKeyResolver,
 } from './upstreamKeyResolver';
-import {
-    assertSecretManagerProjectId,
-    createSecretManagerUserKeyStore,
-} from './userKeyStore';
 import { estimateTokensRequestMicroUsd } from './reserveEstimator';
 import { usdToMicro } from './usageLedger';
 import { getDefaultUsageMeter, UsageMeter } from './usageMeter';
@@ -93,6 +91,13 @@ export interface InferenceProxyDeps {
      */
     byokStore?: ByokVaultStore;
     byokKms?: KmsEnvelopeClient;
+    /**
+     * Provided roster source (ENC-1042): Remote-Config-backed. Optional
+     * so BYOK compositions/tests need not supply it; a Provided request
+     * arriving without one (or with an unavailable roster) is a 502
+     * upstream_error — there is no hard-coded fallback roster.
+     */
+    providedRoster?: ProvidedRosterSource;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -137,7 +142,8 @@ export type ValidateCatalogRequestResult =
           stream: boolean;
           upstreamBody: Record<string, unknown>;
       }
-    | { ok: false; status: 400; code: InferenceProxyErrorCode; message: string };
+    | { ok: false; status: 400; code: InferenceProxyErrorCode; message: string }
+    | { ok: false; status: 502; code: 'upstream_error'; message: string };
 
 /**
  * Pure request validation and upstream-body construction: checks the
@@ -145,9 +151,10 @@ export type ValidateCatalogRequestResult =
  * and builds the upstream body (routing fields stripped, streaming usage
  * requested). Never touches the response; the handler sends failures.
  */
-export function validateCatalogRequest(
+export async function validateCatalogRequest(
     callerBody: Record<string, unknown> | undefined,
-): ValidateCatalogRequestResult {
+    rosterSource: ProvidedRosterSource | undefined,
+): Promise<ValidateCatalogRequestResult> {
     if (
         !callerBody ||
         typeof callerBody.model !== 'string' ||
@@ -158,8 +165,14 @@ export function validateCatalogRequest(
         return { ok: false, status: 400, code: 'invalid_request', message: 'Invalid request.' };
     }
     const model = callerBody.model;
-    const catalogModel = resolveCatalogModel(model);
-    if (!catalogModel) {
+    if (!rosterSource) {
+        return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
+    }
+    const resolution = await rosterSource.resolveCatalogModel(model);
+    if (resolution.kind === 'unavailable') {
+        return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
+    }
+    if (resolution.kind === 'not_found') {
         return {
             ok: false,
             status: 400,
@@ -167,6 +180,7 @@ export function validateCatalogRequest(
             message: 'Model not in catalog.',
         };
     }
+    const catalogModel = resolution.model;
 
     const stream = callerBody.stream === true;
     const upstreamBody: Record<string, unknown> = {
@@ -647,7 +661,7 @@ export async function handleInferenceProxyRequest(
             });
             return;
         }
-        const validated = validateCatalogRequest(callerBody);
+        const validated = await validateCatalogRequest(callerBody, deps.providedRoster);
         if (!validated.ok) {
             sendError(res, validated.status, validated.code, validated.message);
             return;
@@ -863,20 +877,6 @@ async function streamUpstreamResponse(
     res.end();
 }
 
-let defaultUpstreamKeyResolver: UpstreamKeyResolver | undefined;
-
-function getDefaultUpstreamKeyResolver(): UpstreamKeyResolver {
-    if (!defaultUpstreamKeyResolver) {
-        defaultUpstreamKeyResolver = createDefaultUpstreamKeyResolver({
-            repo: createFirestoreKeyProvisioningRepository(admin.firestore()),
-            secretStore: createSecretManagerUserKeyStore({
-                projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
-            }),
-        });
-    }
-    return defaultUpstreamKeyResolver;
-}
-
 function defaultInferenceProxyDeps(): InferenceProxyDeps {
     return {
         verifyIdToken: verifyIdTokenRevocationChecked,
@@ -886,6 +886,7 @@ function defaultInferenceProxyDeps(): InferenceProxyDeps {
                 enforceCallableRateLimit(uid, policy, nowMs),
         },
         upstreamKey: getDefaultUpstreamKeyResolver(),
+        providedRoster: getDefaultProvidedRosterSource(),
         upstreamFetch: fetch,
         onUsage: defaultOnUsage,
         usageMeter: getDefaultUsageMeter(),

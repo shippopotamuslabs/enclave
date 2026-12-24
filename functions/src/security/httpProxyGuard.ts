@@ -76,6 +76,8 @@ export interface HttpProxyRequestLike {
 export interface HttpProxyResponseLike {
     status(code: number): HttpProxyResponseLike;
     json(body: unknown): void;
+    /** Optional (ENC-1042): Express responses carry it; fakes may omit it. */
+    setHeader?(name: string, value: string): void;
     writeHead(status: number, headers: Record<string, string>): void;
     write(chunk: Uint8Array | string): boolean;
     end(): void;

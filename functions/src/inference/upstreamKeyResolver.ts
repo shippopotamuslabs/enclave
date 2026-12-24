@@ -1,6 +1,11 @@
+import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
-import { KeyProvisioningRepository } from './keyProvisioning';
-import { UserKeySecretStore } from './userKeyStore';
+import { createFirestoreKeyProvisioningRepository, KeyProvisioningRepository } from './keyProvisioning';
+import {
+    assertSecretManagerProjectId,
+    createSecretManagerUserKeyStore,
+    UserKeySecretStore,
+} from './userKeyStore';
 
 export interface ResolvedUpstreamKey {
     rawKey: string;
@@ -54,4 +59,21 @@ export function createDefaultUpstreamKeyResolver(deps: {
         cache.set(uid, { keyHash: metadata.keyHash, rawKey });
         return { rawKey, fromCache: false };
     };
+}
+
+let defaultUpstreamKeyResolver: UpstreamKeyResolver | undefined;
+
+/**
+ * The one shared default composition (ENC-1042): Firestore provisioning
+ * metadata + Secret Manager per-user keys. Singleton semantics are
+ * preserved for every caller (inference proxy, live catalog).
+ */
+export function getDefaultUpstreamKeyResolver(): UpstreamKeyResolver {
+    defaultUpstreamKeyResolver ??= createDefaultUpstreamKeyResolver({
+        repo: createFirestoreKeyProvisioningRepository(admin.firestore()),
+        secretStore: createSecretManagerUserKeyStore({
+            projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
+        }),
+    });
+    return defaultUpstreamKeyResolver;
 }

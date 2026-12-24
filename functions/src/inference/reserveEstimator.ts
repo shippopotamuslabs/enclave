@@ -1,4 +1,4 @@
-import { CatalogModel } from './catalog';
+import { CatalogModel } from './providedRoster';
 
 /**
  * ENC-741 reserve estimator: rough micro-USD hold sizing for token usage.

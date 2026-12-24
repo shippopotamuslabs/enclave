@@ -1,4 +1,3 @@
-import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
@@ -16,20 +15,16 @@ import {
 import {
     DiscoveredModel,
     normalizeProviderModels,
+    UPSTREAM_ERROR_MESSAGE,
+    upstreamErrorMessage,
 } from './byokModelDiscovery';
 import { isRecord, runByokGate } from './byokShared';
-import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
+import { BYOK_PROVIDER_MATRIX, byokAuthHeader } from './byokProviderMatrix';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
-import { createFirestoreKeyProvisioningRepository } from './keyProvisioning';
 import {
-    createDefaultUpstreamKeyResolver,
-    KeyNotProvisionedError,
+    getDefaultUpstreamKeyResolver,
     UpstreamKeyResolver,
 } from './upstreamKeyResolver';
-import {
-    assertSecretManagerProjectId,
-    createSecretManagerUserKeyStore,
-} from './userKeyStore';
 
 /**
  * ENC-1042: live OpenRouter catalog for the Provided surface.
@@ -41,9 +36,8 @@ import {
  * proxy's Provided branch uses, and any client-supplied key in the
  * body is ignored. The server fetches the live models list, maps it
  * through the shared OpenRouter normalization, caches it in-process,
- * and returns `{models}`. The curated `INFERENCE_CATALOG` and the
- * proxy's catalog validation are untouched; metering acceptance is
- * a separate ticket.
+ * and returns `{models}`. The curated roster lives in Remote Config
+ * (`providedRoster.ts`); metering acceptance is a separate ticket.
  *
  * Normalization extension beyond `normalizeProviderModels` is limited
  * to fields evidenced in the live payload (curl of
@@ -62,29 +56,25 @@ export const LIVE_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
 
 // Bounds one upstream fetch; mirrors byokModelDiscovery's 30s.
 const LIVE_CATALOG_UPSTREAM_TIMEOUT_MS = 30_000;
-const UPSTREAM_ERROR_MESSAGE = 'Upstream provider error.';
 
 export interface LiveCatalogCache {
     read(nowMs: number): DiscoveredModel[] | undefined;
     write(models: DiscoveredModel[], nowMs: number): void;
 }
 
-export function createInMemoryLiveCatalogCache(
-    ttlMs: number = LIVE_CATALOG_CACHE_TTL_MS,
-): LiveCatalogCache {
+export function createInMemoryLiveCatalogCache(): LiveCatalogCache {
     let entry: { models: DiscoveredModel[]; expiresAtMs: number } | undefined;
     return {
         read(nowMs: number): DiscoveredModel[] | undefined {
             if (entry && nowMs < entry.expiresAtMs) {
-                return entry.models;
+                // Shallow copy: callers must not mutate the stored catalog.
+                return [...entry.models];
             }
-            if (entry) {
-                entry = undefined;
-            }
+            entry = undefined;
             return undefined;
         },
         write(models: DiscoveredModel[], nowMs: number): void {
-            entry = { models, expiresAtMs: nowMs + ttlMs };
+            entry = { models: [...models], expiresAtMs: nowMs + LIVE_CATALOG_CACHE_TTL_MS };
         },
     };
 }
@@ -116,7 +106,13 @@ export function normalizeOpenRouterLiveModels(payload: unknown): DiscoveredModel
         }
         const topProvider = isRecord(row.top_provider) ? row.top_provider : undefined;
         const maxOutput = topProvider?.max_completion_tokens;
-        if (typeof maxOutput === 'number' && Number.isFinite(maxOutput) && maxOutput > 0) {
+        // First-wins: a later duplicate id never overwrites the first value.
+        if (
+            typeof maxOutput === 'number' &&
+            Number.isFinite(maxOutput) &&
+            maxOutput > 0 &&
+            !maxOutputById.has(row.id)
+        ) {
             maxOutputById.set(row.id, maxOutput);
         }
     }
@@ -129,16 +125,81 @@ export function normalizeOpenRouterLiveModels(payload: unknown): DiscoveredModel
     return models;
 }
 
-function upstreamErrorMessage(bodyText: string): string {
+type LiveFetchOutcome =
+    | { kind: 'ok'; models: DiscoveredModel[] }
+    | { kind: 'error'; status: number; message: string; retryAfter?: string };
+
+/**
+ * In-flight dedupe (ENC-1042): concurrent cold-cache requests sharing
+ * one deps object trigger exactly one upstream fetch and all observe
+ * the same outcome. Keyed by the deps object because the cache lives
+ * on it; the production composition is a process singleton.
+ */
+const inFlightByDeps = new WeakMap<ProvidedLiveCatalogDeps, Promise<LiveFetchOutcome>>();
+
+async function fetchLiveModels(
+    deps: ProvidedLiveCatalogDeps,
+    rawKey: string,
+    uid: string,
+): Promise<LiveFetchOutcome> {
+    const url = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models`;
+    let upstream: Response;
     try {
-        const parsed: unknown = JSON.parse(bodyText);
-        if (isRecord(parsed) && isRecord(parsed.error) && typeof parsed.error.message === 'string') {
-            return parsed.error.message;
-        }
+        upstream = await deps.upstreamFetch(url, {
+            method: 'GET',
+            headers: { ...byokAuthHeader('openrouter', rawKey) },
+            redirect: 'manual',
+            signal: AbortSignal.timeout(LIVE_CATALOG_UPSTREAM_TIMEOUT_MS),
+        });
     } catch {
-        // Non-JSON upstream body: fall through to the generic message.
+        logger.warn('provided live catalog: upstream fetch failed', { uid });
+        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
     }
-    return UPSTREAM_ERROR_MESSAGE;
+    if (upstream.status < 200 || upstream.status >= 300) {
+        let bodyText: string;
+        try {
+            bodyText = await upstream.text();
+        } catch {
+            return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
+        }
+        logger.warn('provided live catalog: upstream error', { uid, status: upstream.status });
+        const retryAfter = upstream.headers.get('retry-after') ?? undefined;
+        return {
+            kind: 'error',
+            status: upstream.status,
+            message: upstreamErrorMessage(bodyText),
+            ...(retryAfter !== undefined ? { retryAfter } : {}),
+        };
+    }
+    let payload: unknown;
+    try {
+        payload = await upstream.json();
+    } catch {
+        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
+    }
+    const models = normalizeOpenRouterLiveModels(payload);
+    if (!isRecord(payload) || !Array.isArray(payload.data) || models.length === 0) {
+        logger.warn('provided live catalog: malformed upstream payload', { uid });
+        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
+    }
+    deps.cache.write(models, deps.nowMs());
+    return { kind: 'ok', models };
+}
+
+function fetchLiveModelsDeduped(
+    deps: ProvidedLiveCatalogDeps,
+    rawKey: string,
+    uid: string,
+): Promise<LiveFetchOutcome> {
+    const existing = inFlightByDeps.get(deps);
+    if (existing) {
+        return existing;
+    }
+    const pending = fetchLiveModels(deps, rawKey, uid).finally(() => {
+        inFlightByDeps.delete(deps);
+    });
+    inFlightByDeps.set(deps, pending);
+    return pending;
 }
 
 export async function handleProvidedLiveCatalogRequest(
@@ -150,10 +211,20 @@ export async function handleProvidedLiveCatalogRequest(
         sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
         return;
     }
-    const uid = await runByokGate(req, res, deps, {
-        unauthenticated: 'User must be logged in to fetch the model catalog.',
-        rateLimited: 'Model catalog rate limit exceeded. Please try again later.',
-    });
+    let uid: string | undefined;
+    try {
+        uid = await runByokGate(req, res, deps, {
+            unauthenticated: 'User must be logged in to fetch the model catalog.',
+            rateLimited: 'Model catalog rate limit exceeded. Please try again later.',
+        });
+    } catch {
+        if (res.headersSent) {
+            return;
+        }
+        logger.error('provided live catalog: gate failed unexpectedly');
+        sendError(res, 500, 'internal', 'Internal error.');
+        return;
+    }
     if (uid === undefined) {
         return;
     }
@@ -165,7 +236,9 @@ export async function handleProvidedLiveCatalogRequest(
         try {
             rawKey = (await deps.upstreamKey(uid)).rawKey;
         } catch (error) {
-            if (error instanceof KeyNotProvisionedError || httpErrorCode(error) === 'key_not_provisioned') {
+            // KeyNotProvisionedError carries code 'key_not_provisioned',
+            // so the code check alone covers it.
+            if (httpErrorCode(error) === 'key_not_provisioned') {
                 sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
                 return;
             }
@@ -176,41 +249,15 @@ export async function handleProvidedLiveCatalogRequest(
             res.status(200).json({ models: cached });
             return;
         }
-        const url = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models`;
-        let upstream: Response;
-        try {
-            upstream = await deps.upstreamFetch(url, {
-                method: 'GET',
-                headers: { Authorization: `Bearer ${rawKey}` },
-                redirect: 'manual',
-                signal: AbortSignal.timeout(LIVE_CATALOG_UPSTREAM_TIMEOUT_MS),
-            });
-        } catch {
-            logger.warn('provided live catalog: upstream fetch failed', { uid });
-            sendError(res, 502, 'upstream_error', UPSTREAM_ERROR_MESSAGE);
+        const outcome = await fetchLiveModelsDeduped(deps, rawKey, uid);
+        if (outcome.kind === 'error') {
+            if (outcome.retryAfter !== undefined) {
+                res.setHeader?.('Retry-After', outcome.retryAfter);
+            }
+            sendError(res, outcome.status, 'upstream_error', outcome.message);
             return;
         }
-        if (upstream.status < 200 || upstream.status >= 300) {
-            const bodyText = await upstream.text();
-            logger.warn('provided live catalog: upstream error', { uid, status: upstream.status });
-            sendError(res, upstream.status, 'upstream_error', upstreamErrorMessage(bodyText));
-            return;
-        }
-        let payload: unknown;
-        try {
-            payload = await upstream.json();
-        } catch {
-            sendError(res, 502, 'upstream_error', UPSTREAM_ERROR_MESSAGE);
-            return;
-        }
-        const models = normalizeOpenRouterLiveModels(payload);
-        if (!isRecord(payload) || !Array.isArray(payload.data) || models.length === 0) {
-            logger.warn('provided live catalog: malformed upstream payload', { uid });
-            sendError(res, 502, 'upstream_error', UPSTREAM_ERROR_MESSAGE);
-            return;
-        }
-        deps.cache.write(models, deps.nowMs());
-        res.status(200).json({ models });
+        res.status(200).json({ models: outcome.models });
     } catch {
         if (res.headersSent) {
             return;
@@ -220,22 +267,7 @@ export async function handleProvidedLiveCatalogRequest(
     }
 }
 
-let defaultUpstreamKeyResolver: UpstreamKeyResolver | undefined;
 let defaultCache: LiveCatalogCache | undefined;
-
-// Same default composition as inferenceProxy's Provided branch:
-// Firestore provisioning metadata + Secret Manager per-user keys.
-function getDefaultUpstreamKeyResolver(): UpstreamKeyResolver {
-    if (!defaultUpstreamKeyResolver) {
-        defaultUpstreamKeyResolver = createDefaultUpstreamKeyResolver({
-            repo: createFirestoreKeyProvisioningRepository(admin.firestore()),
-            secretStore: createSecretManagerUserKeyStore({
-                projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
-            }),
-        });
-    }
-    return defaultUpstreamKeyResolver;
-}
 
 function defaultProvidedLiveCatalogDeps(): ProvidedLiveCatalogDeps {
     defaultCache ??= createInMemoryLiveCatalogCache();
