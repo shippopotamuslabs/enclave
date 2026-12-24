@@ -91,6 +91,10 @@ private class StubSettingsAssignmentUseCases : SettingsAssignmentUseCases {
     override val observeProvidedRoster:
         com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
         get() = unused()
+    override val observeByokEnabledModels: ObserveByokEnabledModelsUseCase get() = unused()
+    override val setByokModelEnabled: SetByokModelEnabledUseCase get() = unused()
+    override val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase get() = unused()
+    override val setLocalModelEnabled: SetLocalModelEnabledUseCase get() = unused()
 }
 
 private class StubSettingsDeletionUseCases : SettingsDeletionUseCases {

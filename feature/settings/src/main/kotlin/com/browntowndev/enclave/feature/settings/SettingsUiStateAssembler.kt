@@ -18,14 +18,17 @@ import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
+import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
@@ -82,9 +85,11 @@ internal data class SettingsUiStateCreateArgs(
     val providedRoster: List<com.browntowndev.enclave.domain.model.config.ProvidedRosterModel> =
         emptyList(),
     val providedDefaultEnabledIds: Set<String> = emptySet(),
+    val byokEnabledModelsState: ByokEnabledModelsState = ByokEnabledModelsState(),
+    val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
 )
 
-// ENC-943 (LargeClass, 479 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (LargeClass, 573 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("LargeClass")
 class SettingsUiStateAssembler
     // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -124,7 +129,7 @@ class SettingsUiStateAssembler
             modelPackUiMapper = modelPackUiMapper,
         )
 
-        // ENC-943 (LongMethod, 369 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
+        // ENC-943 (LongMethod, 433 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
         @Suppress("LongMethod")
         internal fun create(args: SettingsUiStateCreateArgs): SettingsUiState {
             val persistedSettings = args.persistedSettings
@@ -519,6 +524,35 @@ class SettingsUiStateAssembler
                         defaultModels = defaultModels,
                         catalog = args.providedRoster,
                         defaultEnabledIds = args.providedDefaultEnabledIds,
+                        byokState = args.byokEnabledModelsState,
+                        byokCatalog =
+                            apiAssets
+                                .filter { it.credentials.provider == ApiProvider.OPENROUTER }
+                                .flatMap { asset ->
+                                    asset.configurations.map { config ->
+                                        ByokEnabledModelCatalogEntry(
+                                            configId = config.id.value,
+                                            displayName = config.displayName,
+                                            modelId = config.modelId,
+                                            isMultimodal = config.isMultimodal,
+                                            promptUsdPerMillion = config.pricing.promptUsdPerMillion ?: 0.0,
+                                            completionUsdPerMillion = config.pricing.completionUsdPerMillion ?: 0.0,
+                                            contextLength = config.contextWindow,
+                                        )
+                                    }
+                                },
+                        localState = args.localEnabledModelsState,
+                        localCatalog =
+                            localAssets.flatMap { asset ->
+                                asset.configurations.map { config ->
+                                    LocalEnabledModelCatalogEntry(
+                                        configId = config.id.value,
+                                        displayName = config.displayName,
+                                        assetDisplayName = asset.metadata.displayName,
+                                        contextLength = config.contextWindow,
+                                    )
+                                }
+                            },
                     ),
                 deletion =
                     DeletionFlowUiState(

@@ -18,7 +18,9 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCaseImpl
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
@@ -355,6 +357,10 @@ class OnboardingViewModelTest {
             qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
             enabledModelsGuard = EnabledModelsGuard(fakeEnabledModelsPort),
             observeProvidedRoster = roster,
+            byokEnabledModelsGuard =
+                com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard(FakeByokEnabledModelsPort()),
+            localEnabledModelsGuard =
+                com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard(FakeLocalEnabledModelsPort()),
         )
     }
 

@@ -4,7 +4,9 @@ import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.SetByokModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
+import com.browntowndev.enclave.domain.model.config.SetLocalModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
@@ -121,6 +123,93 @@ internal class SettingsAssignmentsDelegate
                                 blockedMessage = "Could not update this model.",
                             )
                         SetEnabledModelOutcome.Updated ->
+                            current.copy(blockedMessage = null)
+                    }
+                }
+            }
+        }
+
+        /**
+         * Toggles one OpenRouter BYOK configuration through the BYOK allowlist
+         * use case (ENC-1045). The use case seeds an unseeded store from the
+         * visible OpenRouter configurations in the same atomic write.
+         */
+        fun onToggleByokModelEnabled(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            configId: String,
+            enabled: Boolean,
+        ) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.enabledModels.byokToggle",
+                    "Failed to update enabled model",
+                    "Failed to update enabled model",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val outcome =
+                    assignmentUseCases.setByokModelEnabled(
+                        configId = configId,
+                        enabled = enabled,
+                    )
+                enabledModelsTransient.update { current ->
+                    when (outcome) {
+                        is SetByokModelEnabledOutcome.BlockedByActiveAssignments ->
+                            current.copy(
+                                blockedMessage =
+                                    "Reassign this model from " +
+                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
+                                        "first, then disable it.",
+                            )
+                        SetByokModelEnabledOutcome.InvalidModelId ->
+                            current.copy(
+                                blockedMessage = "Could not update this model.",
+                            )
+                        SetByokModelEnabledOutcome.Updated ->
+                            current.copy(blockedMessage = null)
+                    }
+                }
+            }
+        }
+
+        /**
+         * Toggles one local configuration through the local allowlist use case
+         * (ENC-1045), mirroring [onToggleByokModelEnabled].
+         */
+        fun onToggleLocalModelEnabled(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            configId: String,
+            enabled: Boolean,
+        ) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.enabledModels.localToggle",
+                    "Failed to update enabled model",
+                    "Failed to update enabled model",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val outcome =
+                    assignmentUseCases.setLocalModelEnabled(
+                        configId = configId,
+                        enabled = enabled,
+                    )
+                enabledModelsTransient.update { current ->
+                    when (outcome) {
+                        is SetLocalModelEnabledOutcome.BlockedByActiveAssignments ->
+                            current.copy(
+                                blockedMessage =
+                                    "Reassign this model from " +
+                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
+                                        "first, then disable it.",
+                            )
+                        SetLocalModelEnabledOutcome.InvalidModelId ->
+                            current.copy(
+                                blockedMessage = "Could not update this model.",
+                            )
+                        SetLocalModelEnabledOutcome.Updated ->
                             current.copy(blockedMessage = null)
                     }
                 }

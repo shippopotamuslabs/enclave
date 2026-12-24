@@ -11,6 +11,8 @@ import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModel
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
@@ -37,6 +39,8 @@ private class RecordingDeleteLocalModelUseCase :
         FakeDefaultModelPort(),
         FakeModelFileScanner(),
         FakeApiModelPort(),
+        FakeLocalEnabledModelsPort(),
+        FakeByokEnabledModelsPort(),
     ) {
     data class Call(
         val modelId: LocalModelId,

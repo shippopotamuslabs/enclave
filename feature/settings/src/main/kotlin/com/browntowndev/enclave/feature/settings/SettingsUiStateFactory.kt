@@ -16,8 +16,10 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
+import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -228,6 +230,10 @@ internal data class SettingsUiStateSources(
         MutableStateFlow(EnabledModelsTransientState()),
     val providedRosterData: Flow<ProvidedRosterSnapshot> =
         flowOf(ProvidedRosterSnapshot()),
+    val byokEnabledModelsState: Flow<ByokEnabledModelsState> =
+        flowOf(ByokEnabledModelsState()),
+    val localEnabledModelsState: Flow<LocalEnabledModelsState> =
+        flowOf(LocalEnabledModelsState()),
 )
 
 class SettingsUiStateFactory
@@ -285,6 +291,8 @@ class SettingsUiStateFactory
                         enabledModelsTransient = editor.enabledModelsTransient,
                         providedRoster = repository.providedRosterData.roster,
                         providedDefaultEnabledIds = repository.providedRosterData.defaultEnabledModelIds,
+                        byokEnabledModelsState = repository.byokEnabledModelsState,
+                        localEnabledModelsState = repository.localEnabledModelsState,
                     ),
                 )
             }
@@ -295,7 +303,7 @@ class SettingsUiStateFactory
          * gets an inert default here, once, instead of per-destination fake
          * flows at each call site.
          */
-        // ENC-943 (LongParameterList, 22 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-943 (LongParameterList, 25 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         internal fun observeDestinationUiState(
             persistedSettings: Flow<SettingsData>,
@@ -320,6 +328,10 @@ class SettingsUiStateFactory
                 flowOf(ProvidedRosterSnapshot()),
             enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
                 MutableStateFlow(EnabledModelsTransientState()),
+            byokEnabledModelsState: Flow<ByokEnabledModelsState> =
+                flowOf(ByokEnabledModelsState()),
+            localEnabledModelsState: Flow<LocalEnabledModelsState> =
+                flowOf(LocalEnabledModelsState()),
             searchSkillState: StateFlow<SearchSkillTransientState>,
             deletionState: StateFlow<DeletionTransientState>,
             currentTavilyApiKey: StateFlow<String>,
@@ -359,6 +371,8 @@ class SettingsUiStateFactory
                     enabledModelsState = enabledModelsState,
                     providedRosterData = providedRosterData,
                     enabledModelsTransient = enabledModelsTransient,
+                    byokEnabledModelsState = byokEnabledModelsState,
+                    localEnabledModelsState = localEnabledModelsState,
                 ),
             )
 

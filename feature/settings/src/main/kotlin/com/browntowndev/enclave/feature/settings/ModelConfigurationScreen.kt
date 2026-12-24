@@ -48,10 +48,12 @@ internal fun ModelConfigurationRoute(
         onEnabledModelsLabChange = viewModel::onEnabledModelsLabChange,
         onEnabledModelsSortChange = viewModel::onEnabledModelsSortChange,
         onToggleEnabledModel = viewModel::onToggleEnabledModel,
+        onToggleByokModelEnabled = viewModel::onToggleByokModelEnabled,
+        onToggleLocalModelEnabled = viewModel::onToggleLocalModelEnabled,
     )
 }
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +70,8 @@ fun ModelConfigurationScreen(
     onEnabledModelsLabChange: (String?) -> Unit = {},
     onEnabledModelsSortChange: (EnabledModelsSortUi) -> Unit = {},
     onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
     // with an EnclaveGlassHost above and the Tonal family, the content
@@ -115,6 +119,8 @@ fun ModelConfigurationScreen(
                 onLabChange = onEnabledModelsLabChange,
                 onSortChange = onEnabledModelsSortChange,
                 onToggleEnabledModel = onToggleEnabledModel,
+                onToggleByokModelEnabled = onToggleByokModelEnabled,
+                onToggleLocalModelEnabled = onToggleLocalModelEnabled,
                 modifier = Modifier.weight(1f),
             )
         } else {

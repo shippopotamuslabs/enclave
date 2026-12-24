@@ -10,6 +10,8 @@ import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModel
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
@@ -58,6 +60,8 @@ class PrepareModelDeletionUseCaseTest {
                     defaultModelRepository,
                     FakeModelFileScanner(),
                     apiModelRepository,
+                    FakeLocalEnabledModelsPort(),
+                    FakeByokEnabledModelsPort(),
                 ),
                 DeleteApiCredentialsUseCaseImpl(
                     apiModelRepository,
@@ -69,6 +73,8 @@ class PrepareModelDeletionUseCaseTest {
                     apiModelRepository,
                     defaultModelRepository,
                     transactionProvider,
+                    FakeByokEnabledModelsPort(),
+                    FakeLocalEnabledModelsPort(),
                 ),
                 ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
                 GetMediaProvidersUseCase(FakeMediaProviderPort()),

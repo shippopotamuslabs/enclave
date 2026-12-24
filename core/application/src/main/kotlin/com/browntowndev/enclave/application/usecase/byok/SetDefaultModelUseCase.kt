@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalog
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
@@ -93,7 +94,7 @@ interface SetDefaultModelUseCase {
 }
 
 class SetDefaultModelUseCaseImpl
-    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 14 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -109,6 +110,8 @@ class SetDefaultModelUseCaseImpl
         private val qnnModelDirectoryPort: QnnModelDirectoryPort,
         private val enabledModelsGuard: EnabledModelsGuard,
         private val observeProvidedRoster: ObserveProvidedRosterUseCase,
+        private val byokEnabledModelsGuard: ByokEnabledModelsGuard,
+        private val localEnabledModelsGuard: LocalEnabledModelsGuard,
     ) : SetDefaultModelUseCase {
         companion object {
             const val PACK_NOT_COMPLETE_MESSAGE =
@@ -156,13 +159,89 @@ class SetDefaultModelUseCaseImpl
                 }
                 return rejection
             }
-
-            defaultModelRepository.setDefault(modelType, target = target)
-            if (target is DefaultModelTarget.Local) {
-                packDecisionRecorder.recordChosenPackDecision(target.configId)
+            return when (target) {
+                is DefaultModelTarget.Api -> assignApiTarget(modelType, target)
+                is DefaultModelTarget.Local -> assignLocalTarget(modelType, target)
+                else -> {
+                    defaultModelRepository.setDefault(modelType, target = target)
+                    SetDefaultModelOutcome.Success
+                }
             }
-            return SetDefaultModelOutcome.Success
         }
+
+        /**
+         * BYOK allowlist check and assignment inside the BYOK guard lock
+         * (ENC-1045), mirroring [assignProvidedTarget]. Only OpenRouter BYOK
+         * configurations participate in the BYOK set; other providers pass
+         * straight to assignment inside the same lock.
+         */
+        private suspend fun assignApiTarget(
+            modelType: ModelType,
+            target: DefaultModelTarget.Api,
+        ): SetDefaultModelOutcome =
+            byokEnabledModelsGuard.withLock {
+                val allowlistState = getState()
+                // Fail closed (ENC-1045 R1): re-run the pre-lock validator
+                // inside the lock so a configuration or credential deleted
+                // between the two checks returns the same rejection the
+                // validator produced pre-lock instead of falling through
+                // to the non-OpenRouter success branch.
+                val validityRejection = apiValidator.apiTargetOutcome(modelType, target.configId)
+                if (validityRejection != SetDefaultModelOutcome.Success) {
+                    return@withLock validityRejection
+                }
+                val config = apiModelRepository.getConfigurationById(target.configId)
+                val credentials =
+                    config?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
+                val rejection =
+                    if (credentials?.provider != ApiProvider.OPENROUTER) {
+                        SetDefaultModelOutcome.Success
+                    } else {
+                        byokAllowlistRejection(
+                            byokEnabledModelsState = allowlistState,
+                            configId = target.configId.value,
+                        )
+                    }
+                if (rejection != SetDefaultModelOutcome.Success) {
+                    return@withLock rejection
+                }
+                defaultModelRepository.setDefault(modelType, target = target)
+                SetDefaultModelOutcome.Success
+            }
+
+        /** Local allowlist check and assignment inside the local guard lock (ENC-1045). */
+        private suspend fun assignLocalTarget(
+            modelType: ModelType,
+            target: DefaultModelTarget.Local,
+        ): SetDefaultModelOutcome =
+            localEnabledModelsGuard.withLock {
+                val allowlistState = getState()
+                // Fail closed (ENC-1045 R1): re-validate existence inside
+                // the lock the same way as the API path, so a local model
+                // deleted between the pre-lock check and assignment is
+                // rejected with the validator's outcome.
+                val validityRejection = localValidator.localTargetOutcome(modelType, target.configId)
+                if (validityRejection != SetDefaultModelOutcome.Success) {
+                    // Mirror the pre-lock PackNotComplete side effect so a
+                    // pack that flips incomplete inside the lock clears a
+                    // remembered decline the same way.
+                    if (validityRejection is SetDefaultModelOutcome.PackNotComplete) {
+                        packDecisionRecorder.clearDeclinedPackDecision(target.configId)
+                    }
+                    return@withLock validityRejection
+                }
+                val rejection =
+                    localAllowlistRejection(
+                        localEnabledModelsState = allowlistState,
+                        configId = target.configId.value,
+                    )
+                if (rejection != SetDefaultModelOutcome.Success) {
+                    return@withLock rejection
+                }
+                defaultModelRepository.setDefault(modelType, target = target)
+                packDecisionRecorder.recordChosenPackDecision(target.configId)
+                SetDefaultModelOutcome.Success
+            }
 
         private suspend fun assignProvidedTarget(
             modelType: ModelType,

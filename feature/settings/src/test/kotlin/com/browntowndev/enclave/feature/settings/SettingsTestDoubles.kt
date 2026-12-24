@@ -58,7 +58,13 @@ import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.settings.ObserveByokEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveLocalEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetByokModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetLocalModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.PrepareModelDeletionUseCase
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
@@ -100,7 +106,9 @@ import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
@@ -805,6 +813,8 @@ class FakePrepareModelDeletionUseCase :
             FakeDefaultModelPort(),
             FakeModelFileScanner(),
             FakeApiModelPort(),
+            FakeLocalEnabledModelsPort(),
+            FakeByokEnabledModelsPort(),
         ),
         com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCaseImpl(
             FakeApiModelPort(),
@@ -816,6 +826,8 @@ class FakePrepareModelDeletionUseCase :
             FakeApiModelPort(),
             FakeDefaultModelPort(),
             FakeTransactionProvider(),
+            FakeByokEnabledModelsPort(),
+            FakeLocalEnabledModelsPort(),
         ),
         com.browntowndev.enclave.application.usecase.download
             .ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
@@ -838,6 +850,8 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
             FakeDefaultModelPort(),
             FakeModelFileScanner(),
             FakeApiModelPort(),
+            FakeLocalEnabledModelsPort(),
+            FakeByokEnabledModelsPort(),
         ),
         com.browntowndev.enclave.application.usecase.modelconfig
             .DeleteLocalModelConfigurationUseCaseImpl(FakeLocalModelPort()),
@@ -851,6 +865,8 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
             FakeApiModelPort(),
             FakeDefaultModelPort(),
             FakeTransactionProvider(),
+            FakeByokEnabledModelsPort(),
+            FakeLocalEnabledModelsPort(),
         ),
         FakeSetDefaultModelUseCase(),
         com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase(
@@ -859,6 +875,8 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
                 FakeDefaultModelPort(),
                 FakeModelFileScanner(),
                 FakeApiModelPort(),
+                FakeLocalEnabledModelsPort(),
+                FakeByokEnabledModelsPort(),
             ),
             FakeUtilityModelPort(),
             FakeModelFileScanner(),
@@ -899,6 +917,8 @@ class FakeDeleteModelPackUseCase :
             FakeDefaultModelPort(),
             FakeModelFileScanner(),
             FakeApiModelPort(),
+            FakeLocalEnabledModelsPort(),
+            FakeByokEnabledModelsPort(),
         ),
         FakeUtilityModelPort(),
         FakeModelFileScanner(),
@@ -1044,6 +1064,8 @@ class FakeLogoutUseCase :
         FakeVaultMetadataPort(),
         EnabledModelsGuard(FakeEnabledModelsPort()),
         com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+        ByokEnabledModelsGuard(FakeByokEnabledModelsPort()),
+        LocalEnabledModelsGuard(FakeLocalEnabledModelsPort()),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
@@ -1260,6 +1282,8 @@ class FakeDeleteAccountUseCase :
         ),
         EnabledModelsGuard(FakeEnabledModelsPort()),
         com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+        ByokEnabledModelsGuard(FakeByokEnabledModelsPort()),
+        LocalEnabledModelsGuard(FakeLocalEnabledModelsPort()),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
@@ -1335,15 +1359,37 @@ class FakeSettingsApiProviderUseCases(
 internal data class EnabledModelsTestPair(
     val observeEnabledModels: ObserveEnabledModelsUseCase,
     val setModelEnabled: SetModelEnabledUseCase,
+    val observeByokEnabledModels: ObserveByokEnabledModelsUseCase,
+    val setByokModelEnabled: SetByokModelEnabledUseCase,
+    val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase,
+    val setLocalModelEnabled: SetLocalModelEnabledUseCase,
 )
 
 internal fun enabledModelsTestPair(
     enabledModelsPort: FakeEnabledModelsPort,
     defaultModelPort: FakeDefaultModelPort = FakeDefaultModelPort(),
+    byokEnabledModelsPort: FakeByokEnabledModelsPort = FakeByokEnabledModelsPort(),
+    localEnabledModelsPort: FakeLocalEnabledModelsPort = FakeLocalEnabledModelsPort(),
+    apiModelPort: FakeApiModelPort = FakeApiModelPort(),
+    localModelPort: FakeLocalModelPort = FakeLocalModelPort(),
 ): EnabledModelsTestPair =
     EnabledModelsTestPair(
         observeEnabledModels = ObserveEnabledModelsUseCase(enabledModelsPort),
         setModelEnabled = SetModelEnabledUseCase(EnabledModelsGuard(enabledModelsPort), defaultModelPort),
+        observeByokEnabledModels = ObserveByokEnabledModelsUseCase(byokEnabledModelsPort),
+        setByokModelEnabled =
+            SetByokModelEnabledUseCase(
+                ByokEnabledModelsGuard(byokEnabledModelsPort),
+                defaultModelPort,
+                apiModelPort,
+            ),
+        observeLocalEnabledModels = ObserveLocalEnabledModelsUseCase(localEnabledModelsPort),
+        setLocalModelEnabled =
+            SetLocalModelEnabledUseCase(
+                LocalEnabledModelsGuard(localEnabledModelsPort),
+                defaultModelPort,
+                localModelPort,
+            ),
     )
 
 
@@ -1394,6 +1440,18 @@ class FakeSettingsAssignmentUseCases(
 
     override val setModelEnabled: SetModelEnabledUseCase =
         enabledModelsPair.setModelEnabled
+
+    override val observeByokEnabledModels: ObserveByokEnabledModelsUseCase =
+        enabledModelsPair.observeByokEnabledModels
+
+    override val setByokModelEnabled: SetByokModelEnabledUseCase =
+        enabledModelsPair.setByokModelEnabled
+
+    override val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase =
+        enabledModelsPair.observeLocalEnabledModels
+
+    override val setLocalModelEnabled: SetLocalModelEnabledUseCase =
+        enabledModelsPair.setLocalModelEnabled
 
     override val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase =
         com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort, com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort())

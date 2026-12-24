@@ -19,6 +19,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerat
 import com.browntowndev.enclave.core.infrastructure.data.sync.realWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
@@ -110,6 +111,7 @@ class DownloadFinalizeWorkerTest {
             localModelRepository,
             defaultModelRepository,
             FakeTransactionProvider(),
+            FakeLocalEnabledModelsPort(),
         ) {
         data class Call(
             val modelType: ModelType,

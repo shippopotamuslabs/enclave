@@ -3,12 +3,17 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
+import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
+import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +27,8 @@ data class ChatCapablePresets(
 )
 
 open class GetChatCapablePresetsUseCase
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val localModelRepository: LocalModelPort,
@@ -29,22 +36,38 @@ open class GetChatCapablePresetsUseCase
         private val authManager: AuthManagerPort,
         private val enabledModelsPort: EnabledModelsPort,
         private val observeProvidedRoster: ObserveProvidedRosterUseCase,
+        private val byokEnabledModelsPort: ByokEnabledModelsPort,
+        private val localEnabledModelsPort: LocalEnabledModelsPort,
     ) {
         /** Emits whenever local or API model catalogs change. */
         open operator fun invoke(): Flow<ChatCapablePresets> =
             combine(
                 combine(
-                    localModelRepository.observeAllLocalAssets(),
-                    apiModelRepository.observeAllCredentials(),
-                    apiModelRepository.observeAllConfigurations(),
-                    authManager.authState,
-                    enabledModelsPort.observeState(),
-                ) { localAssets, credentials, apiConfigs, authState, enabledState ->
-                    ProvidedPresetInputs(
-                        localAssets = filterLocalAssets(localAssets),
-                        apiAssets = groupApiAssets(credentials, apiConfigs),
-                        authState = authState,
-                        enabledState = enabledState,
+                    combine(
+                        localModelRepository.observeAllLocalAssets(),
+                        apiModelRepository.observeAllCredentials(),
+                        apiModelRepository.observeAllConfigurations(),
+                        authManager.authState,
+                        enabledModelsPort.observeState(),
+                    ) { localAssets, credentials, apiConfigs, authState, enabledState ->
+                        ProvidedPresetInputs(
+                            localAssets = localAssets,
+                            credentials = credentials,
+                            apiConfigs = apiConfigs,
+                            authState = authState,
+                            enabledState = enabledState,
+                        )
+                    },
+                    byokEnabledModelsPort.observeState(),
+                    localEnabledModelsPort.observeState(),
+                ) { inputs, byokState, localState ->
+                    inputs.copy(
+                        localAssets =
+                            filterLocalAssets(inputs.localAssets)
+                                .mapNotNull { asset -> asset.withEnabledLocalConfigs(localState) },
+                        apiAssets =
+                            groupApiAssets(inputs.credentials, inputs.apiConfigs)
+                                .mapNotNull { asset -> asset.withEnabledApiConfigs(byokState) },
                     )
                 },
                 observeProvidedRoster(),
@@ -67,7 +90,9 @@ open class GetChatCapablePresetsUseCase
 
         private data class ProvidedPresetInputs(
             val localAssets: List<LocalModelAsset>,
-            val apiAssets: List<ApiModelAsset>,
+            val credentials: List<com.browntowndev.enclave.domain.model.config.ApiCredentials>,
+            val apiConfigs: List<com.browntowndev.enclave.domain.model.config.ApiModelConfiguration>,
+            val apiAssets: List<ApiModelAsset> = emptyList(),
             val authState: AuthState,
             val enabledState: EnabledModelsState,
         )
@@ -96,6 +121,31 @@ open class GetChatCapablePresetsUseCase
                     asset.metadata.utilityType == null &&
                     !LocalImageGenerationModelRegistry.isImageGenerationAsset(asset)
             }
+
+        /**
+         * Drops local configurations disabled in the local set (ENC-1045);
+         * unseeded admits every config. Assets with no surviving config drop out.
+         */
+        private fun LocalModelAsset.withEnabledLocalConfigs(
+            state: LocalEnabledModelsState,
+        ): LocalModelAsset? {
+            if (!state.isSeeded) return this
+            val enabledConfigs = configurations.filter { state.admitsAssignment(it.id.value) }
+            return if (enabledConfigs.isEmpty()) null else copy(configurations = enabledConfigs)
+        }
+
+        /**
+         * Drops OpenRouter BYOK configurations disabled in the BYOK set
+         * (ENC-1045); unseeded admits every config and non-OpenRouter assets
+         * pass through untouched.
+         */
+        private fun ApiModelAsset.withEnabledApiConfigs(
+            state: ByokEnabledModelsState,
+        ): ApiModelAsset? {
+            if (!state.isSeeded || credentials.provider != ApiProvider.OPENROUTER) return this
+            val enabledConfigs = configurations.filter { state.admitsAssignment(it.id.value) }
+            return if (enabledConfigs.isEmpty()) null else copy(configurations = enabledConfigs)
+        }
 
         private fun groupApiAssets(
             credentials: List<com.browntowndev.enclave.domain.model.config.ApiCredentials>,

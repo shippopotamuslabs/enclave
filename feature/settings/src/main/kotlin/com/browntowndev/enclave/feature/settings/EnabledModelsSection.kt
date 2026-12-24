@@ -38,7 +38,7 @@ private val sortChipLabels =
         EnabledModelsSortUi.CONTEXT to "Context",
     )
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun EnabledModelsList(
@@ -47,6 +47,8 @@ internal fun EnabledModelsList(
     onLabChange: (String?) -> Unit,
     onSortChange: (EnabledModelsSortUi) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
+    onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -60,7 +62,7 @@ internal fun EnabledModelsList(
             onLabChange = onLabChange,
             onSortChange = onSortChange,
         )
-        if (state.models.isEmpty()) {
+        if (state.models.isEmpty() && state.byokModels.isEmpty() && state.localModels.isEmpty()) {
             item(key = "enabled-models-empty") {
                 Text(
                     text = "No models match your search.",
@@ -76,6 +78,74 @@ internal fun EnabledModelsList(
                 )
             }
         }
+        enabledModelsSubsectionItems(
+            models = state.byokModels,
+            totalCount = state.byokTotalCount,
+            headerKey = "enabled-byok-header",
+            keyPrefix = "byok-",
+            header = {
+                EnabledModelsSubsectionHeader(
+                    text = "OpenRouter BYOK",
+                    enabledCount = state.byokEnabledCount,
+                    totalCount = state.byokTotalCount,
+                )
+            },
+            onToggle = onToggleByokModelEnabled,
+        )
+        enabledModelsSubsectionItems(
+            models = state.localModels,
+            totalCount = state.localTotalCount,
+            headerKey = "enabled-local-header",
+            keyPrefix = "local-",
+            header = {
+                EnabledModelsSubsectionHeader(
+                    text = "Local",
+                    enabledCount = state.localEnabledCount,
+                    totalCount = state.localTotalCount,
+                )
+            },
+            onToggle = onToggleLocalModelEnabled,
+        )
+    }
+}
+
+// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: a holder would scatter the subsection identity, counts, header, and toggle callback callers must unpack.
+@Suppress("LongParameterList")
+private fun LazyListScope.enabledModelsSubsectionItems(
+    models: List<EnabledModelUi>,
+    totalCount: Int,
+    headerKey: String,
+    keyPrefix: String,
+    header: @Composable () -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+) {
+    // Render the header whenever the unfiltered catalog is non-empty,
+    // even when search filters every row out.
+    if (totalCount == 0) return
+    item(key = headerKey) {
+        header()
+    }
+    items(items = models, key = { model -> "$keyPrefix${model.id}" }) { model ->
+        EnabledModelRow(
+            model = model,
+            onCheckedChange = { enabled -> onToggle(model.id, enabled) },
+        )
+    }
+}
+
+@Composable
+private fun EnabledModelsSubsectionHeader(
+    text: String,
+    enabledCount: Int,
+    totalCount: Int,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+        EnclaveSectionHeader(text = text)
+        Text(
+            text = "$enabledCount of $totalCount models enabled",
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
     }
 }
 

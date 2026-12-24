@@ -87,7 +87,7 @@ class SettingsApiProviderUseCasesImpl
     ) : SettingsApiProviderUseCases
 
 class SettingsAssignmentUseCasesImpl
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -98,6 +98,10 @@ class SettingsAssignmentUseCasesImpl
         override val observeEnabledModels: ObserveEnabledModelsUseCase,
         override val setModelEnabled: SetModelEnabledUseCase,
         override val observeProvidedRoster: ObserveProvidedRosterUseCase,
+        override val observeByokEnabledModels: ObserveByokEnabledModelsUseCase,
+        override val setByokModelEnabled: SetByokModelEnabledUseCase,
+        override val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase,
+        override val setLocalModelEnabled: SetLocalModelEnabledUseCase,
     ) : SettingsAssignmentUseCases
 
 class SettingsDeletionUseCasesImpl
