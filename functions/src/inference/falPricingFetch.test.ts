@@ -388,6 +388,29 @@ describe('fetchPricingBatchWithRetry (ENC-1101)', () => {
         expect(cause.endpointIdCount).to.equal(1);
     });
 
+    it('returns ok with empty entries when a 200 batch carries no rows', async () => {
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a', 'fal-ai/img-b'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    // Fal omits unpriced endpoints: an empty pricing
+                    // array is a successful batch with no entries,
+                    // not a batch failure.
+                    return new Response(JSON.stringify({ pricing: [] }), { status: 200 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            2,
+            noSleep,
+        );
+        expect(outcome.kind).to.equal('ok');
+        if (outcome.kind !== 'ok') return;
+        expect(outcome.entries.size).to.equal(0);
+        expect(calls).to.equal(1);
+    });
+
     it('sanitizes NaN, Infinity, and negative maxRetries to the finite default', async () => {
         for (const maxRetries of [NaN, Infinity, -3]) {
             let calls = 0;
