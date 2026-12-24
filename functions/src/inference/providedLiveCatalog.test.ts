@@ -12,16 +12,14 @@ import {
     normalizeOpenRouterLiveModels,
     ProvidedLiveCatalogDeps,
 } from './providedLiveCatalog';
-import { KeyNotProvisionedError } from './upstreamKeyResolver';
 
 /**
- * ENC-1042: the Provided live catalog is auth + entitlement gated,
- * uses only the server-resolved key, caches server-side, and never
- * serves a garbage upstream payload as success.
+ * ENC-1042 / ENC-1072: the Provided live catalog is auth + entitlement
+ * gated, fetches the public OpenRouter catalog anonymously (no per-user
+ * key required, client-supplied keys ignored), caches server-side, and
+ * never serves a garbage upstream payload as success.
  */
 
-const SERVER_KEY = 'sk-server-provisioned-key';
-const REVOKED_KEY = 'revoked-key-value';
 const CLIENT_KEY = 'sk-client-supplied-key';
 const VALID_TOKEN = 'valid-' + 'token';
 const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
@@ -148,7 +146,6 @@ function makeHarness(overrides: Partial<ProvidedLiveCatalogDeps> = {}): {
         verifyIdToken,
         assertEntitled: async () => undefined,
         rateLimiter: new InMemoryCallableRateLimiter(),
-        upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
         upstreamFetch: fakeFetch.fetch,
         cache: createInMemoryLiveCatalogCache(),
         nowMs: () => now,
@@ -186,7 +183,7 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         expect(fetch.calls).to.have.lengthOf(0);
     });
 
-    it('entitled caller gets the normalized live list including non-curated ids, with the server-held key only', async () => {
+    it('keyless entitled caller gets the normalized live list including non-curated ids with no auth header', async () => {
         const { deps, fetch } = makeHarness();
 
         const res = new FakeResponse();
@@ -213,9 +210,7 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         expect(fetch.calls).to.have.lengthOf(1);
         expect(fetch.calls[0].url).to.equal('https://openrouter.ai/api/v1/models');
         expect(fetch.calls[0].init.method).to.equal('GET');
-        const auth = (fetch.calls[0].init.headers as Record<string, string>).Authorization;
-        expect(auth).to.equal(`Bearer ${SERVER_KEY}`);
-        expect(auth).to.not.contain(CLIENT_KEY);
+        expect(new Headers(fetch.calls[0].init.headers).get('authorization')).to.equal(null);
         expect(fetch.calls[0].init.signal).to.be.instanceOf(AbortSignal);
     });
 
@@ -246,21 +241,6 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         await handleProvidedLiveCatalogRequest(new FakeRequest(), third, deps);
         expect(third.statusCode).to.equal(200);
         expect(fetch.calls).to.have.lengthOf(2);
-    });
-
-    it('missing provisioned key is 403 key_not_provisioned with no upstream call', async () => {
-        const { deps, fetch } = makeHarness({
-            upstreamKey: async () => { throw new KeyNotProvisionedError(); },
-        });
-        // A warm cache must not bypass key resolution.
-        deps.cache.write([{ id: 'vendor/cached', name: 'Cached' }], NOW);
-
-        const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
-
-        expect(res.statusCode).to.equal(403);
-        expect(res.errorBody().error.code).to.equal('key_not_provisioned');
-        expect(fetch.calls).to.have.lengthOf(0);
     });
 
     it('upstream non-2xx surfaces upstream_error and caches nothing', async () => {
@@ -335,19 +315,6 @@ describe('providedLiveCatalog (ENC-1042)', () => {
     it('an unexpected gate throw is a 500 internal, never a hang', async () => {
         const { deps, fetch } = makeHarness({
             assertEntitled: async () => { throw new Error('boom'); },
-        });
-
-        const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
-
-        expect(res.statusCode).to.equal(500);
-        expect(res.errorBody().error.code).to.equal('internal');
-        expect(fetch.calls).to.have.lengthOf(0);
-    });
-
-    it('a generic upstreamKey throw is a 500 internal', async () => {
-        const { deps, fetch } = makeHarness({
-            upstreamKey: async () => { throw new Error('secret store down'); },
         });
 
         const res = new FakeResponse();
@@ -470,25 +437,13 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         expect(res.headers['Retry-After']).to.equal('17');
     });
 
-    it('waiter with a valid key retries with its own key after a shared 401 (ENC-1042)', async () => {
+    it('concurrent waiters share an upstream 401 with a single anonymous fetch (ENC-1072)', async () => {
         const sharedCache = createInMemoryLiveCatalogCache();
-        const { deps: firstDeps, fetch } = makeHarness({
-            cache: sharedCache,
-            upstreamKey: async () => ({ rawKey: REVOKED_KEY, fromCache: false }),
-        });
-        const { deps: secondDeps } = makeHarness({
-            cache: sharedCache,
-            upstreamFetch: fetch.fetch,
-            upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
-        });
+        const { deps: firstDeps, fetch } = makeHarness({ cache: sharedCache });
+        const { deps: secondDeps } = makeHarness({ cache: sharedCache, upstreamFetch: fetch.fetch });
         fetch.responseFactory = async () => {
             await new Promise((resolve) => setTimeout(resolve, 20));
-            const last = fetch.calls[fetch.calls.length - 1];
-            const auth = (last.init.headers as Record<string, string>).Authorization;
-            if (auth === `Bearer ${REVOKED_KEY}`) {
-                return new Response(JSON.stringify({ error: { message: 'Revoked.' } }), { status: 401 });
-            }
-            return new Response(JSON.stringify(livePayload()), { status: 200 });
+            return new Response(JSON.stringify({ error: { message: 'Unauthorized.' } }), { status: 401 });
         };
 
         const first = new FakeResponse();
@@ -499,88 +454,10 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         ]);
 
         expect(first.statusCode).to.equal(401);
-        expect(second.statusCode).to.equal(200);
-        expect(fetch.calls).to.have.lengthOf(2);
-    });
-
-    it('waiter with a valid key retries with its own key after a shared 403 (ENC-1042 R4 #6)', async () => {
-        const sharedCache = createInMemoryLiveCatalogCache();
-        const { deps: firstDeps, fetch } = makeHarness({
-            cache: sharedCache,
-            upstreamKey: async () => ({ rawKey: REVOKED_KEY, fromCache: false }),
-        });
-        const { deps: secondDeps } = makeHarness({
-            cache: sharedCache,
-            upstreamFetch: fetch.fetch,
-            upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
-        });
-        fetch.responseFactory = async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            const last = fetch.calls[fetch.calls.length - 1];
-            const auth = (last.init.headers as Record<string, string>).Authorization;
-            if (auth === `Bearer ${REVOKED_KEY}`) {
-                return new Response(JSON.stringify({ error: { message: 'Forbidden.' } }), { status: 403 });
-            }
-            return new Response(JSON.stringify(livePayload()), { status: 200 });
-        };
-
-        const first = new FakeResponse();
-        const second = new FakeResponse();
-        await Promise.all([
-            handleProvidedLiveCatalogRequest(new FakeRequest(), first, firstDeps),
-            handleProvidedLiveCatalogRequest(new FakeRequest(), second, secondDeps),
-        ]);
-
-        expect(first.statusCode).to.equal(403);
-        expect(second.statusCode).to.equal(200);
-        expect(fetch.calls).to.have.lengthOf(2);
-    });
-
-    it('two waiters sharing one own key after a shared 401 fire one retry fetch (ENC-1042 R4 #5)', async () => {
-        const sharedCache = createInMemoryLiveCatalogCache();
-        const { deps: originatorDeps, fetch } = makeHarness({
-            cache: sharedCache,
-            upstreamKey: async () => ({ rawKey: REVOKED_KEY, fromCache: false }),
-        });
-        const { deps: waiterDepsA } = makeHarness({
-            cache: sharedCache,
-            upstreamFetch: fetch.fetch,
-            upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
-        });
-        const { deps: waiterDepsB } = makeHarness({
-            cache: sharedCache,
-            upstreamFetch: fetch.fetch,
-            upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
-        });
-        fetch.responseFactory = async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            const last = fetch.calls[fetch.calls.length - 1];
-            const auth = (last.init.headers as Record<string, string>).Authorization;
-            if (auth === `Bearer ${REVOKED_KEY}`) {
-                return new Response(JSON.stringify({ error: { message: 'Revoked.' } }), { status: 401 });
-            }
-            return new Response(JSON.stringify(livePayload()), { status: 200 });
-        };
-
-        const originator = new FakeResponse();
-        const waiterA = new FakeResponse();
-        const waiterB = new FakeResponse();
-        await Promise.all([
-            handleProvidedLiveCatalogRequest(new FakeRequest(), originator, originatorDeps),
-            handleProvidedLiveCatalogRequest(new FakeRequest(), waiterA, waiterDepsA),
-            handleProvidedLiveCatalogRequest(new FakeRequest(), waiterB, waiterDepsB),
-        ]);
-
-        expect(originator.statusCode).to.equal(401);
-        expect(waiterA.statusCode).to.equal(200);
-        expect(waiterB.statusCode).to.equal(200);
-        const serverKeyCalls = fetch.calls.filter(
-            (call) =>
-                (call.init.headers as Record<string, string>).Authorization ===
-                `Bearer ${SERVER_KEY}`,
-        );
-        expect(serverKeyCalls).to.have.lengthOf(1);
-        expect(fetch.calls).to.have.lengthOf(2);
+        expect(second.statusCode).to.equal(401);
+        expect(first.errorBody().error.code).to.equal('upstream_error');
+        expect(second.errorBody().error.code).to.equal('upstream_error');
+        expect(fetch.calls).to.have.lengthOf(1);
     });
 
     it('normalization carries architecture.modality onto DiscoveredModel (ENC-1044 R1 #3)', () => {
@@ -612,25 +489,15 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         expect(catalogModelFromLiveModel({ id: 'acme/a', name: 'A', promptUsdPerMillion: 3 })).to.equal(undefined);
     });
 
-    it('createProvidedLiveModelResolver maps key failures to unavailable (ENC-1044 R1 #11)', async () => {
-        const makeResolver = (upstreamKey: ProvidedLiveCatalogDeps['upstreamKey']) =>
-            createProvidedLiveModelResolver({
-                upstreamKey,
-                upstreamFetch: (async () =>
-                    new Response(JSON.stringify(livePayload()), { status: 200 })) as typeof fetch,
-                cache: createInMemoryLiveCatalogCache(),
-                nowMs: () => NOW,
-            });
-        const notProvisioned = makeResolver(async () => {
-            throw new KeyNotProvisionedError();
+    it('createProvidedLiveModelResolver maps upstream fetch failures to unavailable (ENC-1044 R1 #11)', async () => {
+        const resolver = createProvidedLiveModelResolver({
+            upstreamFetch: (async () => {
+                throw new Error('network down');
+            }) as typeof fetch,
+            cache: createInMemoryLiveCatalogCache(),
+            nowMs: () => NOW,
         });
-        expect(await notProvisioned.resolveLiveCatalogModel('alice', 'acme/special-model:free')).to.deep.equal({
-            kind: 'unavailable',
-        });
-        const generic = makeResolver(async () => {
-            throw new Error('secret store down');
-        });
-        expect(await generic.resolveLiveCatalogModel('alice', 'acme/special-model:free')).to.deep.equal({
+        expect(await resolver.resolveLiveCatalogModel('alice', 'acme/special-model:free')).to.deep.equal({
             kind: 'unavailable',
         });
     });

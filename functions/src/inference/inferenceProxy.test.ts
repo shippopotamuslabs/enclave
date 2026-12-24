@@ -1445,10 +1445,6 @@ describe('inferenceProxy (ENC-740)', () => {
 
         function makeLiveResolver(
             mode: 'ok' | 'throw' = 'ok',
-            upstreamKey: () => Promise<{ rawKey: string; fromCache: boolean }> = async () => ({
-                rawKey: RAW_KEY,
-                fromCache: false,
-            }),
         ): {
             resolver: ProvidedLiveModelResolver;
             calls: () => number;
@@ -1462,7 +1458,6 @@ describe('inferenceProxy (ENC-740)', () => {
                 return new Response(JSON.stringify(livePayload()), { status: 200 });
             }) as typeof fetch;
             const resolver = createProvidedLiveModelResolver({
-                upstreamKey,
                 upstreamFetch,
                 cache: createInMemoryLiveCatalogCache(),
                 nowMs: () => 1_700_000_000_000,
@@ -1885,35 +1880,29 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(entry?.costMicroUsd).to.equal(5800);
         });
 
-        it('key_not_provisioned on the live path is 502 upstream_error with no reservation (ENC-1044 R1 #11)', async () => {
-            const { resolver } = makeLiveResolver('ok', async () => {
-                throw new KeyNotProvisionedError();
-            });
-            const { res, harness } = await runLiveModel(
-                LIVE_MODEL_ID,
-                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
-                resolver,
+        it('keyless user on a live model still gets 403 key_not_provisioned from the inference proxy (ENC-1072)', async () => {
+            const { resolver } = makeLiveResolver();
+            const harness = makeDeps(
+                {
+                    providedLiveCatalog: resolver,
+                    upstreamKey: async () => {
+                        throw new KeyNotProvisionedError();
+                    },
+                },
+                [jsonResponse(200, { id: 'x', choices: [], usage: {} })],
+            );
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: LIVE_MODEL_ID,
+                        messages: [{ role: 'user', content: 'hi' }],
+                    },
+                }),
+                harness.deps,
             );
 
-            expect(res.statusCode).to.equal(502);
-            expect(res.errorBody().error.code).to.equal('upstream_error');
-            expect(harness.fetch.calls).to.have.lengthOf(0);
-            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
-            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
-        });
-
-        it('generic upstreamKey failure on the live path is 502 upstream_error with no reservation (ENC-1044 R1 #11)', async () => {
-            const { resolver } = makeLiveResolver('ok', async () => {
-                throw new Error('secret store down');
-            });
-            const { res, harness } = await runLiveModel(
-                LIVE_MODEL_ID,
-                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
-                resolver,
-            );
-
-            expect(res.statusCode).to.equal(502);
-            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(res.statusCode).to.equal(403);
+            expect(res.errorBody().error.code).to.equal('key_not_provisioned');
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
             expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);

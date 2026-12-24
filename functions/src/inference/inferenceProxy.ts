@@ -202,8 +202,8 @@ function modelNotInCatalog(): Extract<
  * byte-identical, including its pricing source; a live fetch failure
  * is the existing 502 path, and a model in neither source — or a live
  * model without usable pricing — is the existing
- * `model_not_in_catalog` 400. `liveFallback.uid` scopes the resolver's
- * server-side key resolution.
+ * `model_not_in_catalog` 400. `liveFallback.uid` tags the resolver's
+ * structured logs.
  */
 export async function validateCatalogRequest(
     callerBody: Record<string, unknown> | undefined,
