@@ -19,6 +19,7 @@ import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
@@ -73,6 +74,7 @@ internal class SetDefaultModelTestFixture(
                 ),
             initialDefaultEnabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
         )
+    var liveCatalogPort: FakeLiveProvidedCatalogPort = FakeLiveProvidedCatalogPort()
 
     fun build(): SetDefaultModelUseCaseImpl =
         SetDefaultModelUseCaseImpl(
@@ -100,6 +102,6 @@ internal class SetDefaultModelTestFixture(
             optionalPackDecisionPort = optionalPackDecisionPort,
             qnnModelDirectoryPort = qnnModelDirectoryPort,
             enabledModelsGuard = enabledModelsGuard,
-            observeProvidedRoster = ObserveProvidedRosterUseCase(providedCatalogPort),
+            observeProvidedRoster = ObserveProvidedRosterUseCase(providedCatalogPort, liveCatalogPort),
         )
 }

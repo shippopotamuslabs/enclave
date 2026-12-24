@@ -8,12 +8,14 @@ import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTa
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -26,6 +28,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
@@ -196,6 +199,126 @@ class SetDefaultModelUseCaseTest {
 
             assertTrue(disabledOutcome is SetDefaultModelOutcome.InvalidAssignment)
             assertNull(repository.getDefault(ModelType.THINKING))
+        }
+
+    private fun liveCatalogUseCase(): SetDefaultModelUseCase =
+        SetDefaultModelTestFixture(enabledModelsGuard = enabledModelsGuard).apply {
+            defaultModelRepository = repository
+            liveCatalogPort =
+                FakeLiveProvidedCatalogPort(
+                    initialCatalog =
+                        listOf(
+                            ProvidedRosterModel(
+                                modelId = "acme/new-model",
+                                displayName = "Acme: New Model",
+                                isMultimodal = false,
+                                contextLength = 128000,
+                                promptUsdPerMillion = 0.5,
+                                completionUsdPerMillion = 2.0,
+                                supportsReasoning = false,
+                            ),
+                        ),
+                )
+        }.build()
+
+    @Test
+    fun `Provided assignment accepts a live-only model the user enabled`() =
+        runTest {
+            enabledModelsPort.seedIfUnseeded(setOf("acme/new-model"))
+
+            val outcome =
+                liveCatalogUseCase()(ModelType.FAST, target = DefaultModelTarget.Provided("acme/new-model"))
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+            assertEquals("acme/new-model", repository.getDefault(ModelType.FAST)?.providedModelId)
+        }
+
+    @Test
+    fun `Provided assignment rejects a live-only non-default model while unseeded`() =
+        runTest {
+            val outcome =
+                liveCatalogUseCase()(ModelType.FAST, target = DefaultModelTarget.Provided("acme/new-model"))
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
+    fun `Provided assignment accepts a default-enabled live model while unseeded`() =
+        runTest {
+            val useCase =
+                SetDefaultModelTestFixture(enabledModelsGuard = enabledModelsGuard).apply {
+                    defaultModelRepository = repository
+                    liveCatalogPort =
+                        FakeLiveProvidedCatalogPort(
+                            initialCatalog =
+                                listOf(
+                                    ProvidedRosterModel(
+                                        modelId = "openai/gpt-5",
+                                        displayName = "OpenAI: GPT-5",
+                                        isMultimodal = true,
+                                        contextLength = 400000,
+                                        promptUsdPerMillion = 1.25,
+                                        completionUsdPerMillion = 10.0,
+                                        supportsReasoning = false,
+                                    ),
+                                ),
+                        )
+                }.build()
+
+            val outcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided("openai/gpt-5"))
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+            assertEquals("openai/gpt-5", repository.getDefault(ModelType.FAST)?.providedModelId)
+        }
+
+    @Test
+    fun `Provided assignment rejects a live-only model outside the seeded allowlist`() =
+        runTest {
+            enabledModelsPort.seedIfUnseeded(setOf("openai/gpt-5"))
+
+            val outcome =
+                liveCatalogUseCase()(ModelType.FAST, target = DefaultModelTarget.Provided("acme/new-model"))
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
+    fun `Provided assignment rejects an RC non-default model with empty live catalog while unseeded`() =
+        runTest {
+            val modelId = "acme/rc-only-model"
+            val useCase =
+                SetDefaultModelTestFixture(enabledModelsGuard = enabledModelsGuard).apply {
+                    defaultModelRepository = repository
+                    providedCatalogPort =
+                        FakeProvidedCatalogPort(
+                            initialRoster =
+                                listOf(
+                                    ProvidedRosterModel(
+                                        modelId = modelId,
+                                        displayName = "Acme: RC Only",
+                                        isMultimodal = false,
+                                        contextLength = 128000,
+                                        promptUsdPerMillion = 0.5,
+                                        completionUsdPerMillion = 2.0,
+                                        supportsReasoning = false,
+                                    ),
+                                ),
+                            initialDefaultEnabledModelIds = emptySet(),
+                        )
+                    liveCatalogPort = FakeLiveProvidedCatalogPort()
+                }.build()
+
+            val unseededOutcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided(modelId))
+            assertTrue(unseededOutcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.FAST))
+
+            enabledModelsPort.seedIfUnseeded(setOf(modelId))
+
+            val seededOutcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided(modelId))
+            assertEquals(SetDefaultModelOutcome.Success, seededOutcome)
+            assertEquals(modelId, repository.getDefault(ModelType.FAST)?.providedModelId)
         }
 
     @Test

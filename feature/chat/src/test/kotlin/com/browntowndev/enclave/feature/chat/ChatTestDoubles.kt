@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -422,7 +423,7 @@ class FakeGetChatUseCase : GetChatUseCase(FakeChatPort()) {
 
 /** Flow-backed [GetChatCapablePresetsUseCase] fake (ENC-28). */
 class FakeGetChatCapablePresetsUseCase :
-    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort(), ObserveProvidedRosterUseCase(FakeProvidedCatalogPort())) {
+    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort(), ObserveProvidedRosterUseCase(FakeProvidedCatalogPort(), FakeLiveProvidedCatalogPort())) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))
     var callCount = 0
@@ -759,7 +760,7 @@ class FakeChatSettingsAssignmentUseCases(
         )
 
     override val observeProvidedRoster =
-        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort)
+        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort, FakeLiveProvidedCatalogPort())
 }
 
 /** [SettingsPreferencesUseCases] fake for chat tests: only getSettings is exercised (ENC-28). */

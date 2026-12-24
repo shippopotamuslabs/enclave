@@ -23,6 +23,7 @@ import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
@@ -80,7 +81,7 @@ class GetChatCapablePresetsUseCaseTest {
                 apiRepo,
                 authManager,
                 enabledModelsPort,
-                ObserveProvidedRosterUseCase(providedCatalogPort),
+                ObserveProvidedRosterUseCase(providedCatalogPort, FakeLiveProvidedCatalogPort()),
             )
     }
 
@@ -314,6 +315,109 @@ class GetChatCapablePresetsUseCaseTest {
                 listOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
                 presets.providedAssets.map { it.modelId },
             )
+        }
+
+    private fun liveCatalogUseCase(): GetChatCapablePresetsUseCase {
+        val liveModel =
+            ProvidedRosterModel(
+                modelId = "acme/new-model",
+                displayName = "Acme: New Model",
+                isMultimodal = false,
+                contextLength = 128000,
+                promptUsdPerMillion = 0.5,
+                completionUsdPerMillion = 2.0,
+                supportsReasoning = false,
+            )
+        val livePort =
+            FakeLiveProvidedCatalogPort(
+                initialCatalog =
+                    providedCatalogPort.snapshot.value.roster + liveModel,
+            )
+        return GetChatCapablePresetsUseCase(
+            localRepo,
+            apiRepo,
+            authManager,
+            enabledModelsPort,
+            ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
+        )
+    }
+
+    @Test
+    @DisplayName("ENC-1043 — seeded allowlist excludes unseen live models from presets")
+    fun seededLiveCatalog_unseenModelStaysDisabled() =
+        runTest {
+            signIn()
+            enabledModelsPort.seed(
+                EnabledModelsState(
+                    enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                    isSeeded = true,
+                ),
+            )
+
+            val presets = liveCatalogUseCase()().first()
+
+            assertEquals(
+                listOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                presets.providedAssets.map { it.modelId },
+            )
+        }
+
+    @Test
+    @DisplayName("ENC-1043 — unseeded presets intersect RC defaults with the live catalog")
+    fun unseededLiveCatalog_defaultsIntersectLive() =
+        runTest {
+            signIn()
+
+            val presets = liveCatalogUseCase()().first()
+
+            assertEquals(
+                listOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                presets.providedAssets.map { it.modelId },
+            )
+        }
+
+    @Test
+    @DisplayName("ENC-1043 — seeded user who enables a live-only model sees it in presets")
+    fun seededLiveCatalog_enabledNewModelAppears() =
+        runTest {
+            signIn()
+            enabledModelsPort.seed(
+                EnabledModelsState(enabledModelIds = setOf("acme/new-model"), isSeeded = true),
+            )
+
+            val presets = liveCatalogUseCase()().first()
+
+            assertEquals(listOf("acme/new-model"), presets.providedAssets.map { it.modelId })
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R1 — RC-only model absent from live catalog disappears from presets")
+    fun seededLiveCatalog_rcOnlyModelDisappears() =
+        runTest {
+            signIn()
+            enabledModelsPort.seed(
+                EnabledModelsState(
+                    enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                    isSeeded = true,
+                ),
+            )
+            val livePort =
+                FakeLiveProvidedCatalogPort(
+                    initialCatalog =
+                        listOf(providedCatalogPort.snapshot.value.roster.first()),
+                )
+            val useCase =
+                GetChatCapablePresetsUseCase(
+                    localRepo,
+                    apiRepo,
+                    authManager,
+                    enabledModelsPort,
+                    ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
+                )
+
+            val presets = useCase().first()
+
+            assertEquals(listOf("openai/gpt-5"), presets.providedAssets.map { it.modelId })
         }
 
     private fun localAsset(

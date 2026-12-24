@@ -20,14 +20,14 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 internal fun providedStaticRejection(
     modelType: ModelType,
     providedModelId: String,
-    rosterModelIds: Set<String>,
+    catalogModelIds: Set<String>,
 ): SetDefaultModelOutcome {
     if (!modelType.isProvidedEligible) {
         return SetDefaultModelOutcome.InvalidAssignment(
             "Provided models can only be assigned to chat slots.",
         )
     }
-    if (providedModelId !in rosterModelIds) {
+    if (providedModelId !in catalogModelIds) {
         return SetDefaultModelOutcome.InvalidAssignment(
             "Provided model '$providedModelId' is not in the available catalog.",
         )
@@ -35,18 +35,30 @@ internal fun providedStaticRejection(
     return SetDefaultModelOutcome.Success
 }
 
-/** Allowlist rejection for a `PROVIDED` assignment against already-read [enabledModelsState]. */
+/**
+ * Allowlist rejection for a `PROVIDED` assignment against already-read
+ * [enabledModelsState]. Seeded states use the allowlist check as
+ * before. Unseeded states admit only ids in [defaultEnabledModelIds]
+ * (the merged snapshot's default-enabled set, ENC-1043 R1), so a
+ * live-only model the catalog grew after seeding cannot be assigned
+ * sight-unseen behind the unseeded pass; the onboarding seed path
+ * targets a default-enabled model and stays admitted.
+ */
 internal fun providedAllowlistRejection(
     enabledModelsState: EnabledModelsState,
     providedModelId: String,
-): SetDefaultModelOutcome =
-    if (!enabledModelsState.admitsAssignment(providedModelId)) {
+    defaultEnabledModelIds: Set<String>,
+): SetDefaultModelOutcome {
+    val unseededOutsideDefaults =
+        !enabledModelsState.isSeeded && providedModelId !in defaultEnabledModelIds
+    return if (unseededOutsideDefaults || !enabledModelsState.admitsAssignment(providedModelId)) {
         SetDefaultModelOutcome.InvalidAssignment(
             "Model '$providedModelId' is not enabled.",
         )
     } else {
         SetDefaultModelOutcome.Success
     }
+}
 
 internal fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
     when (modelType) {

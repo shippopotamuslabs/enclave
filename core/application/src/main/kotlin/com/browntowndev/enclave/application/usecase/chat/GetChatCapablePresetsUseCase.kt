@@ -52,8 +52,9 @@ open class GetChatCapablePresetsUseCase
                 ChatCapablePresets(
                     localAssets = inputs.localAssets,
                     apiAssets = inputs.apiAssets,
-                    // ENC-1043 seam: the live catalog will replace or
-                    // augment this Remote Config roster source here.
+                    // Merged catalog (ENC-1043): live rows when fetched,
+                    // Remote Config roster otherwise; collecting this
+                    // flow also triggers the background live refresh.
                     providedAssets =
                         providedAssetsFor(
                             authState = inputs.authState,

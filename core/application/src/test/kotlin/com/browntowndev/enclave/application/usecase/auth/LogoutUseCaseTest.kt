@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCa
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
@@ -40,7 +41,7 @@ private class FakeAutoAssignLocalModelsUseCase :
         getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderPort()),
         getMediaProvidersUseCase = GetMediaProvidersUseCase(FakeMediaProviderPort()),
         capabilityPort = FakeLocalImageGenerationCapability(),
-        observeProvidedRoster = ObserveProvidedRosterUseCase(FakeProvidedCatalogPort()),
+        observeProvidedRoster = ObserveProvidedRosterUseCase(FakeProvidedCatalogPort(), com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort()),
     ) {
     var invokeCallCount = 0
 
@@ -62,6 +63,7 @@ class LogoutUseCaseTest {
             EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
         )
     private val enabledModelsGuard = EnabledModelsGuard(enabledModelsPort)
+    private val liveCatalogPort = FakeLiveProvidedCatalogPort()
     private val logoutUseCase =
         LogoutUseCase(
             authManager,
@@ -72,6 +74,7 @@ class LogoutUseCaseTest {
             biometricPort,
             vaultMetadataPort,
             enabledModelsGuard,
+            liveCatalogPort,
         )
 
     @Test
@@ -95,6 +98,23 @@ class LogoutUseCaseTest {
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
             assertEquals(EnabledModelsState(), enabledModelsPort.getState())
+            assertEquals(1, liveCatalogPort.clearCalls)
+        }
+
+    @Test
+    fun `invoke still completes teardown when the live catalog clear throws`() =
+        runTest {
+            authManager.signOutResult = Result.success(Unit)
+            liveCatalogPort.clearFailure = IllegalStateException("live catalog clear failed")
+
+            val result = logoutUseCase()
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, liveCatalogPort.clearCalls)
+            assertEquals(1, cryptoManager.clearKeyCallCount)
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
+            assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
+            assertEquals(EnabledModelsState(), enabledModelsPort.getState())
         }
 
     @Test
@@ -111,6 +131,7 @@ class LogoutUseCaseTest {
             assertEquals(0, cloudSyncPort.count("stopListeningAndAwait"))
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
             assertEquals(0, cloudSyncPort.count("clearLocalPersistence"))
+            assertEquals(0, liveCatalogPort.clearCalls)
             assertEquals(0, autoAssignLocalModelsUseCase.invokeCallCount)
             assertEquals(
                 EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
@@ -145,6 +166,7 @@ class LogoutUseCaseTest {
                     biometricPort,
                     vaultMetadataPort,
                     enabledModelsGuard,
+                    liveCatalogPort,
                 )
 
             val result = useCase()
@@ -159,5 +181,6 @@ class LogoutUseCaseTest {
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
             assertEquals(EnabledModelsState(), enabledModelsPort.getState())
+            assertEquals(1, liveCatalogPort.clearCalls)
         }
 }

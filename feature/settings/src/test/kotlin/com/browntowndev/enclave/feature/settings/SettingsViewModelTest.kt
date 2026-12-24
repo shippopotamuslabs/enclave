@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
@@ -120,6 +121,7 @@ class SettingsViewModelTest {
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
     private val enabledModelsPort = FakeEnabledModelsPort()
+    private val liveCatalogPort = FakeLiveProvidedCatalogPort()
 
     @JvmField
     @RegisterExtension
@@ -268,6 +270,7 @@ class SettingsViewModelTest {
                         observeProvidedRoster =
                             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                                 fakeProvidedCatalogPort(),
+                                liveCatalogPort,
                             ),
                     ),
                 deletion =
@@ -565,6 +568,21 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, logoutCallCount)
+        }
+
+    @Test
+    fun `settings init triggers exactly one live catalog refresh`() =
+        runTest {
+            // Drain the setup ViewModel's work, reset the shared fake
+            // counters, then attribute every new call to the freshly
+            // created ViewModel's init trigger alone.
+            advanceUntilIdle()
+            liveCatalogPort.resetCounts()
+
+            createUnsubscribedViewModel()
+            advanceUntilIdle()
+
+            assertEquals(1, liveCatalogPort.refreshCalls)
         }
 
     @Test

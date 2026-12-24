@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
@@ -14,7 +15,7 @@ import com.browntowndev.enclave.domain.util.suspendRunCatching
  * Executes the full local account teardown independently per store so a failure in one
  * never skips clearing the DEK, biometric key, vault metadata, BYOK keys, or Room data.
  */
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal suspend fun clearLocalAccountState(
     cleanupRepository: CleanupPort,
@@ -24,6 +25,7 @@ internal suspend fun clearLocalAccountState(
     biometricPort: BiometricPort,
     vaultMetadataPort: VaultMetadataPort,
     enabledModelsGuard: EnabledModelsGuard,
+    liveCatalogPort: LiveProvidedCatalogPort,
 ) {
     suspendRunCatching { cryptoManager.clearKey() }
     suspendRunCatching { biometricPort.clearSecureValue(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY) }
@@ -31,6 +33,7 @@ internal suspend fun clearLocalAccountState(
     suspendRunCatching { cloudSyncPort.stopListeningAndAwait() }
     suspendRunCatching { cleanupRepository.clearAllData() }
     suspendRunCatching { enabledModelsGuard.withLock { clear() } }
+    suspendRunCatching { liveCatalogPort.clear() }
     suspendRunCatching { cloudSyncPort.clearLocalPersistence() }
     suspendRunCatching { autoAssignLocalModelsUseCase() }
 }

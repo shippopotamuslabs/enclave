@@ -165,6 +165,14 @@ internal class SettingsViewModel
                 initialValue = SettingsUiState(),
             )
 
+        init {
+            // Settings entry re-checks the live Provided catalog
+            // (ENC-1043) via the roster use case's start pattern; the
+            // Remote Config fetch stays once-guarded inside it and the
+            // first frame never waits on the network.
+            assignmentUseCases.observeProvidedRoster.start(viewModelScope)
+        }
+
         // --- General / Auth ---
         fun onThemeChange(theme: AppThemeUi) = generalDelegate.onThemeChange(viewModelScope, theme.toDomain())
 

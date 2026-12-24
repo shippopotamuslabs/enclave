@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
-import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
@@ -21,7 +21,7 @@ import javax.inject.Singleton
 
 @Singleton
 class ActiveModelProviderImpl
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -33,7 +33,7 @@ class ActiveModelProviderImpl
         private val mediaProviderDao: MediaProviderDao,
         private val ttsProviderDao: TtsProviderDao,
         private val localEncryption: LocalDataEncryptionService,
-        private val providedCatalogPort: ProvidedCatalogPort,
+        private val observeProvidedRoster: ObserveProvidedRosterUseCase,
     ) : ActiveModelProviderPort {
         private val delegate =
             ActiveModelProviderImplDelegate(
@@ -103,8 +103,12 @@ class ActiveModelProviderImpl
                     ?: override.configId.value,
             )
 
+        // Resolves through the merged snapshot (ENC-1043 R1): live
+        // rows when fetched, Remote Config roster otherwise. An
+        // inward dependency from infrastructure:data to the
+        // application-layer use case is legal.
         private fun findProvidedModel(modelId: String?): ProvidedRosterModel? =
-            providedCatalogPort.findByModelId(modelId)
+            observeProvidedRoster.current().roster.firstOrNull { it.modelId == modelId }
 
         private fun buildProvidedConfiguration(
             catalogId: String,
