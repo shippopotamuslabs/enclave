@@ -908,7 +908,7 @@ class ModifierLastKonsistTest {
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow(title:Str" +
                     "ing=,onClick:()->Unit=,modifier:Modifier=Modifier,subtitle:String?=null,ic" +
                     "on:ImageVector?=null,leadingContent:(()->Unit)?=null,trailingContent:(()->" +
-                    "Unit)?=null)",
+                    "Unit)?=null,showChevron:Boolean=true)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel(modifier:M" +
                     "odifier=Modifier,outlined:Boolean=false,content:ColumnScope.()->Unit=)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton(te" +
