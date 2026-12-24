@@ -66,10 +66,10 @@ class DefaultModelAssignmentUiMapperTest {
         assertEquals(ModelSource.PROVIDED.toUi(), ModelSourceUi.PROVIDED)
         assertEquals("OpenAI: GPT-5", ui.currentModelName)
         assertEquals("OpenAI: GPT-5", ui.presetName)
-        assertEquals("Provided", ui.providerName)
+        assertEquals("Enclave Cloud", ui.providerName)
         assertEquals("openai/gpt-5", ui.modelId)
         assertEquals("OpenAI: GPT-5", ui.assignmentRowDisplay.presetName)
-        assertEquals("Provided", ui.assignmentRowDisplay.providerName)
+        assertEquals("Enclave Cloud", ui.assignmentRowDisplay.providerName)
         assertEquals("openai/gpt-5", ui.assignmentRowDisplay.modelName)
     }
 
