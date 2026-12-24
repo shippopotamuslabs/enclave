@@ -18,6 +18,7 @@ import { KeyNotProvisionedError } from './upstreamKeyResolver';
  */
 
 const SERVER_KEY = 'sk-server-provisioned-key';
+const REVOKED_KEY = 'revoked-key-value';
 const CLIENT_KEY = 'sk-client-supplied-key';
 const VALID_TOKEN = 'valid-' + 'token';
 const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
@@ -44,6 +45,12 @@ class FakeResponse extends EventEmitter {
     statusCode = 0;
     headersSent = false;
     jsonBody: unknown;
+    headers: Record<string, string> = {};
+
+    setHeader(name: string, value: string): this {
+        this.headers[name] = value;
+        return this;
+    }
 
     status(code: number): this {
         this.statusCode = code;
@@ -442,6 +449,55 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         // normalizeProviderModels keeps both rows; the max-output map is first-wins.
         expect(models.filter((m) => m.id === 'acme/dup').every((m) => m.maxOutputTokens === 111)).to.equal(true);
         expect(dup?.maxOutputTokens).to.equal(111);
+    });
+
+    it('upstream 429 forwards the Retry-After header to the client (ENC-1042)', async () => {
+        const { deps, fetch } = makeHarness();
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ error: { message: 'Slow down.' } }), {
+                status: 429,
+                headers: { 'Retry-After': '17' },
+            });
+
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+
+        expect(res.statusCode).to.equal(429);
+        expect(res.errorBody().error.code).to.equal('upstream_error');
+        expect(res.headers['Retry-After']).to.equal('17');
+    });
+
+    it('waiter with a valid key retries with its own key after a shared 401 (ENC-1042)', async () => {
+        const sharedCache = createInMemoryLiveCatalogCache();
+        const { deps: firstDeps, fetch } = makeHarness({
+            cache: sharedCache,
+            upstreamKey: async () => ({ rawKey: REVOKED_KEY, fromCache: false }),
+        });
+        const { deps: secondDeps } = makeHarness({
+            cache: sharedCache,
+            upstreamFetch: fetch.fetch,
+            upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
+        });
+        fetch.responseFactory = async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            const last = fetch.calls[fetch.calls.length - 1];
+            const auth = (last.init.headers as Record<string, string>).Authorization;
+            if (auth === `Bearer ${REVOKED_KEY}`) {
+                return new Response(JSON.stringify({ error: { message: 'Revoked.' } }), { status: 401 });
+            }
+            return new Response(JSON.stringify(livePayload()), { status: 200 });
+        };
+
+        const first = new FakeResponse();
+        const second = new FakeResponse();
+        await Promise.all([
+            handleProvidedLiveCatalogRequest(new FakeRequest(), first, firstDeps),
+            handleProvidedLiveCatalogRequest(new FakeRequest(), second, secondDeps),
+        ]);
+
+        expect(first.statusCode).to.equal(401);
+        expect(second.statusCode).to.equal(200);
+        expect(fetch.calls).to.have.lengthOf(2);
     });
 
     it('empty upstream data array is malformed, not an empty success', async () => {

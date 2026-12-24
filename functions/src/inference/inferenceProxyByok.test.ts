@@ -222,7 +222,6 @@ async function makeHarness(
         }),
         nowMs: () => 1_700_000_000_000,
         providedRoster: {
-            getRoster: async () => ({ roster: [GPT5_ROSTER_MODEL], defaultEnabledIds: ['openai/gpt-5'] }),
             resolveCatalogModel: async (modelId) =>
                 modelId === GPT5_ROSTER_MODEL.modelId
                     ? { kind: 'found', model: GPT5_ROSTER_MODEL }

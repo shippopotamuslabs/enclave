@@ -7,6 +7,7 @@ import {
     parseProvidedModelsJson,
     PROVIDED_MODELS_RC_PARAM,
     PROVIDED_ROSTER_CACHE_TTL_MS,
+    PROVIDED_ROSTER_FAILURE_BACKOFF_MS,
     resolveCatalogModelFromRoster,
 } from './providedRoster';
 
@@ -115,6 +116,41 @@ describe('parseProvidedModelsJson', () => {
         );
     });
 
+    it('parity: string enabled makes the payload unavailable', () => {
+        const bad = { ...GPT5, enabled: 'true' };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: missing enabled makes the payload unavailable', () => {
+        const { enabled: _enabled, ...bad } = GPT5;
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: string pricing makes the payload unavailable', () => {
+        const bad = { ...GPT5, pricing: { promptUsdPerMillion: '1.25', completionUsdPerMillion: 10.0 } };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: string contextLength makes the payload unavailable', () => {
+        const bad = { ...GPT5, contextLength: '400000' };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: contextLength above Int.MAX_VALUE makes the payload unavailable', () => {
+        const bad = { ...GPT5, contextLength: 3000000000 };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
     it('parity: empty defaultEnabledIds with a valid roster stays valid', () => {
         const parsed = parseProvidedModelsJson(JSON.stringify({ roster: [GPT5], defaultEnabledIds: [] }));
         expect(parsed?.roster.map((m) => m.modelId)).to.deep.equal(['openai/gpt-5']);
@@ -164,9 +200,10 @@ describe('resolveCatalogModelFromRoster', () => {
 });
 
 describe('createProvidedRosterSource', () => {
-    it('cold + fetch failure = unavailable, and the failure is not cached', async () => {
+    it('cold + fetch failure = unavailable, backed off, then refetched', async () => {
         let calls = 0;
         let fail = true;
+        let now = 1000;
         const source = createProvidedRosterSource({
             fetchTemplateJson: async () => {
                 calls += 1;
@@ -175,11 +212,15 @@ describe('createProvidedRosterSource', () => {
                 }
                 return rosterJson();
             },
-            nowMs: () => 1000,
+            nowMs: () => now,
         });
 
         expect(await source.resolveCatalogModel('openai/gpt-5')).to.deep.equal({ kind: 'unavailable' });
         fail = false;
+        // Within the failure backoff: no refetch.
+        expect(await source.resolveCatalogModel('openai/gpt-5')).to.deep.equal({ kind: 'unavailable' });
+        expect(calls).to.equal(1);
+        now += PROVIDED_ROSTER_FAILURE_BACKOFF_MS + 1;
         const retry = await source.resolveCatalogModel('openai/gpt-5');
         expect(retry.kind).to.equal('found');
         expect(calls).to.equal(2);
@@ -196,11 +237,11 @@ describe('createProvidedRosterSource', () => {
             nowMs: () => now,
         });
 
-        await source.getRoster();
-        await source.getRoster();
+        await source.resolveCatalogModel('openai/gpt-5');
+        await source.resolveCatalogModel('openai/gpt-5');
         expect(calls).to.equal(1);
         now += PROVIDED_ROSTER_CACHE_TTL_MS + 1;
-        await source.getRoster();
+        await source.resolveCatalogModel('openai/gpt-5');
         expect(calls).to.equal(2);
     });
 
@@ -217,7 +258,7 @@ describe('createProvidedRosterSource', () => {
             nowMs: () => now,
         });
 
-        await source.getRoster();
+        await source.resolveCatalogModel('openai/gpt-5');
         now += PROVIDED_ROSTER_CACHE_TTL_MS + 1;
         fail = true;
         const resolution = await source.resolveCatalogModel('openai/gpt-5');
@@ -249,7 +290,6 @@ describe('createProvidedRosterSource', () => {
             fetchTemplateJson: async () => '{broken',
             nowMs: () => 1000,
         });
-        expect(await source.getRoster()).to.equal(undefined);
         expect(await source.resolveCatalogModel('openai/gpt-5')).to.deep.equal({ kind: 'unavailable' });
     });
 });

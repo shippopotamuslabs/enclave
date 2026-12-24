@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import { InMemoryKeyProvisioningRepository } from './keyProvisioning';
-import { handleInferenceProxyRequest, InferenceProxyDeps } from './inferenceProxy';
+import { handleInferenceProxyRequest, InferenceProxyDeps, validateCatalogRequest } from './inferenceProxy';
 import {
     InferenceProxyRequestLike,
     InferenceProxyResponseLike,
@@ -168,7 +168,6 @@ const GPT5_MODEL: CatalogModel = {
 /** Fake RC-backed roster source (ENC-1042): enabled entries only resolve. */
 function fakeRosterSource(models: CatalogModel[] = [GPT5_MODEL]): ProvidedRosterSource {
     return {
-        getRoster: async () => ({ roster: models, defaultEnabledIds: models.map((m) => m.modelId) }),
         resolveCatalogModel: async (modelId) => {
             const model = models.find((m) => m.modelId === modelId && m.enabled);
             return model ? { kind: 'found', model } : { kind: 'not_found' };
@@ -416,7 +415,6 @@ describe('inferenceProxy (ENC-740)', () => {
         it('unavailable roster is a 502 upstream_error with no fallback (ENC-1042)', async () => {
             const { deps, fetch } = makeDeps({
                 providedRoster: {
-                    getRoster: async () => undefined,
                     resolveCatalogModel: async () => ({ kind: 'unavailable' }),
                 },
             });
@@ -424,6 +422,14 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(res.statusCode).to.equal(502);
             expect(res.errorBody().error.code).to.equal('upstream_error');
             expect(fetch.calls).to.have.lengthOf(0);
+        });
+
+        it('absent roster source with a valid body is a 502 upstream_error (ENC-1042)', async () => {
+            const result = await validateCatalogRequest(
+                { model: VALID_MODEL, messages: [{ role: 'user', content: 'hi' }] },
+                undefined,
+            );
+            expect(result).to.deep.include({ ok: false, status: 502, code: 'upstream_error' });
         });
 
         it('rewrites the upstream body model to the roster upstreamId (ENC-1042)', async () => {

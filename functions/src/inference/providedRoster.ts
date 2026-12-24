@@ -42,6 +42,13 @@ export const PROVIDED_MODELS_RC_PARAM = 'provided_models_json';
 /** 5 minutes; mirrors LIVE_CATALOG_CACHE_TTL_MS in providedLiveCatalog.ts. */
 export const PROVIDED_ROSTER_CACHE_TTL_MS = 5 * 60 * 1000;
 
+/** 30 seconds: after a failed fetch, suppress refetch until this backoff
+ * expires so every proxy request does not re-call Remote Config. */
+export const PROVIDED_ROSTER_FAILURE_BACKOFF_MS = 30 * 1000;
+
+/** Parity bound with the Android parser's `Int` fields (ENC-1042). */
+const MAX_ROSTER_INTEGER = 2147483647;
+
 export type RosterResolution =
     | { kind: 'found'; model: CatalogModel }
     | { kind: 'not_found' }
@@ -49,7 +56,6 @@ export type RosterResolution =
 
 export interface ProvidedRosterSource {
     resolveCatalogModel(modelId: string): Promise<RosterResolution>;
-    getRoster(): Promise<ProvidedRoster | undefined>;
 }
 
 export interface ProvidedRosterDeps {
@@ -75,10 +81,16 @@ function isNonNegativeFinite(value: unknown): value is number {
 /**
  * Non-negative integers only (ENC-1042 parity rule with the Android
  * parser): `contextLength` and `maxOutputTokens` reject fractional
- * values on both sides; pricing keeps the finite-number rule above.
+ * values on both sides and must fit the Android `Int` range;
+ * pricing keeps the finite-number rule above.
  */
 function isNonNegativeInteger(value: unknown): value is number {
-    return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+    return (
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= MAX_ROSTER_INTEGER
+    );
 }
 
 function parseCatalogModel(row: unknown): CatalogModel | undefined {
@@ -181,6 +193,7 @@ export function createProvidedRosterSource(deps: ProvidedRosterDeps): ProvidedRo
     const ttlMs = deps.ttlMs ?? PROVIDED_ROSTER_CACHE_TTL_MS;
     let cached: { roster: ProvidedRoster; expiresAtMs: number } | undefined;
     let inFlight: Promise<ProvidedRoster | undefined> | undefined;
+    let failureBackoffUntilMs = 0;
 
     const getRoster = async (): Promise<ProvidedRoster | undefined> => {
         if (cached && deps.nowMs() < cached.expiresAtMs) {
@@ -189,19 +202,25 @@ export function createProvidedRosterSource(deps: ProvidedRosterDeps): ProvidedRo
         if (inFlight) {
             return inFlight;
         }
+        if (deps.nowMs() < failureBackoffUntilMs) {
+            return cached?.roster;
+        }
         inFlight = (async (): Promise<ProvidedRoster | undefined> => {
             try {
                 const raw = await deps.fetchTemplateJson();
                 const parsed = raw !== undefined ? parseProvidedModelsJson(raw) : undefined;
                 if (parsed !== undefined) {
+                    failureBackoffUntilMs = 0;
                     cached = { roster: parsed, expiresAtMs: deps.nowMs() + ttlMs };
                     return parsed;
                 }
-                // Malformed or absent: never cache the failure; serve
-                // last-known when we have it, else unavailable.
+                // Malformed or absent: negatively cache briefly, then
+                // serve last-known when we have it, else unavailable.
+                failureBackoffUntilMs = deps.nowMs() + PROVIDED_ROSTER_FAILURE_BACKOFF_MS;
                 logger.warn('provided roster: remote config param unavailable or malformed');
                 return cached?.roster;
             } catch {
+                failureBackoffUntilMs = deps.nowMs() + PROVIDED_ROSTER_FAILURE_BACKOFF_MS;
                 logger.warn('provided roster: remote config fetch failed');
                 return cached?.roster;
             } finally {
@@ -212,7 +231,6 @@ export function createProvidedRosterSource(deps: ProvidedRosterDeps): ProvidedRo
     };
 
     return {
-        getRoster,
         async resolveCatalogModel(modelId: string): Promise<RosterResolution> {
             const roster = await getRoster();
             if (roster === undefined) {

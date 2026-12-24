@@ -136,7 +136,10 @@ type LiveFetchOutcome =
  * the production composition builds a fresh deps object per request
  * while the cache is the process singleton.
  */
-const inFlightByCache = new WeakMap<LiveCatalogCache, Promise<LiveFetchOutcome>>();
+const inFlightByCache = new WeakMap<
+    LiveCatalogCache,
+    { promise: Promise<LiveFetchOutcome>; rawKey: string }
+>();
 
 async function fetchLiveModels(
     deps: ProvidedLiveCatalogDeps,
@@ -187,20 +190,20 @@ async function fetchLiveModels(
     return { kind: 'ok', models };
 }
 
-function fetchLiveModelsDeduped(
+async function fetchLiveModelsShared(
     deps: ProvidedLiveCatalogDeps,
     rawKey: string,
     uid: string,
-): Promise<LiveFetchOutcome> {
+): Promise<{ outcome: LiveFetchOutcome; originatorKey: string }> {
     const existing = inFlightByCache.get(deps.cache);
     if (existing) {
-        return existing;
+        return { outcome: await existing.promise, originatorKey: existing.rawKey };
     }
     const pending = fetchLiveModels(deps, rawKey, uid).finally(() => {
         inFlightByCache.delete(deps.cache);
     });
-    inFlightByCache.set(deps.cache, pending);
-    return pending;
+    inFlightByCache.set(deps.cache, { promise: pending, rawKey });
+    return { outcome: await pending, originatorKey: rawKey };
 }
 
 export async function handleProvidedLiveCatalogRequest(
@@ -250,7 +253,18 @@ export async function handleProvidedLiveCatalogRequest(
             res.status(200).json({ models: cached });
             return;
         }
-        const outcome = await fetchLiveModelsDeduped(deps, rawKey, uid);
+        const shared = await fetchLiveModelsShared(deps, rawKey, uid);
+        let outcome = shared.outcome;
+        // A waiter with its own key must not inherit the originator's
+        // revoked-key 401/403: retry once with its own key. Other
+        // shared failures stay shared.
+        if (
+            outcome.kind === 'error' &&
+            (outcome.status === 401 || outcome.status === 403) &&
+            rawKey !== shared.originatorKey
+        ) {
+            outcome = await fetchLiveModels(deps, rawKey, uid);
+        }
         if (outcome.kind === 'error') {
             if (outcome.retryAfter !== undefined) {
                 res.setHeader?.('Retry-After', outcome.retryAfter);
