@@ -220,6 +220,46 @@ class GetChatCapablePresetsUseCaseTest {
         }
 
     @Test
+    @DisplayName("ENC-639 — seeded allowlist gates only Provided; local and BYOK assets pass through")
+    fun seededAllowlist_gatesOnlyProvided() =
+        runTest {
+            signIn()
+            enabledModelsPort.seed(
+                EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+            )
+            localRepo.assets =
+                listOf(localAsset(displayName = "Qwen 3 8B", configId = "preset-qwen"))
+            apiRepo.credentials =
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("cred-1"),
+                        displayName = "OpenRouter",
+                        provider = ApiProvider.OPENROUTER,
+                        credentialAlias = "openrouter",
+                    ),
+                )
+            apiRepo.configurations =
+                listOf(
+                    ApiModelConfiguration(
+                        apiCredentialsId = ApiCredentialsId("cred-1"),
+                        modelId = "anthropic/claude-3.5-sonnet",
+                        displayName = "Claude 3.5 Sonnet",
+                    ),
+                )
+
+            val presets = useCase().first()
+
+            // EnabledModelsPolicy: only PROVIDED rows participate in the allowlist;
+            // local and BYOK credentials live in their own tables and stay ungated.
+            assertEquals(listOf("openai/gpt-5"), presets.providedAssets.map { it.modelId })
+            assertEquals(listOf("Qwen 3 8B"), presets.localAssets.map { it.metadata.displayName })
+            assertEquals(
+                listOf("anthropic/claude-3.5-sonnet"),
+                presets.apiAssets.single().configurations.map { it.modelId },
+            )
+        }
+
+    @Test
     @DisplayName("ENC-1034 — signed-out emits no provided assets")
     fun signedOut_emitsNoProvided() =
         runTest {
