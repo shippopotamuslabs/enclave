@@ -916,10 +916,6 @@ class ModifierLastKonsistTest {
                     "ue,icon:ImageVector?=null,backgroundColor:Color=MaterialTheme.colorScheme." +
                     "primary,contentColor:Color=MaterialTheme.colorScheme.onPrimary,withShadow:" +
                     "Boolean?=null)",
-                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold(modifie" +
-                    "r:Modifier=Modifier,topBar:()->Unit={},bottomBar:()->Unit={},snackbarHostS" +
-                    "tate:SnackbarHostState?=null,contentWindowInsets:WindowInsets=ScaffoldDefa" +
-                    "ults.contentWindowInsets,content:(PaddingValues)->Unit=)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField(valu" +
                     "e:String=,onValueChange:(String)->Unit=,placeholder:String=,modifier:Modif" +
                     "ier=Modifier,shape:androidx.compose.ui.graphics.Shape=MaterialTheme.shapes" +
@@ -958,12 +954,6 @@ class ModifierLastKonsistTest {
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch(checked:B" +
                     "oolean=,onCheckedChange:((Boolean)->Unit)?=,modifier:Modifier=Modifier,ena" +
                     "bled:Boolean=true)",
-                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold(modi" +
-                    "fier:Modifier=Modifier,topBar:()->Unit={},bottomBar:()->Unit={},snackbarHo" +
-                    "stState:SnackbarHostState?=null,horizontalPadding:Dp=12.dp,verticalArrange" +
-                    "ment:Arrangement.Vertical=Arrangement.Top,horizontalAlignment:Alignment.Ho" +
-                    "rizontal=Alignment.Start,overlayTopBar:Boolean=false,overlayBottomBar:Bool" +
-                    "ean=false,content:ColumnScope.(GlassChromePadding)->Unit=)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryBreakdo" +
                     "wnRow(primaryLabel:String=,costLabel:String=,secondaryLabel:String=,modifi" +
                     "er:Modifier=Modifier,testTagSuffix:String?=null)",

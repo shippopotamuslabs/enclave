@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Close
@@ -143,6 +146,7 @@ fun SettingsScreen(
     onRetrySyncClick: () -> Unit = {},
     onNavigateToConnectors: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val accountCallbacks = SettingsAccountCallbacks(onLoginClick, onLogoutClick, onRetrySyncClick, onOpenSubscription)
     val appearanceCallbacks = SettingsAppearanceCallbacks(onThemeChange)
@@ -262,33 +266,47 @@ fun SettingsScreen(
             onConfirmAdoptCloudFromSettings,
             onCancelVaultReauth,
         )
+    val listHolders =
+        SettingsListHolders(
+            accountCallbacks,
+            appearanceCallbacks,
+            experienceCallbacks,
+            dictationCallbacks,
+            modelsCallbacks,
+            toolsCallbacks,
+            privacyCallbacks,
+            aboutCallbacks,
+        )
     SettingsScaffoldHost(
-        uiState = uiState,
         snackbarHostState = snackbarHostState,
         onCloseClick = onCloseClick,
-        listHolders =
-            SettingsListHolders(
-                accountCallbacks,
-                appearanceCallbacks,
-                experienceCallbacks,
-                dictationCallbacks,
-                modelsCallbacks,
-                toolsCallbacks,
-                privacyCallbacks,
-                aboutCallbacks,
-            ),
-        sheetHolders =
-            SettingsSheetHolders(
-                visionCallbacks,
-                byokCallbacks,
-                providerCallbacks,
-                localModelsCallbacks,
-                dataControlsActions,
-                memoriesCallbacks,
-                searchSkillActions,
-                infoCallbacks,
-            ),
-    )
+        sheets = {
+            val sheetHolders =
+                SettingsSheetHolders(
+                    visionCallbacks,
+                    byokCallbacks,
+                    providerCallbacks,
+                    localModelsCallbacks,
+                    dataControlsActions,
+                    memoriesCallbacks,
+                    searchSkillActions,
+                    infoCallbacks,
+                )
+            SettingsProviderSheetsHost(uiState = uiState, holders = sheetHolders)
+            SettingsInfoSheetsHost(
+                uiState = uiState,
+                holders = sheetHolders,
+                showSearchSkillSheet = listHolders.tools.onShowSearchSkillSheet,
+            )
+        },
+    ) { topPadding ->
+        SettingsContentList(
+            uiState = uiState,
+            topPadding = topPadding,
+            listState = listState,
+            holders = listHolders,
+        )
+    }
 }
 
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
@@ -323,11 +341,10 @@ internal class SettingsSheetHolders(
 // or under Neo the bar renders solid in-flow (chrome.top = 0 there).
 @Composable
 private fun SettingsScaffoldHost(
-    uiState: SettingsUiState,
     snackbarHostState: SnackbarHostState,
     onCloseClick: () -> Unit,
-    listHolders: SettingsListHolders,
-    sheetHolders: SettingsSheetHolders,
+    sheets: @Composable () -> Unit,
+    content: @Composable ColumnScope.(topPadding: Dp) -> Unit,
 ) {
     EnclaveTabScaffold(
         snackbarHostState = snackbarHostState,
@@ -335,13 +352,8 @@ private fun SettingsScaffoldHost(
         overlayTopBar = true,
         topBar = { SettingsTopBar(onCloseClick) },
     ) { chrome ->
-        SettingsContentList(uiState = uiState, topPadding = chrome.top, holders = listHolders)
-        SettingsProviderSheetsHost(uiState = uiState, holders = sheetHolders)
-        SettingsInfoSheetsHost(
-            uiState = uiState,
-            holders = sheetHolders,
-            showSearchSkillSheet = listHolders.tools.onShowSearchSkillSheet,
-        )
+        content(chrome.top)
+        sheets()
     }
 }
 
@@ -484,11 +496,13 @@ internal class SettingsInfoCallbacks(
 private fun androidx.compose.foundation.layout.ColumnScope.SettingsContentList(
     uiState: SettingsUiState,
     topPadding: Dp,
+    listState: LazyListState,
     holders: SettingsListHolders,
 ) {
     val navigationBarsBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
+        state = listState,
         modifier =
             Modifier
                 .weight(1f)

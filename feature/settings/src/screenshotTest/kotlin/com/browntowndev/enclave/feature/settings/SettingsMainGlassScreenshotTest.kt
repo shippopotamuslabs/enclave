@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -68,6 +70,32 @@ fun SettingsMainTonalSolidLightPreview() {
 fun SettingsMainTonalSolidDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         SettingsMainSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsMain Scrolled Tonal Light", showBackground = true)
+@Composable
+fun SettingsMainScrolledTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost {
+            SettingsMainSample(
+                listState = rememberLazyListState(initialFirstVisibleItemIndex = 2, initialFirstVisibleItemScrollOffset = 40),
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsMain Scrolled Tonal Dark", showBackground = true)
+@Composable
+fun SettingsMainScrolledTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost {
+            SettingsMainSample(
+                listState = rememberLazyListState(initialFirstVisibleItemIndex = 2, initialFirstVisibleItemScrollOffset = 40),
+            )
+        }
     }
 }
 
@@ -152,9 +180,10 @@ private fun SettingsAppearanceSample() {
 }
 
 @Composable
-private fun SettingsMainSample() {
+private fun SettingsMainSample(listState: LazyListState = rememberLazyListState()) {
     SettingsScreen(
         uiState = MockSettingsData.baseUiState,
+        listState = listState,
         onCloseClick = {},
         onLoginClick = {},
         onLogoutClick = {},

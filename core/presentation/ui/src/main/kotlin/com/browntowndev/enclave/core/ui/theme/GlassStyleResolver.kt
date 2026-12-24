@@ -23,6 +23,12 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
  * completes; `enclaveGlassEffect` covers that window with the same spec
  * tint as an underlay beneath the blur node. Noise is a Blur effect
  * only; the Glass API has no noise equivalent.
+ *
+ * `backgroundColor(Color.Transparent)` is intentional: fullscreen media
+ * backdrops differ from `surfaceBase`. Callers that host glazed bars via
+ * `EnclaveTabScaffold` must paint an opaque backdrop inside `hazeSource`
+ * so blurred content stays at `alpha = 1.0` and cannot leak unblurred
+ * pixels beneath the bar (ENC-1054).
  */
 object GlassStyleResolver {
     fun resolve(style: EnclaveGlassStyle): HazeBlurStyle =

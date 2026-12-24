@@ -108,13 +108,13 @@ fun FullscreenMediaDetailScaffold(
         topBar = { FullscreenMediaDetailTopBar(onClose = onClose) },
         overlayTopBar = true,
         horizontalPadding = 0.dp,
+        contentBackgroundColor = spec.colors.mediaStage,
     ) {
         Box(
             modifier =
                 Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .background(spec.colors.mediaStage),
+                    .fillMaxWidth(),
         ) {
             if (hasContent) {
                 content(PaddingValues(0.dp))

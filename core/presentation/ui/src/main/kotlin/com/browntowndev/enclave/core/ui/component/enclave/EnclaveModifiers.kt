@@ -45,9 +45,10 @@ fun enclaveShadowColor(): Color = EnclaveThemeAccessor.elevations.hardShadowColo
  * the RenderScript path Haze 2.2 presents its blurred/tinted output only
  * after the asynchronous capture completes (pending captures draw
  * nothing), so without the underlay a not-yet-presented bar would show
- * the raw source behind it. When blur presentation lands it is opaque
- * over the captured source and covers the underlay, so completed frames
- * keep the single tint from the resolved style.
+ * the raw source behind it. Opacity on completed RenderEffect frames is
+ * guaranteed only when the `hazeSource` subtree paints an opaque backdrop
+ * (see [GlassStyleResolver] and `EnclaveTabScaffold`), because
+ * `GlassStyleResolver` leaves `HazeBlurStyle.backgroundColor` transparent.
  */
 @Composable
 fun Modifier.enclaveGlassEffect(style: EnclaveGlassStyle): Modifier {
