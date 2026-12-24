@@ -7,22 +7,17 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.onboarding.steps.CompletionStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
-import com.browntowndev.enclave.feature.onboarding.steps.ModelChoiceStep
+import com.browntowndev.enclave.feature.onboarding.steps.PlanStep
+import com.browntowndev.enclave.feature.onboarding.steps.SignInStep
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeAgeGateStep
 
-private const val FULL_ONBOARDING_STEP_COUNT = 4
+private const val FULL_ONBOARDING_STEP_COUNT = 5
 private const val RESTORED_ONBOARDING_STEP_COUNT = 1
 
-// ENC-943 (LongParameterList, 19 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun OnboardingScreen(
@@ -33,16 +28,11 @@ fun OnboardingScreen(
     onTosAcceptedChange: (Boolean) -> Unit,
     onNextStep: () -> Unit,
     onPreviousStep: () -> Unit,
-    onModelChoiceSelected: (ModelChoice) -> Unit,
-    onProviderSelected: (ApiProviderUi) -> Unit,
-    onApiKeyChanged: (String) -> Unit,
-    onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
-    onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
-    onTestApiProviderConnection: () -> Unit,
-    discoveryCallbacks: ModelDiscoveryFieldCallbacks,
-    onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
     ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
+    onSignInWithGoogle: () -> Unit,
+    onSubscribeClick: () -> Unit,
+    onRefreshEntitlement: () -> Unit,
     onCompleteOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -63,14 +53,8 @@ fun OnboardingScreen(
             onTosReviewedChange = onTosReviewedChange, onTosAcceptedChange = onTosAcceptedChange,
             onNextStep = onNextStep, onPreviousStep = onPreviousStep,
             onCompleteOnboarding = onCompleteOnboarding,
-        )
-    val modelCallbacks =
-        OnboardingModelCallbacks(
-            onModelChoiceSelected = onModelChoiceSelected, onProviderSelected = onProviderSelected,
-            onApiKeyChanged = onApiKeyChanged, onApiModelAssetFieldChange = onApiModelAssetFieldChange,
-            onApiModelConfigFieldChange = onApiModelConfigFieldChange,
-            onTestApiProviderConnection = onTestApiProviderConnection,
-            discoveryCallbacks = discoveryCallbacks, onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
+            onSignInWithGoogle = onSignInWithGoogle, onSubscribeClick = onSubscribeClick,
+            onRefreshEntitlement = onRefreshEntitlement,
         )
     // Sync pager to ViewModel currentStep
     OnboardingPagerSyncEffect(pagerState = pagerState, currentStep = uiState.currentStep)
@@ -94,7 +78,6 @@ fun OnboardingScreen(
                     page = page,
                     uiState = uiState,
                     welcomeCallbacks = welcomeCallbacks,
-                    modelCallbacks = modelCallbacks,
                     ttsState = ttsState,
                     mediaState = mediaState,
                 ),
@@ -103,7 +86,7 @@ fun OnboardingScreen(
     }
 }
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private class OnboardingWelcomeCallbacks(
     val onAgeConfirmedChange: (Boolean) -> Unit,
@@ -113,19 +96,9 @@ private class OnboardingWelcomeCallbacks(
     val onNextStep: () -> Unit,
     val onPreviousStep: () -> Unit,
     val onCompleteOnboarding: () -> Unit,
-)
-
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
-private class OnboardingModelCallbacks(
-    val onModelChoiceSelected: (ModelChoice) -> Unit,
-    val onProviderSelected: (ApiProviderUi) -> Unit,
-    val onApiKeyChanged: (String) -> Unit,
-    val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
-    val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
-    val onTestApiProviderConnection: () -> Unit,
-    val discoveryCallbacks: ModelDiscoveryFieldCallbacks,
-    val onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
+    val onSignInWithGoogle: () -> Unit,
+    val onSubscribeClick: () -> Unit,
+    val onRefreshEntitlement: () -> Unit,
 )
 
 @Composable
@@ -144,7 +117,6 @@ private data class OnboardingPagerPageArgs(
     val page: Int,
     val uiState: OnboardingUiState,
     val welcomeCallbacks: OnboardingWelcomeCallbacks,
-    val modelCallbacks: OnboardingModelCallbacks,
     val ttsState: TtsConfigureUiState,
     val mediaState: MediaConfigureUiState,
 )
@@ -161,20 +133,24 @@ private fun OnboardingPagerPage(
             when (onboardingPagerPageArgs.page) {
                 0 -> OnboardingWelcomePage(uiState =
                     onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks, restored = false)
-                1 ->
-                    OnboardingModelChoicePage(
+                OnboardingViewModel.SIGN_IN_STEP ->
+                    OnboardingSignInPage(
                         uiState = onboardingPagerPageArgs.uiState,
-                        callbacks = onboardingPagerPageArgs.modelCallbacks,
-                        welcomeCallbacks = onboardingPagerPageArgs.welcomeCallbacks,
+                        callbacks = onboardingPagerPageArgs.welcomeCallbacks,
                     )
-                2 ->
+                OnboardingViewModel.PLAN_STEP ->
+                    OnboardingPlanPage(
+                        uiState = onboardingPagerPageArgs.uiState,
+                        callbacks = onboardingPagerPageArgs.welcomeCallbacks,
+                    )
+                OnboardingViewModel.MEDIA_STEP ->
                     OnboardingMediaPage(
                         uiState = onboardingPagerPageArgs.uiState,
                         welcomeCallbacks = onboardingPagerPageArgs.welcomeCallbacks,
                         ttsState = onboardingPagerPageArgs.ttsState,
                         mediaState = onboardingPagerPageArgs.mediaState,
                     )
-                3 -> OnboardingCompletionPage(uiState =
+                OnboardingViewModel.COMPLETION_STEP -> OnboardingCompletionPage(uiState =
                     onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks)
             }
     }
@@ -219,33 +195,32 @@ private fun OnboardingWelcomePage(
 }
 
 @Composable
-private fun OnboardingModelChoicePage(
+private fun OnboardingSignInPage(
     uiState: OnboardingUiState,
-    callbacks: OnboardingModelCallbacks,
-    welcomeCallbacks: OnboardingWelcomeCallbacks,
+    callbacks: OnboardingWelcomeCallbacks,
 ) {
-    ModelChoiceStep(
-        selectedModelChoice = uiState.selectedModelChoice,
-        selectedProvider = uiState.selectedProvider,
-        apiModelAssetDraft = uiState.apiModelAssetDraft,
-        apiModelPresetDraft = uiState.apiModelPresetDraft,
-        apiModelDiscovery = uiState.apiModelDiscovery,
-        apiModelParameterSupport = uiState.apiModelParameterSupport,
-        connectionTestStatus = uiState.connectionTestStatus,
-        apiKey = uiState.apiKey,
-        discoveryError = uiState.discoveryError,
-        openRouterEndpointsState = uiState.openRouterEndpointsState,
-        isOpenRouterProvidersSheetOpen = uiState.isOpenRouterProvidersSheetOpen,
-        onModelChoiceSelected = callbacks.onModelChoiceSelected,
-        onProviderSelected = callbacks.onProviderSelected,
-        onApiKeyChanged = callbacks.onApiKeyChanged,
-        onApiModelAssetFieldChange = callbacks.onApiModelAssetFieldChange,
-        onApiModelConfigFieldChange = callbacks.onApiModelConfigFieldChange,
-        onTestApiProviderConnection = callbacks.onTestApiProviderConnection,
-        discoveryCallbacks = callbacks.discoveryCallbacks,
-        onShowOpenRouterProvidersSheet = callbacks.onShowOpenRouterProvidersSheet,
-        onNext = welcomeCallbacks.onNextStep,
-        onPrevious = welcomeCallbacks.onPreviousStep,
+    SignInStep(
+        signInState = uiState.signInState,
+        signInError = uiState.signInError,
+        onSignInClick = callbacks.onSignInWithGoogle,
+        onSkip = callbacks.onNextStep,
+        onPrevious = callbacks.onPreviousStep,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+private fun OnboardingPlanPage(
+    uiState: OnboardingUiState,
+    callbacks: OnboardingWelcomeCallbacks,
+) {
+    PlanStep(
+        planState = uiState.planState,
+        isRefreshingPlan = uiState.isRefreshingPlan,
+        onSubscribeClick = callbacks.onSubscribeClick,
+        onRefreshClick = callbacks.onRefreshEntitlement,
+        onNext = callbacks.onNextStep,
+        onPrevious = callbacks.onPreviousStep,
         modifier = Modifier.fillMaxSize(),
     )
 }
@@ -263,6 +238,7 @@ private fun OnboardingMediaPage(
         mediaState = mediaState,
         onNext = welcomeCallbacks.onNextStep,
         onPrevious = welcomeCallbacks.onPreviousStep,
+        onSkip = welcomeCallbacks.onNextStep,
         modifier = Modifier.fillMaxSize(),
     )
 }
@@ -280,62 +256,3 @@ private fun OnboardingCompletionPage(
         modifier = Modifier.fillMaxSize(),
     )
 }
-
-@Preview(name = "OnboardingScreen — Light", showBackground = true)
-@Composable
-internal fun OnboardingScreenLightPreview() {
-    OnboardingScreenPreview(darkTheme = false, uiState = OnboardingUiState(currentStep = 0))
-}
-
-@Preview(name = "OnboardingScreen — Dark", showBackground = true)
-@Composable
-internal fun OnboardingScreenDarkPreview() {
-    OnboardingScreenPreview(
-        darkTheme = true,
-        uiState =
-            OnboardingUiState(
-                currentStep = 1,
-                selectedModelChoice = ModelChoice.LOCAL,
-            ),
-    )
-}
-
-@Composable
-private fun OnboardingScreenPreview(
-    darkTheme: Boolean,
-    uiState: OnboardingUiState,
-) {
-    EnclaveTheme(darkTheme = darkTheme) {
-        OnboardingScreen(
-            uiState = uiState,
-            onAgeConfirmedChange = {},
-            onAutomaticErrorTrackingChange = {},
-            onTosReviewedChange = {},
-            onTosAcceptedChange = {},
-            onNextStep = {},
-            onPreviousStep = {},
-            onModelChoiceSelected = {},
-            onProviderSelected = {},
-            onApiKeyChanged = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onTestApiProviderConnection = {},
-            discoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
-                ),
-            onShowOpenRouterProvidersSheet = {},
-            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
-            mediaState =
-                MediaConfigureUiState(
-                    callbacks = MediaConfigureCallbacks.PREVIEW,
-                ),
-            onCompleteOnboarding = {},
-        )
-    }
-}
-

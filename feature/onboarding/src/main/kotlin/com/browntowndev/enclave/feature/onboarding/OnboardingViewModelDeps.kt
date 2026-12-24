@@ -1,6 +1,9 @@
 package com.browntowndev.enclave.feature.onboarding
 
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
@@ -36,8 +39,17 @@ class OnboardingDiscoveryDeps
         val discoverApiModelsUseCase: DiscoverApiModelsUseCase,
         val saveMediaProviderUseCase: SaveMediaProviderUseCase,
         val setDefaultModelUseCase: SetDefaultModelUseCase,
+        val getDefaultModelsUseCase: GetDefaultModelsUseCase,
         val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
         val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
+    )
+
+/** Sign-in and Enclave Cloud plan use cases for [OnboardingViewModel] (ENC-588). */
+class OnboardingAccountDeps
+    @Inject
+    constructor(
+        val loginWithGoogleUseCase: LoginWithGoogleUseCase,
+        val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
     )
 
 /** Connection-test use cases for [OnboardingViewModel] (ENC-943 grouping). */

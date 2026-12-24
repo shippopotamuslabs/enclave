@@ -10,6 +10,8 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
+import com.browntowndev.enclave.feature.onboarding.steps.PlanStep
+import com.browntowndev.enclave.feature.onboarding.steps.SignInStep
 import com.browntowndev.enclave.feature.onboarding.steps.ModelChoiceStep
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
@@ -249,6 +251,83 @@ private fun OnboardingMediaSample(
                     callbacks =
                         MediaConfigureCallbacks.PREVIEW,
                 ),
+            onNext = {},
+            onPrevious = {},
+        )
+    }
+}
+
+// --- SignInStep (ENC-588): signed out ---------------------------------------
+
+@PreviewTest
+@Preview(name = "OnboardingSignIn Tonal Light", showBackground = true)
+@Composable
+fun OnboardingSignInTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OnboardingSignInSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingSignIn Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingSignInTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OnboardingSignInSample()
+    }
+}
+
+@Composable
+private fun OnboardingSignInSample() {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(EnclaveThemeAccessor.colors.surfaceBase),
+    ) {
+        SignInStep(
+            signInState = OnboardingSignInUi.SIGNED_OUT,
+            signInError = null,
+            onSignInClick = {},
+            onSkip = {},
+            onPrevious = {},
+        )
+    }
+}
+
+// --- PlanStep (ENC-588): not entitled ---------------------------------------
+
+@PreviewTest
+@Preview(name = "OnboardingPlan Tonal Light", showBackground = true)
+@Composable
+fun OnboardingPlanTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OnboardingPlanSample(planState = OnboardingPlanUi.NOT_ENTITLED)
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingPlan Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingPlanTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OnboardingPlanSample(planState = OnboardingPlanUi.ENTITLED)
+    }
+}
+
+@Composable
+private fun OnboardingPlanSample(planState: OnboardingPlanUi) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(EnclaveThemeAccessor.colors.surfaceBase),
+    ) {
+        PlanStep(
+            planState = planState,
+            isRefreshingPlan = false,
+            onSubscribeClick = {},
+            onRefreshClick = {},
             onNext = {},
             onPrevious = {},
         )

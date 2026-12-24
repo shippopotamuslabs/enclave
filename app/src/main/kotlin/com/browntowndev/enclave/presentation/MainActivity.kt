@@ -219,6 +219,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             initialRoute = currentState.initialRoute,
             modelsResult = currentState.modelsResult,
             errorMessage = currentState.initializationError,
+            hasProvidedDefault = currentState.hasProvidedDefault,
             navigationIntent = latestIntent,
             refreshDownloadPlan =
                 DownloadPlanRefresher {

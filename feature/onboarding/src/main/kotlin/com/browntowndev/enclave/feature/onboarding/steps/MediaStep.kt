@@ -41,7 +41,7 @@ import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun MediaStep(
@@ -50,6 +50,7 @@ fun MediaStep(
     mediaState: MediaConfigureUiState,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onSkip: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -103,7 +104,7 @@ fun MediaStep(
             },
             ),
         )
-        MediaStepBottomBar(onPrevious = onPrevious, onNext = onNext)
+        MediaStepBottomBar(onPrevious = onPrevious, onNext = onNext, onSkip = onSkip)
     }
 
 }
@@ -192,6 +193,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.MediaStepScrollableCo
 private fun MediaStepBottomBar(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     Row(
         modifier =
@@ -204,6 +206,11 @@ private fun MediaStepBottomBar(
             text = "BACK",
             onClick = onPrevious,
             modifier = Modifier.weight(1f),
+        )
+        EnclaveSecondaryButton(
+            text = "SKIP FOR NOW",
+            onClick = onSkip,
+            modifier = Modifier.weight(1.2f),
         )
         EnclavePrimaryButton(
             text = "CONTINUE",

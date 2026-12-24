@@ -162,9 +162,13 @@ fun OnboardingViewModel.onNextStep() {
                 mutableUiStateFlow().update { current -> advanceOnboardingFromTermsStep(current) }
             }
         }
-        1 -> mutableUiStateFlow().update { current -> advanceOnboardingFromModelChoiceStep(current) }
-        2 -> mutableUiStateFlow().update { it.copy(currentStep = 3) }
-        3 -> onCompleteOnboarding()
+        OnboardingViewModel.SIGN_IN_STEP ->
+            mutableUiStateFlow().update { current -> advanceOnboardingFromSignInStep(current) }
+        OnboardingViewModel.PLAN_STEP ->
+            mutableUiStateFlow().update { current -> advanceOnboardingFromPlanStep(current) }
+        OnboardingViewModel.MEDIA_STEP ->
+            mutableUiStateFlow().update { it.copy(currentStep = OnboardingViewModel.COMPLETION_STEP) }
+        OnboardingViewModel.COMPLETION_STEP -> onCompleteOnboarding()
         else -> Unit
     }
 }

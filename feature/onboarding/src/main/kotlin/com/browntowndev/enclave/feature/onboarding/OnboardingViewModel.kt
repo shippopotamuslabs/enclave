@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -39,14 +40,11 @@ import com.browntowndev.enclave.core.ui.component.byok.withProviderFilterToggled
 import com.browntowndev.enclave.core.ui.component.byok.withSearchQuery
 import com.browntowndev.enclave.core.ui.component.byok.withSortOption
 import com.browntowndev.enclave.core.ui.component.byok.freshApiPresetDraft
-import com.browntowndev.enclave.core.ui.component.byok.nextBaseUrlForProviderSwitch
 import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
-import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 
 @HiltViewModel
@@ -56,6 +54,7 @@ class OnboardingViewModel
         private val completionDeps: OnboardingCompletionDeps,
         private val discoveryDeps: OnboardingDiscoveryDeps,
         private val connectionDeps: OnboardingConnectionDeps,
+        private val accountDeps: OnboardingAccountDeps,
         internal val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val confirmAge: ConfirmAgeUseCase
@@ -74,6 +73,8 @@ class OnboardingViewModel
             get() = discoveryDeps.saveMediaProviderUseCase
         private val setDefaultModelUseCase: SetDefaultModelUseCase
             get() = discoveryDeps.setDefaultModelUseCase
+        private val getDefaultModelsUseCase: com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+            get() = discoveryDeps.getDefaultModelsUseCase
         private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase
             get() = discoveryDeps.resolveOnboardingFlowModeUseCase
         private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase
@@ -84,9 +85,17 @@ class OnboardingViewModel
             get() = connectionDeps.applyApiModelMetadataDefaultsUseCase
         private val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase
             get() = connectionDeps.fetchApiProviderModelDetailUseCase
+        internal val loginWithGoogleUseCase: com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+            get() = accountDeps.loginWithGoogleUseCase
+        internal val observeEntitlementStateUseCase: com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+            get() = accountDeps.observeEntitlementStateUseCase
         internal val vmScope: CoroutineScope
             get() = viewModelScope
         companion object {
+            const val SIGN_IN_STEP = 1
+            const val PLAN_STEP = 2
+            const val MEDIA_STEP = 3
+            const val COMPLETION_STEP = 4
             const val AGE_GATE_CONTENT_DESCRIPTION = "I confirm I am 18 or older"
             const val AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION = "Allow automatic tracking of errors"
         }
@@ -121,15 +130,30 @@ class OnboardingViewModel
                 bulkAssignApiProviderUseCase = bulkAssignApiProviderUseCase,
                 saveTtsProviderUseCase = saveTtsProviderUseCase,
                 setDefaultModelUseCase = setDefaultModelUseCase,
+                getDefaultModelsUseCase = getDefaultModelsUseCase,
                 resolveOnboardingFlowModeUseCase = resolveOnboardingFlowModeUseCase,
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 mediaCoordinator = mediaCoordinator,
                 errorHandler = errorHandler,
+                currentPlanUi = { _uiState.value.planState },
             )
 
         // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
         // change mid-flight, so stale discovery completions are discarded.
         internal var discoveryGeneration = 0
+
+        // Bumped on every plan-refresh tap, so a timeout scheduled by an
+        // earlier tap cannot clear a later tap's spinner (ENC-588).
+        internal var planRefreshGeneration = 0
+
+        internal var planRefreshTimeoutJob: Job? = null
+
+        internal val accountCoordinator =
+            OnboardingAccountCoordinator(
+                scope = viewModelScope,
+                uiState = _uiState,
+                observeEntitlementStateUseCase = observeEntitlementStateUseCase,
+            )
 
         init {
             viewModelScope.launch {
@@ -139,21 +163,14 @@ class OnboardingViewModel
 
 
         fun onPreviousStep() {
-            val state = _uiState.value
-            val step = state.currentStep
+            val step = _uiState.value.currentStep
             if (step > 0) {
-                val previousStep =
-                    if (step == 3 && state.selectedModelChoice == ModelChoice.LOCAL) {
-                        1
-                    } else {
-                        step - 1
-                    }
-                _uiState.update { it.copy(currentStep = previousStep) }
+                _uiState.update { it.copy(currentStep = step - 1) }
             }
         }
 
         fun onSkipMedia() {
-            _uiState.update { it.copy(currentStep = 3) }
+            _uiState.update { it.copy(currentStep = COMPLETION_STEP) }
         }
 
         fun onTtsProviderConfirmed() {

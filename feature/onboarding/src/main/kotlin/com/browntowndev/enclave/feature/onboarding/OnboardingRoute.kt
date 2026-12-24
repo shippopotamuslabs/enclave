@@ -1,8 +1,11 @@
 package com.browntowndev.enclave.feature.onboarding
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,12 +22,17 @@ fun OnboardingRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     OnboardingEventsEffect(viewModel = viewModel, onOnboardingComplete = onOnboardingComplete)
-    val discoveryCallbacks = rememberOnboardingDiscoveryCallbacks(viewModel)
     val mediaCallbacks = rememberMediaCallbacks(viewModel)
     val ttsDiscoveryCallbacks = rememberTtsDiscoveryCallbacks(viewModel)
     val ttsCallbacks = rememberTtsCallbacks(viewModel = viewModel, ttsDiscoveryCallbacks = ttsDiscoveryCallbacks)
     val ttsState = onboardingTtsState(uiState = uiState, callbacks = ttsCallbacks)
     val mediaState = onboardingMediaState(uiState = uiState, callbacks = mediaCallbacks)
+    val context = LocalContext.current
+    val onSubscribeClick = remember(context) {
+        {
+            context.startActivity(Intent(Intent.ACTION_VIEW, ONBOARDING_SUBSCRIBE_URL.toUri()))
+        }
+    }
 
     OnboardingScreen(
         uiState = uiState,
@@ -34,16 +42,11 @@ fun OnboardingRoute(
         onTosAcceptedChange = viewModel::onTosAcceptedChange,
         onNextStep = viewModel::onNextStep,
         onPreviousStep = viewModel::onPreviousStep,
-        onModelChoiceSelected = viewModel::onModelChoiceSelected,
-        onProviderSelected = viewModel::onProviderSelected,
-        onApiKeyChanged = viewModel::onApiKeyChanged,
-        onApiModelAssetFieldChange = viewModel::onApiModelAssetFieldChange,
-        onApiModelConfigFieldChange = viewModel::onApiModelConfigFieldChange,
-        onTestApiProviderConnection = viewModel::onTestApiProviderConnection,
-        discoveryCallbacks = discoveryCallbacks,
-        onShowOpenRouterProvidersSheet = viewModel::onShowOpenRouterProvidersSheet,
         ttsState = ttsState,
         mediaState = mediaState,
+        onSignInWithGoogle = viewModel::onSignInWithGoogle,
+        onSubscribeClick = onSubscribeClick,
+        onRefreshEntitlement = viewModel::onRefreshEntitlement,
         onCompleteOnboarding = viewModel::onCompleteOnboarding,
         modifier = modifier,
     )
@@ -62,18 +65,6 @@ private fun OnboardingEventsEffect(
         }
     }
 }
-
-@Composable
-private fun rememberOnboardingDiscoveryCallbacks(viewModel: OnboardingViewModel): ModelDiscoveryFieldCallbacks =
-    remember(viewModel) {
-        ModelDiscoveryFieldCallbacks(
-            onFetchModels = viewModel::onDiscoverModels,
-            onUpdateSearchQuery = viewModel::onUpdateModelSearchQuery,
-            onToggleProviderFilter = viewModel::onToggleModelProviderFilter,
-            onClearProviderFilters = viewModel::onClearModelProviderFilters,
-            onUpdateSortOption = viewModel::onUpdateModelSortOption,
-        )
-    }
 
 @Composable
 private fun rememberMediaCallbacks(viewModel: OnboardingViewModel): MediaConfigureCallbacks =

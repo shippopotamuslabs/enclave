@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.presentation.navigation.Routes
+import com.browntowndev.enclave.presentation.navigation.postOnboardingTargetRoute
 import com.browntowndev.enclave.presentation.navigation.requiresDownloadScreen
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -107,6 +108,69 @@ class AppStartupStateTest {
                     ),
             )
         assertEquals(Routes.MODEL_DOWNLOAD, essentialMissingReadyState.initialRoute)
+    }
+
+    @Test
+    fun `initialRoute should be CHAT for Provided default user with missing essentials`() {
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = modelsResult(modelsToDownload = listOf(essentialAsset())),
+                hasProvidedDefault = true,
+            )
+
+        assertEquals(Routes.CHAT, readyState.initialRoute)
+    }
+
+    @Test
+    fun `initialRoute should be CHAT for Provided default user with null modelsResult`() {
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = null,
+                hasProvidedDefault = true,
+            )
+
+        assertEquals(Routes.CHAT, readyState.initialRoute)
+    }
+
+    @Test
+    fun `initialRoute should be MODEL_DOWNLOAD for Provided default user with initialization error`() {
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = modelsResult(modelsToDownload = emptyList()),
+                initializationError = "Error",
+                hasProvidedDefault = true,
+            )
+
+        assertEquals(Routes.MODEL_DOWNLOAD, readyState.initialRoute)
+    }
+
+    @Test
+    fun `initialRoute should be MODEL_DOWNLOAD for local user with missing essentials`() {
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = modelsResult(modelsToDownload = listOf(essentialAsset())),
+                hasProvidedDefault = false,
+            )
+
+        assertEquals(Routes.MODEL_DOWNLOAD, readyState.initialRoute)
+    }
+
+    @Test
+    fun `postOnboardingTargetRoute reads the provided flag at navigate time`() {
+        var hasProvidedDefault = false
+        val provider = { hasProvidedDefault }
+        val missingEssentials = modelsResult(modelsToDownload = listOf(essentialAsset()))
+
+        assertEquals(Routes.MODEL_DOWNLOAD, postOnboardingTargetRoute(missingEssentials, null, provider))
+
+        // Seeding flips the flag after the graph/provider was built (ENC-588):
+        // the navigate-time read must see the new value, not the capture.
+        hasProvidedDefault = true
+        assertEquals(Routes.CHAT, postOnboardingTargetRoute(missingEssentials, null, provider))
     }
 
     @Test

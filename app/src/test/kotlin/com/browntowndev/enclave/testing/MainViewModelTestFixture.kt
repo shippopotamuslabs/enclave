@@ -3,6 +3,7 @@ package com.browntowndev.enclave.testing
 import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
@@ -13,6 +14,7 @@ import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUse
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -40,6 +42,7 @@ import com.browntowndev.enclave.presentation.MainViewModel
 class MainViewModelTestFixture {
     val events = mutableListOf<String>()
     val authManager = FakeAuthManager()
+    val fakeDefaultModelPort = FakeDefaultModelPort()
     val fakeInitializeModelsUseCase = FakeInitializeModelsUseCase(events)
     var initializeModelsUseCase: InitializeModelsUseCase = fakeInitializeModelsUseCase
     val cryptoManager = FakeCryptoManagerPort()
@@ -113,6 +116,7 @@ class MainViewModelTestFixture {
                             clock,
                         ),
                     dismissAppUpdateUseCase = DismissAppUpdateUseCase(updateCheckPreferencesPort),
+                    getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                 ),
             vaultDeps =
                 MainVaultDeps(

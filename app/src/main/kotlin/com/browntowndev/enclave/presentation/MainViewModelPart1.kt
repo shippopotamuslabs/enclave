@@ -68,6 +68,20 @@ private suspend fun MainViewModel.collectStartupState(
     isVaultLocked: Boolean,
     isBiometricUnlockPossible: Boolean,
 ) {
+    // Enclave Cloud default users defer local downloads (ENC-588 routing fix).
+    getDefaultModelsUseCase().onEach { assignments ->
+        val hasProvided =
+            assignments.any {
+                it.source == com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED
+            }
+        // Retain the latest reading: the defaults flow has no replay, so an
+        // emission landing before Ready exists would otherwise be dropped
+        // and Ready would start with hasProvidedDefault=false forever.
+        pendingHasProvidedDefault = hasProvided
+        mutableStartupStateFlow().update {
+            if (it is AppStartupState.Ready) it.copy(hasProvidedDefault = hasProvided) else it
+        }
+    }.launchIn(vmScope)
     val onboardingCompleted = vaultSession.onboardingCompleted()
     getAuthStateUseCase().onEach { authState ->
         if (authState is AuthState.Authenticated) {
@@ -96,6 +110,7 @@ private suspend fun MainViewModel.collectStartupState(
                 // no-ops while Loading — carry it into Ready so the
                 // update is not lost.
                 val pendingUpdate = pendingUpdateRelease
+                val pendingProvided = pendingHasProvidedDefault
                 AppStartupState.Ready(
                     authState = vaultAuthUiState,
                     modelsResult = modelsResult,
@@ -105,6 +120,7 @@ private suspend fun MainViewModel.collectStartupState(
                     onboardingCompleted = onboardingCompleted,
                     availableVersionName = pendingUpdate?.versionName,
                     updateDownloadUrl = pendingUpdate?.downloadUrl,
+                    hasProvidedDefault = pendingProvided ?: false,
                 )
             }
         }
