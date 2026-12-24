@@ -390,7 +390,7 @@ class ModelConfigurationViewModelTest {
 
             val section = viewModel.uiState.value.enabledModels
             assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled)
-            assertTrue(section.blockedMessage?.contains("Fast") == true, "was ${section.blockedMessage}")
+            assertTrue(section.blockedMessage?.contains("Default") == true, "was ${section.blockedMessage}")
         }
 
     @Test

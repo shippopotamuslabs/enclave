@@ -109,8 +109,7 @@ class StableDiffusionSd15T2iRedTest {
         val assets = listOf(juggernaut, bonsai, chatModel)
 
         listOf(
-            ModelTypeUi.FAST,
-            ModelTypeUi.THINKING,
+            ModelTypeUi.DEFAULT,
             ModelTypeUi.MAIN,
             ModelTypeUi.DRAFT_ONE,
             ModelTypeUi.DRAFT_TWO,
@@ -145,8 +144,7 @@ class StableDiffusionSd15T2iRedTest {
         assertFalse(sdxlDrift.isImageGenerationCapable)
 
         listOf(
-            ModelTypeUi.FAST,
-            ModelTypeUi.THINKING,
+            ModelTypeUi.DEFAULT,
             ModelTypeUi.DRAFT_ONE,
             ModelTypeUi.DRAFT_TWO,
             ModelTypeUi.MAIN,
@@ -190,7 +188,7 @@ class StableDiffusionSd15T2iRedTest {
             selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_EDIT, assets = listOf(sd15Drift)).isEmpty(),
         )
         assertTrue(
-            selectableLocalAssetsForSlot(modelType = ModelTypeUi.FAST, assets = listOf(sd15Drift)).isEmpty(),
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.DEFAULT, assets = listOf(sd15Drift)).isEmpty(),
         )
     }
 
@@ -214,8 +212,7 @@ class StableDiffusionSd15T2iRedTest {
         assertEquals(ModelPackTestFixtures.SD15_CPU_PACK_ID, sd15CpuDrift.imageGenerationPackId)
 
         listOf(
-            ModelTypeUi.FAST,
-            ModelTypeUi.THINKING,
+            ModelTypeUi.DEFAULT,
             ModelTypeUi.DRAFT_ONE,
             ModelTypeUi.DRAFT_TWO,
             ModelTypeUi.MAIN,

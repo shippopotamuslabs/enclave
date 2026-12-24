@@ -4,8 +4,12 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
 
+// Legacy FAST/THINKING domain values converge on UI DEFAULT (ENC-649), so the
+// reverse map excludes them; UI DEFAULT resolves to the live domain DEFAULT.
 private val MODEL_TYPE_BY_UI: Map<ModelTypeUi, ModelType> =
-    MODEL_TYPE_UI_BY_DOMAIN.entries.associate { (domain, ui) -> ui to domain }
+    MODEL_TYPE_UI_BY_DOMAIN.entries
+        .filter { (domain, _) -> domain != ModelType.FAST && domain != ModelType.THINKING }
+        .associate { (domain, ui) -> ui to domain }
 
 internal fun DictationStyleUi.toDomain(): com.browntowndev.enclave.domain.model.settings.DictationStyle =
     when (this) {

@@ -238,7 +238,7 @@ private fun LocalModelConfigListSheetSample() {
 private fun ReassignmentSample() {
     EnclaveStagedSheet {
         ReassignmentView(
-            modelTypes = listOf(ModelTypeUi.MAIN, ModelTypeUi.FAST),
+            modelTypes = listOf(ModelTypeUi.MAIN, ModelTypeUi.DEFAULT),
             reassignmentOptions =
                 listOf(
                     ReassignmentOptionUi(

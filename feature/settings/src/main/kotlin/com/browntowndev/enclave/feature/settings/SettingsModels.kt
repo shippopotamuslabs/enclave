@@ -549,8 +549,9 @@ internal val ModelType.displayLabel: String
         when (this) {
             ModelType.MAIN -> "Synthesis"
             ModelType.DEFAULT -> "Default"
-            ModelType.FAST -> "Fast"
-            ModelType.THINKING -> "Thinking"
+            // Legacy FAST/THINKING rows converge on the Default slot (ENC-649).
+            ModelType.FAST -> "Default"
+            ModelType.THINKING -> "Default"
             ModelType.VISION -> "Vision (API)"
             ModelType.TTS -> "Text-to-Speech"
             ModelType.LIVE_VOICE -> "Live Voice"
@@ -571,7 +572,7 @@ internal val ModelType.description: String
             ModelType.MAIN -> "The primary model responsible for synthesizing the draft content into a cohesive response."
             ModelType.DEFAULT -> "A lightweight, efficient model for quick, non-reasoning responses."
             ModelType.FAST -> "A lightweight, efficient model for quick, non-reasoning responses."
-            ModelType.THINKING -> "A reasoning model with extended context for complex tasks."
+            ModelType.THINKING -> "A lightweight, efficient model for quick, non-reasoning responses."
             ModelType.VISION -> "A dedicated API vision model that acts as the chat's eyes for image inspection."
             ModelType.TTS -> "Synthesize text responses into natural-sounding speech."
             ModelType.LIVE_VOICE -> "Realtime speech-to-speech voice conversation."
@@ -713,7 +714,7 @@ object MockSettingsData {
     val defaultAssignments =
         listOf(
             DefaultModelAssignmentUi(ModelTypeUi.MAIN, ModelSourceUi.API, "GPT-4o (Balanced)", "Synthesis", "OpenAI", isMultimodal = true),
-            DefaultModelAssignmentUi(ModelTypeUi.FAST, ModelSourceUi.ON_DEVICE, "Llama 3 8B (Default)", "Fast", isMultimodal = true),
+            DefaultModelAssignmentUi(ModelTypeUi.DEFAULT, ModelSourceUi.ON_DEVICE, "Llama 3 8B (Default)", "Default", isMultimodal = true),
             DefaultModelAssignmentUi(
                 ModelTypeUi.VISION,
                 ModelSourceUi.API,
@@ -722,7 +723,6 @@ object MockSettingsData {
                 "Anthropic",
                 isMultimodal = true,
             ),
-            DefaultModelAssignmentUi(ModelTypeUi.THINKING, ModelSourceUi.ON_DEVICE, "Llama 3 8B (Precise)", "Thinking"),
             DefaultModelAssignmentUi(
                 ModelTypeUi.TTS,
                 ModelSourceUi.API,
