@@ -52,10 +52,11 @@ import { defaultOnUsage } from './usageLogging';
  * both key sources. The client does not choose metering; the server
  * branch does, from the request envelope:
  *
- * - BYOK branch (envelope carries a string `credentialId`): vaulted
- *   credential, decrypted in-process, forwarded to the provider's
- *   canonical base URL, byte-identical SSE passthrough, NEVER metered.
- * - Provided branch (anything else): the app POSTs an OpenAI-shaped
+ * - BYOK branch (envelope carries a present `credentialId` field):
+ *   vaulted credential, decrypted in-process, forwarded to the
+ *   provider's canonical base URL, byte-identical SSE passthrough,
+ *   NEVER metered.
+ * - Provided branch (no `credentialId` field): the app POSTs an OpenAI-shaped
  *   chat completion request with its Firebase ID token. The function
  *   verifies the token, asserts entitlement, rate limits per user,
  *   resolves the model against the server catalog, reads the caller's
@@ -496,13 +497,17 @@ async function callUpstreamWithRetry(
 }
 
 /**
- * BYOK branch discrimination (ENC-1161): a string `credentialId` marks
- * the vault envelope `{credentialId, provider, path, body}`. Anything
- * else — including a non-string `credentialId` — is not a BYOK envelope
- * and falls through to Provided catalog validation.
+ * BYOK branch discrimination (ENC-1161, presence rule ENC-1021): a
+ * present `credentialId` field — any value, including `null` or a
+ * non-string — marks the vault envelope `{credentialId, provider,
+ * path, body}` and selects the BYOK branch. An absent field selects
+ * Provided. Validity is decided solely by `isValidCredentialId`
+ * inside `validateByokProxyBody`, so a malformed present id is a BYOK
+ * 400, never a fall-through into metered Provided execution. Mirrors
+ * the `providedPipeline.ts` discrimination.
  */
 function isByokEnvelope(body: Record<string, unknown> | undefined): boolean {
-    return body !== undefined && typeof body.credentialId === 'string';
+    return body !== undefined && body.credentialId !== undefined;
 }
 
 interface ValidatedByokProxyBody {
@@ -670,9 +675,10 @@ async function handleByokBranch(params: {
  * catalog resolution, usage reserve, per-user key resolution, then a
  * streaming or buffered forward to OpenRouter. The guarded fireUsage path
  * fires `onUsage` (log parity) and settles the reservation exactly once on
- * every 2xx path; pre-generation exits release the hold instead. A string
- * `credentialId` in the parsed body dispatches to the unmetered BYOK
- * branch after the same gate (ENC-1161).
+ * every 2xx path; pre-generation exits release the hold instead. A
+ * present `credentialId` field in the parsed body (any value) dispatches
+ * to the unmetered BYOK branch after the same gate (ENC-1161, ENC-1021);
+ * an absent field is the metered Provided branch.
  */
 export async function handleInferenceProxyRequest(
     req: InferenceProxyRequestLike,
