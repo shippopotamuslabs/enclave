@@ -72,7 +72,7 @@ private fun showEnclaveSnackbar(
     }
 }
 
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveApp(
@@ -86,6 +86,7 @@ fun EnclaveApp(
     updateDownloadUrl: String? = null,
     onUpdateDownloadClick: ((String) -> Unit)? = null,
     onUpdateDismissed: (() -> Unit)? = null,
+    hasProvidedDefault: Boolean = false,
 ) {
     val themeUiState by viewModel.themeUiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -134,6 +135,7 @@ fun EnclaveApp(
                 isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(initialRoute),
                 modelsResult = modelsResult,
                 errorMessage = errorMessage,
+                hasProvidedDefault = hasProvidedDefault,
                 refreshDownloadPlan = refreshDownloadPlan,
                 onShowSnackbar = { message, actionLabel, onActionClick ->
                     showEnclaveSnackbar(scope, snackbarHostState, message, actionLabel, onActionClick)

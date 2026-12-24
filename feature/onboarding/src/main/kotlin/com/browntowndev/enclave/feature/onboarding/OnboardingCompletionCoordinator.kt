@@ -14,6 +14,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy
 import kotlinx.coroutines.CancellationException
@@ -28,7 +30,7 @@ import kotlinx.coroutines.launch
  * and media saves, then the navigate-to-chat event. Extracted from
  * [OnboardingViewModel] so that class stays under the LargeClass threshold.
  */
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class OnboardingCompletionCoordinator(
     private val uiState: MutableStateFlow<OnboardingUiState>,
@@ -44,6 +46,7 @@ internal class OnboardingCompletionCoordinator(
     private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
     private val mediaCoordinator: OnboardingMediaCoordinator,
     private val errorHandler: ViewModelErrorHandler,
+    private val currentPlanUi: () -> OnboardingPlanUi = { OnboardingPlanUi.UNKNOWN },
 ) {
     fun complete() {
         val state = uiState.value
@@ -66,9 +69,7 @@ internal class OnboardingCompletionCoordinator(
             confirmAge()
             setAutomaticErrorTracking(latestState.automaticErrorTrackingEnabled)
 
-            if (!assignSelectedProviderIfNeeded(latestState)) return@launch
-            if (!saveDeferredTtsIfConfigured(latestState)) return@launch
-            if (!saveDeferredMediaConfigured(latestState)) return@launch
+            if (!saveCompletionSteps(latestState)) return@launch
 
             skipOptionalSetupIfNeeded(latestState)
 
@@ -114,6 +115,41 @@ internal class OnboardingCompletionCoordinator(
                 operationName = "onboarding.provider.assign",
                 userMessage = "Failed to save provider",
                 cause = result.exceptionOrNull(),
+            )
+            return false
+        }
+        return true
+    }
+
+    private suspend fun saveCompletionSteps(latestState: OnboardingUiState): Boolean {
+        if (!assignSelectedProviderIfNeeded(latestState)) return false
+        if (!seedProvidedDefaultIfEntitled(latestState)) return false
+        if (!saveDeferredTtsIfConfigured(latestState)) return false
+        if (!saveDeferredMediaConfigured(latestState)) return false
+        return true
+    }
+
+    /**
+     * Seeds the Enclave Cloud default assignment on completion (ENC-588):
+     * entitled FULL-flow users get the first catalog model on the default
+     * chat slot instead of a model-choice step. RESTORED users keep their
+     * synced assignments untouched and never route through this seed.
+     */
+    private suspend fun seedProvidedDefaultIfEntitled(latestState: OnboardingUiState): Boolean {
+        if (latestState.flowMode != OnboardingFlowModeUi.FULL) return true
+        if (currentPlanUi() != OnboardingPlanUi.ENTITLED) return true
+        val catalogModel = ProvidedModelCatalog.models.firstOrNull() ?: return true
+        val outcome =
+            setDefaultModelUseCase(
+                modelType = ModelType.FAST,
+                target = DefaultModelTarget.Provided(catalogModel.modelId),
+            )
+        val failure = outcome.failureOrNull()
+        if (failure != null) {
+            reportFailure(
+                operationName = "onboarding.provided.seedDefault",
+                userMessage = "Failed to set up Enclave Cloud",
+                cause = failure,
             )
             return false
         }

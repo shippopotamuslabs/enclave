@@ -63,12 +63,13 @@ sealed interface AppStartupState {
         val onboardingCompleted: Boolean = true,
         val availableVersionName: String? = null,
         val updateDownloadUrl: String? = null,
+        val hasProvidedDefault: Boolean = false,
     ) : AppStartupState {
         val initialRoute: String
             get() =
                 when {
                     !onboardingCompleted -> Routes.ONBOARDING
-                    modelsResult.requiresDownloadScreen(initializationError) -> Routes.MODEL_DOWNLOAD
+                    modelsResult.requiresDownloadScreen(initializationError, hasProvidedDefault) -> Routes.MODEL_DOWNLOAD
                     else -> Routes.CHAT
                 }
     }
@@ -92,6 +93,9 @@ class MainViewModel
 
         internal val initializeModelsUseCase: InitializeModelsUseCase
             get() = startupDeps.initializeModelsUseCase
+
+        internal val getDefaultModelsUseCase: com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+            get() = startupDeps.getDefaultModelsUseCase
 
         internal val resumePendingIndexingUseCase: ResumePendingIndexingUseCase
             get() = startupDeps.resumePendingIndexingUseCase

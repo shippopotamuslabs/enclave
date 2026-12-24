@@ -110,6 +110,55 @@ class AppStartupStateTest {
     }
 
     @Test
+    fun `initialRoute should be CHAT for Provided default user with missing essentials`() {
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = modelsResult(modelsToDownload = listOf(essentialAsset())),
+                hasProvidedDefault = true,
+            )
+
+        assertEquals(Routes.CHAT, readyState.initialRoute)
+    }
+
+    @Test
+    fun `initialRoute should be CHAT for Provided default user with null modelsResult`() {
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = null,
+                hasProvidedDefault = true,
+            )
+
+        assertEquals(Routes.CHAT, readyState.initialRoute)
+    }
+
+    @Test
+    fun `initialRoute should be MODEL_DOWNLOAD for Provided default user with initialization error`() {
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = modelsResult(modelsToDownload = emptyList()),
+                initializationError = "Error",
+                hasProvidedDefault = true,
+            )
+
+        assertEquals(Routes.MODEL_DOWNLOAD, readyState.initialRoute)
+    }
+
+    @Test
+    fun `initialRoute should be MODEL_DOWNLOAD for local user with missing essentials`() {
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = modelsResult(modelsToDownload = listOf(essentialAsset())),
+                hasProvidedDefault = false,
+            )
+
+        assertEquals(Routes.MODEL_DOWNLOAD, readyState.initialRoute)
+    }
+
+    @Test
     fun `requiresDownloadScreen matches startup gate rules`() {
         val nullResult: DownloadModelsResult? = null
         assertTrue(nullResult.requiresDownloadScreen(initializationError = null))

@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -56,6 +59,7 @@ class OnboardingViewModel
         private val completionDeps: OnboardingCompletionDeps,
         private val discoveryDeps: OnboardingDiscoveryDeps,
         private val connectionDeps: OnboardingConnectionDeps,
+        private val accountDeps: OnboardingAccountDeps,
         internal val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val confirmAge: ConfirmAgeUseCase
@@ -84,9 +88,17 @@ class OnboardingViewModel
             get() = connectionDeps.applyApiModelMetadataDefaultsUseCase
         private val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase
             get() = connectionDeps.fetchApiProviderModelDetailUseCase
+        internal val loginWithGoogleUseCase: com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+            get() = accountDeps.loginWithGoogleUseCase
+        internal val observeEntitlementStateUseCase: com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+            get() = accountDeps.observeEntitlementStateUseCase
         internal val vmScope: CoroutineScope
             get() = viewModelScope
         companion object {
+            const val SIGN_IN_STEP = 1
+            const val PLAN_STEP = 2
+            const val MEDIA_STEP = 3
+            const val COMPLETION_STEP = 4
             const val AGE_GATE_CONTENT_DESCRIPTION = "I confirm I am 18 or older"
             const val AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION = "Allow automatic tracking of errors"
         }
@@ -125,11 +137,18 @@ class OnboardingViewModel
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 mediaCoordinator = mediaCoordinator,
                 errorHandler = errorHandler,
+                currentPlanUi = { observeEntitlementStateUseCase().value.toPlanUi() },
             )
 
         // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
         // change mid-flight, so stale discovery completions are discarded.
         internal var discoveryGeneration = 0
+
+        internal val accountCoordinator =
+            OnboardingAccountCoordinator(
+                scope = viewModelScope,
+                observeEntitlementStateUseCase = observeEntitlementStateUseCase,
+            )
 
         init {
             viewModelScope.launch {
@@ -139,21 +158,14 @@ class OnboardingViewModel
 
 
         fun onPreviousStep() {
-            val state = _uiState.value
-            val step = state.currentStep
+            val step = _uiState.value.currentStep
             if (step > 0) {
-                val previousStep =
-                    if (step == 3 && state.selectedModelChoice == ModelChoice.LOCAL) {
-                        1
-                    } else {
-                        step - 1
-                    }
-                _uiState.update { it.copy(currentStep = previousStep) }
+                _uiState.update { it.copy(currentStep = step - 1) }
             }
         }
 
         fun onSkipMedia() {
-            _uiState.update { it.copy(currentStep = 3) }
+            _uiState.update { it.copy(currentStep = COMPLETION_STEP) }
         }
 
         fun onTtsProviderConfirmed() {

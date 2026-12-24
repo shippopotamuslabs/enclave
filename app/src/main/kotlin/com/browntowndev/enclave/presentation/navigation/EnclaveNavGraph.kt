@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveNavGraph(
@@ -16,6 +16,7 @@ fun EnclaveNavGraph(
     startDestination: String,
     modelsResult: DownloadModelsResult?,
     errorMessage: String? = null,
+    hasProvidedDefault: Boolean = false,
     refreshDownloadPlan: DownloadPlanRefresher? = null,
     isSharedChatImportAllowed: Boolean = false,
 ) {
@@ -38,6 +39,7 @@ fun EnclaveNavGraph(
                 EnclaveNavHostArgs(
                     modelsResult = modelsResult,
                     errorMessage = errorMessage,
+                    hasProvidedDefault = hasProvidedDefault,
                     refreshDownloadPlan = refreshDownloadPlan,
                     isSharedChatImportAllowed = isSharedChatImportAllowed,
                 ),
@@ -48,6 +50,7 @@ fun EnclaveNavGraph(
 private class EnclaveNavHostArgs(
     val modelsResult: DownloadModelsResult?,
     val errorMessage: String?,
+    val hasProvidedDefault: Boolean,
     val refreshDownloadPlan: DownloadPlanRefresher?,
     val isSharedChatImportAllowed: Boolean,
 )
@@ -162,7 +165,7 @@ private fun androidx.navigation.NavGraphBuilder.enclaveNavHostGraph(
     onboardingNavGraph(
         onOnboardingComplete = {
             val targetRoute =
-                if (args.modelsResult.requiresDownloadScreen(args.errorMessage)) {
+                if (args.modelsResult.requiresDownloadScreen(args.errorMessage, args.hasProvidedDefault)) {
                     Routes.MODEL_DOWNLOAD
                 } else {
                     Routes.CHAT

@@ -49,6 +49,10 @@ data class OnboardingUiState(
     val mediaApiKey: String = "",
     val isTtsConfigured: Boolean = false,
     val isMediaConfigured: Boolean = false,
+    val signInState: OnboardingSignInUi = OnboardingSignInUi.SIGNED_OUT,
+    val signInError: String? = null,
+    val planState: OnboardingPlanUi = OnboardingPlanUi.UNKNOWN,
+    val isRefreshingPlan: Boolean = false,
 ) {
     /**
      * The selected provider, derived from the single source of truth
@@ -57,6 +61,21 @@ data class OnboardingUiState(
      */
     val selectedProvider: ApiProviderUi?
         get() = if (hasSelectedProvider) apiModelAssetDraft.provider else null
+}
+
+/** Presentation mirror of the onboarding sign-in step state (ENC-588). */
+enum class OnboardingSignInUi {
+    SIGNED_OUT,
+    SIGNING_IN,
+    SIGNED_IN,
+}
+
+/** Presentation mirror of the Enclave Cloud plan step state (ENC-588). */
+enum class OnboardingPlanUi {
+    SIGNED_OUT,
+    NOT_ENTITLED,
+    ENTITLED,
+    UNKNOWN,
 }
 
 enum class ModelChoice {
