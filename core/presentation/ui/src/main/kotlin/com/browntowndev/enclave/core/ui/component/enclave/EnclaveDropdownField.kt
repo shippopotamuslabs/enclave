@@ -3,12 +3,14 @@ package com.browntowndev.enclave.core.ui.component.enclave
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Read-only dropdown field (ENC-793): the repeated
@@ -32,9 +35,18 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
  * [modifier] applies to the dropdown box root; the sites that shipped a
  * top-padded field pass that padding here (visually identical on the
  * box). [plainMenu] is the memory category picker's variant: a
- * `PrimaryEditable` anchor with a plain (surfaceless) menu; every other
- * site uses the default `PrimaryNotEditable` anchor and the enclave
- * menu surface.
+ * `PrimaryEditable` anchor with the plain Material menu chrome; every
+ * other site uses the default `PrimaryNotEditable` anchor and the
+ * spec-fed menu chrome.
+ *
+ * Menu chrome (ENC-1070): the menu renders on the M3
+ * [ExposedDropdownMenu] primitive with its elevation defaults. The
+ * default variant feeds the spec roles through the primitive — the
+ * `surfaceRaised` fill the former `enclaveMenuSurface` node drew and
+ * the spec small (menus/chips) shape — so the fill is unchanged and
+ * the corner tightens from the node's panel radius to the menu role.
+ * The [plainMenu] variant keeps the unmodified Material menu defaults
+ * it shipped with.
  */
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
@@ -51,6 +63,19 @@ fun <T> EnclaveDropdownField(
     plainMenu: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
+
+    val menuShape =
+        if (plainMenu) {
+            MenuDefaults.shape
+        } else {
+            RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner)
+        }
+    val menuContainerColor =
+        if (plainMenu) {
+            MenuDefaults.containerColor
+        } else {
+            EnclaveThemeAccessor.colors.surfaceRaised
+        }
 
     ExposedDropdownMenuBox(
         expanded = expanded,
@@ -80,7 +105,8 @@ fun <T> EnclaveDropdownField(
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = if (plainMenu) Modifier else Modifier.enclaveMenuSurface(),
+            shape = menuShape,
+            containerColor = menuContainerColor,
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
