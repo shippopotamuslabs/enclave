@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Pure input/presentation controller (ENC-525 classification): owns input text, mode, model override and attachment selection state; storage staging runs behind use cases. */
-// ENC-943 (TooManyFunctions, 16 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 18 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 class ChatInputCoordinator
     @Inject
@@ -54,6 +54,9 @@ class ChatInputCoordinator
 
         private val _pendingSeatDefault = MutableStateFlow<PendingCouncilSeatDefault?>(null)
         val pendingSeatDefault: StateFlow<PendingCouncilSeatDefault?> = _pendingSeatDefault.asStateFlow()
+
+        private val _pendingSwapDefault = MutableStateFlow<PendingChatSwapDefault?>(null)
+        val pendingSwapDefault: StateFlow<PendingChatSwapDefault?> = _pendingSwapDefault.asStateFlow()
 
         fun onInputChange(text: String) {
             _inputText.value = text
@@ -96,6 +99,14 @@ class ChatInputCoordinator
 
         fun clearPendingSeatDefault() {
             _pendingSeatDefault.value = null
+        }
+
+        fun stageSwapDefaultPrompt(override: ChatModelOverride) {
+            _pendingSwapDefault.value = PendingChatSwapDefault(override = override)
+        }
+
+        fun clearPendingSwapDefault() {
+            _pendingSwapDefault.value = null
         }
 
         fun clearCouncilSeatOverrides() {
@@ -181,5 +192,10 @@ class ChatInputCoordinator
 /** A council seat pick awaiting the make-default prompt decision. */
 data class PendingCouncilSeatDefault(
     val seat: PipelineStepUi,
+    val override: ChatModelOverride,
+)
+
+/** A chat picker pick awaiting the make-default prompt decision (ENC-633). */
+data class PendingChatSwapDefault(
     val override: ChatModelOverride,
 )

@@ -51,9 +51,24 @@ fun ChatViewModel.onDismissSeatDefault() {
     chatInputCoordinator.clearPendingSeatDefault()
 }
 
-internal fun ChatViewModel.councilSeatOverridesBySlot():
-    Map<ModelType, ChatModelOverride> =
-    chatInputCoordinator.councilSeatOverrides.value.mapKeys { (seat, _) -> seat.toModelType() }
+fun ChatViewModel.onConfirmSwapDefault() {
+    val pending = chatInputCoordinator.pendingSwapDefault.value ?: return
+    chatInputCoordinator.clearPendingSwapDefault()
+    vmScope.launch {
+        val outcome =
+            setDefaultModel(
+                ModelType.DEFAULT,
+                pending.override.toDefaultTarget(),
+            )
+        if (outcome != SetDefaultModelOutcome.Success) {
+            chatErrorMessagesChannel().send(R.string.chat_swap_default_failed)
+        }
+    }
+}
+
+fun ChatViewModel.onDismissSwapDefault() {
+    chatInputCoordinator.clearPendingSwapDefault()
+}
 
 internal fun PipelineStepUi.toModelType(): ModelType =
     when (this) {

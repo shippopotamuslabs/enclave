@@ -177,6 +177,8 @@ private fun ChatScreenRouteContent(
             onCouncilSeatSelected = viewModel::onCouncilSeatSelected,
             onConfirmSeatDefault = viewModel::onConfirmSeatDefault,
             onDismissSeatDefault = viewModel::onDismissSeatDefault,
+            onConfirmSwapDefault = viewModel::onConfirmSwapDefault,
+            onDismissSwapDefault = viewModel::onDismissSwapDefault,
             onUndoDictationCleanup = viewModel::onUndoDictationCleanup, onEditMessage = viewModel::onEditMessage,
             onPlayAudio = viewModel::onPlayTts, onPauseAudio = viewModel::onPauseTts,
             onImagesSelected = viewModel::onImagesSelected, onRemoveImage = viewModel::removeImage,

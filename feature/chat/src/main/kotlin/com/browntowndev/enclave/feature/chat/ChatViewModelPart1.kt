@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer
+import com.browntowndev.enclave.feature.chat.delegates.PendingChatSwapDefault
 import com.browntowndev.enclave.feature.chat.delegates.PendingCouncilSeatDefault
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
@@ -109,9 +110,11 @@ internal fun ChatViewModel.buildTtsPlaybackFlow(): Flow<TtsPlaybackState> {
 
 internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUiState> {
     // Typed nested combines (ENC-623 R1): the 7-input vararg combine forced
-    // Array casts. Two sub-combines (5 + 2 inputs) feed one outer combine, so
+    // Array casts. Two sub-combines (5 + 3 inputs) feed one outer combine, so
     // every slot keeps its compile-time type. The seat-overrides flow is gone:
     // its only reader was the dead councilSeatDisplayNames field (ENC-623 R1).
+    // The second sub-combine also carries the pending swap-default prompt
+    // (ENC-633), folded in here so no new combine call site is added.
     val baseInputs =
         combine(
             reduceResultFlow,
@@ -132,8 +135,13 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
         combine(
             chatInputCoordinator.councilSeatPickerSeat,
             chatInputCoordinator.pendingSeatDefault,
-        ) { seatPickerSeat, pendingSeat ->
-            CouncilSeatPendingInputs(seatPickerSeat = seatPickerSeat, pendingSeat = pendingSeat)
+            chatInputCoordinator.pendingSwapDefault,
+        ) { seatPickerSeat, pendingSeat, pendingSwap ->
+            PendingDefaultInputs(
+                seatPickerSeat = seatPickerSeat,
+                pendingSeat = pendingSeat,
+                pendingSwap = pendingSwap,
+            )
         }
     return combine(baseInputs, seatInputs) { base, seat ->
         val selectedProvidedModelId =
@@ -161,6 +169,7 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
                         modelDisplayName = pending.override.displayName,
                     )
                 },
+            pendingSwapDefaultPrompt = seat.pendingSwap?.toPromptUi(),
         )
     }
 }
@@ -173,10 +182,33 @@ private data class PendingConfirmationBaseInputs(
     val sheetAssets: ModelOverrideSheetAssets,
 )
 
-private data class CouncilSeatPendingInputs(
+private data class PendingDefaultInputs(
     val seatPickerSeat: PipelineStepUi?,
     val pendingSeat: PendingCouncilSeatDefault?,
+    val pendingSwap: PendingChatSwapDefault?,
 )
+
+private fun PendingChatSwapDefault.toPromptUi(): ChatSwapDefaultPromptUi =
+    when (val picked = override) {
+        is ChatModelOverride.Local ->
+            ChatSwapDefaultPromptUi(
+                modelDisplayName = picked.displayName,
+                kind = ChatSwapDefaultKindUi.LOCAL,
+                configId = picked.configId.value,
+            )
+        is ChatModelOverride.Api ->
+            ChatSwapDefaultPromptUi(
+                modelDisplayName = picked.displayName,
+                kind = ChatSwapDefaultKindUi.API,
+                configId = picked.configId.value,
+            )
+        is ChatModelOverride.Provided ->
+            ChatSwapDefaultPromptUi(
+                modelDisplayName = picked.displayName,
+                kind = ChatSwapDefaultKindUi.PROVIDED,
+                configId = picked.configId.value,
+            )
+    }
 
 internal fun PipelineStepUi.slotLabel(): String =
     when (this) {
