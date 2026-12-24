@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.inference.BYOK_MODEL_DISCOVERY_
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_LIVE_CATALOG_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_EXTRACT_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_SEARCH_FUNCTION
@@ -37,6 +38,9 @@ class FakeProvidedEndpointsPort(
     var byokDeleteUrl: String? = "https://example.test/byokCredentialDelete",
     var byokDiscoveryUrl: String? = "https://example.test/byokModelDiscovery",
 ) : ProvidedEndpointsPort {
+    /** Body property, not a constructor param: keeps the ENC-943 count above stable. */
+    var liveCatalogUrl: String? = "https://example.test/providedLiveCatalog"
+
     override fun url(functionName: String): String? =
         when (functionName) {
             PROVIDED_INFERENCE_PROXY_FUNCTION -> inferenceUrl
@@ -49,6 +53,7 @@ class FakeProvidedEndpointsPort(
             BYOK_CREDENTIAL_ENROLL_FUNCTION -> byokEnrollUrl
             BYOK_CREDENTIAL_DELETE_FUNCTION -> byokDeleteUrl
             BYOK_MODEL_DISCOVERY_FUNCTION -> byokDiscoveryUrl
+            PROVIDED_LIVE_CATALOG_FUNCTION -> liveCatalogUrl
             else -> null
         }
 }

@@ -1,0 +1,34 @@
+package com.browntowndev.enclave.core.testing
+
+import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * In-memory [LiveProvidedCatalogPort] fake (ENC-1043). Starts empty
+ * like production (no successful fetch yet) unless seeded; tests push
+ * a fetched catalog with [updateCatalog]. [refresh] only records the
+ * call — it never changes the catalog on its own, so fallback tests
+ * control the merge inputs directly.
+ */
+class FakeLiveProvidedCatalogPort(
+    initialCatalog: List<ProvidedRosterModel> = emptyList(),
+) : LiveProvidedCatalogPort {
+    private val catalogFlow = MutableStateFlow(initialCatalog)
+    override val catalog: StateFlow<List<ProvidedRosterModel>> = catalogFlow.asStateFlow()
+
+    /** Number of [refresh] calls observed. */
+    var refreshCalls: Int = 0
+        private set
+
+    override suspend fun refresh() {
+        refreshCalls += 1
+    }
+
+    /** Replaces the catalog as if a fetch had just succeeded. */
+    fun updateCatalog(models: List<ProvidedRosterModel>) {
+        catalogFlow.value = models
+    }
+}
