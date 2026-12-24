@@ -469,8 +469,8 @@ describe('buildMergedFalPricing (ENC-1101)', () => {
         expect(result.kind).to.equal('error');
         if (result.kind !== 'error') return;
         expect(result.reason).to.equal('partial_fanout_failure');
-        // Fetch layer default: 1 initial attempt + 2 retries.
-        expect(calls).to.equal(3);
+        // Fetch layer default: 1 initial attempt + 4 retries.
+        expect(calls).to.equal(5);
     });
 
     it('large maxRetries follows the fetch-layer capped attempt count', async () => {

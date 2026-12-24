@@ -305,12 +305,16 @@ function defaultProvidedFalPricingDeps(): ProvidedFalPricingDeps {
     };
 }
 
+// 540s (was 300s): headroom for rate-limit backoff inside the
+// build — batch retries now honor Retry-After up to 60s each
+// (ENC-1101 live 429s, 2026-12-25), so a build can legitimately
+// spend minutes backing off before it succeeds.
 export const refreshFalPricingOptions = {
     region: 'us-central1',
     invoker: 'public' as const,
     serviceAccount: INFERENCE_PROXY_SERVICE_ACCOUNT,
     secrets: [FAL_API_KEY_SECRET],
-    timeoutSeconds: 300,
+    timeoutSeconds: 540,
     memory: '512MiB' as const,
 };
 
@@ -325,12 +329,14 @@ export const refreshFalPricing = onRequest(
     },
 );
 
+// 540s (was 300s): same rate-limit backoff headroom as the
+// refresh endpoint above (ENC-1101, live 429s 2026-12-25).
 export const rebuildFalPricingOptions = {
     schedule: 'every 24 hours',
     region: 'us-central1',
     serviceAccount: INFERENCE_PROXY_SERVICE_ACCOUNT,
     secrets: [FAL_API_KEY_SECRET],
-    timeoutSeconds: 300,
+    timeoutSeconds: 540,
     memory: '512MiB' as const,
 };
 

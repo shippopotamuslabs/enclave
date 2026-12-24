@@ -15,17 +15,26 @@ import { readBoundedErrorSnippet } from './falMediaShared';
 
 export const FAL_PRICING_API_URL = 'https://api.fal.ai/v1/models/pricing';
 export const FAL_PRICING_BATCH_SIZE = 50;
-export const PRICING_DEFAULT_CONCURRENCY = 6;
-export const PRICING_DEFAULT_MAX_RETRIES = 2;
+// ENC-1101 live evidence 2026-12-25: Fal returned 429
+// {"error":"Too Many Requests","message":"Rate limit exceeded"}
+// on consecutive retriggers, even after a 150s cooldown, at
+// concurrency 6. Lower the fan-out to 2 parallel batch workers
+// and allow more retries; see PRICING_RETRY_MAX_MS below.
+export const PRICING_DEFAULT_CONCURRENCY = 2;
+export const PRICING_DEFAULT_MAX_RETRIES = 4;
 const PRICING_UPSTREAM_TIMEOUT_MS = 30_000;
 const PRICING_RETRY_BASE_MS = 250;
-const PRICING_RETRY_MAX_MS = 5_000;
+// Honor the server Retry-After up to 60s. The old 5s cap made the
+// client retry inside Fal's rate-limit window and re-arm the 429s
+// seen live on 2026-12-25. Headerless retries keep the base-250ms
+// exponential doubling, now also capped at this ceiling.
+const PRICING_RETRY_MAX_MS = 60_000;
 const PRICING_MAX_RETRIES_CAP = 5;
 const PRICING_ERROR_BODY_SNIPPET_MAX_CHARS = 1_000;
 
 /**
  * Sanitizes a retry count so the retry loop always terminates:
- * NaN, non-finite, and negative values take the default (2);
+ * NaN, non-finite, and negative values take the default (4);
  * fractional values floor; large finite values cap at 5 (mirrors
  * the slice-2 catalog cap). The result is always >= 0, so the
  * loop attempts at least once.

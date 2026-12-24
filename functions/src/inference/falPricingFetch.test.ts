@@ -6,6 +6,7 @@ import {
     fetchPricingBatchWithRetry,
     normalizeFalPricingPayload,
     parseUnitPriceMicroUsd,
+    PRICING_DEFAULT_MAX_RETRIES,
 } from './falPricingFetch';
 
 // Live Fal payload captured 2026-12-25 from rebuildFalPricing logs (ENC-1101).
@@ -498,8 +499,8 @@ describe('fetchPricingBatchWithRetry (ENC-1101)', () => {
                 noSleep,
             );
             expect(outcome.kind, String(maxRetries)).to.equal('error');
-            // Default is 2 retries: 1 initial attempt + 2 retries.
-            expect(calls, String(maxRetries)).to.equal(3);
+            // Default is 4 retries: 1 initial attempt + 4 retries.
+            expect(calls, String(maxRetries)).to.equal(5);
         }
     });
 
@@ -535,5 +536,75 @@ describe('fetchPricingBatchWithRetry (ENC-1101)', () => {
         );
         expect(floored.kind).to.equal('error');
         expect(flooredCalls).to.equal(2);
+    });
+
+    it('honors Retry-After: 30 on a 429 by sleeping 30000ms (ENC-1101)', async () => {
+        const sleeps: number[] = [];
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    if (calls === 1) {
+                        return new Response('slow down', { status: 429, headers: { 'Retry-After': '30' } });
+                    }
+                    return new Response(pricingPayload(['fal-ai/img-a']), { status: 200 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            PRICING_DEFAULT_MAX_RETRIES,
+            async (ms: number) => {
+                sleeps.push(ms);
+            },
+        );
+        expect(outcome.kind).to.equal('ok');
+        expect(calls).to.equal(2);
+        expect(sleeps).to.deep.equal([30_000]);
+    });
+
+    it('retries past the old 2-retry limit under the default: 429 x3 then ok (ENC-1101)', async () => {
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    if (calls <= 3) {
+                        return new Response('slow down', { status: 429, headers: { 'Retry-After': '1' } });
+                    }
+                    return new Response(pricingPayload(['fal-ai/img-a']), { status: 200 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            PRICING_DEFAULT_MAX_RETRIES,
+            noSleep,
+        );
+        expect(outcome.kind).to.equal('ok');
+        expect(calls).to.equal(4);
+    });
+
+    it('keeps base-250ms doubling for headerless retries (ENC-1101)', async () => {
+        const sleeps: number[] = [];
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    if (calls <= 2) {
+                        return new Response('boom', { status: 503 });
+                    }
+                    return new Response(pricingPayload(['fal-ai/img-a']), { status: 200 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            PRICING_DEFAULT_MAX_RETRIES,
+            async (ms: number) => {
+                sleeps.push(ms);
+            },
+        );
+        expect(outcome.kind).to.equal('ok');
+        expect(sleeps).to.deep.equal([250, 500]);
     });
 });
