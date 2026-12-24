@@ -13,7 +13,7 @@ object ApiModelPricingFormat {
         if (!value.isFinite() || value < 0) return null
         val formatter =
             DecimalFormat("#,##0.####", DecimalFormatSymbols.getInstance(Locale.US)).apply {
-                minimumFractionDigits = 0
+                minimumFractionDigits = 2
                 maximumFractionDigits = 4
             }
         return formatter.format(value)
