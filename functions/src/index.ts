@@ -28,6 +28,7 @@ export {
 export { providedImageGeneration, providedVideoGeneration } from './inference/providedMedia';
 export { byokCredentialEnroll, byokCredentialDelete } from './inference/byokVault';
 export { byokModelDiscovery } from './inference/byokModelDiscovery';
+export { providedLiveCatalog } from './inference/providedLiveCatalog';
 
 admin.initializeApp();
 
