@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.onboarding
 
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
@@ -9,7 +10,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
-import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.SeedEnabledModelsUseCase
@@ -18,7 +19,6 @@ import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
@@ -172,66 +172,37 @@ internal class OnboardingCompletionCoordinator(
     private suspend fun seedProvidedDefaultIfEntitled(latestState: OnboardingUiState): Boolean {
         if (latestState.flowMode != OnboardingFlowModeUi.FULL) return true
         if (currentPlanUi() != OnboardingPlanUi.ENTITLED) return true
-        var result: Boolean? = null
-        repeat(PROVIDED_PICK_ATTEMPTS) { attempt ->
-            if (result != null) return@repeat
-            // Re-read the merged snapshot on every attempt (ENC-1043
-            // R3): SetDefault re-reads current() at assign time, so a
-            // live catalog landing between the pick here and that
-            // read can make the pick absent. An InvalidAssignment
-            // rejection loops back and re-picks from the fresh
-            // snapshot instead of failing completion.
-            val snapshot = observeProvidedRoster.current()
-            // Prefer the first default-enabled roster entry (ENC-1042);
-            // fall back to the first roster entry when no default is
-            // marked. Onboarding must seed some Provided default even
-            // when defaultEnabledIds is empty, so entitled users land
-            // on chat.
-            val initialPick = initialProvidedPick(snapshot) ?: return true
-            val rosterIds = snapshot.roster.map { it.modelId }.toSet()
-            // Seed ids intersected with the merged roster (ENC-1043
-            // R3): a Remote Config default absent from a non-empty
-            // live catalog must not enter the allowlist as a ghost id.
-            val seedIds =
-                (snapshot.defaultEnabledModelIds intersect rosterIds) + initialPick.modelId
-            // Seed the allowlist before assigning (ENC-1043 R2): the
-            // fallback pick may sit outside defaultEnabledModelIds
-            // (empty defaults), which the unseeded SetDefault gate
-            // rejects. Seeding is one-time and first-run only on this
-            // path, so no user toggle exists yet to overwrite; the
-            // picked id joins the defaults so the gate admits it.
-            val seedOutcome = seedEnabledModels(seedIds)
-            val pick =
-                if (seedOutcome == SeedEnabledModelsOutcome.AlreadySeeded) {
-                    pickFromSeededAllowlist(observeEnabledModels, setModelEnabled, snapshot, initialPick)
-                } else {
-                    initialPick
-                }
-            val outcome =
-                pick?.let { catalogModel ->
-                    setDefaultModelUseCase(
-                        modelType = ModelType.FAST,
-                        target = DefaultModelTarget.Provided(catalogModel.modelId),
-                    )
-                }
-            val retryable =
-                outcome is SetDefaultModelOutcome.InvalidAssignment && attempt == 0
-            when {
-                outcome == SetDefaultModelOutcome.Success && pick != null -> {
-                    awaitSeededProvidedDefaultVisible(pick.modelId)
-                    result = true
-                }
-                retryable -> Unit
-                else -> {
+        val deps =
+            ProvidedSeedAttemptDeps(
+                seedEnabledModels = seedEnabledModels,
+                observeEnabledModels = observeEnabledModels,
+                setModelEnabled = setModelEnabled,
+                setDefaultModelUseCase = setDefaultModelUseCase,
+                reportFailure = { cause ->
                     reportFailure(
                         operationName = "onboarding.provided.seedDefault",
                         userMessage = "Failed to set up Enclave Cloud",
-                        cause =
-                            outcome?.failureOrNull()
-                                ?: IllegalStateException("Provided default model could not be enabled"),
+                        cause = cause,
                     )
-                    result = false
-                }
+                },
+                awaitSeededVisible = { catalogId -> awaitSeededProvidedDefaultVisible(catalogId) },
+            )
+        var result: Boolean? = null
+        var lastInvalidAssignment: SetDefaultModelOutcome.InvalidAssignment? = null
+        repeat(PROVIDED_PICK_ATTEMPTS) { attempt ->
+            if (result != null) return@repeat
+            // Re-read snapshot per attempt (ENC-1043 R3): SetDefault re-reads
+            // current() at assign time, so a fresh catalog can reject the pick.
+            val snapshot = observeProvidedRoster.current()
+            when (
+                val attemptOutcome =
+                    attemptProvidedSeed(snapshot, attempt, lastInvalidAssignment, deps)
+            ) {
+                ProvidedSeedAttemptOutcome.Success -> result = true
+                ProvidedSeedAttemptOutcome.EmptyRosterFirstAttempt -> return true
+                ProvidedSeedAttemptOutcome.Failed -> result = false
+                is ProvidedSeedAttemptOutcome.Retryable ->
+                    lastInvalidAssignment = attemptOutcome.invalidAssignment
             }
         }
         return result ?: false
@@ -380,6 +351,98 @@ internal class OnboardingCompletionCoordinator(
                 saveError = userMessage,
             )
         }
+    }
+}
+
+/** Dependencies for one Provided-seed attempt (ENC-1043 R4 extraction). */
+private class ProvidedSeedAttemptDeps(
+    val seedEnabledModels: SeedEnabledModelsUseCase,
+    val observeEnabledModels: ObserveEnabledModelsUseCase,
+    val setModelEnabled: SetModelEnabledUseCase,
+    val setDefaultModelUseCase: SetDefaultModelUseCase,
+    val reportFailure: (Throwable?) -> Unit,
+    val awaitSeededVisible: suspend (String) -> Unit,
+)
+
+private sealed interface ProvidedSeedAttemptOutcome {
+    data object Success : ProvidedSeedAttemptOutcome
+
+    data object EmptyRosterFirstAttempt : ProvidedSeedAttemptOutcome
+
+    data object Failed : ProvidedSeedAttemptOutcome
+
+    data class Retryable(
+        val invalidAssignment: SetDefaultModelOutcome.InvalidAssignment,
+    ) : ProvidedSeedAttemptOutcome
+}
+
+/**
+ * One Provided-seed attempt (ENC-1043 R3/R4). Picks the first
+ * default-enabled roster entry, else the first entry (ENC-1042).
+ * Seeds ids intersected with the merged roster plus the pick before
+ * assigning (ENC-1043 R2/R3). An empty roster on a retry reports the
+ * original rejection instead of masking it as success; on the first
+ * attempt it keeps the empty-roster success. DataStore-backed calls
+ * that throw report through [ProvidedSeedAttemptDeps.reportFailure]
+ * instead of crashing completion.
+ */
+private suspend fun attemptProvidedSeed(
+    snapshot: ProvidedRosterSnapshot,
+    attempt: Int,
+    lastInvalidAssignment: SetDefaultModelOutcome.InvalidAssignment?,
+    deps: ProvidedSeedAttemptDeps,
+): ProvidedSeedAttemptOutcome {
+    val initialPick = initialProvidedPick(snapshot)
+    if (initialPick == null) {
+        if (lastInvalidAssignment == null) {
+            return ProvidedSeedAttemptOutcome.EmptyRosterFirstAttempt
+        }
+        deps.reportFailure(lastInvalidAssignment.failureOrNull())
+        return ProvidedSeedAttemptOutcome.Failed
+    }
+    val rosterIds = snapshot.roster.map { it.modelId }.toSet()
+    val seedIds = (snapshot.defaultEnabledModelIds intersect rosterIds) + initialPick.modelId
+    try {
+        val seedOutcome = deps.seedEnabledModels(seedIds)
+        val pick =
+            if (seedOutcome == SeedEnabledModelsOutcome.AlreadySeeded) {
+                pickFromSeededAllowlist(
+                    deps.observeEnabledModels,
+                    deps.setModelEnabled,
+                    snapshot,
+                    initialPick,
+                )
+            } else {
+                initialPick
+            }
+        val outcome =
+            pick?.let { catalogModel ->
+                deps.setDefaultModelUseCase(
+                    modelType = ModelType.FAST,
+                    target = DefaultModelTarget.Provided(catalogModel.modelId),
+                )
+            }
+        return when {
+            outcome == SetDefaultModelOutcome.Success && pick != null -> {
+                deps.awaitSeededVisible(pick.modelId)
+                ProvidedSeedAttemptOutcome.Success
+            }
+            outcome is SetDefaultModelOutcome.InvalidAssignment &&
+                attempt < PROVIDED_PICK_ATTEMPTS - 1 ->
+                ProvidedSeedAttemptOutcome.Retryable(outcome)
+            else -> {
+                deps.reportFailure(
+                    outcome?.failureOrNull()
+                        ?: IllegalStateException("Provided default model could not be enabled"),
+                )
+                ProvidedSeedAttemptOutcome.Failed
+            }
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        deps.reportFailure(error)
+        return ProvidedSeedAttemptOutcome.Failed
     }
 }
 

@@ -11,6 +11,8 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
+import java.io.IOException
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
@@ -224,7 +226,7 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
-                        com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+                        FakeLiveProvidedCatalogPort(),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
                         observeEnabledModels = observeEnabledModelsUseCase(),
@@ -278,6 +280,34 @@ class OnboardingViewModelTest {
                     live.updateCatalog(replacement)
                 }
                 return delegate.invoke(modelType, target)
+            }
+        }
+
+    /**
+     * First Provided assignment clears [rosterPort] and rejects; later
+     * calls succeed. Drives the empty-roster-on-retry path (ENC-1043 R4).
+     */
+    private fun invalidThenClearingSetDefaultUseCase(
+        rosterPort: FakeProvidedCatalogPort,
+    ): SetDefaultModelUseCase =
+        object : SetDefaultModelUseCase {
+            private var flipped = false
+
+            override suspend operator fun invoke(
+                modelType: ModelType,
+                target: DefaultModelTarget,
+            ): SetDefaultModelOutcome {
+                if (!flipped && target is DefaultModelTarget.Provided) {
+                    flipped = true
+                    rosterPort.updateSnapshot(
+                        ProvidedRosterSnapshot(
+                            roster = emptyList(),
+                            defaultEnabledModelIds = emptySet(),
+                        ),
+                    )
+                    return SetDefaultModelOutcome.InvalidAssignment("stale pick")
+                }
+                return SetDefaultModelOutcome.Success
             }
         }
 
@@ -421,7 +451,7 @@ class OnboardingViewModelTest {
                                 ),
                             ),
                     ),
-                com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+                FakeLiveProvidedCatalogPort(),
                 ),
                 seedEnabledModels = seedEnabledModelsUseCase(),
                 observeEnabledModels = observeEnabledModelsUseCase(),
@@ -1585,7 +1615,7 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
-                        com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+                        FakeLiveProvidedCatalogPort(),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
                         observeEnabledModels = observeEnabledModelsUseCase(),
@@ -1859,7 +1889,7 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
-                        com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+                        FakeLiveProvidedCatalogPort(),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
                         observeEnabledModels = observeEnabledModelsUseCase(),
@@ -2111,7 +2141,7 @@ class OnboardingViewModelTest {
                                             ),
                                         initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
                                     ),
-                                com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+                                FakeLiveProvidedCatalogPort(),
                                 ),
                                 seedEnabledModels = seedEnabledModelsUseCase(),
                                 observeEnabledModels = observeEnabledModelsUseCase(),
@@ -2403,6 +2433,119 @@ class OnboardingViewModelTest {
             }
             assertEquals("acme/new", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
             assertTrue("acme/new" in fakeEnabledModelsPort.getState().enabledModelIds)
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R4 — Throwing seed call reports setup failure instead of crashing")
+    fun `ENC-1043 throwing seed call reports failure and does not navigate`() =
+        runTest {
+            driveEntitledToCompletionStep()
+            fakeEnabledModelsPort.failure = IOException("datastore io")
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("Failed to set up Enclave Cloud", viewModel.uiState.value.saveError)
+            assertFalse(viewModel.uiState.value.isSaving)
+            assertEquals(
+                listOf("onboarding.provided.seedDefault"),
+                errorHandler.handledOperationNames,
+            )
+            assertTrue(errorHandler.handledThrowables.single() is IOException)
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R4 — Empty roster on retry reports the original rejection")
+    fun `ENC-1043 empty roster on retry reports original failure`() =
+        runTest {
+            val rosterPort =
+                FakeProvidedCatalogPort(
+                    initialRoster = listOf(rosterModel("acme/old")),
+                    initialDefaultEnabledModelIds = emptySet(),
+                )
+            val roster = ObserveProvidedRosterUseCase(rosterPort, FakeLiveProvidedCatalogPort())
+            viewModel =
+                createViewModelWithRealSetDefault(
+                    roster,
+                    invalidThenClearingSetDefaultUseCase(rosterPort),
+                )
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("Failed to set up Enclave Cloud", viewModel.uiState.value.saveError)
+            assertFalse(viewModel.uiState.value.isSaving)
+            assertEquals(
+                "stale pick",
+                errorHandler.handledThrowables.singleOrNull()?.message,
+            )
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R4 — Second InvalidAssignment exhausts re-pick attempts")
+    fun `ENC-1043 second invalid assignment exhausts attempts and reports failure`() =
+        runTest {
+            fakeSetDefaultModel.outcomeQueue +=
+                listOf(
+                    SetDefaultModelOutcome.InvalidAssignment("first stale"),
+                    SetDefaultModelOutcome.InvalidAssignment("second stale"),
+                )
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals(2, fakeSetDefaultModel.calls.size)
+            assertEquals("Failed to set up Enclave Cloud", viewModel.uiState.value.saveError)
+            assertFalse(viewModel.uiState.value.isSaving)
+            assertEquals("second stale", errorHandler.handledThrowables.lastOrNull()?.message)
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R4 — Non-Updated enable in seeded allowlist takes the null-pick failure path")
+    fun `ENC-1043 non-updated enable reports failure`() =
+        runTest {
+            fakeEnabledModelsPort.seed(
+                EnabledModelsState(enabledModelIds = setOf("acme/ghost"), isSeeded = true),
+            )
+            val roster =
+                ObserveProvidedRosterUseCase(
+                    FakeProvidedCatalogPort(
+                        initialRoster = listOf(rosterModel(""), rosterModel("acme/second")),
+                        initialDefaultEnabledModelIds = setOf("", "acme/second"),
+                    ),
+                    FakeLiveProvidedCatalogPort(),
+                )
+            viewModel = createViewModelWithRealSetDefault(roster)
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("Failed to set up Enclave Cloud", viewModel.uiState.value.saveError)
+            assertFalse(viewModel.uiState.value.isSaving)
+            assertNull(fakeDefaultModelPort.getDefault(ModelType.FAST))
+            assertEquals(
+                "Provided default model could not be enabled",
+                errorHandler.handledThrowables.singleOrNull()?.message,
+            )
         }
 
     @Test
