@@ -52,5 +52,19 @@ class ProvidedRosterBundledDefaultsTest {
         assertNotNull(parsed)
         assertEquals(expectedIds, parsed?.roster?.map { it.modelId })
         assertEquals(expectedIds.toSet(), parsed?.defaultEnabledModelIds)
+
+        // Pin one full row (ENC-1042 R4 #14): a value drift in the XML
+        // pricing/capabilities/context fields must fail here.
+        // `maxOutputTokens` and `tools` are parser-validated but not
+        // stored on ProvidedRosterModel, so row presence pins their
+        // validation; the stored fields pin their values.
+        val first = parsed?.roster?.first()
+        assertEquals("google/gemini-3-flash-preview", first?.modelId)
+        assertEquals("Google: Gemini 3 Flash Preview", first?.displayName)
+        assertEquals(true, first?.isMultimodal)
+        assertEquals(true, first?.supportsReasoning)
+        assertEquals(1048576, first?.contextLength)
+        assertEquals(0.5, first?.promptUsdPerMillion)
+        assertEquals(3.0, first?.completionUsdPerMillion)
     }
 }

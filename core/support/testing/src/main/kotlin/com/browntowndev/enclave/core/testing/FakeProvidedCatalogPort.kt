@@ -25,32 +25,11 @@ class FakeProvidedCatalogPort(
         )
     override val snapshot: StateFlow<ProvidedRosterSnapshot> = snapshotFlow.asStateFlow()
 
-    /** When non-null, [refresh] throws this exception. */
-    var failure: Throwable? = null
-
     /** Number of [refresh] calls observed. */
     var refreshCalls: Int = 0
         private set
 
-    /** Replaces the snapshot immediately. */
-    fun seed(
-        newRoster: List<ProvidedRosterModel>,
-        newDefaultEnabledModelIds: Set<String> = newRoster.map { it.modelId }.toSet(),
-    ) {
-        snapshotFlow.value =
-            ProvidedRosterSnapshot(
-                roster = newRoster,
-                defaultEnabledModelIds = newDefaultEnabledModelIds,
-            )
-    }
-
-    /** Replaces the snapshot with [newSnapshot] immediately. */
-    fun seedSnapshot(newSnapshot: ProvidedRosterSnapshot) {
-        snapshotFlow.value = newSnapshot
-    }
-
     override suspend fun refresh() {
         refreshCalls += 1
-        failure?.let { throw it }
     }
 }
