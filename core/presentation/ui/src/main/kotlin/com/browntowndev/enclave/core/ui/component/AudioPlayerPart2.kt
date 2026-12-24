@@ -2,15 +2,16 @@ package com.browntowndev.enclave.core.ui.component
 
 import android.content.Context
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -22,6 +23,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveFilledIconButtonColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import java.util.Locale
 
@@ -31,15 +33,18 @@ internal fun AudioPlayPauseButton(
     onTogglePlay: () -> Unit,
 ) {
     val spec = EnclaveThemeAccessor.spec
-    IconButton(
+    FilledIconButton(
         onClick = onTogglePlay,
-        modifier =
-            Modifier
-                .size(80.dp)
-                .background(spec.colors.onMedia, CircleShape),
+        modifier = Modifier.size(80.dp),
+        shape = CircleShape,
+        colors =
+            enclaveFilledIconButtonColors(
+                containerColor = spec.colors.onMedia,
+                contentColor = spec.colors.mediaStage,
+            ),
     ) {
         Icon(
-            imageVector = audioPlayIcon(isPlaying),
+            imageVector = mediaPlayPauseIcon(isPlaying),
             contentDescription = audioPlayDescription(isPlaying),
             tint = spec.colors.mediaStage,
             modifier = Modifier.size(48.dp),
@@ -47,8 +52,11 @@ internal fun AudioPlayPauseButton(
     }
 }
 
-private fun audioPlayIcon(isPlaying: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+internal fun mediaPlayPauseIcon(isPlaying: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
     if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
+
+internal fun mediaMuteIcon(isMuted: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp
 
 private fun audioPlayDescription(isPlaying: Boolean): String =
     if (isPlaying) "Pause" else "Play"
