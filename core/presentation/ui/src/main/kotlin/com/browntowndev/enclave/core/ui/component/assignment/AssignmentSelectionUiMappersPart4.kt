@@ -93,4 +93,5 @@ fun OpenRouterModelEndpoint.toUi(): OpenRouterModelEndpointUi =
         uptime1d = uptime1d,
         latency30m = latency30m,
         throughput30m = throughput30m,
+        status = status,
     )

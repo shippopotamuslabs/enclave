@@ -177,6 +177,7 @@ private fun providedSortableRows(
                     contextLabel = formatContextLabel(model.contextLength),
                     capabilityLabel = capabilityLabelFor(model.isMultimodal, model.supportsReasoning),
                     isEnabled = model.modelId in effectiveIds,
+                    allProvidersDown = model.allProvidersDown,
                     assignedSlotLabels =
                         sortedAssignedSlotLabels(
                             EnabledModelsPolicy.activeProvidedSlotsForModel(

@@ -390,6 +390,8 @@ data class EnabledModelUi(
     val capabilityLabel: String,
     val isEnabled: Boolean,
     val assignedSlotLabels: List<String> = emptyList(),
+    /** True when every catalog endpoint is known down (ENC-1077, Provided rows only). */
+    val allProvidersDown: Boolean = false,
 )
 
 /** Explicit catalog load state shown on Enabled Models (ENC-1081). */

@@ -69,6 +69,8 @@ data class ProvidedModelAssetUi(
     val promptUsdPerMillion: Double = 0.0,
     val completionUsdPerMillion: Double = 0.0,
     val supportsReasoning: Boolean = false,
+    /** True when every catalog endpoint is known down (ENC-1077). */
+    val allProvidersDown: Boolean = false,
 )
 
 /** Shared Provided catalog row mapper; sits beside [ProvidedModelAssetUi] so both features map catalog rows identically. */
@@ -81,6 +83,7 @@ fun ProvidedRosterModel.toUi(): ProvidedModelAssetUi =
         promptUsdPerMillion = promptUsdPerMillion,
         completionUsdPerMillion = completionUsdPerMillion,
         supportsReasoning = supportsReasoning,
+        allProvidersDown = allProvidersDown,
     )
 
 /**

@@ -109,4 +109,6 @@ data class OpenRouterModelEndpointUi(
     val uptime1d: Double?,
     val latency30m: Double?,
     val throughput30m: Double?,
+    /** OpenRouter endpoint status (0 online, negative down); null when absent (ENC-1077). */
+    val status: Int? = null,
 )
