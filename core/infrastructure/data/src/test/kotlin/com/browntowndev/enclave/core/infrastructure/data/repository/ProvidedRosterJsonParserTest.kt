@@ -159,6 +159,41 @@ class ProvidedRosterJsonParserTest {
     }
 
     @Test
+    fun `parity - string maxOutputTokens makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":true,"contextLength":400000,"maxOutputTokens":"128000","capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
+    fun `parity - string completion pricing makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":true,"contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":"10.0"}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
+    fun `parity - string vision capability makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":true,"contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":"true","reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
+    fun `parity - string reasoning capability makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":true,"contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":"true","tools":true},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
+    fun `parity - string tools capability makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":true,"contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":"true"},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
     fun `parity - contextLength above Int MAX makes the payload unusable`() {
         assertNull(parseProvidedModelsJson(payload(roster = entry(contextLength = 3000000000L))))
     }

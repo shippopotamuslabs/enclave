@@ -169,6 +169,44 @@ describe('parseProvidedModelsJson', () => {
         ).to.equal(undefined);
     });
 
+    it('parity: string maxOutputTokens makes the payload unavailable', () => {
+        const bad = { ...GPT5, maxOutputTokens: '128000' };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: string completion pricing makes the payload unavailable', () => {
+        const bad = {
+            ...GPT5,
+            pricing: { promptUsdPerMillion: 1.25, completionUsdPerMillion: '10.0' },
+        };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: string vision capability makes the payload unavailable', () => {
+        const bad = { ...GPT5, capabilities: { vision: 'true', reasoning: true, tools: true } };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: string reasoning capability makes the payload unavailable', () => {
+        const bad = { ...GPT5, capabilities: { vision: true, reasoning: 'true', tools: true } };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: string tools capability makes the payload unavailable', () => {
+        const bad = { ...GPT5, capabilities: { vision: true, reasoning: true, tools: 'true' } };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
     it('parity: contextLength above Int.MAX_VALUE makes the payload unavailable', () => {
         const bad = { ...GPT5, contextLength: 3000000000 };
         expect(
@@ -271,10 +309,12 @@ describe('createProvidedRosterSource', () => {
     });
 
     it('serves last-known on refresh failure after a first success', async () => {
+        let calls = 0;
         let now = 1000;
         let fail = false;
         const source = createProvidedRosterSource({
             fetchTemplateJson: async () => {
+                calls += 1;
                 if (fail) {
                     throw new Error('rc down');
                 }
@@ -288,6 +328,11 @@ describe('createProvidedRosterSource', () => {
         fail = true;
         const resolution = await source.resolveCatalogModel('openai/gpt-5');
         expect(resolution.kind).to.equal('found');
+        expect(calls).to.equal(2);
+        // Within the failure backoff: last-known served, no refetch.
+        const backedOff = await source.resolveCatalogModel('openai/gpt-5');
+        expect(backedOff.kind).to.equal('found');
+        expect(calls).to.equal(2);
     });
 
     it('concurrent cold resolutions trigger exactly one fetch', async () => {
@@ -311,10 +356,32 @@ describe('createProvidedRosterSource', () => {
     });
 
     it('malformed template JSON is unavailable, never an empty success', async () => {
+        let calls = 0;
         const source = createProvidedRosterSource({
-            fetchTemplateJson: async () => '{broken',
+            fetchTemplateJson: async () => {
+                calls += 1;
+                return '{broken';
+            },
             nowMs: () => 1000,
         });
         expect(await source.resolveCatalogModel('openai/gpt-5')).to.deep.equal({ kind: 'unavailable' });
+        // Within the failure backoff: no refetch.
+        expect(await source.resolveCatalogModel('openai/gpt-5')).to.deep.equal({ kind: 'unavailable' });
+        expect(calls).to.equal(1);
+    });
+
+    it('absent template param is unavailable and backed off', async () => {
+        let calls = 0;
+        const source = createProvidedRosterSource({
+            fetchTemplateJson: async () => {
+                calls += 1;
+                return undefined;
+            },
+            nowMs: () => 1000,
+        });
+        expect(await source.resolveCatalogModel('openai/gpt-5')).to.deep.equal({ kind: 'unavailable' });
+        // Within the failure backoff: no refetch.
+        expect(await source.resolveCatalogModel('openai/gpt-5')).to.deep.equal({ kind: 'unavailable' });
+        expect(calls).to.equal(1);
     });
 });
