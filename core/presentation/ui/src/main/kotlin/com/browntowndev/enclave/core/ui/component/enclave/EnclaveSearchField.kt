@@ -11,27 +11,25 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * Search field on [OutlinedTextField] inside an M3 [Surface] container
- * (ENC-1070): the former `enclaveSurface` node is dropped from the
- * container chain. The surface reproduces exactly what the node drew
- * under Tonal — the `surface` fill and the 1dp `borderStrong` outline
- * (the node's `outlined = true` resolution) — in the spec panel shape
- * the node resolved. The border is static (the node drew it in both
- * focused and unfocused states; the field's own border stays
+ * Search field on [OutlinedTextField] inside an [EnclaveSurface]
+ * container (ENC-1070): the surface draws the `surface` fill and the
+ * 1dp `borderStrong` outline (`outlined = true`) in the spec panel
+ * shape. The border is static (the field's own border stays
  * transparent), so focus adds no border emphasis, as before. [shape]
- * keeps driving the text field's own (transparent) border shape,
- * unchanged from the shipped component.
+ * is the single source for both the visible container shape and the
+ * text field's own (transparent) border shape; it defaults to the
+ * spec panel shape.
  */
 @Composable
 fun EnclaveSearchField(
@@ -39,23 +37,20 @@ fun EnclaveSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.extraSmall,
+    shape: Shape = EnclaveThemeAccessor.shapes.panel,
 ) {
     val borderColor = enclaveBorderColor()
     val backgroundColor = MaterialTheme.colorScheme.surface
 
-    Surface(
+    EnclaveSurface(
         modifier =
             modifier
                 .fillMaxWidth()
                 .height(48.dp),
-        shape = EnclaveThemeAccessor.shapes.panel,
+        shape = shape,
         color = backgroundColor,
-        border =
-            enclaveOutlinedBorder(
-                outlined = true,
-                color = borderColor,
-            ),
+        borderColor = borderColor,
+        outlined = true,
     ) {
         OutlinedTextField(
             value = value,

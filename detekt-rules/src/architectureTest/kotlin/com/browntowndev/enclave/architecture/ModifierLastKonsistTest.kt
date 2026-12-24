@@ -922,8 +922,7 @@ class ModifierLastKonsistTest {
                     "Boolean?=null)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField(valu" +
                     "e:String=,onValueChange:(String)->Unit=,placeholder:String=,modifier:Modif" +
-                    "ier=Modifier,shape:androidx.compose.ui.graphics.Shape=MaterialTheme.shapes" +
-                    ".extraSmall)",
+                    "ier=Modifier,shape:Shape=EnclaveThemeAccessor.shapes.panel)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton(" +
                     "text:String=,onClick:()->Unit=,modifier:Modifier=Modifier,enabled:Boolean=" +
                     "true)",

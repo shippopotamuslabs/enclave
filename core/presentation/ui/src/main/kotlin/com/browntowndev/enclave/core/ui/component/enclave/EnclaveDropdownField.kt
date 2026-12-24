@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -64,17 +66,20 @@ fun <T> EnclaveDropdownField(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    val menuShape =
-        if (plainMenu) {
-            MenuDefaults.shape
-        } else {
-            RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner)
-        }
-    val menuContainerColor =
-        if (plainMenu) {
-            MenuDefaults.containerColor
-        } else {
-            EnclaveThemeAccessor.colors.surfaceRaised
+    val variant =
+        when (plainMenu) {
+            true ->
+                DropdownMenuVariant(
+                    anchorType = ExposedDropdownMenuAnchorType.PrimaryEditable,
+                    menuShape = MenuDefaults.shape,
+                    menuContainerColor = MenuDefaults.containerColor,
+                )
+            false ->
+                DropdownMenuVariant(
+                    anchorType = ExposedDropdownMenuAnchorType.PrimaryNotEditable,
+                    menuShape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
+                    menuContainerColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                )
         }
 
     ExposedDropdownMenuBox(
@@ -94,19 +99,14 @@ fun <T> EnclaveDropdownField(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier =
                 Modifier
-                    .menuAnchor(
-                        if (plainMenu) {
-                            ExposedDropdownMenuAnchorType.PrimaryEditable
-                        } else {
-                            ExposedDropdownMenuAnchorType.PrimaryNotEditable
-                        },
-                    ).fillMaxWidth(),
+                    .menuAnchor(variant.anchorType)
+                    .fillMaxWidth(),
         )
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = menuShape,
-            containerColor = menuContainerColor,
+            shape = variant.menuShape,
+            containerColor = variant.menuContainerColor,
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
@@ -120,6 +120,12 @@ fun <T> EnclaveDropdownField(
         }
     }
 }
+
+private data class DropdownMenuVariant(
+    val anchorType: ExposedDropdownMenuAnchorType,
+    val menuShape: Shape,
+    val menuContainerColor: Color,
+)
 
 @Preview(showBackground = true)
 @Composable
