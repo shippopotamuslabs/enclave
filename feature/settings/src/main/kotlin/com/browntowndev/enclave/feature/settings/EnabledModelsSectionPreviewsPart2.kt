@@ -1,3 +1,6 @@
+// ENC-943 (TooManyFunctions, 11 functions): Enabled Models section previews surface; grouping rejected: extracting would scatter this cohesive preview surface across files callers must reach through.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.feature.settings
 
 import android.content.res.Configuration
@@ -34,7 +37,7 @@ internal fun PreviewEnabledModelsPickerHost(state: EnabledModelsUiState) {
                 state = state,
                 onSearchQueryChange = {},
                 onLabChange = {},
-                onSortChange = {},
+                onSortSelection = { _, _ -> },
                 onToggleEnabledModel = { _, _ -> },
                 modifier = Modifier.weight(1f),
             )
@@ -57,6 +60,53 @@ internal fun PreviewEnabledModelsPickerHost(state: EnabledModelsUiState) {
             )
         }
     }
+}
+
+@Composable
+internal fun PreviewEnabledModelsSortHost(state: EnabledModelsUiState) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(EnclaveThemeAccessor.colors.surfaceBase),
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            EnclaveSectionHeader(text = "Enabled Models")
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+            EnabledModelsList(
+                state = state,
+                onSearchQueryChange = {},
+                onLabChange = {},
+                onSortSelection = { _, _ -> },
+                onToggleEnabledModel = { _, _ -> },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        // Overlay sheet content: a live modal sheet records blank in the
+        // preview harness, so stage the sort body over the full page.
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(EnclaveThemeAccessor.colors.surfaceRaised)
+                    .padding(horizontal = 16.dp, vertical = ShippopotamusSpacing.s16),
+        ) {
+            EnabledModelsSortContent(
+                sort = state.sort,
+                direction = state.sortDirection,
+                onSelect = { _, _ -> },
+                onDismiss = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Enabled Models - Sort Open (Light)")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Enabled Models - Sort Open (Dark)")
+@Composable
+private fun PreviewEnabledModelsSortOpen() {
+    EnclaveTheme { PreviewEnabledModelsSortHost(previewSortNameDescendingState) }
 }
 
 @Preview(showBackground = true, name = "Enabled Models - Provider Picker Open (Light)")

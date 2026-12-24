@@ -810,13 +810,6 @@ class EnabledModelsUiStateTest {
     }
 
     @Test
-    fun `sort field default directions preserve prior ordering`() {
-        assertEquals(EnabledModelsSortDirectionUi.ASCENDING, EnabledModelsSortUi.NAME.defaultDirection())
-        assertEquals(EnabledModelsSortDirectionUi.ASCENDING, EnabledModelsSortUi.PRICE.defaultDirection())
-        assertEquals(EnabledModelsSortDirectionUi.DESCENDING, EnabledModelsSortUi.CONTEXT.defaultDirection())
-    }
-
-    @Test
     fun `last fetched formats builtAtMillis in US locale`() {
         assertEquals(
             "Last fetched Nov 14, 2023, 10:13 PM",

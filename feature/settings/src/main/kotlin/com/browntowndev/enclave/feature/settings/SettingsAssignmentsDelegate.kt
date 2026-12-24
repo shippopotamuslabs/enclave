@@ -83,26 +83,14 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient.update { it.copy(availableOnly = availableOnly, blockedMessage = null) }
         }
 
-        /**
-         * Re-tapping the active sort field toggles its direction; tapping a
-         * different field selects it at its default direction (ENC-1075).
-         */
-        fun onEnabledModelsSortChange(
+        /** Sets the Enabled Models sort field and direction from the sort sheet (ENC-1075). */
+        fun onEnabledModelsSortSelection(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             sort: EnabledModelsSortUi,
+            direction: EnabledModelsSortDirectionUi,
         ) {
-            enabledModelsTransient.update { current ->
-                if (current.sort == sort) {
-                    val toggled =
-                        if (current.sortDirection == EnabledModelsSortDirectionUi.ASCENDING) {
-                            EnabledModelsSortDirectionUi.DESCENDING
-                        } else {
-                            EnabledModelsSortDirectionUi.ASCENDING
-                        }
-                    current.copy(sortDirection = toggled, blockedMessage = null)
-                } else {
-                    current.copy(sort = sort, sortDirection = sort.defaultDirection(), blockedMessage = null)
-                }
+            enabledModelsTransient.update {
+                it.copy(sort = sort, sortDirection = direction, blockedMessage = null)
             }
         }
 

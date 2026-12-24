@@ -220,7 +220,7 @@ internal fun PreviewEnabledModelsHost(state: EnabledModelsUiState) {
                 state = state,
                 onSearchQueryChange = {},
                 onLabChange = {},
-                onSortChange = {},
+                onSortSelection = { _, _ -> },
                 onToggleEnabledModel = { _, _ -> },
                 modifier = Modifier.weight(1f),
             )

@@ -179,7 +179,7 @@ internal data class EnabledModelsTransientState(
     val selectedLab: String? = null,
     val availableOnly: Boolean = false,
     val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
-    val sortDirection: EnabledModelsSortDirectionUi = EnabledModelsSortUi.NAME.defaultDirection(),
+    val sortDirection: EnabledModelsSortDirectionUi = EnabledModelsSortDirectionUi.ASCENDING,
     val blockedMessage: String? = null,
 )
 

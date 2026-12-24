@@ -140,3 +140,108 @@ internal fun EnabledProviderPickerContent(
         }
     }
 }
+
+private val enabledModelsSortOptions =
+    listOf(
+        EnabledModelsSortUi.NAME to EnabledModelsSortDirectionUi.ASCENDING,
+        EnabledModelsSortUi.NAME to EnabledModelsSortDirectionUi.DESCENDING,
+        EnabledModelsSortUi.PRICE to EnabledModelsSortDirectionUi.ASCENDING,
+        EnabledModelsSortUi.PRICE to EnabledModelsSortDirectionUi.DESCENDING,
+        EnabledModelsSortUi.CONTEXT to EnabledModelsSortDirectionUi.ASCENDING,
+        EnabledModelsSortUi.CONTEXT to EnabledModelsSortDirectionUi.DESCENDING,
+    )
+
+internal fun enabledModelsSortFieldLabel(sort: EnabledModelsSortUi): String =
+    when (sort) {
+        EnabledModelsSortUi.NAME -> "Name"
+        EnabledModelsSortUi.PRICE -> "Price"
+        EnabledModelsSortUi.CONTEXT -> "Context"
+    }
+
+private fun enabledModelsSortOptionLabel(
+    sort: EnabledModelsSortUi,
+    direction: EnabledModelsSortDirectionUi,
+): String {
+    val directionLabel =
+        if (direction == EnabledModelsSortDirectionUi.ASCENDING) "ascending" else "descending"
+    return "${enabledModelsSortFieldLabel(sort)} $directionLabel"
+}
+
+@Composable
+internal fun EnabledModelsSortIfVisible(
+    show: Boolean,
+    sort: EnabledModelsSortUi,
+    direction: EnabledModelsSortDirectionUi,
+    onSelect: (EnabledModelsSortUi, EnabledModelsSortDirectionUi) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (show) {
+        EnabledModelsSortSheet(
+            sort = sort,
+            direction = direction,
+            onSelect = onSelect,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * Sort sheet (ENC-1075), following the provider picker pattern: one modal
+ * sheet over the shared sheet content. Picking a row fires [onSelect]
+ * and dismisses.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EnabledModelsSortSheet(
+    sort: EnabledModelsSortUi,
+    direction: EnabledModelsSortDirectionUi,
+    onSelect: (EnabledModelsSortUi, EnabledModelsSortDirectionUi) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    EnclaveModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        EnabledModelsSortContent(
+            sort = sort,
+            direction = direction,
+            onSelect = onSelect,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * Sort sheet body (ENC-1075): the current field and direction are visibly
+ * marked. Split from the sheet wrapper so previews and screenshot tests
+ * can stage the body over a full page.
+ */
+@Composable
+internal fun EnabledModelsSortContent(
+    sort: EnabledModelsSortUi,
+    direction: EnabledModelsSortDirectionUi,
+    onSelect: (EnabledModelsSortUi, EnabledModelsSortDirectionUi) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+    ) {
+        EnclaveSheetHeader(
+            title = "Sort models",
+            subtitle = "Choose a field and direction.",
+            onDismiss = onDismiss,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+            enabledModelsSortOptions.forEach { (optionSort, optionDirection) ->
+                EnclaveSelectionCard(
+                    title = enabledModelsSortOptionLabel(optionSort, optionDirection),
+                    isSelected = sort == optionSort && direction == optionDirection,
+                    onClick = { onSelect(optionSort, optionDirection) },
+                )
+            }
+        }
+    }
+}

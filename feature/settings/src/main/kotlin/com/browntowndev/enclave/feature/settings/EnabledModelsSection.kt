@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -55,13 +54,6 @@ internal const val ENABLED_MODELS_SIGNED_OUT_TITLE = "Sign in to view models"
 internal const val ENABLED_MODELS_SIGNED_OUT_BODY =
     "Enclave Cloud models appear once you sign in."
 
-private val sortChipLabels =
-    listOf(
-        EnabledModelsSortUi.NAME to "Name",
-        EnabledModelsSortUi.PRICE to "Price",
-        EnabledModelsSortUi.CONTEXT to "Context",
-    )
-
 // ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-943 (LongMethod, 63 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongParameterList", "LongMethod")
@@ -70,7 +62,7 @@ internal fun EnabledModelsList(
     state: EnabledModelsUiState,
     onSearchQueryChange: (String) -> Unit,
     onLabChange: (String?) -> Unit,
-    onSortChange: (EnabledModelsSortUi) -> Unit,
+    onSortSelection: (EnabledModelsSortUi, EnabledModelsSortDirectionUi) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
@@ -90,6 +82,17 @@ internal fun EnabledModelsList(
             showProviderPicker = false
         },
         onDismiss = { showProviderPicker = false },
+    )
+    var showSortPicker by remember { mutableStateOf(false) }
+    EnabledModelsSortIfVisible(
+        show = showSortPicker,
+        sort = state.sort,
+        direction = state.sortDirection,
+        onSelect = { sort, direction ->
+            onSortSelection(sort, direction)
+            showSortPicker = false
+        },
+        onDismiss = { showSortPicker = false },
     )
     val hasIndependentSubsections = state.byokTotalCount > 0 || state.localTotalCount > 0
     if (state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED && !hasIndependentSubsections) {
@@ -118,7 +121,7 @@ internal fun EnabledModelsList(
                 state = state,
                 onSearchQueryChange = onSearchQueryChange,
                 onProviderChipClick = { showProviderPicker = true },
-                onSortChange = onSortChange,
+                onSortChipClick = { showSortPicker = true },
                 onAvailableOnlyChange = onAvailableOnlyChange,
                 onRefreshCatalog = onRefreshCatalog,
             )
@@ -202,13 +205,13 @@ private fun EnabledModelsSubsectionHeader(
     }
 }
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: a holder would scatter the header controls the caller must unpack.
+// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: a holder would scatter the header controls the caller must unpack.
 @Suppress("LongParameterList")
 private fun LazyListScope.enabledModelsHeaderItems(
     state: EnabledModelsUiState,
     onSearchQueryChange: (String) -> Unit,
     onProviderChipClick: () -> Unit,
-    onSortChange: (EnabledModelsSortUi) -> Unit,
+    onSortChipClick: () -> Unit,
     onAvailableOnlyChange: (Boolean) -> Unit,
     onRefreshCatalog: () -> Unit,
 ) {
@@ -243,47 +246,21 @@ private fun LazyListScope.enabledModelsHeaderItems(
         }
     }
     item(key = "enabled-models-sorts") {
-        EnabledModelsSortRow(
-            state = state,
-            onSortChange = onSortChange,
-            onAvailableOnlyChange = onAvailableOnlyChange,
-        )
-    }
-    enabledModelsCountItem(state = state, onRefreshCatalog = onRefreshCatalog)
-}
-
-@Composable
-private fun EnabledModelsSortRow(
-    state: EnabledModelsUiState,
-    onSortChange: (EnabledModelsSortUi) -> Unit,
-    onAvailableOnlyChange: (Boolean) -> Unit,
-) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8)) {
-        items(items = sortChipLabels, key = { (sort, _) -> "sort-$sort" }) { (sort, label) ->
-            val isActiveSort = state.sort == sort
-            val isAscending = state.sortDirection == EnabledModelsSortDirectionUi.ASCENDING
-            val sortDirectionDescription = if (isAscending) "Ascending" else "Descending"
-            val sortArrow =
-                if (isAscending) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown
+        val isAscending = state.sortDirection == EnabledModelsSortDirectionUi.ASCENDING
+        val sortArrow = if (isAscending) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown
+        Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8)) {
             EnclaveFilterChip(
-                label = label,
-                selected = isActiveSort,
-                onClick = { onSortChange(sort) },
-                trailingIcon =
-                    if (isActiveSort) {
-                        {
-                            Icon(
-                                imageVector = sortArrow,
-                                contentDescription = sortDirectionDescription,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
+                label = "Sort: ${enabledModelsSortFieldLabel(state.sort)}",
+                selected = false,
+                onClick = onSortChipClick,
+                trailingIcon = {
+                    Icon(
+                        imageVector = sortArrow,
+                        contentDescription = if (isAscending) "Ascending" else "Descending",
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
             )
-        }
-        item(key = "available-only") {
             EnclaveFilterChip(
                 label = "Available only",
                 selected = state.availableOnly,
@@ -291,6 +268,7 @@ private fun EnabledModelsSortRow(
             )
         }
     }
+    enabledModelsCountItem(state = state, onRefreshCatalog = onRefreshCatalog)
 }
 
 private fun LazyListScope.enabledModelsCountItem(

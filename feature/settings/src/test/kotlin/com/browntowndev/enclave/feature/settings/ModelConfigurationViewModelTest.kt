@@ -486,20 +486,26 @@ class ModelConfigurationViewModelTest {
         }
 
     @Test
-    fun `blocked message clears on sort change`() =
+    fun `blocked message clears on sort selection`() =
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.enabledModelsHandlers.onEnabledModelsSortChange(sort = EnabledModelsSortUi.PRICE)
+            viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
+                sort = EnabledModelsSortUi.PRICE,
+                direction = EnabledModelsSortDirectionUi.ASCENDING,
+            )
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
         }
 
     @Test
-    fun `sort change to a new field uses its default direction`() =
+    fun `sort selection sets field and direction`() =
         runTest {
-            viewModel.enabledModelsHandlers.onEnabledModelsSortChange(sort = EnabledModelsSortUi.CONTEXT)
+            viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
+                sort = EnabledModelsSortUi.CONTEXT,
+                direction = EnabledModelsSortDirectionUi.DESCENDING,
+            )
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
@@ -508,21 +514,29 @@ class ModelConfigurationViewModelTest {
         }
 
     @Test
-    fun `re-tapping the active sort field toggles its direction`() =
+    fun `sort selection replaces both field and direction`() =
         runTest {
-            // NAME starts ascending; re-tapping NAME toggles to descending.
-            viewModel.enabledModelsHandlers.onEnabledModelsSortChange(sort = EnabledModelsSortUi.NAME)
+            viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
+                sort = EnabledModelsSortUi.NAME,
+                direction = EnabledModelsSortDirectionUi.DESCENDING,
+            )
             advanceUntilIdle()
             assertEquals(
                 EnabledModelsSortDirectionUi.DESCENDING,
                 viewModel.uiState.value.enabledModels.sortDirection,
             )
+            assertEquals(EnabledModelsSortUi.NAME, viewModel.uiState.value.enabledModels.sort)
 
-            viewModel.enabledModelsHandlers.onEnabledModelsSortChange(sort = EnabledModelsSortUi.NAME)
+            viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
+                sort = EnabledModelsSortUi.PRICE,
+                direction = EnabledModelsSortDirectionUi.ASCENDING,
+            )
             advanceUntilIdle()
+            val section = viewModel.uiState.value.enabledModels
+            assertEquals(EnabledModelsSortUi.PRICE, section.sort)
             assertEquals(
                 EnabledModelsSortDirectionUi.ASCENDING,
-                viewModel.uiState.value.enabledModels.sortDirection,
+                section.sortDirection,
             )
         }
 

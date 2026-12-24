@@ -130,8 +130,10 @@ internal class EnabledModelsHandlers(
     fun onEnabledModelsLabChange(lab: String?) =
         assignmentsDelegate.onEnabledModelsLabChange(enabledModelsTransient, lab)
 
-    fun onEnabledModelsSortChange(sort: EnabledModelsSortUi) =
-        assignmentsDelegate.onEnabledModelsSortChange(enabledModelsTransient, sort)
+    fun onEnabledModelsSortSelection(
+        sort: EnabledModelsSortUi,
+        direction: EnabledModelsSortDirectionUi,
+    ) = assignmentsDelegate.onEnabledModelsSortSelection(enabledModelsTransient, sort, direction)
 
     fun onEnabledModelsAvailableOnlyChange(availableOnly: Boolean) =
         assignmentsDelegate.onEnabledModelsAvailableOnlyChange(enabledModelsTransient, availableOnly)

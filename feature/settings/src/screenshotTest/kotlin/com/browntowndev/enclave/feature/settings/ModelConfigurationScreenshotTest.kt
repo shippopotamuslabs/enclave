@@ -116,6 +116,24 @@ fun EnabledModelsPickerTonalLightPreview() {
 }
 
 @PreviewTest
+@Preview(name = "EnabledModels Sort Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsSortSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Sort Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsSortSample() }
+    }
+}
+
+@PreviewTest
 @Preview(name = "EnabledModels Picker Tonal Dark", showBackground = true)
 @Composable
 fun EnabledModelsPickerTonalDarkPreview() {
@@ -260,6 +278,18 @@ private fun EnabledModelsVariantSample(state: EnabledModelsUiState) {
             onNavigateBack = {},
             onSetDefaultModel = { _, _ -> },
             onShowAssignmentDialog = { _, _ -> },
+        )
+    }
+}
+
+@Composable
+private fun EnabledModelsSortSample() {
+    EnclaveStagedSheet {
+        EnabledModelsSortContent(
+            sort = previewSortNameDescendingState.sort,
+            direction = previewSortNameDescendingState.sortDirection,
+            onSelect = { _, _ -> },
+            onDismiss = {},
         )
     }
 }

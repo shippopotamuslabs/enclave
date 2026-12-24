@@ -386,17 +386,6 @@ enum class EnabledModelsSortDirectionUi {
     DESCENDING,
 }
 
-/**
- * Direction a newly selected sort field starts in (ENC-1075): NAME and
- * PRICE ascend, CONTEXT descends. This preserves the pre-direction
- * ordering, where context was the one hardcoded descending sort.
- */
-internal fun EnabledModelsSortUi.defaultDirection(): EnabledModelsSortDirectionUi =
-    when (this) {
-        EnabledModelsSortUi.NAME, EnabledModelsSortUi.PRICE -> EnabledModelsSortDirectionUi.ASCENDING
-        EnabledModelsSortUi.CONTEXT -> EnabledModelsSortDirectionUi.DESCENDING
-    }
-
 /** One row in the Enabled Models section. Presentation strings only (ENC-644). */
 @Immutable
 data class EnabledModelUi(
