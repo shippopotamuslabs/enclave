@@ -159,7 +159,7 @@ class EnabledModelsUiStateTest {
             listOf(
                 ProvidedRosterModel(
                     modelId = "x-ai/grok-4.20",
-                    displayName = "xAI: Grok 4.20",
+                    displayName = "SpaceXSI: Grok 4.20",
                     isMultimodal = true,
                     contextLength = 2000000,
                     promptUsdPerMillion = 0.0,
