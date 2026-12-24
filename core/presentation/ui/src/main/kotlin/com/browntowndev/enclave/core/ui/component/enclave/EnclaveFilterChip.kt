@@ -85,6 +85,7 @@ fun EnclaveFilterChip(
                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                 selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary,
             ),
         border = BorderStroke(width = 0.dp, color = Color.Transparent),
         label = {

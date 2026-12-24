@@ -1,3 +1,6 @@
+// ENC-943 (TooManyFunctions, 11 functions): Enabled Models UI mappers surface; grouping rejected: extracting would scatter this cohesive mapper surface across files callers must reach through.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsPolicy
@@ -26,6 +29,19 @@ internal fun formatContextLabel(contextLength: Int): String {
     if (contextLength <= 0) return ""
     val grouped = String.format(Locale.US, "%,d", contextLength)
     return "$grouped context"
+}
+
+/** "Last fetched" line for the Enabled Models header (ENC-1075); Locale.US like the other labels here. */
+internal fun formatEnabledModelsLastFetched(
+    builtAtMillis: Long,
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): String {
+    val dateTime = java.time.Instant.ofEpochMilli(builtAtMillis).atZone(zone)
+    val formatted =
+        java.time.format.DateTimeFormatter
+            .ofPattern("MMM dd, yyyy, h:mm a", java.util.Locale.US)
+            .format(dateTime)
+    return "Last fetched $formatted"
 }
 
 /**
@@ -287,26 +303,16 @@ private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(
     sort: EnabledModelsSortUi,
     direction: EnabledModelsSortDirectionUi,
 ): List<SortableEnabledModelRow> {
-    val ascending = direction == EnabledModelsSortDirectionUi.ASCENDING
-    return when (sort) {
-        EnabledModelsSortUi.NAME ->
-            if (ascending) {
-                sortedBy { it.ui.displayName.lowercase(Locale.US) }
-            } else {
-                sortedByDescending { it.ui.displayName.lowercase(Locale.US) }
-            }
-        EnabledModelsSortUi.PRICE ->
-            if (ascending) {
-                sortedBy { it.priceSortKey }
-            } else {
-                sortedByDescending { it.priceSortKey }
-            }
-        EnabledModelsSortUi.CONTEXT ->
-            if (ascending) {
-                sortedBy { it.contextSortKey }
-            } else {
-                sortedByDescending { it.contextSortKey }
-            }
+    val comparator: Comparator<SortableEnabledModelRow> =
+        when (sort) {
+            EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
+            EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
+            EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
+        }
+    return if (direction == EnabledModelsSortDirectionUi.ASCENDING) {
+        sortedWith(comparator)
+    } else {
+        sortedWith(comparator.reversed())
     }
 }
 

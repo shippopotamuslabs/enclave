@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 12 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 13 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 internal class SettingsAssignmentsDelegate
     @Inject
@@ -107,29 +107,28 @@ internal class SettingsAssignmentsDelegate
         }
 
         fun onRetryEnabledModelsCatalog(scope: CoroutineScope) {
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.enabledModels.retryCatalog",
-                    "Failed to load models",
-                    "Couldn't reload the model catalog.",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                assignmentUseCases.observeProvidedRoster.refresh()
-            }
+            refreshEnabledModelsCatalog(scope, forceRefresh = false, handlerTag = "settings.enabledModels.retryCatalog")
         }
 
         /** Force-refreshes the live catalog behind the Last fetched line (ENC-1075). */
         fun onRefreshEnabledModelsCatalog(scope: CoroutineScope) {
+            refreshEnabledModelsCatalog(scope, forceRefresh = true, handlerTag = "settings.enabledModels.refreshCatalog")
+        }
+
+        private fun refreshEnabledModelsCatalog(
+            scope: CoroutineScope,
+            forceRefresh: Boolean,
+            handlerTag: String,
+        ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "settings.enabledModels.refreshCatalog",
+                    handlerTag,
                     "Failed to load models",
                     "Couldn't reload the model catalog.",
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = true)
+                assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
             }
         }
 

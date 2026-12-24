@@ -169,10 +169,22 @@ internal val previewSortPriceDescendingState =
         sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
     )
 
+internal val previewSortPriceAscendingState =
+    previewEnabledModelsState.copy(
+        sort = EnabledModelsSortUi.PRICE,
+        sortDirection = EnabledModelsSortDirectionUi.ASCENDING,
+    )
+
 internal val previewSortContextAscendingState =
     previewEnabledModelsState.copy(
         sort = EnabledModelsSortUi.CONTEXT,
         sortDirection = EnabledModelsSortDirectionUi.ASCENDING,
+    )
+
+internal val previewSortContextDescendingState =
+    previewEnabledModelsState.copy(
+        sort = EnabledModelsSortUi.CONTEXT,
+        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
     )
 
 internal val previewFailedModelsState =

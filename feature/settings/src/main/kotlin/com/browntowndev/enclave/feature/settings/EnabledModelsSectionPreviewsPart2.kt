@@ -101,3 +101,17 @@ private fun PreviewEnabledModelsSortContextAscending() {
     EnclaveTheme { PreviewEnabledModelsHost(previewSortContextAscendingState) }
 }
 
+@Preview(showBackground = true, name = "Enabled Models - Sort Price Ascending (Light)")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Enabled Models - Sort Price Ascending (Dark)")
+@Composable
+private fun PreviewEnabledModelsSortPriceAscending() {
+    EnclaveTheme { PreviewEnabledModelsHost(previewSortPriceAscendingState) }
+}
+
+@Preview(showBackground = true, name = "Enabled Models - Sort Context Descending (Light)")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Enabled Models - Sort Context Descending (Dark)")
+@Composable
+private fun PreviewEnabledModelsSortContextDescending() {
+    EnclaveTheme { PreviewEnabledModelsHost(previewSortContextDescendingState) }
+}
+

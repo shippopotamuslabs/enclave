@@ -1,18 +1,9 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
@@ -223,6 +214,42 @@ fun EnabledModelsSortContextAscendingTonalDarkPreview() {
     }
 }
 
+@PreviewTest
+@Preview(name = "EnabledModels SortPriceAscending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortPriceAscendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortPriceAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortPriceAscending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortPriceAscendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortPriceAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortContextDescending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortContextDescendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortContextDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortContextDescending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortContextDescendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortContextDescendingState) }
+    }
+}
+
 @Composable
 private fun EnabledModelsVariantSample(state: EnabledModelsUiState) {
     CompositionLocalProvider(
@@ -239,25 +266,15 @@ private fun EnabledModelsVariantSample(state: EnabledModelsUiState) {
 
 @Composable
 private fun EnabledModelsPickerSample() {
-    Box(modifier = Modifier.fillMaxSize()) {
-        EnabledModelsVariantSample(previewPickerModelsState)
-        Column(
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(EnclaveThemeAccessor.colors.surfaceRaised)
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-        ) {
-            // Picker body staged directly: a live modal sheet records
-            // blank in the harness (see EnclaveStagedSheet).
-            EnabledProviderPickerContent(
-                labs = previewPickerModelsState.labs,
-                selectedLab = previewPickerModelsState.selectedLab,
-                onSelect = {},
-                onDismiss = {},
-            )
-        }
+    // Picker body staged via the shared harness: a live modal sheet
+    // records blank in the harness (see EnclaveStagedSheet).
+    EnclaveStagedSheet {
+        EnabledProviderPickerContent(
+            labs = previewPickerModelsState.labs,
+            selectedLab = previewPickerModelsState.selectedLab,
+            onSelect = {},
+            onDismiss = {},
+        )
     }
 }
 
