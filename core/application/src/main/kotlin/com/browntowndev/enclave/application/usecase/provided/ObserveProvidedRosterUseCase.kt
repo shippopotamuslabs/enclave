@@ -98,9 +98,11 @@ class ObserveProvidedRosterUseCase
                 liveCatalogPort.refresh()
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // A background trigger must never crash collection;
-                // the merged snapshot keeps the prior catalog.
+                // the merged snapshot keeps the prior catalog. The
+                // catch covers any Throwable (ENC-1043 R4), including
+                // non-Exception errors a live client can raise.
             }
         }
     }

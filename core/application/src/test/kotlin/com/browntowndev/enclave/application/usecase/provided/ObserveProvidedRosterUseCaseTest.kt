@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -336,5 +337,22 @@ class ObserveProvidedRosterUseCaseTest {
 
             assertEquals(2, roster.refreshCalls)
             assertEquals(1, live.refreshCalls)
+        }
+
+    @Test
+    fun `live refresh throwing a non-exception error still emits the Remote Config snapshot`() =
+        runTest {
+            val roster = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))
+            val live = FakeLiveProvidedCatalogPort()
+            live.nextRefreshFailure = AssertionError("live exploded")
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
+
+            useCase().test {
+                val snapshot = awaitItem()
+                assertEquals(listOf("openai/gpt-5"), snapshot.roster.map { it.modelId })
+                advanceUntilIdle()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(live.refreshCalls >= 1)
         }
 }
