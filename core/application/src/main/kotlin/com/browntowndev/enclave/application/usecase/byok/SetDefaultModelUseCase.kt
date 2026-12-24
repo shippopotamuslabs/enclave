@@ -180,6 +180,16 @@ class SetDefaultModelUseCaseImpl
             target: DefaultModelTarget.Api,
         ): SetDefaultModelOutcome =
             byokEnabledModelsGuard.withLock {
+                val allowlistState = getState()
+                // Fail closed (ENC-1045 R1): re-run the pre-lock validator
+                // inside the lock so a configuration or credential deleted
+                // between the two checks returns the same rejection the
+                // validator produced pre-lock instead of falling through
+                // to the non-OpenRouter success branch.
+                val validityRejection = apiValidator.apiTargetOutcome(modelType, target.configId)
+                if (validityRejection != SetDefaultModelOutcome.Success) {
+                    return@withLock validityRejection
+                }
                 val config = apiModelRepository.getConfigurationById(target.configId)
                 val credentials =
                     config?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
@@ -188,7 +198,7 @@ class SetDefaultModelUseCaseImpl
                         SetDefaultModelOutcome.Success
                     } else {
                         byokAllowlistRejection(
-                            byokEnabledModelsState = getState(),
+                            byokEnabledModelsState = allowlistState,
                             configId = target.configId.value,
                         )
                     }
@@ -205,9 +215,18 @@ class SetDefaultModelUseCaseImpl
             target: DefaultModelTarget.Local,
         ): SetDefaultModelOutcome =
             localEnabledModelsGuard.withLock {
+                val allowlistState = getState()
+                // Fail closed (ENC-1045 R1): re-validate existence inside
+                // the lock the same way as the API path, so a local model
+                // deleted between the pre-lock check and assignment is
+                // rejected with the validator's outcome.
+                val validityRejection = localValidator.localTargetOutcome(modelType, target.configId)
+                if (validityRejection != SetDefaultModelOutcome.Success) {
+                    return@withLock validityRejection
+                }
                 val rejection =
                     localAllowlistRejection(
-                        localEnabledModelsState = getState(),
+                        localEnabledModelsState = allowlistState,
                         configId = target.configId.value,
                     )
                 if (rejection != SetDefaultModelOutcome.Success) {

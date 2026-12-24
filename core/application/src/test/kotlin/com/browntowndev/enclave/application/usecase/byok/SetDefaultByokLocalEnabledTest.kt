@@ -13,9 +13,23 @@ import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
+import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPort
+import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeGpuCapability
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
+import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -158,4 +172,169 @@ class SetDefaultByokLocalEnabledTest {
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
         }
+
+    @Test
+    fun `local seeded enabled config is admitted`() =
+        runTest {
+            val useCase =
+                build(
+                    localPort =
+                        FakeLocalEnabledModelsPort(
+                            LocalEnabledModelsState(enabledConfigIds = setOf("loc-1"), isSeeded = true),
+                        ),
+                )
+
+            val outcome = useCase(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1")))
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+        }
+
+    @Test
+    fun `api config vanishing inside the lock is rejected with no default written`() =
+        runTest {
+            val apiPort = apiPort()
+            val vanishingPort =
+                VanishingByokPort(FakeByokEnabledModelsPort()) {
+                    apiPort.seedConfigurations(emptyList())
+                }
+            val useCase =
+                SetDefaultModelTestFixture(enabledModelsGuard = EnabledModelsGuard(FakeEnabledModelsPort(EnabledModelsState()))).apply {
+                    defaultModelRepository = defaultPort
+                    apiModelRepository = apiPort
+                    byokEnabledModelsGuard = ByokEnabledModelsGuard(vanishingPort)
+                    localEnabledModelsGuard = LocalEnabledModelsGuard(FakeLocalEnabledModelsPort())
+                }.build()
+
+            val outcome = useCase(ModelType.MAIN, DefaultModelTarget.Api(ApiModelConfigurationId("cfg-or-1")))
+
+            assertEquals(
+                SetDefaultModelOutcome.MissingApiConfiguration(
+                    "Chat slot requires a valid API model configuration.",
+                ),
+                outcome,
+            )
+            assertNull(defaultPort.getDefault(ModelType.MAIN)?.apiConfigId)
+        }
+
+    @Test
+    fun `local model vanishing inside the lock is rejected with no default written`() =
+        runTest {
+            val configId = LocalModelConfigurationId(ModelPackTestFixtures.SD15_CONFIG_ID)
+            val localModelPort =
+                FakeLocalModelPort().apply {
+                    seedAssetForConfig(
+                        configId,
+                        localImageAsset(configId, LocalImageGenerationModelRegistry.SD15_QNN_SHA256),
+                    )
+                }
+            val vanishingPort =
+                VanishingLocalPort(FakeLocalEnabledModelsPort()) {
+                    localModelPort.clearAll()
+                }
+            val useCase =
+                SetDefaultModelTestFixture(enabledModelsGuard = EnabledModelsGuard(FakeEnabledModelsPort(EnabledModelsState()))).apply {
+                    defaultModelRepository = defaultPort
+                    apiModelRepository = apiPort()
+                    localModelRepository = localModelPort
+                    gpuCapabilityPort = FakeGpuCapability().apply { localImageGenerationSupported = true }
+                    modelPackVerifierPort =
+                        FakeModelPackVerifierPort().apply {
+                            completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                                ModelPackCompleteness(
+                                    packId = ModelPackTestFixtures.PACK_ID,
+                                    installedCount = 1,
+                                    totalCount = 1,
+                                    isComplete = true,
+                                    members = emptyList(),
+                                )
+                        }
+                    byokEnabledModelsGuard = ByokEnabledModelsGuard(FakeByokEnabledModelsPort())
+                    localEnabledModelsGuard = LocalEnabledModelsGuard(vanishingPort)
+                }.build()
+
+            val outcome = useCase(ModelType.IMAGE_GENERATION, DefaultModelTarget.Local(configId))
+
+            assertEquals(
+                SetDefaultModelOutcome.MissingLocalModel(
+                    "Image generation slot requires a registered local model configuration.",
+                ),
+                outcome,
+            )
+            assertNull(defaultPort.getDefault(ModelType.IMAGE_GENERATION)?.localConfigId)
+        }
+
+    private fun localImageAsset(
+        configId: LocalModelConfigurationId,
+        sha256: String,
+    ): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("local-model"),
+                    displayName = "Local Model",
+                    huggingFaceModelName = "local/model",
+                    remoteFileName = "model.gguf",
+                    localFileName = "model.gguf",
+                    sha256 = sha256,
+                    sizeInBytes = 100L,
+                    modelFileFormat = ModelFileFormat.GGUF,
+                ),
+            configurations =
+                listOf(
+                    LocalModelConfiguration(
+                        id = configId,
+                        localModelId = LocalModelId("local-model"),
+                        displayName = "Default",
+                        maxTokens = 512,
+                        contextWindow = 4096,
+                        temperature = 0.7,
+                        topP = 0.95,
+                        topK = 40,
+                        repetitionPenalty = 1.0,
+                        systemPrompt = "",
+                    ),
+                ),
+        )
+
+    /** Byok port whose [getState] runs [onGetState] first, simulating a config deleted mid-assignment. */
+    private class VanishingByokPort(
+        private val delegate: FakeByokEnabledModelsPort,
+        private val onGetState: () -> Unit,
+    ) : ByokEnabledModelsPort {
+        override fun observeState(): Flow<ByokEnabledModelsState> = delegate.observeState()
+
+        override suspend fun getState(): ByokEnabledModelsState {
+            onGetState()
+            return delegate.getState()
+        }
+
+        override suspend fun setModelEnabled(
+            configId: String,
+            enabled: Boolean,
+            unseededBaselineIds: Set<String>,
+        ) = delegate.setModelEnabled(configId, enabled, unseededBaselineIds)
+
+        override suspend fun clear() = delegate.clear()
+    }
+
+    /** Local port whose [getState] runs [onGetState] first, simulating a model deleted mid-assignment. */
+    private class VanishingLocalPort(
+        private val delegate: FakeLocalEnabledModelsPort,
+        private val onGetState: suspend () -> Unit,
+    ) : LocalEnabledModelsPort {
+        override fun observeState(): Flow<LocalEnabledModelsState> = delegate.observeState()
+
+        override suspend fun getState(): LocalEnabledModelsState {
+            onGetState()
+            return delegate.getState()
+        }
+
+        override suspend fun setModelEnabled(
+            configId: String,
+            enabled: Boolean,
+            unseededBaselineIds: Set<String>,
+        ) = delegate.setModelEnabled(configId, enabled, unseededBaselineIds)
+
+        override suspend fun clear() = delegate.clear()
+    }
 }
