@@ -20,14 +20,14 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 internal fun providedStaticRejection(
     modelType: ModelType,
     providedModelId: String,
-    rosterModelIds: Set<String>,
+    catalogModelIds: Set<String>,
 ): SetDefaultModelOutcome {
     if (!modelType.isProvidedEligible) {
         return SetDefaultModelOutcome.InvalidAssignment(
             "Provided models can only be assigned to chat slots.",
         )
     }
-    if (providedModelId !in rosterModelIds) {
+    if (providedModelId !in catalogModelIds) {
         return SetDefaultModelOutcome.InvalidAssignment(
             "Provided model '$providedModelId' is not in the available catalog.",
         )

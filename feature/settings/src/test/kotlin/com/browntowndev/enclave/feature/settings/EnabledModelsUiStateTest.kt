@@ -202,6 +202,66 @@ class EnabledModelsUiStateTest {
     }
 
     @Test
+    fun `seeded allowlist keeps unseen live catalog models disabled`() {
+        // ENC-1043: the catalog grows by one live-only model; a store
+        // seeded with the previous default set must not auto-enable it.
+        val grownCatalog =
+            catalog +
+                ProvidedRosterModel(
+                    modelId = "acme/new-model",
+                    displayName = "Acme: New Model",
+                    isMultimodal = false,
+                    contextLength = 128000,
+                    promptUsdPerMillion = 0.5,
+                    completionUsdPerMillion = 2.0,
+                    supportsReasoning = false,
+                )
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(enabledModelIds = defaultEnabledIds, isSeeded = true),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = grownCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertEquals(4, state.totalCount)
+        assertEquals(3, state.enabledCount)
+        assertTrue(!state.models.single { it.id == "acme/new-model" }.isEnabled)
+    }
+
+    @Test
+    fun `unseeded allowlist intersects defaults with the grown live catalog`() {
+        // ENC-1043: unseeded stores fall back to the RC default set, so
+        // a live-only model outside that set starts disabled while the
+        // default models stay enabled.
+        val grownCatalog =
+            catalog +
+                ProvidedRosterModel(
+                    modelId = "acme/new-model",
+                    displayName = "Acme: New Model",
+                    isMultimodal = false,
+                    contextLength = 128000,
+                    promptUsdPerMillion = 0.5,
+                    completionUsdPerMillion = 2.0,
+                    supportsReasoning = false,
+                )
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = grownCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertEquals(4, state.totalCount)
+        assertEquals(3, state.enabledCount)
+        assertTrue(!state.models.single { it.id == "acme/new-model" }.isEnabled)
+        assertTrue(state.models.filter { it.id != "acme/new-model" }.all { it.isEnabled })
+    }
+
+    @Test
     fun `partner line is the verbatim catalog line`() {
         assertEquals("Runs on partner infrastructure via OpenRouter", ENABLED_MODELS_PARTNER_LINE)
     }

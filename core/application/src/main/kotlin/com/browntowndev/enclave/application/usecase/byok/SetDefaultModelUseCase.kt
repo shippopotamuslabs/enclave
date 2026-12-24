@@ -168,11 +168,14 @@ class SetDefaultModelUseCaseImpl
             modelType: ModelType,
             target: DefaultModelTarget.Provided,
         ): SetDefaultModelOutcome {
+            // Membership is checked against the merged catalog
+            // (ENC-1043): live rows when fetched, Remote Config roster
+            // otherwise — the same snapshot settings and presets read.
             val staticRejection =
                 providedStaticRejection(
                     modelType = modelType,
                     providedModelId = target.catalogId,
-                    rosterModelIds = observeProvidedRoster.current().roster.map { it.modelId }.toSet(),
+                    catalogModelIds = observeProvidedRoster.current().roster.map { it.modelId }.toSet(),
                 )
             if (staticRejection != SetDefaultModelOutcome.Success) {
                 return staticRejection
