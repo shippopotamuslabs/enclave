@@ -40,6 +40,15 @@ class ObserveProvidedRosterUseCase
                 }.collect { send(it) }
             }
 
+        /**
+         * Observes the merged snapshot without triggering a refresh
+         * (ENC-1077 detail screen: zero fetches on open).
+         */
+        fun observeCurrent(): Flow<ProvidedRosterSnapshot> =
+            combine(providedCatalogPort.snapshot, liveCatalogPort.state) { rosterSnapshot, liveState ->
+                mergeProvidedCatalog(rosterSnapshot, liveState)
+            }
+
         /** The current merged snapshot without collecting the flow. */
         fun current(): ProvidedRosterSnapshot =
             mergeProvidedCatalog(providedCatalogPort.snapshot.value, liveCatalogPort.state.value)

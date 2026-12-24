@@ -7,8 +7,10 @@ import org.junit.jupiter.api.Test
 class ApiModelPricingFormatTest {
     @Test
     fun `formatUsdPerMillion formats normalized prices without scientific notation`() {
-        assertEquals("2", ApiModelPricingFormat.formatUsdPerMillion(2.0))
-        assertEquals("0.2", ApiModelPricingFormat.formatUsdPerMillion(0.2))
+        assertEquals("2.00", ApiModelPricingFormat.formatUsdPerMillion(2.0))
+        assertEquals("0.20", ApiModelPricingFormat.formatUsdPerMillion(0.2))
+        assertEquals("0.00", ApiModelPricingFormat.formatUsdPerMillion(0.0))
+        assertEquals("1.2345", ApiModelPricingFormat.formatUsdPerMillion(1.2345))
         assertEquals("1,234.5678", ApiModelPricingFormat.formatUsdPerMillion(1234.5678))
     }
 
@@ -30,6 +32,6 @@ class ApiModelPricingFormatTest {
     @Test
     fun `displayUsdPerMillion shows em dash when missing`() {
         assertEquals("—", ApiModelPricingFormat.displayUsdPerMillion(null))
-        assertEquals("$0.2 / 1M tokens", ApiModelPricingFormat.displayUsdPerMillion(0.2))
+        assertEquals("$0.20 / 1M tokens", ApiModelPricingFormat.displayUsdPerMillion(0.2))
     }
 }

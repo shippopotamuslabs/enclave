@@ -1302,8 +1302,8 @@ class OnboardingViewModelTest {
             assertEquals("32000", preset.contextWindow)
             assertEquals("1024", preset.maxTokens)
             assertTrue(preset.isMultimodal)
-            assertEquals("2.5", preset.promptPriceUsdPerMillion)
-            assertEquals("10", preset.completionPriceUsdPerMillion)
+            assertEquals("2.50", preset.promptPriceUsdPerMillion)
+            assertEquals("10.00", preset.completionPriceUsdPerMillion)
             assertEquals(ApiReasoningEffortUi.LOW, preset.reasoningEffort)
         }
 

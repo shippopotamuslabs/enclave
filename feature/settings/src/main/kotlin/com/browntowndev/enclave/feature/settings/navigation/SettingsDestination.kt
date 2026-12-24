@@ -10,6 +10,7 @@ object SettingsDestination {
     const val LOCAL_MODEL_CONFIGURE = "local_model_configure"
     const val BYOK_CUSTOM_HEADERS = "byok_custom_headers"
     const val MODEL_CONFIGURE = "model_configure/{modelType}"
+    const val PROVIDED_MODEL_CONFIGURE = "provided_model_configure/{modelId}"
     const val MODEL_DOWNLOAD = "model_download"
     const val CONNECTORS = "connectors"
     const val CONNECTOR_GITHUB = "connectors/github"

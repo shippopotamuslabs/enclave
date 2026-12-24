@@ -130,6 +130,14 @@ internal val previewEmptySearchState =
         enabledCount = 1,
     )
 
+internal val previewProvidersDownModelsState =
+    previewEnabledModelsState.copy(
+        models =
+            previewEnabledModelsState.models.mapIndexed { index, model ->
+                if (index == 0) model.copy(allProvidersDown = true) else model
+            },
+    )
+
 internal val previewFailedModelsState =
     EnabledModelsUiState(
         tab = ModelConfigurationTabUi.ENABLED_MODELS,
@@ -176,6 +184,13 @@ private fun PreviewEnabledModelsHost(state: EnabledModelsUiState) {
 @Composable
 private fun PreviewEnabledModelsList() {
     EnclaveTheme { PreviewEnabledModelsHost(previewEnabledModelsState) }
+}
+
+@Preview(showBackground = true, name = "Enabled Models - Providers Down (Light)")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Enabled Models - Providers Down (Dark)")
+@Composable
+private fun PreviewEnabledModelsProvidersDown() {
+    EnclaveTheme { PreviewEnabledModelsHost(previewProvidersDownModelsState) }
 }
 
 @Preview(showBackground = true, name = "Enabled Models - Failed (Light)")

@@ -43,6 +43,7 @@ fun EnclaveChevronCard(
     footer: String? = null,
     isMultimodal: Boolean = false,
     badges: List<String> = emptyList(),
+    showProvidersDownChip: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -66,6 +67,7 @@ fun EnclaveChevronCard(
                 footer = footer,
                 isMultimodal = isMultimodal,
                 badges = badges,
+                showProvidersDownChip = showProvidersDownChip,
             )
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -76,6 +78,8 @@ fun EnclaveChevronCard(
     }
 }
 
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
     title: String,
@@ -83,6 +87,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
     footer: String?,
     isMultimodal: Boolean,
     badges: List<String> = emptyList(),
+    showProvidersDownChip: Boolean = false,
 ) {
     Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -110,8 +115,8 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        if (badges.isNotEmpty()) {
-            ChevronCardBadges(badges = badges)
+        if (badges.isNotEmpty() || showProvidersDownChip) {
+            ChevronCardBadges(badges = badges, showProvidersDownChip = showProvidersDownChip)
         }
         if (footer != null) {
             Text(
@@ -125,11 +130,18 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
 }
 
 @Composable
-private fun ChevronCardBadges(badges: List<String>) {
+private fun ChevronCardBadges(
+    badges: List<String>,
+    showProvidersDownChip: Boolean = false,
+) {
     Row(
         modifier = Modifier.padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (showProvidersDownChip) {
+            ProvidersDownChip()
+        }
         badges.forEach { badge ->
             Text(
                 text = badge,

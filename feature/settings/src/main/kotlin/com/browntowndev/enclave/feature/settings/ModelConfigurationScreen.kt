@@ -29,6 +29,7 @@ import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
 @Composable
 internal fun ModelConfigurationRoute(
     onNavigateBack: () -> Unit,
+    onOpenProvidedModel: (String) -> Unit = {},
     viewModel: ModelConfigurationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -51,6 +52,7 @@ internal fun ModelConfigurationRoute(
         onToggleByokModelEnabled = viewModel::onToggleByokModelEnabled,
         onToggleLocalModelEnabled = viewModel::onToggleLocalModelEnabled,
         onRetryEnabledModelsCatalog = viewModel::onRetryEnabledModelsCatalog,
+        onOpenProvidedModel = onOpenProvidedModel,
     )
 }
 
@@ -74,6 +76,7 @@ fun ModelConfigurationScreen(
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onRetryEnabledModelsCatalog: () -> Unit = {},
+    onOpenProvidedModel: (String) -> Unit = {},
 ) {
     // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
     // with an EnclaveGlassHost above and the Tonal family, the content
@@ -123,6 +126,7 @@ fun ModelConfigurationScreen(
                 onToggleEnabledModel = onToggleEnabledModel,
                 onToggleByokModelEnabled = onToggleByokModelEnabled,
                 onToggleLocalModelEnabled = onToggleLocalModelEnabled,
+                onOpenProvidedModel = onOpenProvidedModel,
                 onRetryCatalog = onRetryEnabledModelsCatalog,
                 modifier = Modifier.weight(1f),
             )

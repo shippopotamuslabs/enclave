@@ -2,7 +2,10 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
+import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.serialization.json.JsonObject
@@ -25,6 +28,8 @@ import okhttp3.Response
  * (ENC-942) — this client keeps only its log line, messages, and its
  * status/code-kind HTTP-error mapping.
  */
+// ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
+@Suppress("LongParameterList")
 internal class ProvidedInferenceServiceImpl(
     private val catalogModelId: String,
     private val modelType: ModelType,
@@ -32,6 +37,7 @@ internal class ProvidedInferenceServiceImpl(
     endpointPort: ProvidedEndpointsPort,
     loggingPort: LoggingPort,
     okHttpClient: OkHttpClient = OkHttpClient(),
+    private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
 ) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, loggingPort, okHttpClient) {
     override val logTag: String get() = TAG
 
@@ -43,7 +49,14 @@ internal class ProvidedInferenceServiceImpl(
 
     override fun turnDebugMessage(): String = "Provided turn modelType=$modelType model=$catalogModelId"
 
-    override fun wrapRequestBody(innerBody: JsonObject): JsonObject = innerBody
+    override fun wrapRequestBody(innerBody: JsonObject): JsonObject {
+        val modelId =
+            ProvidedProviderBlockSerializer.modelIdOf(innerBody) ?: catalogModelId
+        val configuration =
+            providedModelRoutingPort.snapshot.value[modelId]
+                ?: OpenRouterRoutingConfiguration()
+        return ProvidedProviderBlockSerializer.attach(innerBody, configuration)
+    }
 
     override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
         val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)

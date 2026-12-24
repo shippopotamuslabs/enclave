@@ -49,6 +49,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedIt
                 },
             isMultimodal = asset.isMultimodal,
             badges = if (showChips) asset.providedPickerBadges() else emptyList(),
+            showProvidersDownChip = asset.allProvidersDown,
             onClick = { onSelectionChange(AssignmentSelection.Provided(asset.modelId)) },
         )
     }
@@ -232,7 +233,12 @@ private fun PreviewAssignmentSelectionContent() {
     }
 }
 
-@Preview(showBackground = true, name = "Assignment Selection Provided")
+@Preview(showBackground = true, name = "Assignment Selection Provided (Light)")
+@Preview(
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+    name = "Assignment Selection Provided (Dark)",
+)
 @Composable
 private fun PreviewAssignmentSelectionProvided() {
     EnclaveTheme {
@@ -254,6 +260,16 @@ private fun PreviewAssignmentSelectionProvided() {
                     ProvidedModelAssetUi(
                         modelId = "deepseek/deepseek-chat-v3.1",
                         displayName = "DeepSeek: DeepSeek V3.1",
+                    ),
+                    ProvidedModelAssetUi(
+                        modelId = "meta-llama/llama-3.3-70b-instruct",
+                        displayName = "Meta Llama: Llama 3.3 70B Instruct",
+                        isMultimodal = true,
+                        contextLength = 131072,
+                        promptUsdPerMillion = 0.59,
+                        completionUsdPerMillion = 0.79,
+                        supportsReasoning = true,
+                        allProvidersDown = true,
                     ),
                 ),
             selectedProvidedModelId = "openai/gpt-5",

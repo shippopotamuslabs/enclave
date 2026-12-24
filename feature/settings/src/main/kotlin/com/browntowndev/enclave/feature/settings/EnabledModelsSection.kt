@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.ProvidersDownChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
@@ -60,6 +62,7 @@ internal fun EnabledModelsList(
     onToggleEnabledModel: (String, Boolean) -> Unit,
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onOpenProvidedModel: (String) -> Unit = {},
     onRetryCatalog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -84,6 +87,7 @@ internal fun EnabledModelsList(
                 onLabChange = onLabChange,
                 onSortChange = onSortChange,
                 onToggleEnabledModel = onToggleEnabledModel,
+                onOpenProvidedModel = onOpenProvidedModel,
             )
         } else {
             item(key = "enabled-models-catalog-status") {
@@ -225,6 +229,7 @@ private fun LazyListScope.enabledModelsCountItem(state: EnabledModelsUiState) {
 private fun EnabledModelRow(
     model: EnabledModelUi,
     onCheckedChange: (Boolean) -> Unit,
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier =
@@ -238,7 +243,13 @@ private fun EnabledModelRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+        Column(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+        ) {
             Text(
                 text = model.displayName,
                 style = EnclaveThemeAccessor.spec.typography.titleMedium,
@@ -254,12 +265,9 @@ private fun EnabledModelRow(
                         "Assigned to ${slots.joinToString()}"
                     },
                 )
-            detailLines.forEach { line ->
-                Text(
-                    text = line,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
+            ModelDetailLines(detailLines)
+            if (model.allProvidersDown) {
+                ProvidersDownChip()
             }
         }
         EnclaveSwitch(
@@ -286,12 +294,15 @@ private fun EnabledModelsStatusBox(
     }
 }
 
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 private fun LazyListScope.enabledModelsProvidedItems(
     state: EnabledModelsUiState,
     onSearchQueryChange: (String) -> Unit,
     onLabChange: (String?) -> Unit,
     onSortChange: (EnabledModelsSortUi) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
+    onOpenProvidedModel: (String) -> Unit = {},
 ) {
     enabledModelsHeaderItems(
         state = state,
@@ -312,6 +323,7 @@ private fun LazyListScope.enabledModelsProvidedItems(
             EnabledModelRow(
                 model = model,
                 onCheckedChange = { enabled -> onToggleEnabledModel(model.id, enabled) },
+                onClick = { onOpenProvidedModel(model.id) },
             )
         }
     }

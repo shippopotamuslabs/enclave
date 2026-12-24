@@ -661,4 +661,23 @@ class EnabledModelsUiStateTest {
         assertEquals(EnabledModelsCatalogStatusUi.LOADED, loaded.catalogStatus)
         assertEquals(1_700_000_000_000L, loaded.builtAtMillis)
     }
+
+    @Test
+    fun `allProvidersDown flows from roster model to provided row only`() {
+        val downCatalog =
+            catalog.mapIndexed { index, model ->
+                if (index == 0) model.copy(allProvidersDown = true) else model
+            }
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = downCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertTrue(state.models.first { it.id == "openai/gpt-5" }.allProvidersDown)
+        assertTrue(state.models.filter { it.id != "openai/gpt-5" }.none { it.allProvidersDown })
+    }
 }
