@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
@@ -37,7 +38,7 @@ internal class ModelConfigurationViewModel
     @Inject
     constructor(
         private val assignmentsDelegate: SettingsAssignmentsDelegate,
-        settingsUseCases: SettingsUseCases,
+        private val settingsUseCases: SettingsUseCases,
         private val settingsUiStateFactory: SettingsUiStateFactory,
         observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
         internal val assignmentHolder: AssignmentStateHolder,
@@ -141,4 +142,10 @@ internal class ModelConfigurationViewModel
             configId,
             enabled,
         )
+
+        fun onRetryEnabledModelsCatalog() {
+            viewModelScope.launch {
+                settingsUseCases.assignments.observeProvidedRoster.refresh()
+            }
+        }
     }

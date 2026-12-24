@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.EnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import java.util.Locale
@@ -86,6 +87,14 @@ internal data class LocalEnabledModelCatalogEntry(
  * (unfiltered), so the headline moves with every subsection toggle;
  * per-subsection counts stay separate.
  */
+internal fun ProvidedCatalogLoadState.toUiStatus(): EnabledModelsCatalogStatusUi =
+    when (this) {
+        ProvidedCatalogLoadState.Loading -> EnabledModelsCatalogStatusUi.LOADING
+        ProvidedCatalogLoadState.SignedOut -> EnabledModelsCatalogStatusUi.SIGNED_OUT
+        is ProvidedCatalogLoadState.Loaded -> EnabledModelsCatalogStatusUi.LOADED
+        is ProvidedCatalogLoadState.Failed -> EnabledModelsCatalogStatusUi.FAILED
+    }
+
 internal fun buildEnabledModelsUiState(
     enabledState: EnabledModelsState,
     transient: EnabledModelsTransientState,
@@ -96,6 +105,7 @@ internal fun buildEnabledModelsUiState(
     byokCatalog: List<ByokEnabledModelCatalogEntry> = emptyList(),
     localState: LocalEnabledModelsState = LocalEnabledModelsState(),
     localCatalog: List<LocalEnabledModelCatalogEntry> = emptyList(),
+    catalogState: ProvidedCatalogLoadState = ProvidedCatalogLoadState.Loaded(catalog),
 ): EnabledModelsUiState {
     val rows = providedSortableRows(catalog, enabledState, defaultEnabledIds, defaultModels)
     val query = transient.searchQuery.trim().lowercase(Locale.US)
@@ -116,6 +126,8 @@ internal fun buildEnabledModelsUiState(
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
     return EnabledModelsUiState(
         tab = transient.tab,
+        catalogStatus = catalogState.toUiStatus(),
+        builtAtMillis = (catalogState as? ProvidedCatalogLoadState.Loaded)?.builtAtMillis,
         searchQuery = transient.searchQuery,
         selectedLab = transient.selectedLab,
         labs = rows.map { it.ui.lab }.distinct().sorted(),

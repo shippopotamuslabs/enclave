@@ -3,6 +3,8 @@ package com.browntowndev.enclave.application.usecase.provided
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogFailureReason
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import kotlinx.coroutines.CancellationException
@@ -80,7 +82,7 @@ class ObserveProvidedRosterUseCaseTest {
         }
 
     @Test
-    fun `current returns the single atomic snapshot`() {
+    fun `current returns empty roster with Loading state when live catalog has not loaded`() {
         val fake =
             FakeProvidedCatalogPort(
                 initialRoster = listOf(model("openai/gpt-5")),
@@ -90,12 +92,12 @@ class ObserveProvidedRosterUseCaseTest {
 
         assertEquals(
             ProvidedRosterSnapshot(
-                roster = listOf(model("openai/gpt-5")),
+                roster = emptyList(),
                 defaultEnabledModelIds = setOf("openai/gpt-5"),
+                catalogState = ProvidedCatalogLoadState.Loading,
             ),
             useCase.current(),
         )
-        assertEquals(useCase.current(), fake.snapshot.value)
     }
 
     @Test
@@ -105,7 +107,8 @@ class ObserveProvidedRosterUseCaseTest {
                 initialRoster = listOf(model("openai/gpt-5")),
                 initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
             )
-            val live = FakeLiveProvidedCatalogPort(initialCatalog = listOf(model("openai/gpt-5"), model("acme/new-model")))
+            val liveModels = listOf(model("openai/gpt-5"), model("acme/new-model"))
+            val live = FakeLiveProvidedCatalogPort(initialCatalog = liveModels)
             val useCase = ObserveProvidedRosterUseCase(roster, live)
 
             useCase().test {
@@ -116,35 +119,48 @@ class ObserveProvidedRosterUseCaseTest {
             }
             assertEquals(
                 ProvidedRosterSnapshot(
-                    roster = listOf(model("openai/gpt-5"), model("acme/new-model")),
+                    roster = liveModels,
                     defaultEnabledModelIds = setOf("openai/gpt-5"),
+                    catalogState = ProvidedCatalogLoadState.Loaded(liveModels),
                 ),
                 useCase.current(),
             )
         }
 
     @Test
-    fun `empty live catalog falls back to the Remote Config roster`() =
+    fun `failed live catalog returns Failed state and zero roster models`() =
         runTest {
             val roster = FakeProvidedCatalogPort(
                 initialRoster = listOf(model("openai/gpt-5")),
                 initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
             )
-            val useCase = ObserveProvidedRosterUseCase(roster, FakeLiveProvidedCatalogPort())
+            val failedState = ProvidedCatalogLoadState.Failed(ProvidedCatalogFailureReason.HTTP_ERROR, httpStatus = 502)
+            val live = FakeLiveProvidedCatalogPort(initialState = failedState)
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
 
             useCase().test {
                 val snapshot = awaitItem()
-                assertEquals(listOf("openai/gpt-5"), snapshot.roster.map { it.modelId })
+                assertTrue(snapshot.roster.isEmpty())
+                assertEquals(failedState, snapshot.catalogState)
                 assertEquals(setOf("openai/gpt-5"), snapshot.defaultEnabledModelIds)
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals(
-                ProvidedRosterSnapshot(
-                    roster = listOf(model("openai/gpt-5")),
-                    defaultEnabledModelIds = setOf("openai/gpt-5"),
-                ),
-                useCase.current(),
+            assertTrue(useCase.current().roster.isEmpty())
+            assertEquals(failedState, useCase.current().catalogState)
+        }
+
+    @Test
+    fun `signed out live catalog returns SignedOut state and zero roster models`() =
+        runTest {
+            val roster = FakeProvidedCatalogPort(
+                initialRoster = listOf(model("openai/gpt-5")),
+                initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
             )
+            val live = FakeLiveProvidedCatalogPort(initialState = ProvidedCatalogLoadState.SignedOut)
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
+
+            assertTrue(useCase.current().roster.isEmpty())
+            assertEquals(ProvidedCatalogLoadState.SignedOut, useCase.current().catalogState)
         }
 
     @Test
@@ -155,10 +171,9 @@ class ObserveProvidedRosterUseCaseTest {
             val useCase = ObserveProvidedRosterUseCase(roster, live)
 
             useCase().test {
-                // First emission is the RC fallback; it must arrive even
-                // though the live refresh has not landed any rows.
                 val first = awaitItem()
-                assertEquals(listOf("openai/gpt-5"), first.roster.map { it.modelId })
+                assertTrue(first.roster.isEmpty())
+                assertEquals(ProvidedCatalogLoadState.Loading, first.catalogState)
                 cancelAndIgnoreRemainingEvents()
             }
             assertTrue(live.refreshCalls >= 1)
@@ -217,7 +232,7 @@ class ObserveProvidedRosterUseCaseTest {
         }
 
     @Test
-    fun `clearing live catalog falls merged snapshot back to Remote Config`() =
+    fun `clearing live catalog transitions snapshot to SignedOut with zero models`() =
         runTest {
             val roster =
                 FakeProvidedCatalogPort(
@@ -231,11 +246,12 @@ class ObserveProvidedRosterUseCaseTest {
 
             live.clear()
 
-            assertEquals(listOf("openai/gpt-5"), useCase.current().roster.map { it.modelId })
+            assertTrue(useCase.current().roster.isEmpty())
+            assertEquals(ProvidedCatalogLoadState.SignedOut, useCase.current().catalogState)
         }
 
     @Test
-    fun `live catalog landing after collection starts emits a second merged snapshot`() =
+    fun `live catalog landing after collection starts transitions from Loading to Loaded`() =
         runTest {
             val roster =
                 FakeProvidedCatalogPort(
@@ -247,12 +263,14 @@ class ObserveProvidedRosterUseCaseTest {
 
             useCase().test {
                 val first = awaitItem()
-                assertEquals(listOf("openai/gpt-5"), first.roster.map { it.modelId })
+                assertTrue(first.roster.isEmpty())
+                assertEquals(ProvidedCatalogLoadState.Loading, first.catalogState)
 
-                live.updateCatalog(listOf(model("acme/new-model")))
+                live.updateCatalog(listOf(model("acme/new-model")), builtAtMillis = 1234L)
 
                 val second = awaitItem()
                 assertEquals(listOf("acme/new-model"), second.roster.map { it.modelId })
+                assertEquals(1234L, (second.catalogState as ProvidedCatalogLoadState.Loaded).builtAtMillis)
                 assertEquals(setOf("openai/gpt-5"), second.defaultEnabledModelIds)
                 cancelAndIgnoreRemainingEvents()
             }
@@ -340,7 +358,7 @@ class ObserveProvidedRosterUseCaseTest {
         }
 
     @Test
-    fun `live refresh throwing a non-exception error still emits the Remote Config snapshot`() =
+    fun `live refresh throwing a non-exception error never substitutes Remote Config roster`() =
         runTest {
             val roster = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))
             val live = FakeLiveProvidedCatalogPort()
@@ -349,7 +367,7 @@ class ObserveProvidedRosterUseCaseTest {
 
             useCase().test {
                 val snapshot = awaitItem()
-                assertEquals(listOf("openai/gpt-5"), snapshot.roster.map { it.modelId })
+                assertTrue(snapshot.roster.isEmpty())
                 advanceUntilIdle()
                 cancelAndIgnoreRemainingEvents()
             }

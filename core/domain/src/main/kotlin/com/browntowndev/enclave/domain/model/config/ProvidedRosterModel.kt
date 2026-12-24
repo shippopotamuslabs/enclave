@@ -22,5 +22,9 @@ data class ProvidedRosterModel(
     val completionUsdPerMillion: Double,
     /** Mirrors the roster `capabilities.reasoning` flag. */
     val supportsReasoning: Boolean,
+    /** Provider endpoints from the merged live catalog (ENC-1082). */
+    val endpoints: List<OpenRouterModelEndpoint> = emptyList(),
+    /** True when the model has endpoint data and every endpoint has a known down status (status < 0). */
+    val allProvidersDown: Boolean = false,
 )
 

@@ -50,6 +50,7 @@ internal fun ModelConfigurationRoute(
         onToggleEnabledModel = viewModel::onToggleEnabledModel,
         onToggleByokModelEnabled = viewModel::onToggleByokModelEnabled,
         onToggleLocalModelEnabled = viewModel::onToggleLocalModelEnabled,
+        onRetryEnabledModelsCatalog = viewModel::onRetryEnabledModelsCatalog,
     )
 }
 
@@ -72,6 +73,7 @@ fun ModelConfigurationScreen(
     onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onRetryEnabledModelsCatalog: () -> Unit = {},
 ) {
     // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
     // with an EnclaveGlassHost above and the Tonal family, the content
@@ -121,6 +123,7 @@ fun ModelConfigurationScreen(
                 onToggleEnabledModel = onToggleEnabledModel,
                 onToggleByokModelEnabled = onToggleByokModelEnabled,
                 onToggleLocalModelEnabled = onToggleLocalModelEnabled,
+                onRetryCatalog = onRetryEnabledModelsCatalog,
                 modifier = Modifier.weight(1f),
             )
         } else {

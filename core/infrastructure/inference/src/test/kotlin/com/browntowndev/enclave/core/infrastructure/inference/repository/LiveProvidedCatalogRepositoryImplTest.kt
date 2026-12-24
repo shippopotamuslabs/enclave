@@ -133,6 +133,76 @@ class LiveProvidedCatalogRepositoryImplTest {
         }
 
     @Test
+    fun `refresh parses builtAt endpoints and allProvidersDown from merged payload`() =
+        runTest {
+            val script =
+                Script().apply {
+                    body =
+                        """{"builtAt":1700000000000,"models":[
+                        {"id":"nvidia/nemotron:free","name":"Nemotron Free","endpoints":[
+                            {"name":"Nvidia | n","providerName":"Nvidia","tag":"nvidia","quantization":"fp8","status":-2,"contextLength":1000000,"maxCompletionTokens":131072,"pricing":{"promptUsdPerMillion":0,"completionUsdPerMillion":0},"uptimeLast30m":10.5,"uptimeLast1d":88.0}
+                        ]},
+                        {"id":"openai/gpt-5","name":"GPT-5","endpoints":[
+                            {"name":"OpenAI | g","providerName":"OpenAI","tag":"openai","status":0,"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}},
+                            {"name":"Other | g","providerName":"Other","tag":"other","pricing":{"promptUsdPerMillion":2.0,"completionUsdPerMillion":12.0}}
+                        ]}
+                        ]}"""
+                }
+            val repo = repoWith(script)
+
+            repo.refresh()
+
+            val loaded = repo.state.value as com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Loaded
+            assertEquals(1700000000000L, loaded.builtAtMillis)
+            assertTrue(loaded.models[0].allProvidersDown)
+            assertEquals(-2, loaded.models[0].endpoints.single().status)
+            assertEquals(88.0, loaded.models[0].endpoints.single().uptime1d)
+            assertEquals(false, loaded.models[1].allProvidersDown)
+            assertNull(loaded.models[1].endpoints[1].status)
+        }
+
+    @Test
+    fun `refresh emits Failed with classified reason when initial load fails`() =
+        runTest {
+            val httpRepo = repoWith(Script().apply { status = 502; body = """{"error":{"code":"upstream_error"}}""" })
+            httpRepo.refresh()
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Failed(
+                    com.browntowndev.enclave.domain.model.config.ProvidedCatalogFailureReason.HTTP_ERROR,
+                    httpStatus = 502,
+                ),
+                httpRepo.state.value,
+            )
+
+            val malformedRepo = repoWith(Script().apply { body = """{"nope":true}""" })
+            malformedRepo.refresh()
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Failed(
+                    com.browntowndev.enclave.domain.model.config.ProvidedCatalogFailureReason.MALFORMED_PAYLOAD,
+                ),
+                malformedRepo.state.value,
+            )
+
+            val signedOutRepo = repoWith(token = null)
+            signedOutRepo.refresh()
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.SignedOut,
+                signedOutRepo.state.value,
+            )
+        }
+
+    @Test
+    fun `forceRefresh sends refresh true body and bypasses cooldown`() =
+        runTest {
+            val repo = repoWith(Script())
+            repo.minRefreshIntervalMillis = 60_000L
+            repo.refresh()
+            repo.refresh(forceRefresh = true)
+            assertEquals("""{"refresh":true}""", capturedBody)
+            assertEquals(2, requestCount.get())
+        }
+
+    @Test
     fun `refresh keeps prior catalog on http errors same instance`() =
         runTest {
             val script = Script()
