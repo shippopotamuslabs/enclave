@@ -35,6 +35,19 @@ class ObserveProvidedRosterUseCaseTest {
         }
 
     @Test
+    fun `second start does not launch a second refresh`() =
+        runTest {
+            val fake = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))
+            val useCase = ObserveProvidedRosterUseCase(fake)
+
+            useCase.start(TestScope(testScheduler))
+            useCase.start(TestScope(testScheduler))
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(1, fake.refreshCalls)
+        }
+
+    @Test
     fun `current returns the single atomic snapshot`() {
         val fake =
             FakeProvidedCatalogPort(

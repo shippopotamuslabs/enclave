@@ -115,6 +115,39 @@ class ProvidedRosterJsonParserTest {
     }
 
     @Test
+    fun `parity - string enabled makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":"true","contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
+    fun `parity - missing enabled makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
+    fun `parity - string pricing makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":true,"contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":"1.25","completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
+    fun `parity - string contextLength makes the payload unusable`() {
+        val raw =
+            """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":true,"contextLength":"400000","maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""
+        assertNull(parseProvidedModelsJson(raw))
+    }
+
+    @Test
+    fun `parity - contextLength above Int MAX makes the payload unusable`() {
+        assertNull(parseProvidedModelsJson(payload(roster = entry(contextLength = 3000000000L))))
+    }
+
+    @Test
     fun `parity - empty defaultEnabledIds with a valid roster stays valid`() {
         val parsed = parseProvidedModelsJson(payload(defaults = ""))
 

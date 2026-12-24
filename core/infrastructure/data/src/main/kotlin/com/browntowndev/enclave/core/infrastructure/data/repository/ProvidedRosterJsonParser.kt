@@ -94,7 +94,7 @@ private sealed interface RosterEntryParse {
 
 private fun parseRosterEntry(entry: JsonElement): RosterEntryParse {
     val obj = entry.jsonObjectOrNull() ?: return RosterEntryParse.Malformed
-    val enabled = obj.field("enabled") { it.jsonPrimitive.booleanOrNull }
+    val enabled = obj.field("enabled") { it.jsonPrimitive.nonString()?.booleanOrNull }
     val model = buildRosterModel(obj) ?: return RosterEntryParse.Malformed
     return if (enabled == true) {
         RosterEntryParse.Valid(model)
@@ -117,17 +117,23 @@ private fun buildRosterModel(obj: kotlinx.serialization.json.JsonObject): Provid
             modelId = obj.field("modelId") { it.stringContentOrNull()?.takeIf { s -> s.isNotEmpty() } },
             upstreamId = obj.field("upstreamId") { it.stringContentOrNull()?.takeIf { s -> s.isNotEmpty() } },
             displayName = obj.field("displayName") { it.stringContentOrNull()?.takeIf { s -> s.isNotEmpty() } },
-            vision = capabilities?.field("vision") { it.jsonPrimitive.booleanOrNull },
-            reasoning = capabilities?.field("reasoning") { it.jsonPrimitive.booleanOrNull },
-            tools = capabilities?.field("tools") { it.jsonPrimitive.booleanOrNull },
+            vision = capabilities?.field("vision") { it.jsonPrimitive.nonString()?.booleanOrNull },
+            reasoning = capabilities?.field("reasoning") { it.jsonPrimitive.nonString()?.booleanOrNull },
+            tools = capabilities?.field("tools") { it.jsonPrimitive.nonString()?.booleanOrNull },
             contextLength = obj.field("contextLength") { it.jsonPrimitive.nonNegativeIntOrNull() },
             maxOutputTokens = obj.field("maxOutputTokens") { it.jsonPrimitive.nonNegativeIntOrNull() },
-            prompt = pricing?.field("promptUsdPerMillion") { it.jsonPrimitive.doubleOrNull },
-            completion = pricing?.field("completionUsdPerMillion") { it.jsonPrimitive.doubleOrNull },
+            prompt = pricing?.field("promptUsdPerMillion") { it.jsonPrimitive.nonString()?.doubleOrNull },
+            completion =
+                pricing?.field("completionUsdPerMillion") { it.jsonPrimitive.nonString()?.doubleOrNull },
         )
     return fields.toModel()
 }
 
+/**
+ * Validated roster fields. `upstreamId`, `tools`, and
+ * `maxOutputTokens` are validated for server parity (ENC-1042) and
+ * intentionally not stored in the domain row.
+ */
 private data class RosterFields(
     val modelId: String?,
     val upstreamId: String?,
@@ -141,8 +147,8 @@ private data class RosterFields(
     val completion: Double?,
 ) {
     fun toModel(): ProvidedRosterModel? {
-        val validPrompt = prompt?.takeIf { isValidNumber(it) }
-        val validCompletion = completion?.takeIf { isValidNumber(it) }
+        val validPrompt = prompt?.takeIf { it >= 0 && it.isFinite() }
+        val validCompletion = completion?.takeIf { it >= 0 && it.isFinite() }
         return when {
             modelId == null || displayName == null || upstreamId == null -> null
             vision == null || reasoning == null || tools == null -> null
@@ -162,7 +168,13 @@ private data class RosterFields(
     }
 }
 
-private fun isValidNumber(value: Double): Boolean = value >= 0 && value.isFinite()
+/**
+ * Non-string scalars only (ENC-1042 parity): JSON strings such as
+ * `"enabled":"true"` or `"promptUsdPerMillion":"1.25"` must reject,
+ * matching the server's `typeof` checks.
+ */
+private fun kotlinx.serialization.json.JsonPrimitive.nonString():
+    kotlinx.serialization.json.JsonPrimitive? = if (isString) null else this
 
 /**
  * Non-negative integers only (ENC-1042 parity rule): fractional

@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 /**
@@ -18,6 +19,7 @@ class ObserveProvidedRosterUseCase
     constructor(
         private val providedCatalogPort: ProvidedCatalogPort,
     ) {
+        private val started = AtomicBoolean(false)
         operator fun invoke(): Flow<ProvidedRosterSnapshot> = providedCatalogPort.snapshot
 
         /** The current snapshot without collecting the flow. */
@@ -35,6 +37,9 @@ class ObserveProvidedRosterUseCase
          * the snapshot, so later screens and turns never refetch.
          */
         fun start(scope: CoroutineScope) {
+            if (!started.compareAndSet(false, true)) {
+                return
+            }
             scope.launch { refresh() }
         }
     }
