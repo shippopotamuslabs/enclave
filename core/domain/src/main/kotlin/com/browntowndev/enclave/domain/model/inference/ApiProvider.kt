@@ -24,7 +24,7 @@ enum class ApiProvider(
      * `ProvidedTtsAsset` instead. Chat Provided models keep their separate
      * catalog/assignment path and do not use this entry.
      */
-    PROVIDED("Provided"),
+    PROVIDED("Enclave Cloud"),
     ;
 
     fun defaultBaseUrl(): String? =
