@@ -51,6 +51,13 @@ data class EnclaveShapes(
     val extraSmallCorner: Dp,
     val smallCorner: Dp,
     val mediumCorner: Dp,
+    /**
+     * Segmented-control corner (ENC-1052): the single source for the
+     * EnclaveSegmentedControl track radius; the segment radius is this
+     * value minus the 4dp track padding. The pill token (100.dp)
+     * clamps to a full pill at control height.
+     */
+    val segmentedCorner: Dp,
     val largeCorner: Dp,
     val extraLargeCorner: Dp,
     /**
@@ -373,6 +380,7 @@ internal fun tonalShapes(): EnclaveShapes {
         extraSmallCorner = ShippopotamusShapeScale.extraSmall,
         smallCorner = ShippopotamusShapeScale.small,
         mediumCorner = mediumCorner,
+        segmentedCorner = ShippopotamusButtonPillCorner,
         largeCorner = ShippopotamusShapeScale.large,
         extraLargeCorner = ShippopotamusShapeScale.extraLarge,
         buttonRestCorner = mediumCorner,

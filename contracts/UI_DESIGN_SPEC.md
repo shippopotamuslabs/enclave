@@ -70,9 +70,10 @@ ripple/state-layer/content-color details to Material primitives fed by the
   full pill buttons/extended FABs/switch/nav indicator. Nested child radius =
   parent radius − padding.
 - **Buttons:** gospel pill is the Tonal goal default; the square variant is
-  allowed (shipped 12dp Tonal button is that variant). Formal ratification of
-  Enclave's Tonal button language is pending Sean (ENC-137) — don't migrate
-  existing screens on this alone. Both variants morph on press per the gospel.
+  allowed (shipped 12dp Tonal button is that variant). Pill ratified as the
+  Tonal default (ENC-1052, Dec 23 2026): the shared segmented control carries
+  the pill via the theme spec; remaining square buttons migrate under their
+  own tickets. Both variants morph on press per the gospel.
 - **Glass bars/sheets:** gospel glass (Haze) is canonical for bars, sheets, and
   overlays — top bar always glazed, bottom bar always glass, never solid;
   body/content surfaces stay opaque tonal. Shipped glass already
@@ -127,7 +128,7 @@ dark-first intent; 48dp targets; tonal no-hard-shadow direction.
 | C7 | Hard shadows / Neo geometry | **Closed by removal (ENC-1050):** the Neo family is deleted; no hard offset shadows remain except the locked user-bubble shadow. |
 | C8 | Typography | Open. Legacy `Type.kt` reading style is preserve-mode; the Neo IBM Plex scale branch is deleted (ENC-1050); new work follows gospel M3 scale. |
 | C9 | Spacing system | Open. No Spacing object yet; use spec roles (§2 exceptions) over ad-hoc padding. |
-| C10 | Component metrics | Open (heights/switch/nav/field metrics). Button shape: see §2 (ENC-137 pending). |
+| C10 | Component metrics | Open (heights/switch/nav/field metrics). Button shape: see §2 (pill ratified, ENC-1052). |
 | C11 | Input bar | Open vs field spec, but §4 lock wins for existing chat input until explicitly migrated. |
 | C12 | Motion | Open. Enclave functional-only motion stands for existing surfaces; gospel expressive/morph primitives are for new work within §1. |
 | C13 | Glass/blur | **Resolved in glass direction** for bars/sheets/overlays (§2); shipped on Haze 2.x. |

@@ -28,6 +28,7 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterModelEndpointUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersSheetContent
 import com.browntowndev.enclave.core.ui.component.byok.SystemPromptConfiguration
 import com.browntowndev.enclave.core.ui.component.byok.SystemPromptEditSheetContent
+import com.browntowndev.enclave.core.ui.component.byok.ZaiEndpointSelectionField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 
 /**
@@ -351,5 +352,39 @@ fun ByokLocalModelSystemPromptPreviewFieldTonalLightPreview() {
 @Composable
 fun ByokLocalModelSystemPromptPreviewFieldTonalDarkPreview() {
     ThemedSample(darkTheme = true) { LocalModelSystemPromptPreviewFieldSample() }
+}
+
+// ENC-1052: the ZAI endpoint segmented control had no golden; stage it
+// directly so the pill restyle is visible at this call site too.
+@PreviewTest
+@Preview(name = "ByokZaiEndpoint Tonal Light", showBackground = true)
+@Composable
+fun ByokZaiEndpointTonalLightPreview() {
+    ThemedSample(darkTheme = false) { ZaiEndpointSelectionSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokZaiEndpoint Tonal Dark", showBackground = true)
+@Composable
+fun ByokZaiEndpointTonalDarkPreview() {
+    ThemedSample(darkTheme = true) { ZaiEndpointSelectionSample() }
+}
+
+@Composable
+private fun ZaiEndpointSelectionSample() {
+    Column(modifier = Modifier.padding(16.dp).width(320.dp)) {
+        ZaiEndpointSelectionField(
+            asset =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "My ZAI",
+                    provider = ApiProviderUi.ZAI,
+                    baseUrl = null,
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            onAssetChange = {},
+        )
+    }
 }
 

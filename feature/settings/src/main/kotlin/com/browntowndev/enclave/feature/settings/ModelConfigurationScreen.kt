@@ -102,7 +102,9 @@ fun ModelConfigurationScreen(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = chrome.top),
+                    // ENC-1052: chrome.top is 0 without a glass host, which
+                    // left the track flush against the header divider.
+                    .padding(top = chrome.top + ShippopotamusSpacing.s8),
         )
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 

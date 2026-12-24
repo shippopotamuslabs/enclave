@@ -209,3 +209,40 @@ private fun SettingsByokFieldsSample() {
         )
     }
 }
+
+// ENC-1052: dictation carries two segmented controls; stage the section
+// signed-in (both controls visible) so the pill restyle is golden-covered.
+@PreviewTest
+@Preview(name = "SettingsDictation Tonal Light", showBackground = true)
+@Composable
+fun SettingsDictationTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        DictationSettingsSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsDictation Tonal Dark", showBackground = true)
+@Composable
+fun SettingsDictationTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        DictationSettingsSample()
+    }
+}
+
+@Composable
+private fun DictationSettingsSample() {
+    CompositionLocalProvider(
+        LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            DictationSettingsSection(
+                transcriptionMode = TranscriptionModeUi.CLOUD,
+                dictationStyle = DictationStyleUi.POLISHED,
+                isSignedIn = true,
+                onTranscriptionModeChange = {},
+                onDictationStyleChange = {},
+            )
+        }
+    }
+}

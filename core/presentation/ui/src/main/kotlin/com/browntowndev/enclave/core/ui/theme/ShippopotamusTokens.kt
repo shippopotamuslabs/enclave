@@ -166,10 +166,10 @@ object ShippopotamusShapeScale {
 }
 
 /**
- * Resting pill corner for the press morph (gospel snippet: 100.dp clamps to full pill).
- * Ratification pending: wire as the Tonal `restCorner` when Sean ratifies the pill
- * default; until then Tonal buttons rest at the square (medium) corner and this
- * token is intentionally retained unwired — a one-value flip at ratification.
+ * Resting pill corner (gospel snippet: 100.dp clamps to full pill).
+ * Pill ratified as the Tonal default (ENC-1052): wired as the Tonal
+ * segmented-control corner in the theme spec. Tonal buttons still rest at
+ * the square (medium) corner until they migrate.
  * The Dp/Float tokens are the single representation; no parallel Shape tokens
  * are kept, and [ShippopotamusButtonPressedScale] is consumed by Tonal today.
  */
