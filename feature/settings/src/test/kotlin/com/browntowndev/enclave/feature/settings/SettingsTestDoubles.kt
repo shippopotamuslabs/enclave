@@ -1402,7 +1402,7 @@ internal fun fakeProvidedCatalogPort(): com.browntowndev.enclave.core.testing.Fa
             "anthropic/claude-sonnet-4.5" to "Anthropic: Claude Sonnet 4.5",
             "openai/gpt-5" to "OpenAI: GPT-5",
             "deepseek/deepseek-chat-v3.1" to "DeepSeek: DeepSeek V3.1",
-            "x-ai/grok-4.20" to "SpaceXSI: Grok 4.20",
+            "x-ai/grok-4.20" to "xAI: Grok 4.20",
         ).map { (id, name) ->
             com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
                 modelId = id,
