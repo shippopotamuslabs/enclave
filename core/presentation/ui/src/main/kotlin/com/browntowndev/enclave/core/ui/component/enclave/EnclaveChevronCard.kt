@@ -26,12 +26,12 @@ import androidx.compose.ui.unit.dp
 fun EnclaveChevronCard(
     title: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     subtitle: String? = null,
     footer: String? = null,
     isMultimodal: Boolean = false,
     isSelected: Boolean = false,
     badges: List<String> = emptyList(),
+    modifier: Modifier = Modifier,
 ) {
     val borderColor =
         if (isSelected) {

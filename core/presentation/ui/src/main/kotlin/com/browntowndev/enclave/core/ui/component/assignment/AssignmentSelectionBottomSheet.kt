@@ -41,9 +41,9 @@ fun AssignmentSelectionBottomSheet(
     onSelect: (AssignmentSelection) -> Unit,
     providedAssets: List<ProvidedModelAssetUi> = emptyList(),
     selectedProvidedModelId: String? = null,
-    modifier: Modifier = Modifier,
     initialTab: AssignmentSelectionTab? = null,
     chrome: AssignmentPickerChrome? = null,
+    modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -116,8 +116,8 @@ fun AssignmentSelectionContent(
     providedAssets: List<ProvidedModelAssetUi> = emptyList(),
     selectedProvidedModelId: String? = null,
     initialTab: AssignmentSelectionTab? = null,
-    modifier: Modifier = Modifier,
     chrome: AssignmentPickerChrome? = null,
+    modifier: Modifier = Modifier,
 ) {
     // Single sealed selection (F5). Preselection is gated on visible
     // membership (F2): a stale/signed-out Provided id never enables Confirm
