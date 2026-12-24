@@ -278,6 +278,26 @@ class ObserveProvidedRosterUseCaseTest {
         }
 
     @Test
+    fun `non-exception Throwable from Remote Config resets claim and still runs live refresh`() =
+        runTest {
+            val roster = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))
+            val live = FakeLiveProvidedCatalogPort()
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
+            roster.nextRefreshFailure = AssertionError("rc exploded")
+
+            // First call: RC throws a non-Exception Throwable, the
+            // claim resets, and the live refresh still runs (no throw).
+            useCase.refresh()
+            assertEquals(1, roster.refreshCalls)
+            assertEquals(1, live.refreshCalls)
+
+            // Second call retries the RC fetch because the claim reset.
+            useCase.refresh()
+            assertEquals(2, roster.refreshCalls)
+            assertEquals(2, live.refreshCalls)
+        }
+
+    @Test
     fun `live reasoning flag survives the merge when Remote Config row lacks it`() =
         runTest {
             val rosterModel = model("openai/gpt-5").copy(supportsReasoning = false)

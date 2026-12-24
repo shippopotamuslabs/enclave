@@ -63,7 +63,10 @@ class ObserveProvidedRosterUseCase
          * A cancelled or failed RC fetch releases the claim so a
          * later call can retry (ENC-1043 R1, R2); a non-cancellation
          * RC failure still falls through to the live refresh for
-         * that call instead of skipping it.
+         * that call instead of skipping it. The reset covers any
+         * [Throwable] (ENC-1043 R3), including non-Exception errors
+         * a Remote Config client can raise, so the claim never
+         * sticks after a failed fetch.
          */
         suspend fun refresh() {
             if (refreshClaimed.compareAndSet(false, true)) {
@@ -72,7 +75,7 @@ class ObserveProvidedRosterUseCase
                 } catch (error: CancellationException) {
                     refreshClaimed.set(false)
                     throw error
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                     refreshClaimed.set(false)
                 }
             }

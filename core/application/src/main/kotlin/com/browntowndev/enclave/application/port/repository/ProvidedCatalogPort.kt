@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.port.repository
 
-import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import kotlinx.coroutines.flow.StateFlow
 
@@ -19,8 +18,4 @@ interface ProvidedCatalogPort {
 
     /** Fetches and activates the latest Remote Config values. */
     suspend fun refresh()
-
-    /** Looks up one roster row by model id in the current snapshot. */
-    fun findByModelId(modelId: String?): ProvidedRosterModel? =
-        snapshot.value.roster.firstOrNull { it.modelId == modelId }
 }
