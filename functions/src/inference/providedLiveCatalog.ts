@@ -1,5 +1,7 @@
+import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
@@ -12,146 +14,43 @@ import {
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
 import { DiscoveredModel } from './byokModelDiscovery';
-import { nonNegativeFiniteNumber, runByokGate } from './byokShared';
+import { nonNegativeFiniteNumber, parseRequestJson, runByokGate } from './byokShared';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
 import {
-    fetchOpenRouterLiveModels,
+    buildMergedOpenRouterCatalog,
+    CatalogServeResult,
+    createOpenRouterCatalogService,
     normalizeOpenRouterLiveModels,
+    OpenRouterCatalogService,
 } from './openRouterCatalogBuilder';
+import {
+    createFirestoreCatalogMetaStore,
+    createRemoteConfigFreshnessFloorReader,
+    createStorageCatalogBlobStore,
+} from './openRouterCatalogStore';
 import { CatalogModel, CatalogResolution } from './providedRoster';
 
 export { normalizeOpenRouterLiveModels };
 
 /**
- * ENC-1042 / ENC-1072: live OpenRouter catalog for the Provided surface.
+ * ENC-1042 / ENC-1072 / ENC-1082: Global merged OpenRouter catalog endpoint.
  *
- * Auth + entitlement gated like `byokModelDiscovery` (the shared
- * `runByokGate` 401/403/429 mapping). OpenRouter's `GET /api/v1/models`
- * endpoint is public and free, so the server fetches it anonymously with
- * no per-user key (and any client-supplied key in the body is ignored),
- * maps it through the shared OpenRouter normalization, caches it
- * in-process, and returns `{models}`. Per-user key resolution remains
- * solely on the inference proxy for metered inference. The curated
- * roster lives in Remote Config (`providedRoster.ts`); metering
- * acceptance is ENC-1044 (the same cache/fetch seam resolves
- * non-curated models for the proxy).
+ * Auth + entitlement + rate-limit gated via `runByokGate`. Reads from the
+ * single global day-cache Storage blob coordinated by `OpenRouterCatalogService`
+ * (instance-cached keyed to `meta.builtAt`). Returns `{models, builtAt}`.
  *
- * Normalization extension beyond `normalizeProviderModels` is limited
- * to fields evidenced in the live payload (curl of
- * `https://openrouter.ai/api/v1/models`, 2026-12-23, 489 rows):
- * `top_provider.max_completion_tokens` (present on 489 rows,
- * non-null on 483) maps to the existing `maxOutputTokens` field.
- * The live payload carries no data-retention field and no
- * infra-provider field (`data_retention`/`retention` occur zero
- * times), so none are mapped here.
+ * Passing `{refresh: true}` in the JSON body requests a single-flight rebuild
+ * subject to the Remote Config freshness floor (15–30 minutes). Inference
+ * metering keeps using `getDefaultProvidedLiveModelResolver()` over the same
+ * service; per-user key resolution remains solely on `inferenceProxy`.
  */
 
-/** 5 minutes: bounds upstream load to one fetch per instance per
- * window while keeping new-model/pricing changes fresh within
- * minutes. Mirrors the catalog's daily churn, not per-request spend. */
-export const LIVE_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
-
-export interface LiveCatalogCache {
-    read(nowMs: number): DiscoveredModel[] | undefined;
-    write(models: DiscoveredModel[], nowMs: number): void;
-}
-
-export function createInMemoryLiveCatalogCache(): LiveCatalogCache {
-    let entry: { models: DiscoveredModel[]; expiresAtMs: number } | undefined;
-    return {
-        read(nowMs: number): DiscoveredModel[] | undefined {
-            if (entry && nowMs < entry.expiresAtMs) {
-                // Shallow copy: callers must not mutate the stored catalog.
-                return [...entry.models];
-            }
-            entry = undefined;
-            return undefined;
-        },
-        write(models: DiscoveredModel[], nowMs: number): void {
-            entry = { models: [...models], expiresAtMs: nowMs + LIVE_CATALOG_CACHE_TTL_MS };
-        },
-    };
-}
-
-export interface ProvidedLiveCatalogDeps extends LiveCatalogFetchDeps {
+export interface ProvidedLiveCatalogDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
     assertEntitled: (uid: string) => Promise<void>;
     rateLimiter: CallableRateLimiter;
-}
-
-/**
- * In-flight dedupe (ENC-1042): concurrent cold-cache requests sharing
- * one cache trigger exactly one upstream fetch and all observe the
- * same outcome. Keyed by `deps.cache`, not the deps object, because
- * the production composition builds a fresh deps object per request
- * while the cache is the process singleton.
- */
-const inFlightByCache = new WeakMap<LiveCatalogCache, Promise<LiveCatalogResolution>>();
-
-async function fetchLiveModels(
-    deps: LiveCatalogFetchDeps,
-    originatorUid: string,
-): Promise<LiveCatalogResolution> {
-    const result = await fetchOpenRouterLiveModels({ upstreamFetch: deps.upstreamFetch });
-    if (result.kind === 'error') {
-        logger.warn('provided live catalog: upstream error', {
-            uid: originatorUid,
-            status: result.status,
-            reason: result.reason,
-        });
-        return {
-            kind: 'error',
-            status: result.status,
-            message: result.message,
-            ...(result.retryAfter !== undefined ? { retryAfter: result.retryAfter } : {}),
-        };
-    }
-    deps.cache.write(result.models, deps.nowMs());
-    return { kind: 'ok', models: result.models };
-}
-
-function fetchLiveModelsShared(
-    deps: LiveCatalogFetchDeps,
-    originatorUid: string,
-): Promise<LiveCatalogResolution> {
-    const existing = inFlightByCache.get(deps.cache);
-    if (existing) {
-        return existing;
-    }
-    const pending = fetchLiveModels(deps, originatorUid).finally(() => {
-        inFlightByCache.delete(deps.cache);
-    });
-    inFlightByCache.set(deps.cache, pending);
-    return pending;
-}
-
-/** Deps the shared live-catalog fetch seam needs (ENC-1044). */
-export interface LiveCatalogFetchDeps {
-    upstreamFetch: typeof fetch;
-    cache: LiveCatalogCache;
+    catalogService: OpenRouterCatalogService;
     nowMs: () => number;
-}
-
-export type LiveCatalogResolution =
-    | { kind: 'ok'; models: DiscoveredModel[] }
-    | { kind: 'error'; status: number; message: string; retryAfter?: string };
-
-/**
- * The one live-catalog fetch seam (ENC-1044 / ENC-1072): reads the
- * shared cache and on a miss fetches the public OpenRouter models list
- * anonymously through the deduped path above. The HTTP handler and the
- * inference proxy's metering fallback both go through here — no second
- * fetch mechanism and no second cache.
- */
-export async function resolveLiveCatalogModels(
-    deps: LiveCatalogFetchDeps,
-    uid: string,
-): Promise<LiveCatalogResolution> {
-    const cached = deps.cache.read(deps.nowMs());
-    if (cached !== undefined) {
-        return { kind: 'ok', models: cached };
-    }
-    return fetchLiveModelsShared(deps, uid);
 }
 
 function positiveIntOrZero(value: number | undefined): number {
@@ -170,10 +69,6 @@ export function catalogModelFromLiveModel(model: DiscoveredModel): CatalogModel 
     if (!model.id || prompt === undefined || completion === undefined) {
         return undefined;
     }
-    // ENC-1044 text gate (proxy path only, not BYOK discovery): a
-    // model whose published modality is present and does not include
-    // text (image/audio-only) never enters token-priced settle.
-    // Absent modality keeps current acceptance.
     if (model.modality !== undefined && !model.modality.includes('text')) {
         return undefined;
     }
@@ -198,27 +93,24 @@ export function catalogModelFromLiveModel(model: DiscoveredModel): CatalogModel 
     };
 }
 
-/** Live-model resolver the inference proxy consults after a roster miss.
- * Typed with the neutral `CatalogResolution` (ENC-1044); it never
- * yields `disabled`. */
+/** Live-model resolver the inference proxy consults after a roster miss. */
 export interface ProvidedLiveModelResolver {
     resolveLiveCatalogModel(uid: string, modelId: string): Promise<CatalogResolution>;
 }
 
 /**
- * Resolver over the shared fetch seam (ENC-1044): a fetch failure is
- * `unavailable` (the proxy maps it to its 502 path), a model absent
- * from the live catalog — or present without usable pricing — is
- * `not_found` (the proxy maps it to `model_not_in_catalog`).
+ * Resolver over the global merged catalog service (ENC-1044 / ENC-1082):
+ * a read failure is `unavailable` (502 path), a model absent or unpriced
+ * is `not_found` (`model_not_in_catalog`).
  */
 export function createProvidedLiveModelResolver(
-    deps: LiveCatalogFetchDeps,
+    catalogService: OpenRouterCatalogService,
 ): ProvidedLiveModelResolver {
     return {
-        async resolveLiveCatalogModel(uid: string, modelId: string): Promise<CatalogResolution> {
-            let resolution: LiveCatalogResolution;
+        async resolveLiveCatalogModel(_uid: string, modelId: string): Promise<CatalogResolution> {
+            let resolution: CatalogServeResult;
             try {
-                resolution = await resolveLiveCatalogModels(deps, uid);
+                resolution = await catalogService.getCatalog({ refresh: false });
             } catch {
                 return { kind: 'unavailable' };
             }
@@ -261,50 +153,98 @@ export async function handleProvidedLiveCatalogRequest(
     if (uid === undefined) {
         return;
     }
+    const body = parseRequestJson(req);
+    const refresh = body?.refresh === true;
     try {
-        const resolution = await resolveLiveCatalogModels(deps, uid);
-        if (resolution.kind === 'error') {
-            if (resolution.retryAfter !== undefined) {
-                res.setHeader?.('Retry-After', resolution.retryAfter);
+        const result = await deps.catalogService.getCatalog({ refresh });
+        if (result.kind === 'error') {
+            logger.warn('provided live catalog: failed', {
+                uid,
+                refresh,
+                status: result.status,
+                reason: result.reason,
+            });
+            if (result.retryAfter !== undefined) {
+                res.setHeader?.('Retry-After', result.retryAfter);
             }
-            sendError(res, resolution.status, 'upstream_error', resolution.message);
+            sendError(res, result.status, 'upstream_error', result.message);
             return;
         }
-        res.status(200).json({ models: resolution.models });
-    } catch {
+        res.status(200).json({
+            models: result.models,
+            builtAt: result.builtAt,
+        });
+    } catch (error) {
         if (res.headersSent) {
             return;
         }
-        logger.error('provided live catalog: unexpected error', { uid });
+        logger.error('provided live catalog: unexpected error', {
+            uid,
+            message: error instanceof Error ? error.message : String(error),
+        });
         sendError(res, 500, 'internal', 'Internal error.');
     }
 }
 
-let defaultCache: LiveCatalogCache | undefined;
+let defaultCatalogService: OpenRouterCatalogService | undefined;
 
-/**
- * The process-wide live catalog cache (ENC-1044): the HTTP catalog
- * endpoint and the inference proxy's metering fallback share this
- * one instance — never a second cache.
- */
-export function getDefaultLiveCatalogCache(): LiveCatalogCache {
-    defaultCache ??= createInMemoryLiveCatalogCache();
-    return defaultCache;
+/** Process-wide global merged catalog service shared by HTTP, scheduler, and proxy. */
+export function getDefaultOpenRouterCatalogService(): OpenRouterCatalogService {
+    if (defaultCatalogService) {
+        return defaultCatalogService;
+    }
+    let metaStore: ReturnType<typeof createFirestoreCatalogMetaStore> | undefined;
+    let blobStore: ReturnType<typeof createStorageCatalogBlobStore> | undefined;
+    const getMetaStore = () => (metaStore ??= createFirestoreCatalogMetaStore(admin.firestore()));
+    const getBlobStore = () => (blobStore ??= createStorageCatalogBlobStore(admin.storage().bucket()));
+    defaultCatalogService = createOpenRouterCatalogService({
+        metaStore: {
+            read: () => getMetaStore().read(),
+            tryAcquireBuildLock: (params) => getMetaStore().tryAcquireBuildLock(params),
+            commitBuild: (params) => getMetaStore().commitBuild(params),
+            releaseBuildLock: (token) => getMetaStore().releaseBuildLock(token),
+        },
+        blobStore: {
+            read: (path) => getBlobStore().read(path),
+            write: (path, blob) => getBlobStore().write(path, blob),
+            delete: (path) => getBlobStore().delete?.(path) ?? Promise.resolve(),
+        },
+        readFreshnessFloorMs: createRemoteConfigFreshnessFloorReader(
+            undefined,
+            undefined,
+            (error) => {
+                logger.warn('openrouter catalog: freshness floor fallback to default', {
+                    message: error instanceof Error ? error.message : String(error),
+                });
+            },
+        ),
+        buildCatalog: () =>
+            buildMergedOpenRouterCatalog({
+                upstreamFetch: fetch,
+                nowMs: () => Date.now(),
+            }),
+        nowMs: () => Date.now(),
+        onBuildCommitted: ({ stats, blobBytes, blobPath }) => {
+            logger.info('openrouter catalog build complete', {
+                ...stats,
+                blobBytes,
+                blobPath,
+            });
+        },
+        onBlobCorruption: ({ path, reason }) => {
+            logger.warn('openrouter catalog blob corrupt; rebuilding', { path, reason });
+        },
+    });
+    return defaultCatalogService;
 }
 
 let defaultProvidedLiveModelResolver: ProvidedLiveModelResolver | undefined;
 
-/**
- * Memoized live-model resolver beside the cache getter, mirroring
- * `getDefaultProvidedRosterSource` (ENC-1044): production wiring
- * must not rebuild the resolver (and its deps) on every request.
- */
+/** Memoized live-model resolver backed by the global merged catalog service. */
 export function getDefaultProvidedLiveModelResolver(): ProvidedLiveModelResolver {
-    defaultProvidedLiveModelResolver ??= createProvidedLiveModelResolver({
-        upstreamFetch: fetch,
-        cache: getDefaultLiveCatalogCache(),
-        nowMs: () => Date.now(),
-    });
+    defaultProvidedLiveModelResolver ??= createProvidedLiveModelResolver(
+        getDefaultOpenRouterCatalogService(),
+    );
     return defaultProvidedLiveModelResolver;
 }
 
@@ -315,23 +255,53 @@ function defaultProvidedLiveCatalogDeps(): ProvidedLiveCatalogDeps {
         rateLimiter: {
             assertAndRecord: (uid, policy, nowMs) => enforceCallableRateLimit(uid, policy, nowMs),
         },
-        upstreamFetch: fetch,
-        cache: getDefaultLiveCatalogCache(),
+        catalogService: getDefaultOpenRouterCatalogService(),
         nowMs: () => Date.now(),
     };
 }
 
+export const providedLiveCatalogOptions = {
+    region: 'us-central1',
+    invoker: 'public' as const,
+    serviceAccount: INFERENCE_PROXY_SERVICE_ACCOUNT,
+    timeoutSeconds: 180,
+    memory: '512MiB' as const,
+};
+
 export const providedLiveCatalog = onRequest(
-    {
-        region: 'us-central1',
-        invoker: 'public',
-        serviceAccount: INFERENCE_PROXY_SERVICE_ACCOUNT,
-    },
+    providedLiveCatalogOptions,
     async (req, res) => {
         await handleProvidedLiveCatalogRequest(
             req as unknown as HttpProxyRequestLike,
             res as unknown as HttpProxyResponseLike,
             defaultProvidedLiveCatalogDeps(),
         );
+    },
+);
+
+export const rebuildOpenRouterCatalogOptions = {
+    schedule: 'every 24 hours',
+    region: 'us-central1',
+    serviceAccount: INFERENCE_PROXY_SERVICE_ACCOUNT,
+    timeoutSeconds: 300,
+    memory: '512MiB' as const,
+};
+
+export const rebuildOpenRouterCatalog = onSchedule(
+    rebuildOpenRouterCatalogOptions,
+    async () => {
+        const result = await getDefaultOpenRouterCatalogService().rebuildScheduled();
+        if (result.kind === 'error') {
+            if (result.reason === 'build_in_progress') {
+                logger.info('openrouter catalog scheduled build: skipped (already in progress)');
+                return;
+            }
+            logger.error('openrouter catalog scheduled build failed', {
+                status: result.status,
+                reason: result.reason,
+                stats: result.stats,
+            });
+            throw new Error(`OpenRouter catalog rebuild failed (${result.reason}).`);
+        }
     },
 );

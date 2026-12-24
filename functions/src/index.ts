@@ -29,7 +29,7 @@ export { providedImageGeneration, providedVideoGeneration } from './inference/pr
 export { providedFalModelCatalog } from './inference/falModelCatalog';
 export { byokCredentialEnroll, byokCredentialDelete } from './inference/byokVault';
 export { byokModelDiscovery } from './inference/byokModelDiscovery';
-export { providedLiveCatalog } from './inference/providedLiveCatalog';
+export { providedLiveCatalog, rebuildOpenRouterCatalog } from './inference/providedLiveCatalog';
 
 admin.initializeApp();
 

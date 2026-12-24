@@ -43,7 +43,7 @@ export interface ProvidedRoster {
 
 export const PROVIDED_MODELS_RC_PARAM = 'provided_models_json';
 
-/** 5 minutes; mirrors LIVE_CATALOG_CACHE_TTL_MS in providedLiveCatalog.ts. */
+/** 5 minutes: bounds Remote Config template reads per instance. */
 export const PROVIDED_ROSTER_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /** 30 seconds: after a failed fetch, suppress refetch until this backoff

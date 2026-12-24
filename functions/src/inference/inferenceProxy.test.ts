@@ -21,8 +21,8 @@ import {
 } from './usageLedger';
 import { createUsageMeter, UsageMeter } from './usageMeter';
 import { CatalogModel, ProvidedRosterSource } from './providedRoster';
+import type { OpenRouterCatalogService } from './openRouterCatalogBuilder';
 import {
-    createInMemoryLiveCatalogCache,
     createProvidedLiveModelResolver,
     normalizeOpenRouterLiveModels,
     ProvidedLiveModelResolver,
@@ -1450,18 +1450,28 @@ describe('inferenceProxy (ENC-740)', () => {
             calls: () => number;
         } {
             let calls = 0;
-            const upstreamFetch = (async () => {
-                calls += 1;
-                if (mode === 'throw') {
-                    throw new Error('live catalog network down');
-                }
-                return new Response(JSON.stringify(livePayload()), { status: 200 });
-            }) as typeof fetch;
-            const resolver = createProvidedLiveModelResolver({
-                upstreamFetch,
-                cache: createInMemoryLiveCatalogCache(),
-                nowMs: () => 1_700_000_000_000,
-            });
+            const service: OpenRouterCatalogService = {
+                async getCatalog() {
+                    calls += 1;
+                    if (mode === 'throw') {
+                        throw new Error('live catalog network down');
+                    }
+                    return {
+                        kind: 'ok',
+                        builtAt: 1_700_000_000_000,
+                        rebuilt: false,
+                        fromMemory: true,
+                        models: normalizeOpenRouterLiveModels(livePayload()).map((m) => ({
+                            ...m,
+                            endpoints: [],
+                        })),
+                    };
+                },
+                async rebuildScheduled() {
+                    throw new Error('unexpected rebuildScheduled');
+                },
+            };
+            const resolver = createProvidedLiveModelResolver(service);
             return { resolver, calls: () => calls };
         }
 
