@@ -29,6 +29,10 @@ export interface CatalogModel {
     pricing: {
         promptUsdPerMillion: number;
         completionUsdPerMillion: number;
+        /** ENC-1044: optional cache-read rate (USD per million). Absent on
+         * roster models until Remote Config publishes it; live-catalog
+         * models carry OpenRouter's `input_cache_read` when published. */
+        cacheReadUsdPerMillion?: number;
     };
 }
 
@@ -124,7 +128,9 @@ function parseCatalogModel(row: unknown): CatalogModel | undefined {
     if (
         !isRecord(pricing) ||
         !isNonNegativeFinite(pricing.promptUsdPerMillion) ||
-        !isNonNegativeFinite(pricing.completionUsdPerMillion)
+        !isNonNegativeFinite(pricing.completionUsdPerMillion) ||
+        (pricing.cacheReadUsdPerMillion !== undefined &&
+            !isNonNegativeFinite(pricing.cacheReadUsdPerMillion))
     ) {
         return undefined;
     }
@@ -143,6 +149,9 @@ function parseCatalogModel(row: unknown): CatalogModel | undefined {
         pricing: {
             promptUsdPerMillion: pricing.promptUsdPerMillion,
             completionUsdPerMillion: pricing.completionUsdPerMillion,
+            ...(pricing.cacheReadUsdPerMillion !== undefined
+                ? { cacheReadUsdPerMillion: pricing.cacheReadUsdPerMillion }
+                : {}),
         },
     };
 }

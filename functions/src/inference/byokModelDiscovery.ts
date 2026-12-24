@@ -57,6 +57,8 @@ export interface DiscoveredModel {
     maxOutputTokens?: number;
     promptUsdPerMillion?: number;
     completionUsdPerMillion?: number;
+    /** ENC-1044: OpenRouter `pricing.input_cache_read`, USD per million tokens. */
+    cacheReadUsdPerMillion?: number;
 }
 
 /**
@@ -151,6 +153,8 @@ export function normalizeProviderModels(
             const completion = perMillionField(row.pricing, 'completion');
             if (prompt !== undefined) model.promptUsdPerMillion = prompt;
             if (completion !== undefined) model.completionUsdPerMillion = completion;
+            const cacheRead = perMillionField(row.pricing, 'input_cache_read');
+            if (cacheRead !== undefined) model.cacheReadUsdPerMillion = cacheRead;
             const context = numberField(row, 'context_length');
             if (context !== undefined) model.contextWindowTokens = context;
         }
