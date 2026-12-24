@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ChatSyncDaos
@@ -361,6 +362,7 @@ class FirestoreSyncDependenciesFacade
         private val purgeInProgress: AtomicBoolean,
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
         private val settingsRepository: SettingsRepositoryImpl,
+        private val legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
         internal val syncEventFeedClient: FirestoreSyncEventFeedClient,
         productionParams: ProductionSyncParams? = null,
         syncEventApplierOverride: FirestoreSyncEventDispatcher? = null,
@@ -408,6 +410,7 @@ class FirestoreSyncDependenciesFacade
             val settingsRepository: SettingsRepositoryImpl,
             val cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
             val mediaDownloadTrigger: () -> Unit,
+            val legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
         )
 
         @Inject
@@ -430,6 +433,7 @@ class FirestoreSyncDependenciesFacade
             settingsRepository: SettingsRepositoryImpl,
             cloudSyncTrigger: com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger,
             firebaseFunctions: FirebaseFunctions,
+            legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase,
         ) : this(
             firestoreProvider = { firestoreProvider.get() },
             chatSyncDaos = chatSyncDaos,
@@ -449,6 +453,7 @@ class FirestoreSyncDependenciesFacade
             settingsRepository = settingsRepository,
             mediaDownloadTrigger = cloudSyncTrigger::triggerMediaDownload,
             firebaseFunctions = firebaseFunctions,
+            legacyThinkingCapture = legacyThinkingCapture,
         )
 
         // ENC-943 (LongParameterList, 19 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -471,6 +476,7 @@ class FirestoreSyncDependenciesFacade
             searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
             settingsRepository: SettingsRepositoryImpl,
             mediaDownloadTrigger: () -> Unit = {},
+            legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
             cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache =
                 com.browntowndev.enclave.core.infrastructure.data.remote.firestore
                     .FirestoreSyncDocumentCache(firestoreProvider),
@@ -490,6 +496,7 @@ class FirestoreSyncDependenciesFacade
             purgeInProgress = AtomicBoolean(false),
             searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             settingsRepository = settingsRepository,
+            legacyThinkingCapture = legacyThinkingCapture,
             syncEventFeedClient =
                 buildProductionFeedClient(firestoreProvider, externalScope, loggingPort),
             productionParams =
@@ -511,6 +518,7 @@ class FirestoreSyncDependenciesFacade
                     settingsRepository = settingsRepository,
                     cache = cache,
                     mediaDownloadTrigger = mediaDownloadTrigger,
+                    legacyThinkingCapture = legacyThinkingCapture,
                 ),
             syncStateStore = sharedStateStore,
             documentCache = cache,
@@ -538,6 +546,7 @@ class FirestoreSyncDependenciesFacade
                 purgeInProgress = purgeInProgress,
                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                 settingsRepository = settingsRepository,
+                legacyThinkingCapture = legacyThinkingCapture,
             )
 
         internal companion object {
@@ -643,6 +652,7 @@ class FirestoreSyncDependenciesFacade
                         userIdProvider = params.userIdProvider,
                         searchToolSettingsSyncQueue = params.searchToolSettingsSyncQueue,
                         settingsRepository = params.settingsRepository,
+                        legacyThinkingCapture = params.legacyThinkingCapture,
                     ).toContext()
                 val adapterLookup =
                     FirestoreSyncAdapterRegistry(syncContext)

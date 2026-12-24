@@ -3,13 +3,31 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetByokModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetLocalModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard
+import com.browntowndev.enclave.core.infrastructure.data.FakeDefaultModelsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
+import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.google.firebase.firestore.DocumentSnapshot
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -107,5 +125,141 @@ class DefaultModelSyncHandlerTest {
             )
         invalidDocs.forEach { snapshot -> assertNull(handler.fromFirestore(snapshot)) }
         assertEquals(invalidDocs.size, loggingPort.warningCalls.size)
+    }
+
+    private fun captureUseCase(
+        providedPort: FakeEnabledModelsPort,
+        defaultPort: FakeDefaultModelPort = FakeDefaultModelPort(),
+    ): CaptureLegacyThinkingTargetUseCase =
+        CaptureLegacyThinkingTargetUseCase(
+            setModelEnabled = SetModelEnabledUseCase(EnabledModelsGuard(providedPort), defaultPort),
+            setByokModelEnabled =
+                SetByokModelEnabledUseCase(
+                    ByokEnabledModelsGuard(FakeByokEnabledModelsPort()),
+                    defaultPort,
+                    FakeApiModelPort(),
+                ),
+            setLocalModelEnabled =
+                SetLocalModelEnabledUseCase(
+                    LocalEnabledModelsGuard(FakeLocalEnabledModelsPort()),
+                    defaultPort,
+                    FakeLocalModelPort(),
+                ),
+            apiModelPort = FakeApiModelPort(),
+        )
+
+    @Test
+    fun `renamed DEFAULT row writes the DEFAULT document id`() =
+        runTest {
+        val entity =
+            DefaultModelEntity(
+                modelType = ModelType.DEFAULT,
+                source = ModelSource.PROVIDED,
+                providedModelId = "catalog-fast",
+                updatedAt = 42L,
+            )
+
+        assertEquals("DEFAULT", handler.getEntityId(entity))
+        val written = handler.toFirestore(entity)
+        assertEquals("catalog-fast", written["provided_model_id"])
+        assertEquals(42L, written["updated_at"])
+    }
+
+    @Test
+    fun `legacy FAST document maps to DEFAULT assignment with pending sync and FAST tombstone`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                    ),
+                )
+            val snapshot =
+                doc(
+                    "FAST",
+                    mapOf(
+                        "source" to "PROVIDED",
+                        "provided_model_id" to "catalog-fast",
+                        "updated_at" to 7L,
+                    ),
+                )
+            val entity = localHandler.fromFirestore(snapshot)
+            assertNotNull(entity)
+            assertEquals(ModelType.DEFAULT, entity?.modelType)
+
+            localHandler.upsertLocal(entity!!, snapshot, overwrite = false)
+
+            val defaultRow = dao.defaultsByModelType[ModelType.DEFAULT]
+            assertEquals("catalog-fast", defaultRow?.providedModelId)
+            assertEquals(1, defaultRow?.pendingSync)
+            assertEquals(false, defaultRow?.deleted)
+            @Suppress("DEPRECATION")
+            val fastTombstone = dao.defaultsByModelType[ModelType.FAST]
+            assertEquals(true, fastTombstone?.deleted)
+            assertEquals(1, fastTombstone?.pendingSync)
+        }
+
+    @Test
+    fun `legacy THINKING document is captured and leaves no THINKING assignment row`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            val providedPort = FakeEnabledModelsPort()
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                        legacyThinkingCapture = captureUseCase(providedPort),
+                    ),
+                )
+            val snapshot =
+                doc(
+                    "THINKING",
+                    mapOf(
+                        "source" to "PROVIDED",
+                        "provided_model_id" to "catalog-thinking",
+                        "updated_at" to 7L,
+                    ),
+                )
+            val entity = localHandler.fromFirestore(snapshot)
+            assertNotNull(entity)
+
+            localHandler.upsertLocal(entity!!, snapshot, overwrite = false)
+
+            assertEquals(setOf("catalog-thinking"), providedPort.getState().enabledModelIds)
+            assertNull(dao.getDefault(ModelType.THINKING))
+            val tombstone = dao.defaultsByModelType[ModelType.THINKING]
+            assertEquals(true, tombstone?.deleted)
+            assertEquals(1, tombstone?.pendingSync)
+        }
+
+    @Test
+    fun `unknown future document id is tolerated on read and delete`() =
+        runTest {
+            val snapshot =
+                doc(
+                    "FUTURE_SLOT",
+                    mapOf("api_config_id" to "api-1", "updated_at" to 7L),
+                )
+
+            assertNull(handler.fromFirestore(snapshot))
+            handler.deleteLocal("FUTURE_SLOT")
+            assertTrue(loggingPort.warningCalls.any { it.second.contains("FUTURE_SLOT") })
+        }
+
+    @Test
+    fun `legacy FAST api document decodes to DEFAULT with api config`() {
+        val snapshot =
+            doc(
+                "FAST",
+                mapOf("api_config_id" to "api-1", "updated_at" to 7L),
+            )
+        val entity = handler.fromFirestore(snapshot)
+
+        assertNotNull(entity)
+        assertEquals(ModelType.DEFAULT, entity?.modelType)
+        assertEquals(ApiModelConfigurationId("api-1"), entity?.apiConfigId)
     }
 }

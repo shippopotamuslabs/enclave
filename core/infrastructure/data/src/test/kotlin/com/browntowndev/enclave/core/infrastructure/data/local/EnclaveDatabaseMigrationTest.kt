@@ -438,7 +438,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(10, db.openHelper.writableDatabase.version)
+            assertEquals(11, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -743,6 +743,62 @@ class EnclaveDatabaseMigrationTest {
         assertTrue(sourceIsNull)
         assertTrue(providedModelIdIsNull)
         assertEquals(42, storedUpdatedAt)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-10-11-001")
+    fun scnMigration10To11001_databaseMigration10To11RenamesFastRowToDefault() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-10-11",
+                10,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_10_11),
+                targetVersion = 11,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO default_models (model_type, local_config_id, api_config_id, " +
+                            "tts_provider_id, media_provider_id, live_voice_provider_id, source, " +
+                            "provided_model_id, updated_at, pending_sync, deleted) VALUES " +
+                            "('fast', NULL, NULL, NULL, NULL, NULL, 'PROVIDED', 'catalog-fast', 42, 0, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO default_models (model_type, local_config_id, api_config_id, " +
+                            "tts_provider_id, media_provider_id, live_voice_provider_id, source, " +
+                            "provided_model_id, updated_at, pending_sync, deleted) VALUES " +
+                            "('thinking', NULL, NULL, NULL, NULL, NULL, 'PROVIDED', 'catalog-thinking', 7, 0, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO default_models (model_type, local_config_id, api_config_id, " +
+                            "tts_provider_id, media_provider_id, live_voice_provider_id, source, " +
+                            "provided_model_id, updated_at, pending_sync, deleted) VALUES " +
+                            "('main', NULL, NULL, NULL, NULL, NULL, 'PROVIDED', 'catalog-main', 9, 0, 0)",
+                    )
+                },
+            )
+
+        assertEquals(11, migratedDb.version)
+
+        fun rowFor(modelType: String): Triple<String?, Int, Int>? {
+            var row: Triple<String?, Int, Int>? = null
+            val cursor =
+                migratedDb.query(
+                    "SELECT provided_model_id, pending_sync, updated_at FROM default_models WHERE model_type='$modelType'",
+                )
+            cursor.use {
+                if (it.moveToFirst()) {
+                    row = Triple(it.getString(0), it.getInt(1), it.getInt(2))
+                }
+            }
+            return row
+        }
+
+        // FAST row became the DEFAULT row: same config id, same updated_at,
+        // now pending sync so the DEFAULT document pushes.
+        assertEquals(Triple("catalog-fast", 1, 42), rowFor("default"))
+        assertEquals(null, rowFor("fast"))
+        // THINKING and MAIN rows are untouched by the SQL migration.
+        assertEquals(Triple("catalog-thinking", 0, 7), rowFor("thinking"))
+        assertEquals(Triple("catalog-main", 0, 9), rowFor("main"))
     }
 
     @Test

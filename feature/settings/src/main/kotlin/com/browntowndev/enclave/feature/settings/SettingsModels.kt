@@ -548,6 +548,7 @@ internal val ModelType.displayLabel: String
     get() =
         when (this) {
             ModelType.MAIN -> "Synthesis"
+            ModelType.DEFAULT -> "Default"
             ModelType.FAST -> "Fast"
             ModelType.THINKING -> "Thinking"
             ModelType.VISION -> "Vision (API)"
@@ -568,6 +569,7 @@ internal val ModelType.description: String
     get() =
         when (this) {
             ModelType.MAIN -> "The primary model responsible for synthesizing the draft content into a cohesive response."
+            ModelType.DEFAULT -> "A lightweight, efficient model for quick, non-reasoning responses."
             ModelType.FAST -> "A lightweight, efficient model for quick, non-reasoning responses."
             ModelType.THINKING -> "A reasoning model with extended context for complex tasks."
             ModelType.VISION -> "A dedicated API vision model that acts as the chat's eyes for image inspection."

@@ -36,7 +36,7 @@ import androidx.room.TypeConverters
         ProfileAnalysisRunEntity::class,
         CacChatBindingEntity::class,
     ],
-    version = 10,
+    version = 11,
 )
 @TypeConverters(ModelTypeConverters::class)
 @Suppress("TooManyFunctions")

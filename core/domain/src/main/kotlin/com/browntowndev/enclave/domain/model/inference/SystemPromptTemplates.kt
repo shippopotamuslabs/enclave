@@ -20,6 +20,9 @@ object SystemPromptTemplates {
 
     const val FAST = "You are a helpful, direct, and concise AI assistant. Provide accurate answers quickly."
 
+    /** DEFAULT slot prompt (ENC-659): mirrors the FAST prompt, since DEFAULT takes the FAST assignment. */
+    const val DEFAULT = FAST
+
     @Suppress("MaxLineLength")
     const val THINKING = "You are a highly analytical reasoning engine. Break down problems logically and identify root causes with precision. Excel at structural analysis and delivering elegant solutions to complex queries."
 
@@ -34,6 +37,7 @@ object SystemPromptTemplates {
             ModelType.MAIN to MAIN,
             ModelType.FINAL_SYNTHESIS to FINAL_SYNTHESIS,
             ModelType.FAST to FAST,
+            ModelType.DEFAULT to DEFAULT,
             ModelType.THINKING to THINKING,
         )
 }

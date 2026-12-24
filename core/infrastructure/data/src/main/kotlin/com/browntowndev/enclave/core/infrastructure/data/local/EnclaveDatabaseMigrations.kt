@@ -172,6 +172,24 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-659 (slot collapse phase 1, schema v11): the FAST assignment
+    // becomes the DEFAULT slot unconditionally (FAST wins; MAIN is not
+    // consulted). Data-only migration: rename the fast row in place,
+    // preserving every config id column, and mark it pending_sync so the
+    // DEFAULT document pushes on the next sync. The THINKING row is NOT
+    // deleted here: startup capture copies its config into that source's
+    // enabled-models set, then deletes the row through the normal
+    // soft-delete path so sync propagates the deletion.
+    val MIGRATION_10_11 =
+        object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "UPDATE default_models SET model_type = 'default', pending_sync = 1 " +
+                        "WHERE model_type = 'fast'",
+                )
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -184,6 +202,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_7_8,
             MIGRATION_8_9,
             MIGRATION_9_10,
+            MIGRATION_10_11,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

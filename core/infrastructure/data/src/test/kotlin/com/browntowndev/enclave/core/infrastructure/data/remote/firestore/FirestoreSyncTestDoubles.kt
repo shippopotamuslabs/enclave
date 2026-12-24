@@ -599,6 +599,7 @@ internal fun testSyncContext(
     purgeInProgress: AtomicBoolean = AtomicBoolean(false),
     searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     settingsRepository: SettingsRepositoryImpl? = null,
+    legacyThinkingCapture: com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase? = null,
 ): FirestoreSyncContext =
     FirestoreSyncContext(
         firestore = firestore,
@@ -614,4 +615,5 @@ internal fun testSyncContext(
         purgeInProgress = purgeInProgress,
         searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
         settingsRepository = settingsRepository,
+        legacyThinkingCapture = legacyThinkingCapture,
     )

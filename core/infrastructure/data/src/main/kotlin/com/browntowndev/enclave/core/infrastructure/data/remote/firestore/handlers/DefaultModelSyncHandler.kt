@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.domain.model.chat.*
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.DocumentSnapshot
 
@@ -51,8 +52,22 @@ internal class DefaultModelSyncHandler(
             )
             return null
         }
+        // ENC-659 legacy tolerance (read path only): a FAST document maps
+        // to the DEFAULT row; a THINKING document decodes as THINKING and
+        // is captured into its enabled set by upsertLocal instead of being
+        // stored as an assignment. Unknown future document ids are skipped
+        // with a warning rather than throwing, so one such document cannot
+        // kill every sync.
+        val modelType =
+            resolveModelType(doc.id) ?: run {
+                ctx.loggingPort.warning(
+                    FirestoreSyncContext.TAG,
+                    "Skipping DefaultModel document ${doc.id}: unknown model type",
+                )
+                return null
+            }
         return DefaultModelEntity(
-            modelType = ModelType.valueOf(doc.id),
+            modelType = modelType,
             localConfigId = ids.localConfigId,
             apiConfigId = ids.apiConfigId,
             ttsProviderId = ids.ttsProviderId,
@@ -65,15 +80,78 @@ internal class DefaultModelSyncHandler(
         )
     }
 
+    @Suppress("DEPRECATION")
+    private fun resolveModelType(docId: String): ModelType? =
+        when (docId) {
+            // ENC-659: legacy FAST documents land on the DEFAULT row.
+            ModelType.FAST.name -> ModelType.DEFAULT
+            else -> ModelType.entries.firstOrNull { it.name == docId }
+        }
+
+    @Suppress("DEPRECATION")
     override suspend fun upsertLocal(
         entity: DefaultModelEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
         delegate.missingParentSkipFor(entity)?.let { return it }
+        // ENC-659: a legacy THINKING document is not stored as an
+        // assignment. Its config is captured into that source's enabled
+        // set (same rules as startup capture), then a deleted THINKING
+        // tombstone with pending_sync=1 replaces any local row so the
+        // next push soft-deletes the remote document through the normal
+        // mechanics. A capture failure throws before the tombstone write,
+        // leaving state for a later retry.
+        if (entity.modelType == ModelType.THINKING && !entity.deleted) {
+            val target =
+                DefaultModelAssignment(
+                    modelType = entity.modelType,
+                    localConfigId = entity.localConfigId,
+                    apiConfigId = entity.apiConfigId,
+                    ttsProviderId = entity.ttsProviderId,
+                    mediaProviderId = entity.mediaProviderId,
+                    liveVoiceProviderId = entity.liveVoiceProviderId,
+                    source = entity.source,
+                    providedModelId = entity.providedModelId,
+                ).target
+            val capture = ctx.legacyThinkingCapture
+            if (capture == null) {
+                ctx.loggingPort.warning(
+                    FirestoreSyncContext.TAG,
+                    "Skipping legacy THINKING capture for ${doc.id}: capture use case not wired",
+                )
+            } else if (target != null) {
+                capture(target)
+            }
+            ctx.daos.defaultModelsDao.upsert(
+                entity.copy(
+                    deleted = true,
+                    pendingSync = 1,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+            return UpsertLocalOutcome.Applied
+        }
         val existing = ctx.daos.defaultModelsDao.getDefault(entity.modelType)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.defaultModelsDao.upsert(entity.copy(pendingSync = 0))
+            // ENC-659: a legacy FAST document rewritten to the DEFAULT row
+            // leaves a deleted FAST tombstone with pending_sync=1 so the
+            // next push soft-deletes the FAST document (and the DEFAULT
+            // row, marked pending_sync by the caller path below, pushes as
+            // the DEFAULT document). The tombstone carries the same config
+            // ids so it satisfies the entity invariant.
+            if (doc.id == ModelType.FAST.name && !entity.deleted) {
+                ctx.daos.defaultModelsDao.upsert(
+                    entity.copy(
+                        modelType = ModelType.FAST,
+                        deleted = true,
+                        pendingSync = 1,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                ctx.daos.defaultModelsDao.upsert(entity.copy(pendingSync = 1))
+            }
         } else {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,
@@ -84,6 +162,16 @@ internal class DefaultModelSyncHandler(
     }
 
     override suspend fun deleteLocal(id: String) {
-        ctx.daos.defaultModelsDao.softDeleteById(ModelType.valueOf(id))
+        // ENC-659: unknown future document ids are tolerated (skip with a
+        // log) instead of throwing on valueOf.
+        val modelType =
+            resolveModelType(id) ?: run {
+                ctx.loggingPort.warning(
+                    FirestoreSyncContext.TAG,
+                    "Skipping DefaultModel delete for unknown document id $id",
+                )
+                return
+            }
+        ctx.daos.defaultModelsDao.softDeleteById(modelType)
     }
 }

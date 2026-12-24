@@ -147,6 +147,7 @@ enum class ModelTypeUi(
     val displayLabel: String,
 ) {
     MAIN("Synthesis"),
+    DEFAULT("Default"),
     FAST("Fast"),
     THINKING("Thinking"),
     VISION("Vision (API)"),
@@ -166,6 +167,7 @@ enum class ModelTypeUi(
 internal val MODEL_TYPE_UI_BY_DOMAIN: Map<ModelType, ModelTypeUi> =
     mapOf(
         ModelType.MAIN to ModelTypeUi.MAIN,
+        ModelType.DEFAULT to ModelTypeUi.DEFAULT,
         ModelType.FAST to ModelTypeUi.FAST,
         ModelType.THINKING to ModelTypeUi.THINKING,
         ModelType.VISION to ModelTypeUi.VISION,
