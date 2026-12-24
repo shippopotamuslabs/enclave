@@ -12,7 +12,9 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigu
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -57,17 +59,23 @@ class ActiveModelProviderImplTest {
 
     @BeforeEach
     fun setUp() {
-        repository =
-            ActiveModelProviderImpl(
-                defaultModelRepository = defaultModelRepository,
-                localModelsDao = localModelsDao,
-                localConfigsDao = localConfigsDao,
-                apiCredentialsDao = apiCredentialsDao,
-                apiConfigsDao = apiConfigsDao,
-                mediaProviderDao = mediaProviderDao,
-                ttsProviderDao = ttsProviderDao,
-                localEncryption = localEncryption,
-                providedCatalogPort =
+        repository = buildRepository()
+    }
+
+    private fun buildRepository(
+        liveCatalogPort: FakeLiveProvidedCatalogPort = FakeLiveProvidedCatalogPort(),
+    ): ActiveModelProviderImpl =
+        ActiveModelProviderImpl(
+            defaultModelRepository = defaultModelRepository,
+            localModelsDao = localModelsDao,
+            localConfigsDao = localConfigsDao,
+            apiCredentialsDao = apiCredentialsDao,
+            apiConfigsDao = apiConfigsDao,
+            mediaProviderDao = mediaProviderDao,
+            ttsProviderDao = ttsProviderDao,
+            localEncryption = localEncryption,
+            observeProvidedRoster =
+                ObserveProvidedRosterUseCase(
                     FakeProvidedCatalogPort(
                         initialRoster =
                             listOf(
@@ -90,9 +98,10 @@ class ActiveModelProviderImplTest {
                                     supportsReasoning = false,
                                 ),
                             ),
+                        ),
+                        liveCatalogPort,
                     ),
-            )
-    }
+        )
 
     @Test
     fun `SCN-ACTIVE-001 active model provider uses asset displayName for local config`() =
@@ -338,6 +347,81 @@ class ActiveModelProviderImplTest {
             assertEquals(true, result?.isProvided)
             assertEquals(override.configId, result?.id)
             assertTrue(defaultModelRepository.getDefaultCalls.isEmpty())
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R1 — live-only model resolves real display name and multimodal flag")
+    fun getActiveConfigurationLiveOnlyModel() =
+        runTest {
+            val liveRepository =
+                buildRepository(
+                    FakeLiveProvidedCatalogPort(
+                        initialCatalog =
+                            listOf(
+                                ProvidedRosterModel(
+                                    modelId = "acme/new-model",
+                                    displayName = "Acme: New Model",
+                                    isMultimodal = true,
+                                    contextLength = 128000,
+                                    promptUsdPerMillion = 0.5,
+                                    completionUsdPerMillion = 2.0,
+                                    supportsReasoning = false,
+                                ),
+                            ),
+                    ),
+                )
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "acme/new-model",
+                ),
+            )
+
+            val result = liveRepository.getActiveConfiguration(ModelType.FAST)
+
+            assertEquals("Acme: New Model", result?.name)
+            assertEquals("acme/new-model", result?.modelId)
+            assertEquals(true, result?.isMultimodal)
+            assertEquals(true, result?.isProvided)
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R1 — RC-only model absent from live catalog no longer resolves")
+    fun getActiveConfigurationRcOnlyModelAbsentFromLive() =
+        runTest {
+            val liveRepository =
+                buildRepository(
+                    FakeLiveProvidedCatalogPort(
+                        initialCatalog =
+                            listOf(
+                                ProvidedRosterModel(
+                                    modelId = "openai/gpt-5",
+                                    displayName = "OpenAI: GPT-5",
+                                    isMultimodal = true,
+                                    contextLength = 0,
+                                    promptUsdPerMillion = 0.0,
+                                    completionUsdPerMillion = 0.0,
+                                    supportsReasoning = false,
+                                ),
+                            ),
+                    ),
+                )
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "anthropic/claude-sonnet-4.5",
+                ),
+            )
+
+            val result = liveRepository.getActiveConfiguration(ModelType.FAST)
+
+            // No merged row: display name falls back to the id and
+            // the multimodal flag defaults false.
+            assertEquals("anthropic/claude-sonnet-4.5", result?.name)
+            assertEquals("anthropic/claude-sonnet-4.5", result?.modelId)
+            assertEquals(false, result?.isMultimodal)
         }
 
     @Test
