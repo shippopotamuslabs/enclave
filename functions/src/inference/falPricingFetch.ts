@@ -142,15 +142,15 @@ function parsePricingRow(
     };
 }
 
-const PRICING_ARRAY_KEYS = ['pricing', 'models', 'data', 'items', 'results'] as const;
+const PRICING_ARRAY_KEYS = ['prices', 'pricing', 'models', 'data', 'items', 'results'] as const;
 
 /**
  * Locates the pricing rows in one Fal response payload. Accepted
  * shapes: a bare array; an object holding an array under
- * `pricing`/`models`/`data`/`items`/`results`; or an object
- * mapping endpoint IDs to row objects (`keyed` rows carry their
- * endpoint ID as the fallback). Returns undefined when the
- * payload shape is not recognizable at all.
+ * `prices` (Fal's live key)/`pricing`/`models`/`data`/`items`/
+ * `results`; or an object mapping endpoint IDs to row objects
+ * (`keyed` rows carry their endpoint ID as the fallback). Returns
+ * undefined when the payload shape is not recognizable at all.
  */
 function locatePricingRows(payload: unknown): { rows: unknown[]; keyed: boolean } | undefined {
     if (Array.isArray(payload)) {
