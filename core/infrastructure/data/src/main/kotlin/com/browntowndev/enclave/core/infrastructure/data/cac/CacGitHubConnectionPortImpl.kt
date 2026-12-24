@@ -38,15 +38,16 @@ internal data class GitHubInstallationSummaryDto(
  * (`[{"fullName": "owner/repo"}, {"full_name": ...}, {"name": ...}]`). Both
  * forms — and mixes of them — parse to repository names. Entries that are
  * neither (numbers, booleans, null, nested arrays, objects without a
- * recognized name field) are dropped. Object entries take the first present
- * string field in `fullName`, `full_name`, `name` priority order.
+ * recognized name field, blank strings) are dropped, and duplicate names
+ * are kept once in first-occurrence order. Object entries take the first
+ * present non-blank string field in `fullName`, `full_name`, `name` order.
  */
 internal fun parseGitHubInstallationSummary(body: String): GitHubInstallationSummaryDto {
     val root = Json.parseToJsonElement(body) as? JsonObject ?: throw SerializationException("not an object")
     val repositories =
-        (root["repositories"] as? JsonArray)?.mapNotNull { repositoryName(it) } ?: emptyList()
+        (root["repositories"] as? JsonArray)?.mapNotNull { repositoryName(it) }?.distinct() ?: emptyList()
     return GitHubInstallationSummaryDto(
-        accountLogin = (root["accountLogin"] as? JsonPrimitive)?.contentOrNull,
+        accountLogin = root["accountLogin"].stringContentOrNull(),
         repositories = repositories,
         connected = (root["connected"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
@@ -61,10 +62,10 @@ private fun repositoryName(entry: JsonElement): String? =
         else -> null
     }
 
-/** String-primitive content only; numbers, booleans and null never count as names. */
+/** Non-blank string-primitive content only; numbers, booleans, null and blanks never count. */
 private fun JsonElement?.stringContentOrNull(): String? {
     val primitive = this as? JsonPrimitive ?: return null
-    return if (primitive.isString) primitive.content else null
+    return if (primitive.isString && primitive.content.isNotBlank()) primitive.content else null
 }
 
 private val REPOSITORY_NAME_FIELDS = listOf("fullName", "full_name", "name")
