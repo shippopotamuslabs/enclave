@@ -48,6 +48,31 @@ class ObserveProvidedRosterUseCaseTest {
         }
 
     @Test
+    fun `direct refresh runs exactly once`() =
+        runTest {
+            val fake = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))
+            val useCase = ObserveProvidedRosterUseCase(fake)
+
+            useCase.refresh()
+            useCase.refresh()
+
+            assertEquals(1, fake.refreshCalls)
+        }
+
+    @Test
+    fun `refresh before start still allows only the one fetch`() =
+        runTest {
+            val fake = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))
+            val useCase = ObserveProvidedRosterUseCase(fake)
+
+            useCase.refresh()
+            useCase.start(TestScope(testScheduler))
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(1, fake.refreshCalls)
+        }
+
+    @Test
     fun `current returns the single atomic snapshot`() {
         val fake =
             FakeProvidedCatalogPort(

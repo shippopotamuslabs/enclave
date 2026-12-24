@@ -19,27 +19,32 @@ class ObserveProvidedRosterUseCase
     constructor(
         private val providedCatalogPort: ProvidedCatalogPort,
     ) {
-        private val started = AtomicBoolean(false)
+        private val refreshClaimed = AtomicBoolean(false)
         operator fun invoke(): Flow<ProvidedRosterSnapshot> = providedCatalogPort.snapshot
 
         /** The current snapshot without collecting the flow. */
         fun current(): ProvidedRosterSnapshot = providedCatalogPort.snapshot.value
 
-        /** Refreshes the roster from Remote Config. */
+        /**
+         * Refreshes the roster from Remote Config exactly once
+         * (ENC-1042 R4): the guard lives here, so a direct [refresh]
+         * call and any later [start] share the same single fetch.
+         */
         suspend fun refresh() {
+            if (!refreshClaimed.compareAndSet(false, true)) {
+                return
+            }
             providedCatalogPort.refresh()
         }
 
         /**
-         * Startup trigger (ENC-1042): launches exactly one [refresh]
-         * in [scope]. `EnclaveApplication` calls this once on the
-         * normal app path, after the bundled defaults have seeded
-         * the snapshot, so later screens and turns never refetch.
+         * Startup trigger (ENC-1042): launches the one guarded
+         * [refresh] in [scope]. `EnclaveApplication` calls this once
+         * on the normal app path, after the bundled defaults have
+         * seeded the snapshot, so later screens and turns never
+         * refetch.
          */
         fun start(scope: CoroutineScope) {
-            if (!started.compareAndSet(false, true)) {
-                return
-            }
             scope.launch { refresh() }
         }
     }
