@@ -1,6 +1,6 @@
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
-import { isRecord } from './byokShared';
+import { isRecord, nonNegativeFiniteNumber } from './byokShared';
 
 /**
  * ENC-1042: the Provided roster's single source of truth is the
@@ -53,10 +53,19 @@ export const PROVIDED_ROSTER_FAILURE_BACKOFF_MS = 30 * 1000;
 /** Parity bound with the Android parser's `Int` fields (ENC-1042). */
 const MAX_ROSTER_INTEGER = 2147483647;
 
+/** Where a resolved catalog model came from (ENC-1044). */
+export type CatalogSource = 'roster' | 'live';
+
 export type RosterResolution =
     | { kind: 'found'; model: CatalogModel }
+    | { kind: 'disabled' }
     | { kind: 'not_found' }
     | { kind: 'unavailable' };
+
+/** Neutral name for a catalog resolution from either source (ENC-1044);
+ * the live resolver never yields `disabled`. `RosterResolution` stays
+ * for existing roster callers. */
+export type CatalogResolution = RosterResolution;
 
 export interface ProvidedRosterSource {
     resolveCatalogModel(modelId: string): Promise<RosterResolution>;
@@ -76,10 +85,6 @@ export function resolveCatalogModelFromRoster(
 ): CatalogModel | undefined {
     const model = roster.find((entry) => entry.modelId === modelId);
     return model && model.enabled ? model : undefined;
-}
-
-function isNonNegativeFinite(value: unknown): value is number {
-    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 /**
@@ -125,15 +130,18 @@ function parseCatalogModel(row: unknown): CatalogModel | undefined {
         return undefined;
     }
     const pricing = row.pricing;
-    if (
-        !isRecord(pricing) ||
-        !isNonNegativeFinite(pricing.promptUsdPerMillion) ||
-        !isNonNegativeFinite(pricing.completionUsdPerMillion) ||
-        (pricing.cacheReadUsdPerMillion !== undefined &&
-            !isNonNegativeFinite(pricing.cacheReadUsdPerMillion))
-    ) {
+    if (!isRecord(pricing)) {
         return undefined;
     }
+    const promptUsdPerMillion = nonNegativeFiniteNumber(pricing.promptUsdPerMillion);
+    const completionUsdPerMillion = nonNegativeFiniteNumber(pricing.completionUsdPerMillion);
+    if (promptUsdPerMillion === undefined || completionUsdPerMillion === undefined) {
+        return undefined;
+    }
+    // ENC-1044: an invalid optional cache-read rate is dropped (field
+    // omitted), never poisons the whole roster; the row keeps its
+    // prompt/completion rates.
+    const cacheReadUsdPerMillion = nonNegativeFiniteNumber(pricing.cacheReadUsdPerMillion);
     return {
         modelId,
         upstreamId,
@@ -147,10 +155,10 @@ function parseCatalogModel(row: unknown): CatalogModel | undefined {
             tools: capabilities.tools,
         },
         pricing: {
-            promptUsdPerMillion: pricing.promptUsdPerMillion,
-            completionUsdPerMillion: pricing.completionUsdPerMillion,
-            ...(pricing.cacheReadUsdPerMillion !== undefined
-                ? { cacheReadUsdPerMillion: pricing.cacheReadUsdPerMillion }
+            promptUsdPerMillion,
+            completionUsdPerMillion,
+            ...(cacheReadUsdPerMillion !== undefined
+                ? { cacheReadUsdPerMillion }
                 : {}),
         },
     };
@@ -252,8 +260,14 @@ export function createProvidedRosterSource(deps: ProvidedRosterDeps): ProvidedRo
             if (roster === undefined) {
                 return { kind: 'unavailable' };
             }
-            const model = resolveCatalogModelFromRoster(roster.roster, modelId);
-            return model ? { kind: 'found', model } : { kind: 'not_found' };
+            // ENC-1044: a row that exists but is disabled resolves
+            // `disabled` (never falls through to the live catalog);
+            // an absent row resolves `not_found`.
+            const entry = roster.roster.find((candidate) => candidate.modelId === modelId);
+            if (!entry) {
+                return { kind: 'not_found' };
+            }
+            return entry.enabled ? { kind: 'found', model: entry } : { kind: 'disabled' };
         },
     };
 }

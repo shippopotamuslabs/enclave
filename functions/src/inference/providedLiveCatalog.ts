@@ -18,10 +18,10 @@ import {
     UPSTREAM_ERROR_MESSAGE,
     upstreamErrorMessage,
 } from './byokModelDiscovery';
-import { isRecord, runByokGate } from './byokShared';
+import { isRecord, nonNegativeFiniteNumber, runByokGate } from './byokShared';
 import { BYOK_PROVIDER_MATRIX, byokAuthHeader } from './byokProviderMatrix';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
-import { CatalogModel, RosterResolution } from './providedRoster';
+import { CatalogModel, CatalogResolution } from './providedRoster';
 import {
     getDefaultUpstreamKeyResolver,
     UpstreamKeyResolver,
@@ -307,10 +307,6 @@ export async function resolveLiveCatalogModels(
     return { kind: 'ok', models: outcome.models };
 }
 
-function nonNegativeFinite(value: number | undefined): number | undefined {
-    return value !== undefined && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-
 function positiveIntOrZero(value: number | undefined): number {
     return value !== undefined && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
@@ -322,12 +318,19 @@ function positiveIntOrZero(value: number | undefined): number {
  * as not in catalog before any reservation or upstream call.
  */
 export function catalogModelFromLiveModel(model: DiscoveredModel): CatalogModel | undefined {
-    const prompt = nonNegativeFinite(model.promptUsdPerMillion);
-    const completion = nonNegativeFinite(model.completionUsdPerMillion);
+    const prompt = nonNegativeFiniteNumber(model.promptUsdPerMillion);
+    const completion = nonNegativeFiniteNumber(model.completionUsdPerMillion);
     if (!model.id || prompt === undefined || completion === undefined) {
         return undefined;
     }
-    const cacheRead = nonNegativeFinite(model.cacheReadUsdPerMillion);
+    // ENC-1044 text gate (proxy path only, not BYOK discovery): a
+    // model whose published modality is present and does not include
+    // text (image/audio-only) never enters token-priced settle.
+    // Absent modality keeps current acceptance.
+    if (model.modality !== undefined && !model.modality.includes('text')) {
+        return undefined;
+    }
+    const cacheRead = nonNegativeFiniteNumber(model.cacheReadUsdPerMillion);
     return {
         modelId: model.id,
         upstreamId: model.id,
@@ -348,9 +351,11 @@ export function catalogModelFromLiveModel(model: DiscoveredModel): CatalogModel 
     };
 }
 
-/** Live-model resolver the inference proxy consults after a roster miss. */
+/** Live-model resolver the inference proxy consults after a roster miss.
+ * Typed with the neutral `CatalogResolution` (ENC-1044); it never
+ * yields `disabled`. */
 export interface ProvidedLiveModelResolver {
-    resolveLiveCatalogModel(uid: string, modelId: string): Promise<RosterResolution>;
+    resolveLiveCatalogModel(uid: string, modelId: string): Promise<CatalogResolution>;
 }
 
 /**
@@ -363,7 +368,7 @@ export function createProvidedLiveModelResolver(
     deps: LiveCatalogFetchDeps,
 ): ProvidedLiveModelResolver {
     return {
-        async resolveLiveCatalogModel(uid: string, modelId: string): Promise<RosterResolution> {
+        async resolveLiveCatalogModel(uid: string, modelId: string): Promise<CatalogResolution> {
             let resolution: LiveCatalogResolution;
             try {
                 resolution = await resolveLiveCatalogModels(deps, uid);
@@ -444,8 +449,27 @@ export function getDefaultLiveCatalogCache(): LiveCatalogCache {
     return defaultCache;
 }
 
+let defaultProvidedLiveModelResolver: ProvidedLiveModelResolver | undefined;
+
+/**
+ * Memoized live-model resolver beside the cache getter, mirroring
+ * `getDefaultProvidedRosterSource` (ENC-1044): production wiring
+ * must not rebuild the resolver (and its deps) on every request.
+ */
+export function getDefaultProvidedLiveModelResolver(): ProvidedLiveModelResolver {
+    defaultProvidedLiveModelResolver ??= createProvidedLiveModelResolver({
+        // Lazy delegate (mirrors the roster source's lazy fetch): the
+        // default key resolver's env check runs at call time, not at
+        // composition time.
+        upstreamKey: (uid, options) => getDefaultUpstreamKeyResolver()(uid, options),
+        upstreamFetch: fetch,
+        cache: getDefaultLiveCatalogCache(),
+        nowMs: () => Date.now(),
+    });
+    return defaultProvidedLiveModelResolver;
+}
+
 function defaultProvidedLiveCatalogDeps(): ProvidedLiveCatalogDeps {
-    defaultCache ??= createInMemoryLiveCatalogCache();
     return {
         verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: assertUserEntitled,
@@ -454,7 +478,7 @@ function defaultProvidedLiveCatalogDeps(): ProvidedLiveCatalogDeps {
         },
         upstreamKey: getDefaultUpstreamKeyResolver(),
         upstreamFetch: fetch,
-        cache: defaultCache,
+        cache: getDefaultLiveCatalogCache(),
         nowMs: () => Date.now(),
     };
 }

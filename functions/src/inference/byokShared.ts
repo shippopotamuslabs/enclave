@@ -21,6 +21,15 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Shared non-negative finite number check (ENC-1044): returns the
+ * value when it is a finite number >= 0, else undefined. One helper
+ * for the roster parser, the live catalog, and the proxy settle path.
+ */
+export function nonNegativeFiniteNumber(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 export const MAX_BYOK_API_KEY_CHARS = 1024;
 // ASCII control chars (incl. DEL) or any whitespace inside the trimmed key.
 const INVALID_BYOK_API_KEY_CHARS = /[\s\u0000-\u001f\u007f]/;
