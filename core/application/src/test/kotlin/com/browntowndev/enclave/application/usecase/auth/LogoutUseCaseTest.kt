@@ -102,6 +102,22 @@ class LogoutUseCaseTest {
         }
 
     @Test
+    fun `invoke still completes teardown when the live catalog clear throws`() =
+        runTest {
+            authManager.signOutResult = Result.success(Unit)
+            liveCatalogPort.clearFailure = IllegalStateException("live catalog clear failed")
+
+            val result = logoutUseCase()
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, liveCatalogPort.clearCalls)
+            assertEquals(1, cryptoManager.clearKeyCallCount)
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
+            assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
+            assertEquals(EnabledModelsState(), enabledModelsPort.getState())
+        }
+
+    @Test
     fun `invoke does not clear data on sign out failure`() =
         runTest {
             authManager.signOutResult = Result.failure(Exception("Sign out failed"))

@@ -31,9 +31,19 @@ class FakeLiveProvidedCatalogPort(
     var clearCalls: Int = 0
         private set
 
+    /** When set, [clear] throws it (after counting the call). */
+    var clearFailure: Throwable? = null
+
     override suspend fun clear() {
         clearCalls += 1
+        clearFailure?.let { throw it }
         catalogFlow.value = emptyList()
+    }
+
+    /** Resets the recorded call counts so a test can attribute new calls exactly. */
+    fun resetCounts() {
+        refreshCalls = 0
+        clearCalls = 0
     }
 
     /** Replaces the catalog as if a fetch had just succeeded. */

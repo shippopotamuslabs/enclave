@@ -94,6 +94,21 @@ class DeleteAccountUseCaseTest {
         }
 
     @Test
+    fun `live catalog clear failure does not stop local teardown`() =
+        runTest {
+            liveCatalogPort.clearFailure = IllegalStateException("live catalog clear failed")
+
+            val result = useCase()
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, liveCatalogPort.clearCalls)
+            assertEquals(1, cryptoManager.clearKeyCallCount)
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
+            assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
+            assertEquals(EnabledModelsState(), enabledModelsPort.getState())
+        }
+
+    @Test
     fun `S9 signOut failure is returned after successful purge while still wiping local data`() =
         runTest {
             authManager.signOutResult = Result.failure(Exception("session expired"))

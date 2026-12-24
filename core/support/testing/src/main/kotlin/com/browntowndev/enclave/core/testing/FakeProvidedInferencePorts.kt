@@ -24,7 +24,7 @@ class FakeProvidedInferenceTokenPort(
 }
 
 /** Fake for the Provided endpoints port (ENC-1148, ENC-1155, ENC-1156). */
-// ENC-943 (LongParameterList, 9 params): Test fake mirrors the substituted port's signature.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 11 params): Test fake mirrors the substituted port's signature.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 class FakeProvidedEndpointsPort(
     var inferenceUrl: String? = "https://example.test/inferenceProxy",
@@ -37,9 +37,8 @@ class FakeProvidedEndpointsPort(
     var byokEnrollUrl: String? = "https://example.test/byokCredentialEnroll",
     var byokDeleteUrl: String? = "https://example.test/byokCredentialDelete",
     var byokDiscoveryUrl: String? = "https://example.test/byokModelDiscovery",
+    var liveCatalogUrl: String? = "https://example.test/providedLiveCatalog",
 ) : ProvidedEndpointsPort {
-    /** Body property, not a constructor param: keeps the ENC-943 count above stable. */
-    var liveCatalogUrl: String? = "https://example.test/providedLiveCatalog"
 
     override fun url(functionName: String): String? =
         when (functionName) {

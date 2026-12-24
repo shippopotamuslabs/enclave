@@ -571,11 +571,18 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `settings init triggers a live catalog refresh`() =
+    fun `settings init triggers exactly one live catalog refresh`() =
         runTest {
+            // Drain the setup ViewModel's work, reset the shared fake
+            // counters, then attribute every new call to the freshly
+            // created ViewModel's init trigger alone.
+            advanceUntilIdle()
+            liveCatalogPort.resetCounts()
+
+            createUnsubscribedViewModel()
             advanceUntilIdle()
 
-            assertTrue(liveCatalogPort.refreshCalls >= 1)
+            assertEquals(1, liveCatalogPort.refreshCalls)
         }
 
     @Test
