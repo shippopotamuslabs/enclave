@@ -13,6 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -23,6 +24,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelSource
@@ -65,6 +67,30 @@ class ActiveModelProviderImplTest {
                 mediaProviderDao = mediaProviderDao,
                 ttsProviderDao = ttsProviderDao,
                 localEncryption = localEncryption,
+                providedCatalogPort =
+                    FakeProvidedCatalogPort(
+                        initialRoster =
+                            listOf(
+                                ProvidedRosterModel(
+                                    modelId = "openai/gpt-5",
+                                    displayName = "OpenAI: GPT-5",
+                                    isMultimodal = true,
+                                    contextLength = 0,
+                                    promptUsdPerMillion = 0.0,
+                                    completionUsdPerMillion = 0.0,
+                                    supportsReasoning = false,
+                                ),
+                                ProvidedRosterModel(
+                                    modelId = "anthropic/claude-sonnet-4.5",
+                                    displayName = "Anthropic: Claude Sonnet 4.5",
+                                    isMultimodal = true,
+                                    contextLength = 0,
+                                    promptUsdPerMillion = 0.0,
+                                    completionUsdPerMillion = 0.0,
+                                    supportsReasoning = false,
+                                ),
+                            ),
+                    ),
             )
     }
 

@@ -19,6 +19,7 @@ import com.browntowndev.enclave.application.usecase.modelconfig.GetModelPacksFor
 import com.browntowndev.enclave.application.usecase.modelconfig.ObserveActiveUtilityModelsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 
 interface SettingsPreferencesUseCases {
     val getSettings: GetSettingsUseCase
@@ -78,6 +79,7 @@ interface SettingsAssignmentUseCases {
     val resolveAssignedModelSelection: ResolveAssignedModelSelectionUseCase
     val observeEnabledModels: ObserveEnabledModelsUseCase
     val setModelEnabled: SetModelEnabledUseCase
+    val observeProvidedRoster: ObserveProvidedRosterUseCase
 }
 
 interface SettingsDeletionUseCases {

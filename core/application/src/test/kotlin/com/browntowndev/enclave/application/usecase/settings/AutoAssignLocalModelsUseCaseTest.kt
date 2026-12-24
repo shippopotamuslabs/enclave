@@ -3,6 +3,9 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelSource
@@ -84,6 +87,22 @@ class AutoAssignLocalModelsUseCaseTest {
             GetTtsProvidersUseCase(FakeTtsProviderPort(ttsProviders)),
             GetMediaProvidersUseCase(FakeMediaProviderPort(mediaProviders)),
             capabilityPort,
+            ObserveProvidedRosterUseCase(
+                FakeProvidedCatalogPort(
+                    initialRoster =
+                    listOf(
+                        ProvidedRosterModel(
+                            modelId = "openai/gpt-5",
+                            displayName = "OpenAI: GPT-5",
+                            isMultimodal = true,
+                            contextLength = 0,
+                            promptUsdPerMillion = 0.0,
+                            completionUsdPerMillion = 0.0,
+                            supportsReasoning = false,
+                        ),
+                    ),
+                ),
+            ),
         )
     }
 

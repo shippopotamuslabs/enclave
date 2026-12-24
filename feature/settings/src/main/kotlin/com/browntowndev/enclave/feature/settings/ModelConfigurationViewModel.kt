@@ -65,6 +65,7 @@ internal class ModelConfigurationViewModel
                     modelPackRows = localModelPackRowsFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
                     localModelPresence = localModelPresenceFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
                     enabledModelsState = settingsUseCases.assignments.observeEnabledModels(),
+                    providedRosterData = settingsUseCases.assignments.observeProvidedRoster(),
                     enabledModelsTransient = assignmentHolder.enabledModelsTransient,
                     searchSkillState = byokState.searchSkillState,
                     deletionState = byokState.deletionState,

@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOpt
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import javax.inject.Inject
 
@@ -34,6 +35,8 @@ class OnboardingCompletionDeps
 
 /** Discovery/default-model use cases for [OnboardingViewModel] (ENC-943 grouping). */
 class OnboardingDiscoveryDeps
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         val discoverApiModelsUseCase: DiscoverApiModelsUseCase,
@@ -42,6 +45,7 @@ class OnboardingDiscoveryDeps
         val getDefaultModelsUseCase: GetDefaultModelsUseCase,
         val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
         val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
+        val observeProvidedRoster: ObserveProvidedRosterUseCase,
     )
 
 /** Sign-in and Enclave Cloud plan use cases for [OnboardingViewModel] (ENC-588). */

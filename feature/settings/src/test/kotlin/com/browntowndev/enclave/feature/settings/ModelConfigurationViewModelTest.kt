@@ -230,6 +230,10 @@ class ModelConfigurationViewModelTest {
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
                         observeEnabledModels = enabledModelsPair.observeEnabledModels,
                         setModelEnabled = enabledModelsPair.setModelEnabled,
+                        observeProvidedRoster =
+                            com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
+                                fakeProvidedCatalogPort(),
+                            ),
                     ),
                 deletion =
                     SettingsDeletionUseCasesImpl(

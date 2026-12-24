@@ -1033,6 +1033,9 @@ class FakeLogoutUseCase :
             GetTtsProvidersUseCase(FakeTtsProviderPort()),
             GetMediaProvidersUseCase(FakeMediaProviderPort()),
             FakeLocalImageGenerationCapability(),
+            com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
+                com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
+            ),
         ),
         FakeCryptoManagerPort(),
         com.browntowndev.enclave.core.testing
@@ -1248,6 +1251,9 @@ class FakeDeleteAccountUseCase :
             GetTtsProvidersUseCase(FakeTtsProviderPort()),
             GetMediaProvidersUseCase(FakeMediaProviderPort()),
             FakeLocalImageGenerationCapability(),
+            com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
+                com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
+            ),
         ),
         EnabledModelsGuard(FakeEnabledModelsPort()),
     ) {
@@ -1336,6 +1342,34 @@ internal fun enabledModelsTestPair(
         setModelEnabled = SetModelEnabledUseCase(EnabledModelsGuard(enabledModelsPort), defaultModelPort),
     )
 
+
+/** Six-row Provided roster fixture (ENC-1042): fake ids/names for tests only. */
+internal fun fakeProvidedCatalogPort(): com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort {
+    val roster =
+        listOf(
+            "google/gemini-3-flash-preview" to "Google: Gemini 3 Flash Preview",
+            "google/gemini-3.1-pro-preview" to "Google: Gemini 3.1 Pro Preview",
+            "anthropic/claude-sonnet-4.5" to "Anthropic: Claude Sonnet 4.5",
+            "openai/gpt-5" to "OpenAI: GPT-5",
+            "deepseek/deepseek-chat-v3.1" to "DeepSeek: DeepSeek V3.1",
+            "x-ai/grok-4.20" to "SpaceXSI: Grok 4.20",
+        ).map { (id, name) ->
+            com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                modelId = id,
+                displayName = name,
+                isMultimodal = id != "deepseek/deepseek-chat-v3.1",
+                contextLength = 0,
+                promptUsdPerMillion = 0.0,
+                completionUsdPerMillion = 0.0,
+                supportsReasoning = true,
+            )
+        }
+    return com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(
+        initialRoster = roster,
+        initialDefaultEnabledModelIds = roster.map { it.modelId }.toSet(),
+    )
+}
+
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases] bundle (ENC-28). */
 class FakeSettingsAssignmentUseCases(
     override val getDefaultModels: FakeGetDefaultModelsUseCase = FakeGetDefaultModelsUseCase(),
@@ -1346,6 +1380,8 @@ class FakeSettingsAssignmentUseCases(
         FakeEnabledModelsPort(),
     defaultModelPort: FakeDefaultModelPort =
         FakeDefaultModelPort(),
+    providedCatalogPort: com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort =
+        fakeProvidedCatalogPort(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases {
     private val enabledModelsPair = enabledModelsTestPair(enabledModelsPort, defaultModelPort)
 
@@ -1354,6 +1390,9 @@ class FakeSettingsAssignmentUseCases(
 
     override val setModelEnabled: SetModelEnabledUseCase =
         enabledModelsPair.setModelEnabled
+
+    override val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase =
+        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort)
 }
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases] bundle (ENC-28). */

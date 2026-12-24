@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * ENC-1035: BYOK discovery returns the proxy's live provider catalog
- * verbatim — independent of `ProvidedModelCatalog` contents. The
+ * verbatim — independent of the Provided roster contents (ENC-1042). The
  * OpenRouter case pins it: eight live rows come back, including one
  * (`acme/special-model`) that exists in no Provided list.
  */

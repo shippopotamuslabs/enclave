@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -77,12 +78,14 @@ internal object SettingsUiStateFlowCombiner {
                     authState,
                     entitlementState,
                     enabledModelsState,
-                ) { defaults, auth, entitlement, enabled ->
+                    providedRosterData,
+                ) { defaults, auth, entitlement, enabled, providedRoster ->
                     SettingsRepositoryMetaSlice(
                         defaultModels = defaults,
                         authState = auth,
                         entitlementState = entitlement,
                         enabledModelsState = enabled,
+                        providedRosterData = providedRoster,
                     )
                 },
             ) { assets, mediaAssets, meta ->
@@ -97,6 +100,7 @@ internal object SettingsUiStateFlowCombiner {
                     authState = meta.authState,
                     entitlementState = meta.entitlementState,
                     enabledModelsState = meta.enabledModelsState,
+                    providedRosterData = meta.providedRosterData,
                 )
             }
         }
@@ -219,6 +223,8 @@ internal data class SettingsRepositoryMetaSlice(
     val authState: AuthState,
     val entitlementState: EntitlementState,
     val enabledModelsState: EnabledModelsState,
+    val providedRosterData: ProvidedRosterSnapshot =
+        ProvidedRosterSnapshot(),
 )
 
 internal data class SettingsRepositorySlice(
@@ -232,6 +238,8 @@ internal data class SettingsRepositorySlice(
     val authState: AuthState,
     val entitlementState: EntitlementState,
     val enabledModelsState: EnabledModelsState,
+    val providedRosterData: ProvidedRosterSnapshot =
+        ProvidedRosterSnapshot(),
 )
 
 internal data class SettingsEditorPrimarySlice(

@@ -14,8 +14,7 @@ import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
-import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import javax.inject.Inject
 
@@ -108,11 +107,12 @@ internal fun selectableProvidedAssetsForSlot(
     modelType: com.browntowndev.enclave.domain.model.inference.ModelType,
     isSignedIn: Boolean,
     enabledModelsState: EnabledModelsState = EnabledModelsState(),
+    catalog: List<ProvidedRosterModel>,
+    defaultEnabledIds: Set<String> = emptySet(),
 ): List<ProvidedModelAssetUi> =
     if (isSignedIn && modelType.isProvidedEligible) {
-        val catalogIds = ProvidedModelCatalog.modelIds
-        val effectiveIds = enabledModelsState.effectiveEnabledIds(catalogIds)
-        ProvidedModelCatalog.models
+        val effectiveIds = enabledModelsState.effectiveEnabledIds(defaultEnabledIds)
+        catalog
             .filter { it.modelId in effectiveIds }
             .map { it.toUi() }
     } else {
@@ -142,9 +142,11 @@ internal fun providedTtsAssetUi(
         null
     }
 
-internal fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi = sharedProvidedToUi()
+internal fun ProvidedRosterModel.toUi(): ProvidedModelAssetUi = sharedProvidedToUi()
 
-private fun DefaultModelAssignment.providedLabel(): String? =
+private fun DefaultModelAssignment.providedLabel(
+    providedRoster: List<ProvidedRosterModel>,
+): String? =
     if (com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
             .isProvidedTts(ttsProviderId)
     ) {
@@ -154,7 +156,7 @@ private fun DefaultModelAssignment.providedLabel(): String? =
     } else if (source != ModelSource.PROVIDED) {
         null
     } else {
-        ProvidedModelCatalog.findByModelId(providedModelId)?.displayName
+        providedRoster.firstOrNull { it.modelId == providedModelId }?.displayName
             ?: providedModelId?.takeIf { it.isNotBlank() }
             ?: modelId
     }
@@ -167,8 +169,11 @@ private val DefaultModelAssignment.hasConfigTarget: Boolean
             mediaProviderId != null ||
             liveVoiceProviderId != null
 
-internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): DefaultModelAssignmentUi {
-    val providedLabel = providedLabel()
+internal fun DefaultModelAssignment.toUi(
+    isMultimodal: Boolean = false,
+    providedRoster: List<ProvidedRosterModel> = emptyList(),
+): DefaultModelAssignmentUi {
+    val providedLabel = providedLabel(providedRoster)
     val unreadableLabel = if (hasConfigTarget) MODEL_SETTINGS_DECRYPT_MESSAGE else null
     return DefaultModelAssignmentUi(
         modelType = modelType.toUi(),

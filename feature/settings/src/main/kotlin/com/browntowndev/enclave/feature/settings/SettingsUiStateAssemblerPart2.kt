@@ -81,12 +81,16 @@ internal fun providedAssetsForEditingSlot(
     assignmentsState: AssignmentDialogTransientState,
     authState: AuthState,
     enabledModelsState: EnabledModelsState,
+    catalog: List<com.browntowndev.enclave.domain.model.config.ProvidedRosterModel>,
+    defaultEnabledIds: Set<String>,
 ): List<ProvidedModelAssetUi> =
     assignmentsState.editingSlot?.let { slot ->
         selectableProvidedAssetsForSlot(
             modelType = slot,
             isSignedIn = authState is AuthState.Authenticated,
             enabledModelsState = enabledModelsState,
+            catalog = catalog,
+            defaultEnabledIds = defaultEnabledIds,
         )
     } ?: emptyList()
 

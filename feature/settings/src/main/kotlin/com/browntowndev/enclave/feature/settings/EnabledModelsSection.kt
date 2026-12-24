@@ -209,6 +209,28 @@ private val previewEnabledModelsState =
             ),
         transient = EnabledModelsTransientState(tab = ModelConfigurationTabUi.ENABLED_MODELS),
         defaultModels = emptyList(),
+        catalog =
+            listOf(
+                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                    modelId = "anthropic/claude-sonnet-4.5",
+                    displayName = "Anthropic: Claude Sonnet 4.5",
+                    isMultimodal = true,
+                    contextLength = 0,
+                    promptUsdPerMillion = 0.0,
+                    completionUsdPerMillion = 0.0,
+                    supportsReasoning = false,
+                ),
+                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                    modelId = "openai/gpt-5",
+                    displayName = "OpenAI: GPT-5",
+                    isMultimodal = true,
+                    contextLength = 0,
+                    promptUsdPerMillion = 0.0,
+                    completionUsdPerMillion = 0.0,
+                    supportsReasoning = false,
+                ),
+            ),
+        defaultEnabledIds = setOf("anthropic/claude-sonnet-4.5", "openai/gpt-5"),
     )
 
 @Preview(showBackground = true, name = "Enabled Models Section")

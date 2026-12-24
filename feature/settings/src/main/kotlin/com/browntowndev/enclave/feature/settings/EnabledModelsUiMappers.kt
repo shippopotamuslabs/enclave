@@ -3,8 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
-import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import java.util.Locale
 
@@ -49,17 +48,20 @@ internal fun capabilityLabelFor(
  * allowlist, and the transient search/filter/sort state (ENC-644).
  *
  * The allowlist follows [EnabledModelsState] rules: an unseeded store falls
- * back to the full catalog, a seeded store is authoritative even when empty.
+ * back to the roster default-enabled set (`defaultEnabledIds`), a seeded
+ * store is authoritative even when empty.
  * Search matches name, id, and lab. Lab values come from the model id prefix.
  */
 internal fun buildEnabledModelsUiState(
     enabledState: EnabledModelsState,
     transient: EnabledModelsTransientState,
     defaultModels: List<DefaultModelAssignment>,
-    catalog: List<ProvidedCatalogModel> = ProvidedModelCatalog.models,
+    catalog: List<ProvidedRosterModel>,
+    defaultEnabledIds: Set<String> = emptySet(),
 ): EnabledModelsUiState {
-    val catalogIds = catalog.map { it.modelId }.toSet()
-    val effectiveIds = enabledState.effectiveEnabledIds(catalogIds)
+    // Unseeded stores fall back to the roster default-enabled set;
+    // seeded stores (user toggles) stay authoritative (ENC-1042).
+    val effectiveIds = enabledState.effectiveEnabledIds(defaultEnabledIds)
     val rows =
         catalog.map { model ->
             SortableEnabledModelRow(

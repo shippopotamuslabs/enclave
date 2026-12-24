@@ -8,7 +8,9 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
@@ -182,6 +184,23 @@ class OnboardingViewModelTest {
                 getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+                observeProvidedRoster =
+                        ObserveProvidedRosterUseCase(
+                            FakeProvidedCatalogPort(
+                                initialRoster =
+                                    listOf(
+                                        ProvidedRosterModel(
+                                            modelId = "google/gemini-3-flash-preview",
+                                            displayName = "Google: Gemini 3 Flash Preview",
+                                            isMultimodal = true,
+                                            contextLength = 0,
+                                            promptUsdPerMillion = 0.0,
+                                            completionUsdPerMillion = 0.0,
+                                            supportsReasoning = false,
+                                        ),
+                                    ),
+                            ),
+                        ),
                 ),
                 connectionDeps = OnboardingConnectionDeps(
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -216,6 +235,23 @@ class OnboardingViewModelTest {
             getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
             skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+            observeProvidedRoster =
+                ObserveProvidedRosterUseCase(
+                    FakeProvidedCatalogPort(
+                        initialRoster =
+                            listOf(
+                                ProvidedRosterModel(
+                                    modelId = "google/gemini-3-flash-preview",
+                                    displayName = "Google: Gemini 3 Flash Preview",
+                                    isMultimodal = true,
+                                    contextLength = 0,
+                                    promptUsdPerMillion = 0.0,
+                                    completionUsdPerMillion = 0.0,
+                                    supportsReasoning = false,
+                                ),
+                            ),
+                    ),
+                ),
             ),
             connectionDeps = OnboardingConnectionDeps(
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -1359,6 +1395,23 @@ class OnboardingViewModelTest {
                     getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                     skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+                    observeProvidedRoster =
+                        ObserveProvidedRosterUseCase(
+                            FakeProvidedCatalogPort(
+                                initialRoster =
+                                    listOf(
+                                        ProvidedRosterModel(
+                                            modelId = "google/gemini-3-flash-preview",
+                                            displayName = "Google: Gemini 3 Flash Preview",
+                                            isMultimodal = true,
+                                            contextLength = 0,
+                                            promptUsdPerMillion = 0.0,
+                                            completionUsdPerMillion = 0.0,
+                                            supportsReasoning = false,
+                                        ),
+                                    ),
+                            ),
+                        ),
                     ),
                     connectionDeps = OnboardingConnectionDeps(
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -1612,7 +1665,24 @@ class OnboardingViewModelTest {
                             fakeModelConfigFetcher,
                             FailingOptionalPackDecisionPort(),
                         ),
-                    ),
+                    observeProvidedRoster =
+                        ObserveProvidedRosterUseCase(
+                            FakeProvidedCatalogPort(
+                                initialRoster =
+                                    listOf(
+                                        ProvidedRosterModel(
+                                            modelId = "google/gemini-3-flash-preview",
+                                            displayName = "Google: Gemini 3 Flash Preview",
+                                            isMultimodal = true,
+                                            contextLength = 0,
+                                            promptUsdPerMillion = 0.0,
+                                            completionUsdPerMillion = 0.0,
+                                            supportsReasoning = false,
+                                        ),
+                                    ),
+                            ),
+                        ),
+                ),
                     connectionDeps = OnboardingConnectionDeps(
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
@@ -1792,7 +1862,7 @@ class OnboardingViewModelTest {
                 fakeDefaultModelPort.seed(
                     DefaultModelAssignment.fromTarget(
                         ModelType.FAST,
-                        DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                        DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                     ),
                 )
                 advanceUntilIdle()
@@ -1802,7 +1872,106 @@ class OnboardingViewModelTest {
                     listOf(
                         FakeSetDefaultModelUseCase.Args(
                             modelType = ModelType.FAST,
-                            target = DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                            target = DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
+                        ),
+                    ),
+                    fakeSetDefaultModel.calls,
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    @DisplayName("ENC-1042 — Entitled completion prefers first default-enabled roster entry")
+    fun `ENC-1042 entitled completion seeds first default-enabled entry`() =
+        runTest {
+            viewModel =
+                OnboardingViewModel(
+                    completionDeps =
+                        OnboardingCompletionDeps(
+                            confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
+                            setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
+                            completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
+                            bulkAssignApiProviderUseCase = fakeBulkAssign,
+                            saveTtsProviderUseCase = saveTts,
+                        ),
+                    discoveryDeps =
+                        OnboardingDiscoveryDeps(
+                            discoverApiModelsUseCase = discoverModels,
+                            saveMediaProviderUseCase = saveMedia,
+                            setDefaultModelUseCase = fakeSetDefaultModel,
+                            getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
+                            resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                            skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+                            observeProvidedRoster =
+                                ObserveProvidedRosterUseCase(
+                                    FakeProvidedCatalogPort(
+                                        initialRoster =
+                                            listOf(
+                                                ProvidedRosterModel(
+                                                    modelId = "google/gemini-3-flash-preview",
+                                                    displayName = "Google: Gemini 3 Flash Preview",
+                                                    isMultimodal = true,
+                                                    contextLength = 1048576,
+                                                    promptUsdPerMillion = 0.5,
+                                                    completionUsdPerMillion = 3.0,
+                                                    supportsReasoning = true,
+                                                ),
+                                                ProvidedRosterModel(
+                                                    modelId = "openai/gpt-5",
+                                                    displayName = "OpenAI: GPT-5",
+                                                    isMultimodal = true,
+                                                    contextLength = 400000,
+                                                    promptUsdPerMillion = 1.25,
+                                                    completionUsdPerMillion = 10.0,
+                                                    supportsReasoning = true,
+                                                ),
+                                            ),
+                                        initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
+                                    ),
+                                ),
+                        ),
+                    connectionDeps =
+                        OnboardingConnectionDeps(
+                            testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
+                            applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
+                            fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+                        ),
+                    accountDeps = accountDeps(),
+                    errorHandler = errorHandler,
+                )
+            fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
+            advanceUntilIdle()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onRefreshEntitlement()
+            assertEquals(OnboardingPlanUi.ENTITLED, viewModel.uiState.value.planState)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onSkipMedia()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                runCurrent()
+                fakeDefaultModelPort.seed(
+                    DefaultModelAssignment.fromTarget(
+                        ModelType.FAST,
+                        DefaultModelTarget.Provided("openai/gpt-5"),
+                    ),
+                )
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                assertEquals(
+                    listOf(
+                        FakeSetDefaultModelUseCase.Args(
+                            modelType = ModelType.FAST,
+                            target = DefaultModelTarget.Provided("openai/gpt-5"),
                         ),
                     ),
                     fakeSetDefaultModel.calls,
@@ -1960,7 +2129,7 @@ class OnboardingViewModelTest {
                     listOf(
                         FakeSetDefaultModelUseCase.Args(
                             modelType = ModelType.FAST,
-                            target = DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                            target = DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                         ),
                     ),
                     fakeSetDefaultModel.calls,
@@ -1970,7 +2139,7 @@ class OnboardingViewModelTest {
                 fakeDefaultModelPort.seed(
                     DefaultModelAssignment.fromTarget(
                         ModelType.FAST,
-                        DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                        DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                     ),
                 )
                 advanceUntilIdle()

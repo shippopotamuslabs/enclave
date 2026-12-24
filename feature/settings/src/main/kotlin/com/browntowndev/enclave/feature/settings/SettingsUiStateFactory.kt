@@ -21,6 +21,7 @@ import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -225,6 +226,8 @@ internal data class SettingsUiStateSources(
         flowOf(EnabledModelsState()),
     val enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
         MutableStateFlow(EnabledModelsTransientState()),
+    val providedRosterData: Flow<ProvidedRosterSnapshot> =
+        flowOf(ProvidedRosterSnapshot()),
 )
 
 class SettingsUiStateFactory
@@ -280,6 +283,8 @@ class SettingsUiStateFactory
                         providedMonthlyUsageResult = providedMonthlyUsageResult,
                         enabledModelsState = repository.enabledModelsState,
                         enabledModelsTransient = editor.enabledModelsTransient,
+                        providedRoster = repository.providedRosterData.roster,
+                        providedDefaultEnabledIds = repository.providedRosterData.defaultEnabledModelIds,
                     ),
                 )
             }
@@ -311,6 +316,8 @@ class SettingsUiStateFactory
             localModelPresence: Flow<Map<LocalModelId, LocalModelPresenceRow>> = flowOf(emptyMap()),
             enabledModelsState: Flow<EnabledModelsState> =
                 flowOf(EnabledModelsState()),
+            providedRosterData: Flow<ProvidedRosterSnapshot> =
+                flowOf(ProvidedRosterSnapshot()),
             enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
                 MutableStateFlow(EnabledModelsTransientState()),
             searchSkillState: StateFlow<SearchSkillTransientState>,
@@ -350,6 +357,7 @@ class SettingsUiStateFactory
                     modelPackRows = modelPackRows,
                     localModelPresence = localModelPresence,
                     enabledModelsState = enabledModelsState,
+                    providedRosterData = providedRosterData,
                     enabledModelsTransient = enabledModelsTransient,
                 ),
             )

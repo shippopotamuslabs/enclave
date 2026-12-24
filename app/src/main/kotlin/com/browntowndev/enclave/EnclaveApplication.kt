@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCheckUseCase
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ScheduleTelemetryUploadUseCase
@@ -43,6 +44,8 @@ class EnclaveApplication :
         fun scheduleCacIdleSessionCheckUseCase(): ScheduleCacIdleSessionCheckUseCase
 
         fun observeCloudSyncGateUseCase(): ObserveCloudSyncGateUseCase
+
+        fun observeProvidedRosterUseCase(): ObserveProvidedRosterUseCase
 
         @ApplicationScope
         fun applicationScope(): CoroutineScope
@@ -114,6 +117,10 @@ class EnclaveApplication :
 
         entryPoint.observeAutomaticErrorTrackingUseCase().start(applicationScope)
         entryPoint.observeCloudSyncGateUseCase().start(applicationScope)
+        // ENC-1042: one startup-class Remote Config refresh; the bundled
+        // defaults already seed the snapshot, so this never blocks first
+        // frame and no screen or turn refetches.
+        entryPoint.observeProvidedRosterUseCase().start(applicationScope)
     }
 
     override val workManagerConfiguration: Configuration

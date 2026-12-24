@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import 'mocha';
-import { CatalogModel, resolveCatalogModel } from './catalog';
+import { CatalogModel } from './providedRoster';
 import { estimatePromptTokens, estimateTokensRequestMicroUsd } from './reserveEstimator';
 import {
     createInMemoryUsageLedgerRepository,
@@ -75,7 +75,12 @@ function fakeModel(overrides: Partial<CatalogModel> = {}): CatalogModel {
 
 describe('estimateTokensRequestMicroUsd', () => {
     it('exact micro math with catalog prices and a caller cap', () => {
-        const model = resolveCatalogModel('openai/gpt-5') as CatalogModel;
+        const model = fakeModel({
+            modelId: 'openai/gpt-5',
+            upstreamId: 'openai/gpt-5',
+            capabilities: { vision: true, reasoning: true, tools: true },
+            pricing: { promptUsdPerMillion: 1.25, completionUsdPerMillion: 10.0 },
+        });
         // 350 chars -> 100 prompt tokens; 1.25 * (100*1.25 + 1000*10) = 12656.25 -> 12657
         const estimate = estimateTokensRequestMicroUsd({
             model,
@@ -86,7 +91,13 @@ describe('estimateTokensRequestMicroUsd', () => {
     });
 
     it('reasoning models default to a 16384 completion cap', () => {
-        const model = resolveCatalogModel('deepseek/deepseek-chat-v3.1') as CatalogModel;
+        const model = fakeModel({
+            modelId: 'deepseek/deepseek-chat-v3.1',
+            upstreamId: 'deepseek/deepseek-chat-v3.1',
+            maxOutputTokens: 147456,
+            capabilities: { vision: false, reasoning: true, tools: true },
+            pricing: { promptUsdPerMillion: 0.25, completionUsdPerMillion: 0.95 },
+        });
         // 35 chars -> 10 tokens; 1.25 * (10*0.25 + 16384*0.95) = 19459.125 -> 19460
         const estimate = estimateTokensRequestMicroUsd({
             model,

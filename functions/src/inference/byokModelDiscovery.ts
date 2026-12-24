@@ -165,7 +165,11 @@ export function normalizeProviderModels(
     return models;
 }
 
-function upstreamErrorMessage(bodyText: string): string {
+export const UPSTREAM_ERROR_MESSAGE = 'Upstream provider error.';
+
+/** Shared upstream-error message extraction (ENC-1042): the provider's own
+ * `error.message` when the body is JSON, else the generic message. */
+export function upstreamErrorMessage(bodyText: string): string {
     try {
         const parsed: unknown = JSON.parse(bodyText);
         if (isRecord(parsed) && isRecord(parsed.error) && typeof parsed.error.message === 'string') {
@@ -174,7 +178,7 @@ function upstreamErrorMessage(bodyText: string): string {
     } catch {
         // Non-JSON upstream body: fall through to the generic message.
     }
-    return 'Upstream provider error.';
+    return UPSTREAM_ERROR_MESSAGE;
 }
 
 export async function handleByokModelDiscoveryRequest(

@@ -27,6 +27,18 @@ import {
     UsageLedgerRepository,
 } from './usageLedger';
 import { createUsageMeter } from './usageMeter';
+import { CatalogModel } from './providedRoster';
+
+const GPT5_ROSTER_MODEL: CatalogModel = {
+    modelId: 'openai/gpt-5',
+    upstreamId: 'openai/gpt-5',
+    displayName: 'OpenAI: GPT-5',
+    enabled: true,
+    contextLength: 400000,
+    maxOutputTokens: 128000,
+    capabilities: { vision: true, reasoning: true, tools: true },
+    pricing: { promptUsdPerMillion: 1.25, completionUsdPerMillion: 10.0 },
+};
 
 /**
  * ENC-1161: BYOK branch of the unified inferenceProxy, ported from the
@@ -209,6 +221,12 @@ async function makeHarness(
             newReservationId: () => `res-${++reservationCounter}`,
         }),
         nowMs: () => 1_700_000_000_000,
+        providedRoster: {
+            resolveCatalogModel: async (modelId) =>
+                modelId === GPT5_ROSTER_MODEL.modelId
+                    ? { kind: 'found', model: GPT5_ROSTER_MODEL }
+                    : { kind: 'not_found' },
+        },
         byokStore: store,
         byokKms: kms,
         ...overrides,

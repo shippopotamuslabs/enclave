@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import kotlinx.coroutines.Dispatchers
 
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -8,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
@@ -420,7 +422,7 @@ class FakeGetChatUseCase : GetChatUseCase(FakeChatPort()) {
 
 /** Flow-backed [GetChatCapablePresetsUseCase] fake (ENC-28). */
 class FakeGetChatCapablePresetsUseCase :
-    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort()) {
+    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort(), ObserveProvidedRosterUseCase(FakeProvidedCatalogPort())) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))
     var callCount = 0
@@ -745,6 +747,8 @@ class FakeChatSettingsAssignmentUseCases(
         FakeResolveAssignedModelSelectionUseCase(),
     enabledModelsPort: FakeEnabledModelsPort = FakeEnabledModelsPort(),
     defaultModelPort: FakeDefaultModelPort = FakeDefaultModelPort(),
+    providedCatalogPort: com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort =
+        com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
 ) : SettingsAssignmentUseCases {
     override val observeEnabledModels = ObserveEnabledModelsUseCase(enabledModelsPort)
 
@@ -753,6 +757,9 @@ class FakeChatSettingsAssignmentUseCases(
             EnabledModelsGuard(enabledModelsPort),
             defaultModelPort,
         )
+
+    override val observeProvidedRoster =
+        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort)
 }
 
 /** [SettingsPreferencesUseCases] fake for chat tests: only getSettings is exercised (ENC-28). */

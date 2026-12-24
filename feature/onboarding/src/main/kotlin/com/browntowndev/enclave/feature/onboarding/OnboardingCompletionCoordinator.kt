@@ -14,9 +14,9 @@ import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy
@@ -44,7 +44,7 @@ internal const val PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS = 5_000L
  * and media saves, then the navigate-to-chat event. Extracted from
  * [OnboardingViewModel] so that class stays under the LargeClass threshold.
  */
-// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 16 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class OnboardingCompletionCoordinator(
     private val uiState: MutableStateFlow<OnboardingUiState>,
@@ -60,6 +60,7 @@ internal class OnboardingCompletionCoordinator(
     private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
     private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
     private val mediaCoordinator: OnboardingMediaCoordinator,
+    private val observeProvidedRoster: ObserveProvidedRosterUseCase,
     private val errorHandler: ViewModelErrorHandler,
     private val currentPlanUi: () -> OnboardingPlanUi = { OnboardingPlanUi.UNKNOWN },
 ) {
@@ -153,7 +154,14 @@ internal class OnboardingCompletionCoordinator(
     private suspend fun seedProvidedDefaultIfEntitled(latestState: OnboardingUiState): Boolean {
         if (latestState.flowMode != OnboardingFlowModeUi.FULL) return true
         if (currentPlanUi() != OnboardingPlanUi.ENTITLED) return true
-        val catalogModel = ProvidedModelCatalog.models.firstOrNull() ?: return true
+        val snapshot = observeProvidedRoster.current()
+        // Prefer the first default-enabled roster entry (ENC-1042); fall
+        // back to the first roster entry when no default is marked.
+        // Onboarding must seed some Provided default even when
+        // defaultEnabledIds is empty, so entitled users land on chat.
+        val catalogModel =
+            snapshot.roster.firstOrNull { it.modelId in snapshot.defaultEnabledModelIds }
+                ?: snapshot.roster.firstOrNull() ?: return true
         val outcome =
             setDefaultModelUseCase(
                 modelType = ModelType.FAST,
