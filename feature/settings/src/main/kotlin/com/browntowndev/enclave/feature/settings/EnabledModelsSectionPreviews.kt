@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -117,6 +119,7 @@ internal val previewEnabledModelsState =
     EnabledModelsUiState(
         tab = ModelConfigurationTabUi.ENABLED_MODELS,
         catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
+        builtAtMillis = 1_700_000_000_000L,
         labs = previewEnabledModelRows.map { it.lab }.distinct().sorted(),
         models = previewEnabledModelRows,
         enabledCount = 2,
@@ -138,6 +141,40 @@ internal val previewProvidersDownModelsState =
             },
     )
 
+internal val previewPickerModelsState =
+    previewEnabledModelsState.copy(selectedLab = "anthropic")
+
+internal val previewAvailableOnlyModelsState =
+    previewProvidersDownModelsState.copy(
+        availableOnly = true,
+        // The mapper hides the providers-down row under available-only.
+        models = previewProvidersDownModelsState.models.drop(1),
+    )
+
+internal val previewSortNameAscendingState =
+    previewEnabledModelsState.copy(
+        sort = EnabledModelsSortUi.NAME,
+        sortDirection = EnabledModelsSortDirectionUi.ASCENDING,
+    )
+
+internal val previewSortNameDescendingState =
+    previewEnabledModelsState.copy(
+        sort = EnabledModelsSortUi.NAME,
+        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
+    )
+
+internal val previewSortPriceDescendingState =
+    previewEnabledModelsState.copy(
+        sort = EnabledModelsSortUi.PRICE,
+        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
+    )
+
+internal val previewSortContextAscendingState =
+    previewEnabledModelsState.copy(
+        sort = EnabledModelsSortUi.CONTEXT,
+        sortDirection = EnabledModelsSortDirectionUi.ASCENDING,
+    )
+
 internal val previewFailedModelsState =
     EnabledModelsUiState(
         tab = ModelConfigurationTabUi.ENABLED_MODELS,
@@ -157,7 +194,7 @@ internal val previewSignedOutModelsState =
     )
 
 @Composable
-private fun PreviewEnabledModelsHost(state: EnabledModelsUiState) {
+internal fun PreviewEnabledModelsHost(state: EnabledModelsUiState) {
     Box(
         modifier =
             Modifier

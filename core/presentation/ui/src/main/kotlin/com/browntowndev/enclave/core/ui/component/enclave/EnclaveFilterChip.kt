@@ -40,14 +40,17 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * layout expands to the 48dp minimum-interactive touch target, so the
  * chip does not clip at large font scales.
  */
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnclaveFilterChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     showClearIconWhenSelected: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val leadingIconVector =
         when {
@@ -72,6 +75,7 @@ fun EnclaveFilterChip(
         onClick = onClick,
         modifier = modifier,
         leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
         shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
         colors =
             FilterChipDefaults.filterChipColors(

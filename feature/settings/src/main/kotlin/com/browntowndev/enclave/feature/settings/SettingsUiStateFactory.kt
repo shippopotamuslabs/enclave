@@ -177,7 +177,9 @@ internal data class EnabledModelsTransientState(
     val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
     val searchQuery: String = "",
     val selectedLab: String? = null,
+    val availableOnly: Boolean = false,
     val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
+    val sortDirection: EnabledModelsSortDirectionUi = EnabledModelsSortUi.NAME.defaultDirection(),
     val blockedMessage: String? = null,
 )
 

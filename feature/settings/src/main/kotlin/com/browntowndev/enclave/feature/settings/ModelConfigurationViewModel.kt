@@ -112,6 +112,16 @@ internal class ModelConfigurationViewModel
         fun onEnabledModelsSortChange(sort: EnabledModelsSortUi) =
             assignmentsDelegate.onEnabledModelsSortChange(assignmentHolder.enabledModelsTransient, sort)
 
+        // Callback vals (ENC-1075) keep this ViewModel under the
+        // TooManyFunctions ratchet (ENC-897 forbids suppressing it here).
+        val onEnabledModelsAvailableOnlyChange: (Boolean) -> Unit =
+            { availableOnly ->
+                assignmentsDelegate.onEnabledModelsAvailableOnlyChange(
+                    assignmentHolder.enabledModelsTransient,
+                    availableOnly,
+                )
+            }
+
         fun onToggleEnabledModel(
             modelId: String,
             enabled: Boolean,
@@ -144,4 +154,7 @@ internal class ModelConfigurationViewModel
 
         fun onRetryEnabledModelsCatalog() =
             assignmentsDelegate.onRetryEnabledModelsCatalog(viewModelScope)
+
+        val onRefreshEnabledModelsCatalog: () -> Unit =
+            { assignmentsDelegate.onRefreshEnabledModelsCatalog(viewModelScope) }
     }

@@ -492,6 +492,45 @@ class ModelConfigurationViewModelTest {
         }
 
     @Test
+    fun `sort change to a new field uses its default direction`() =
+        runTest {
+            viewModel.onEnabledModelsSortChange(sort = EnabledModelsSortUi.CONTEXT)
+            advanceUntilIdle()
+
+            val section = viewModel.uiState.value.enabledModels
+            assertEquals(EnabledModelsSortUi.CONTEXT, section.sort)
+            assertEquals(EnabledModelsSortDirectionUi.DESCENDING, section.sortDirection)
+        }
+
+    @Test
+    fun `re-tapping the active sort field toggles its direction`() =
+        runTest {
+            // NAME starts ascending; re-tapping NAME toggles to descending.
+            viewModel.onEnabledModelsSortChange(sort = EnabledModelsSortUi.NAME)
+            advanceUntilIdle()
+            assertEquals(
+                EnabledModelsSortDirectionUi.DESCENDING,
+                viewModel.uiState.value.enabledModels.sortDirection,
+            )
+
+            viewModel.onEnabledModelsSortChange(sort = EnabledModelsSortUi.NAME)
+            advanceUntilIdle()
+            assertEquals(
+                EnabledModelsSortDirectionUi.ASCENDING,
+                viewModel.uiState.value.enabledModels.sortDirection,
+            )
+        }
+
+    @Test
+    fun `available only change updates ui state`() =
+        runTest {
+            viewModel.onEnabledModelsAvailableOnlyChange(true)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.enabledModels.availableOnly)
+        }
+
+    @Test
     fun `blank model id toggle shows invalid model message`() =
         runTest {
             viewModel.onToggleEnabledModel(modelId = "", enabled = true)

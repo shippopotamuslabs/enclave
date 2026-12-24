@@ -1,3 +1,6 @@
+// ENC-943 (TooManyFunctions, 14 functions): Enabled Models section surface; grouping rejected: extracting would scatter this cohesive section across files callers must reach through.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.background
@@ -12,24 +15,41 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.ProvidersDownChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -51,8 +71,9 @@ private val sortChipLabels =
         EnabledModelsSortUi.CONTEXT to "Context",
     )
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongMethod, 63 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun EnabledModelsList(
     state: EnabledModelsUiState,
@@ -64,8 +85,21 @@ internal fun EnabledModelsList(
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onOpenProvidedModel: (String) -> Unit = {},
     onRetryCatalog: () -> Unit = {},
+    onAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
+    onRefreshCatalog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var showProviderPicker by remember { mutableStateOf(false) }
+    EnabledProviderPickerIfVisible(
+        show = showProviderPicker,
+        labs = state.labs,
+        selectedLab = state.selectedLab,
+        onSelect = { lab ->
+            onLabChange(lab)
+            showProviderPicker = false
+        },
+        onDismiss = { showProviderPicker = false },
+    )
     val hasIndependentSubsections = state.byokTotalCount > 0 || state.localTotalCount > 0
     if (state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED && !hasIndependentSubsections) {
         EnabledModelsCatalogStatusContent(
@@ -84,10 +118,12 @@ internal fun EnabledModelsList(
             enabledModelsProvidedItems(
                 state = state,
                 onSearchQueryChange = onSearchQueryChange,
-                onLabChange = onLabChange,
                 onSortChange = onSortChange,
                 onToggleEnabledModel = onToggleEnabledModel,
                 onOpenProvidedModel = onOpenProvidedModel,
+                onAvailableOnlyChange = onAvailableOnlyChange,
+                onRefreshCatalog = onRefreshCatalog,
+                onProviderChipClick = { showProviderPicker = true },
             )
         } else {
             item(key = "enabled-models-catalog-status") {
@@ -152,11 +188,15 @@ private fun EnabledModelsSubsectionHeader(
     }
 }
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: a holder would scatter the header controls the caller must unpack.
+@Suppress("LongParameterList")
 private fun LazyListScope.enabledModelsHeaderItems(
     state: EnabledModelsUiState,
     onSearchQueryChange: (String) -> Unit,
-    onLabChange: (String?) -> Unit,
+    onProviderChipClick: () -> Unit,
     onSortChange: (EnabledModelsSortUi) -> Unit,
+    onAvailableOnlyChange: (Boolean) -> Unit,
+    onRefreshCatalog: () -> Unit,
 ) {
     item(key = "enabled-models-search") {
         EnclaveSearchField(
@@ -173,40 +213,77 @@ private fun LazyListScope.enabledModelsHeaderItems(
         )
     }
     if (state.labs.isNotEmpty()) {
-        item(key = "enabled-models-labs") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8)) {
-                item(key = "lab-all") {
-                    EnclaveFilterChip(
-                        label = "All labs",
-                        selected = state.selectedLab == null,
-                        onClick = { onLabChange(null) },
+        item(key = "enabled-models-provider") {
+            EnclaveFilterChip(
+                label = state.selectedLab ?: "All providers",
+                selected = state.selectedLab != null,
+                onClick = onProviderChipClick,
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                }
-                items(items = state.labs, key = { lab -> "lab-$lab" }) { lab ->
-                    EnclaveFilterChip(
-                        label = lab,
-                        selected = state.selectedLab == lab,
-                        onClick = { onLabChange(lab) },
-                    )
-                }
-            }
+                },
+            )
         }
     }
     item(key = "enabled-models-sorts") {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8)) {
-            items(items = sortChipLabels, key = { (sort, _) -> "sort-$sort" }) { (sort, label) ->
-                EnclaveFilterChip(
-                    label = label,
-                    selected = state.sort == sort,
-                    onClick = { onSortChange(sort) },
-                )
-            }
-        }
+        EnabledModelsSortRow(
+            state = state,
+            onSortChange = onSortChange,
+            onAvailableOnlyChange = onAvailableOnlyChange,
+        )
     }
-    enabledModelsCountItem(state = state)
+    enabledModelsCountItem(state = state, onRefreshCatalog = onRefreshCatalog)
 }
 
-private fun LazyListScope.enabledModelsCountItem(state: EnabledModelsUiState) {
+@Composable
+private fun EnabledModelsSortRow(
+    state: EnabledModelsUiState,
+    onSortChange: (EnabledModelsSortUi) -> Unit,
+    onAvailableOnlyChange: (Boolean) -> Unit,
+) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8)) {
+        items(items = sortChipLabels, key = { (sort, _) -> "sort-$sort" }) { (sort, label) ->
+            val isActiveSort = state.sort == sort
+            EnclaveFilterChip(
+                label = label,
+                selected = isActiveSort,
+                onClick = { onSortChange(sort) },
+                trailingIcon =
+                    if (isActiveSort) {
+                        {
+                            Icon(
+                                imageVector =
+                                    if (state.sortDirection == EnabledModelsSortDirectionUi.ASCENDING) {
+                                        Icons.Default.KeyboardArrowUp
+                                    } else {
+                                        Icons.Default.KeyboardArrowDown
+                                    },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
+        item(key = "available-only") {
+            EnclaveFilterChip(
+                label = "Available only",
+                selected = state.availableOnly,
+                onClick = { onAvailableOnlyChange(!state.availableOnly) },
+            )
+        }
+    }
+}
+
+private fun LazyListScope.enabledModelsCountItem(
+    state: EnabledModelsUiState,
+    onRefreshCatalog: () -> Unit,
+) {
     item(key = "enabled-models-count") {
         Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
             Text(
@@ -214,6 +291,13 @@ private fun LazyListScope.enabledModelsCountItem(state: EnabledModelsUiState) {
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 color = EnclaveThemeAccessor.colors.textPrimary,
             )
+            state.builtAtMillis?.let { builtAtMillis ->
+                Text(
+                    text = formatEnabledModelsLastFetched(builtAtMillis),
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
             state.blockedMessage?.let { message ->
                 Text(
                     text = message,
@@ -221,6 +305,7 @@ private fun LazyListScope.enabledModelsCountItem(state: EnabledModelsUiState) {
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
+            EnclaveTextButton(text = "Refresh", onClick = onRefreshCatalog)
         }
     }
 }
@@ -294,21 +379,25 @@ private fun EnabledModelsStatusBox(
     }
 }
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private fun LazyListScope.enabledModelsProvidedItems(
     state: EnabledModelsUiState,
     onSearchQueryChange: (String) -> Unit,
-    onLabChange: (String?) -> Unit,
     onSortChange: (EnabledModelsSortUi) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
     onOpenProvidedModel: (String) -> Unit = {},
+    onAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
+    onRefreshCatalog: () -> Unit = {},
+    onProviderChipClick: () -> Unit = {},
 ) {
     enabledModelsHeaderItems(
         state = state,
         onSearchQueryChange = onSearchQueryChange,
-        onLabChange = onLabChange,
+        onProviderChipClick = onProviderChipClick,
         onSortChange = onSortChange,
+        onAvailableOnlyChange = onAvailableOnlyChange,
+        onRefreshCatalog = onRefreshCatalog,
     )
     if (state.models.isEmpty() && state.byokModels.isEmpty() && state.localModels.isEmpty()) {
         item(key = "enabled-models-empty") {
@@ -399,6 +488,128 @@ private fun EnabledModelsFailedCard(
             )
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
             EnclavePrimaryButton(text = "Retry", onClick = onRetry)
+        }
+    }
+}
+
+/** "Last fetched" line for the Enabled Models header (ENC-1075); Locale.US like the other labels here. */
+internal fun formatEnabledModelsLastFetched(
+    builtAtMillis: Long,
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): String {
+    val dateTime = java.time.Instant.ofEpochMilli(builtAtMillis).atZone(zone)
+    val formatted =
+        java.time.format.DateTimeFormatter
+            .ofPattern("MMM dd, yyyy, h:mm a", java.util.Locale.US)
+            .format(dateTime)
+    return "Last fetched $formatted"
+}
+
+@Composable
+private fun EnabledProviderPickerIfVisible(
+    show: Boolean,
+    labs: List<String>,
+    selectedLab: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (show) {
+        EnabledProviderPickerSheet(
+            labs = labs,
+            selectedLab = selectedLab,
+            onSelect = onSelect,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * Searchable provider picker sheet (ENC-1075), following the
+ * OpenRouterProvidersBottomSheet pattern: one modal sheet over the
+ * shared sheet content. Picking a row fires [onSelect] and dismisses;
+ * "All providers" clears the lab selection.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EnabledProviderPickerSheet(
+    labs: List<String>,
+    selectedLab: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    EnclaveModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        EnabledProviderPickerContent(
+            labs = labs,
+            selectedLab = selectedLab,
+            onSelect = onSelect,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * Picker sheet body (ENC-1075): local search state filters [labs]
+ * case-insensitively; the selected lab (or "All providers" when none is
+ * selected) is visibly marked. Split from the sheet wrapper so previews
+ * and screenshot tests can stage the body over a full page.
+ */
+@Composable
+internal fun EnabledProviderPickerContent(
+    labs: List<String>,
+    selectedLab: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var query by remember { mutableStateOf("") }
+    val filteredLabs =
+        remember(labs, query) {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) {
+                labs
+            } else {
+                labs.filter { it.contains(trimmed, ignoreCase = true) }
+            }
+        }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+    ) {
+        EnclaveSheetHeader(
+            title = "Provider",
+            subtitle = "Choose a provider, or use all providers.",
+            onDismiss = onDismiss,
+        )
+        EnclaveSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "Search providers",
+        )
+        LazyColumn(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 480.dp),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+        ) {
+            item(key = "provider-all") {
+                EnclaveSelectionCard(
+                    title = "All providers",
+                    isSelected = selectedLab == null,
+                    onClick = { onSelect(null) },
+                )
+            }
+            items(items = filteredLabs, key = { lab -> "provider-$lab" }) { lab ->
+                EnclaveSelectionCard(
+                    title = lab,
+                    isSelected = selectedLab == lab,
+                    onClick = { onSelect(lab) },
+                )
+            }
         }
     }
 }

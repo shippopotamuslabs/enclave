@@ -123,7 +123,11 @@ class EnabledModelsUiStateTest {
         val state =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.CONTEXT),
+                transient =
+                    EnabledModelsTransientState(
+                        sort = EnabledModelsSortUi.CONTEXT,
+                        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
+                    ),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -447,7 +451,11 @@ class EnabledModelsUiStateTest {
         val byContext =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.CONTEXT),
+                transient =
+                    EnabledModelsTransientState(
+                        sort = EnabledModelsSortUi.CONTEXT,
+                        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
+                    ),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -679,5 +687,140 @@ class EnabledModelsUiStateTest {
 
         assertTrue(state.models.first { it.id == "openai/gpt-5" }.allProvidersDown)
         assertTrue(state.models.filter { it.id != "openai/gpt-5" }.none { it.allProvidersDown })
+    }
+
+    private fun endpoint(providerSlug: String = "openai") =
+        com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint(
+            providerName = providerSlug,
+            providerSlug = providerSlug,
+            contextLength = 400000,
+            promptPriceUsdPerMillion = 1.25,
+            completionPriceUsdPerMillion = 10.0,
+            quantization = "unknown",
+            isOperational = true,
+            uptime1d = null,
+            latency30m = null,
+            throughput30m = null,
+        )
+
+    private val availabilityCatalog =
+        listOf(
+            catalog[0].copy(endpoints = listOf(endpoint())), // usable
+            catalog[1].copy(), // zero endpoints
+            catalog[2].copy(endpoints = listOf(endpoint("google")), allProvidersDown = true), // all down
+        )
+
+    @Test
+    fun `available only hides zero-endpoint and all-down models`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(availableOnly = true),
+                defaultModels = emptyList(),
+                catalog = availabilityCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+        assertTrue(state.availableOnly)
+    }
+
+    @Test
+    fun `available only off keeps every model`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(availableOnly = false),
+                defaultModels = emptyList(),
+                catalog = availabilityCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertEquals(3, state.models.size)
+    }
+
+    @Test
+    fun `available only composes with lab and search and leaves headline counts unfiltered`() {
+        val byLab =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(selectedLab = "deepseek", availableOnly = true),
+                defaultModels = emptyList(),
+                catalog = availabilityCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+        assertTrue(byLab.models.isEmpty())
+
+        val bySearch =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(searchQuery = "gemini", availableOnly = true),
+                defaultModels = emptyList(),
+                catalog = availabilityCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+        assertTrue(bySearch.models.isEmpty())
+
+        // Headline totals stay unfiltered (ENC-1075).
+        assertEquals(3, byLab.totalCount)
+        assertEquals(3, byLab.enabledCount)
+    }
+
+    @Test
+    fun `available only does not hide BYOK or local rows`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(availableOnly = true),
+                defaultModels = emptyList(),
+                catalog = availabilityCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+
+        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+        assertEquals(2, state.byokModels.size)
+        assertEquals(2, state.localModels.size)
+        assertEquals(7, state.totalCount)
+    }
+
+    @Test
+    fun `sort directions apply per field`() {
+        fun sortedIds(
+            sort: EnabledModelsSortUi,
+            direction: EnabledModelsSortDirectionUi,
+        ): List<String> =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(sort = sort, sortDirection = direction),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            ).models.map { it.id }
+
+        // NAME descending reverses alphabetical order.
+        assertEquals("openai/gpt-5", sortedIds(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.DESCENDING).first())
+        // PRICE descending puts the priciest first.
+        assertEquals("openai/gpt-5", sortedIds(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.DESCENDING).first())
+        assertEquals("deepseek/deepseek-chat-v3.1", sortedIds(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.ASCENDING).first())
+        // CONTEXT ascending puts the smallest first; descending the largest.
+        assertEquals("deepseek/deepseek-chat-v3.1", sortedIds(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.ASCENDING).first())
+        assertEquals("google/gemini-3-flash-preview", sortedIds(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.DESCENDING).first())
+    }
+
+    @Test
+    fun `sort field default directions preserve prior ordering`() {
+        assertEquals(EnabledModelsSortDirectionUi.ASCENDING, EnabledModelsSortUi.NAME.defaultDirection())
+        assertEquals(EnabledModelsSortDirectionUi.ASCENDING, EnabledModelsSortUi.PRICE.defaultDirection())
+        assertEquals(EnabledModelsSortDirectionUi.DESCENDING, EnabledModelsSortUi.CONTEXT.defaultDirection())
+    }
+
+    @Test
+    fun `last fetched formats builtAtMillis in US locale`() {
+        assertEquals(
+            "Last fetched Nov 14, 2023, 10:13 PM",
+            formatEnabledModelsLastFetched(1_700_000_000_000L, java.time.ZoneId.of("UTC")),
+        )
     }
 }

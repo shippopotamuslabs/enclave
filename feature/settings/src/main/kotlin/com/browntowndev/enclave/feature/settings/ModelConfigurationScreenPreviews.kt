@@ -45,6 +45,20 @@ private fun PreviewModelConfigurationEmpty() {
     PreviewModelConfigurationHost(previewEmptySearchState)
 }
 
+@Preview(showBackground = true, name = "Model Role Assignments - Available Only (Light)")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Model Role Assignments - Available Only (Dark)")
+@Composable
+private fun PreviewModelConfigurationAvailableOnly() {
+    PreviewModelConfigurationHost(previewAvailableOnlyModelsState)
+}
+
+@Preview(showBackground = true, name = "Model Role Assignments - Sort Descending (Light)")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Model Role Assignments - Sort Descending (Dark)")
+@Composable
+private fun PreviewModelConfigurationSortDescending() {
+    PreviewModelConfigurationHost(previewSortNameDescendingState)
+}
+
 @Preview(showBackground = true, name = "Model Role Assignments - Signed Out (Light)")
 @Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Model Role Assignments - Signed Out (Dark)")
 @Composable

@@ -887,9 +887,6 @@ class ModifierLastKonsistTest {
                     "bel:String=,selectedOption:T?=,options:List<T>=,onOptionSelected:(T)->Unit" +
                     "=,modifier:Modifier=Modifier,optionLabel:(T)->String={it.toString()},place" +
                     "holder:String?=null,plainMenu:Boolean=false)",
-                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip(label" +
-                    ":String=,selected:Boolean=,onClick:()->Unit=,modifier:Modifier=Modifier,sh" +
-                    "owClearIconWhenSelected:Boolean=false)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton(onCli" +
                     "ck:()->Unit=,icon:ImageVector=,contentDescription:String?=,modifier:Modifi" +
                     "er=Modifier,enabled:Boolean=true,size:Dp=EnclaveTokens.iconButtonSize,b" +

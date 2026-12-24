@@ -379,6 +379,24 @@ enum class EnabledModelsSortUi {
     CONTEXT,
 }
 
+/** Sort direction for the Enabled Models list (ENC-1075). */
+@Immutable
+enum class EnabledModelsSortDirectionUi {
+    ASCENDING,
+    DESCENDING,
+}
+
+/**
+ * Direction a newly selected sort field starts in (ENC-1075): NAME and
+ * PRICE ascend, CONTEXT descends. This preserves the pre-direction
+ * ordering, where context was the one hardcoded descending sort.
+ */
+internal fun EnabledModelsSortUi.defaultDirection(): EnabledModelsSortDirectionUi =
+    when (this) {
+        EnabledModelsSortUi.NAME, EnabledModelsSortUi.PRICE -> EnabledModelsSortDirectionUi.ASCENDING
+        EnabledModelsSortUi.CONTEXT -> EnabledModelsSortDirectionUi.DESCENDING
+    }
+
 /** One row in the Enabled Models section. Presentation strings only (ENC-644). */
 @Immutable
 data class EnabledModelUi(
@@ -412,7 +430,10 @@ data class EnabledModelsUiState(
     val searchQuery: String = "",
     val selectedLab: String? = null,
     val labs: List<String> = emptyList(),
+    /** True hides Provided models with no usable provider (ENC-1075). */
+    val availableOnly: Boolean = false,
     val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
+    val sortDirection: EnabledModelsSortDirectionUi = EnabledModelsSortDirectionUi.ASCENDING,
     val models: List<EnabledModelUi> = emptyList(),
     val enabledCount: Int = 0,
     val totalCount: Int = 0,

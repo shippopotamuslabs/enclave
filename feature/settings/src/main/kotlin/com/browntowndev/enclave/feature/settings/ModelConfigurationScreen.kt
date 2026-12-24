@@ -48,10 +48,12 @@ internal fun ModelConfigurationRoute(
         onEnabledModelsSearchQueryChange = viewModel::onEnabledModelsSearchQueryChange,
         onEnabledModelsLabChange = viewModel::onEnabledModelsLabChange,
         onEnabledModelsSortChange = viewModel::onEnabledModelsSortChange,
+        onEnabledModelsAvailableOnlyChange = viewModel.onEnabledModelsAvailableOnlyChange,
         onToggleEnabledModel = viewModel::onToggleEnabledModel,
         onToggleByokModelEnabled = viewModel::onToggleByokModelEnabled,
         onToggleLocalModelEnabled = viewModel::onToggleLocalModelEnabled,
         onRetryEnabledModelsCatalog = viewModel::onRetryEnabledModelsCatalog,
+        onRefreshEnabledModelsCatalog = viewModel.onRefreshEnabledModelsCatalog,
         onOpenProvidedModel = onOpenProvidedModel,
     )
 }
@@ -72,10 +74,12 @@ fun ModelConfigurationScreen(
     onEnabledModelsSearchQueryChange: (String) -> Unit = {},
     onEnabledModelsLabChange: (String?) -> Unit = {},
     onEnabledModelsSortChange: (EnabledModelsSortUi) -> Unit = {},
+    onEnabledModelsAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
     onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onRetryEnabledModelsCatalog: () -> Unit = {},
+    onRefreshEnabledModelsCatalog: () -> Unit = {},
     onOpenProvidedModel: (String) -> Unit = {},
 ) {
     // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
@@ -123,11 +127,13 @@ fun ModelConfigurationScreen(
                 onSearchQueryChange = onEnabledModelsSearchQueryChange,
                 onLabChange = onEnabledModelsLabChange,
                 onSortChange = onEnabledModelsSortChange,
+                onAvailableOnlyChange = onEnabledModelsAvailableOnlyChange,
                 onToggleEnabledModel = onToggleEnabledModel,
                 onToggleByokModelEnabled = onToggleByokModelEnabled,
                 onToggleLocalModelEnabled = onToggleLocalModelEnabled,
                 onOpenProvidedModel = onOpenProvidedModel,
                 onRetryCatalog = onRetryEnabledModelsCatalog,
+                onRefreshCatalog = onRefreshEnabledModelsCatalog,
                 modifier = Modifier.weight(1f),
             )
         } else {

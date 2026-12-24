@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// ENC-943 (TooManyFunctions, 12 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 internal class SettingsAssignmentsDelegate
     @Inject
     constructor(
@@ -74,11 +76,34 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient.update { it.copy(selectedLab = lab, blockedMessage = null) }
         }
 
+        fun onEnabledModelsAvailableOnlyChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            availableOnly: Boolean,
+        ) {
+            enabledModelsTransient.update { it.copy(availableOnly = availableOnly, blockedMessage = null) }
+        }
+
+        /**
+         * Re-tapping the active sort field toggles its direction; tapping a
+         * different field selects it at its default direction (ENC-1075).
+         */
         fun onEnabledModelsSortChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             sort: EnabledModelsSortUi,
         ) {
-            enabledModelsTransient.update { it.copy(sort = sort, blockedMessage = null) }
+            enabledModelsTransient.update { current ->
+                if (current.sort == sort) {
+                    val toggled =
+                        if (current.sortDirection == EnabledModelsSortDirectionUi.ASCENDING) {
+                            EnabledModelsSortDirectionUi.DESCENDING
+                        } else {
+                            EnabledModelsSortDirectionUi.ASCENDING
+                        }
+                    current.copy(sortDirection = toggled, blockedMessage = null)
+                } else {
+                    current.copy(sort = sort, sortDirection = sort.defaultDirection(), blockedMessage = null)
+                }
+            }
         }
 
         fun onRetryEnabledModelsCatalog(scope: CoroutineScope) {
@@ -91,6 +116,20 @@ internal class SettingsAssignmentsDelegate
                 ),
             ) {
                 assignmentUseCases.observeProvidedRoster.refresh()
+            }
+        }
+
+        /** Force-refreshes the live catalog behind the Last fetched line (ENC-1075). */
+        fun onRefreshEnabledModelsCatalog(scope: CoroutineScope) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.enabledModels.refreshCatalog",
+                    "Failed to load models",
+                    "Couldn't reload the model catalog.",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = true)
             }
         }
 

@@ -1,9 +1,18 @@
 package com.browntowndev.enclave.feature.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
@@ -105,6 +114,152 @@ fun EnabledModelsTonalDarkPreview() {
     }
 }
 
+
+@PreviewTest
+@Preview(name = "EnabledModels Picker Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsPickerTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsPickerSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Picker Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsPickerTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsPickerSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels AvailableOnly Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsAvailableOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewAvailableOnlyModelsState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels AvailableOnly Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsAvailableOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewAvailableOnlyModelsState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortNameAscending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortNameAscendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortNameAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortNameAscending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortNameAscendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortNameAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortNameDescending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortNameDescendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortNameDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortNameDescending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortNameDescendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortNameDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortPriceDescending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortPriceDescendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortPriceDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortPriceDescending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortPriceDescendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortPriceDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortContextAscending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortContextAscendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortContextAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortContextAscending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortContextAscendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortContextAscendingState) }
+    }
+}
+
+@Composable
+private fun EnabledModelsVariantSample(state: EnabledModelsUiState) {
+    CompositionLocalProvider(
+        LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
+    ) {
+        ModelConfigurationScreen(
+            uiState = MockSettingsData.baseUiState.copy(enabledModels = state),
+            onNavigateBack = {},
+            onSetDefaultModel = { _, _ -> },
+            onShowAssignmentDialog = { _, _ -> },
+        )
+    }
+}
+
+@Composable
+private fun EnabledModelsPickerSample() {
+    Box(modifier = Modifier.fillMaxSize()) {
+        EnabledModelsVariantSample(previewPickerModelsState)
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(EnclaveThemeAccessor.colors.surfaceRaised)
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+        ) {
+            // Picker body staged directly: a live modal sheet records
+            // blank in the harness (see EnclaveStagedSheet).
+            EnabledProviderPickerContent(
+                labs = previewPickerModelsState.labs,
+                selectedLab = previewPickerModelsState.selectedLab,
+                onSelect = {},
+                onDismiss = {},
+            )
+        }
+    }
+}
 
 @Composable
 private fun ModelConfigurationSample() {
