@@ -109,7 +109,7 @@ class ChatViewModelTest {
             MutableStateFlow(
                 listOf(
                     DefaultModelAssignment(
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         localConfigId = LocalModelConfigurationId("local-fast-1"),
                     ),
                 ),
@@ -785,7 +785,7 @@ class ChatViewModelTest {
                                 ),
                             role = Role.ASSISTANT,
                             messageState = MessageState.COMPLETE,
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                         ),
                     ),
                 )
@@ -1046,12 +1046,12 @@ class ChatViewModelTest {
     fun `init seeds coordinator with persisted non-default chat mode`() =
         runTest {
             val uiSelectionRepository = FakeUiSelectionRepository()
-            uiSelectionRepository.emitSelectedChatMode(Mode.THINKING)
+            uiSelectionRepository.emitSelectedChatMode(Mode.COUNCIL)
             val vm = createChatViewModel(uiSelectionRepository = uiSelectionRepository)
             val collectJob = backgroundScope.launch { vm.uiState.collect() }
             advanceUntilIdle()
 
-            assertEquals(ChatModeUi.THINKING, vm.uiState.value.selectedMode)
+            assertEquals(ChatModeUi.COUNCIL, vm.uiState.value.selectedMode)
             collectJob.cancel()
         }
 
@@ -1063,6 +1063,7 @@ class ChatViewModelTest {
             vm.onModeChange(ChatModeUi.THINKING)
             advanceUntilIdle()
 
-            assertEquals(listOf(Mode.THINKING), uiSelectionRepository.setChatModeCalls)
+            // ENC-654: the THINKING chip persists the collapsed DEFAULT domain mode.
+            assertEquals(listOf(Mode.DEFAULT), uiSelectionRepository.setChatModeCalls)
         }
 }

@@ -274,7 +274,7 @@ class ConversationManagerImpl
         @VisibleForTesting
         internal fun defaultTurnContextForTest(requestId: Int = cancellationGate.currentRequestId()): LiteRtToolContext =
             LiteRtToolContext(
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 chatId = null,
                 userMessageId = null,
                 toolLoop = toolLoop,

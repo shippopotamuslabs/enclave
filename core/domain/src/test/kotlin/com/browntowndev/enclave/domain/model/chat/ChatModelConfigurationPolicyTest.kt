@@ -35,8 +35,8 @@ class ChatModelConfigurationPolicyTest {
     fun `returns false when chat slot assignment has no local or api config id`() {
         val assignments =
             listOf(
-                DefaultModelAssignment(modelType = ModelType.FAST),
-                DefaultModelAssignment(modelType = ModelType.THINKING),
+                DefaultModelAssignment(modelType = ModelType.DEFAULT),
+                DefaultModelAssignment(modelType = ModelType.MAIN),
             )
 
         assertFalse(ChatModelConfigurationPolicy.hasConfiguredChatModel(assignments))
@@ -47,7 +47,7 @@ class ChatModelConfigurationPolicyTest {
         val assignments =
             listOf(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     localConfigId = LocalModelConfigurationId("local-chat-1"),
                 ),
             )
@@ -73,7 +73,7 @@ class ChatModelConfigurationPolicyTest {
         val assignments =
             listOf(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     source = ModelSource.PROVIDED,
                     providedModelId = "openai/gpt-5",
                 ),

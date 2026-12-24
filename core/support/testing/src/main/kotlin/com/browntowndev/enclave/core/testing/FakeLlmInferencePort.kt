@@ -20,7 +20,7 @@ class FakeLlmInferencePort : LlmInferencePort {
         val closeConversation: Boolean,
     )
 
-    var eventsToEmit: List<InferenceEvent> = listOf(InferenceEvent.Finished(ModelType.FAST))
+    var eventsToEmit: List<InferenceEvent> = listOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
     /** When set, prompts return this flow instead of [eventsToEmit] (e.g. a hanging stream). */
     var promptFlowOverride: Flow<InferenceEvent>? = null

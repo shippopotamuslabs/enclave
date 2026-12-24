@@ -28,7 +28,7 @@ internal fun emptySnapshot(assistantMessageId: com.browntowndev.enclave.domain.m
                 assistantMessageId to
                     MessageSnapshot(
                         messageId = assistantMessageId,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         content = "",
                         thinkingRaw = "",
                     ),

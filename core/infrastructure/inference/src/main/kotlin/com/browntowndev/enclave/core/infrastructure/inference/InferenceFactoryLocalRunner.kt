@@ -58,7 +58,7 @@ internal class InferenceFactoryLocalRunner(
             resolveServiceLocked(lockType) {
                 providedServiceResolver.buildProvidedService(
                     catalogModelId = configId.value,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             }
         return runBlockReleasingLock(

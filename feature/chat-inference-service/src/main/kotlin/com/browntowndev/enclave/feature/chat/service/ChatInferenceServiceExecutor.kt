@@ -121,19 +121,19 @@ open class ChatInferenceServiceExecutor
                     )
                 } catch (e: ForegroundServiceStartNotAllowedException) {
                     loggingPort.error(TAG, "Foreground service start was rejected for chat=${chatId.value}", e)
-                    emit(MessageGenerationState.Failed(e, ModelType.FAST))
+                    emit(MessageGenerationState.Failed(e, ModelType.DEFAULT))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Failed to start ChatInferenceService for chat=${chatId.value}", e)
-                    emit(MessageGenerationState.Failed(e, ModelType.FAST))
+                    emit(MessageGenerationState.Failed(e, ModelType.DEFAULT))
                 } catch (e: Throwable) {
                     loggingPort.error(
                         TAG,
                         "Failed to start ChatInferenceService for chat=${chatId.value} due to system error",
                         e,
                     )
-                    emit(MessageGenerationState.Failed(RuntimeException(e), ModelType.FAST))
+                    emit(MessageGenerationState.Failed(RuntimeException(e), ModelType.DEFAULT))
                 }
             }
 

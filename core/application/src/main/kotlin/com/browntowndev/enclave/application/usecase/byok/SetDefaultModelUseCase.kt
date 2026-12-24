@@ -142,6 +142,13 @@ class SetDefaultModelUseCaseImpl
             modelType: ModelType,
             target: DefaultModelTarget,
         ): SetDefaultModelOutcome {
+            // ENC-654: one shared guard for every target kind, Provided
+            // included (its former generic ineligible-slot message now
+            // reads as the deprecated-slot message; type is unchanged).
+            val deprecatedOutcome = deprecatedSlotOutcome(modelType)
+            if (deprecatedOutcome != SetDefaultModelOutcome.Success) {
+                return deprecatedOutcome
+            }
             if (target is DefaultModelTarget.Provided) {
                 return assignProvidedTarget(modelType, target)
             }

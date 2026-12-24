@@ -22,7 +22,7 @@ class ResolveCompactionSummaryModelUseCaseTest {
         }
 
     @Test
-    fun `uses FAST when hosted FAST context window fits summarize payload`() =
+    fun `uses DEFAULT when hosted DEFAULT context window fits summarize payload`() =
         runTest {
             val useCase =
                 useCase(
@@ -31,13 +31,13 @@ class ResolveCompactionSummaryModelUseCaseTest {
             val messages = listOf(ChatMessage(Role.USER, "x".repeat(1_000)))
 
             assertEquals(
-                ModelType.FAST,
+                ModelType.DEFAULT,
                 useCase.invoke(ModelType.THINKING, messages, summaryOutputTokenReserve = 1024),
             )
         }
 
     @Test
-    fun `uses active turn when FAST is local to avoid second on-device runtime`() =
+    fun `uses active turn when DEFAULT is local to avoid second on-device runtime`() =
         runTest {
             val useCase =
                 useCase(
@@ -71,8 +71,8 @@ class ResolveCompactionSummaryModelUseCaseTest {
             val useCase = useCase(fastConfig = null)
 
             assertEquals(
-                ModelType.FAST,
-                useCase.invoke(ModelType.FAST, listOf(ChatMessage(Role.USER, "hello"))),
+                ModelType.DEFAULT,
+                useCase.invoke(ModelType.DEFAULT, listOf(ChatMessage(Role.USER, "hello"))),
             )
         }
 
@@ -89,7 +89,7 @@ class ResolveCompactionSummaryModelUseCaseTest {
 
     private fun useCase(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {
         val activeModelProvider = FakeActiveModelProvider()
-        activeModelProvider.configurationsByType[ModelType.FAST] = fastConfig
+        activeModelProvider.configurationsByType[ModelType.DEFAULT] = fastConfig
         return ResolveCompactionSummaryModelUseCase(activeModelProvider, tokenCounter)
     }
 

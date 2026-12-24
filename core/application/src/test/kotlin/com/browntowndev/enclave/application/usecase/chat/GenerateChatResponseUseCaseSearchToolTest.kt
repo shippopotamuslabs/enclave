@@ -82,11 +82,11 @@ class GenerateChatResponseUseCaseSearchToolTest {
             clock = SystemClock(),)
 
     @Test
-    fun `FAST mode exposes web_search for non-local active models`() =
+    fun `DEFAULT mode exposes web_search for non-local active models`() =
         runTest {
             val inferenceFactory = FakeInferenceFactory()
-            val inferenceService = FakeInferenceService(ModelType.FAST)
-            inferenceFactory.serviceMap[ModelType.FAST] = inferenceService
+            val inferenceService = FakeInferenceService(ModelType.DEFAULT)
+            inferenceFactory.serviceMap[ModelType.DEFAULT] = inferenceService
             val activeModelProvider =
                 fakeActiveModelProvider(
                     ActiveModelConfiguration(
@@ -140,7 +140,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
                 userMessageId = MessageId("1"),
                 assistantMessageId = MessageId("2"),
                 chatId = ChatId("3"),
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = false,
             ).toList()
 
@@ -158,18 +158,18 @@ class GenerateChatResponseUseCaseSearchToolTest {
         runTest {
             val inferenceFactory = FakeInferenceFactory()
             val inferenceService =
-                FakeInferenceService(ModelType.FAST).apply {
+                FakeInferenceService(ModelType.DEFAULT).apply {
                     setEmittedEvents(
                         listOf(
                             InferenceEvent.PartialResponse(
                                 chunk = """{"text": "Searching..."}""",
-                                modelType = ModelType.FAST,
+                                modelType = ModelType.DEFAULT,
                             ),
-                            InferenceEvent.Finished(ModelType.FAST),
+                            InferenceEvent.Finished(ModelType.DEFAULT),
                         ),
                     )
                 }
-            inferenceFactory.serviceMap[ModelType.FAST] = inferenceService
+            inferenceFactory.serviceMap[ModelType.DEFAULT] = inferenceService
             val activeModelProvider =
                 fakeActiveModelProvider(
                     ActiveModelConfiguration(
@@ -223,7 +223,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
                 userMessageId = MessageId("1"),
                 assistantMessageId = MessageId("2"),
                 chatId = ChatId("3"),
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = false,
             ).toList()
 

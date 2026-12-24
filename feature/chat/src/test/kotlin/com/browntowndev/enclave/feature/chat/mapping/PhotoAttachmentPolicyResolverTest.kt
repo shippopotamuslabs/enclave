@@ -42,12 +42,11 @@ class PhotoAttachmentPolicyResolverTest {
         }
 
     @Test
-    @DisplayName("FAST to THINKING keeps attachments when vision-capable models are active")
-    fun fastToThinkingKeepsAttachments() =
+    @DisplayName("slot chips keep attachments when the DEFAULT slot model is vision-capable")
+    fun slotChipsKeepAttachments() =
         runTest {
             val multimodalFast = visionCapableConfig(isLocal = true)
-            activeModelProvider.configurationsByType[ModelType.FAST] = multimodalFast
-            activeModelProvider.configurationsByType[ModelType.THINKING] = multimodalFast
+            activeModelProvider.configurationsByType[ModelType.DEFAULT] = multimodalFast
             activeModelProvider.configurationsByType[ModelType.VISION] = null
 
             val fastPolicy = resolver.resolve(ChatModeUi.FAST)
@@ -68,8 +67,7 @@ class PhotoAttachmentPolicyResolverTest {
                     isLocal = false,
                     apiProvider = ApiProvider.GOOGLE,
                 )
-            activeModelProvider.configurationsByType[ModelType.FAST] = null
-            activeModelProvider.configurationsByType[ModelType.THINKING] = null
+            activeModelProvider.configurationsByType[ModelType.DEFAULT] = null
             activeModelProvider.configurationsByType[ModelType.VISION] = googleVision
 
             val policy = resolver.resolve(ChatModeUi.FAST)

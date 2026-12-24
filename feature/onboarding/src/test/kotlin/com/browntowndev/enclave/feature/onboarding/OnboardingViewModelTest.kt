@@ -2079,7 +2079,7 @@ class OnboardingViewModelTest {
                 runCurrent()
                 fakeDefaultModelPort.seed(
                     DefaultModelAssignment.fromTarget(
-                        ModelType.FAST,
+                        ModelType.DEFAULT,
                         DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                     ),
                 )
@@ -2089,7 +2089,7 @@ class OnboardingViewModelTest {
                 assertEquals(
                     listOf(
                         FakeSetDefaultModelUseCase.Args(
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             target = DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                         ),
                     ),
@@ -2182,7 +2182,7 @@ class OnboardingViewModelTest {
                 runCurrent()
                 fakeDefaultModelPort.seed(
                     DefaultModelAssignment.fromTarget(
-                        ModelType.FAST,
+                        ModelType.DEFAULT,
                         DefaultModelTarget.Provided("openai/gpt-5"),
                     ),
                 )
@@ -2192,7 +2192,7 @@ class OnboardingViewModelTest {
                 assertEquals(
                     listOf(
                         FakeSetDefaultModelUseCase.Args(
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             target = DefaultModelTarget.Provided("openai/gpt-5"),
                         ),
                     ),
@@ -2224,7 +2224,7 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals("acme/first", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/first", fakeDefaultModelPort.getDefault(ModelType.DEFAULT)?.providedModelId)
             val enabled = fakeEnabledModelsPort.getState()
             assertTrue(enabled.isSeeded)
             assertEquals(setOf("acme/first"), enabled.enabledModelIds)
@@ -2252,14 +2252,14 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals("acme/second", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/second", fakeDefaultModelPort.getDefault(ModelType.DEFAULT)?.providedModelId)
             val enabled = fakeEnabledModelsPort.getState()
             assertTrue(enabled.isSeeded)
             assertEquals(setOf("acme/second"), enabled.enabledModelIds)
         }
 
     @Test
-    @DisplayName("ENC-1043 R2 — Live-only default-enabled model seeds the FAST default")
+    @DisplayName("ENC-1043 R2 — Live-only default-enabled model seeds the DEFAULT default")
     fun `ENC-1043 completion seeds FAST default from a live-only default-enabled model`() =
         runTest {
             val roster =
@@ -2280,7 +2280,7 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals("acme/live-only", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/live-only", fakeDefaultModelPort.getDefault(ModelType.DEFAULT)?.providedModelId)
             val enabled = fakeEnabledModelsPort.getState()
             assertTrue(enabled.isSeeded)
             assertEquals(setOf("acme/live-only"), enabled.enabledModelIds)
@@ -2311,7 +2311,7 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals("acme/second", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/second", fakeDefaultModelPort.getDefault(ModelType.DEFAULT)?.providedModelId)
             assertEquals(setOf("acme/second"), fakeEnabledModelsPort.getState().enabledModelIds)
         }
 
@@ -2343,7 +2343,7 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals("acme/second", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/second", fakeDefaultModelPort.getDefault(ModelType.DEFAULT)?.providedModelId)
         }
 
     @Test
@@ -2371,7 +2371,7 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals("acme/first", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/first", fakeDefaultModelPort.getDefault(ModelType.DEFAULT)?.providedModelId)
             assertEquals(
                 setOf("acme/ghost", "acme/first"),
                 fakeEnabledModelsPort.getState().enabledModelIds,
@@ -2400,7 +2400,7 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals("acme/live-only", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/live-only", fakeDefaultModelPort.getDefault(ModelType.DEFAULT)?.providedModelId)
             val enabled = fakeEnabledModelsPort.getState()
             assertTrue(enabled.isSeeded)
             assertEquals(setOf("acme/live-only"), enabled.enabledModelIds)
@@ -2437,7 +2437,7 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
-            assertEquals("acme/new", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/new", fakeDefaultModelPort.getDefault(ModelType.DEFAULT)?.providedModelId)
             assertTrue("acme/new" in fakeEnabledModelsPort.getState().enabledModelIds)
         }
 
@@ -2547,7 +2547,7 @@ class OnboardingViewModelTest {
             }
             assertEquals("Failed to set up Enclave Cloud", viewModel.uiState.value.saveError)
             assertFalse(viewModel.uiState.value.isSaving)
-            assertNull(fakeDefaultModelPort.getDefault(ModelType.FAST))
+            assertNull(fakeDefaultModelPort.getDefault(ModelType.DEFAULT))
             assertEquals(
                 "Provided default model could not be enabled",
                 errorHandler.handledThrowables.singleOrNull()?.message,
@@ -2702,7 +2702,7 @@ class OnboardingViewModelTest {
                 assertEquals(
                     listOf(
                         FakeSetDefaultModelUseCase.Args(
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             target = DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                         ),
                     ),
@@ -2712,7 +2712,7 @@ class OnboardingViewModelTest {
 
                 fakeDefaultModelPort.seed(
                     DefaultModelAssignment.fromTarget(
-                        ModelType.FAST,
+                        ModelType.DEFAULT,
                         DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                     ),
                 )

@@ -57,7 +57,7 @@ class LiteRtInferenceServiceImpl
         ): Flow<InferenceEvent> =
             channelFlow {
                 val requestId = conversationManager.beginGenerationRequest()
-                val targetModelType = options.modelType ?: ModelType.FAST
+                val targetModelType = options.modelType ?: ModelType.DEFAULT
                 val state = LiteRtTurnState()
                 val eventJob =
                     toolEventForwarder.forwardToolExecutionEvents(

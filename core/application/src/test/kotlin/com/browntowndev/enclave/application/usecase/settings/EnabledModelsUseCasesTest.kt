@@ -338,7 +338,7 @@ class EnabledModelsUseCasesTest {
             coroutineScope {
                 val assignJob =
                     async {
-                        setDefault(ModelType.FAST, DefaultModelTarget.Provided("openai/gpt-5"))
+                        setDefault(ModelType.DEFAULT, DefaultModelTarget.Provided("openai/gpt-5"))
                     }
                 gatedPort.firstReadStarted.await()
                 val disableJob =
@@ -351,10 +351,10 @@ class EnabledModelsUseCasesTest {
 
                 assertEquals(SetDefaultModelOutcome.Success, results[0])
                 assertEquals(
-                    SetEnabledModelOutcome.BlockedByActiveAssignments(setOf(ModelType.FAST)),
+                    SetEnabledModelOutcome.BlockedByActiveAssignments(setOf(ModelType.DEFAULT)),
                     results[1],
                 )
-                assertEquals("openai/gpt-5", defaultPort.getDefault(ModelType.FAST)?.providedModelId)
+                assertEquals("openai/gpt-5", defaultPort.getDefault(ModelType.DEFAULT)?.providedModelId)
                 assertTrue("openai/gpt-5" in delegate.getState().enabledModelIds)
             }
         }
@@ -383,7 +383,7 @@ class EnabledModelsUseCasesTest {
                 gatedPort.firstReadStarted.await()
                 val assignJob =
                     async {
-                        setDefault(ModelType.FAST, DefaultModelTarget.Provided("openai/gpt-5"))
+                        setDefault(ModelType.DEFAULT, DefaultModelTarget.Provided("openai/gpt-5"))
                     }
                 kotlinx.coroutines.yield()
                 gatedPort.releaseFirstRead.complete(Unit)
@@ -391,7 +391,7 @@ class EnabledModelsUseCasesTest {
 
                 assertEquals(SetEnabledModelOutcome.Updated, results[0])
                 assertTrue(results[1] is SetDefaultModelOutcome.InvalidAssignment)
-                assertNull(defaultPort.getDefault(ModelType.FAST)?.providedModelId)
+                assertNull(defaultPort.getDefault(ModelType.DEFAULT)?.providedModelId)
                 assertFalse("openai/gpt-5" in delegate.getState().enabledModelIds)
             }
         }

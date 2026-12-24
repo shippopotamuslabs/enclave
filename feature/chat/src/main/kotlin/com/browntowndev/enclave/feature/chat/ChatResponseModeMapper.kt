@@ -6,6 +6,9 @@ import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 /**
  * Builds the domain dispatch type [ChatResponseMode] from ephemeral UI state
  * at send time. Invalid combinations (OTHER without override) are blocked here.
+ *
+ * ENC-654: both slot chips (FAST, THINKING) dispatch the collapsed
+ * [ChatResponseMode.Default]; the menu entries stay until ENC-649.
  */
 object ChatResponseModeMapper {
     fun fromSelection(
@@ -13,8 +16,8 @@ object ChatResponseModeMapper {
         override: ChatModelOverride?,
     ): ChatResponseMode =
         when (selectedMode) {
-            ChatModeUi.FAST -> ChatResponseMode.Fast
-            ChatModeUi.THINKING -> ChatResponseMode.Thinking
+            ChatModeUi.FAST -> ChatResponseMode.Default
+            ChatModeUi.THINKING -> ChatResponseMode.Default
             ChatModeUi.COUNCIL -> ChatResponseMode.Council
             ChatModeUi.OTHER ->
                 ChatResponseMode.Other(

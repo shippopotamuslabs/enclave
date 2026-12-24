@@ -96,7 +96,7 @@ class ChatViewModelSendHappyPathTest {
             MutableStateFlow(
                 listOf(
                     DefaultModelAssignment(
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         localConfigId = LocalModelConfigurationId("local-fast-1"),
                     ),
                 ),
@@ -194,7 +194,7 @@ class ChatViewModelSendHappyPathTest {
                     call.prompt == "Hello crew" &&
                         call.userMessageId == MessageId("user-send-1") &&
                         call.chatId == ChatId("chat-send-1") &&
-                        call.responseMode == ChatResponseMode.Thinking
+                        call.responseMode == ChatResponseMode.Default
                 },
             )
             collectJob.cancel()
@@ -239,7 +239,7 @@ class ChatViewModelSendHappyPathTest {
                                 MessageId("assistant-failed") to
                                     MessageSnapshot(
                                         messageId = MessageId("assistant-failed"),
-                                        modelType = ModelType.FAST,
+                                        modelType = ModelType.DEFAULT,
                                         content =
                                             "Sorry, something went wrong. Please try again.\n\n" +
                                                 "Error: Agent loop failed: tier=pipeline, " +
@@ -274,7 +274,7 @@ class ChatViewModelSendHappyPathTest {
                                 MessageId("assistant-not-saved") to
                                     MessageSnapshot(
                                         messageId = MessageId("assistant-not-saved"),
-                                        modelType = ModelType.FAST,
+                                        modelType = ModelType.DEFAULT,
                                         content = "Generated answer",
                                         thinkingRaw = "",
                                         isComplete = true,

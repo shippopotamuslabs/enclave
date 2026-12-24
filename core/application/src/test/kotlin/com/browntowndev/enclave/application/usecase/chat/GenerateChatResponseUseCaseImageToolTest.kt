@@ -57,15 +57,15 @@ import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class GenerateChatResponseUseCaseImageToolTest {
     @Test
-    fun `FAST multimodal models send imageUris directly without pre-analysis`() =
+    fun `DEFAULT multimodal models send imageUris directly without pre-analysis`() =
         runTest {
             val inferenceFactory = FakeInferenceFactory()
             val fastService =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.DEFAULT)))
                 }
             val visionService = FakeInferenceService(ModelType.VISION)
-            inferenceFactory.serviceMap[ModelType.FAST] = fastService
+            inferenceFactory.serviceMap[ModelType.DEFAULT] = fastService
             inferenceFactory.serviceMap[ModelType.VISION] = visionService
 
             val messageRepository =
@@ -103,11 +103,11 @@ class GenerateChatResponseUseCaseImageToolTest {
                 userMessageId = MessageId("1"),
                 assistantMessageId = MessageId("2"),
                 chatId = ChatId("chat"),
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = false,
             ).toList()
 
-            assertEquals(listOf(ModelType.FAST), inferenceFactory.resolvedTypes)
+            assertEquals(listOf(ModelType.DEFAULT), inferenceFactory.resolvedTypes)
             assertEquals(listOf("file:///tmp/image.jpg"), fastService.getSentOptions().single().imageUris)
             assertTrue(fastService.getSentPrompts().single().contains("The user attached one or more images."))
             assertFalse(fastService.getSentPrompts().single().contains("attached_image_inspect"))
@@ -115,14 +115,14 @@ class GenerateChatResponseUseCaseImageToolTest {
         }
 
     @Test
-    fun `FAST multimodal models persist image context on follow-up turns`() =
+    fun `DEFAULT multimodal models persist image context on follow-up turns`() =
         runTest {
             val inferenceFactory = FakeInferenceFactory()
             val fastService =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.DEFAULT)))
                 }
-            inferenceFactory.serviceMap[ModelType.FAST] = fastService
+            inferenceFactory.serviceMap[ModelType.DEFAULT] = fastService
 
             val currentMessage =
                 Message(
@@ -171,7 +171,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                 userMessageId = MessageId("2"),
                 assistantMessageId = MessageId("3"),
                 chatId = ChatId("chat"),
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = false,
             ).toList()
 
@@ -311,14 +311,14 @@ class GenerateChatResponseUseCaseImageToolTest {
         }
 
     @Test
-    fun `FAST non vision models expose attached image inspect when API vision is configured`() =
+    fun `DEFAULT non vision models expose attached image inspect when API vision is configured`() =
         runTest {
             val inferenceFactory = FakeInferenceFactory()
             val fastService =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.DEFAULT)))
                 }
-            inferenceFactory.serviceMap[ModelType.FAST] = fastService
+            inferenceFactory.serviceMap[ModelType.DEFAULT] = fastService
 
             val messageRepository =
                 fakeMessageRepository(
@@ -355,7 +355,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                 userMessageId = MessageId("1"),
                 assistantMessageId = MessageId("2"),
                 chatId = ChatId("chat"),
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = false,
             ).toList()
 
@@ -363,7 +363,7 @@ class GenerateChatResponseUseCaseImageToolTest {
             assertTrue(options.toolingEnabled)
             assertTrue(options.activeTools.contains(ToolDefinition.ATTACHED_IMAGE_INSPECT))
             assertTrue(fastService.getSentPrompts().single().contains("use attached_image_inspect"))
-            assertEquals(listOf(ModelType.FAST), inferenceFactory.resolvedTypes)
+            assertEquals(listOf(ModelType.DEFAULT), inferenceFactory.resolvedTypes)
         }
 
     @Test
@@ -371,22 +371,22 @@ class GenerateChatResponseUseCaseImageToolTest {
         runTest {
             val inferenceFactory = FakeInferenceFactory()
             val inferenceService =
-                FakeInferenceService(ModelType.FAST).apply {
+                FakeInferenceService(ModelType.DEFAULT).apply {
                     setEmittedEvents(
                         listOf(
                             InferenceEvent.PartialResponse(
                                 chunk = """,{"name":"attached_image_inspect","arguments":{"question":"What color is the bicycle?"}},""",
-                                modelType = ModelType.FAST,
+                                modelType = ModelType.DEFAULT,
                             ),
                             InferenceEvent.PartialResponse(
                                 chunk = "<tool_result>{\"analysis\":\"It is red.\"}</tool_result>Based on the image, the bicycle is red.",
-                                modelType = ModelType.FAST,
+                                modelType = ModelType.DEFAULT,
                             ),
-                            InferenceEvent.Finished(ModelType.FAST),
+                            InferenceEvent.Finished(ModelType.DEFAULT),
                         ),
                     )
                 }
-            inferenceFactory.serviceMap[ModelType.FAST] = inferenceService
+            inferenceFactory.serviceMap[ModelType.DEFAULT] = inferenceService
             val chatRepository = FakeChatPort()
 
             val messageRepository =
@@ -425,7 +425,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                 userMessageId = MessageId("1"),
                 assistantMessageId = MessageId("2"),
                 chatId = ChatId("chat"),
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = false,
             ).toList()
 
@@ -443,10 +443,10 @@ class GenerateChatResponseUseCaseImageToolTest {
         runTest {
             val inferenceFactory = FakeInferenceFactory()
             val fastService =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.DEFAULT)))
                 }
-            inferenceFactory.serviceMap[ModelType.FAST] = fastService
+            inferenceFactory.serviceMap[ModelType.DEFAULT] = fastService
 
             val priorUser =
                 Message(
@@ -498,7 +498,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                 userMessageId = MessageId("1"),
                 assistantMessageId = MessageId("2"),
                 chatId = ChatId("chat"),
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = false,
             ).toList()
 

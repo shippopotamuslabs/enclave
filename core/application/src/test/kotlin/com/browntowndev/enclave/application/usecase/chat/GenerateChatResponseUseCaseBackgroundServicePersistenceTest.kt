@@ -66,7 +66,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                     userMessageId = userMessageId,
                     assistantMessageId = assistantMessageId,
                     chatId = chatId,
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     backgroundInferenceEnabled = false,
                 ).toList()
 
@@ -159,7 +159,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 userMessageId = userMessageId,
                 assistantMessageId = assistantMessageId,
                 chatId = chatId,
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = true,
             ).toList()
 
@@ -202,7 +202,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 userMessageId = userMessageId,
                 assistantMessageId = assistantMessageId,
                 chatId = chatId,
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = true,
             ).toList()
 
@@ -266,7 +266,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 userMessageId = userMessageId,
                 assistantMessageId = assistantMessageId,
                 chatId = chatId,
-                responseMode = ChatResponseMode.Fast,
+                responseMode = ChatResponseMode.Default,
                 backgroundInferenceEnabled = true,
             ).first()
 

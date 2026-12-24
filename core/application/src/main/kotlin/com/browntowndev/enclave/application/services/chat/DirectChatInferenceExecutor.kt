@@ -164,7 +164,7 @@ open class DirectChatInferenceExecutor
             backgroundInferenceEnabled: Boolean,
         ): Flow<MessageGenerationState> =
             flow {
-                val modelType = ModelType.FAST
+                val modelType = ModelType.DEFAULT
                 try {
                     if (userHasImage) {
                         emit(MessageGenerationState.Processing(modelType))

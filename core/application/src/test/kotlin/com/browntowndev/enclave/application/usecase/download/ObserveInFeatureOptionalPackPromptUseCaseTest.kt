@@ -174,7 +174,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                 defaultModelPort.emitDefaults(
                     listOf(
                         DefaultModelAssignment(
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             apiConfigId = ApiModelConfigurationId("byok-fast"),
                         ),
                     ),
@@ -193,7 +193,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
             val configId = localModelPort.upsertLocalConfiguration(chatAsset.configurations.first())
             defaultModelPort.emitDefaults(
                 listOf(
-                    DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId),
+                    DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = configId),
                     DefaultModelAssignment(modelType = ModelType.MAIN, localConfigId = configId),
                 ),
             )
@@ -207,7 +207,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
             useCase(FeaturePackScope.CHAT).test {
                 val prompt = awaitItem()
                 assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
-                assertEquals(listOf(ModelType.FAST, ModelType.MAIN), prompt?.affectedSlots)
+                assertEquals(listOf(ModelType.DEFAULT, ModelType.MAIN), prompt?.affectedSlots)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -335,7 +335,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                 topK = 40,
                 repetitionPenalty = 1.1,
                 systemPrompt = "",
-                defaultAssignments = listOf(ModelType.FAST),
+                defaultAssignments = listOf(ModelType.DEFAULT),
             ),
         )
 }

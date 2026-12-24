@@ -12,8 +12,9 @@ internal class SetDefaultApiTargetValidator(
         apiConfigId: ApiModelConfigurationId,
     ): SetDefaultModelOutcome =
         when (modelType) {
-            // Mirrors the pre-sealed CHAT_SLOT_TYPES = {MAIN, THINKING} rule.
-            ModelType.MAIN, ModelType.THINKING -> chatSlotOutcome(apiConfigId)
+            // ENC-654: DEFAULT is the everyday chat slot; MAIN keeps its
+            // separate Council synthesis role and stays chat-validated.
+            ModelType.MAIN, ModelType.DEFAULT -> chatSlotOutcome(apiConfigId)
             ModelType.VISION -> visionApiConfigOutcome(apiConfigId)
             ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
             ModelType.LIVE_VOICE ->

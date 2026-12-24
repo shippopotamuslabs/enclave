@@ -134,7 +134,7 @@ enum class ModelType(
     companion object {
         /** The Provided-eligible chat slots (ENC-1154); see [isProvidedEligible]. */
         val PROVIDED_ELIGIBLE_SLOTS: Set<ModelType> =
-            setOf(FAST, THINKING, MAIN, DRAFT_ONE, DRAFT_TWO, FINAL_SYNTHESIS)
+            setOf(DEFAULT, MAIN, DRAFT_ONE, DRAFT_TWO, FINAL_SYNTHESIS)
 
         /**
          * Maps a string value to a ModelType enum.

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
+import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -39,17 +40,9 @@ class ChatResponseModeInferenceTest {
         }
 
         @Test
-        @DisplayName("S06 — ChatResponseMode.Fast is a data object with no override field")
-        fun s06_fastHasNoOverrideField() {
-            val mode = ChatResponseMode.Fast
-            val memberNames = mode::class.members.map { it.name }.toSet()
-            assertFalse("modelOverride" in memberNames)
-        }
-
-        @Test
-        @DisplayName("S06 — ChatResponseMode.Thinking is a data object with no override field")
-        fun s06_thinkingHasNoOverrideField() {
-            val mode = ChatResponseMode.Thinking
+        @DisplayName("S06 — ChatResponseMode.Default is a data object with no override field")
+        fun s06_defaultHasNoOverrideField() {
+            val mode = ChatResponseMode.Default
             val memberNames = mode::class.members.map { it.name }.toSet()
             assertFalse("modelOverride" in memberNames)
         }
@@ -64,7 +57,7 @@ class ChatResponseModeInferenceTest {
     }
 
     @Nested
-    @DisplayName("MD01 — Override is only on Other; FAST-slot fallback must fail")
+    @DisplayName("MD01 — Override is only on Other; slot fallback must fail")
     inner class MutationDefense {
         @Test
         @DisplayName("MD01 — Only ChatResponseMode.Other has modelOverride constructor parameter")
@@ -77,8 +70,7 @@ class ChatResponseModeInferenceTest {
 
             val slotClasses =
                 setOf(
-                    ChatResponseMode.Fast::class,
-                    ChatResponseMode.Thinking::class,
+                    ChatResponseMode.Default::class,
                     ChatResponseMode.Council::class,
                 )
             slotClasses.forEach { slotClass ->
@@ -128,14 +120,14 @@ class ChatResponseModeInferenceTest {
     @DisplayName("E01 adjacent — ChatResponseMode sealed interface structure")
     inner class SealedInterfaceStructure {
         @Test
-        @DisplayName("E01 — ChatResponseMode has exactly four variants")
-        fun e01_exactlyFourVariants() {
+        @DisplayName("E01 — ChatResponseMode has exactly three variants")
+        fun e01_exactlyThreeVariants() {
             val variants: List<KClass<out ChatResponseMode>> = ChatResponseMode::class.sealedSubclasses
-            assertEquals(4, variants.size)
+            assertEquals(3, variants.size)
         }
 
         @Test
-        @DisplayName("E01 — ChatResponseMode variants: Fast, Thinking, Council, Other")
+        @DisplayName("E01 — ChatResponseMode variants: Default, Council, Other")
         fun e01_variantNames() {
             val variantNames =
                 ChatResponseMode::class
@@ -143,9 +135,16 @@ class ChatResponseModeInferenceTest {
                     .map { it.simpleName }
                     .toSet()
             assertEquals(
-                setOf("Fast", "Thinking", "Council", "Other"),
+                setOf("Default", "Council", "Other"),
                 variantNames,
             )
+        }
+
+        @Test
+        @DisplayName("ENC-654 — Default resolves Mode.DEFAULT")
+        fun enc654_defaultResolvesModeDefault() {
+            assertEquals(Mode.DEFAULT, responseModeToMode(ChatResponseMode.Default))
+            assertEquals(Mode.COUNCIL, responseModeToMode(ChatResponseMode.Council))
         }
     }
 }

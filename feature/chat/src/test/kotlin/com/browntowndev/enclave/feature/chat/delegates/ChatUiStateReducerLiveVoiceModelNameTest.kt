@@ -17,17 +17,17 @@ import org.junit.jupiter.api.Test
 class ChatUiStateReducerLiveVoiceModelNameTest {
     private val reducer = ChatUiStateReducer(ChatMessageUiMapper())
 
+    // ENC-654: both slot chips resolve the DEFAULT slot's display name.
     private val modelDisplayNames =
         mapOf(
-            ModelType.FAST to ModelDisplayNameResult.Resolved("Grok Fast"),
-            ModelType.THINKING to ModelDisplayNameResult.Resolved("Grok Think"),
+            ModelType.DEFAULT to ModelDisplayNameResult.Resolved("Grok Fast"),
             ModelType.FINAL_SYNTHESIS to ModelDisplayNameResult.Resolved("Grok Final"),
         )
 
     @ParameterizedTest
     @CsvSource(
         "FAST, Grok Fast",
-        "THINKING, Grok Think",
+        "THINKING, Grok Fast",
     )
     @DisplayName("LV-MODELNAME-001/002: reducer computes selectedModeModelName per mode")
     fun lvModelName_modeMapsToDisplayName(
@@ -48,12 +48,12 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
     }
 
     @Test
-    @DisplayName("LV-MODELNAME-005: modeModelNames carries Fast/Thinking but omits Council")
+    @DisplayName("LV-MODELNAME-005: modeModelNames carries slot chips but omits Council")
     fun lvModelName005_modeModelNamesPerMode() {
         val result = reduce(selectedMode = ChatModeUi.FAST)
 
         assertEquals("Grok Fast", result.uiState.modeModelNames[ChatModeUi.FAST])
-        assertEquals("Grok Think", result.uiState.modeModelNames[ChatModeUi.THINKING])
+        assertEquals("Grok Fast", result.uiState.modeModelNames[ChatModeUi.THINKING])
         assertNull(result.uiState.modeModelNames[ChatModeUi.COUNCIL])
     }
 
@@ -88,7 +88,7 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
                     sharedMessages = emptyList(),
                     artifactExportSheet = com.browntowndev.enclave.feature.chat.ArtifactExportSheetState.Hidden,
                     chatId = null,
-                    modelDisplayNames = mapOf(ModelType.FAST to ModelDisplayNameResult.DecryptFailed),
+                    modelDisplayNames = mapOf(ModelType.DEFAULT to ModelDisplayNameResult.DecryptFailed),
                 ),
             )
 
@@ -129,7 +129,7 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
                     sharedMessages = emptyList(),
                     artifactExportSheet = com.browntowndev.enclave.feature.chat.ArtifactExportSheetState.Hidden,
                     chatId = null,
-                    modelDisplayNames = mapOf(ModelType.THINKING to ModelDisplayNameResult.Resolved("Grok Think")),
+                    modelDisplayNames = mapOf(ModelType.FINAL_SYNTHESIS to ModelDisplayNameResult.Resolved("Grok Final")),
                 ),
             )
 

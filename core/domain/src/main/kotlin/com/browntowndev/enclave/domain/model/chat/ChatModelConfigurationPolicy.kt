@@ -11,8 +11,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 object ChatModelConfigurationPolicy {
     val CHAT_MODEL_TYPES: Set<ModelType> =
         setOf(
-            ModelType.FAST,
-            ModelType.THINKING,
+            ModelType.DEFAULT,
             ModelType.MAIN,
             ModelType.DRAFT_ONE,
             ModelType.DRAFT_TWO,

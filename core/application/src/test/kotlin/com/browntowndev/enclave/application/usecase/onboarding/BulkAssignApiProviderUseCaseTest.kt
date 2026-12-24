@@ -77,8 +77,8 @@ class BulkAssignApiProviderUseCaseTest {
     // -------- OB-14 --------
 
     @Test
-    @DisplayName("OB-14 — BulkAssignApiProviderUseCase assigns all six TEXT_SLOTS")
-    fun `OB-14 invoke assigns credentials to all six TEXT_SLOTS and returns credentialsId`() =
+    @DisplayName("OB-14 — BulkAssignApiProviderUseCase assigns all five TEXT_SLOTS")
+    fun `OB-14 invoke assigns credentials to all five TEXT_SLOTS and returns credentialsId`() =
         runTest {
             fakeSaveCredentials.idToReturn = ApiCredentialsId("creds-abc")
             fakeSaveConfig.idToReturn = Result.success(ApiModelConfigurationId("config-xyz"))
@@ -107,15 +107,14 @@ class BulkAssignApiProviderUseCaseTest {
             assertTrue(result.isSuccess)
             assertEquals(ApiCredentialsId("creds-abc"), result.getOrThrow())
 
-            // SetDefaultModel must have been called exactly 6 times (one per TEXT_SLOT)
-            assertEquals(6, fakeSetDefault.calls.size)
+            // SetDefaultModel must have been called exactly 5 times (one per TEXT_SLOT)
+            assertEquals(5, fakeSetDefault.calls.size)
 
             // Every call must use the config-xyz id and null localConfigId
             val expectedSlots =
                 listOf(
                     ModelType.MAIN,
-                    ModelType.FAST,
-                    ModelType.THINKING,
+                    ModelType.DEFAULT,
                     ModelType.DRAFT_ONE,
                     ModelType.DRAFT_TWO,
                     ModelType.FINAL_SYNTHESIS,

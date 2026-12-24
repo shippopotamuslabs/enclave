@@ -32,7 +32,7 @@ class FakeShareMediaPort : ShareMediaPort {
 class FakeUiSelectionRepository(
     initialStudioMediaType: MediaCapability = MediaCapability.IMAGE,
 ) : UiSelectionPort {
-    private val chatModeState = MutableStateFlow(Mode.FAST)
+    private val chatModeState = MutableStateFlow(Mode.DEFAULT)
     private val studioMediaTypeState = MutableStateFlow(initialStudioMediaType)
 
     override val selectedChatMode: Flow<Mode> = chatModeState

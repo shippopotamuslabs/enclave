@@ -110,7 +110,7 @@ class ActiveModelProviderImplTest {
             val modelId = LocalModelId("model-1")
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     localConfigId = configId,
                 ),
             )
@@ -135,7 +135,7 @@ class ActiveModelProviderImplTest {
                 ),
             )
 
-            val result = repository.getActiveConfiguration(ModelType.FAST)
+            val result = repository.getActiveConfiguration(ModelType.DEFAULT)
 
             assertEquals("Gemma 4 E4B", result?.name)
             assertEquals("gemma-4-E4B-it.litertlm", result?.modelId)
@@ -313,13 +313,13 @@ class ActiveModelProviderImplTest {
         runTest {
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     source = ModelSource.PROVIDED,
                     providedModelId = "openai/gpt-5",
                 ),
             )
 
-            val result = repository.getActiveConfiguration(ModelType.FAST)
+            val result = repository.getActiveConfiguration(ModelType.DEFAULT)
 
             assertEquals("OpenAI: GPT-5", result?.name)
             assertEquals("openai/gpt-5", result?.modelId)
@@ -372,13 +372,13 @@ class ActiveModelProviderImplTest {
                 )
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     source = ModelSource.PROVIDED,
                     providedModelId = "acme/new-model",
                 ),
             )
 
-            val result = liveRepository.getActiveConfiguration(ModelType.FAST)
+            val result = liveRepository.getActiveConfiguration(ModelType.DEFAULT)
 
             assertEquals("Acme: New Model", result?.name)
             assertEquals("acme/new-model", result?.modelId)
@@ -409,13 +409,13 @@ class ActiveModelProviderImplTest {
                 )
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     source = ModelSource.PROVIDED,
                     providedModelId = "anthropic/claude-sonnet-4.5",
                 ),
             )
 
-            val result = liveRepository.getActiveConfiguration(ModelType.FAST)
+            val result = liveRepository.getActiveConfiguration(ModelType.DEFAULT)
 
             // No merged row: display name falls back to the id and
             // the multimodal flag defaults false.

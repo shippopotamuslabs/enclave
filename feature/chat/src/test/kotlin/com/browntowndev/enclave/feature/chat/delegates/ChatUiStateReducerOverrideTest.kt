@@ -69,8 +69,7 @@ class ChatUiStateReducerOverrideTest {
     fun s17_otherExcludedFromModeModelNames() {
         val modelDisplayNames =
             mapOf(
-                ModelType.FAST to ModelDisplayNameResult.Resolved("Slot Fast Name"),
-                ModelType.THINKING to ModelDisplayNameResult.Resolved("Slot Think Name"),
+                ModelType.DEFAULT to ModelDisplayNameResult.Resolved("Slot Fast Name"),
             )
         val result =
             reducer.reduce(
@@ -106,7 +105,8 @@ class ChatUiStateReducerOverrideTest {
 
         assertFalse(result.uiState.modeModelNames.containsKey(ChatModeUi.OTHER))
         assertEquals("Slot Fast Name", result.uiState.modeModelNames[ChatModeUi.FAST])
-        assertEquals("Slot Think Name", result.uiState.modeModelNames[ChatModeUi.THINKING])
+        // ENC-654: the THINKING chip shows the same DEFAULT slot name.
+        assertEquals("Slot Fast Name", result.uiState.modeModelNames[ChatModeUi.THINKING])
         assertNull(result.uiState.modeModelNames[ChatModeUi.COUNCIL])
     }
 }

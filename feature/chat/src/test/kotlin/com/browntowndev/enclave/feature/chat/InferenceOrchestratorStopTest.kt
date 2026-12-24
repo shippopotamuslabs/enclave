@@ -91,7 +91,7 @@ class InferenceOrchestratorStopTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hello",
-                    responseMode = ChatResponseMode.Thinking,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,

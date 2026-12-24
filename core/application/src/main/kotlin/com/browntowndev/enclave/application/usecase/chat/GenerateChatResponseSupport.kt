@@ -34,8 +34,7 @@ internal suspend fun reconcileDegraded(block: suspend () -> Unit) {
 
 internal fun responseModeToMode(responseMode: ChatResponseMode): Mode =
     when (responseMode) {
-        ChatResponseMode.Fast -> Mode.FAST
-        ChatResponseMode.Thinking -> Mode.THINKING
+        ChatResponseMode.Default -> Mode.DEFAULT
         ChatResponseMode.Council -> Mode.COUNCIL
         is ChatResponseMode.Other -> Mode.OTHER
     }
@@ -77,7 +76,7 @@ internal fun overrideTelemetryState(
                 costSource = TelemetryCostSource.NOT_AVAILABLE,
                 clientBuild = TelemetryClientBuild("", 0L, 1),
             ),
-        modelType = ModelType.FAST,
+        modelType = ModelType.DEFAULT,
     )
 
 internal fun shouldSkipFinalPersistenceForBackgroundCancellation(

@@ -41,8 +41,9 @@ class PhotoAttachmentPolicyResolver
             modelOverride: ChatModelOverride?,
         ): ActiveModelConfiguration? =
             when (selectedMode) {
-                ChatModeUi.FAST -> getActiveModelConfigurationUseCase.getActiveConfiguration(ModelType.FAST)
-                ChatModeUi.THINKING -> getActiveModelConfigurationUseCase.getActiveConfiguration(ModelType.THINKING)
+                // ENC-654: both slot chips resolve the DEFAULT slot config.
+                ChatModeUi.FAST, ChatModeUi.THINKING ->
+                    getActiveModelConfigurationUseCase.getActiveConfiguration(ModelType.DEFAULT)
                 ChatModeUi.COUNCIL -> null
                 ChatModeUi.OTHER ->
                     modelOverride?.let { getActiveModelConfigurationUseCase.getActiveConfigurationByOverride(it) }
@@ -85,7 +86,7 @@ class PhotoAttachmentPolicyResolver
                         enabledPolicy(maxItems)
                     } else {
                         disabledPolicy(
-                            "Photo attachments require a vision-capable Fast/Thinking model " +
+                            "Photo attachments require a vision-capable Default model " +
                                 "or a configured API vision model.",
                         )
                     }

@@ -88,7 +88,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hi",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -117,7 +117,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hi",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -142,7 +142,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hi",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -166,7 +166,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hi",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -195,7 +195,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hi",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -214,7 +214,7 @@ class InferenceOrchestratorSendTest {
             assertEquals(MessageId("user-orch-1"), generation.userMessageId)
             assertEquals(orchestratorAssistantId, generation.assistantMessageId)
             assertEquals(ChatId("chat-1"), generation.chatId)
-            assertEquals(ChatResponseMode.Fast, generation.responseMode)
+            assertEquals(ChatResponseMode.Default, generation.responseMode)
         }
 
     @Test
@@ -232,7 +232,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hello crew",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -252,7 +252,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "   ",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -272,7 +272,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hello crew",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = ChatId("chat-existing-title"),
@@ -309,7 +309,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "first",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -322,7 +322,7 @@ class InferenceOrchestratorSendTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "second",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,

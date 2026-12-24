@@ -24,12 +24,19 @@ class UiSelectionRepositoryImpl
         companion object {
             private val CHAT_MODE_KEY = stringPreferencesKey("ui_selected_chat_mode")
             private val STUDIO_MEDIA_TYPE_KEY = stringPreferencesKey("ui_selected_studio_media_type")
+            private const val LEGACY_FAST_MODE_NAME = "FAST"
+            private const val LEGACY_THINKING_MODE_NAME = "THINKING"
         }
 
         override val selectedChatMode: Flow<Mode> =
             dataStore.data.map { preferences ->
                 preferences[CHAT_MODE_KEY]?.let { name ->
-                    runCatching { Mode.valueOf(name) }.getOrNull()
+                    // ENC-654 legacy decode: rows persisted before the collapse
+                    // still carry "FAST"/"THINKING"; both resolve to DEFAULT.
+                    when (name) {
+                        LEGACY_FAST_MODE_NAME, LEGACY_THINKING_MODE_NAME -> Mode.DEFAULT
+                        else -> runCatching { Mode.valueOf(name) }.getOrNull()
+                    }
                 } ?: Mode.DEFAULT
             }
 

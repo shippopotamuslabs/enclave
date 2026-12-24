@@ -108,7 +108,7 @@
           "contextWindow": 8192,
           "maxTokens": 2048,
           "thinkingEnabled": false,
-          "defaultAssignments": ["fast"]
+          "defaultAssignments": ["default"]
         },
         {
           "configId": "550e8400-e29b-41d4-a716-446655440007",
@@ -122,7 +122,7 @@
           "contextWindow": 8192,
           "maxTokens": 2048,
           "thinkingEnabled": true,
-          "defaultAssignments": ["thinking"]
+          "defaultAssignments": ["default"]
         },
         {
           "configId": "550e8400-e29b-41d4-a716-446655440005",

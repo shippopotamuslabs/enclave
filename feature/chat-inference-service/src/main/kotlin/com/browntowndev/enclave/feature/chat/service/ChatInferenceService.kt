@@ -61,7 +61,7 @@ private data class StartInferenceArgs(
 )
 
 
-// ENC-943 (LargeClass, 424 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (LargeClass, 420 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 // ENC-943 (TooManyFunctions, 22 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LargeClass", "TooManyFunctions")
 @AndroidEntryPoint
@@ -145,7 +145,7 @@ class ChatInferenceService : Service() {
                 val chatId = ChatId(intent.getStringExtra(EXTRA_CHAT_ID) ?: "")
                 val userHasImage = intent.getBooleanExtra(EXTRA_USER_HAS_IMAGE, false)
                 val modelOverride = ChatInferenceServiceIntentCodec.getModelOverride(intent)
-                val modelType = ModelType.valueOf(intent.getStringExtra(EXTRA_MODEL_TYPE) ?: ModelType.FAST.name)
+                val modelType = decodeModelTypeExtra(intent.getStringExtra(EXTRA_MODEL_TYPE))
                 loggingPort.info(
                     TAG,
                     "ACTION_START chat=${chatId.value} " +
@@ -193,7 +193,8 @@ class ChatInferenceService : Service() {
         currentChatId = startInferenceArgs.chatId
         currentAssistantMessageId = startInferenceArgs.assistantMessageId
         isStopping = false
-        val effectiveModelType = if (startInferenceArgs.modelOverride != null) ModelType.FAST else startInferenceArgs.modelType
+        val effectiveModelType =
+            if (startInferenceArgs.modelOverride != null) ModelType.DEFAULT else startInferenceArgs.modelType
         loggingPort.info(
             TAG,
             "startInference chat=${startInferenceArgs.chatId.value} " +
@@ -213,7 +214,7 @@ class ChatInferenceService : Service() {
     ) {
         val persistenceSession =
             chatGenerationProgressPersister.startSession(
-                mode = inferenceMode(startInferenceArgs.modelOverride, startInferenceArgs.modelType),
+                mode = inferenceMode(startInferenceArgs.modelOverride),
                 chatId = startInferenceArgs.chatId,
                 userMessageId = startInferenceArgs.userMessageId,
                 assistantMessageId = startInferenceArgs.assistantMessageId,
@@ -292,15 +293,10 @@ class ChatInferenceService : Service() {
         )
     }
 
-    private fun inferenceMode(
-        modelOverride: ChatModelOverride?,
-        modelType: ModelType,
-    ): Mode =
-        if (modelOverride != null) {
-            Mode.OTHER
-        } else {
-            modelType.toSingleModelMode()
-        }
+    // ENC-654: every single-model slot (including legacy FAST/THINKING
+    // extras) collapses to the default mode; overrides map to OTHER.
+    private fun inferenceMode(modelOverride: ChatModelOverride?): Mode =
+        if (modelOverride != null) Mode.OTHER else Mode.DEFAULT
 
     private fun inferenceStates(
         inferenceStatesArgs: InferenceStatesArgs,
@@ -471,11 +467,13 @@ class ChatInferenceService : Service() {
         // the ACTION_STOP handler stops immediately when no job is active.
     }
 
-    private fun ModelType.toSingleModelMode(): Mode =
-        when (this) {
-            ModelType.THINKING -> Mode.THINKING
-            else -> Mode.FAST
+    private fun decodeModelTypeExtra(encoded: String?): ModelType {
+        val name = encoded ?: return ModelType.DEFAULT
+        return when (name) {
+            ModelType.FAST.name, ModelType.THINKING.name -> ModelType.DEFAULT
+            else -> ModelType.valueOf(name)
         }
+    }
 
     private fun createOngoingNotification(chatId: ChatId): Notification {
         val stopIntent =

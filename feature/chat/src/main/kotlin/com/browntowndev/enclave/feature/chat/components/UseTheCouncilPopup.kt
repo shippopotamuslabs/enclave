@@ -31,7 +31,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 
 /**
- * Popup that appears after a Fast mode response to offer upgrading to Council mode.
+ * Popup that appears after a default-mode response to offer upgrading to Council mode.
  */
 @Composable
 fun UseTheCouncilPopup(
