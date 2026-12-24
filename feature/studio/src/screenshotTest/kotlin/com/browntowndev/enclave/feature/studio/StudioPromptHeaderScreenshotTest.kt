@@ -17,17 +17,15 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import com.browntowndev.enclave.feature.studio.components.PromptHeaderDivider
 import dev.chrisbanes.haze.hazeSource
 
 /**
- * Both-family goldens for the migrated prompt header divider (ENC-420):
+ * Goldens for the migrated prompt header divider (ENC-420):
  * header background colors, typography, screen padding accessor, and the
- * flush-top shape composed from spec extraSmallCorner (value-identical
- * both families; exercised via the omitTopBorder branch). The 40.dp action
- * size remains a documented EnclaveNeoTokens blocker (no spec role).
+ * flush-top shape composed from spec extraSmallCorner (exercised via the
+ * omitTopBorder branch). The 40.dp action size has no spec role.
  * The TonalGlass pair hosts the divider over haze-source bands because
  * ENC-420 touches this glazed surface's tokens.
  */
@@ -35,7 +33,7 @@ import dev.chrisbanes.haze.hazeSource
 @Preview(name = "StudioPromptHeader Tonal Light", showBackground = true)
 @Composable
 fun StudioPromptHeaderTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         StudioPromptHeaderSample()
     }
 }
@@ -44,25 +42,7 @@ fun StudioPromptHeaderTonalLightPreview() {
 @Preview(name = "StudioPromptHeader Tonal Dark", showBackground = true)
 @Composable
 fun StudioPromptHeaderTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        StudioPromptHeaderSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioPromptHeader Neo Light", showBackground = true)
-@Composable
-fun StudioPromptHeaderNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        StudioPromptHeaderSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioPromptHeader Neo Dark", showBackground = true)
-@Composable
-fun StudioPromptHeaderNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         StudioPromptHeaderSample()
     }
 }
@@ -71,7 +51,7 @@ fun StudioPromptHeaderNeoDarkPreview() {
 @Preview(name = "StudioPromptHeader Tonal Glass Light", showBackground = true)
 @Composable
 fun StudioPromptHeaderTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         StudioPromptHeaderGlassSample()
     }
 }
@@ -80,7 +60,7 @@ fun StudioPromptHeaderTonalGlassLightPreview() {
 @Preview(name = "StudioPromptHeader Tonal Glass Dark", showBackground = true)
 @Composable
 fun StudioPromptHeaderTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         StudioPromptHeaderGlassSample()
     }
 }

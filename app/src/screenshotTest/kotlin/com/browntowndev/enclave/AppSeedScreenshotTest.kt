@@ -11,14 +11,13 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Seed goldens proving the :app screenshot harness (ENC-447). */
 @PreviewTest
 @Preview(name = "AppSeed Tonal Light", showBackground = true)
 @Composable
 fun AppSeedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         AppSeedSurface()
     }
 }
@@ -27,25 +26,7 @@ fun AppSeedTonalLightPreview() {
 @Preview(name = "AppSeed Tonal Dark", showBackground = true)
 @Composable
 fun AppSeedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        AppSeedSurface()
-    }
-}
-
-@PreviewTest
-@Preview(name = "AppSeed Neo Light", showBackground = true)
-@Composable
-fun AppSeedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        AppSeedSurface()
-    }
-}
-
-@PreviewTest
-@Preview(name = "AppSeed Neo Dark", showBackground = true)
-@Composable
-fun AppSeedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         AppSeedSurface()
     }
 }

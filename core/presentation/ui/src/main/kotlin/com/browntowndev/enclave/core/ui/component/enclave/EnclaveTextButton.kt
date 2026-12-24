@@ -19,7 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusComponentMetrics
 
 /**
@@ -119,7 +118,7 @@ private fun EnclaveTextButtonSurface(
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveTextButtonTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveTextButton(text = "Cancel", onClick = {})
     }
 }
@@ -127,23 +126,8 @@ private fun EnclaveTextButtonTonalLightPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveTextButtonTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveTextButton(text = "Cancel", onClick = {})
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveTextButtonNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveTextButton(text = "Cancel", onClick = {})
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveTextButtonNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveTextButton(text = "Cancel", onClick = {})
-    }
-}

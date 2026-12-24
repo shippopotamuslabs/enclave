@@ -23,23 +23,26 @@ conflict in feature code.
 | Semantic tokens from the active theme spec (`:core:presentation:ui`) | Hex literals or raw Material chrome (`Button`, `Card`, …) in `:feature:*`/`:app` — Detekt-enforced |
 | Neutral spec-driven `Enclave*` components; extend them before inventing styles | Name new public components `Neo*`/`Material*`, or branch on theme family in feature code |
 | One accent per family/screen; semantic exceptions only (shield red `Color.Red`, success/error) | Second competing accent (gradients, neon, hazard colors) on the same screen |
-| `@Preview` matrix for shared components (Tonal + Neo × Light + Dark); deferred lambda state reads in modifiers | Real ViewModels/Hilt in previews; tying recomposition directly to fast-emitting state |
+| `@Preview` matrix for shared components (Tonal Light + Dark); deferred lambda state reads in modifiers | Real ViewModels/Hilt in previews; tying recomposition directly to fast-emitting state |
 | Functional motion only (press/scroll/IME feedback), respecting reduced motion | Decorative loops, marquees, scroll-jacking, landing-page/dashboard templates |
 | WCAG AA contrast; 48dp touch targets | Blank empty/loading/error panes |
 
-## 2. Theme families
+## 2. Theme
 
-Two families share one semantic spec bundle (`EnclaveThemeId` Tonal/NeoBrutalist,
-`ColorMode` System/Light/Dark, `EnclaveThemeSpec`, `LocalEnclaveTheme`;
+One family (Tonal) uses one semantic spec bundle (`ColorMode`
+System/Light/Dark, `EnclaveThemeSpec`, `LocalEnclaveTheme`;
 `ThemePreferences` persisted via DataStore, mapped domain → UI by the app shell).
-Feature code depends on semantics, never on `MaterialTheme` or family details.
+Feature code depends on semantics, never on `MaterialTheme` details.
 The root theme composable is the only place resolving a spec
-(`(family, dark) → spec`) and the only place wrapping `MaterialTheme`;
-adding a family is a new spec file, no feature rewrites. Settings exposes
-**Theme family** and **Appearance**; changes recompose without restart.
+(`dark → spec`) and the only place wrapping `MaterialTheme`.
+Settings exposes **Appearance** (color mode); changes recompose without restart.
+The NeoBrutalist family was deleted (ENC-1050, ENC-1032 phase 1): no family
+value is read at runtime. A stored legacy `theme_family` value migrates once:
+`Tonal` deletes silently; any other stored value records an exceptional
+failure, deletes the key, and falls back to Tonal at the stored color mode.
 
-One `Enclave*` implementation per component serves both families: components
-read the spec accessor, never branch per family internally, and may delegate
+One `Enclave*` implementation per component serves the Tonal family: components
+read the spec accessor and may delegate
 ripple/state-layer/content-color details to Material primitives fed by the
 `Theme.kt` bridge. Detekt `ForbiddenMaterialComposeInFeatures` +
 `ForbiddenRawColorLiteralInFeatures` enforce the feature-side bans.
@@ -49,18 +52,17 @@ ripple/state-layer/content-color details to Material primitives fed by the
   background/surface/container tiers, indigo accent → primary/containers,
   border steps → outline roles, semantics → error/containers, scrim/overlay →
   scrim), with no framework-default fallbacks once the bridge-expansion tickets
-  land; until then the shipped family resolves its current role subset from the
-  gospel tokens. The neutral spec itself carries only family-shared roles.
+  land; until then the shipped spec resolves its current role subset from the
+  gospel tokens.
 - **Typography semantics:** `labelLarge` for buttons, body as reading style,
   gospel `bodySmall` letter-spacing adjustment, never weight 300; gospel font
   families (Shippopotamus Sans, falling back to Roboto Flex/Google Sans Flex
   variable until a gospel font asset ships).
-- **Tonal borders/elevation:** borders on outlined variants only (1dp outline
+- **Borders/elevation:** borders on outlined variants only (1dp outline
   role, 2dp accent when focused); filled/tonal/elevated variants are borderless
   and separate via tonal tiers + standard M3 elevation. That elevation is not
-  the banned decorative soft shadow; Tonal never uses Neo's hard offset shadow.
-- **Neo geometry:** 4dp corners, 2dp borders, hard offset shadows, peach accent
-  on dark. Neo is product chrome — not industrial/CRT brutalism.
+  the banned decorative soft shadow. The only hard offset shadow is the locked
+  user-bubble shadow (spec-carried exception below).
 - **Shapes (Tonal):** M3 scale via `ShippopotamusShapeScale` (canonical radii
   in the gospel/`ShippopotamusTokens.kt`); role mapping: extraSmall text-field
   tops/small containers · small menus/chips · medium cards/panels/dialogs/sheets/
@@ -75,7 +77,7 @@ ripple/state-layer/content-color details to Material primitives fed by the
   overlays — top bar always glazed, bottom bar always glass, never solid;
   body/content surfaces stay opaque tonal. Shipped glass already
   runs on the Haze 2.x API (`EnclaveGlassHost`/`GlassStyleResolver` in
-  `:core:presentation:ui`); Tonal translucent / Neo opaque per spec.
+  `:core:presentation:ui`); translucent per spec.
 - **Bar icon buttons (ENC-976, Sean-directed; Stratum parity):** icon buttons
   on bars, screen/sheet headers, and list rows are NAKED — no container
   background, border, or shadow; the bar/row is the surface — and tinted the
@@ -98,15 +100,17 @@ ripple/state-layer/content-color details to Material primitives fed by the
   input-bar lock for the composer buttons' chrome only; the rest of §4
   stands.
 - **Spec-carried exceptions** (rendering-unchanged, read from spec, not tokens):
-  `screenHorizontalPadding` 20dp both families; `userBubbleShadowOffset` 6dp;
-  `thumbnailCorner` 6dp; `pillShape` 50%; `iconTileSize` 40dp; family-shaped
+  `screenHorizontalPadding` 20dp; `userBubbleShadowOffset` 6dp;
+  `thumbnailCorner` 6dp; `pillShape` 50%; `iconTileSize` 40dp;
   `sheetShape`/`sheetHandleShape`; `mediaStage` true black + `onMedia` white
-  (sanctioned fullscreen-media exception in both families/modes).
+  (sanctioned fullscreen-media exception in both modes).
 
-Preserve-mode code homes: `Color.kt`, `TonalSpec.kt`, `NeoBrutalistSpec.kt`,
-`Type.kt`, and `EnclaveNeoTokens.kt` (in `:core:presentation:ui`) drive the
-shipped dual-family themes; gospel adoption does not rewrite their values
-until a ratified migration re-points the specs at gospel tokens.
+Preserve-mode code homes: `Color.kt` (provider tiers only), `TonalSpec.kt`,
+and `Type.kt` (in `:core:presentation:ui`) drive the shipped Tonal theme;
+shared layout metrics live in `EnclaveTokens.kt` (re-homed values unchanged,
+ENC-1050). The custom surface engine (`EnclaveSurfaceNode` and friends) stays
+under Tonal as debt until ENC-1032 phase 2 migrates components to Material
+wrappers one by one; it is not a new preserve-mode surface.
 
 ## 3. Reconciliation register (Enclave legacy vs gospel)
 
@@ -119,15 +123,15 @@ dark-first intent; 48dp targets; tonal no-hard-shadow direction.
 
 | # | Area | Status |
 |---|---|---|
-| C1–C6 | Accent, dark surfaces, text ramp, borders, pure black/white, light+Dynamic Color | **Resolved for Material (Tonal):** gospel palette live via `ShippopotamusTokens`. Neo legacy values (peach dark, purple light, zinc ramp) unchanged and sanctioned for Neo only. |
-| C7 | Hard shadows / Neo geometry | Open. Neo family keeps 4dp/2dp/hard shadow; gospel tonal model governs new non-Neo work. |
-| C8 | Typography | Open. Legacy `Type.kt` scales/fonts are preserve-mode; new work follows gospel M3 scale. |
+| C1–C6 | Accent, dark surfaces, text ramp, borders, pure black/white, light+Dynamic Color | **Resolved for Material (Tonal):** gospel palette live via `ShippopotamusTokens`. |
+| C7 | Hard shadows / Neo geometry | **Closed by removal (ENC-1050):** the Neo family is deleted; no hard offset shadows remain except the locked user-bubble shadow. |
+| C8 | Typography | Open. Legacy `Type.kt` reading style is preserve-mode; the Neo IBM Plex scale branch is deleted (ENC-1050); new work follows gospel M3 scale. |
 | C9 | Spacing system | Open. No Spacing object yet; use spec roles (§2 exceptions) over ad-hoc padding. |
 | C10 | Component metrics | Open (heights/switch/nav/field metrics). Button shape: see §2 (ENC-137 pending). |
 | C11 | Input bar | Open vs field spec, but §4 lock wins for existing chat input until explicitly migrated. |
 | C12 | Motion | Open. Enclave functional-only motion stands for existing surfaces; gospel expressive/morph primitives are for new work within §1. |
 | C13 | Glass/blur | **Resolved in glass direction** for bars/sheets/overlays (§2); shipped on Haze 2.x. |
-| C14 | Semantic colors | Open. Legacy error/success/provider-tier colors preserve-mode; gospel desaturated set for new work. |
+| C14 | Semantic colors | Open. Provider-tier colors preserve-mode (`Color.kt`); error/success read the gospel tokens since ENC-1050. |
 
 Full register closure is a ratification audit, not a drive-by restyle: changing
 a registered-conflict surface's values requires the migration sub-issue that

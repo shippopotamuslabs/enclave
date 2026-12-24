@@ -24,13 +24,12 @@ import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActions
 import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsCard
 import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsCopy
 import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsUiState
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 /**
  * Screenshot goldens for the ENC-814 workbench components: setup entry card,
  * manual setup form, review/approve surface, and the in-chat approval prompt
- * across Tonal / NeoBrutalist x Light / Dark. The component files carry no
+ * across Tonal Light / Dark. The component files carry no
  * production previews (ENC-1049 pattern).
  */
 @Composable
@@ -160,17 +159,8 @@ private fun ApprovalPromptSample() {
 @Preview(name = "Tonal Light - Actions With Repo", showBackground = true)
 @Composable
 fun CacWorkbenchActionsWithRepoTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         WorkbenchActionsSample(CacWorkbenchActionsUiState(selectedRepository = "shippopotamuslabs/enclave"))
-    }
-}
-
-@PreviewTest
-@Preview(name = "Neo Dark - Actions No Repo", showBackground = true, backgroundColor = 0xFF141118)
-@Composable
-fun CacWorkbenchActionsNoRepoNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchActionsSample()
     }
 }
 
@@ -178,23 +168,8 @@ fun CacWorkbenchActionsNoRepoNeoDarkPreview() {
 @Preview(name = "Tonal Light - Form Empty", showBackground = true)
 @Composable
 fun CacSetupFormEmptyTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         SetupFormSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Neo Light - Form Medium Filled", showBackground = true)
-@Composable
-fun CacSetupFormMediumNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SetupFormSample(
-            CacEnvironmentSetupFormUiState(
-                name = "enclave-dev",
-                setupScript = "./scripts/setup.sh",
-                computeOption = CacComputeOptionUi.Medium,
-            ),
-        )
     }
 }
 
@@ -202,7 +177,7 @@ fun CacSetupFormMediumNeoLightPreview() {
 @Preview(name = "Tonal Dark - Form Custom Errors", showBackground = true, backgroundColor = 0xFF0E1117)
 @Composable
 fun CacSetupFormCustomErrorsTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true) {
         SetupFormSample(
             CacEnvironmentSetupFormUiState(
                 computeOption = CacComputeOptionUi.Custom,
@@ -221,36 +196,8 @@ fun CacSetupFormCustomErrorsTonalDarkPreview() {
 @Preview(name = "Tonal Light - Review Pending", showBackground = true)
 @Composable
 fun CacReviewPendingTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         ReviewSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Neo Dark - Review Pending", showBackground = true, backgroundColor = 0xFF141118)
-@Composable
-fun CacReviewPendingNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ReviewSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Neo Light - Review Approved", showBackground = true)
-@Composable
-fun CacReviewApprovedNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ReviewSample(
-            CacEnvironmentReviewUiState(
-                name = "enclave-dev",
-                repoSlug = "shippopotamuslabs/enclave",
-                computeLabel = "Medium",
-                computeDetail = "4 vCPU, 8 GB RAM",
-                setupScript = "./scripts/setup.sh",
-                scriptHash = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-                status = CacEnvironmentReviewStatusUi.Approved,
-            ),
-        )
     }
 }
 
@@ -258,7 +205,7 @@ fun CacReviewApprovedNeoLightPreview() {
 @Preview(name = "Tonal Dark - Approval Prompt", showBackground = true, backgroundColor = 0xFF0E1117)
 @Composable
 fun CacApprovalPromptTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true) {
         ApprovalPromptSample()
     }
 }
@@ -267,26 +214,8 @@ fun CacApprovalPromptTonalDarkPreview() {
 @Preview(name = "Tonal Dark - Actions With Repo", showBackground = true, backgroundColor = 0xFF0E1117)
 @Composable
 fun CacWorkbenchActionsWithRepoTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true) {
         WorkbenchActionsSample(CacWorkbenchActionsUiState(selectedRepository = "shippopotamuslabs/enclave"))
-    }
-}
-
-@PreviewTest
-@Preview(name = "Neo Light - Actions No Repo", showBackground = true)
-@Composable
-fun CacWorkbenchActionsNoRepoNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        WorkbenchActionsSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Neo Dark - Form Empty", showBackground = true, backgroundColor = 0xFF141118)
-@Composable
-fun CacSetupFormEmptyNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SetupFormSample()
     }
 }
 
@@ -294,7 +223,7 @@ fun CacSetupFormEmptyNeoDarkPreview() {
 @Preview(name = "Tonal Dark - Review Pending", showBackground = true, backgroundColor = 0xFF0E1117)
 @Composable
 fun CacReviewPendingTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true) {
         ReviewSample()
     }
 }
@@ -303,25 +232,8 @@ fun CacReviewPendingTonalDarkPreview() {
 @Preview(name = "Tonal Light - Approval Prompt", showBackground = true)
 @Composable
 fun CacApprovalPromptTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         ApprovalPromptSample()
     }
 }
 
-@PreviewTest
-@Preview(name = "Neo Light - Approval Prompt", showBackground = true)
-@Composable
-fun CacApprovalPromptNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ApprovalPromptSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Neo Dark - Approval Prompt", showBackground = true, backgroundColor = 0xFF141118)
-@Composable
-fun CacApprovalPromptNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ApprovalPromptSample()
-    }
-}

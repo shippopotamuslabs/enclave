@@ -5,7 +5,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewerPreviewContent
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Fullscreen media viewer / player chrome goldens (ENC-442): the production
@@ -23,7 +22,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "MediaViewer Tonal Light", showBackground = true)
 @Composable
 fun MediaViewerTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         FullscreenMediaViewerPreviewContent(bandHeight = 240.dp, includeAudio = true)
     }
 }
@@ -32,25 +31,8 @@ fun MediaViewerTonalLightPreview() {
 @Preview(name = "MediaViewer Tonal Dark", showBackground = true)
 @Composable
 fun MediaViewerTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true) {
         FullscreenMediaViewerPreviewContent(bandHeight = 240.dp, includeAudio = true)
     }
 }
 
-@PreviewTest
-@Preview(name = "MediaViewer Neo Light", showBackground = true)
-@Composable
-fun MediaViewerNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        FullscreenMediaViewerPreviewContent(bandHeight = 240.dp, includeAudio = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "MediaViewer Neo Dark", showBackground = true)
-@Composable
-fun MediaViewerNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        FullscreenMediaViewerPreviewContent(bandHeight = 240.dp, includeAudio = true)
-    }
-}

@@ -11,7 +11,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Seed goldens proving the :feature:download harness (ENC-447).
@@ -23,7 +22,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "DownloadSeed Tonal Light", showBackground = true)
 @Composable
 fun DownloadSeedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DownloadSeedSurface()
     }
 }
@@ -32,25 +31,7 @@ fun DownloadSeedTonalLightPreview() {
 @Preview(name = "DownloadSeed Tonal Dark", showBackground = true)
 @Composable
 fun DownloadSeedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DownloadSeedSurface()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadSeed Neo Light", showBackground = true)
-@Composable
-fun DownloadSeedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DownloadSeedSurface()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadSeed Neo Dark", showBackground = true)
-@Composable
-fun DownloadSeedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         DownloadSeedSurface()
     }
 }

@@ -11,7 +11,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.markdownTheme
 import com.hrm.markdown.parser.MarkdownParser
 import com.hrm.markdown.renderer.Markdown
@@ -53,7 +52,7 @@ private val MarkdownSample =
 @Preview(name = "Markdown Tonal Light", showBackground = true, widthDp = 320, heightDp = 840)
 @Composable
 fun MarkdownTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         MarkdownSample()
     }
 }
@@ -62,25 +61,7 @@ fun MarkdownTonalLightPreview() {
 @Preview(name = "Markdown Tonal Dark", showBackground = true, widthDp = 320, heightDp = 840)
 @Composable
 fun MarkdownTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        MarkdownSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Markdown Neo Light", showBackground = true, widthDp = 320, heightDp = 840)
-@Composable
-fun MarkdownNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        MarkdownSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "Markdown Neo Dark", showBackground = true, widthDp = 320, heightDp = 840)
-@Composable
-fun MarkdownNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true) {
         MarkdownSample()
     }
 }

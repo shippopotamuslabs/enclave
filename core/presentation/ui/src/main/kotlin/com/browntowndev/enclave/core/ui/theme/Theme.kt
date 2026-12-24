@@ -34,7 +34,7 @@ import com.hrm.markdown.renderer.MarkdownTypography
 
 val LocalEnclaveTheme =
     staticCompositionLocalOf {
-        NeoBrutalistSpec.resolve(dark = true)
+        TonalSpec.resolve(dark = true)
     }
 
 object EnclaveThemeAccessor {
@@ -64,35 +64,33 @@ object EnclaveThemeAccessor {
 }
 
 /**
- * Root Enclave theme. [themeFamily] selects the spec (ENC-1, UI_DESIGN_SPEC §1.4);
- * the default preserves the historical neo-brutalist rendering until ENC-7/ENC-9
- * wire persisted preferences. Dynamic color overrides the spec palette for
- * Material slots but the spec still drives shapes/elevations.
+ * Root Enclave theme. The single Tonal spec is resolved from the dark flag
+ * (ENC-1050: the theme family was deleted; only Tonal remains). Dynamic
+ * color overrides the spec palette for Material slots but the spec still
+ * drives shapes/elevations.
  */
 @Composable
 fun EnclaveTheme(
     darkTheme: Boolean? = null,
     dynamicColor: Boolean = false,
-    themeFamily: EnclaveThemeId = EnclaveThemeId.NeoBrutalist,
     content: @Composable () -> Unit,
 ) {
     val isDarkTheme = darkTheme ?: isSystemInDarkTheme()
-    val spec = EnclaveThemeSpecFactory.resolve(themeFamily, isDarkTheme)
+    val spec = EnclaveThemeSpecFactory.resolve(isDarkTheme)
 
     // ENC-37: non-dynamic scheme resolved from the spec by ColorSchemeResolver
-    // (Tonal delegates to TonalColorScheme; Neo mapping verbatim); the dynamic
-    // branch below still overrides it when dynamicColor is enabled.
+    // (delegates to TonalColorScheme); the dynamic branch below still
+    // overrides it when dynamicColor is enabled.
     val specScheme = ColorSchemeResolver.resolve(spec)
 
     // ENC-38: typography resolved from the spec bundle by TypographyResolver
-    // (Neo: former Type.kt singleton values verbatim on IBM Plex Sans;
-    // Tonal: Gospel scale on system sans). The global Typography singleton
+    // (Gospel scale on system sans). The global Typography singleton
     // no longer participates in the theme path.
     val specTypography = TypographyResolver.resolve(spec)
 
-    // ENC-39: shapes resolved from the spec bundle by ShapeResolver (Tonal:
-    // Gospel scale; Neo: unified cornerRadius). The bridge previously set no
-    // shapes=, leaving M3 defaults for both families.
+    // ENC-39: shapes resolved from the spec bundle by ShapeResolver
+    // (Gospel scale). The bridge previously set no shapes=, leaving
+    // M3 defaults.
     val specShapes = ShapeResolver.resolve(spec)
 
     val colorScheme =

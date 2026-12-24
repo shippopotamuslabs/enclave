@@ -9,7 +9,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
 import com.browntowndev.enclave.feature.onboarding.steps.ModelChoiceStep
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
@@ -38,7 +37,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 @Preview(name = "OnboardingModelChoiceLocal Tonal Light", showBackground = true)
 @Composable
 fun OnboardingModelChoiceLocalTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.LOCAL)
     }
 }
@@ -47,25 +46,7 @@ fun OnboardingModelChoiceLocalTonalLightPreview() {
 @Preview(name = "OnboardingModelChoiceLocal Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingModelChoiceLocalTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.LOCAL)
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceLocal Neo Light", showBackground = true)
-@Composable
-fun OnboardingModelChoiceLocalNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.LOCAL)
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceLocal Neo Dark", showBackground = true)
-@Composable
-fun OnboardingModelChoiceLocalNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.LOCAL)
     }
 }
@@ -76,7 +57,7 @@ fun OnboardingModelChoiceLocalNeoDarkPreview() {
 @Preview(name = "OnboardingModelChoiceApi Tonal Light", showBackground = true)
 @Composable
 fun OnboardingModelChoiceApiTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingModelChoiceSample(
             selectedModelChoice = ModelChoice.API,
             selectedProvider = ApiProviderUi.OPENROUTER,
@@ -104,63 +85,7 @@ fun OnboardingModelChoiceApiTonalLightPreview() {
 @Preview(name = "OnboardingModelChoiceApi Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingModelChoiceApiTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceSample(
-            selectedModelChoice = ModelChoice.API,
-            selectedProvider = ApiProviderUi.OPENROUTER,
-            apiModelAssetDraft =
-                ApiModelAssetUi(
-                    credentialsId = "",
-                    displayName = "OpenRouter",
-                    provider = ApiProviderUi.OPENROUTER,
-                    baseUrl = "https://openrouter.ai/api/v1",
-                    credentialAlias = "",
-                    configurations = emptyList(),
-                ),
-            apiModelPresetDraft =
-                ApiModelConfigUi(displayName = "Creative", modelId = "openrouter/gpt-4o"),
-            apiModelDiscovery =
-                ApiModelDiscoveryUiState(
-                    models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
-                ),
-            apiKey = "sk-test",
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceApi Neo Light", showBackground = true)
-@Composable
-fun OnboardingModelChoiceApiNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceSample(
-            selectedModelChoice = ModelChoice.API,
-            selectedProvider = ApiProviderUi.OPENROUTER,
-            apiModelAssetDraft =
-                ApiModelAssetUi(
-                    credentialsId = "",
-                    displayName = "OpenRouter",
-                    provider = ApiProviderUi.OPENROUTER,
-                    baseUrl = "https://openrouter.ai/api/v1",
-                    credentialAlias = "",
-                    configurations = emptyList(),
-                ),
-            apiModelPresetDraft =
-                ApiModelConfigUi(displayName = "Creative", modelId = "openrouter/gpt-4o"),
-            apiModelDiscovery =
-                ApiModelDiscoveryUiState(
-                    models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
-                ),
-            apiKey = "sk-test",
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceApi Neo Dark", showBackground = true)
-@Composable
-fun OnboardingModelChoiceApiNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingModelChoiceSample(
             selectedModelChoice = ModelChoice.API,
             selectedProvider = ApiProviderUi.OPENROUTER,
@@ -190,7 +115,7 @@ fun OnboardingModelChoiceApiNeoDarkPreview() {
 @Preview(name = "OnboardingModelChoiceLater Tonal Light", showBackground = true)
 @Composable
 fun OnboardingModelChoiceLaterTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.SET_UP_LATER)
     }
 }
@@ -199,25 +124,7 @@ fun OnboardingModelChoiceLaterTonalLightPreview() {
 @Preview(name = "OnboardingModelChoiceLater Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingModelChoiceLaterTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.SET_UP_LATER)
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceLater Neo Light", showBackground = true)
-@Composable
-fun OnboardingModelChoiceLaterNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.SET_UP_LATER)
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceLater Neo Dark", showBackground = true)
-@Composable
-fun OnboardingModelChoiceLaterNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.SET_UP_LATER)
     }
 }
@@ -278,14 +185,13 @@ private fun OnboardingModelChoiceSample(
     }
 }
 
-
 // --- MediaStep: nothing configured ------------------------------------------
 
 @PreviewTest
 @Preview(name = "OnboardingMedia Tonal Light", showBackground = true)
 @Composable
 fun OnboardingMediaTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingMediaSample(isTtsConfigured = false, isMediaConfigured = false)
     }
 }
@@ -294,25 +200,7 @@ fun OnboardingMediaTonalLightPreview() {
 @Preview(name = "OnboardingMedia Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingMediaTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingMediaSample(isTtsConfigured = false, isMediaConfigured = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingMedia Neo Light", showBackground = true)
-@Composable
-fun OnboardingMediaNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingMediaSample(isTtsConfigured = false, isMediaConfigured = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingMedia Neo Dark", showBackground = true)
-@Composable
-fun OnboardingMediaNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingMediaSample(isTtsConfigured = false, isMediaConfigured = false)
     }
 }
@@ -323,7 +211,7 @@ fun OnboardingMediaNeoDarkPreview() {
 @Preview(name = "OnboardingMediaConfigured Tonal Light", showBackground = true)
 @Composable
 fun OnboardingMediaConfiguredTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         OnboardingMediaSample(isTtsConfigured = true, isMediaConfigured = false)
     }
 }
@@ -332,25 +220,7 @@ fun OnboardingMediaConfiguredTonalLightPreview() {
 @Preview(name = "OnboardingMediaConfigured Tonal Dark", showBackground = true)
 @Composable
 fun OnboardingMediaConfiguredTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingMediaSample(isTtsConfigured = true, isMediaConfigured = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingMediaConfigured Neo Light", showBackground = true)
-@Composable
-fun OnboardingMediaConfiguredNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingMediaSample(isTtsConfigured = true, isMediaConfigured = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingMediaConfigured Neo Dark", showBackground = true)
-@Composable
-fun OnboardingMediaConfiguredNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         OnboardingMediaSample(isTtsConfigured = true, isMediaConfigured = false)
     }
 }

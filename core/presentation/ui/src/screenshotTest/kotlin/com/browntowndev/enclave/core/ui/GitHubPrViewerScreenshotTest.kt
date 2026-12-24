@@ -13,7 +13,6 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrHeader
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
 import com.browntowndev.enclave.core.ui.cac.toHeaderUi
 import com.browntowndev.enclave.core.ui.cac.toUi
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 
@@ -59,54 +58,27 @@ private fun ChecksStates() {
 @Preview(name = "PR Header Tonal Light", showBackground = true, heightDp = 900)
 @Composable
 fun GitHubPrHeaderTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { HeaderStates() }
+    ThemedSample(darkTheme = false) { HeaderStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Header Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117, heightDp = 900)
 @Composable
 fun GitHubPrHeaderTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { HeaderStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Header Neo Light", showBackground = true, heightDp = 900)
-@Composable
-fun GitHubPrHeaderNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { HeaderStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Header Neo Dark", showBackground = true, backgroundColor = 0xFF141118, heightDp = 900)
-@Composable
-fun GitHubPrHeaderNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { HeaderStates() }
+    ThemedSample(darkTheme = true) { HeaderStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Checks Tonal Light", showBackground = true, heightDp = 900)
 @Composable
 fun GitHubPrChecksTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ChecksStates() }
+    ThemedSample(darkTheme = false) { ChecksStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Checks Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117, heightDp = 900)
 @Composable
 fun GitHubPrChecksTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ChecksStates() }
+    ThemedSample(darkTheme = true) { ChecksStates() }
 }
 
-@PreviewTest
-@Preview(name = "PR Checks Neo Light", showBackground = true, heightDp = 900)
-@Composable
-fun GitHubPrChecksNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ChecksStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Checks Neo Dark", showBackground = true, backgroundColor = 0xFF141118, heightDp = 900)
-@Composable
-fun GitHubPrChecksNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ChecksStates() }
-}

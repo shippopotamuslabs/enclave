@@ -16,7 +16,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family goldens for the ENC-443 sheet/dialog spec pass: modal sheet
  *  (drag handle, header, tab row, dimmed backdrop) and the album dialog.
@@ -70,54 +69,27 @@ private fun DialogSample() {
 @Preview(name = "Sheet Tonal Light", showBackground = true)
 @Composable
 fun SheetTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { SheetSample() }
+    ThemedSample(darkTheme = false) { SheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "Sheet Tonal Dark", showBackground = true)
 @Composable
 fun SheetTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { SheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "Sheet Neo Light", showBackground = true)
-@Composable
-fun SheetNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { SheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "Sheet Neo Dark", showBackground = true)
-@Composable
-fun SheetNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { SheetSample() }
+    ThemedSample(darkTheme = true) { SheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "AlbumDialog Tonal Light", showBackground = true)
 @Composable
 fun AlbumDialogTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { DialogSample() }
+    ThemedSample(darkTheme = false) { DialogSample() }
 }
 
 @PreviewTest
 @Preview(name = "AlbumDialog Tonal Dark", showBackground = true)
 @Composable
 fun AlbumDialogTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { DialogSample() }
+    ThemedSample(darkTheme = true) { DialogSample() }
 }
 
-@PreviewTest
-@Preview(name = "AlbumDialog Neo Light", showBackground = true)
-@Composable
-fun AlbumDialogNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { DialogSample() }
-}
-
-@PreviewTest
-@Preview(name = "AlbumDialog Neo Dark", showBackground = true)
-@Composable
-fun AlbumDialogNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { DialogSample() }
-}

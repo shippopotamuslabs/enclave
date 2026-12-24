@@ -23,14 +23,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Dense in-content icon action: message action rows, bubble actions, small
- * popup/overlay dismissals. Renders a small boxed tile (spec surface, subtle
- * shadow, muted onSurfaceVariant tint) at tile size.
+ * popup/overlay dismissals. Renders a small boxed tile (spec surface,
+ * muted onSurfaceVariant tint) at tile size.
  *
  * This is NOT the bar icon button: never use it on a top bar, header, or list
  * row that follows the bar treatment — use [EnclaveIconButton] there. The two
@@ -58,8 +58,8 @@ fun EnclaveSecondaryIconButton(
             size = size,
             backgroundColor = backgroundColor,
             borderColor = borderColor,
-            withShadow = true,
-            shadowOffset = EnclaveNeoTokens.subtleButtonShadowOffset,
+            withShadow = false,
+            shadowOffset = enclaveButtonShadowOffset(),
             icon = {
             Icon(
                 imageVector = icon,
@@ -94,8 +94,8 @@ fun EnclaveSecondaryIconButton(
             size = size,
             backgroundColor = backgroundColor,
             borderColor = borderColor,
-            withShadow = true,
-            shadowOffset = EnclaveNeoTokens.subtleButtonShadowOffset,
+            withShadow = false,
+            shadowOffset = enclaveButtonShadowOffset(),
             icon = {
             Icon(
                 painter = icon,
@@ -136,7 +136,7 @@ fun EnclaveSecondaryIconButton(
  * size), or labeled buttons (use the `Enclave*Button` text components).
  *
  * Text-field trailing icons (e.g. password visibility) ARE a supported use
- * at [EnclaveNeoTokens.trailingActionSize] — best via
+ * at [EnclaveTokens.trailingActionSize] — best via
  * [EnclavePasswordVisibilityToggle] rather than calling this directly.
  */
 // ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
@@ -148,7 +148,7 @@ fun EnclaveIconButton(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    size: Dp = EnclaveNeoTokens.iconButtonSize,
+    size: Dp = EnclaveTokens.iconButtonSize,
     backgroundColor: Color? = null,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color = enclaveBorderColor(),
@@ -182,7 +182,7 @@ fun EnclaveIconButton(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    size: Dp = EnclaveNeoTokens.iconButtonSize,
+    size: Dp = EnclaveTokens.iconButtonSize,
     backgroundColor: Color? = null,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color = enclaveBorderColor(),

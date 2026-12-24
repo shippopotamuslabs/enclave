@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -35,7 +34,7 @@ import dev.chrisbanes.haze.hazeSource
 @Preview(name = "StudioGlass Tonal Light", showBackground = true)
 @Composable
 fun StudioGlassTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         StudioGlassScene(useHost = false)
     }
 }
@@ -44,26 +43,8 @@ fun StudioGlassTonalLightPreview() {
 @Preview(name = "StudioGlass Tonal Dark", showBackground = true)
 @Composable
 fun StudioGlassTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         StudioGlassScene(useHost = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioGlass Neo Light", showBackground = true)
-@Composable
-fun StudioGlassNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        StudioGlassScene(useHost = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioGlass Neo Dark", showBackground = true)
-@Composable
-fun StudioGlassNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        StudioGlassScene(useHost = true)
     }
 }
 
@@ -71,7 +52,7 @@ fun StudioGlassNeoDarkPreview() {
 @Preview(name = "StudioGlass Tonal Glass Light", showBackground = true)
 @Composable
 fun StudioGlassTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         StudioGlassScene(useHost = true)
     }
 }
@@ -80,7 +61,7 @@ fun StudioGlassTonalGlassLightPreview() {
 @Preview(name = "StudioGlass Tonal Glass Dark", showBackground = true)
 @Composable
 fun StudioGlassTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         StudioGlassScene(useHost = true)
     }
 }

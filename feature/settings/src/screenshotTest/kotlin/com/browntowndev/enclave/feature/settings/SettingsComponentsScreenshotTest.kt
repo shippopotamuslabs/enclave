@@ -16,7 +16,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Both-family screenshot goldens for migrated settings surfaces (ENC-418):
@@ -27,7 +26,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "SettingsProviderCard Tonal Light", showBackground = true)
 @Composable
 fun SettingsProviderCardTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SettingsProviderCardSample()
     }
 }
@@ -36,25 +35,7 @@ fun SettingsProviderCardTonalLightPreview() {
 @Preview(name = "SettingsProviderCard Tonal Dark", showBackground = true)
 @Composable
 fun SettingsProviderCardTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsProviderCardSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsProviderCard Neo Light", showBackground = true)
-@Composable
-fun SettingsProviderCardNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SettingsProviderCardSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsProviderCard Neo Dark", showBackground = true)
-@Composable
-fun SettingsProviderCardNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SettingsProviderCardSample()
     }
 }
@@ -86,7 +67,7 @@ private fun SettingsProviderCardSample() {
 @Preview(name = "SettingsAssignmentRow Tonal Light", showBackground = true)
 @Composable
 fun SettingsAssignmentRowTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SettingsAssignmentRowSample()
     }
 }
@@ -95,25 +76,7 @@ fun SettingsAssignmentRowTonalLightPreview() {
 @Preview(name = "SettingsAssignmentRow Tonal Dark", showBackground = true)
 @Composable
 fun SettingsAssignmentRowTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsAssignmentRowSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsAssignmentRow Neo Light", showBackground = true)
-@Composable
-fun SettingsAssignmentRowNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SettingsAssignmentRowSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsAssignmentRow Neo Dark", showBackground = true)
-@Composable
-fun SettingsAssignmentRowNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SettingsAssignmentRowSample()
     }
 }
@@ -152,7 +115,7 @@ private fun SettingsAssignmentRowSample() {
 @Preview(name = "SettingsModelCard Tonal Light", showBackground = true)
 @Composable
 fun SettingsModelCardTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SettingsModelCardSample()
     }
 }
@@ -161,25 +124,7 @@ fun SettingsModelCardTonalLightPreview() {
 @Preview(name = "SettingsModelCard Tonal Dark", showBackground = true)
 @Composable
 fun SettingsModelCardTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsModelCardSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsModelCard Neo Light", showBackground = true)
-@Composable
-fun SettingsModelCardNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SettingsModelCardSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsModelCard Neo Dark", showBackground = true)
-@Composable
-fun SettingsModelCardNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SettingsModelCardSample()
     }
 }
@@ -213,7 +158,7 @@ private fun SettingsModelCardSample() {
 @Preview(name = "SettingsByokFields Tonal Light", showBackground = true)
 @Composable
 fun SettingsByokFieldsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SettingsByokFieldsSample()
     }
 }
@@ -222,25 +167,7 @@ fun SettingsByokFieldsTonalLightPreview() {
 @Preview(name = "SettingsByokFields Tonal Dark", showBackground = true)
 @Composable
 fun SettingsByokFieldsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SettingsByokFieldsSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsByokFields Neo Light", showBackground = true)
-@Composable
-fun SettingsByokFieldsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SettingsByokFieldsSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SettingsByokFields Neo Dark", showBackground = true)
-@Composable
-fun SettingsByokFieldsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SettingsByokFieldsSample()
     }
 }

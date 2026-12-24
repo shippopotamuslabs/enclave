@@ -8,7 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 /**
@@ -45,7 +45,7 @@ fun EnclaveSettingsSection(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+        verticalArrangement = Arrangement.spacedBy(EnclaveTokens.rowSpacing),
         content = content,
     )
 }

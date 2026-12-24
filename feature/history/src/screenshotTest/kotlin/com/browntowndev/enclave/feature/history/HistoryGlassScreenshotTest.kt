@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.testing.EnclaveGlassBandsScene
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-425 glass chrome goldens for the history route, in two scenes:
@@ -36,7 +35,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "HistoryGlass Tonal Light", showBackground = true)
 @Composable
 fun HistoryGlassTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         HistoryGlassScene(useHost = false)
     }
 }
@@ -45,26 +44,8 @@ fun HistoryGlassTonalLightPreview() {
 @Preview(name = "HistoryGlass Tonal Dark", showBackground = true)
 @Composable
 fun HistoryGlassTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         HistoryGlassScene(useHost = false)
-    }
-}
-
-@PreviewTest
-@Preview(name = "HistoryGlass Neo Light", showBackground = true)
-@Composable
-fun HistoryGlassNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        HistoryGlassScene(useHost = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "HistoryGlass Neo Dark", showBackground = true)
-@Composable
-fun HistoryGlassNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        HistoryGlassScene(useHost = true)
     }
 }
 
@@ -72,7 +53,7 @@ fun HistoryGlassNeoDarkPreview() {
 @Preview(name = "HistoryGlass Tonal Glass Light", showBackground = true)
 @Composable
 fun HistoryGlassTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         HistoryGlassScene(useHost = true)
     }
 }
@@ -81,7 +62,7 @@ fun HistoryGlassTonalGlassLightPreview() {
 @Preview(name = "HistoryGlass Tonal Glass Dark", showBackground = true)
 @Composable
 fun HistoryGlassTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         HistoryGlassScene(useHost = true)
     }
 }
@@ -90,7 +71,7 @@ fun HistoryGlassTonalGlassDarkPreview() {
 @Preview(name = "HistoryScreen Tonal Light", showBackground = true)
 @Composable
 fun HistoryScreenHostedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         HistoryScreenHostedSample()
     }
 }
@@ -99,25 +80,7 @@ fun HistoryScreenHostedTonalLightPreview() {
 @Preview(name = "HistoryScreen Tonal Dark", showBackground = true)
 @Composable
 fun HistoryScreenHostedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        HistoryScreenHostedSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "HistoryScreen Neo Light", showBackground = true)
-@Composable
-fun HistoryScreenHostedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        HistoryScreenHostedSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "HistoryScreen Neo Dark", showBackground = true)
-@Composable
-fun HistoryScreenHostedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         HistoryScreenHostedSample()
     }
 }

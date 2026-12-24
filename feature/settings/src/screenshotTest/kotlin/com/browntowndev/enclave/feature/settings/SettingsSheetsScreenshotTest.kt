@@ -9,7 +9,6 @@ import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionContent
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Both-family goldens for the ENC-445 settings sheet spec pass.
@@ -112,82 +111,41 @@ private fun OssLicensesSheetSample() {
 @Preview(name = "DataControlsSheet Tonal Light", showBackground = true)
 @Composable
 fun DataControlsSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { DataControlsSheetSample() }
+    EnclaveTheme(darkTheme = false) { DataControlsSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "DataControlsSheet Tonal Dark", showBackground = true)
 @Composable
 fun DataControlsSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { DataControlsSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "DataControlsSheet Neo Light", showBackground = true)
-@Composable
-fun DataControlsSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { DataControlsSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "DataControlsSheet Neo Dark", showBackground = true)
-@Composable
-fun DataControlsSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { DataControlsSheetSample() }
+    EnclaveTheme(darkTheme = true) { DataControlsSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "ModelSelectionSheet Tonal Light", showBackground = true)
 @Composable
 fun ModelSelectionSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ModelSelectionSheetSample() }
+    EnclaveTheme(darkTheme = false) { ModelSelectionSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "ModelSelectionSheet Tonal Dark", showBackground = true)
 @Composable
 fun ModelSelectionSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ModelSelectionSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "ModelSelectionSheet Neo Light", showBackground = true)
-@Composable
-fun ModelSelectionSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelSelectionSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "ModelSelectionSheet Neo Dark", showBackground = true)
-@Composable
-fun ModelSelectionSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ModelSelectionSheetSample() }
+    EnclaveTheme(darkTheme = true) { ModelSelectionSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "OssLicensesSheet Tonal Light", showBackground = true)
 @Composable
 fun OssLicensesSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { OssLicensesSheetSample() }
+    EnclaveTheme(darkTheme = false) { OssLicensesSheetSample() }
 }
 
 @PreviewTest
 @Preview(name = "OssLicensesSheet Tonal Dark", showBackground = true)
 @Composable
 fun OssLicensesSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { OssLicensesSheetSample() }
+    EnclaveTheme(darkTheme = true) { OssLicensesSheetSample() }
 }
 
-@PreviewTest
-@Preview(name = "OssLicensesSheet Neo Light", showBackground = true)
-@Composable
-fun OssLicensesSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { OssLicensesSheetSample() }
-}
-
-@PreviewTest
-@Preview(name = "OssLicensesSheet Neo Dark", showBackground = true)
-@Composable
-fun OssLicensesSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { OssLicensesSheetSample() }
-}

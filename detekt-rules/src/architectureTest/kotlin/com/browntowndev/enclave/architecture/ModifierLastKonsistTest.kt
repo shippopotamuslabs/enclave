@@ -803,7 +803,7 @@ class ModifierLastKonsistTest {
                     "ng?=null,isVideo:Boolean=false)",
                 "com.browntowndev.enclave.core.ui.component.UniversalInputBar(modifier:Modi" +
                     "fier=Modifier,backgroundColor:Color=MaterialTheme.colorScheme.surface,shap" +
-                    "e:Shape=EnclaveNeoTokens.inputBarShape,attachmentContent:(ColumnScope.()->" +
+                    "e:Shape=EnclaveTokens.inputBarShape,attachmentContent:(ColumnScope.()->" +
                     "Unit)?=null,inputContent:ColumnScope.()->Unit=,actionContent:(RowScope.()-" +
                     ">Unit)?=null,trailingAction:(RowScope.()->Unit)?=null,isExpanded:Boolean=f" +
                     "alse,maxHeightCollapsed:androidx.compose.ui.unit.Dp=200.dp)",
@@ -892,12 +892,12 @@ class ModifierLastKonsistTest {
                     "owClearIconWhenSelected:Boolean=false)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton(onCli" +
                     "ck:()->Unit=,icon:ImageVector=,contentDescription:String?=,modifier:Modifi" +
-                    "er=Modifier,enabled:Boolean=true,size:Dp=EnclaveNeoTokens.iconButtonSize,b" +
+                    "er=Modifier,enabled:Boolean=true,size:Dp=EnclaveTokens.iconButtonSize,b" +
                     "ackgroundColor:Color?=null,iconTint:Color=MaterialTheme.colorScheme.onSurf" +
                     "ace,borderColor:Color=enclaveBorderColor(),withShadow:Boolean=false)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton(onCli" +
                     "ck:()->Unit=,icon:Painter=,contentDescription:String?=,modifier:Modifier=M" +
-                    "odifier,enabled:Boolean=true,size:Dp=EnclaveNeoTokens.iconButtonSize,backg" +
+                    "odifier,enabled:Boolean=true,size:Dp=EnclaveTokens.iconButtonSize,backg" +
                     "roundColor:Color?=null,iconTint:Color=MaterialTheme.colorScheme.onSurface," +
                     "borderColor:Color=enclaveBorderColor(),withShadow:Boolean=false)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveMediaActionButto" +

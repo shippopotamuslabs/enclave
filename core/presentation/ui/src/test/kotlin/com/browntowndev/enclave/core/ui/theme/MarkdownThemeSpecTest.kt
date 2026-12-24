@@ -13,22 +13,20 @@ import org.junit.jupiter.api.Test
 
 /**
  * ENC-422 (remapped in ENC-623): markdown colors read `spec.colors`
- * for all four family-by-mode combos via the single `markdownTheme`
- * entry point, now returning the 1.8.1 slot bundle. Code colors are
- * the documented exception: OneDarkPro in all four combos (see
- * `markdownTheme_codePaletteIsOneDarkProInAllFourCombos`).
+ * in both Tonal modes via the single `markdownTheme` entry point, now
+ * returning the 1.8.1 slot bundle. Code colors are the documented
+ * exception: OneDarkPro in both modes (see
+ * `markdownTheme_codePaletteIsOneDarkProInBothModes`).
  */
 class MarkdownThemeSpecTest {
     private val specs: List<EnclaveThemeSpec> =
         listOf(
-            EnclaveThemeSpecFactory.resolve(EnclaveThemeId.Tonal, dark = false),
-            EnclaveThemeSpecFactory.resolve(EnclaveThemeId.Tonal, dark = true),
-            EnclaveThemeSpecFactory.resolve(EnclaveThemeId.NeoBrutalist, dark = false),
-            EnclaveThemeSpecFactory.resolve(EnclaveThemeId.NeoBrutalist, dark = true),
+            EnclaveThemeSpecFactory.resolve(dark = false),
+            EnclaveThemeSpecFactory.resolve(dark = true),
         )
 
     @Test
-    fun markdownTheme_everySlotReadsSpecColorsAllFourCombos() {
+    fun markdownTheme_everySlotReadsSpecColorsBothModes() {
         for (spec in specs) {
             val colors = spec.colors
             val theme = markdownTheme(spec)
@@ -77,7 +75,7 @@ class MarkdownThemeSpecTest {
     }
 
     @Test
-    fun markdownTheme_admonitionBordersReadSpecColorsAllFourCombos() {
+    fun markdownTheme_admonitionBordersReadSpecColorsBothModes() {
         for (spec in specs) {
             val colors = spec.colors
             val theme = markdownTheme(spec)
@@ -107,14 +105,14 @@ class MarkdownThemeSpecTest {
     }
 
     @Test
-    fun markdownTheme_codePaletteIsOneDarkProInAllFourCombos() {
+    fun markdownTheme_codePaletteIsOneDarkProInBothModes() {
         for (spec in specs) {
             val theme = markdownTheme(spec)
 
             // ENC-623 round 2: 1.2.8 rendered fenced/inline code through the
             // unconditional OneDarkProTheme default in both modes, so the
             // whole code palette (dark block + chip + light tokens) is the
-            // upstream dark palette with no spec overrides, all four combos.
+            // upstream dark palette with no spec overrides, in both modes.
             assertEquals(CodeDefaults.darkColors(), theme.codeColors, "codeColors $spec")
             assertEquals(CodeDefaults.darkColors().background, theme.codeColors.background)
             assertEquals(CodeDefaults.darkColors().inlineBackground, theme.codeColors.inlineBackground)
@@ -123,7 +121,7 @@ class MarkdownThemeSpecTest {
     }
 
     @Test
-    fun markdownTheme_codeTypographyAndLayoutMatchReferenceGeometryAllFourCombos() {
+    fun markdownTheme_codeTypographyAndLayoutMatchReferenceGeometryBothModes() {
         for (spec in specs) {
             val theme = markdownTheme(spec)
 

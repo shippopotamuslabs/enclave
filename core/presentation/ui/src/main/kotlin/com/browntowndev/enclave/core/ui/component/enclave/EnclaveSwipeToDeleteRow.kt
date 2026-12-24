@@ -20,7 +20,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Swipe-to-delete row (ENC-793): an end-to-start swipe reveals the
@@ -77,7 +76,7 @@ fun EnclaveSwipeToDeleteRow(
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSwipeToDeleteRowTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SwipeToDeleteSample()
     }
 }
@@ -85,23 +84,7 @@ private fun EnclaveSwipeToDeleteRowTonalLightPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSwipeToDeleteRowTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SwipeToDeleteSample()
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveSwipeToDeleteRowNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SwipeToDeleteSample()
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveSwipeToDeleteRowNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SwipeToDeleteSample()
     }
 }

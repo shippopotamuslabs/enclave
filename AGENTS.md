@@ -33,12 +33,11 @@ recorded in the `UI_DESIGN_SPEC.md` §3 register, not restated here.
 
 | Rule | Scope | Reason | Owner |
 |---|---|---|---|
-| Gospel indigo / pill / tonal model (`design/identity.md`, `design/colors.md`) | Neo theme family (Android) | Shipped second family, preserve-mode; register in `UI_DESIGN_SPEC.md` §3 | Sean |
 | Pill is the default button shape (`android/compose.md`) | Existing Tonal screens | Shipped 12dp square variant is the current default; formal ratification pending | Sean (ENC-137) |
 | Gospel component metrics (`android/compose.md`) | Chat, input bar, History (`UI_DESIGN_SPEC.md` §4 locked specs) | Locked product specs; change only via explicit migration sub-issue | Sean |
 | No `NavController` in composables (`android/presentation.md`) | Graph-builder registration in `:app` / feature `navigation` packages | `NavGraphBuilder` registration requires the controller; screens and ViewModels never receive it | `ARCHITECTURE_RULES.md` |
 | Indigo identity and glass chrome (`design/identity.md`, `android/glass.md`) | `desktop/` only | Desktop ships Neo-brutalist product chrome (peach accent, hard shadows, no glass) | Sean (`DESKTOP_RULES.md`) |
-| Never pure black / white (`design/colors.md`) | Fullscreen media surfaces | `mediaStage` true black + `onMedia` white render media correctly in both families and modes | `UI_DESIGN_SPEC.md` §2 |
+| Never pure black / white (`design/colors.md`) | Fullscreen media surfaces | `mediaStage` true black + `onMedia` white render media correctly in both modes | `UI_DESIGN_SPEC.md` §2 |
 
 Changing facts — versions, module lists, model rosters, thresholds, schemas,
 CI composition — live in build files, exported schemas, runtime registrations,

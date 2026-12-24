@@ -59,7 +59,7 @@ for pattern reference only. Prefer tracked precedents: the fakes in
 ## Screenshot and coverage gates
 
 - Shared `:core:presentation:ui` components carry `@Preview` for
-  **Tonal + Neo × Light + Dark** with screenshot goldens
+  **Tonal × Light + Dark** with screenshot goldens
   (`testDebugScreenshotTestDefaultTestSuite`). Re-record only via the
   documented `screenshot-record` flow and review every regenerated PNG.
   Screenshot tests run nightly (contracts/WORKFLOW.md section 2);

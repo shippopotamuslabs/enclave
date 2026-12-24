@@ -9,7 +9,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-432 goldens for the BYOK custom-headers detail screen:
@@ -31,7 +30,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "ByokCustomHeaders Empty Tonal Light", showBackground = true)
 @Composable
 fun ByokCustomHeadersEmptyTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { ByokCustomHeadersSample(populated = false) }
     }
 }
@@ -40,25 +39,7 @@ fun ByokCustomHeadersEmptyTonalLightPreview() {
 @Preview(name = "ByokCustomHeaders Empty Tonal Dark", showBackground = true)
 @Composable
 fun ByokCustomHeadersEmptyTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { ByokCustomHeadersSample(populated = false) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeaders Empty Neo Light", showBackground = true)
-@Composable
-fun ByokCustomHeadersEmptyNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { ByokCustomHeadersSample(populated = false) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeaders Empty Neo Dark", showBackground = true)
-@Composable
-fun ByokCustomHeadersEmptyNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { ByokCustomHeadersSample(populated = false) }
     }
 }
@@ -67,7 +48,7 @@ fun ByokCustomHeadersEmptyNeoDarkPreview() {
 @Preview(name = "ByokCustomHeaders Populated Tonal Light", showBackground = true)
 @Composable
 fun ByokCustomHeadersPopulatedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { ByokCustomHeadersSample(populated = true) }
     }
 }
@@ -76,25 +57,7 @@ fun ByokCustomHeadersPopulatedTonalLightPreview() {
 @Preview(name = "ByokCustomHeaders Populated Tonal Dark", showBackground = true)
 @Composable
 fun ByokCustomHeadersPopulatedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { ByokCustomHeadersSample(populated = true) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeaders Populated Neo Light", showBackground = true)
-@Composable
-fun ByokCustomHeadersPopulatedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { ByokCustomHeadersSample(populated = true) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeaders Populated Neo Dark", showBackground = true)
-@Composable
-fun ByokCustomHeadersPopulatedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { ByokCustomHeadersSample(populated = true) }
     }
 }
@@ -103,7 +66,7 @@ fun ByokCustomHeadersPopulatedNeoDarkPreview() {
 @Preview(name = "ByokCustomHeaders Populated Tonal Solid Light", showBackground = true)
 @Composable
 fun ByokCustomHeadersPopulatedTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ByokCustomHeadersSample(populated = true)
     }
 }
@@ -112,7 +75,7 @@ fun ByokCustomHeadersPopulatedTonalSolidLightPreview() {
 @Preview(name = "ByokCustomHeaders Populated Tonal Solid Dark", showBackground = true)
 @Composable
 fun ByokCustomHeadersPopulatedTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         ByokCustomHeadersSample(populated = true)
     }
 }

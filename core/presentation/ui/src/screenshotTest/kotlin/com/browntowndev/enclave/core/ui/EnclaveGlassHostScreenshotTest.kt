@@ -5,7 +5,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-421 glass host + scaffold family: colored content bands under
@@ -23,7 +22,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "GlassHost Tonal Glass Light", showBackground = true)
 @Composable
 fun GlassHostTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         GlassBarScene(useHost = true, useScaffold = true, barTextColor = EnclaveThemeAccessor.colors.textPrimary)
     }
 }
@@ -32,7 +31,7 @@ fun GlassHostTonalGlassLightPreview() {
 @Preview(name = "GlassHost Tonal Glass Dark", showBackground = true)
 @Composable
 fun GlassHostTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         GlassBarScene(useHost = true, useScaffold = true, barTextColor = EnclaveThemeAccessor.colors.textPrimary)
     }
 }
@@ -41,7 +40,7 @@ fun GlassHostTonalGlassDarkPreview() {
 @Preview(name = "GlassHost Tonal Solid Light", showBackground = true)
 @Composable
 fun GlassHostTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         GlassBarScene(useHost = false, useScaffold = true, barTextColor = EnclaveThemeAccessor.colors.textPrimary)
     }
 }
@@ -50,26 +49,8 @@ fun GlassHostTonalSolidLightPreview() {
 @Preview(name = "GlassHost Tonal Solid Dark", showBackground = true)
 @Composable
 fun GlassHostTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         GlassBarScene(useHost = false, useScaffold = true, barTextColor = EnclaveThemeAccessor.colors.textPrimary)
-    }
-}
-
-@PreviewTest
-@Preview(name = "GlassHost Neo Light", showBackground = true)
-@Composable
-fun GlassHostNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        GlassBarScene(useHost = true, useScaffold = true, barTextColor = EnclaveThemeAccessor.colors.textPrimary)
-    }
-}
-
-@PreviewTest
-@Preview(name = "GlassHost Neo Dark", showBackground = true)
-@Composable
-fun GlassHostNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        GlassBarScene(useHost = true, useScaffold = true, barTextColor = EnclaveThemeAccessor.colors.textPrimary)
     }
 }
 

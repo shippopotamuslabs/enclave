@@ -16,7 +16,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassStyle
 import com.browntowndev.enclave.core.ui.theme.EnclaveSurfacePolicy
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 import com.browntowndev.enclave.core.ui.theme.GlassStyleResolver
 import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
@@ -87,15 +87,15 @@ fun enclaveButtonShadowOffset(): Dp =
  * translated outline path, cached per size/layoutDirection/shape.
  */
 fun Modifier.enclaveHardShadow(
-    offset: Dp = EnclaveNeoTokens.buttonShadowOffsetLight,
+    offset: Dp = EnclaveTokens.hardShadowOffset,
     color: Color,
-    shape: Shape = EnclaveNeoTokens.shape,
+    shape: Shape = EnclaveTokens.shape,
 ): Modifier = this.then(EnclaveHardShadowElement(offset, color, shape))
 
 fun Modifier.enclaveBorder(
-    width: Dp = EnclaveNeoTokens.borderWidth,
+    width: Dp = EnclaveTokens.borderWidth,
     color: Color,
-    shape: Shape = EnclaveNeoTokens.shape,
+    shape: Shape = EnclaveTokens.shape,
 ): Modifier = border(width, color, shape)
 
 internal data class ResolvedBorder(

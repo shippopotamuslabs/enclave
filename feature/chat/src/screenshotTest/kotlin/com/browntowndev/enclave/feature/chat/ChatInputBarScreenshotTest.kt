@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import com.browntowndev.enclave.feature.chat.components.InputBar
 import dev.chrisbanes.haze.hazeSource
@@ -34,7 +33,7 @@ import dev.chrisbanes.haze.hazeSource
 @Preview(name = "ChatInputBar Tonal Light", showBackground = true)
 @Composable
 fun ChatInputBarTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatInputBarSample()
     }
 }
@@ -43,25 +42,7 @@ fun ChatInputBarTonalLightPreview() {
 @Preview(name = "ChatInputBar Tonal Dark", showBackground = true)
 @Composable
 fun ChatInputBarTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatInputBarSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatInputBar Neo Light", showBackground = true)
-@Composable
-fun ChatInputBarNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatInputBarSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatInputBar Neo Dark", showBackground = true)
-@Composable
-fun ChatInputBarNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ChatInputBarSample()
     }
 }
@@ -70,7 +51,7 @@ fun ChatInputBarNeoDarkPreview() {
 @Preview(name = "ChatInputBar Tonal Glass Light", showBackground = true)
 @Composable
 fun ChatInputBarTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatInputBarGlassSample()
     }
 }
@@ -79,7 +60,7 @@ fun ChatInputBarTonalGlassLightPreview() {
 @Preview(name = "ChatInputBar Tonal Glass Dark", showBackground = true)
 @Composable
 fun ChatInputBarTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         ChatInputBarGlassSample()
     }
 }

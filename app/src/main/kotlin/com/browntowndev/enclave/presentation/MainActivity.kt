@@ -70,7 +70,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             EnclaveTheme(
                 darkTheme = themeState.darkTheme,
                 dynamicColor = themeState.dynamicColor,
-                themeFamily = themeState.themeFamily,
             ) {
                 Box(
                     modifier =

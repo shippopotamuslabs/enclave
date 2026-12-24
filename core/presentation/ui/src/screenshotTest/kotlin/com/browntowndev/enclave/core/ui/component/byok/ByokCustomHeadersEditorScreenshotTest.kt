@@ -9,14 +9,13 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Screenshot goldens for [ByokCustomHeadersEditor] across theme families. */
 @PreviewTest
 @Preview(name = "ByokCustomHeadersEditor Tonal Light", showBackground = true)
 @Composable
 fun ByokCustomHeadersEditorTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ByokCustomHeadersEditorSample()
     }
 }
@@ -25,25 +24,7 @@ fun ByokCustomHeadersEditorTonalLightPreview() {
 @Preview(name = "ByokCustomHeadersEditor Tonal Dark", showBackground = true)
 @Composable
 fun ByokCustomHeadersEditorTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ByokCustomHeadersEditorSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeadersEditor Neo Light", showBackground = true)
-@Composable
-fun ByokCustomHeadersEditorNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ByokCustomHeadersEditorSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeadersEditor Neo Dark", showBackground = true)
-@Composable
-fun ByokCustomHeadersEditorNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ByokCustomHeadersEditorSample()
     }
 }
@@ -52,7 +33,7 @@ fun ByokCustomHeadersEditorNeoDarkPreview() {
 @Preview(name = "ByokCustomHeadersEditor Empty Tonal Light", showBackground = true)
 @Composable
 fun ByokCustomHeadersEditorEmptyTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ByokCustomHeadersEditorEmptySample()
     }
 }
@@ -61,25 +42,7 @@ fun ByokCustomHeadersEditorEmptyTonalLightPreview() {
 @Preview(name = "ByokCustomHeadersEditor Empty Tonal Dark", showBackground = true)
 @Composable
 fun ByokCustomHeadersEditorEmptyTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ByokCustomHeadersEditorEmptySample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeadersEditor Empty Neo Light", showBackground = true)
-@Composable
-fun ByokCustomHeadersEditorEmptyNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ByokCustomHeadersEditorEmptySample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokCustomHeadersEditor Empty Neo Dark", showBackground = true)
-@Composable
-fun ByokCustomHeadersEditorEmptyNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ByokCustomHeadersEditorEmptySample()
     }
 }

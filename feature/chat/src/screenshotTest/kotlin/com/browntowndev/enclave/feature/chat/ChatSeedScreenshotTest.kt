@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.components.messagebubble.MessageBubble
@@ -14,7 +13,7 @@ import com.browntowndev.enclave.feature.chat.components.messagebubble.MessageBub
 @Preview(name = "ChatSeed Tonal Light", showBackground = true)
 @Composable
 fun ChatSeedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatSeedBubble()
     }
 }
@@ -23,25 +22,7 @@ fun ChatSeedTonalLightPreview() {
 @Preview(name = "ChatSeed Tonal Dark", showBackground = true)
 @Composable
 fun ChatSeedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatSeedBubble()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatSeed Neo Light", showBackground = true)
-@Composable
-fun ChatSeedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatSeedBubble()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatSeed Neo Dark", showBackground = true)
-@Composable
-fun ChatSeedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ChatSeedBubble()
     }
 }

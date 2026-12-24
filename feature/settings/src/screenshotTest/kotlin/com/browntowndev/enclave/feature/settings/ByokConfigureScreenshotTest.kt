@@ -9,7 +9,6 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-431 goldens for the BYOK configure detail screen and provider sheets:
@@ -35,7 +34,7 @@ private enum class ByokConfigureMode { CREDENTIALS, PRESET, SEARCH }
 @Preview(name = "ByokConfigure Credentials Tonal Light", showBackground = true)
 @Composable
 fun ByokConfigureCredentialsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.CREDENTIALS) }
     }
 }
@@ -44,25 +43,7 @@ fun ByokConfigureCredentialsTonalLightPreview() {
 @Preview(name = "ByokConfigure Credentials Tonal Dark", showBackground = true)
 @Composable
 fun ByokConfigureCredentialsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.CREDENTIALS) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokConfigure Credentials Neo Light", showBackground = true)
-@Composable
-fun ByokConfigureCredentialsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.CREDENTIALS) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokConfigure Credentials Neo Dark", showBackground = true)
-@Composable
-fun ByokConfigureCredentialsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.CREDENTIALS) }
     }
 }
@@ -71,7 +52,7 @@ fun ByokConfigureCredentialsNeoDarkPreview() {
 @Preview(name = "ByokConfigure Credentials Tonal Solid Light", showBackground = true)
 @Composable
 fun ByokConfigureCredentialsTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ByokConfigureSample(ByokConfigureMode.CREDENTIALS)
     }
 }
@@ -80,7 +61,7 @@ fun ByokConfigureCredentialsTonalSolidLightPreview() {
 @Preview(name = "ByokConfigure Credentials Tonal Solid Dark", showBackground = true)
 @Composable
 fun ByokConfigureCredentialsTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         ByokConfigureSample(ByokConfigureMode.CREDENTIALS)
     }
 }
@@ -89,7 +70,7 @@ fun ByokConfigureCredentialsTonalSolidDarkPreview() {
 @Preview(name = "ByokConfigure Preset Tonal Light", showBackground = true)
 @Composable
 fun ByokConfigurePresetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.PRESET) }
     }
 }
@@ -98,25 +79,7 @@ fun ByokConfigurePresetTonalLightPreview() {
 @Preview(name = "ByokConfigure Preset Tonal Dark", showBackground = true)
 @Composable
 fun ByokConfigurePresetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.PRESET) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokConfigure Preset Neo Light", showBackground = true)
-@Composable
-fun ByokConfigurePresetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.PRESET) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokConfigure Preset Neo Dark", showBackground = true)
-@Composable
-fun ByokConfigurePresetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.PRESET) }
     }
 }
@@ -125,7 +88,7 @@ fun ByokConfigurePresetNeoDarkPreview() {
 @Preview(name = "ByokConfigure Search Tonal Light", showBackground = true)
 @Composable
 fun ByokConfigureSearchTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.SEARCH) }
     }
 }
@@ -134,25 +97,7 @@ fun ByokConfigureSearchTonalLightPreview() {
 @Preview(name = "ByokConfigure Search Tonal Dark", showBackground = true)
 @Composable
 fun ByokConfigureSearchTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.SEARCH) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokConfigure Search Neo Light", showBackground = true)
-@Composable
-fun ByokConfigureSearchNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.SEARCH) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokConfigure Search Neo Dark", showBackground = true)
-@Composable
-fun ByokConfigureSearchNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.SEARCH) }
     }
 }
@@ -161,7 +106,7 @@ fun ByokConfigureSearchNeoDarkPreview() {
 @Preview(name = "ByokSheet Assets Tonal Light", showBackground = true)
 @Composable
 fun ByokSheetAssetsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ByokAssetListSample()
     }
 }
@@ -170,25 +115,7 @@ fun ByokSheetAssetsTonalLightPreview() {
 @Preview(name = "ByokSheet Assets Tonal Dark", showBackground = true)
 @Composable
 fun ByokSheetAssetsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ByokAssetListSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokSheet Assets Neo Light", showBackground = true)
-@Composable
-fun ByokSheetAssetsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ByokAssetListSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokSheet Assets Neo Dark", showBackground = true)
-@Composable
-fun ByokSheetAssetsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ByokAssetListSample()
     }
 }
@@ -197,7 +124,7 @@ fun ByokSheetAssetsNeoDarkPreview() {
 @Preview(name = "ByokSheet Configs Tonal Light", showBackground = true)
 @Composable
 fun ByokSheetConfigsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ByokConfigListSample()
     }
 }
@@ -206,25 +133,7 @@ fun ByokSheetConfigsTonalLightPreview() {
 @Preview(name = "ByokSheet Configs Tonal Dark", showBackground = true)
 @Composable
 fun ByokSheetConfigsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ByokConfigListSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokSheet Configs Neo Light", showBackground = true)
-@Composable
-fun ByokSheetConfigsNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ByokConfigListSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ByokSheet Configs Neo Dark", showBackground = true)
-@Composable
-fun ByokSheetConfigsNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ByokConfigListSample()
     }
 }

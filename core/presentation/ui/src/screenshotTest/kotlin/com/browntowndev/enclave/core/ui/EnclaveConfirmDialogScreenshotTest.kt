@@ -9,7 +9,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveConfirmDialog
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family screenshot goldens for the ENC-793 shared confirm dialog. */
 @Composable
@@ -33,7 +32,7 @@ private fun ConfirmDialogSample() {
 @Preview(name = "ConfirmDialog Tonal Light", showBackground = true)
 @Composable
 fun ConfirmDialogTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false) {
         ConfirmDialogSample()
     }
 }
@@ -42,25 +41,8 @@ fun ConfirmDialogTonalLightPreview() {
 @Preview(name = "ConfirmDialog Tonal Dark", showBackground = true)
 @Composable
 fun ConfirmDialogTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true) {
         ConfirmDialogSample()
     }
 }
 
-@PreviewTest
-@Preview(name = "ConfirmDialog Neo Light", showBackground = true)
-@Composable
-fun ConfirmDialogNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ConfirmDialogSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "ConfirmDialog Neo Dark", showBackground = true)
-@Composable
-fun ConfirmDialogNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ConfirmDialogSample()
-    }
-}

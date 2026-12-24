@@ -14,16 +14,15 @@ import androidx.compose.ui.unit.sp
  * Shippopotamus gospel tokens — the canonical cross-app UI system declared by Sean
  * (2026-10-19) and embedded in `contracts/UI_DESIGN_SPEC.md` §8 (ENC-87).
  *
- * These definitions are the live source consumed by the specs: [TonalSpec] (the
- * Material family) points every [EnclaveColors] role at the dark palette
+ * These definitions are the live source consumed by the specs: [TonalSpec]
+ * points every [EnclaveColors] role at the dark palette
  * ([ShippopotamusPalette]) or the light palette ([ShippopotamusPaletteLight]), and
- * raw hex lives only in this file. The neo-brutalist family ([NeoBrutalistSpec],
- * [Color.kt], [Type.kt], [EnclaveNeoTokens]) keeps its own tokens unchanged.
+ * raw hex lives only in this file.
  *
  * Contract Waiver — Sean, 2026-12-08 (ENC-416 directive): preserve-mode under §8.5 is retired for
  * the Material family; §8.4 conflicts C1-C6 are resolved for Material by this stack, with the
  * register update recorded in ENC-35 (UI_DESIGN_SPEC §1.4.3/v2.10, stacked PR #85) and closure
- * audit in ENC-45. Neo family values unchanged.
+ * audit in ENC-45.
  */
 
 /** Palette Gospel colors (UI_DESIGN_SPEC §8.2). Never pure black or pure white. */

@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family screenshot goldens for the ENC-793 shared swipe-to-delete row. */
 @Composable
@@ -34,26 +33,13 @@ private fun SwipeRowSample() {
 @Preview(name = "SwipeRow Tonal Light", showBackground = true)
 @Composable
 fun SwipeRowTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { SwipeRowSample() }
+    ThemedSample(darkTheme = false) { SwipeRowSample() }
 }
 
 @PreviewTest
 @Preview(name = "SwipeRow Tonal Dark", showBackground = true)
 @Composable
 fun SwipeRowTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { SwipeRowSample() }
+    ThemedSample(darkTheme = true) { SwipeRowSample() }
 }
 
-@PreviewTest
-@Preview(name = "SwipeRow Neo Light", showBackground = true)
-@Composable
-fun SwipeRowNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { SwipeRowSample() }
-}
-
-@PreviewTest
-@Preview(name = "SwipeRow Neo Dark", showBackground = true)
-@Composable
-fun SwipeRowNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { SwipeRowSample() }
-}

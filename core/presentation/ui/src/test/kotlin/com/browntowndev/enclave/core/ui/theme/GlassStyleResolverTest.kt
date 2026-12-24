@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.core.ui.theme
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -25,10 +23,9 @@ import org.junit.jupiter.api.Test
  * - Gate on (Tonal): both modes enable glass with the gospel-derived
  *   per-role values the resolver maps field-for-field (tint, blur radius,
  *   noise), so the spec side of the mapping cannot drift.
- * - Gate off / opaque fallback (Neo): glass is disabled and both roles are
- *   zeroed, so `rememberGlassHazeState` returns null and bars render their
- *   solid color (`enclaveGlassBarColor`, pinned in
- *   [GlassHostActivationTest] alongside the ENC-421 gate).
+ * - Host gate off: with no glass host, `rememberGlassHazeState` returns
+ *   null and bars render their solid color (`enclaveGlassBarColor`, pinned
+ *   in [GlassHostActivationTest] alongside the ENC-421 gate).
  *
  * The leaf-internal mapping (tint as color effect + fallback effect) and
  * the rendered fallback tint/noise remain pinned by the single
@@ -66,21 +63,4 @@ class GlassStyleResolverTest {
         }
     }
 
-    @Test
-    fun neoSpec_glassDisabledWithZeroedRoles() {
-        for (dark in listOf(true, false)) {
-            val spec = NeoBrutalistSpec.resolve(dark = dark)
-
-            assertFalse(spec.glass.enabled, "Neo glass must stay disabled (dark=$dark)")
-            assertEquals(
-                EnclaveGlassStyle(
-                    blurRadius = 0.dp,
-                    tint = Color.Transparent,
-                    noiseFactor = 0f,
-                ),
-                spec.glass.topBar,
-            )
-            assertEquals(spec.glass.topBar, spec.glass.bottomBar)
-        }
-    }
 }

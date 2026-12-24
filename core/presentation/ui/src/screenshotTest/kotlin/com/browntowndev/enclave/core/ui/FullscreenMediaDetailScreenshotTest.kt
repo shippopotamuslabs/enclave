@@ -16,7 +16,6 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaDetailScaffold
 import com.browntowndev.enclave.core.ui.testing.EnclaveFullscreenActionsSheetScene
 import com.browntowndev.enclave.core.ui.testing.EnclaveFullscreenDetailScene
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Studio Detail chrome goldens (ENC-427): the production
@@ -71,7 +70,7 @@ private fun EmptyScene() {
 @Preview(name = "StudioDetail Tonal Light", showBackground = true)
 @Composable
 fun StudioDetailTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = false)
     }
 }
@@ -80,7 +79,7 @@ fun StudioDetailTonalLightPreview() {
 @Preview(name = "StudioDetail Tonal Dark", showBackground = true)
 @Composable
 fun StudioDetailTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = false)
     }
 }
@@ -89,7 +88,7 @@ fun StudioDetailTonalDarkPreview() {
 @Preview(name = "StudioDetail Tonal Glass Light", showBackground = true)
 @Composable
 fun StudioDetailTonalGlassLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = true)
     }
 }
@@ -98,25 +97,7 @@ fun StudioDetailTonalGlassLightPreview() {
 @Preview(name = "StudioDetail Tonal Glass Dark", showBackground = true)
 @Composable
 fun StudioDetailTonalGlassDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioDetail Neo Light", showBackground = true)
-@Composable
-fun StudioDetailNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioDetail Neo Dark", showBackground = true)
-@Composable
-fun StudioDetailNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = true)
     }
 }
@@ -125,7 +106,7 @@ fun StudioDetailNeoDarkPreview() {
 @Preview(name = "StudioDetailEmpty Tonal Light", showBackground = true)
 @Composable
 fun StudioDetailEmptyTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EmptyScene()
     }
 }
@@ -134,25 +115,7 @@ fun StudioDetailEmptyTonalLightPreview() {
 @Preview(name = "StudioDetailEmpty Tonal Dark", showBackground = true)
 @Composable
 fun StudioDetailEmptyTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EmptyScene()
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioDetailEmpty Neo Light", showBackground = true)
-@Composable
-fun StudioDetailEmptyNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EmptyScene()
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioDetailEmpty Neo Dark", showBackground = true)
-@Composable
-fun StudioDetailEmptyNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EmptyScene()
     }
 }
@@ -161,7 +124,7 @@ fun StudioDetailEmptyNeoDarkPreview() {
 @Preview(name = "StudioDetailSheet Tonal Light", showBackground = true)
 @Composable
 fun StudioDetailSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveFullscreenActionsSheetScene(actions = detailActions)
     }
 }
@@ -170,25 +133,8 @@ fun StudioDetailSheetTonalLightPreview() {
 @Preview(name = "StudioDetailSheet Tonal Dark", showBackground = true)
 @Composable
 fun StudioDetailSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveFullscreenActionsSheetScene(actions = detailActions)
     }
 }
 
-@PreviewTest
-@Preview(name = "StudioDetailSheet Neo Light", showBackground = true)
-@Composable
-fun StudioDetailSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveFullscreenActionsSheetScene(actions = detailActions)
-    }
-}
-
-@PreviewTest
-@Preview(name = "StudioDetailSheet Neo Dark", showBackground = true)
-@Composable
-fun StudioDetailSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveFullscreenActionsSheetScene(actions = detailActions)
-    }
-}

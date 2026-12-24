@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Canonical bare switch (ENC-779): the control-slot counterpart to
@@ -44,7 +43,7 @@ private fun EnclaveSwitchStates() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSwitchTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveSwitchStates()
     }
 }
@@ -52,23 +51,8 @@ private fun EnclaveSwitchTonalLightPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSwitchTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveSwitchStates()
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveSwitchNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveSwitchStates()
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveSwitchNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveSwitchStates()
-    }
-}

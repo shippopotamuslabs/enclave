@@ -5,14 +5,9 @@ import org.junit.jupiter.api.Test
 
 class ThemePreferencesDefaultTest {
     @Test
-    fun freshInstallDefaultsToTonalSystem() {
-        // ENC-430: the UI mirror defaults to Shippopotamus Material (Tonal);
-        // an explicitly saved NeoBrutalist choice is untouched by the default.
-        assertEquals(EnclaveThemeId.Tonal, ThemePreferences().family)
+    fun freshInstallDefaultsToSystemColorMode() {
+        // ENC-1050: the UI mirror carries only the color mode now; the
+        // theme family was deleted (only Tonal remains).
         assertEquals(EnclaveColorMode.System, ThemePreferences().colorMode)
-        assertEquals(
-            EnclaveThemeId.NeoBrutalist,
-            ThemePreferences(family = EnclaveThemeId.NeoBrutalist).family,
-        )
     }
 }

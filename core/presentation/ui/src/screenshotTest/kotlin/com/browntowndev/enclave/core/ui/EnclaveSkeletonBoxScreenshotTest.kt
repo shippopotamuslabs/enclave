@@ -15,14 +15,13 @@ import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family screenshot goldens for the ENC-793 shared skeleton box. */
 @PreviewTest
 @Preview(name = "SkeletonBox Tonal Light", showBackground = true)
 @Composable
 fun SkeletonBoxTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SkeletonBoxSample()
     }
 }
@@ -31,25 +30,7 @@ fun SkeletonBoxTonalLightPreview() {
 @Preview(name = "SkeletonBox Tonal Dark", showBackground = true)
 @Composable
 fun SkeletonBoxTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SkeletonBoxSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SkeletonBox Neo Light", showBackground = true)
-@Composable
-fun SkeletonBoxNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SkeletonBoxSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SkeletonBox Neo Dark", showBackground = true)
-@Composable
-fun SkeletonBoxNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SkeletonBoxSample()
     }
 }

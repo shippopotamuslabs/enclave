@@ -8,18 +8,6 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.R
 
 /**
- * Neo-brutalist UI chrome: labels, settings, user bubbles, input, "Thought for …".
- * IBM Plex Sans — technical, high legibility at small sizes.
- */
-val EnclaveUiFontFamily: FontFamily =
-    FontFamily(
-        Font(R.font.ibm_plex_sans_regular, FontWeight.Normal),
-        Font(R.font.ibm_plex_sans_medium, FontWeight.Medium),
-        Font(R.font.ibm_plex_sans_semibold, FontWeight.SemiBold),
-        Font(R.font.ibm_plex_sans_bold, FontWeight.Bold),
-    )
-
-/**
  * Assistant markdown / long-form replies. Source Serif 4 — lighter than Merriweather,
  * still distinct from UI sans.
  */
@@ -48,11 +36,10 @@ val LlmAssistantBodyTextStyle: TextStyle =
 
 /**
  * The former global `Typography` singleton that lived here was removed in
- * ENC-38: `EnclaveTheme` now derives Material typography from the active
- * spec via `TypographyResolver`. Neo scale values moved verbatim into
- * `neoTypography()` (`EnclaveThemeSpec.kt`); Tonal uses system sans with
- * the Gospel `ShippopotamusTypography` scale (`tonalTypography()`).
- * [LlmBodyTextStyle] is the single reading-style definition: both spec
- * bundles reference this value directly (Chomp round 1), and feature code
+ * ENC-38: `EnclaveTheme` now derives Material typography from the spec
+ * via `TypographyResolver`. The spec uses system sans with the Gospel
+ * `ShippopotamusTypography` scale (`tonalTypography()`).
+ * [LlmBodyTextStyle] is the single reading-style definition: the spec
+ * bundle references this value directly (Chomp round 1), and feature code
  * (`feature/chat` `AssistantResponseTypography`) reads it as well.
  */

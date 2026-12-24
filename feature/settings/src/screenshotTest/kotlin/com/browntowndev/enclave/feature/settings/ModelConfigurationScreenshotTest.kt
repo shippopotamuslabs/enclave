@@ -10,7 +10,6 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-437 goldens for the model-configure (per type) detail screen and
@@ -37,7 +36,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "ModelConfiguration Tonal Light", showBackground = true)
 @Composable
 fun ModelConfigurationTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveGlassHost { ModelConfigurationSample() }
     }
 }
@@ -46,25 +45,7 @@ fun ModelConfigurationTonalLightPreview() {
 @Preview(name = "ModelConfiguration Tonal Dark", showBackground = true)
 @Composable
 fun ModelConfigurationTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { ModelConfigurationSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ModelConfiguration Neo Light", showBackground = true)
-@Composable
-fun ModelConfigurationNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { ModelConfigurationSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "ModelConfiguration Neo Dark", showBackground = true)
-@Composable
-fun ModelConfigurationNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { ModelConfigurationSample() }
     }
 }
@@ -73,7 +54,7 @@ fun ModelConfigurationNeoDarkPreview() {
 @Preview(name = "ModelConfiguration Tonal Solid Light", showBackground = true)
 @Composable
 fun ModelConfigurationTonalSolidLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ModelConfigurationSample()
     }
 }
@@ -82,7 +63,7 @@ fun ModelConfigurationTonalSolidLightPreview() {
 @Preview(name = "ModelConfiguration Tonal Solid Dark", showBackground = true)
 @Composable
 fun ModelConfigurationTonalSolidDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         ModelConfigurationSample()
     }
 }
@@ -91,7 +72,7 @@ fun ModelConfigurationTonalSolidDarkPreview() {
 @Preview(name = "AssignmentSheet Tonal Light", showBackground = true)
 @Composable
 fun AssignmentSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         AssignmentSheetSample()
     }
 }
@@ -100,25 +81,7 @@ fun AssignmentSheetTonalLightPreview() {
 @Preview(name = "AssignmentSheet Tonal Dark", showBackground = true)
 @Composable
 fun AssignmentSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        AssignmentSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "AssignmentSheet Neo Light", showBackground = true)
-@Composable
-fun AssignmentSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        AssignmentSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "AssignmentSheet Neo Dark", showBackground = true)
-@Composable
-fun AssignmentSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         AssignmentSheetSample()
     }
 }

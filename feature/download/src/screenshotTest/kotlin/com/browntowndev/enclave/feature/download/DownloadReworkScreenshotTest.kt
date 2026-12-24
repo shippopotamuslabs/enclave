@@ -13,14 +13,13 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.download.DownloadViewModel.FileProgressUiModel
 
 @PreviewTest
 @Preview(name = "DownloadRework Tonal Light", showBackground = true)
 @Composable
 fun DownloadReworkTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DownloadReworkSample()
     }
 }
@@ -29,25 +28,7 @@ fun DownloadReworkTonalLightPreview() {
 @Preview(name = "DownloadRework Tonal Dark", showBackground = true)
 @Composable
 fun DownloadReworkTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DownloadReworkSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadRework Neo Light", showBackground = true)
-@Composable
-fun DownloadReworkNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DownloadReworkSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadRework Neo Dark", showBackground = true)
-@Composable
-fun DownloadReworkNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         DownloadReworkSample()
     }
 }
@@ -56,7 +37,7 @@ fun DownloadReworkNeoDarkPreview() {
 @Preview(name = "SkipOptionalSheet Tonal Light", showBackground = true)
 @Composable
 fun SkipOptionalSheetTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         SkipOptionalSheetSample()
     }
 }
@@ -65,25 +46,7 @@ fun SkipOptionalSheetTonalLightPreview() {
 @Preview(name = "SkipOptionalSheet Tonal Dark", showBackground = true)
 @Composable
 fun SkipOptionalSheetTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SkipOptionalSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SkipOptionalSheet Neo Light", showBackground = true)
-@Composable
-fun SkipOptionalSheetNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SkipOptionalSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "SkipOptionalSheet Neo Dark", showBackground = true)
-@Composable
-fun SkipOptionalSheetNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         SkipOptionalSheetSample()
     }
 }

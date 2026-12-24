@@ -21,7 +21,6 @@ object TonalSpec {
         colors: EnclaveColors,
     ): EnclaveThemeSpec =
         EnclaveThemeSpec(
-            id = EnclaveThemeId.Tonal,
             dark = dark,
             colors = colors,
             shapes = tonalShapes(),

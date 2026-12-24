@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Both-family goldens for migrated download surfaces (ENC-420): the header
@@ -27,7 +26,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "DownloadSurfaces Tonal Light", showBackground = true)
 @Composable
 fun DownloadSurfacesTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         DownloadSurfacesSample()
     }
 }
@@ -36,25 +35,7 @@ fun DownloadSurfacesTonalLightPreview() {
 @Preview(name = "DownloadSurfaces Tonal Dark", showBackground = true)
 @Composable
 fun DownloadSurfacesTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DownloadSurfacesSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadSurfaces Neo Light", showBackground = true)
-@Composable
-fun DownloadSurfacesNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DownloadSurfacesSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "DownloadSurfaces Neo Dark", showBackground = true)
-@Composable
-fun DownloadSurfacesNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         DownloadSurfacesSample()
     }
 }

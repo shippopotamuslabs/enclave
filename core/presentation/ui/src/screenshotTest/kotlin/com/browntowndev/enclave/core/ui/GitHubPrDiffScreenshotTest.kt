@@ -14,7 +14,6 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrFileList
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListActions
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
 import com.browntowndev.enclave.core.ui.cac.toUi
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 @Composable
@@ -55,54 +54,27 @@ private fun DiffStates() {
 @Preview(name = "PR Files Tonal Light", showBackground = true, heightDp = 800)
 @Composable
 fun GitHubPrFilesTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { FileListStates() }
+    ThemedSample(darkTheme = false) { FileListStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Files Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117, heightDp = 800)
 @Composable
 fun GitHubPrFilesTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { FileListStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Files Neo Light", showBackground = true, heightDp = 800)
-@Composable
-fun GitHubPrFilesNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { FileListStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Files Neo Dark", showBackground = true, backgroundColor = 0xFF141118, heightDp = 800)
-@Composable
-fun GitHubPrFilesNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { FileListStates() }
+    ThemedSample(darkTheme = true) { FileListStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Diff Tonal Light", showBackground = true, heightDp = 1100)
 @Composable
 fun GitHubPrDiffTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { DiffStates() }
+    ThemedSample(darkTheme = false) { DiffStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Diff Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117, heightDp = 1100)
 @Composable
 fun GitHubPrDiffTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { DiffStates() }
+    ThemedSample(darkTheme = true) { DiffStates() }
 }
 
-@PreviewTest
-@Preview(name = "PR Diff Neo Light", showBackground = true, heightDp = 1100)
-@Composable
-fun GitHubPrDiffNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { DiffStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Diff Neo Dark", showBackground = true, backgroundColor = 0xFF141118, heightDp = 1100)
-@Composable
-fun GitHubPrDiffNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { DiffStates() }
-}

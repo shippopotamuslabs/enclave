@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * ENC-424 shared-chat (deep link) entry goldens.
@@ -26,7 +25,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Preview(name = "SharedChat Tonal Light", showBackground = true)
 @Composable
 fun SharedChatHostedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatScreenSample(
             uiState =
                 chatScreenSampleState(
@@ -42,39 +41,7 @@ fun SharedChatHostedTonalLightPreview() {
 @Preview(name = "SharedChat Tonal Dark", showBackground = true)
 @Composable
 fun SharedChatHostedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatScreenSample(
-            uiState =
-                chatScreenSampleState(
-                    isReadOnly = true,
-                    secondMessageText = "Show me the shared chat",
-                ),
-            useHost = true,
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "SharedChat Neo Light", showBackground = true)
-@Composable
-fun SharedChatHostedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatScreenSample(
-            uiState =
-                chatScreenSampleState(
-                    isReadOnly = true,
-                    secondMessageText = "Show me the shared chat",
-                ),
-            useHost = true,
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "SharedChat Neo Dark", showBackground = true)
-@Composable
-fun SharedChatHostedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    EnclaveTheme(darkTheme = true) {
         ChatScreenSample(
             uiState =
                 chatScreenSampleState(
@@ -90,7 +57,7 @@ fun SharedChatHostedNeoDarkPreview() {
 @Preview(name = "SharedChat Tonal Solid Light", showBackground = true)
 @Composable
 fun SharedChatSolidTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         ChatScreenSample(
             uiState =
                 chatScreenSampleState(
@@ -106,7 +73,7 @@ fun SharedChatSolidTonalLightPreview() {
 @Preview(name = "SharedChat Tonal Solid Dark", showBackground = true)
 @Composable
 fun SharedChatSolidTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         ChatScreenSample(
             uiState =
                 chatScreenSampleState(

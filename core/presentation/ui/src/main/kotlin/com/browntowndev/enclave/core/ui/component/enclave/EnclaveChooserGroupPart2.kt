@@ -5,12 +5,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveChooserGroupTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = false) {
         EnclaveChooserGroupTonalPreviewContent()
     }
 }
@@ -38,28 +37,9 @@ private fun EnclaveChooserGroupTonalPreviewContent() {
 
 @Preview(showBackground = true)
 @Composable
-private fun EnclaveChooserGroupNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveChooserGroup {
-            EnclaveChooserInfoRow(text = "No environments yet.")
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
 private fun EnclaveChooserGroupTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    EnclaveTheme(darkTheme = true) {
         EnclaveChooserGroupTonalPreviewContent()
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveChooserGroupNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveChooserGroup {
-            EnclaveChooserInfoRow(text = "No environments yet.")
-        }
-    }
-}

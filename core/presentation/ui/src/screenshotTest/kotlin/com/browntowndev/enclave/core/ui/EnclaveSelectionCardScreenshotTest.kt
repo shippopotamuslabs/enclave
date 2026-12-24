@@ -10,35 +10,20 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family screenshot goldens for SelectionCard (ENC-41). */
 @PreviewTest
 @Preview(name = "SelectionCard Tonal Light", showBackground = true)
 @Composable
 fun SelectionCardTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { SelectionCardSample() }
+    ThemedSample(darkTheme = false) { SelectionCardSample() }
 }
 
 @PreviewTest
 @Preview(name = "SelectionCard Tonal Dark", showBackground = true)
 @Composable
 fun SelectionCardTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { SelectionCardSample() }
-}
-
-@PreviewTest
-@Preview(name = "SelectionCard Neo Light", showBackground = true)
-@Composable
-fun SelectionCardNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { SelectionCardSample() }
-}
-
-@PreviewTest
-@Preview(name = "SelectionCard Neo Dark", showBackground = true)
-@Composable
-fun SelectionCardNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { SelectionCardSample() }
+    ThemedSample(darkTheme = true) { SelectionCardSample() }
 }
 
 @Composable

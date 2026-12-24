@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 
 /**
  * Semantic tint role for [StandardTrailingAction] — the ENC-976 all-naked
@@ -85,7 +85,7 @@ fun StandardTrailingAction(
         contentDescription = description,
         modifier = modifier,
         enabled = enabled,
-        size = EnclaveNeoTokens.trailingActionSize,
+        size = EnclaveTokens.trailingActionSize,
         backgroundColor = null,
         iconTint = tint.resolvedIconTint(enabled),
     )
@@ -113,7 +113,7 @@ fun StandardTrailingAction(
         contentDescription = description,
         modifier = modifier,
         enabled = enabled,
-        size = EnclaveNeoTokens.trailingActionSize,
+        size = EnclaveTokens.trailingActionSize,
         backgroundColor = null,
         iconTint = tint.resolvedIconTint(enabled),
     )

@@ -14,7 +14,6 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeButton
 import com.browntowndev.enclave.core.ui.cac.GitHubPrReviewState
 import com.browntowndev.enclave.core.ui.cac.toMergeUi
 import com.browntowndev.enclave.core.ui.cac.toUi
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 @Composable
@@ -67,54 +66,27 @@ private fun MergeStates() {
 @Preview(name = "PR Review Tonal Light", showBackground = true, heightDp = 800)
 @Composable
 fun GitHubPrReviewTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { ReviewStates() }
+    ThemedSample(darkTheme = false) { ReviewStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Review Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117, heightDp = 800)
 @Composable
 fun GitHubPrReviewTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { ReviewStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Review Neo Light", showBackground = true, heightDp = 800)
-@Composable
-fun GitHubPrReviewNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { ReviewStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Review Neo Dark", showBackground = true, backgroundColor = 0xFF141118, heightDp = 800)
-@Composable
-fun GitHubPrReviewNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { ReviewStates() }
+    ThemedSample(darkTheme = true) { ReviewStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Merge Tonal Light", showBackground = true, heightDp = 900)
 @Composable
 fun GitHubPrMergeTonalLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { MergeStates() }
+    ThemedSample(darkTheme = false) { MergeStates() }
 }
 
 @PreviewTest
 @Preview(name = "PR Merge Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117, heightDp = 900)
 @Composable
 fun GitHubPrMergeTonalDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { MergeStates() }
+    ThemedSample(darkTheme = true) { MergeStates() }
 }
 
-@PreviewTest
-@Preview(name = "PR Merge Neo Light", showBackground = true, heightDp = 900)
-@Composable
-fun GitHubPrMergeNeoLightPreview() {
-    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { MergeStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Merge Neo Dark", showBackground = true, backgroundColor = 0xFF141118, heightDp = 900)
-@Composable
-fun GitHubPrMergeNeoDarkPreview() {
-    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { MergeStates() }
-}
