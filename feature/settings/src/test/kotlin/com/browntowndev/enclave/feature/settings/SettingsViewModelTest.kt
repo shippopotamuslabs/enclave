@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
