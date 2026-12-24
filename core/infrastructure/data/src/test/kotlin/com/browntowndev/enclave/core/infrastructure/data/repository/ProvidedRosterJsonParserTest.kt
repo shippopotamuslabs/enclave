@@ -115,6 +115,22 @@ class ProvidedRosterJsonParserTest {
     }
 
     @Test
+    fun `parity - all-disabled roster is unusable`() {
+        assertNull(parseProvidedModelsJson(payload(roster = entry(modelId = "acme/off", enabled = false))))
+    }
+
+    @Test
+    fun `parity - duplicate modelIds make the payload unusable`() {
+        assertNull(parseProvidedModelsJson(payload(roster = "${entry()},${entry()}")))
+    }
+
+    @Test
+    fun `parity - duplicate modelId with a disabled row makes the payload unusable`() {
+        val disabledDup = entry(modelId = "openai/gpt-5", enabled = false)
+        assertNull(parseProvidedModelsJson(payload(roster = "${entry()},$disabledDup")))
+    }
+
+    @Test
     fun `parity - string enabled makes the payload unusable`() {
         val raw =
             """{"roster":[{"modelId":"openai/gpt-5","upstreamId":"openai/gpt-5","displayName":"OpenAI: GPT-5","enabled":"true","contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":1.25,"completionUsdPerMillion":10.0}}],"defaultEnabledIds":[]}"""

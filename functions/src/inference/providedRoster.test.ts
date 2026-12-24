@@ -116,6 +116,31 @@ describe('parseProvidedModelsJson', () => {
         );
     });
 
+    it('parity: all-disabled roster is unavailable', () => {
+        const bad = JSON.stringify({ roster: [DISABLED], defaultEnabledIds: [] });
+        expect(parseProvidedModelsJson(bad)).to.equal(undefined);
+    });
+
+    it('parity: mixed roster with one enabled entry stays valid', () => {
+        const parsed = parseProvidedModelsJson(rosterJson());
+        expect(parsed?.roster.map((m) => m.modelId)).to.deep.equal([
+            'openai/gpt-5',
+            'acme/disabled-model',
+        ]);
+    });
+
+    it('parity: duplicate modelIds make the payload unavailable', () => {
+        const dupEnabled = { ...GPT5, displayName: 'Duplicate Row' };
+        const bad = JSON.stringify({ roster: [GPT5, dupEnabled], defaultEnabledIds: [] });
+        expect(parseProvidedModelsJson(bad)).to.equal(undefined);
+    });
+
+    it('parity: duplicate modelId with a disabled row makes the payload unavailable', () => {
+        const dupDisabled = { ...DISABLED, modelId: 'openai/gpt-5', upstreamId: 'openai/gpt-5' };
+        const bad = JSON.stringify({ roster: [GPT5, dupDisabled], defaultEnabledIds: [] });
+        expect(parseProvidedModelsJson(bad)).to.equal(undefined);
+    });
+
     it('parity: string enabled makes the payload unavailable', () => {
         const bad = { ...GPT5, enabled: 'true' };
         expect(

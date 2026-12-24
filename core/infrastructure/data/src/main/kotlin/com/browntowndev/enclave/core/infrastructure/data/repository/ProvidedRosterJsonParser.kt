@@ -20,8 +20,9 @@ import org.xmlpull.v1.XmlPullParser
  * so a malformed disabled row makes the whole payload unusable on
  * both sides. `contextLength` and `maxOutputTokens` must be
  * non-negative integers; pricing values must be finite and
- * non-negative. An empty roster array is unusable; an empty
- * `defaultEnabledIds` array is valid. Disabled rows are dropped
+ * non-negative. An empty roster array, a roster with no enabled
+ * entry, and a roster with duplicate `modelId` values are unusable;
+ * an empty `defaultEnabledIds` array is valid. Disabled rows are dropped
  * here (the server keeps them with their `enabled` flag); validated
  * `tools`, `maxOutputTokens`, and `upstreamId` values are not stored
  * because the domain row does not carry them.
@@ -41,7 +42,20 @@ internal fun parseProvidedModelsJson(raw: String?): ProvidedRosterSnapshot? {
     val entries = rosterArray.map { parseRosterEntry(it) }
     val defaults = parseDefaultIds(defaultsArray)
     val models = entries.filterIsInstance<RosterEntryParse.Valid>().map { it.model }
-    return if (entries.any { it is RosterEntryParse.Malformed } || defaults == null) {
+    val allModelIds =
+        entries.mapNotNull { entry ->
+            when (entry) {
+                is RosterEntryParse.Valid -> entry.model.modelId
+                is RosterEntryParse.Disabled -> entry.modelId
+                is RosterEntryParse.Malformed -> null
+            }
+        }
+    return if (
+        entries.any { it is RosterEntryParse.Malformed } ||
+        defaults == null ||
+        allModelIds.size != allModelIds.toSet().size ||
+        models.isEmpty()
+    ) {
         null
     } else {
         ProvidedRosterSnapshot(roster = models, defaultEnabledModelIds = defaults)
@@ -87,7 +101,9 @@ private sealed interface RosterEntryParse {
         val model: ProvidedRosterModel,
     ) : RosterEntryParse
 
-    data object Disabled : RosterEntryParse
+    data class Disabled(
+        val modelId: String,
+    ) : RosterEntryParse
 
     data object Malformed : RosterEntryParse
 }
@@ -99,7 +115,7 @@ private fun parseRosterEntry(entry: JsonElement): RosterEntryParse {
     return if (enabled == true) {
         RosterEntryParse.Valid(model)
     } else if (enabled == false) {
-        RosterEntryParse.Disabled
+        RosterEntryParse.Disabled(model.modelId)
     } else {
         RosterEntryParse.Malformed
     }

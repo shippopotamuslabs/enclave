@@ -152,7 +152,9 @@ function parseCatalogModel(row: unknown): CatalogModel | undefined {
  * malformed input (unparseable JSON, wrong types, non-finite numbers,
  * fractional `contextLength`/`maxOutputTokens`): callers treat that
  * as roster unavailable, never as an empty roster. An empty roster
- * array is also unavailable; an empty `defaultEnabledIds` is valid.
+ * array, a roster with no enabled entry, and a roster with duplicate
+ * `modelId` values are also unavailable; an empty
+ * `defaultEnabledIds` is valid.
  * Every row is validated fully before `enabled` resolution, matching
  * the Android parser (ENC-1042 parity).
  */
@@ -172,12 +174,17 @@ export function parseProvidedModelsJson(raw: unknown): ProvidedRoster | undefine
         return undefined;
     }
     const roster: CatalogModel[] = [];
+    const seenModelIds = new Set<string>();
     for (const row of parsed.roster) {
         const model = parseCatalogModel(row);
-        if (model === undefined) {
+        if (model === undefined || seenModelIds.has(model.modelId)) {
             return undefined;
         }
+        seenModelIds.add(model.modelId);
         roster.push(model);
+    }
+    if (!roster.some((model) => model.enabled)) {
+        return undefined;
     }
     const defaultEnabledIds: string[] = [];
     for (const id of parsed.defaultEnabledIds) {
