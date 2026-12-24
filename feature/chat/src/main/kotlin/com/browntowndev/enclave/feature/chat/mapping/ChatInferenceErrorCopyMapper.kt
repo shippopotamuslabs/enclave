@@ -28,6 +28,9 @@ object ChatInferenceErrorCopyMapper {
     private const val RETRY_EXHAUSTED_FALLBACK_TITLE = "The model provider failed after several retry attempts."
     private const val RETRY_EXHAUSTED_FALLBACK_HINT =
         "Check your API key, base URL, and account credits in Settings, then try again."
+    private const val ALLOWANCE_EXHAUSTED_TITLE = "Monthly inference allowance exhausted."
+    private const val ALLOWANCE_EXHAUSTED_HINT =
+        "Check your Enclave Cloud plan in Settings, or wait for your monthly allowance to reset, then try again."
 
     /** Title and hint shown for one failure kind. */
     data class Copy(
@@ -110,6 +113,11 @@ object ChatInferenceErrorCopyMapper {
                 Copy(
                     title = "The model stopped before finishing its response.",
                     hint = GENERIC_HINT,
+                ),
+            ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED to
+                Copy(
+                    title = ALLOWANCE_EXHAUSTED_TITLE,
+                    hint = ALLOWANCE_EXHAUSTED_HINT,
                 ),
         )
 

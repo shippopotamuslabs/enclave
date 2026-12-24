@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -285,6 +286,24 @@ class ChatInferenceErrorClassifierTest {
 
         assertEquals(ChatInferenceErrorCategory.BUSY, classified.category)
         assertTrue(classified.providerDetail.orEmpty().contains("thermal shutdown"))
+    }
+
+    @Test
+    fun `maps monthly allowance exhausted to allowance kind for typed and wrapped errors`() {
+        val typed = ChatInferenceErrorClassifier.classify(ProvidedInferenceException.AllowanceExhausted())
+
+        assertEquals(ChatInferenceErrorCategory.GENERIC, typed.category)
+        assertEquals(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED, typed.kind)
+        assertNull(typed.providerDetail)
+
+        val wrapped =
+            ChatInferenceErrorClassifier.classifyMessage(
+                "Agent loop failed: Monthly inference allowance exhausted.",
+            )
+
+        assertEquals(ChatInferenceErrorCategory.GENERIC, wrapped.category)
+        assertEquals(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED, wrapped.kind)
+        assertNull(wrapped.providerDetail)
     }
 
     @Test

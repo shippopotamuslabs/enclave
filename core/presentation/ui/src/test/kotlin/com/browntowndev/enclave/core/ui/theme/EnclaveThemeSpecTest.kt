@@ -138,6 +138,10 @@ class EnclaveThemeSpecTest {
     // spec surface tier in both modes. Tightest audited pairs: light accent on
     // surfaceSunken 4.57:1, light success on surfaceBase 4.63:1. Success on the
     // light sunken tier (4.32:1) is a filed advisory, deliberately not pinned.
+    // Warning text on the light surface fails (surfaceBase 4.23:1), so the
+    // BYOK chip renders solid warning with onAccent text instead; the
+    // onAccent-on-warning pair is pinned below (dark 9.60:1 / light 4.64:1),
+    // as is onAccent-on-success for the solid Local chip (8.84:1 / 5.08:1).
     @Test
     fun tonal_primaryLabelAndMutedPairs_meetWcag45BothModes() {
         listOf(true, false).forEach { dark ->
@@ -160,6 +164,8 @@ class EnclaveThemeSpecTest {
             }
             pairs.add("success on surfaceBase" to (colors.success to colors.surfaceBase))
             pairs.add("success on surfaceRaised" to (colors.success to colors.surfaceRaised))
+            pairs.add("onAccent on warning" to (colors.onAccent to colors.warning))
+            pairs.add("onAccent on success" to (colors.onAccent to colors.success))
             pairs.forEach { (label, pair) ->
                 val ratio = wcagContrastRatio(pair.first, pair.second)
                 assertTrue(ratio >= 4.5, "Tonal dark=$dark $label was $ratio:1")

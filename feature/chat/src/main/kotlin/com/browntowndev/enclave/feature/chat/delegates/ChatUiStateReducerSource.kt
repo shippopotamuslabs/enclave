@@ -30,7 +30,7 @@ internal fun resolveSourceForMode(
                 ?.toUi()
 
         ChatModeUi.COUNCIL -> null
-        ChatModeUi.OTHER -> selectedModelOverride?.toSourceUi()
+        ChatModeUi.OTHER -> selectedModelOverride?.takeIf { it.displayName.isNotBlank() }?.toSourceUi()
     }
 
 internal fun ModelSource.toUi(): ChatModelSourceUi =

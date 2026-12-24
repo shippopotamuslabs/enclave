@@ -3,6 +3,8 @@ package com.browntowndev.enclave.feature.chat.mapping
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
@@ -40,6 +42,32 @@ class ChatInferenceErrorCopyMapperTest {
                 "Unauthorized",
             ),
         )
+    }
+
+    @Test
+    fun `allowance detail keeps the plan hint and generic detail keeps the api key hint`() {
+        val allowance =
+            ChatInferenceErrorCopyMapper.copyFor(
+                ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
+                "Monthly inference allowance exhausted.",
+            )
+
+        assertEquals("Monthly inference allowance exhausted.", allowance.title)
+        assertEquals(
+            "Check your Enclave Cloud plan in Settings, or wait for your monthly allowance to reset, then try again.",
+            allowance.hint,
+        )
+        assertFalse(allowance.hint.orEmpty().contains("API key"))
+
+        val generic =
+            ChatInferenceErrorCopyMapper.copyFor(
+                ChatInferenceFailureKind.GENERIC,
+                "Provider exploded",
+            )
+
+        assertEquals("Provider exploded", generic.title)
+        assertEquals(GENERIC_HINT, generic.hint)
+        assertTrue(generic.hint.orEmpty().contains("API key"))
     }
 
     @Test
@@ -86,6 +114,8 @@ class ChatInferenceErrorCopyMapperTest {
                 "or the provider is rejecting too many requests. Wait for your limit to reset or check your account."
         private const val RETRY_HINT =
             "Check your API key, base URL, and account credits in Settings, then try again."
+        private const val ALLOWANCE_HINT =
+            "Check your Enclave Cloud plan in Settings, or wait for your monthly allowance to reset, then try again."
 
         @JvmStatic
         fun defaultFormats(): List<Arguments> =
@@ -160,6 +190,10 @@ class ChatInferenceErrorCopyMapperTest {
                 Arguments.of(
                     ChatInferenceFailureKind.MODEL_STOPPED,
                     "The model stopped before finishing its response.\n\n$GENERIC_HINT",
+                ),
+                Arguments.of(
+                    ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
+                    "Monthly inference allowance exhausted.\n\n$ALLOWANCE_HINT",
                 ),
             )
 

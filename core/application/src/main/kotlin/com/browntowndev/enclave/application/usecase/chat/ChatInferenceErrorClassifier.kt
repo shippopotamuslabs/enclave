@@ -54,6 +54,7 @@ object ChatInferenceErrorClassifier {
         val specialized =
             sequenceOf(
                 mapPromptTooLarge(normalized),
+                mapAllowanceExhausted(normalized),
                 mapGuardrailExceeded(normalized, httpStatusFromRaw, providerDetailFromRaw),
                 mapModelApiUnavailable(normalized, httpStatusFromRaw, providerDetailFromRaw),
                 mapModelStopped(normalized),

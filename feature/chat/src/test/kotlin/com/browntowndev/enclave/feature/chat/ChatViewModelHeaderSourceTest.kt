@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.usecase.chat.ChatCapablePresets
+import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -16,6 +17,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
+import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -124,14 +126,21 @@ class ChatViewModelHeaderSourceTest {
 
     private fun createViewModel(result: ModelDisplayNameResult): ChatViewModel {
         displayNames.result = result
-        return ChatViewModelTestSupport.createHarness(
+        return createViewModelWith(displayNames, FakeActiveModelProvider())
+    }
+
+    private fun createViewModelWith(
+        modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
+        activeModelProvider: FakeActiveModelProvider,
+    ): ChatViewModel =
+        ChatViewModelTestSupport.createHarness(
             settingsUseCases = settingsUseCases,
             chatUseCases = chatUseCases,
             savedStateHandle = SavedStateHandle(),
             cancelInferenceUseCase = FakeCancelInferenceUseCase(),
             inferenceLockManager = FakeInferenceLockManager(),
-            modelDisplayNamesUseCase = displayNames,
-            activeModelProvider = FakeActiveModelProvider(),
+            modelDisplayNamesUseCase = modelDisplayNamesUseCase,
+            activeModelProvider = activeModelProvider,
             toolExecutionEventPort = FakeToolExecutionEventPort(),
             errorHandler = FakeViewModelErrorHandler(),
             loggingPort = FakeLoggingPort(),
@@ -143,7 +152,39 @@ class ChatViewModelHeaderSourceTest {
             exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
             stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
         ).viewModel
-    }
+
+    @Test
+    fun `fast mode derives ENCLAVE_CLOUD badge from real use case over provided configuration`() =
+        runTest {
+            val provider =
+                FakeActiveModelProvider(
+                    configuration =
+                        ActiveModelConfiguration(
+                            id = LocalModelConfigurationId("cfg-provided"),
+                            isLocal = false,
+                            name = "Cloud Model",
+                            modelId = "cloud-1",
+                            systemPrompt = null,
+                            temperature = null,
+                            topK = null,
+                            topP = null,
+                            maxTokens = null,
+                            minP = null,
+                            repetitionPenalty = null,
+                            contextWindow = null,
+                            thinkingEnabled = false,
+                            isProvided = true,
+                        ),
+                )
+            val viewModel = createViewModelWith(GetModelDisplayNameUseCase(provider), provider)
+            collectChatUiState(viewModel)
+            advanceUntilIdle()
+            viewModel.onModeChange(ChatModeUi.FAST)
+            runCurrent()
+
+            assertEquals("Cloud Model", viewModel.uiState.value.selectedModeModelName)
+            assertEquals(ChatModelSourceUi.ENCLAVE_CLOUD, viewModel.uiState.value.selectedModeSource)
+        }
 
     @Test
     fun `fast mode with local default shows LOCAL badge`() =

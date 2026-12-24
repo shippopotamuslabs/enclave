@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendSheetContent
 
 /**
- * ENC-1155 goldens for the usage & spend sheet's Provided pool section.
+ * ENC-1155 goldens for the usage & spend sheet's Enclave Cloud pool section.
  *
  * Sheet samples are staged via the shared `EnclaveStagedSheet` harness
  * around the production `UsageSpendSheetContent` body (not a live

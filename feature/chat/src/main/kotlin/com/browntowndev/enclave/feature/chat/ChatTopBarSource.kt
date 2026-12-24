@@ -22,8 +22,10 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * bare 16dp logo mark (no pill, no text — the mark is the brand cue), tinted
  * with the theme accent role because the shipped vector's near-white stroke
  * vanishes on the Tonal Light bar (same paths, no new art); BYOK and Local
- * are tinted text chips on the Gospel warning/success roles. Null renders
- * nothing (no model, council mode, or decrypt-failed name).
+ * are solid chips on the Gospel warning/success roles with onAccent text
+ * (warning text on the light surface fails 4.5:1; the solid fill passes in
+ * both modes). Null renders nothing (no model, council mode, or
+ * decrypt-failed name).
  */
 @Composable
 internal fun ChatTopBarSourceIndicator(source: ChatModelSourceUi?) {
@@ -59,7 +61,7 @@ private fun ChatTopBarSourceChip(
     Box(
         modifier =
             Modifier
-                .background(color = color.copy(alpha = 0.18f), shape = CircleShape)
+                .background(color = color, shape = CircleShape)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -67,7 +69,7 @@ private fun ChatTopBarSourceChip(
             text = text,
             style = EnclaveThemeAccessor.spec.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = color,
+            color = EnclaveThemeAccessor.colors.onAccent,
         )
     }
 }
