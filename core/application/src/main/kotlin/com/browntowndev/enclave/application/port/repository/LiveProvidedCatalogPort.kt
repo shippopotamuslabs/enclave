@@ -30,4 +30,11 @@ interface LiveProvidedCatalogPort {
      * production implementation.
      */
     suspend fun refresh()
+
+    /**
+     * Drops the fetched catalog (account teardown on sign-out or
+     * account deletion, ENC-1043 R1): consumers fall back to the
+     * Remote Config roster until the next successful fetch.
+     */
+    suspend fun clear()
 }

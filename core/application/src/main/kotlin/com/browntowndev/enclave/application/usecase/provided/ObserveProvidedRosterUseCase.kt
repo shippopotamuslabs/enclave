@@ -126,4 +126,6 @@ private object EmptyLiveProvidedCatalogPort : LiveProvidedCatalogPort {
         kotlinx.coroutines.flow.MutableStateFlow(emptyList())
 
     override suspend fun refresh() = Unit
+
+    override suspend fun clear() = Unit
 }

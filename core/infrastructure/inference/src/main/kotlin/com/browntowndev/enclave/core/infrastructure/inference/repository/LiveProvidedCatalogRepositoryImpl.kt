@@ -12,15 +12,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -42,14 +39,21 @@ import javax.inject.Singleton
  * execution goes through [ProvidedHttpSupport].
  *
  * [refresh] never throws (cancellation aside): signed-out, endpoint
- * missing, any non-200 status, and malformed payloads all keep the
- * prior [catalog], so consumers fall back to the Remote Config roster
- * until the first successful fetch. Concurrent refreshes share one
- * in-flight call. Row mapping follows the endpoint shape: `id` and
- * `name` are required (a missing name falls back to the id),
- * `isMultimodal` defaults false, `contextWindowTokens` defaults 0,
- * and both pricing fields default 0.0. The endpoint sends no
- * reasoning flag today, so `supportsReasoning` is always false here.
+ * missing, any non-200 status, malformed payloads, and transport
+ * failures all keep the prior [catalog], so consumers fall back to
+ * the Remote Config roster until the first successful fetch.
+ * Concurrent refreshes share one in-flight call, and a minimum
+ * interval between successful fetches ([MIN_REFRESH_INTERVAL_MILLIS])
+ * stops collection-triggered refreshes from hammering the proxy.
+ * Payload acceptance is all-or-nothing: one malformed row in a
+ * non-empty `models` array rejects the whole payload and keeps the
+ * prior catalog. Row mapping follows the endpoint shape: `id` is
+ * required, a missing or blank `name` falls back to the id,
+ * `isMultimodal` defaults false, `contextWindowTokens` defaults 0
+ * (clamped to `[0, Int.MAX_VALUE]`), and both pricing fields default
+ * 0.0. The endpoint sends no reasoning flag today, so
+ * `supportsReasoning` is always false here; the roster merge enriches
+ * it from Remote Config (ENC-1043).
  */
 @Singleton
 class LiveProvidedCatalogRepositoryImpl
@@ -65,34 +69,77 @@ class LiveProvidedCatalogRepositoryImpl
 
         private val inFlightLock = Any()
         private var inFlight: CompletableDeferred<Unit>? = null
+        private var lastSuccessfulFetchMillis: Long? = null
+
+        /** Test seam: clock for the cooldown check. Production uses wall time. */
+        internal var clockMillis: () -> Long = { System.currentTimeMillis() }
+
+        /** Test seam: minimum interval between successful fetches. */
+        internal var minRefreshIntervalMillis: Long = MIN_REFRESH_INTERVAL_MILLIS
 
         override suspend fun refresh() {
-            val (deferred, owner) =
+            val claim =
                 synchronized(inFlightLock) {
-                    inFlight?.let { it to false }
-                        ?: CompletableDeferred<Unit>().also { inFlight = it } to true
-                }
+                    val existing = inFlight
+                    when {
+                        existing != null -> existing to false
+                        isInCooldownLocked() -> null
+                        else -> CompletableDeferred<Unit>().also { inFlight = it } to true
+                    }
+                } ?: return
+            val (deferred, owner) = claim
             if (!owner) {
                 deferred.await()
                 return
             }
+            var cancellation: CancellationException? = null
             try {
                 fetchCatalog()
-                deferred.complete(Unit)
             } catch (error: CancellationException) {
-                // Release waiters normally: they observe the unchanged
-                // catalog, not a cancellation they did not ask for.
-                deferred.complete(Unit)
-                throw error
-            } catch (error: Exception) {
-                loggingPort.warning(TAG, "Live Provided catalog refresh failed; keeping prior catalog", error)
-                deferred.complete(Unit)
+                cancellation = error
+            } catch (error: Throwable) {
+                logCautionally(
+                    "Live Provided catalog refresh failed; keeping prior catalog: ${error.message}",
+                )
             } finally {
+                // Clear inFlight BEFORE completing the deferred so a
+                // refresh arriving in the completion window starts a
+                // new fetch instead of joining the completed one.
                 synchronized(inFlightLock) {
                     if (inFlight === deferred) {
                         inFlight = null
                     }
                 }
+            }
+            // Guarantee waiter release even if fetch or logging threw a
+            // non-Exception Throwable: completion lives outside the
+            // catch blocks. Owner cancellation completes exceptionally
+            // so waiters are released with it, never left suspended.
+            if (cancellation != null) {
+                deferred.completeExceptionally(cancellation)
+                throw cancellation
+            }
+            deferred.complete(Unit)
+        }
+
+        override suspend fun clear() {
+            synchronized(inFlightLock) {
+                lastSuccessfulFetchMillis = null
+            }
+            catalogFlow.value = emptyList()
+        }
+
+        private fun isInCooldownLocked(): Boolean {
+            val last = lastSuccessfulFetchMillis ?: return false
+            if (minRefreshIntervalMillis <= 0) return false
+            return clockMillis() - last < minRefreshIntervalMillis
+        }
+
+        private fun logCautionally(message: String) {
+            try {
+                loggingPort.warning(TAG, message)
+            } catch (_: Throwable) {
+                // Logging failure must never break refresh completion.
             }
         }
 
@@ -112,60 +159,94 @@ class LiveProvidedCatalogRepositoryImpl
             val (status, text) = ProvidedHttpSupport.executeText(okHttpClient, request)
             if (status !in SUCCESS_RANGE) {
                 val info = ProvidedHttpSupport.parseErrorInfo(status, text, loggingPort, TAG)
-                loggingPort.warning(
-                    TAG,
+                logCautionally(
                     "Live Provided catalog HTTP $status code=${info.code.ifBlank { "http_$status" }}; " +
                         "keeping prior catalog",
                 )
                 return
             }
-            val models = parseModels(text)
-            if (models.isEmpty()) {
-                loggingPort.warning(TAG, "Live Provided catalog payload malformed; keeping prior catalog")
+            val parsed = parseModels(text)
+            if (parsed == null || parsed.models.isEmpty() || parsed.skippedRows > 0) {
+                logCautionally(
+                    "Live Provided catalog payload rejected (rows=${parsed?.totalRows ?: 0}, " +
+                        "skipped=${parsed?.skippedRows ?: 0}); keeping prior catalog",
+                )
                 return
             }
-            catalogFlow.value = models
+            catalogFlow.value = parsed.models
+            synchronized(inFlightLock) {
+                lastSuccessfulFetchMillis = clockMillis()
+            }
         }
 
-        private fun parseModels(text: String): List<ProvidedRosterModel> {
-            val root =
-                try {
-                    Json.parseToJsonElement(text).jsonObject
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    return emptyList()
-                }
+        private data class ParsedCatalog(
+            val models: List<ProvidedRosterModel>,
+            val totalRows: Int,
+            val skippedRows: Int,
+        )
+
+        private fun parseModels(text: String): ParsedCatalog? {
+            val root = ProvidedHttpSupport.parseObject(text, loggingPort, TAG) ?: return null
             val rows =
                 try {
                     root["models"]?.jsonArray
                 } catch (_: Exception) {
                     null
-                } ?: return emptyList()
-            val models =
-                rows.mapNotNull { element ->
-                    val row = element as? JsonObject ?: return@mapNotNull null
-                    val id =
-                        row.stringField("id")?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: return@mapNotNull null
+                } ?: return null
+            var skipped = 0
+            val models = mutableListOf<ProvidedRosterModel>()
+            val seenIds = mutableSetOf<String>()
+            for (element in rows) {
+                val row = element as? JsonObject ?: run {
+                    skipped++
+                    continue
+                }
+                val idPrimitive = row["id"] as? JsonPrimitive
+                val id =
+                    if (idPrimitive != null && idPrimitive.isString) {
+                        idPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                    } else {
+                        null
+                    } ?: run {
+                        skipped++
+                        continue
+                    }
+                if (!seenIds.add(id)) {
+                    skipped++
+                    continue
+                }
+                val namePrimitive = row["name"] as? JsonPrimitive
+                if (namePrimitive != null && !namePrimitive.isString) {
+                    skipped++
+                    continue
+                }
+                val displayName =
+                    namePrimitive
+                        ?.takeIf { it.isString }
+                        ?.contentOrNull
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() } ?: id
+                models +=
                     ProvidedRosterModel(
                         modelId = id,
-                        displayName = row.stringField("name")?.trim()?.takeIf { it.isNotEmpty() } ?: id,
+                        displayName = displayName,
                         isMultimodal = (row["isMultimodal"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                        contextLength =
-                            ((row["contextWindowTokens"] as? JsonPrimitive)?.intOrNull ?: 0)
-                                .coerceAtLeast(0),
+                        contextLength = contextWindowOrZero(row),
                         promptUsdPerMillion = priceOrZero(row, "promptUsdPerMillion"),
                         completionUsdPerMillion = priceOrZero(row, "completionUsdPerMillion"),
                         // The endpoint sends no reasoning flag today (ENC-1043).
                         supportsReasoning = false,
                     )
-                }
-            return models.distinctBy(ProvidedRosterModel::modelId)
+            }
+            return ParsedCatalog(models = models, totalRows = rows.size, skippedRows = skipped)
         }
 
-        private fun JsonObject.stringField(name: String): String? =
-            (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        private fun contextWindowOrZero(row: JsonObject): Int {
+            val value = (row["contextWindowTokens"] as? JsonPrimitive)?.doubleOrNull ?: return 0
+            if (!value.isFinite() || value <= 0) return 0
+            if (value >= Int.MAX_VALUE.toDouble()) return Int.MAX_VALUE
+            return value.toInt()
+        }
 
         private fun priceOrZero(
             row: JsonObject,
@@ -180,5 +261,8 @@ class LiveProvidedCatalogRepositoryImpl
             const val EMPTY_BODY = "{}"
             val JSON_MEDIA_TYPE = "application/json".toMediaType()
             val SUCCESS_RANGE = 200..299
+
+            /** Minimum interval between successful live fetches (collect-triggered refresh guard). */
+            const val MIN_REFRESH_INTERVAL_MILLIS = 60_000L
         }
     }

@@ -27,6 +27,15 @@ class FakeLiveProvidedCatalogPort(
         refreshCalls += 1
     }
 
+    /** Number of [clear] calls observed. */
+    var clearCalls: Int = 0
+        private set
+
+    override suspend fun clear() {
+        clearCalls += 1
+        catalogFlow.value = emptyList()
+    }
+
     /** Replaces the catalog as if a fetch had just succeeded. */
     fun updateCatalog(models: List<ProvidedRosterModel>) {
         catalogFlow.value = models
