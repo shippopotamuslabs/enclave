@@ -168,6 +168,13 @@ object DataModule {
 
     @Provides
     @Singleton
+    fun provideProvidedModelsRemoteConfig(
+        remoteConfig: FirebaseRemoteConfig,
+    ): com.browntowndev.enclave.core.infrastructure.data.repository.ProvidedModelsRemoteConfig =
+        com.browntowndev.enclave.core.infrastructure.data.repository.FirebaseProvidedModelsRemoteConfig(remoteConfig)
+
+    @Provides
+    @Singleton
     fun provideFirebaseStorage(
         @ApplicationContext context: Context,
     ): com.google.firebase.storage.FirebaseStorage {
