@@ -99,7 +99,7 @@ export interface EstimateTokensRequestInput {
  * perCompletionCap * nClamped, where nClamped is
  * clamp(floor(n), 1, 16) when n is a positive finite number and 1
  * otherwise — the per-completion cap applies first, so the allowance
- * never exceeds maxOutputTokens * nClamped. Prices are catalog.ts
+ * never exceeds maxOutputTokens * nClamped. Prices are the roster
  * `pricing.promptUsdPerMillion` / `pricing.completionUsdPerMillion` (USD
  * per 1M tokens); with micro-USD as the unit, USD-per-million is
  * numerically micro-USD per token.

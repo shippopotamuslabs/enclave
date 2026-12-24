@@ -81,17 +81,18 @@ class FirebaseProvidedCatalogPort
                 val parser = context.resources.getXml(R.xml.remote_config_defaults)
                 var event = parser.eventType
                 var foundKey = false
-                var jsonText: String? = null
+                val jsonText = StringBuilder()
                 while (event != XmlPullParser.END_DOCUMENT) {
                     if (event == XmlPullParser.START_TAG && parser.name == "entry") {
                         foundKey =
                             parser.getAttributeValue(null, "key") == PROVIDED_MODELS_RC_PARAM
-                    } else if (event == XmlPullParser.TEXT && foundKey && jsonText == null) {
-                        jsonText = parser.text?.trim()?.takeIf { it.isNotEmpty() }
+                    } else if (event == XmlPullParser.TEXT && foundKey) {
+                        // A long JSON value can arrive in several TEXT chunks.
+                        jsonText.append(parser.text)
                     }
                     event = parser.next()
                 }
-                jsonText?.let(::parseProvidedModelsJson)
+                jsonText.toString().trim().takeIf { it.isNotEmpty() }?.let(::parseProvidedModelsJson)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
