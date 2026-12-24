@@ -453,6 +453,10 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     resolveAssignedModelSelection = FakeResolveAssignedModelSelectionUseCase(),
                     observeEnabledModels = enabledModelsPair.observeEnabledModels,
                     setModelEnabled = enabledModelsPair.setModelEnabled,
+                    observeProvidedRoster =
+                        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
+                            fakeProvidedCatalogPort(),
+                        ),
                 ),
             deletion =
                 SettingsDeletionUseCasesImpl(

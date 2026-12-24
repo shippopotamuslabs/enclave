@@ -79,6 +79,9 @@ internal data class SettingsUiStateCreateArgs(
     val enabledModelsState: EnabledModelsState =
         EnabledModelsState(),
     val enabledModelsTransient: EnabledModelsTransientState = EnabledModelsTransientState(),
+    val providedRoster: List<com.browntowndev.enclave.domain.model.config.ProvidedRosterModel> =
+        emptyList(),
+    val providedDefaultEnabledIds: Set<String> = emptySet(),
 )
 
 // ENC-943 (LargeClass, 479 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
@@ -298,7 +301,13 @@ class SettingsUiStateAssembler
                 )
 
             val providedAssetsForEditingSlot =
-                providedAssetsForEditingSlot(assignmentsState, authState, args.enabledModelsState)
+                providedAssetsForEditingSlot(
+                    assignmentsState,
+                    authState,
+                    args.enabledModelsState,
+                    catalog = args.providedRoster,
+                    defaultEnabledIds = args.providedDefaultEnabledIds,
+                )
             val selectedProvidedModelIdForEditingSlot =
                 selectedProvidedModelIdForEditingSlot(
                     assignmentsState = assignmentsState,
@@ -310,6 +319,7 @@ class SettingsUiStateAssembler
                     defaultModels = defaultModels,
                     localModels = localModels,
                     apiModels = apiModels,
+                    providedRoster = args.providedRoster,
                 ).map { row -> row.withSd15DeviceAwareLabels(sd15CpuFallbackActive) }
 
             return SettingsUiState(
@@ -507,6 +517,8 @@ class SettingsUiStateAssembler
                         enabledState = args.enabledModelsState,
                         transient = args.enabledModelsTransient,
                         defaultModels = defaultModels,
+                        catalog = args.providedRoster,
+                        defaultEnabledIds = args.providedDefaultEnabledIds,
                     ),
                 deletion =
                     DeletionFlowUiState(
@@ -523,6 +535,8 @@ class SettingsUiStateAssembler
             defaultModels: List<DefaultModelAssignment>,
             localModels: List<LocalModelAssetUi>,
             apiModels: List<ApiModelAssetUi>,
+            providedRoster: List<com.browntowndev.enclave.domain.model.config.ProvidedRosterModel> =
+                emptyList(),
         ): List<DefaultModelAssignmentUi> {
             val byModelType = defaultModels.associateBy { it.modelType }
             return VISIBLE_MODEL_ASSIGNMENT_TYPES.map { modelType ->
@@ -535,6 +549,7 @@ class SettingsUiStateAssembler
                                     localModels = localModels,
                                     apiModels = apiModels,
                                 ),
+                            providedRoster = providedRoster,
                         )
                     }
                     ?: emptyAssignment(modelType)

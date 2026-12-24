@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
-import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -222,7 +222,7 @@ class AssignmentPickerChromeTest {
     @Test
     fun `provided catalog mapping carries context, pricing, and reasoning`() {
         val ui =
-            ProvidedCatalogModel(
+            ProvidedRosterModel(
                 modelId = "openai/gpt-5",
                 displayName = "OpenAI: GPT-5",
                 isMultimodal = true,

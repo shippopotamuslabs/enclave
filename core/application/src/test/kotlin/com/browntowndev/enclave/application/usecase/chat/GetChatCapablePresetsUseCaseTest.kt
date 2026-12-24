@@ -22,9 +22,9 @@ import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
-import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -39,6 +39,7 @@ class GetChatCapablePresetsUseCaseTest {
     private lateinit var apiRepo: FakeApiModelPort
     private lateinit var authManager: FakeAuthManager
     private lateinit var enabledModelsPort: FakeEnabledModelsPort
+    private lateinit var providedCatalogPort: FakeProvidedCatalogPort
     private lateinit var useCase: GetChatCapablePresetsUseCase
 
     @BeforeEach
@@ -47,7 +48,31 @@ class GetChatCapablePresetsUseCaseTest {
         apiRepo = FakeApiModelPort()
         authManager = FakeAuthManager()
         enabledModelsPort = FakeEnabledModelsPort()
-        useCase = GetChatCapablePresetsUseCase(localRepo, apiRepo, authManager, enabledModelsPort)
+        providedCatalogPort =
+            FakeProvidedCatalogPort(
+                initialRoster =
+                    listOf(
+                        ProvidedRosterModel(
+                            modelId = "openai/gpt-5",
+                            displayName = "OpenAI: GPT-5",
+                            isMultimodal = true,
+                        ),
+                        ProvidedRosterModel(
+                            modelId = "anthropic/claude-sonnet-4.5",
+                            displayName = "Anthropic: Claude Sonnet 4.5",
+                            isMultimodal = true,
+                        ),
+                    ),
+                initialDefaultEnabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+            )
+        useCase =
+            GetChatCapablePresetsUseCase(
+                localRepo,
+                apiRepo,
+                authManager,
+                enabledModelsPort,
+                providedCatalogPort,
+            )
     }
 
     private fun signIn() {
@@ -265,7 +290,7 @@ class GetChatCapablePresetsUseCaseTest {
         runTest {
             val presets = useCase().first()
 
-            assertEquals(emptyList<ProvidedCatalogModel>(), presets.providedAssets)
+            assertEquals(emptyList<ProvidedRosterModel>(), presets.providedAssets)
         }
 
     @Test
@@ -277,7 +302,7 @@ class GetChatCapablePresetsUseCaseTest {
             val presets = useCase().first()
 
             assertEquals(
-                ProvidedModelCatalog.models.map { it.modelId },
+                listOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
                 presets.providedAssets.map { it.modelId },
             )
         }

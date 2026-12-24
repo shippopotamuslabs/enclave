@@ -2,8 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
-import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -12,8 +11,37 @@ import org.junit.jupiter.api.Test
 
 class EnabledModelsUiStateTest {
     private val catalog =
-        listOf("openai/gpt-5", "deepseek/deepseek-chat-v3.1", "google/gemini-3-flash-preview")
-            .mapNotNull { ProvidedModelCatalog.findByModelId(it) }
+        listOf(
+            ProvidedRosterModel(
+                modelId = "openai/gpt-5",
+                displayName = "OpenAI: GPT-5",
+                isMultimodal = true,
+                contextLength = 400000,
+                promptUsdPerMillion = 1.25,
+                completionUsdPerMillion = 10.0,
+                supportsReasoning = true,
+            ),
+            ProvidedRosterModel(
+                modelId = "deepseek/deepseek-chat-v3.1",
+                displayName = "DeepSeek: DeepSeek V3.1",
+                isMultimodal = false,
+                contextLength = 163840,
+                promptUsdPerMillion = 0.25,
+                completionUsdPerMillion = 0.95,
+                supportsReasoning = true,
+            ),
+            ProvidedRosterModel(
+                modelId = "google/gemini-3-flash-preview",
+                displayName = "Google: Gemini 3 Flash Preview",
+                isMultimodal = true,
+                contextLength = 1048576,
+                promptUsdPerMillion = 0.5,
+                completionUsdPerMillion = 3.0,
+                supportsReasoning = true,
+            ),
+        )
+
+    private val defaultEnabledIds = catalog.map { it.modelId }.toSet()
 
     @Test
     fun `unseeded allowlist enables the full catalog`() {
@@ -23,6 +51,7 @@ class EnabledModelsUiStateTest {
                 transient = EnabledModelsTransientState(),
                 defaultModels = emptyList(),
                 catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
             )
 
         assertEquals(3, state.enabledCount)
@@ -38,6 +67,7 @@ class EnabledModelsUiStateTest {
                 transient = EnabledModelsTransientState(),
                 defaultModels = emptyList(),
                 catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
             )
 
         assertEquals(0, state.enabledCount)
@@ -52,6 +82,7 @@ class EnabledModelsUiStateTest {
                 transient = EnabledModelsTransientState(searchQuery = "GEMINI"),
                 defaultModels = emptyList(),
                 catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
             )
 
         assertEquals(listOf("google/gemini-3-flash-preview"), state.models.map { it.id })
@@ -65,6 +96,7 @@ class EnabledModelsUiStateTest {
                 transient = EnabledModelsTransientState(selectedLab = "openai"),
                 defaultModels = emptyList(),
                 catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
             )
 
         assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
@@ -79,6 +111,7 @@ class EnabledModelsUiStateTest {
                 transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.PRICE),
                 defaultModels = emptyList(),
                 catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
             )
 
         assertEquals("deepseek/deepseek-chat-v3.1", state.models.first().id)
@@ -93,6 +126,7 @@ class EnabledModelsUiStateTest {
                 transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.CONTEXT),
                 defaultModels = emptyList(),
                 catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
             )
 
         assertEquals("google/gemini-3-flash-preview", state.models.first().id)
@@ -106,6 +140,7 @@ class EnabledModelsUiStateTest {
                 transient = EnabledModelsTransientState(),
                 defaultModels = emptyList(),
                 catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
             )
 
         val gpt5 = state.models.single { it.id == "openai/gpt-5" }
@@ -122,7 +157,7 @@ class EnabledModelsUiStateTest {
     fun `zero price model row has empty price label`() {
         val zeroPriced =
             listOf(
-                ProvidedCatalogModel(
+                ProvidedRosterModel(
                     modelId = "x-ai/grok-4.20",
                     displayName = "SpaceXSI: Grok 4.20",
                     isMultimodal = true,
@@ -138,6 +173,7 @@ class EnabledModelsUiStateTest {
                 transient = EnabledModelsTransientState(),
                 defaultModels = emptyList(),
                 catalog = zeroPriced,
+                defaultEnabledIds = zeroPriced.map { it.modelId }.toSet(),
             )
 
         assertEquals("", state.models.single().priceLabel)
@@ -158,6 +194,7 @@ class EnabledModelsUiStateTest {
                         ),
                     ),
                 catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
             )
 
         assertEquals(listOf("Fast"), state.models.single { it.id == "openai/gpt-5" }.assignedSlotLabels)

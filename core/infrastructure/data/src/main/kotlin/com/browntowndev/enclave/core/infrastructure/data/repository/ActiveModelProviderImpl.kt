@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
@@ -11,7 +12,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -32,6 +32,7 @@ class ActiveModelProviderImpl
         private val mediaProviderDao: MediaProviderDao,
         private val ttsProviderDao: TtsProviderDao,
         private val localEncryption: LocalDataEncryptionService,
+        private val providedCatalogPort: ProvidedCatalogPort,
     ) : ActiveModelProviderPort {
         private val delegate =
             ActiveModelProviderImplDelegate(
@@ -57,7 +58,7 @@ class ActiveModelProviderImpl
                 return buildProvidedConfiguration(
                     catalogId = catalogId,
                     displayName =
-                        ProvidedModelCatalog.findByModelId(catalogId)?.displayName ?: catalogId,
+                        providedCatalogPort.findByModelId(catalogId)?.displayName ?: catalogId,
                 )
             }
 
@@ -97,7 +98,7 @@ class ActiveModelProviderImpl
             buildProvidedConfiguration(
                 catalogId = override.configId.value,
                 displayName = override.displayName.takeIf { it.isNotBlank() }
-                    ?: ProvidedModelCatalog.findByModelId(override.configId.value)?.displayName
+                    ?: providedCatalogPort.findByModelId(override.configId.value)?.displayName
                     ?: override.configId.value,
             )
 
@@ -105,7 +106,7 @@ class ActiveModelProviderImpl
             catalogId: String,
             displayName: String,
         ): ActiveModelConfiguration {
-            val catalogModel = ProvidedModelCatalog.findByModelId(catalogId)
+            val catalogModel = providedCatalogPort.findByModelId(catalogId)
             return ActiveModelConfiguration(
                 id = ProvidedModelConfigurationId(catalogId),
                 isLocal = false,

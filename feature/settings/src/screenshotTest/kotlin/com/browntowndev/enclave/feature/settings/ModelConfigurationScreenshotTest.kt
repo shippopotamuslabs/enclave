@@ -137,6 +137,26 @@ private fun EnabledModelsSample() {
                 transient =
                     EnabledModelsTransientState(tab = ModelConfigurationTabUi.ENABLED_MODELS),
                 defaultModels = emptyList(),
+                catalog =
+                    listOf(
+                        com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                            modelId = "openai/gpt-5",
+                            displayName = "OpenAI: GPT-5",
+                            isMultimodal = true,
+                        ),
+                        com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                            modelId = "anthropic/claude-sonnet-4.5",
+                            displayName = "Anthropic: Claude Sonnet 4.5",
+                            isMultimodal = true,
+                        ),
+                        com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                            modelId = "google/gemini-3-flash-preview",
+                            displayName = "Google: Gemini 3 Flash Preview",
+                            isMultimodal = true,
+                        ),
+                    ),
+                defaultEnabledIds =
+                    setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),
             )
         ModelConfigurationScreen(
             uiState = MockSettingsData.baseUiState.copy(enabledModels = enabled),

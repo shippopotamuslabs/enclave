@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
@@ -23,6 +22,7 @@ internal fun isAssignmentValid(
     ttsProviders: List<TtsProviderAsset>,
     mediaProviders: List<MediaProviderAsset>,
     capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
+    providedRosterModelIds: Set<String>,
 ): Boolean {
     if (isLocalImageGenerationDisabled(assignment)) {
         return false
@@ -48,7 +48,7 @@ internal fun isAssignmentValid(
             mediaProviders = mediaProviders,
         ) ||
         liveVoiceExists ||
-        isProvidedAssignmentValid(assignment)
+        isProvidedAssignmentValid(assignment, providedRosterModelIds)
 }
 
 /** Whether the assignment's local config still exists and is image-eligible. */
@@ -99,10 +99,13 @@ internal fun hasMediaAssignment(
  * catalog membership, Provided-eligible chat slot); such assignments stay
  * untouched (F1) instead of being overwritten by the first local/API candidate.
  */
-internal fun isProvidedAssignmentValid(assignment: DefaultModelAssignment): Boolean =
+internal fun isProvidedAssignmentValid(
+    assignment: DefaultModelAssignment,
+    providedRosterModelIds: Set<String>,
+): Boolean =
     assignment.source == com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED &&
         assignment.modelType.isProvidedEligible &&
-        ProvidedModelCatalog.findByModelId(assignment.providedModelId) != null
+        assignment.providedModelId in providedRosterModelIds
 
 /** Whether a local IMAGE_GENERATION assignment is invalidated by the feature being disabled. */
 internal fun isLocalImageGenerationDisabled(assignment: DefaultModelAssignment): Boolean =

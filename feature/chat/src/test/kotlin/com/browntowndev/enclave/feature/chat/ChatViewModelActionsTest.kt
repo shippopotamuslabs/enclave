@@ -687,7 +687,7 @@ class ChatViewModelActionsTest {
                         apiAssets = emptyList(),
                         providedAssets =
                             listOf(
-                                com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel(
+                                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
                                     modelId = "openai/gpt-5",
                                     displayName = "OpenAI: GPT-5",
                                     isMultimodal = true,

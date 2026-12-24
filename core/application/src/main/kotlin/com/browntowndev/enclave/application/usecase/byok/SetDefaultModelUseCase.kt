@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapab
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.application.port.download.QnnModelDirectoryPort
 import javax.inject.Inject
 
@@ -107,6 +108,7 @@ class SetDefaultModelUseCaseImpl
         private val optionalPackDecisionPort: OptionalPackDecisionPort,
         private val qnnModelDirectoryPort: QnnModelDirectoryPort,
         private val enabledModelsGuard: EnabledModelsGuard,
+        private val providedCatalogPort: ProvidedCatalogPort,
     ) : SetDefaultModelUseCase {
         companion object {
             const val PACK_NOT_COMPLETE_MESSAGE =
@@ -170,6 +172,7 @@ class SetDefaultModelUseCaseImpl
                 providedStaticRejection(
                     modelType = modelType,
                     providedModelId = target.catalogId,
+                    rosterModelIds = providedCatalogPort.roster.value.map { it.modelId }.toSet(),
                 )
             if (staticRejection != SetDefaultModelOutcome.Success) {
                 return staticRejection

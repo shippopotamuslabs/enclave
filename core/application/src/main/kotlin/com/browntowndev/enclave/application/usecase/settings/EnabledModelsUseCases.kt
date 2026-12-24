@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
+import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.domain.model.config.EnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
@@ -97,7 +98,16 @@ class SeedEnabledModelsUseCase
     constructor(
         private val enabledModelsGuard: EnabledModelsGuard,
         private val defaultModelPort: DefaultModelPort,
+        private val providedCatalogPort: ProvidedCatalogPort,
     ) {
+        /**
+         * Seeds from the roster's default-enabled set (ENC-1042).
+         * User toggles still always win: seeding is one-time and never
+         * overwrites an already-seeded allowlist.
+         */
+        suspend operator fun invoke(): SeedEnabledModelsOutcome =
+            invoke(starterModelIds = providedCatalogPort.defaultEnabledModelIds.value)
+
         suspend operator fun invoke(starterModelIds: Set<String>): SeedEnabledModelsOutcome {
             val normalizedStarter = EnabledModelsPolicy.normalizeIds(ids = starterModelIds)
             if (normalizedStarter.isEmpty()) {

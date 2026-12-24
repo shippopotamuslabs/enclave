@@ -78,6 +78,7 @@ interface SettingsAssignmentUseCases {
     val resolveAssignedModelSelection: ResolveAssignedModelSelectionUseCase
     val observeEnabledModels: ObserveEnabledModelsUseCase
     val setModelEnabled: SetModelEnabledUseCase
+    val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 }
 
 interface SettingsDeletionUseCases {

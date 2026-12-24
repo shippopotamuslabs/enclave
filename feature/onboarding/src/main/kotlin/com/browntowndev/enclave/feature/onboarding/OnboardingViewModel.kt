@@ -79,6 +79,8 @@ class OnboardingViewModel
             get() = discoveryDeps.resolveOnboardingFlowModeUseCase
         private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase
             get() = discoveryDeps.skipOnboardingOptionalSetup
+        private val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+            get() = discoveryDeps.observeProvidedRoster
         internal val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase
             get() = connectionDeps.testApiProviderConnectionUseCase
         internal val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase
@@ -134,6 +136,7 @@ class OnboardingViewModel
                 resolveOnboardingFlowModeUseCase = resolveOnboardingFlowModeUseCase,
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 mediaCoordinator = mediaCoordinator,
+                observeProvidedRoster = observeProvidedRoster,
                 errorHandler = errorHandler,
                 currentPlanUi = { _uiState.value.planState },
             )

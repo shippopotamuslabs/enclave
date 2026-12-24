@@ -18,8 +18,10 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 
 /**
@@ -45,6 +47,23 @@ internal class SetDefaultModelTestFixture(
     var localStableDiffusionTargetResolver: LocalStableDiffusionTargetResolver? = null
     var optionalPackDecisionPort: OptionalPackDecisionPort = FakeOptionalPackDecisionPort()
     var qnnModelDirectoryPort: FakeQnnModelDirectoryPort = FakeQnnModelDirectoryPort()
+    var providedCatalogPort: FakeProvidedCatalogPort =
+        FakeProvidedCatalogPort(
+            initialRoster =
+                listOf(
+                    ProvidedRosterModel(
+                        modelId = "openai/gpt-5",
+                        displayName = "OpenAI: GPT-5",
+                        isMultimodal = true,
+                    ),
+                    ProvidedRosterModel(
+                        modelId = "anthropic/claude-sonnet-4.5",
+                        displayName = "Anthropic: Claude Sonnet 4.5",
+                        isMultimodal = true,
+                    ),
+                ),
+            initialDefaultEnabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+        )
 
     fun build(): SetDefaultModelUseCaseImpl =
         SetDefaultModelUseCaseImpl(
@@ -72,5 +91,6 @@ internal class SetDefaultModelTestFixture(
             optionalPackDecisionPort = optionalPackDecisionPort,
             qnnModelDirectoryPort = qnnModelDirectoryPort,
             enabledModelsGuard = enabledModelsGuard,
+            providedCatalogPort = providedCatalogPort,
         )
 }

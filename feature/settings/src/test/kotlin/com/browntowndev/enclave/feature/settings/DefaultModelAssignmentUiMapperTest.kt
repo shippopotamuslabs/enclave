@@ -59,7 +59,17 @@ class DefaultModelAssignmentUiMapperTest {
                 providedModelId = "openai/gpt-5",
             )
 
-        val ui = assignment.toUi()
+        val ui =
+            assignment.toUi(
+                providedRoster =
+                    listOf(
+                        com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                            modelId = "openai/gpt-5",
+                            displayName = "OpenAI: GPT-5",
+                            isMultimodal = true,
+                        ),
+                    ),
+            )
 
         assertEquals(ModelSourceUi.PROVIDED, ui.source)
         assertEquals(ModelSource.PROVIDED, ui.source.toDomain())

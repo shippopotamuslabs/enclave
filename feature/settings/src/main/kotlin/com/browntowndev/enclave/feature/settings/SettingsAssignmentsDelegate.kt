@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -82,9 +81,10 @@ internal class SettingsAssignmentsDelegate
 
         /**
          * Toggles one catalog model through the allowlist use case (ENC-644).
-         * The current catalog ids seed an unseeded store as the baseline, so
-         * the first toggle never wipes other models. A disable blocked by an
-         * active slot assignment surfaces as [EnabledModelsTransientState.blockedMessage].
+         * The roster default-enabled ids seed an unseeded store as the
+         * baseline (ENC-1042), so the first toggle never wipes other
+         * models. A disable blocked by an active slot assignment surfaces
+         * as [EnabledModelsTransientState.blockedMessage].
          */
         fun onToggleEnabledModel(
             scope: CoroutineScope,
@@ -104,7 +104,8 @@ internal class SettingsAssignmentsDelegate
                     assignmentUseCases.setModelEnabled(
                         modelId = modelId,
                         enabled = enabled,
-                        baselineModelIds = ProvidedModelCatalog.modelIds,
+                        baselineModelIds =
+                            assignmentUseCases.observeProvidedRoster.current().defaultEnabledModelIds,
                     )
                 enabledModelsTransient.update { current ->
                     when (outcome) {

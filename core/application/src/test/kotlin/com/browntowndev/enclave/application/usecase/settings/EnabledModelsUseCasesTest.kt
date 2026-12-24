@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelTestFixture
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
@@ -52,7 +53,7 @@ class EnabledModelsUseCasesTest {
     fun `seed with empty starter ids returns EmptyStarterIds and leaves store unseeded`() =
         runTest {
             val enabledPort = FakeEnabledModelsPort()
-            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort())
+            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort(), FakeProvidedCatalogPort())
 
             assertEquals(SeedEnabledModelsOutcome.EmptyStarterIds, seed(starterModelIds = emptySet()))
             assertFalse(enabledPort.getState().isSeeded)
@@ -62,10 +63,32 @@ class EnabledModelsUseCasesTest {
     fun `seed with blank-only starter ids returns EmptyStarterIds and leaves store unseeded`() =
         runTest {
             val enabledPort = FakeEnabledModelsPort()
-            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort())
+            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort(), FakeProvidedCatalogPort())
 
             assertEquals(SeedEnabledModelsOutcome.EmptyStarterIds, seed(starterModelIds = setOf("", "   ")))
             assertEquals(EnabledModelsState(), enabledPort.getState())
+        }
+
+    @Test
+    fun `seed without ids uses the roster default-enabled set (ENC-1042)`() =
+        runTest {
+            val enabledPort = FakeEnabledModelsPort()
+            val providedPort =
+                FakeProvidedCatalogPort(
+                    initialDefaultEnabledModelIds = setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
+                )
+            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort(), providedPort)
+
+            assertEquals(SeedEnabledModelsOutcome.Seeded, seed())
+            assertEquals(
+                EnabledModelsState(
+                    enabledModelIds = setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
+                    isSeeded = true,
+                ),
+                enabledPort.getState(),
+            )
+            // User toggles stay authoritative: a second seed never overwrites.
+            assertEquals(SeedEnabledModelsOutcome.AlreadySeeded, seed())
         }
 
     @Test
@@ -83,7 +106,7 @@ class EnabledModelsUseCasesTest {
                         ),
                     )
                 }
-            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), defaultPort)
+            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), defaultPort, FakeProvidedCatalogPort())
 
             assertEquals(
                 SeedEnabledModelsOutcome.Seeded,
@@ -106,7 +129,7 @@ class EnabledModelsUseCasesTest {
                 FakeEnabledModelsPort(
                     EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
                 )
-            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort())
+            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort(), FakeProvidedCatalogPort())
 
             assertEquals(
                 SeedEnabledModelsOutcome.AlreadySeeded,

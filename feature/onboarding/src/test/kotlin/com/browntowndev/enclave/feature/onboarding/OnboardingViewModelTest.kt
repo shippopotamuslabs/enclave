@@ -8,7 +8,9 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
@@ -182,6 +184,19 @@ class OnboardingViewModelTest {
                 getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+                observeProvidedRoster =
+                        ObserveProvidedRosterUseCase(
+                            FakeProvidedCatalogPort(
+                                initialRoster =
+                                    listOf(
+                                        ProvidedRosterModel(
+                                            modelId = "google/gemini-3-flash-preview",
+                                            displayName = "Google: Gemini 3 Flash Preview",
+                                            isMultimodal = true,
+                                        ),
+                                    ),
+                            ),
+                        ),
                 ),
                 connectionDeps = OnboardingConnectionDeps(
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -216,6 +231,19 @@ class OnboardingViewModelTest {
             getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
             skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+            observeProvidedRoster =
+                ObserveProvidedRosterUseCase(
+                    FakeProvidedCatalogPort(
+                        initialRoster =
+                            listOf(
+                                ProvidedRosterModel(
+                                    modelId = "google/gemini-3-flash-preview",
+                                    displayName = "Google: Gemini 3 Flash Preview",
+                                    isMultimodal = true,
+                                ),
+                            ),
+                    ),
+                ),
             ),
             connectionDeps = OnboardingConnectionDeps(
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -1359,6 +1387,19 @@ class OnboardingViewModelTest {
                     getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                     skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+                    observeProvidedRoster =
+                        ObserveProvidedRosterUseCase(
+                            FakeProvidedCatalogPort(
+                                initialRoster =
+                                    listOf(
+                                        ProvidedRosterModel(
+                                            modelId = "google/gemini-3-flash-preview",
+                                            displayName = "Google: Gemini 3 Flash Preview",
+                                            isMultimodal = true,
+                                        ),
+                                    ),
+                            ),
+                        ),
                     ),
                     connectionDeps = OnboardingConnectionDeps(
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -1612,7 +1653,20 @@ class OnboardingViewModelTest {
                             fakeModelConfigFetcher,
                             FailingOptionalPackDecisionPort(),
                         ),
-                    ),
+                    observeProvidedRoster =
+                        ObserveProvidedRosterUseCase(
+                            FakeProvidedCatalogPort(
+                                initialRoster =
+                                    listOf(
+                                        ProvidedRosterModel(
+                                            modelId = "google/gemini-3-flash-preview",
+                                            displayName = "Google: Gemini 3 Flash Preview",
+                                            isMultimodal = true,
+                                        ),
+                                    ),
+                            ),
+                        ),
+                ),
                     connectionDeps = OnboardingConnectionDeps(
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
@@ -1792,7 +1846,7 @@ class OnboardingViewModelTest {
                 fakeDefaultModelPort.seed(
                     DefaultModelAssignment.fromTarget(
                         ModelType.FAST,
-                        DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                        DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                     ),
                 )
                 advanceUntilIdle()
@@ -1802,7 +1856,7 @@ class OnboardingViewModelTest {
                     listOf(
                         FakeSetDefaultModelUseCase.Args(
                             modelType = ModelType.FAST,
-                            target = DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                            target = DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                         ),
                     ),
                     fakeSetDefaultModel.calls,
@@ -1960,7 +2014,7 @@ class OnboardingViewModelTest {
                     listOf(
                         FakeSetDefaultModelUseCase.Args(
                             modelType = ModelType.FAST,
-                            target = DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                            target = DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                         ),
                     ),
                     fakeSetDefaultModel.calls,
@@ -1970,7 +2024,7 @@ class OnboardingViewModelTest {
                 fakeDefaultModelPort.seed(
                     DefaultModelAssignment.fromTarget(
                         ModelType.FAST,
-                        DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                        DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                     ),
                 )
                 advanceUntilIdle()

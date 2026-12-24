@@ -77,12 +77,14 @@ internal object SettingsUiStateFlowCombiner {
                     authState,
                     entitlementState,
                     enabledModelsState,
-                ) { defaults, auth, entitlement, enabled ->
+                    providedRosterData,
+                ) { defaults, auth, entitlement, enabled, providedRoster ->
                     SettingsRepositoryMetaSlice(
                         defaultModels = defaults,
                         authState = auth,
                         entitlementState = entitlement,
                         enabledModelsState = enabled,
+                        providedRosterData = providedRoster,
                     )
                 },
             ) { assets, mediaAssets, meta ->
@@ -97,6 +99,7 @@ internal object SettingsUiStateFlowCombiner {
                     authState = meta.authState,
                     entitlementState = meta.entitlementState,
                     enabledModelsState = meta.enabledModelsState,
+                    providedRosterData = meta.providedRosterData,
                 )
             }
         }
@@ -219,6 +222,8 @@ internal data class SettingsRepositoryMetaSlice(
     val authState: AuthState,
     val entitlementState: EntitlementState,
     val enabledModelsState: EnabledModelsState,
+    val providedRosterData: com.browntowndev.enclave.application.usecase.provided.ProvidedRosterData =
+        com.browntowndev.enclave.application.usecase.provided.ProvidedRosterData(),
 )
 
 internal data class SettingsRepositorySlice(
@@ -232,6 +237,8 @@ internal data class SettingsRepositorySlice(
     val authState: AuthState,
     val entitlementState: EntitlementState,
     val enabledModelsState: EnabledModelsState,
+    val providedRosterData: com.browntowndev.enclave.application.usecase.provided.ProvidedRosterData =
+        com.browntowndev.enclave.application.usecase.provided.ProvidedRosterData(),
 )
 
 internal data class SettingsEditorPrimarySlice(

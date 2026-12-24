@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.application.usecase.byok
 
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -21,13 +20,14 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 internal fun providedStaticRejection(
     modelType: ModelType,
     providedModelId: String,
+    rosterModelIds: Set<String>,
 ): SetDefaultModelOutcome {
     if (!modelType.isProvidedEligible) {
         return SetDefaultModelOutcome.InvalidAssignment(
             "Provided models can only be assigned to chat slots.",
         )
     }
-    if (ProvidedModelCatalog.findByModelId(providedModelId) == null) {
+    if (providedModelId !in rosterModelIds) {
         return SetDefaultModelOutcome.InvalidAssignment(
             "Provided model '$providedModelId' is not in the available catalog.",
         )

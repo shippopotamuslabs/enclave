@@ -225,6 +225,8 @@ internal data class SettingsUiStateSources(
         flowOf(EnabledModelsState()),
     val enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
         MutableStateFlow(EnabledModelsTransientState()),
+    val providedRosterData: Flow<com.browntowndev.enclave.application.usecase.provided.ProvidedRosterData> =
+        flowOf(com.browntowndev.enclave.application.usecase.provided.ProvidedRosterData()),
 )
 
 class SettingsUiStateFactory
@@ -280,6 +282,8 @@ class SettingsUiStateFactory
                         providedMonthlyUsageResult = providedMonthlyUsageResult,
                         enabledModelsState = repository.enabledModelsState,
                         enabledModelsTransient = editor.enabledModelsTransient,
+                        providedRoster = repository.providedRosterData.roster,
+                        providedDefaultEnabledIds = repository.providedRosterData.defaultEnabledModelIds,
                     ),
                 )
             }
@@ -311,6 +315,8 @@ class SettingsUiStateFactory
             localModelPresence: Flow<Map<LocalModelId, LocalModelPresenceRow>> = flowOf(emptyMap()),
             enabledModelsState: Flow<EnabledModelsState> =
                 flowOf(EnabledModelsState()),
+            providedRosterData: Flow<com.browntowndev.enclave.application.usecase.provided.ProvidedRosterData> =
+                flowOf(com.browntowndev.enclave.application.usecase.provided.ProvidedRosterData()),
             enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
                 MutableStateFlow(EnabledModelsTransientState()),
             searchSkillState: StateFlow<SearchSkillTransientState>,
@@ -350,6 +356,7 @@ class SettingsUiStateFactory
                     modelPackRows = modelPackRows,
                     localModelPresence = localModelPresence,
                     enabledModelsState = enabledModelsState,
+                    providedRosterData = providedRosterData,
                     enabledModelsTransient = enabledModelsTransient,
                 ),
             )

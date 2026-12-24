@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCa
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
@@ -38,6 +39,7 @@ private class FakeAutoAssignLocalModelsUseCase :
         getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderPort()),
         getMediaProvidersUseCase = GetMediaProvidersUseCase(FakeMediaProviderPort()),
         capabilityPort = FakeLocalImageGenerationCapability(),
+        providedCatalogPort = FakeProvidedCatalogPort(),
     ) {
     var invokeCallCount = 0
 
