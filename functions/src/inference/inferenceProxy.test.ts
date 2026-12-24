@@ -535,7 +535,7 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
-        it('strips caller-supplied models/provider routing fields from the upstream body', async () => {
+        it('always strips caller-supplied models and unknown provider keys (ENC-1077)', async () => {
             const upstreamBody = {
                 id: 'chatcmpl-1',
                 choices: [{ message: { role: 'assistant', content: 'hello' } }],
@@ -548,7 +548,7 @@ describe('inferenceProxy (ENC-740)', () => {
                         model: VALID_MODEL,
                         messages: [{ role: 'user', content: 'hi' }],
                         models: ['some/non-catalog-model'],
-                        provider: { order: ['some/non-catalog-model'] },
+                        provider: { unknown_key: 'dropped', max_price: { prompt: 1 } },
                     },
                 }),
                 deps,
@@ -561,6 +561,111 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(sentBody).to.not.have.property('models');
             expect(sentBody).to.not.have.property('provider');
             expect(sentBody.model).to.equal(VALID_MODEL);
+        });
+
+        it('rejects malformed known provider routing or privacy fields with 400 (ENC-1077)', async () => {
+            const badProviders: unknown[] = [
+                'openai',
+                { order: ['amazon/../evil'] },
+                { only: ['a//b'] },
+                { only: [] },
+                { order: ['bad slug with spaces'] },
+                { data_collection: 'DENY' },
+                { zdr: 'true' },
+                { allow_fallbacks: 'yes' },
+                { sort: 'random' },
+            ];
+            for (const provider of badProviders) {
+                const { deps, fetch } = makeDeps({}, []);
+                const res = await run(
+                    makeRequest({
+                        body: {
+                            model: VALID_MODEL,
+                            messages: [{ role: 'user', content: 'hi' }],
+                            provider,
+                        },
+                    }),
+                    deps,
+                );
+                expect(res.statusCode, JSON.stringify(provider)).to.equal(400);
+                expect(res.errorBody().error.code).to.equal('invalid_request');
+                expect(fetch.calls).to.have.lengthOf(0);
+            }
+        });
+
+        it('forwards allowlisted pinned provider routing with data_collection deny and drops models (ENC-1077)', async () => {
+            const upstreamBody = {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'hello' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            };
+            const { deps, fetch } = makeDeps({}, [jsonResponse(200, upstreamBody)]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        models: ['evil/fallback'],
+                        provider: {
+                            order: ['amazon-bedrock/eu-west-1', 'Amazon-Bedrock/EU-West-1'],
+                            only: ['amazon-bedrock/eu-west-1'],
+                            allow_fallbacks: false,
+                            data_collection: 'deny',
+                            max_price: { prompt: 0.01 },
+                        },
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<
+                string,
+                unknown
+            >;
+            expect(sentBody).to.not.have.property('models');
+            expect(sentBody.provider).to.deep.equal({
+                order: ['amazon-bedrock/eu-west-1'],
+                only: ['amazon-bedrock/eu-west-1'],
+                allow_fallbacks: false,
+                data_collection: 'deny',
+            });
+        });
+
+        it('forwards data_collection deny, zdr, require_parameters, and sort (ENC-1077)', async () => {
+            const upstreamBody = {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'hello' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            };
+            const { deps, fetch } = makeDeps({}, [jsonResponse(200, upstreamBody)]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        provider: {
+                            allow_fallbacks: true,
+                            require_parameters: true,
+                            data_collection: 'deny',
+                            zdr: true,
+                            sort: 'price',
+                        },
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<
+                string,
+                unknown
+            >;
+            expect(sentBody.provider).to.deep.equal({
+                allow_fallbacks: true,
+                require_parameters: true,
+                data_collection: 'deny',
+                zdr: true,
+                sort: 'price',
+            });
         });
 
         it('fires onUsage once (completed, no usage) on a non-streaming 200 with invalid JSON', async () => {
