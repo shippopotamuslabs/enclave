@@ -871,6 +871,32 @@ describe('providedMedia BYOK branch', () => {
         await expectNoLedger(deps);
     });
 
+    it('malformed credentialId is 400 invalid_request with zero store calls (ENC-1020)', async () => {
+        const deps = await makeDeps();
+        const inner = deps.byokStore!;
+        let getCalls = 0;
+        deps.byokStore = {
+            put: (uid, record) => inner.put(uid, record),
+            get: async (uid, id) => {
+                getCalls += 1;
+                return inner.get(uid, id);
+            },
+            delete: (uid, id) => inner.delete(uid, id),
+        };
+        for (const credentialId of ['a/b', '..', '__x__']) {
+            const res = await run(
+                deps,
+                'fal_image',
+                request({ model: 'fal-ai/test', prompt: 'a red square', credentialId }),
+            );
+            expect(res.statusCode, credentialId).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+        }
+        expect(getCalls).to.equal(0);
+        expect(deps.upstreamCalls).to.have.length(0);
+        await expectNoLedger(deps);
+    });
+
     it('upstream failure on the BYOK branch is the 502 envelope with no leak and no ledger', async () => {
         const deps = await makeDeps(
             {},

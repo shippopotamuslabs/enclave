@@ -518,6 +518,38 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         await expectLedgerUntouched(harness);
     });
 
+    it('string-but-malformed credentialId is 400 with zero store/KMS/upstream/meter calls (ENC-1020)', async () => {
+        const harness = await makeHarness();
+        const inner = harness.deps.byokStore!;
+        let getCalls = 0;
+        harness.deps.byokStore = {
+            put: (uid, record) => inner.put(uid, record),
+            get: async (uid, id) => {
+                getCalls += 1;
+                return inner.get(uid, id);
+            },
+            delete: (uid, id) => inner.delete(uid, id),
+        };
+        for (const credentialId of ['a/b', '..', '', '__x__']) {
+            const res = await run(
+                byokRequest({
+                    credentialId,
+                    provider: 'openai',
+                    path: '/chat/completions',
+                    body: { model: 'gpt-5' },
+                }),
+                harness.deps,
+            );
+            expect(res.statusCode, credentialId).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+        }
+        expect(getCalls).to.equal(0);
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
     it('non-string credentialId with a valid Provided body executes the metered Provided branch', async () => {
         const harness = await makeHarness();
         const upstreamBody = {

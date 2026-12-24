@@ -24,6 +24,7 @@ import {
     trimmedValidByokApiKey,
 } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
+import { isValidCredentialId } from './credentialId';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
 
 /**
@@ -207,9 +208,16 @@ export async function handleByokModelDiscoveryRequest(
         return;
     }
     const body = parseRequestJson(req);
+    // A present-but-invalid credentialId is a 400 here, before the
+    // combined gate: it must never silently coerce to undefined and
+    // fall back to a typed apiKey (ENC-1020).
+    if (body?.credentialId !== undefined && !isValidCredentialId(body.credentialId)) {
+        sendError(res, 400, 'invalid_request', 'Invalid model discovery request.');
+        return;
+    }
     const provider = body?.provider;
     const modelsPath = isByokProviderId(provider) ? DISCOVERY_MODELS_PATH[provider] : undefined;
-    const credentialId = typeof body?.credentialId === 'string' && body.credentialId.length > 0 ? body.credentialId : undefined;
+    const credentialId = isValidCredentialId(body?.credentialId) ? body.credentialId : undefined;
     const hasTypedApiKey = typeof body?.apiKey === 'string' && body.apiKey.length > 0;
     // Typed keys get enroll-handler parity (trimmedValidByokApiKey)
     // before any vault lookup or upstream call; vaulted keys were

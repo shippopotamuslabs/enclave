@@ -9,11 +9,16 @@ import {
 } from './byokTestFakes';
 import {
     ByokVaultDeps,
+    createFirestoreByokVaultStore,
     handleByokCredentialDelete,
     handleByokCredentialEnroll,
     openByokApiKey,
     sealByokApiKey,
 } from './byokVault';
+import {
+    ByokVaultCredentialRecord,
+    ByokVaultStore,
+} from './byokVaultStore';
 
 const API_KEY = 'sk-' + 'test-byok-key-do-not-log';
 const VALID_TOKEN = 'valid-' + 'token';
@@ -112,6 +117,28 @@ function makeDeps(overrides: Partial<ByokVaultDeps> = {}): {
         ...overrides,
     };
     return { deps, store };
+}
+
+function countingStore(inner: InMemoryByokVaultStore): {
+    store: ByokVaultStore;
+    calls: { put: number; get: number; delete: number };
+} {
+    const calls = { put: 0, get: 0, delete: 0 };
+    const store: ByokVaultStore = {
+        put: async (uid, record) => {
+            calls.put += 1;
+            return inner.put(uid, record);
+        },
+        get: async (uid, id) => {
+            calls.get += 1;
+            return inner.get(uid, id);
+        },
+        delete: async (uid, id) => {
+            calls.delete += 1;
+            return inner.delete(uid, id);
+        },
+    };
+    return { store, calls };
 }
 
 function enrollRequest(body: unknown, headers?: { authorization?: string }): FakeRequest {
@@ -326,5 +353,108 @@ describe('byokCredentialDelete tenant isolation', () => {
         const againRes = new FakeResponse();
         await handleByokCredentialDelete(enrollRequest({ credentialId: id }), againRes, deps);
         expect(againRes.statusCode).to.equal(404);
+    });
+
+    it('malformed credentialId is 400 invalid_request with zero store calls (ENC-1020)', async () => {
+        const { deps, store } = makeDeps();
+        const { store: counting, calls } = countingStore(store);
+        const countingDeps = { ...deps, store: counting };
+        for (const credentialId of ['a/b', '..', '', '__x__', 42, null]) {
+            const res = new FakeResponse();
+            await handleByokCredentialDelete(
+                enrollRequest({ credentialId }),
+                res,
+                countingDeps,
+            );
+            expect(res.statusCode, String(credentialId)).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+        }
+        expect(calls.put).to.equal(0);
+        expect(calls.get).to.equal(0);
+        expect(calls.delete).to.equal(0);
+    });
+});
+
+describe('Firestore vault store credential-id funnel guard (ENC-1020)', () => {
+    function makeFakeFirestore() {
+        const touched = { collection: 0, doc: 0 };
+        const docRef = {
+            set: async (): Promise<void> => undefined,
+            get: async (): Promise<{ exists: boolean; data: () => undefined }> => ({
+                exists: false,
+                data: () => undefined,
+            }),
+            delete: async (): Promise<void> => undefined,
+        };
+        const credentialCollection = {
+            doc: (_id: string) => {
+                touched.doc += 1;
+                return docRef;
+            },
+        };
+        const userDoc = {
+            collection: (_name: string) => credentialCollection,
+        };
+        const usersCollection = {
+            doc: (_id: string) => {
+                touched.doc += 1;
+                return userDoc;
+            },
+        };
+        const firestore = {
+            collection: (_name: string) => {
+                touched.collection += 1;
+                return usersCollection;
+            },
+        };
+        return {
+            firestore: firestore as unknown as Parameters<
+                typeof createFirestoreByokVaultStore
+            >[0],
+            touched,
+        };
+    }
+
+    it('get/delete with invalid ids return undefined/false without touching Firestore', async () => {
+        const { firestore, touched } = makeFakeFirestore();
+        const store = createFirestoreByokVaultStore(firestore);
+        for (const bad of ['a/b', '..', '', '__x__', 'a b', 'users/x']) {
+            expect(await store.get('user-a', bad), bad).to.equal(undefined);
+            expect(await store.delete('user-a', bad), bad).to.equal(false);
+        }
+        expect(touched.collection).to.equal(0);
+        expect(touched.doc).to.equal(0);
+    });
+
+    it('put with an invalid id throws without touching Firestore', async () => {
+        const { firestore, touched } = makeFakeFirestore();
+        const store = createFirestoreByokVaultStore(firestore);
+        const record: ByokVaultCredentialRecord = {
+            id: 'a/b',
+            provider: 'openai',
+            label: '',
+            wrappedDekB64: '',
+            nonceB64: '',
+            ciphertextB64: '',
+            createdAtMs: 0,
+        };
+        let thrown: unknown;
+        try {
+            await store.put('user-a', record);
+        } catch (error) {
+            thrown = error;
+        }
+        expect(thrown).to.be.instanceOf(Error);
+        expect(String(thrown)).to.contain('invalid credential id');
+        expect(touched.collection).to.equal(0);
+        expect(touched.doc).to.equal(0);
+    });
+
+    it('valid ids still reach Firestore', async () => {
+        const { firestore, touched } = makeFakeFirestore();
+        const store = createFirestoreByokVaultStore(firestore);
+        expect(await store.get('user-a', 'cred-1')).to.equal(undefined);
+        expect(touched.collection).to.equal(1);
+        expect(touched.doc).to.equal(2);
     });
 });

@@ -29,6 +29,7 @@ import {
     ByokVaultStore,
     toByokVaultMetadata,
 } from './byokVaultStore';
+import { isValidCredentialId } from './credentialId';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 
 /**
@@ -117,7 +118,7 @@ export async function handleByokCredentialDelete(
         return;
     }
     const credentialId = parseRequestJson(req)?.credentialId;
-    if (typeof credentialId !== 'string' || credentialId.length === 0) {
+    if (!isValidCredentialId(credentialId)) {
         sendError(res, 400, 'invalid_request', 'Invalid BYOK credential delete request.');
         return;
     }

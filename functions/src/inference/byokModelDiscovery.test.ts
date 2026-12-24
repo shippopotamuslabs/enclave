@@ -347,6 +347,34 @@ describe('byokModelDiscovery (ENC-1035)', () => {
         expect(fetch.calls).to.have.lengthOf(0);
     });
 
+    it('present-but-malformed credentialId is a 400 with no store or upstream call, even with a typed apiKey (ENC-1020)', async () => {
+        const { deps, fetch } = await makeHarness();
+        const inner = deps.byokStore;
+        let getCalls = 0;
+        deps.byokStore = {
+            put: (uid, record) => inner.put(uid, record),
+            get: async (uid, id) => {
+                getCalls += 1;
+                return inner.get(uid, id);
+            },
+            delete: (uid, id) => inner.delete(uid, id),
+        };
+        for (const body of [
+            { provider: 'openai', credentialId: 'a/b', apiKey: 'sk-typed' },
+            { provider: 'openai', credentialId: '..', apiKey: 'sk-typed' },
+            { provider: 'openai', credentialId: '' },
+            { provider: 'openai', credentialId: '__x__' },
+            { provider: 'openai', credentialId: 42, apiKey: 'sk-typed' },
+        ]) {
+            const res = new FakeResponse();
+            await handleByokModelDiscoveryRequest(new FakeRequest({ body }), res, deps);
+            expect(res.statusCode, JSON.stringify(body)).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+        }
+        expect(getCalls).to.equal(0);
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
     it('missing credential and apiKey is a 400 with no upstream call', async () => {
         const { deps, fetch } = await makeHarness();
 

@@ -10,6 +10,7 @@ import {
 import { KmsEnvelopeClient, openByokApiKey } from './byokKms';
 import { parseRequestJson } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
+import { isValidCredentialId } from './credentialId';
 import { UsageLedgerRepository } from './usageLedger';
 import { resolveUsagePeriod, USAGE_HOLD_TTL_MS } from './usageMeter';
 
@@ -23,8 +24,8 @@ import { resolveUsagePeriod, USAGE_HOLD_TTL_MS } from './usageMeter';
  * Pipeline semantics (unchanged from the inlined originals):
  * method (405) -> revocation-checked ID token (401) -> entitlement
  * (403 entitlement_required) -> shared proxy rate-limit bucket (429)
- * -> `credentialId` discrimination (present selects BYOK; non-string
- * or empty is 400; absent is Provided) -> branch validation (400) ->
+ * -> `credentialId` discrimination (present selects BYOK; an invalid
+ * id is 400; absent is Provided) -> branch validation (400) ->
  * [Provided] server-secret presence (503, never charged) ->
  * allowance reserve (500 unresolved/failed, 402 exhausted, always
  * before upstream) -> upstream -> settle fixed charge on success /
@@ -149,7 +150,7 @@ export async function handleProvidedRequest<D extends ProvidedPipelineDeps, V>(
     // branch decision. Absent `credentialId` is the Provided flow.
     if (body?.credentialId !== undefined) {
         const credentialId = body.credentialId;
-        if (typeof credentialId !== 'string' || credentialId.length === 0) {
+        if (!isValidCredentialId(credentialId)) {
             sendError(res, 400, 'invalid_request', 'Invalid request.');
             return;
         }
