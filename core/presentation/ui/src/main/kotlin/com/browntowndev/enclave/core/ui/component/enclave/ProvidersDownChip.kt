@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -24,7 +25,12 @@ fun ProvidersDownChip(modifier: Modifier = Modifier) {
     )
 }
 
-@Preview(showBackground = true, name = "Providers Down Chip")
+@Preview(showBackground = true, name = "Providers Down Chip (Light)")
+@Preview(
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    name = "Providers Down Chip (Dark)",
+)
 @Composable
 private fun PreviewProvidersDownChip() {
     EnclaveTheme { ProvidersDownChip() }

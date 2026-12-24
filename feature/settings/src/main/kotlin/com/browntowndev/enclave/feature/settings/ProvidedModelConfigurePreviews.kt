@@ -112,6 +112,12 @@ private fun PreviewProvidedModelHealthy() {
     }
 }
 
+internal val previewProvidedModelNotFoundState =
+    ProvidedModelConfigureUiState(
+        modelId = "missing/model",
+        isFound = false,
+    )
+
 @Preview(showBackground = true, name = "Provided Model Detail - Down (Light)")
 @Preview(
     showBackground = true,
@@ -123,6 +129,27 @@ private fun PreviewProvidedModelDown() {
     EnclaveTheme {
         ProvidedModelConfigureScreen(
             uiState = previewProvidedModelDownState,
+            onNavigateBack = {},
+            onRoutingChange = {},
+            onShowProvidersSheet = {},
+            onSelectPreferredProvider = {},
+            onDismissProvidersSheet = {},
+            onSave = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Provided Model Detail - Not Found (Light)")
+@Preview(
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    name = "Provided Model Detail - Not Found (Dark)",
+)
+@Composable
+private fun PreviewProvidedModelNotFound() {
+    EnclaveTheme {
+        ProvidedModelConfigureScreen(
+            uiState = previewProvidedModelNotFoundState,
             onNavigateBack = {},
             onRoutingChange = {},
             onShowProvidersSheet = {},
