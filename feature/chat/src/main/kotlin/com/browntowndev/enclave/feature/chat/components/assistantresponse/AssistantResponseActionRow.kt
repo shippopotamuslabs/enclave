@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -8,8 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ContentCopy
@@ -30,13 +27,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.core.ui.util.rememberCopyToClipboard
@@ -127,7 +121,7 @@ private fun AssistantResponseActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        EnclaveSecondaryIconButton(
+        EnclaveIconButton(
             onClick = { assistantResponseActionsArgs.onShareClick(assistantResponseActionsArgs.messageId) },
             icon = Icons.Default.Share,
             contentDescription = "Share",
@@ -135,7 +129,7 @@ private fun AssistantResponseActions(
             iconTint = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.7f),
         )
 
-        EnclaveSecondaryIconButton(
+        EnclaveIconButton(
             onClick = assistantResponseActionsArgs.onCopy,
             icon = Icons.Filled.ContentCopy,
             contentDescription = "Copy response",
@@ -156,12 +150,10 @@ private fun AssistantResponseActions(
             )
         }
 
-        if (assistantResponseActionsArgs.showSources) {
-            SourcesChip(onShowSources = assistantResponseActionsArgs.onShowSources)
-        }
-
         OverflowActionsMenu(
             messageId = assistantResponseActionsArgs.messageId,
+            showSources = assistantResponseActionsArgs.showSources,
+            onShowSources = assistantResponseActionsArgs.onShowSources,
             onStatsClick = assistantResponseActionsArgs.onStatsClick,
         )
     }
@@ -193,7 +185,7 @@ private fun TtsPlaybackActionButton(
             }
         }
         ttsPlaybackActionButtonArgs.isPlayingTts -> {
-            EnclaveSecondaryIconButton(
+            EnclaveIconButton(
                 onClick = ttsPlaybackActionButtonArgs.onPauseAudio,
                 icon = Icons.Filled.Pause,
                 contentDescription = "Pause audio",
@@ -202,7 +194,7 @@ private fun TtsPlaybackActionButton(
             )
         }
         ttsPlaybackActionButtonArgs.isPausedTts -> {
-            EnclaveSecondaryIconButton(
+            EnclaveIconButton(
                 onClick = { ttsPlaybackActionButtonArgs.onPlayAudio(ttsPlaybackActionButtonArgs.contentText) },
                 icon = Icons.Filled.PlayArrow,
                 contentDescription = "Resume audio",
@@ -211,7 +203,7 @@ private fun TtsPlaybackActionButton(
             )
         }
         else -> {
-            EnclaveSecondaryIconButton(
+            EnclaveIconButton(
                 onClick = { ttsPlaybackActionButtonArgs.onPlayAudio(ttsPlaybackActionButtonArgs.contentText) },
                 icon = Icons.AutoMirrored.Filled.VolumeUp,
                 contentDescription = "Read aloud",
@@ -223,46 +215,15 @@ private fun TtsPlaybackActionButton(
 }
 
 @Composable
-private fun SourcesChip(onShowSources: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier
-                .padding(start = 4.dp)
-                .enclaveSurface(
-                    backgroundColor =
-                        EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
-                    borderColor = enclaveBorderColor(),
-                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
-                ).clickable { onShowSources() }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Link,
-            contentDescription = null,
-            tint = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.size(14.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "Sources",
-            style =
-                EnclaveThemeAccessor.spec.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                ),
-            color = EnclaveThemeAccessor.colors.textMuted,
-        )
-    }
-}
-
-@Composable
 private fun OverflowActionsMenu(
     messageId: String,
+    showSources: Boolean,
+    onShowSources: () -> Unit,
     onStatsClick: (String) -> Unit,
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
     Box {
-        EnclaveSecondaryIconButton(
+        EnclaveIconButton(
             onClick = { overflowExpanded = true },
             icon = Icons.Default.MoreVert,
             contentDescription = "More response actions",
@@ -279,20 +240,30 @@ private fun OverflowActionsMenu(
                     overflowExpanded = false
                     onStatsClick(messageId)
                 },
+                onShowSources =
+                    if (showSources) {
+                        {
+                            overflowExpanded = false
+                            onShowSources()
+                        }
+                    } else {
+                        null
+                    },
             )
         }
     }
 }
 
 /**
- * Overflow-menu item content for [AssistantResponseActionRow] (ENC-444):
- * the single definition of the items, shared by the production
+ * Overflow-menu item content for [AssistantResponseActionRow] (ENC-444,
+ * ENC-218): the single definition of the items, shared by the production
  * `DropdownMenu` and the screenshot staging so the goldens pin
  * production content.
  */
 @Composable
 internal fun AssistantResponseMenuContent(
     onStatsClick: () -> Unit,
+    onShowSources: (() -> Unit)? = null,
 ) {
     DropdownMenuItem(
         text = {
@@ -311,4 +282,23 @@ internal fun AssistantResponseMenuContent(
         },
         onClick = onStatsClick,
     )
+    if (onShowSources != null) {
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "Sources",
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Link,
+                    contentDescription = null,
+                    tint = EnclaveThemeAccessor.colors.textMuted,
+                )
+            },
+            onClick = onShowSources,
+        )
+    }
 }

@@ -150,6 +150,27 @@ private fun OverflowMenuSample() {
 }
 
 @Composable
+private fun OverflowMenuWithSourcesSample() {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(EnclaveThemeAccessor.colors.surfaceBase)
+                .padding(16.dp),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .width(260.dp)
+                    .enclaveMenuSurface()
+                    .padding(vertical = 8.dp),
+        ) {
+            AssistantResponseMenuContent(onStatsClick = {}, onShowSources = {})
+        }
+    }
+}
+
+@Composable
 private fun ChatTopBarOverflowMenuSample() {
     // Staged the same way as OverflowMenuSample, with the production
     // ChatTopBarOverflowMenuContent items (ENC-444).
@@ -325,6 +346,20 @@ fun OverflowMenuTonalLightPreview() {
 @Composable
 fun OverflowMenuTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) { OverflowMenuSample() }
+}
+
+@PreviewTest
+@Preview(name = "OverflowMenuWithSources Tonal Light", showBackground = true)
+@Composable
+fun OverflowMenuWithSourcesTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { OverflowMenuWithSourcesSample() }
+}
+
+@PreviewTest
+@Preview(name = "OverflowMenuWithSources Tonal Dark", showBackground = true)
+@Composable
+fun OverflowMenuWithSourcesTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { OverflowMenuWithSourcesSample() }
 }
 
 @PreviewTest

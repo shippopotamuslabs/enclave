@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.components.WebSearchSourceRow
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.ArtifactCard
+import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponseActionRow
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.CompletedStepRow
 
 /** Both-family goldens for migrated chat card/row surfaces (ENC-419). */
@@ -111,6 +112,61 @@ private fun ChatWebSearchRowSample() {
                     extracted = true,
                 ),
             onClick = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "AssistantResponseActionRow Tonal Light", showBackground = true)
+@Composable
+fun AssistantResponseActionRowTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        AssistantResponseActionRowSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "AssistantResponseActionRow Tonal Dark", showBackground = true)
+@Composable
+fun AssistantResponseActionRowTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        AssistantResponseActionRowSample()
+    }
+}
+
+@Composable
+private fun AssistantResponseActionRowSample() {
+    Column(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceBase).padding(start = 16.dp)) {
+        AssistantResponseActionRow(
+            message =
+                ChatMessage(
+                    id = "m-1",
+                    chatId = "c-1",
+                    role = MessageRole.Assistant,
+                    content = ContentUi(text = "Sample response text"),
+                    formattedTimestamp = "10:32 AM",
+                    indicatorState = IndicatorState.Complete(thinkingData = null),
+                    webSearchSources =
+                        listOf(
+                            WebSearchSourceUi(
+                                title = "Example Source",
+                                url = "https://example.com",
+                                content = "Snippet",
+                                extracted = true,
+                            ),
+                        ),
+                ),
+            contentText = "Sample response text",
+            isComplete = true,
+            hasTtsProviderAssigned = true,
+            isPlayingTts = false,
+            isLoadingTts = false,
+            isPausedTts = false,
+            onPlayAudio = {},
+            onPauseAudio = {},
+            onShareClick = {},
+            onShowSources = {},
+            onStatsClick = {},
         )
     }
 }
