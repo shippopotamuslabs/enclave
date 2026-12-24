@@ -50,12 +50,10 @@ internal fun parseProvidedModelsJson(raw: String?): ProvidedRosterSnapshot? {
                 is RosterEntryParse.Malformed -> null
             }
         }
-    return if (
-        entries.any { it is RosterEntryParse.Malformed } ||
-        defaults == null ||
-        allModelIds.size != allModelIds.toSet().size ||
-        models.isEmpty()
-    ) {
+    val payloadUnusable =
+        entries.any { it is RosterEntryParse.Malformed } || defaults == null
+    val rosterUnusable = allModelIds.size != allModelIds.toSet().size || models.isEmpty()
+    return if (payloadUnusable || rosterUnusable) {
         null
     } else {
         ProvidedRosterSnapshot(roster = models, defaultEnabledModelIds = defaults)
