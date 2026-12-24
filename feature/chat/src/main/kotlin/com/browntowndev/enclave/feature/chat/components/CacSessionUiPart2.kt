@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material3.Icon
@@ -128,7 +127,6 @@ internal fun ChooserBrowseContent(
         value = browseQuery,
         onValueChange = callbacks.onSearchQueryChange,
         placeholder = stringResource(R.string.cac_chooser_search),
-        shape = CircleShape,
     )
     ChooserSectionHeader(text = stringResource(R.string.cac_chooser_new_environment))
     ChooserNewEnvironmentSection(
