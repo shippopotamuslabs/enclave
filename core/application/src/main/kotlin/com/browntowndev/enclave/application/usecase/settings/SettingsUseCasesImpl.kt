@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCa
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderPort
@@ -96,7 +97,7 @@ class SettingsAssignmentUseCasesImpl
         override val resolveAssignedModelSelection: ResolveAssignedModelSelectionUseCase,
         override val observeEnabledModels: ObserveEnabledModelsUseCase,
         override val setModelEnabled: SetModelEnabledUseCase,
-        override val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase,
+        override val observeProvidedRoster: ObserveProvidedRosterUseCase,
     ) : SettingsAssignmentUseCases
 
 class SettingsDeletionUseCasesImpl

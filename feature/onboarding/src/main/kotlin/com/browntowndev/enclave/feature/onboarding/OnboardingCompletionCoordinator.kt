@@ -154,7 +154,12 @@ internal class OnboardingCompletionCoordinator(
     private suspend fun seedProvidedDefaultIfEntitled(latestState: OnboardingUiState): Boolean {
         if (latestState.flowMode != OnboardingFlowModeUi.FULL) return true
         if (currentPlanUi() != OnboardingPlanUi.ENTITLED) return true
-        val catalogModel = observeProvidedRoster.current().roster.firstOrNull() ?: return true
+        val snapshot = observeProvidedRoster.current()
+        // Prefer the first default-enabled roster entry (ENC-1042); fall
+        // back to the first roster entry when no default is marked.
+        val catalogModel =
+            snapshot.roster.firstOrNull { it.modelId in snapshot.defaultEnabledModelIds }
+                ?: snapshot.roster.firstOrNull() ?: return true
         val outcome =
             setDefaultModelUseCase(
                 modelType = ModelType.FAST,

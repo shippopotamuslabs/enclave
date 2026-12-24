@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import kotlinx.coroutines.Dispatchers
 
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -421,7 +422,7 @@ class FakeGetChatUseCase : GetChatUseCase(FakeChatPort()) {
 
 /** Flow-backed [GetChatCapablePresetsUseCase] fake (ENC-28). */
 class FakeGetChatCapablePresetsUseCase :
-    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort(), FakeProvidedCatalogPort()) {
+    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort(), ObserveProvidedRosterUseCase(FakeProvidedCatalogPort())) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))
     var callCount = 0

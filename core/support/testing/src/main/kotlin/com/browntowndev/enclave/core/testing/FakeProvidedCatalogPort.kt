@@ -2,7 +2,10 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * In-memory [ProvidedCatalogPort] fake mirroring [FakeEnabledModelsPort]
@@ -13,8 +16,14 @@ class FakeProvidedCatalogPort(
     initialRoster: List<ProvidedRosterModel> = emptyList(),
     initialDefaultEnabledModelIds: Set<String> = emptySet(),
 ) : ProvidedCatalogPort {
-    override val roster = MutableStateFlow(initialRoster)
-    override val defaultEnabledModelIds = MutableStateFlow(initialDefaultEnabledModelIds)
+    private val snapshotFlow =
+        MutableStateFlow(
+            ProvidedRosterSnapshot(
+                roster = initialRoster,
+                defaultEnabledModelIds = initialDefaultEnabledModelIds,
+            ),
+        )
+    override val snapshot: StateFlow<ProvidedRosterSnapshot> = snapshotFlow.asStateFlow()
 
     /** When non-null, [refresh] throws this exception. */
     var failure: Throwable? = null
@@ -23,13 +32,21 @@ class FakeProvidedCatalogPort(
     var refreshCalls: Int = 0
         private set
 
-    /** Replaces both snapshots immediately. */
+    /** Replaces the snapshot immediately. */
     fun seed(
         newRoster: List<ProvidedRosterModel>,
         newDefaultEnabledModelIds: Set<String> = newRoster.map { it.modelId }.toSet(),
     ) {
-        roster.value = newRoster
-        defaultEnabledModelIds.value = newDefaultEnabledModelIds
+        snapshotFlow.value =
+            ProvidedRosterSnapshot(
+                roster = newRoster,
+                defaultEnabledModelIds = newDefaultEnabledModelIds,
+            )
+    }
+
+    /** Replaces the snapshot with [newSnapshot] immediately. */
+    fun seedSnapshot(newSnapshot: ProvidedRosterSnapshot) {
+        snapshotFlow.value = newSnapshot
     }
 
     override suspend fun refresh() {

@@ -1033,7 +1033,9 @@ class FakeLogoutUseCase :
             GetTtsProvidersUseCase(FakeTtsProviderPort()),
             GetMediaProvidersUseCase(FakeMediaProviderPort()),
             FakeLocalImageGenerationCapability(),
-            com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
+            com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
+                com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
+            ),
         ),
         FakeCryptoManagerPort(),
         com.browntowndev.enclave.core.testing
@@ -1249,7 +1251,9 @@ class FakeDeleteAccountUseCase :
             GetTtsProvidersUseCase(FakeTtsProviderPort()),
             GetMediaProvidersUseCase(FakeMediaProviderPort()),
             FakeLocalImageGenerationCapability(),
-            com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
+            com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
+                com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
+            ),
         ),
         EnabledModelsGuard(FakeEnabledModelsPort()),
     ) {
@@ -1354,6 +1358,9 @@ internal fun fakeProvidedCatalogPort(): com.browntowndev.enclave.core.testing.Fa
                 modelId = id,
                 displayName = name,
                 isMultimodal = id != "deepseek/deepseek-chat-v3.1",
+                contextLength = 0,
+                promptUsdPerMillion = 0.0,
+                completionUsdPerMillion = 0.0,
                 supportsReasoning = true,
             )
         }

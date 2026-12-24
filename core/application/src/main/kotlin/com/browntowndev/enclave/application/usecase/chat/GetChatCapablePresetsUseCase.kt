@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -28,7 +28,7 @@ open class GetChatCapablePresetsUseCase
         private val apiModelRepository: ApiModelPort,
         private val authManager: AuthManagerPort,
         private val enabledModelsPort: EnabledModelsPort,
-        private val providedCatalogPort: ProvidedCatalogPort,
+        private val observeProvidedRoster: ObserveProvidedRosterUseCase,
     ) {
         /** Emits whenever local or API model catalogs change. */
         open operator fun invoke(): Flow<ChatCapablePresets> =
@@ -47,11 +47,8 @@ open class GetChatCapablePresetsUseCase
                         enabledState = enabledState,
                     )
                 },
-                combine(
-                    providedCatalogPort.roster,
-                    providedCatalogPort.defaultEnabledModelIds,
-                ) { roster, defaultEnabledModelIds -> roster to defaultEnabledModelIds },
-            ) { inputs, rosterAndDefaults ->
+                observeProvidedRoster(),
+            ) { inputs, snapshot ->
                 ChatCapablePresets(
                     localAssets = inputs.localAssets,
                     apiAssets = inputs.apiAssets,
@@ -61,8 +58,8 @@ open class GetChatCapablePresetsUseCase
                         providedAssetsFor(
                             authState = inputs.authState,
                             enabledState = inputs.enabledState,
-                            roster = rosterAndDefaults.first,
-                            defaultEnabledModelIds = rosterAndDefaults.second,
+                            roster = snapshot.roster,
+                            defaultEnabledModelIds = snapshot.defaultEnabledModelIds,
                         ),
                 )
             }

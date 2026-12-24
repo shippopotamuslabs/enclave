@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLocalModelConfigurationsDao
@@ -67,21 +68,31 @@ class ActiveModelProviderImplTest {
                 mediaProviderDao = mediaProviderDao,
                 ttsProviderDao = ttsProviderDao,
                 localEncryption = localEncryption,
-                providedCatalogPort =
-                    FakeProvidedCatalogPort(
+                observeProvidedRoster =
+                    ObserveProvidedRosterUseCase(
+                        FakeProvidedCatalogPort(
                         initialRoster =
                             listOf(
                                 ProvidedRosterModel(
                                     modelId = "openai/gpt-5",
                                     displayName = "OpenAI: GPT-5",
                                     isMultimodal = true,
+                                    contextLength = 0,
+                                    promptUsdPerMillion = 0.0,
+                                    completionUsdPerMillion = 0.0,
+                                    supportsReasoning = false,
                                 ),
                                 ProvidedRosterModel(
                                     modelId = "anthropic/claude-sonnet-4.5",
                                     displayName = "Anthropic: Claude Sonnet 4.5",
                                     isMultimodal = true,
+                                    contextLength = 0,
+                                    promptUsdPerMillion = 0.0,
+                                    completionUsdPerMillion = 0.0,
+                                    supportsReasoning = false,
                                 ),
                             ),
+                        ),
                     ),
             )
     }

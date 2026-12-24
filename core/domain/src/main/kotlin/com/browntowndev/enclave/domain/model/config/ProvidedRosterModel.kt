@@ -15,11 +15,22 @@ data class ProvidedRosterModel(
     /** Mirrors the roster `capabilities.vision` flag. */
     val isMultimodal: Boolean,
     /** Mirrors the roster `contextLength` value. */
-    val contextLength: Int = 0,
+    val contextLength: Int,
     /** Mirrors the roster `pricing.promptUsdPerMillion` value. */
-    val promptUsdPerMillion: Double = 0.0,
+    val promptUsdPerMillion: Double,
     /** Mirrors the roster `pricing.completionUsdPerMillion` value. */
-    val completionUsdPerMillion: Double = 0.0,
+    val completionUsdPerMillion: Double,
     /** Mirrors the roster `capabilities.reasoning` flag. */
-    val supportsReasoning: Boolean = false,
+    val supportsReasoning: Boolean,
+)
+
+/**
+ * One atomic snapshot of the Provided roster plus its default-enabled
+ * set (ENC-1042). The single [ProvidedRosterSnapshot] replaces two
+ * separate flows so readers never observe a roster paired with a
+ * stale default-enabled set.
+ */
+data class ProvidedRosterSnapshot(
+    val roster: List<ProvidedRosterModel> = emptyList(),
+    val defaultEnabledModelIds: Set<String> = emptySet(),
 )

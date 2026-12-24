@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCa
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -30,7 +30,7 @@ open class AutoAssignLocalModelsUseCase
         private val getTtsProvidersUseCase: GetTtsProvidersUseCase,
         private val getMediaProvidersUseCase: GetMediaProvidersUseCase,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
-        private val providedCatalogPort: ProvidedCatalogPort,
+        private val observeProvidedRoster: ObserveProvidedRosterUseCase,
     ) {
         open suspend operator fun invoke() {
             val currentAssignments = getDefaultModelsUseCase().first().associateBy { it.modelType }
@@ -54,7 +54,7 @@ open class AutoAssignLocalModelsUseCase
                             mediaProviders,
                             capabilities,
                             providedRosterModelIds =
-                                providedCatalogPort.roster.value.map { it.modelId }.toSet(),
+                                observeProvidedRoster.current().roster.map { it.modelId }.toSet(),
                         )
                     ) {
                         return@forEach

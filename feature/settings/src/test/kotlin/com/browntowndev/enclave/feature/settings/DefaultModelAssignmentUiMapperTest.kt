@@ -67,6 +67,10 @@ class DefaultModelAssignmentUiMapperTest {
                             modelId = "openai/gpt-5",
                             displayName = "OpenAI: GPT-5",
                             isMultimodal = true,
+                            contextLength = 0,
+                            promptUsdPerMillion = 0.0,
+                            completionUsdPerMillion = 0.0,
+                            supportsReasoning = false,
                         ),
                     ),
             )

@@ -22,6 +22,7 @@ import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
@@ -56,11 +57,19 @@ class GetChatCapablePresetsUseCaseTest {
                             modelId = "openai/gpt-5",
                             displayName = "OpenAI: GPT-5",
                             isMultimodal = true,
+                            contextLength = 0,
+                            promptUsdPerMillion = 0.0,
+                            completionUsdPerMillion = 0.0,
+                            supportsReasoning = false,
                         ),
                         ProvidedRosterModel(
                             modelId = "anthropic/claude-sonnet-4.5",
                             displayName = "Anthropic: Claude Sonnet 4.5",
                             isMultimodal = true,
+                            contextLength = 0,
+                            promptUsdPerMillion = 0.0,
+                            completionUsdPerMillion = 0.0,
+                            supportsReasoning = false,
                         ),
                     ),
                 initialDefaultEnabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
@@ -71,7 +80,7 @@ class GetChatCapablePresetsUseCaseTest {
                 apiRepo,
                 authManager,
                 enabledModelsPort,
-                providedCatalogPort,
+                ObserveProvidedRosterUseCase(providedCatalogPort),
             )
     }
 

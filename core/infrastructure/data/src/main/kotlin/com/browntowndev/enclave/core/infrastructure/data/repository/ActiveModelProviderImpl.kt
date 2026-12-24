@@ -2,7 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
-import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
@@ -32,7 +33,7 @@ class ActiveModelProviderImpl
         private val mediaProviderDao: MediaProviderDao,
         private val ttsProviderDao: TtsProviderDao,
         private val localEncryption: LocalDataEncryptionService,
-        private val providedCatalogPort: ProvidedCatalogPort,
+        private val observeProvidedRoster: ObserveProvidedRosterUseCase,
     ) : ActiveModelProviderPort {
         private val delegate =
             ActiveModelProviderImplDelegate(
@@ -58,7 +59,7 @@ class ActiveModelProviderImpl
                 return buildProvidedConfiguration(
                     catalogId = catalogId,
                     displayName =
-                        providedCatalogPort.findByModelId(catalogId)?.displayName ?: catalogId,
+                        findProvidedModel(catalogId)?.displayName ?: catalogId,
                 )
             }
 
@@ -98,15 +99,18 @@ class ActiveModelProviderImpl
             buildProvidedConfiguration(
                 catalogId = override.configId.value,
                 displayName = override.displayName.takeIf { it.isNotBlank() }
-                    ?: providedCatalogPort.findByModelId(override.configId.value)?.displayName
+                    ?: findProvidedModel(override.configId.value)?.displayName
                     ?: override.configId.value,
             )
+
+        private fun findProvidedModel(modelId: String?): ProvidedRosterModel? =
+            observeProvidedRoster.current().roster.firstOrNull { it.modelId == modelId }
 
         private fun buildProvidedConfiguration(
             catalogId: String,
             displayName: String,
         ): ActiveModelConfiguration {
-            val catalogModel = providedCatalogPort.findByModelId(catalogId)
+            val catalogModel = findProvidedModel(catalogId)
             return ActiveModelConfiguration(
                 id = ProvidedModelConfigurationId(catalogId),
                 isLocal = false,

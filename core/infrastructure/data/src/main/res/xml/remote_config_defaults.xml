@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   ENC-1042 / ENC-1053: shipped Remote Config defaults. This file is the
-  ONLY bundled roster copy in the app. Its values must equal the
-  published `provided_models_json` Remote Config parameter defaults:
-  the current six-model roster, with defaultEnabledIds carrying the
-  six ids (today an unseeded allowlist falls back to the full roster,
-  and the first-toggle baseline is the full roster id set).
+  ONLY bundled roster copy in the app. These defaults seed both paths:
+  the in-app snapshot until the first successful fetch-and-activate,
+  and the Remote Config SDK defaults. Today the defaults list all six
+  models, with defaultEnabledIds carrying the same six ids, and the
+  values must equal the published `provided_models_json` parameter
+  default.
 -->
 <defaults>
     <entry key="provided_models_json">

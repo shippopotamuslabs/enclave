@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
@@ -37,7 +38,7 @@ private class FakeAutoAssignLocalModelsUseCase :
         getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderPort()),
         getMediaProvidersUseCase = GetMediaProvidersUseCase(FakeMediaProviderPort()),
         capabilityPort = FakeLocalImageGenerationCapability(),
-        providedCatalogPort = FakeProvidedCatalogPort(),
+        observeProvidedRoster = ObserveProvidedRosterUseCase(FakeProvidedCatalogPort()),
     ) {
     var invokeCallCount = 0
 

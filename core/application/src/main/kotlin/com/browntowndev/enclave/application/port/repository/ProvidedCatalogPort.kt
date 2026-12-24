@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.repository
 
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -8,19 +9,18 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * Remote Config is the single source of truth on both sides; the
  * production implementation lives in `:core:infrastructure:data`.
- * No Firebase types appear in this contract.
+ * No Firebase types appear in this contract. The roster and the
+ * default-enabled set travel in one atomic [ProvidedRosterSnapshot]
+ * so consumers never read a mismatched pair.
  */
 interface ProvidedCatalogPort {
-    /** The current Provided roster rows, in roster order. */
-    val roster: StateFlow<List<ProvidedRosterModel>>
-
-    /** Model ids the roster marks default-enabled (the seeding set). */
-    val defaultEnabledModelIds: StateFlow<Set<String>>
+    /** The current Provided roster snapshot, in roster order. */
+    val snapshot: StateFlow<ProvidedRosterSnapshot>
 
     /** Fetches and activates the latest Remote Config values. */
     suspend fun refresh()
 
     /** Looks up one roster row by model id in the current snapshot. */
     fun findByModelId(modelId: String?): ProvidedRosterModel? =
-        roster.value.firstOrNull { it.modelId == modelId }
+        snapshot.value.roster.firstOrNull { it.modelId == modelId }
 }
