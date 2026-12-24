@@ -3,9 +3,11 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 import androidx.work.Data
 import androidx.work.WorkInfo
 import androidx.work.workDataOf
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
@@ -184,5 +186,48 @@ class EmbeddingProgressManagerTest {
             ),
             runningOverridesFailed,
         )
+    }
+
+    @Test
+    fun `persisted failed work logs diagnostics once per failure and resets after idle`() {
+        val failedId = UUID.randomUUID()
+        val failedInfo =
+            WorkInfo(
+                id = failedId,
+                state = WorkInfo.State.FAILED,
+                tags = emptySet(),
+                outputData = workDataOf(InitialSyncWorker.KEY_PROGRESS_STATUS to "Entitlement state unknown"),
+                progress = Data.EMPTY,
+                runAttemptCount = 1,
+                generation = 0,
+            )
+        val loggingPort = FakeLoggingPort()
+        val tracker = SyncFailureLogTracker(loggingPort)
+
+        val failedSnapshot = computeSyncIndexingSnapshot(listOf(failedInfo), emptyList())
+        tracker.onSnapshot(failedSnapshot)
+
+        assertEquals(
+            SyncIndexingStatus.Failed(
+                phase = SyncIndexingPhase.CLOUD_SYNC,
+                reason = "Entitlement state unknown",
+            ),
+            failedSnapshot.status,
+        )
+        assertEquals(1, loggingPort.warningCalls.size)
+        val (_, msg) = loggingPort.warningCalls.single()
+        assertTrue(msg.contains("CLOUD_SYNC"))
+        assertTrue(msg.contains(failedId.toString()))
+        assertTrue(msg.contains("attempts=1"))
+        assertTrue(msg.contains("Entitlement state unknown"))
+
+        // Duplicate emission with the same failed WorkInfo must not spam logs.
+        tracker.onSnapshot(computeSyncIndexingSnapshot(listOf(failedInfo), listOf(workInfo(WorkInfo.State.ENQUEUED))))
+        assertEquals(1, loggingPort.warningCalls.size)
+
+        // Transitioning through Idle resets deduplication so a subsequent failure logs.
+        tracker.onSnapshot(computeSyncIndexingSnapshot(emptyList(), emptyList()))
+        tracker.onSnapshot(failedSnapshot)
+        assertEquals(2, loggingPort.warningCalls.size)
     }
 }

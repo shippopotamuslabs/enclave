@@ -4,6 +4,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,9 +23,11 @@ open class EmbeddingProgressManager
     constructor(
         private val workManager: WorkManager,
         @ApplicationScope private val externalScope: CoroutineScope,
+        private val loggingPort: LoggingPort,
     ) : EmbeddingProgressPort {
         private val _syncIndexingStatus = MutableStateFlow<SyncIndexingStatus>(SyncIndexingStatus.Idle)
         override val syncIndexingStatus: StateFlow<SyncIndexingStatus> = _syncIndexingStatus.asStateFlow()
+        private val failureLogTracker = SyncFailureLogTracker(loggingPort)
 
         init {
             externalScope.launch {
@@ -31,27 +35,79 @@ open class EmbeddingProgressManager
                     workManager.getWorkInfosForUniqueWorkFlow(CloudSyncTrigger.WORK_INITIAL_SYNC),
                     workManager.getWorkInfosForUniqueWorkFlow(CloudSyncTrigger.WORK_EMBEDDING_REGEN),
                 ) { initialInfos, regenInfos ->
-                    computeSyncIndexingStatus(initialInfos, regenInfos)
-                }.collect { status ->
-                    _syncIndexingStatus.value = status
+                    computeSyncIndexingSnapshot(initialInfos, regenInfos)
+                }.collect { snapshot ->
+                    failureLogTracker.onSnapshot(snapshot)
+                    _syncIndexingStatus.value = snapshot.status
                 }
             }
         }
     }
 
-@Suppress("ReturnCount")
+internal class SyncFailureLogTracker(
+    private val loggingPort: LoggingPort,
+) {
+    private var lastLoggedFailureKey: FailedWorkKey? = null
+
+    fun onSnapshot(snapshot: SyncIndexingSnapshot) {
+        val status = snapshot.status
+        if (status !is SyncIndexingStatus.Failed) {
+            lastLoggedFailureKey = null
+            return
+        }
+        val key =
+            FailedWorkKey(
+                phase = status.phase,
+                workId = snapshot.failedWorkId,
+                reason = status.reason,
+            )
+        if (key == lastLoggedFailureKey) return
+        lastLoggedFailureKey = key
+        // SettingsUiStateAssemblerPart4 deliberately hides raw exception text
+        // behind generic copy (ENC-1088), so log the persisted WorkInfo reason
+        // whenever a FAILED entry is observed across restarts (ENC-1040).
+        loggingPort.warning(
+            TAG,
+            "Observed failed ${status.phase} work id=${snapshot.failedWorkId} " +
+                "attempts=${snapshot.failedAttempts} reason=${status.reason ?: "<none>"}",
+        )
+    }
+
+    private data class FailedWorkKey(
+        val phase: SyncIndexingPhase,
+        val workId: UUID?,
+        val reason: String?,
+    )
+
+    companion object {
+        private const val TAG = "EmbeddingProgressManager"
+    }
+}
+
+internal data class SyncIndexingSnapshot(
+    val status: SyncIndexingStatus,
+    val failedWorkId: UUID? = null,
+    val failedAttempts: Int = 0,
+)
+
 internal fun computeSyncIndexingStatus(
     initialInfos: List<WorkInfo>,
     regenInfos: List<WorkInfo>,
-): SyncIndexingStatus {
+): SyncIndexingStatus = computeSyncIndexingSnapshot(initialInfos, regenInfos).status
+
+@Suppress("ReturnCount")
+internal fun computeSyncIndexingSnapshot(
+    initialInfos: List<WorkInfo>,
+    regenInfos: List<WorkInfo>,
+): SyncIndexingSnapshot {
     val runningInitial = initialInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
     if (runningInitial != null) {
-        return runningInitialStatus(runningInitial)
+        return SyncIndexingSnapshot(runningInitialStatus(runningInitial))
     }
 
     val runningRegen = regenInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
     if (runningRegen != null) {
-        return runningRegenStatus(runningRegen)
+        return SyncIndexingSnapshot(runningRegenStatus(runningRegen))
     }
 
     val failedInitial = initialInfos.firstOrNull { it.state == WorkInfo.State.FAILED }
@@ -60,9 +116,14 @@ internal fun computeSyncIndexingStatus(
             failedInitial.outputData
                 .getString(InitialSyncWorker.KEY_PROGRESS_STATUS)
                 ?.takeIf { it.isNotBlank() }
-        return SyncIndexingStatus.Failed(
-            phase = SyncIndexingPhase.CLOUD_SYNC,
-            reason = reason,
+        return SyncIndexingSnapshot(
+            status =
+                SyncIndexingStatus.Failed(
+                    phase = SyncIndexingPhase.CLOUD_SYNC,
+                    reason = reason,
+                ),
+            failedWorkId = failedInitial.id,
+            failedAttempts = failedInitial.runAttemptCount,
         )
     }
 
@@ -72,13 +133,18 @@ internal fun computeSyncIndexingStatus(
             failedRegen.outputData
                 .getString(EmbeddingRegenerationWorker.KEY_ERROR)
                 ?.takeIf { it.isNotBlank() }
-        return SyncIndexingStatus.Failed(
-            phase = SyncIndexingPhase.EMBEDDING_INDEXING,
-            reason = reason,
+        return SyncIndexingSnapshot(
+            status =
+                SyncIndexingStatus.Failed(
+                    phase = SyncIndexingPhase.EMBEDDING_INDEXING,
+                    reason = reason,
+                ),
+            failedWorkId = failedRegen.id,
+            failedAttempts = failedRegen.runAttemptCount,
         )
     }
 
-    return SyncIndexingStatus.Idle
+    return SyncIndexingSnapshot(SyncIndexingStatus.Idle)
 }
 
 private fun runningInitialStatus(runningInitial: WorkInfo): SyncIndexingStatus.Running {

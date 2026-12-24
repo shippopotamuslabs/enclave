@@ -164,7 +164,10 @@ class InitialSyncWorkerTest {
 
             val result = worker.doWork()
 
-            assertEquals(ListenableWorker.Result.failure(), result)
+            assertEquals(
+                ListenableWorker.Result.failure(workDataOf(InitialSyncWorker.KEY_PROGRESS_STATUS to "origin_uid_mismatch")),
+                result,
+            )
             assertEquals(0, cloudSyncPort.count("syncAll"))
             assertEquals(0, cloudSyncPort.count("startListening"))
         }
