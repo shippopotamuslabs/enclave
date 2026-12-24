@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Chooser-sheet standard (ENC-1146): action rows live in a grouped rounded
@@ -35,7 +36,7 @@ import androidx.compose.ui.unit.dp
  * current selection). No chooser-sheet action renders as a naked text line.
  *
  * ENC-1069: the container is the Material 3 [Surface] primitive at the
- * medium (cards/panels) shape with the former `surfaceVariant` fill; the
+ * spec panel shape with the former `surfaceVariant` fill; the
  * shape clip keeps row ripples inside the group corners exactly as the
  * former clip+background did. Rows keep the shared scaffold below (48dp
  * minimum, 16dp/12dp padding): `selectable` needs a selected state this API
@@ -49,8 +50,8 @@ fun EnclaveChooserGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth().clip(EnclaveThemeAccessor.shapes.panel),
+        shape = EnclaveThemeAccessor.shapes.panel,
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {

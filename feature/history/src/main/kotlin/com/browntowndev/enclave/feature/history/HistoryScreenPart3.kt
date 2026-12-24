@@ -248,7 +248,6 @@ private fun ChatOptionRow(
 ) {
     EnclaveActionRow(
         title = title,
-        icon = icon,
         onClick = onClick,
         modifier = modifier,
         titleColor = contentColor,

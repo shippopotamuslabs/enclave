@@ -280,7 +280,7 @@ private fun VideoSettingsSection(
                     EnclaveSegmentedControl(
                         options = caps.supportedVideoResolutions,
                         selectedIndex =
-                            caps.supportedVideoResolutions.indexOf(settings.videoResolution).coerceAtLeast(0),
+                            segmentedSelectedIndex(caps.supportedVideoResolutions, settings.videoResolution),
                         onOptionSelected = { index ->
                             onUpdateSettings(
                                 settings.copy(videoResolution = caps.supportedVideoResolutions[index]),
@@ -355,7 +355,7 @@ private fun ImageQualitySetting(
         ) {
             EnclaveSegmentedControl(
                 options = qualityOptions,
-                selectedIndex = qualityOptions.indexOf(settings.quality.displayName).coerceAtLeast(0),
+                selectedIndex = segmentedSelectedIndex(qualityOptions, settings.quality.displayName),
                 onOptionSelected = { index ->
                     val qualityDisplayName = qualityOptions[index]
                     val quality =
@@ -388,7 +388,7 @@ private fun ImageResolutionSetting(
                     ?: resolutionOptions.first()
             EnclaveSegmentedControl(
                 options = resolutionOptions,
-                selectedIndex = resolutionOptions.indexOf(selectedResolution).coerceAtLeast(0),
+                selectedIndex = segmentedSelectedIndex(resolutionOptions, selectedResolution),
                 onOptionSelected = { index ->
                     onUpdateSettings(settings.copy(imageResolution = resolutionOptions[index]))
                 },
@@ -416,7 +416,7 @@ private fun ImageStepsSetting(
         ) {
             EnclaveSegmentedControl(
                 options = stepOptions,
-                selectedIndex = stepOptions.indexOf(selectedStep).coerceAtLeast(0),
+                selectedIndex = segmentedSelectedIndex(stepOptions, selectedStep),
                 onOptionSelected = { index ->
                     onUpdateSettings(settings.copy(diffusionSteps = stepOptions[index].toInt()))
                 },

@@ -44,7 +44,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 @Composable
 fun EnclaveActionRow(
     title: String,
-    icon: ImageVector,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -69,10 +69,9 @@ fun EnclaveActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (leadingContent != null) {
-                leadingContent()
-            } else {
-                EnclaveIconTile(icon = icon, contentDescription = null)
+            when {
+                leadingContent != null -> leadingContent()
+                icon != null -> EnclaveIconTile(icon = icon, contentDescription = null)
             }
             Text(
                 text = title,

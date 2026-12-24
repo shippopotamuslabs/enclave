@@ -843,7 +843,7 @@ class ModifierLastKonsistTest {
                     "lot(prompt:InFeatureOptionalPackPromptUi?=,actions:InFeatureOptionalPackAc" +
                     "tions=,modifier:Modifier=Modifier,topPadding:Dp=0.dp)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveActionRow(title:" +
-                    "String=,icon:ImageVector=,onClick:()->Unit=,modifier:Modifier=Modifier,ena" +
+                    "String=,icon:ImageVector?=null,onClick:()->Unit=,modifier:Modifier=Modifier,ena" +
                     "bled:Boolean=true,titleColor:Color=MaterialTheme.colorScheme.onSurface," +
                     "containerColor:Color=MaterialTheme.colorScheme.surface,leadingContent:(()" +
                     "->Unit)?=null)",
@@ -950,8 +950,8 @@ class ModifierLastKonsistTest {
                     "=99)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSurface(modifier" +
                     ":Modifier=Modifier,color:Color=MaterialTheme.colorScheme.surface,shape:Sha" +
-                    "pe=EnclaveThemeAccessor.shapes.panel,borderColor:Color?=null,withShadow:Bo" +
-                    "olean=false,outlined:Boolean=false,content:BoxScope.()->Unit=)",
+                    "pe=EnclaveThemeAccessor.shapes.panel,borderColor:Color?=null,outlined:Boole" +
+                    "an=false,content:BoxScope.()->Unit=)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow" +
                     "(onDelete:()->Unit=,modifier:Modifier=Modifier,gesturesEnabled:Boolean=tru" +
                     "e,deleteContentDescription:String=\"Delete\",content:()->Unit=)",

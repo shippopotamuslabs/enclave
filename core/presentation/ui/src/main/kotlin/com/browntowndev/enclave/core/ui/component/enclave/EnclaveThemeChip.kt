@@ -52,7 +52,7 @@ fun EnclaveThemeChip(
 
     Card(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 52.dp),
+        modifier = modifier,
         shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
         colors =
             CardDefaults.cardColors(

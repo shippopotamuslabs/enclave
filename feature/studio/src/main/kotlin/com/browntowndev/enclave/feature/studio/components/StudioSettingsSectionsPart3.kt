@@ -47,6 +47,14 @@ internal fun VideoDurationControl(
     }
 }
 
+/** Selected duration label shared by the slider and pills controls. */
+private fun selectedDurationLabel(settings: StudioVideoSettingsUi, durationOptions: List<String>): String =
+    settings.apiDuration
+        ?: durationOptions.firstOrNull { token ->
+            token.removeSuffix("s").toIntOrNull() == settings.videoDuration
+        }
+        ?: "${settings.videoDuration}s"
+
 @Composable
 private fun VideoDurationSlider(
     settings: StudioVideoSettingsUi,
@@ -54,13 +62,8 @@ private fun VideoDurationSlider(
     onUpdateSettings: (StudioVideoSettingsUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selectedLabel =
-        settings.apiDuration
-            ?: durationOptions.firstOrNull { token ->
-                token.removeSuffix("s").toIntOrNull() == settings.videoDuration
-            }
-            ?: "${settings.videoDuration}s"
-    val selectedIndex = durationOptions.indexOf(selectedLabel).coerceAtLeast(0)
+    val selectedLabel = selectedDurationLabel(settings, durationOptions)
+    val selectedIndex = segmentedSelectedIndex(durationOptions, selectedLabel)
     val sliderSteps = (durationOptions.size - 2).coerceAtLeast(0)
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -107,15 +110,10 @@ private fun VideoDurationPills(
     onUpdateSettings: (StudioVideoSettingsUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selectedLabel =
-        settings.apiDuration
-            ?: durationOptions.firstOrNull { token ->
-                token.removeSuffix("s").toIntOrNull() == settings.videoDuration
-            }
-            ?: "${settings.videoDuration}s"
+    val selectedLabel = selectedDurationLabel(settings, durationOptions)
     EnclaveSegmentedControl(
         options = durationOptions,
-        selectedIndex = durationOptions.indexOf(selectedLabel).coerceAtLeast(0),
+        selectedIndex = segmentedSelectedIndex(durationOptions, selectedLabel),
         onOptionSelected = { index ->
             val durationStr = durationOptions[index]
             val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
@@ -252,7 +250,6 @@ internal fun SettingsCard(
                 .fillMaxWidth()
                 .clip(shape),
         color = EnclaveThemeAccessor.colors.surfaceRaised,
-        withShadow = false,
         shape = shape,
     ) {
         content()

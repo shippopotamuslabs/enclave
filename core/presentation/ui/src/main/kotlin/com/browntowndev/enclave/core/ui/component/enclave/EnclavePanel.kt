@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -38,15 +37,7 @@ fun EnclavePanel(
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
-        border =
-            if (outlined) {
-                BorderStroke(
-                    width = EnclaveThemeAccessor.surfacePolicy.outlinedBorderWidth,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-            } else {
-                null
-            },
+        border = enclaveOutlinedBorder(outlined = outlined, color = null),
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }

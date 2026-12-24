@@ -21,34 +21,22 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * filled by default; [outlined] draws the 1dp outline-role border
  * (`outlineVariant`, the bridge's `borderSubtle` tier) in [borderColor] when
  * given. A [Box] inside the primitive preserves the former `BoxScope`
- * content receiver. [withShadow] is retained for source compatibility; the
- * hard offset shadow drew only under the deleted Neo family, so the Material
- * wrapper ignores it. Census: the only production caller
- * (`SettingsCard`) passes neither [outlined] nor [withShadow]; the outlined
- * variant is exercised by the surface screenshot goldens.
+ * content receiver. Census: the only production caller (`SettingsCard`)
+ * does not pass [outlined]; the outlined variant is exercised by the
+ * surface screenshot goldens.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-// ENC-1069 (UnusedParameter): withShadow retained for source compatibility; the Tonal filled treatment draws no hard shadow, so the Material wrapper ignores it.
-@Suppress("LongParameterList", "UnusedParameter")
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun EnclaveSurface(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surface,
     shape: Shape = EnclaveThemeAccessor.shapes.panel,
     borderColor: Color? = null,
-    withShadow: Boolean = false,
     outlined: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val border =
-        if (outlined) {
-            BorderStroke(
-                width = EnclaveThemeAccessor.surfacePolicy.outlinedBorderWidth,
-                color = borderColor ?: MaterialTheme.colorScheme.outlineVariant,
-            )
-        } else {
-            null
-        }
+    val border = enclaveOutlinedBorder(outlined = outlined, color = borderColor)
     Surface(
         modifier = modifier,
         shape = shape,
@@ -59,6 +47,22 @@ fun EnclaveSurface(
         Box(content = content)
     }
 }
+
+/**
+ * Shared outlined-border construction for [EnclaveSurface] and
+ * `EnclavePanel`: when [outlined] is true, the spec-policy width in [color]
+ * (or the `outlineVariant` role by default); otherwise null (borderless).
+ */
+@Composable
+internal fun enclaveOutlinedBorder(outlined: Boolean, color: Color?): BorderStroke? =
+    if (outlined) {
+        BorderStroke(
+            width = EnclaveThemeAccessor.surfacePolicy.outlinedBorderWidth,
+            color = color ?: MaterialTheme.colorScheme.outlineVariant,
+        )
+    } else {
+        null
+    }
 
 @Preview(showBackground = true)
 @Composable
