@@ -18,9 +18,10 @@ import {
     UPSTREAM_ERROR_MESSAGE,
     upstreamErrorMessage,
 } from './byokModelDiscovery';
-import { isRecord, runByokGate } from './byokShared';
+import { isRecord, nonNegativeFiniteNumber, runByokGate } from './byokShared';
 import { BYOK_PROVIDER_MATRIX, byokAuthHeader } from './byokProviderMatrix';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
+import { CatalogModel, CatalogResolution } from './providedRoster';
 import {
     getDefaultUpstreamKeyResolver,
     UpstreamKeyResolver,
@@ -37,7 +38,8 @@ import {
  * body is ignored. The server fetches the live models list, maps it
  * through the shared OpenRouter normalization, caches it in-process,
  * and returns `{models}`. The curated roster lives in Remote Config
- * (`providedRoster.ts`); metering acceptance is a separate ticket.
+ * (`providedRoster.ts`); metering acceptance is ENC-1044 (the same
+ * cache/fetch seam resolves non-curated models for the proxy).
  *
  * Normalization extension beyond `normalizeProviderModels` is limited
  * to fields evidenced in the live payload (curl of
@@ -79,20 +81,18 @@ export function createInMemoryLiveCatalogCache(): LiveCatalogCache {
     };
 }
 
-export interface ProvidedLiveCatalogDeps {
+export interface ProvidedLiveCatalogDeps extends LiveCatalogFetchDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
     assertEntitled: (uid: string) => Promise<void>;
     rateLimiter: CallableRateLimiter;
-    upstreamKey: UpstreamKeyResolver;
-    upstreamFetch: typeof fetch;
-    cache: LiveCatalogCache;
-    nowMs: () => number;
 }
 
 /**
  * Maps the live OpenRouter payload to the Provided catalog list:
  * the shared `normalizeProviderModels('openrouter', …)` shape plus
  * `maxOutputTokens` from `top_provider.max_completion_tokens`.
+ * The shared normalization also carries `cacheReadUsdPerMillion`
+ * from `pricing.input_cache_read` (ENC-1044).
  */
 export function normalizeOpenRouterLiveModels(payload: unknown): DiscoveredModel[] {
     const models = normalizeProviderModels('openrouter', payload);
@@ -153,7 +153,7 @@ const retryInFlightByCache = new WeakMap<
 >();
 
 function fetchLiveModelsRetryShared(
-    deps: ProvidedLiveCatalogDeps,
+    deps: LiveCatalogFetchDeps,
     rawKey: string,
     uid: string,
 ): Promise<LiveFetchOutcome> {
@@ -176,7 +176,7 @@ function fetchLiveModelsRetryShared(
 }
 
 async function fetchLiveModels(
-    deps: ProvidedLiveCatalogDeps,
+    deps: LiveCatalogFetchDeps,
     rawKey: string,
     uid: string,
 ): Promise<LiveFetchOutcome> {
@@ -225,7 +225,7 @@ async function fetchLiveModels(
 }
 
 async function fetchLiveModelsShared(
-    deps: ProvidedLiveCatalogDeps,
+    deps: LiveCatalogFetchDeps,
     rawKey: string,
     uid: string,
 ): Promise<{ outcome: LiveFetchOutcome; originatorKey: string }> {
@@ -238,6 +238,154 @@ async function fetchLiveModelsShared(
     });
     inFlightByCache.set(deps.cache, { promise: pending, rawKey });
     return { outcome: await pending, originatorKey: rawKey };
+}
+
+/** Deps the shared live-catalog fetch seam needs (ENC-1044). */
+export interface LiveCatalogFetchDeps {
+    upstreamKey: UpstreamKeyResolver;
+    upstreamFetch: typeof fetch;
+    cache: LiveCatalogCache;
+    nowMs: () => number;
+}
+
+export type LiveCatalogResolution =
+    | { kind: 'ok'; models: DiscoveredModel[] }
+    | { kind: 'error'; status: number; message: string; retryAfter?: string }
+    | { kind: 'key_not_provisioned' };
+
+/**
+ * The one live-catalog fetch seam (ENC-1044): resolves the caller's
+ * server-held key, reads the shared cache, and on a miss fetches
+ * through the deduped path above. The HTTP handler and the inference
+ * proxy's metering fallback both go through here — no second fetch
+ * mechanism and no second cache. Generic key-resolution failures
+ * throw (callers map them); key-not-provisioned and upstream failures
+ * return as discriminated outcomes.
+ */
+export async function resolveLiveCatalogModels(
+    deps: LiveCatalogFetchDeps,
+    uid: string,
+): Promise<LiveCatalogResolution> {
+    // Resolve the caller's key before consulting the cache so an
+    // entitled caller without a provisioned key gets the same
+    // failure on every instance, warm or cold.
+    let rawKey: string;
+    try {
+        rawKey = (await deps.upstreamKey(uid)).rawKey;
+    } catch (error) {
+        // KeyNotProvisionedError carries code 'key_not_provisioned',
+        // so the code check alone covers it.
+        if (httpErrorCode(error) === 'key_not_provisioned') {
+            return { kind: 'key_not_provisioned' };
+        }
+        throw error;
+    }
+    const cached = deps.cache.read(deps.nowMs());
+    if (cached !== undefined) {
+        return { kind: 'ok', models: cached };
+    }
+    const shared = await fetchLiveModelsShared(deps, rawKey, uid);
+    let outcome = shared.outcome;
+    // A waiter with its own key must not inherit the originator's
+    // revoked-key 401/403: retry once with its own key. Other
+    // shared failures stay shared.
+    if (
+        outcome.kind === 'error' &&
+        (outcome.status === 401 || outcome.status === 403) &&
+        rawKey !== shared.originatorKey
+    ) {
+        outcome = await fetchLiveModelsRetryShared(deps, rawKey, uid);
+    }
+    if (outcome.kind === 'error') {
+        return {
+            kind: 'error',
+            status: outcome.status,
+            message: outcome.message,
+            ...(outcome.retryAfter !== undefined ? { retryAfter: outcome.retryAfter } : {}),
+        };
+    }
+    return { kind: 'ok', models: outcome.models };
+}
+
+function positiveIntOrZero(value: number | undefined): number {
+    return value !== undefined && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/**
+ * Builds the metering `CatalogModel` for a live model (ENC-1044).
+ * Returns undefined when prompt or completion pricing is missing or
+ * invalid — pricing absence fails closed: the proxy rejects the model
+ * as not in catalog before any reservation or upstream call.
+ */
+export function catalogModelFromLiveModel(model: DiscoveredModel): CatalogModel | undefined {
+    const prompt = nonNegativeFiniteNumber(model.promptUsdPerMillion);
+    const completion = nonNegativeFiniteNumber(model.completionUsdPerMillion);
+    if (!model.id || prompt === undefined || completion === undefined) {
+        return undefined;
+    }
+    // ENC-1044 text gate (proxy path only, not BYOK discovery): a
+    // model whose published modality is present and does not include
+    // text (image/audio-only) never enters token-priced settle.
+    // Absent modality keeps current acceptance.
+    if (model.modality !== undefined && !model.modality.includes('text')) {
+        return undefined;
+    }
+    const cacheRead = nonNegativeFiniteNumber(model.cacheReadUsdPerMillion);
+    return {
+        modelId: model.id,
+        upstreamId: model.id,
+        displayName: model.name && model.name.length > 0 ? model.name : model.id,
+        enabled: true,
+        contextLength: positiveIntOrZero(model.contextWindowTokens),
+        maxOutputTokens: positiveIntOrZero(model.maxOutputTokens),
+        capabilities: {
+            vision: model.isMultimodal ?? false,
+            reasoning: false,
+            tools: false,
+        },
+        pricing: {
+            promptUsdPerMillion: prompt,
+            completionUsdPerMillion: completion,
+            ...(cacheRead !== undefined ? { cacheReadUsdPerMillion: cacheRead } : {}),
+        },
+    };
+}
+
+/** Live-model resolver the inference proxy consults after a roster miss.
+ * Typed with the neutral `CatalogResolution` (ENC-1044); it never
+ * yields `disabled`. */
+export interface ProvidedLiveModelResolver {
+    resolveLiveCatalogModel(uid: string, modelId: string): Promise<CatalogResolution>;
+}
+
+/**
+ * Resolver over the shared fetch seam (ENC-1044): a fetch/key failure
+ * is `unavailable` (the proxy maps it to its 502 path), a model absent
+ * from the live catalog — or present without usable pricing — is
+ * `not_found` (the proxy maps it to `model_not_in_catalog`).
+ */
+export function createProvidedLiveModelResolver(
+    deps: LiveCatalogFetchDeps,
+): ProvidedLiveModelResolver {
+    return {
+        async resolveLiveCatalogModel(uid: string, modelId: string): Promise<CatalogResolution> {
+            let resolution: LiveCatalogResolution;
+            try {
+                resolution = await resolveLiveCatalogModels(deps, uid);
+            } catch {
+                return { kind: 'unavailable' };
+            }
+            if (resolution.kind !== 'ok') {
+                return { kind: 'unavailable' };
+            }
+            const live = resolution.models.find((model) => model.id === modelId);
+            if (!live) {
+                return { kind: 'not_found' };
+            }
+            const model = catalogModelFromLiveModel(live);
+            return model ? { kind: 'found', model } : { kind: 'not_found' };
+        },
+    };
 }
 
 export async function handleProvidedLiveCatalogRequest(
@@ -267,46 +415,19 @@ export async function handleProvidedLiveCatalogRequest(
         return;
     }
     try {
-        // Resolve the caller's key before consulting the cache so an
-        // entitled caller without a provisioned key gets the same
-        // 403 on every instance, warm or cold.
-        let rawKey: string;
-        try {
-            rawKey = (await deps.upstreamKey(uid)).rawKey;
-        } catch (error) {
-            // KeyNotProvisionedError carries code 'key_not_provisioned',
-            // so the code check alone covers it.
-            if (httpErrorCode(error) === 'key_not_provisioned') {
-                sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
-                return;
-            }
-            throw error;
-        }
-        const cached = deps.cache.read(deps.nowMs());
-        if (cached !== undefined) {
-            res.status(200).json({ models: cached });
+        const resolution = await resolveLiveCatalogModels(deps, uid);
+        if (resolution.kind === 'key_not_provisioned') {
+            sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
             return;
         }
-        const shared = await fetchLiveModelsShared(deps, rawKey, uid);
-        let outcome = shared.outcome;
-        // A waiter with its own key must not inherit the originator's
-        // revoked-key 401/403: retry once with its own key. Other
-        // shared failures stay shared.
-        if (
-            outcome.kind === 'error' &&
-            (outcome.status === 401 || outcome.status === 403) &&
-            rawKey !== shared.originatorKey
-        ) {
-            outcome = await fetchLiveModelsRetryShared(deps, rawKey, uid);
-        }
-        if (outcome.kind === 'error') {
-            if (outcome.retryAfter !== undefined) {
-                res.setHeader?.('Retry-After', outcome.retryAfter);
+        if (resolution.kind === 'error') {
+            if (resolution.retryAfter !== undefined) {
+                res.setHeader?.('Retry-After', resolution.retryAfter);
             }
-            sendError(res, outcome.status, 'upstream_error', outcome.message);
+            sendError(res, resolution.status, 'upstream_error', resolution.message);
             return;
         }
-        res.status(200).json({ models: outcome.models });
+        res.status(200).json({ models: resolution.models });
     } catch {
         if (res.headersSent) {
             return;
@@ -318,8 +439,37 @@ export async function handleProvidedLiveCatalogRequest(
 
 let defaultCache: LiveCatalogCache | undefined;
 
-function defaultProvidedLiveCatalogDeps(): ProvidedLiveCatalogDeps {
+/**
+ * The process-wide live catalog cache (ENC-1044): the HTTP catalog
+ * endpoint and the inference proxy's metering fallback share this
+ * one instance — never a second cache.
+ */
+export function getDefaultLiveCatalogCache(): LiveCatalogCache {
     defaultCache ??= createInMemoryLiveCatalogCache();
+    return defaultCache;
+}
+
+let defaultProvidedLiveModelResolver: ProvidedLiveModelResolver | undefined;
+
+/**
+ * Memoized live-model resolver beside the cache getter, mirroring
+ * `getDefaultProvidedRosterSource` (ENC-1044): production wiring
+ * must not rebuild the resolver (and its deps) on every request.
+ */
+export function getDefaultProvidedLiveModelResolver(): ProvidedLiveModelResolver {
+    defaultProvidedLiveModelResolver ??= createProvidedLiveModelResolver({
+        // Lazy delegate (mirrors the roster source's lazy fetch): the
+        // default key resolver's env check runs at call time, not at
+        // composition time.
+        upstreamKey: (uid, options) => getDefaultUpstreamKeyResolver()(uid, options),
+        upstreamFetch: fetch,
+        cache: getDefaultLiveCatalogCache(),
+        nowMs: () => Date.now(),
+    });
+    return defaultProvidedLiveModelResolver;
+}
+
+function defaultProvidedLiveCatalogDeps(): ProvidedLiveCatalogDeps {
     return {
         verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: assertUserEntitled,
@@ -328,7 +478,7 @@ function defaultProvidedLiveCatalogDeps(): ProvidedLiveCatalogDeps {
         },
         upstreamKey: getDefaultUpstreamKeyResolver(),
         upstreamFetch: fetch,
-        cache: defaultCache,
+        cache: getDefaultLiveCatalogCache(),
         nowMs: () => Date.now(),
     };
 }

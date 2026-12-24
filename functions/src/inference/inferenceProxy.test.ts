@@ -3,7 +3,13 @@ import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import { InMemoryKeyProvisioningRepository } from './keyProvisioning';
-import { handleInferenceProxyRequest, InferenceProxyDeps, validateCatalogRequest } from './inferenceProxy';
+import {
+    cachedTokensFromUsage,
+    handleInferenceProxyRequest,
+    InferenceProxyDeps,
+    settleMicroUsd,
+    validateCatalogRequest,
+} from './inferenceProxy';
 import {
     InferenceProxyRequestLike,
     InferenceProxyResponseLike,
@@ -15,6 +21,12 @@ import {
 } from './usageLedger';
 import { createUsageMeter, UsageMeter } from './usageMeter';
 import { CatalogModel, ProvidedRosterSource } from './providedRoster';
+import {
+    createInMemoryLiveCatalogCache,
+    createProvidedLiveModelResolver,
+    normalizeOpenRouterLiveModels,
+    ProvidedLiveModelResolver,
+} from './providedLiveCatalog';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
@@ -165,12 +177,16 @@ const GPT5_MODEL: CatalogModel = {
     pricing: { promptUsdPerMillion: 1.25, completionUsdPerMillion: 10.0 },
 };
 
-/** Fake RC-backed roster source (ENC-1042): enabled entries only resolve. */
+/** Fake RC-backed roster source (ENC-1042): enabled entries resolve
+ * found, disabled rows resolve disabled (ENC-1044 R1 MAJOR). */
 function fakeRosterSource(models: CatalogModel[] = [GPT5_MODEL]): ProvidedRosterSource {
     return {
         resolveCatalogModel: async (modelId) => {
-            const model = models.find((m) => m.modelId === modelId && m.enabled);
-            return model ? { kind: 'found', model } : { kind: 'not_found' };
+            const model = models.find((m) => m.modelId === modelId);
+            if (!model) {
+                return { kind: 'not_found' };
+            }
+            return model.enabled ? { kind: 'found', model } : { kind: 'disabled' };
         },
     };
 }
@@ -1340,6 +1356,704 @@ describe('inferenceProxy (ENC-740)', () => {
                 { uid: 'alice', keyHash: 'hash-1' },
                 { uid: 'alice', keyHash: 'hash-2' },
             ]);
+        });
+    });
+
+    describe('non-curated live metering (ENC-1044)', () => {
+        const LIVE_MODEL_ID = 'acme/live-model';
+        const NO_CACHE_MODEL_ID = 'acme/no-cache-rate';
+        const UNPRICED_MODEL_ID = 'acme/unpriced';
+        const NO_PROMPT_PRICING_MODEL_ID = 'acme/no-prompt-pricing';
+        const NO_COMPLETION_PRICING_MODEL_ID = 'acme/no-completion-pricing';
+        const ZERO_PRICED_MODEL_ID = 'acme/zero-priced';
+        const IMAGE_ONLY_MODEL_ID = 'acme/image-only';
+
+        function livePayload(): unknown {
+            return {
+                data: [
+                    {
+                        id: LIVE_MODEL_ID,
+                        name: 'Acme Live',
+                        context_length: 128000,
+                        architecture: { modality: 'text->text' },
+                        pricing: {
+                            prompt: '0.000003',
+                            completion: '0.000015',
+                            input_cache_read: '0.0000003',
+                        },
+                        top_provider: { max_completion_tokens: 4096 },
+                    },
+                    {
+                        id: NO_CACHE_MODEL_ID,
+                        name: 'Acme No Cache Rate',
+                        context_length: 128000,
+                        architecture: { modality: 'text->text' },
+                        pricing: { prompt: '0.000003', completion: '0.000015' },
+                        top_provider: { max_completion_tokens: 4096 },
+                    },
+                    {
+                        id: UNPRICED_MODEL_ID,
+                        name: 'Acme Unpriced',
+                        context_length: 128000,
+                        architecture: { modality: 'text->text' },
+                        pricing: { prompt: '-1', completion: '0.000015' },
+                        top_provider: { max_completion_tokens: 4096 },
+                    },
+                    {
+                        id: NO_PROMPT_PRICING_MODEL_ID,
+                        name: 'Acme No Prompt Pricing',
+                        context_length: 128000,
+                        architecture: { modality: 'text->text' },
+                        pricing: { completion: '0.000015' },
+                        top_provider: { max_completion_tokens: 4096 },
+                    },
+                    {
+                        id: NO_COMPLETION_PRICING_MODEL_ID,
+                        name: 'Acme No Completion Pricing',
+                        context_length: 128000,
+                        architecture: { modality: 'text->text' },
+                        pricing: { prompt: '0.000003' },
+                        top_provider: { max_completion_tokens: 4096 },
+                    },
+                    {
+                        id: ZERO_PRICED_MODEL_ID,
+                        name: 'Acme Zero Priced',
+                        context_length: 128000,
+                        architecture: { modality: 'text->text' },
+                        pricing: {
+                            prompt: '0',
+                            completion: '0',
+                            input_cache_read: '0',
+                        },
+                        top_provider: { max_completion_tokens: 4096 },
+                    },
+                    {
+                        id: IMAGE_ONLY_MODEL_ID,
+                        name: 'Acme Image Only',
+                        context_length: 128000,
+                        architecture: { modality: 'image->image' },
+                        pricing: {
+                            prompt: '0.000003',
+                            completion: '0.000015',
+                            input_cache_read: '0.0000003',
+                        },
+                        top_provider: { max_completion_tokens: 4096 },
+                    },
+                ],
+            };
+        }
+
+        function makeLiveResolver(
+            mode: 'ok' | 'throw' = 'ok',
+            upstreamKey: () => Promise<{ rawKey: string; fromCache: boolean }> = async () => ({
+                rawKey: RAW_KEY,
+                fromCache: false,
+            }),
+        ): {
+            resolver: ProvidedLiveModelResolver;
+            calls: () => number;
+        } {
+            let calls = 0;
+            const upstreamFetch = (async () => {
+                calls += 1;
+                if (mode === 'throw') {
+                    throw new Error('live catalog network down');
+                }
+                return new Response(JSON.stringify(livePayload()), { status: 200 });
+            }) as typeof fetch;
+            const resolver = createProvidedLiveModelResolver({
+                upstreamKey,
+                upstreamFetch,
+                cache: createInMemoryLiveCatalogCache(),
+                nowMs: () => 1_700_000_000_000,
+            });
+            return { resolver, calls: () => calls };
+        }
+
+        async function runLiveModel(
+            modelId: string,
+            chatResponse: Response,
+            resolver: ProvidedLiveModelResolver,
+        ): Promise<{ res: FakeResponse; harness: Harness }> {
+            const harness = makeDeps({ providedLiveCatalog: resolver }, [chatResponse]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: modelId,
+                        messages: [{ role: 'user', content: 'hi' }],
+                    },
+                }),
+                harness.deps,
+            );
+            return { res, harness };
+        }
+
+        it('live normalization carries the cache-read rate in USD per million', () => {
+            const models = normalizeOpenRouterLiveModels(livePayload());
+            const live = models.find((m) => m.id === LIVE_MODEL_ID);
+            expect(live?.promptUsdPerMillion).to.equal(3);
+            expect(live?.completionUsdPerMillion).to.equal(15);
+            expect(live?.cacheReadUsdPerMillion).to.equal(0.3);
+            const noCache = models.find((m) => m.id === NO_CACHE_MODEL_ID);
+            expect(noCache?.cacheReadUsdPerMillion).to.equal(undefined);
+            const unpriced = models.find((m) => m.id === UNPRICED_MODEL_ID);
+            expect(unpriced?.promptUsdPerMillion).to.equal(undefined);
+        });
+
+        it('accepts a non-curated live model and meters reserve and settle at live prices', async () => {
+            const { resolver, calls } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                LIVE_MODEL_ID,
+                jsonResponse(200, {
+                    id: 'x',
+                    choices: [],
+                    usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 },
+                }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(200);
+            expect(harness.fetch.calls).to.have.lengthOf(1);
+            const sentBody = JSON.parse(harness.fetch.calls[0].init.body ?? '{}') as Record<
+                string,
+                unknown
+            >;
+            expect(sentBody.model).to.equal(LIVE_MODEL_ID);
+            expect(calls()).to.equal(1);
+            // Reserve: ceil(1.25 * (1 prompt token * $3/M + 4096 cap * $15/M))
+            // = ceil(76803.75) = 76804 micro-USD.
+            // Settle (no upstream cost): 1000*3 + 500*15 = 10500 micro-USD.
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry).to.deep.include({
+                kind: 'tokens',
+                model: LIVE_MODEL_ID,
+                inputTokens: 1000,
+                outputTokens: 500,
+                reservedMicroUsd: 76804,
+                costMicroUsd: 10500,
+                status: 'completed',
+                reservationId: 'res-1',
+            });
+            const summary = await harness.ledger.getSummary('alice', PERIOD_KEY);
+            expect(summary?.settledTokensMicroUsd).to.equal(10500);
+            expect(summary?.reservedTokensMicroUsd).to.equal(0);
+        });
+
+        it('settles cached tokens at the cache-read rate when published', async () => {
+            const { resolver } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                LIVE_MODEL_ID,
+                jsonResponse(200, {
+                    id: 'x',
+                    choices: [],
+                    usage: {
+                        prompt_tokens: 1000,
+                        completion_tokens: 500,
+                        total_tokens: 1500,
+                        // Deliberately wrong upstream cost: the server-side
+                        // token-priced settle must override it.
+                        cost: 0.999999,
+                        prompt_tokens_details: { cached_tokens: 400 },
+                    },
+                }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(200);
+            // (1000-400)*3 + 400*0.3 + 500*15 = 1800 + 120 + 7500 = 9420.
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.costMicroUsd).to.equal(9420);
+            expect(entry?.reservedMicroUsd).to.equal(76804);
+            const summary = await harness.ledger.getSummary('alice', PERIOD_KEY);
+            expect(summary?.settledTokensMicroUsd).to.equal(9420);
+        });
+
+        it('settles cached tokens at the prompt rate when no cache rate is published', async () => {
+            const { resolver } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                NO_CACHE_MODEL_ID,
+                jsonResponse(200, {
+                    id: 'x',
+                    choices: [],
+                    usage: {
+                        prompt_tokens: 1000,
+                        completion_tokens: 500,
+                        total_tokens: 1500,
+                        cost: 0.999999,
+                        prompt_tokens_details: { cached_tokens: 400 },
+                    },
+                }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(200);
+            // (1000-400)*3 + 400*3 (prompt-rate fallback) + 500*15 = 10500.
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.costMicroUsd).to.equal(10500);
+            expect(entry?.reservedMicroUsd).to.equal(76804);
+        });
+
+        it('rejects a model in neither roster nor live catalog with no chat call or reservation', async () => {
+            const { resolver, calls } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                'acme/unknown',
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(calls()).to.equal(1);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('rejects a live model with invalid negative prompt pricing (-1) fail-closed, with no chat call or reservation', async () => {
+            const { resolver, calls } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                UNPRICED_MODEL_ID,
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(calls()).to.equal(1);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('live fetch failure for a non-roster model fails closed at 502 with no chat call', async () => {
+            const { resolver, calls } = makeLiveResolver('throw');
+            const { res, harness } = await runLiveModel(
+                LIVE_MODEL_ID,
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(502);
+            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(calls()).to.equal(1);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('roster model still resolves and meters when the live fetch would fail', async () => {
+            const { resolver, calls } = makeLiveResolver('throw');
+            const harness = makeDeps({ providedLiveCatalog: resolver }, [
+                jsonResponse(200, {
+                    id: 'x',
+                    choices: [],
+                    usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8, cost: 0.0004 },
+                }),
+            ]);
+            const res = await run(makeRequest(), harness.deps);
+
+            expect(res.statusCode).to.equal(200);
+            expect(calls()).to.equal(0);
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.costMicroUsd).to.equal(400);
+            expect(entry?.reservedMicroUsd).to.equal(204802);
+        });
+
+        it('curated roster settle is unchanged by cached tokens when no cache rate exists', async () => {
+            const { resolver, calls } = makeLiveResolver();
+            const harness = makeDeps({ providedLiveCatalog: resolver }, [
+                jsonResponse(200, {
+                    id: 'x',
+                    choices: [],
+                    usage: {
+                        prompt_tokens: 1000,
+                        completion_tokens: 500,
+                        total_tokens: 1500,
+                        cost: 0.0012,
+                        prompt_tokens_details: { cached_tokens: 400 },
+                    },
+                }),
+            ]);
+            const res = await run(makeRequest(), harness.deps);
+
+            expect(res.statusCode).to.equal(200);
+            expect(calls()).to.equal(0);
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.costMicroUsd).to.equal(1200);
+        });
+
+        it('disabled roster model present in live catalog stays 400 and never consults live (ENC-1044 R1 MAJOR)', async () => {
+            let liveCalls = 0;
+            const countingResolver: ProvidedLiveModelResolver = {
+                resolveLiveCatalogModel: async () => {
+                    liveCalls += 1;
+                    return {
+                        kind: 'found',
+                        model: {
+                            ...GPT5_MODEL,
+                            pricing: {
+                                promptUsdPerMillion: 3,
+                                completionUsdPerMillion: 15,
+                                cacheReadUsdPerMillion: 0.3,
+                            },
+                        },
+                    };
+                },
+            };
+            const harness = makeDeps(
+                {
+                    providedRoster: fakeRosterSource([{ ...GPT5_MODEL, enabled: false }]),
+                    providedLiveCatalog: countingResolver,
+                },
+                [jsonResponse(200, { id: 'x', choices: [], usage: {} })],
+            );
+            const res = await run(makeRequest(), harness.deps);
+
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(liveCalls).to.equal(0);
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('supplied-but-incomplete live fallback is 502, never a silent 400 (ENC-1044 R1 #6)', async () => {
+            const { resolver } = makeLiveResolver();
+            const body = {
+                model: LIVE_MODEL_ID,
+                messages: [{ role: 'user', content: 'hi' }],
+            };
+            const missingUid = await validateCatalogRequest(body, fakeRosterSource([]), {
+                resolver,
+                uid: undefined as unknown as string,
+            });
+            expect(missingUid).to.deep.include({ ok: false, status: 502, code: 'upstream_error' });
+            const missingResolver = await validateCatalogRequest(body, fakeRosterSource([]), {
+                resolver: undefined as unknown as ProvidedLiveModelResolver,
+                uid: 'alice',
+            });
+            expect(missingResolver).to.deep.include({
+                ok: false,
+                status: 502,
+                code: 'upstream_error',
+            });
+        });
+
+        it('settles Responses-shaped usage at token-priced rates incl. cache discount (ENC-1044 R1 #1)', async () => {
+            const { resolver } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                LIVE_MODEL_ID,
+                jsonResponse(200, {
+                    id: 'x',
+                    choices: [],
+                    usage: {
+                        input_tokens: 1000,
+                        output_tokens: 500,
+                        input_tokens_details: { cached_tokens: 400 },
+                    },
+                }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(200);
+            // (1000-400)*3 + 400*0.3 + 500*15 = 9420, no upstream cost.
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.costMicroUsd).to.equal(9420);
+        });
+
+        it('zero-priced live model keeps a positive upstream cost over a 0 token price (ENC-1044 R1 #2)', async () => {
+            const { resolver } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                ZERO_PRICED_MODEL_ID,
+                jsonResponse(200, {
+                    id: 'x',
+                    choices: [],
+                    usage: {
+                        prompt_tokens: 1000,
+                        completion_tokens: 500,
+                        cost: 0.0012,
+                        prompt_tokens_details: { cached_tokens: 400 },
+                    },
+                }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(200);
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.costMicroUsd).to.equal(1200);
+        });
+
+        it('zero-priced live model with no upstream cost settles 0 (ENC-1044 R1 #2)', async () => {
+            const { resolver } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                ZERO_PRICED_MODEL_ID,
+                jsonResponse(200, {
+                    id: 'x',
+                    choices: [],
+                    usage: {
+                        prompt_tokens: 1000,
+                        completion_tokens: 500,
+                        prompt_tokens_details: { cached_tokens: 400 },
+                    },
+                }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(200);
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.costMicroUsd).to.equal(0);
+            expect(entry?.status).to.equal('completed');
+        });
+
+        it('rejects an image-only live model before reservation (ENC-1044 R1 #3)', async () => {
+            const { resolver, calls } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                IMAGE_ONLY_MODEL_ID,
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(calls()).to.equal(1);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('rejects a live model omitting prompt pricing entirely, with no chat call or reservation', async () => {
+            const { resolver, calls } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                NO_PROMPT_PRICING_MODEL_ID,
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(calls()).to.equal(1);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('rejects a live model omitting completion pricing entirely, with no chat call or reservation', async () => {
+            const { resolver, calls } = makeLiveResolver();
+            const { res, harness } = await runLiveModel(
+                NO_COMPLETION_PRICING_MODEL_ID,
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(calls()).to.equal(1);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('roster model publishing a cache rate token-prices cached tokens (ENC-1044 R1 #9)', async () => {
+            const rosterWithCache: CatalogModel = {
+                ...GPT5_MODEL,
+                pricing: {
+                    promptUsdPerMillion: 1.25,
+                    completionUsdPerMillion: 10.0,
+                    cacheReadUsdPerMillion: 0.125,
+                },
+            };
+            const harness = makeDeps(
+                { providedRoster: fakeRosterSource([rosterWithCache]) },
+                [
+                    jsonResponse(200, {
+                        id: 'x',
+                        choices: [],
+                        usage: {
+                            prompt_tokens: 1000,
+                            completion_tokens: 500,
+                            cost: 0.999999,
+                            prompt_tokens_details: { cached_tokens: 400 },
+                        },
+                    }),
+                ],
+            );
+            const res = await run(makeRequest(), harness.deps);
+
+            expect(res.statusCode).to.equal(200);
+            // (1000-400)*1.25 + 400*0.125 + 500*10 = 750 + 50 + 5000 = 5800.
+            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.costMicroUsd).to.equal(5800);
+        });
+
+        it('key_not_provisioned on the live path is 502 upstream_error with no reservation (ENC-1044 R1 #11)', async () => {
+            const { resolver } = makeLiveResolver('ok', async () => {
+                throw new KeyNotProvisionedError();
+            });
+            const { res, harness } = await runLiveModel(
+                LIVE_MODEL_ID,
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(502);
+            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('generic upstreamKey failure on the live path is 502 upstream_error with no reservation (ENC-1044 R1 #11)', async () => {
+            const { resolver } = makeLiveResolver('ok', async () => {
+                throw new Error('secret store down');
+            });
+            const { res, harness } = await runLiveModel(
+                LIVE_MODEL_ID,
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
+                resolver,
+            );
+
+            expect(res.statusCode).to.equal(502);
+            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+    });
+
+    describe('settleMicroUsd truth table (ENC-1044 R1 #5)', () => {
+        const baseModel = (cacheRead?: number): CatalogModel => ({
+            modelId: 'acme/truth',
+            upstreamId: 'acme/truth',
+            displayName: 'Acme Truth',
+            enabled: true,
+            contextLength: 128000,
+            maxOutputTokens: 4096,
+            capabilities: { vision: false, reasoning: false, tools: false },
+            pricing: {
+                promptUsdPerMillion: 3,
+                completionUsdPerMillion: 15,
+                ...(cacheRead !== undefined ? { cacheReadUsdPerMillion: cacheRead } : {}),
+            },
+        });
+        const cachedUsage = {
+            prompt_tokens: 1000,
+            completion_tokens: 500,
+            prompt_tokens_details: { cached_tokens: 400 },
+        };
+        const plainUsage = { prompt_tokens: 1000, completion_tokens: 500 };
+        // Token-priced plain: 1000*3 + 500*15 = 10500.
+        // Token-priced cached at cache rate 0.3: 600*3 + 400*0.3 + 500*15 = 9420.
+        // Token-priced cached at prompt fallback: 10500.
+
+        it('roster + no cache rate + cached -> upstream cost', () => {
+            expect(settleMicroUsd(baseModel(), 'roster', cachedUsage, 1200)).to.equal(1200);
+        });
+
+        it('roster + cache rate + cached -> token-priced', () => {
+            expect(settleMicroUsd(baseModel(0.3), 'roster', cachedUsage, 999999)).to.equal(9420);
+        });
+
+        it('live + cached with cache rate -> token-priced', () => {
+            expect(settleMicroUsd(baseModel(0.3), 'live', cachedUsage, 999999)).to.equal(9420);
+        });
+
+        it('live + cached without cache rate -> token-priced at prompt fallback', () => {
+            expect(settleMicroUsd(baseModel(), 'live', cachedUsage, 999999)).to.equal(10500);
+        });
+
+        it('live + no upstream cost -> token-priced', () => {
+            expect(settleMicroUsd(baseModel(0.3), 'live', plainUsage, undefined)).to.equal(10500);
+            expect(settleMicroUsd(baseModel(), 'live', plainUsage, undefined)).to.equal(10500);
+        });
+
+        it('roster + no upstream cost -> undefined (estimate path)', () => {
+            expect(settleMicroUsd(baseModel(0.3), 'roster', plainUsage, undefined)).to.equal(undefined);
+            expect(settleMicroUsd(baseModel(), 'roster', cachedUsage, undefined)).to.equal(undefined);
+        });
+
+        it('live with upstream cost and no cached tokens -> upstream cost', () => {
+            expect(settleMicroUsd(baseModel(0.3), 'live', plainUsage, 1200)).to.equal(1200);
+        });
+
+        it('zero token price does not discard a positive upstream cost (ENC-1044 R1 #2)', () => {
+            const zero = baseModel(0);
+            zero.pricing.promptUsdPerMillion = 0;
+            zero.pricing.completionUsdPerMillion = 0;
+            expect(settleMicroUsd(zero, 'live', cachedUsage, 1200)).to.equal(1200);
+            expect(settleMicroUsd(zero, 'roster', cachedUsage, 1200)).to.equal(1200);
+        });
+
+        it('zero token price with no upstream cost settles 0 (ENC-1044 R1 #2)', () => {
+            const zero = baseModel(0);
+            zero.pricing.promptUsdPerMillion = 0;
+            zero.pricing.completionUsdPerMillion = 0;
+            expect(settleMicroUsd(zero, 'live', cachedUsage, undefined)).to.equal(0);
+            expect(settleMicroUsd(zero, 'live', plainUsage, undefined)).to.equal(0);
+        });
+
+        it('accepts Responses-shaped totals as aliases (ENC-1044 R1 #1)', () => {
+            const responsesUsage = {
+                input_tokens: 1000,
+                output_tokens: 500,
+                input_tokens_details: { cached_tokens: 400 },
+            };
+            expect(settleMicroUsd(baseModel(0.3), 'live', responsesUsage, undefined)).to.equal(9420);
+            expect(settleMicroUsd(baseModel(0.3), 'roster', responsesUsage, 999999)).to.equal(9420);
+        });
+
+        it('missing usage totals fall back to the upstream cost', () => {
+            expect(settleMicroUsd(baseModel(0.3), 'live', {}, 1200)).to.equal(1200);
+            expect(settleMicroUsd(baseModel(0.3), 'live', undefined, 1200)).to.equal(1200);
+            expect(settleMicroUsd(undefined, 'live', cachedUsage, 1200)).to.equal(1200);
+        });
+    });
+
+    describe('cachedTokensFromUsage fallbacks (ENC-1044 R1 #10)', () => {
+        it('reads prompt_tokens_details.cached_tokens', () => {
+            expect(
+                cachedTokensFromUsage({
+                    prompt_tokens: 1000,
+                    prompt_tokens_details: { cached_tokens: 400 },
+                }),
+            ).to.equal(400);
+        });
+
+        it('falls back to input_tokens_details.cached_tokens', () => {
+            expect(
+                cachedTokensFromUsage({
+                    input_tokens: 1000,
+                    input_tokens_details: { cached_tokens: 250 },
+                }),
+            ).to.equal(250);
+        });
+
+        it('falls back to top-level cache_read_input_tokens', () => {
+            expect(
+                cachedTokensFromUsage({ prompt_tokens: 1000, cache_read_input_tokens: 300 }),
+            ).to.equal(300);
+        });
+
+        it('clamps cached tokens to the prompt_tokens total', () => {
+            expect(
+                cachedTokensFromUsage({
+                    prompt_tokens: 100,
+                    prompt_tokens_details: { cached_tokens: 400 },
+                }),
+            ).to.equal(100);
+        });
+
+        it('clamps cached tokens to the input_tokens total', () => {
+            expect(
+                cachedTokensFromUsage({
+                    input_tokens: 100,
+                    input_tokens_details: { cached_tokens: 400 },
+                }),
+            ).to.equal(100);
+        });
+
+        it('returns undefined when no cached count is reported', () => {
+            expect(cachedTokensFromUsage({ prompt_tokens: 100 })).to.equal(undefined);
+            expect(cachedTokensFromUsage(undefined)).to.equal(undefined);
         });
     });
 });

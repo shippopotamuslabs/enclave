@@ -74,6 +74,43 @@ describe('parseProvidedModelsJson', () => {
         expect(parseProvidedModelsJson(undefined)).to.equal(undefined);
     });
 
+    it('carries a valid cacheReadUsdPerMillion onto the CatalogModel (ENC-1044 R1 #9)', () => {
+        const withCache = {
+            ...GPT5,
+            pricing: {
+                promptUsdPerMillion: 1.25,
+                completionUsdPerMillion: 10.0,
+                cacheReadUsdPerMillion: 0.125,
+            },
+        };
+        const parsed = parseProvidedModelsJson(
+            JSON.stringify({ roster: [withCache], defaultEnabledIds: [] }),
+        );
+        expect(parsed?.roster[0].pricing.cacheReadUsdPerMillion).to.equal(0.125);
+        expect(parsed?.roster[0].pricing.promptUsdPerMillion).to.equal(1.25);
+        expect(parsed?.roster[0].pricing.completionUsdPerMillion).to.equal(10.0);
+    });
+
+    it('drops an invalid cacheReadUsdPerMillion and keeps the row (ENC-1044 R1 #4)', () => {
+        for (const badCacheRead of ['bad', -1, null]) {
+            const bad = {
+                ...GPT5,
+                pricing: {
+                    promptUsdPerMillion: 1.25,
+                    completionUsdPerMillion: 10.0,
+                    cacheReadUsdPerMillion: badCacheRead,
+                },
+            };
+            const parsed = parseProvidedModelsJson(
+                JSON.stringify({ roster: [bad], defaultEnabledIds: [] }),
+            );
+            expect(parsed, `cacheRead=${String(badCacheRead)}`).to.not.equal(undefined);
+            expect(parsed?.roster[0].pricing.promptUsdPerMillion).to.equal(1.25);
+            expect(parsed?.roster[0].pricing.completionUsdPerMillion).to.equal(10.0);
+            expect(parsed?.roster[0].pricing).to.not.have.property('cacheReadUsdPerMillion');
+        }
+    });
+
     // Parity cases (ENC-1042): mirror ProvidedRosterJsonParserTest exactly.
 
     it('parity: malformed disabled row makes the whole payload unavailable', () => {
@@ -352,7 +389,44 @@ describe('createProvidedRosterSource', () => {
         ]);
         expect(calls).to.equal(1);
         expect(a.kind).to.equal('found');
-        expect(b).to.deep.equal({ kind: 'not_found' });
+        expect(b).to.deep.equal({ kind: 'disabled' });
+    });
+
+    it('resolves a disabled row as disabled and an absent row as not_found (ENC-1044 R1 MAJOR)', async () => {
+        const source = createProvidedRosterSource({
+            fetchTemplateJson: async () => rosterJson(),
+            nowMs: () => 1000,
+        });
+        expect(await source.resolveCatalogModel('acme/disabled-model')).to.deep.equal({
+            kind: 'disabled',
+        });
+        expect(await source.resolveCatalogModel('nope/nope')).to.deep.equal({
+            kind: 'not_found',
+        });
+        const found = await source.resolveCatalogModel('openai/gpt-5');
+        expect(found.kind).to.equal('found');
+    });
+
+    it('invalid cacheRead row still parses and resolves without a cache rate (ENC-1044 R1 #4)', async () => {
+        const bad = {
+            ...GPT5,
+            pricing: {
+                promptUsdPerMillion: 1.25,
+                completionUsdPerMillion: 10.0,
+                cacheReadUsdPerMillion: 'bad',
+            },
+        };
+        const source = createProvidedRosterSource({
+            fetchTemplateJson: async () =>
+                JSON.stringify({ roster: [bad], defaultEnabledIds: [] }),
+            nowMs: () => 1000,
+        });
+        const resolution = await source.resolveCatalogModel('openai/gpt-5');
+        expect(resolution.kind).to.equal('found');
+        if (resolution.kind === 'found') {
+            expect(resolution.model.pricing.cacheReadUsdPerMillion).to.equal(undefined);
+            expect(resolution.model.pricing.promptUsdPerMillion).to.equal(1.25);
+        }
     });
 
     it('malformed template JSON is unavailable, never an empty success', async () => {

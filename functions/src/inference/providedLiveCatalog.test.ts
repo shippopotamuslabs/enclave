@@ -3,7 +3,10 @@ import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import {
+    catalogModelFromLiveModel,
     createInMemoryLiveCatalogCache,
+    createProvidedLiveModelResolver,
+    getDefaultProvidedLiveModelResolver,
     handleProvidedLiveCatalogRequest,
     LIVE_CATALOG_CACHE_TTL_MS,
     normalizeOpenRouterLiveModels,
@@ -578,6 +581,62 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         );
         expect(serverKeyCalls).to.have.lengthOf(1);
         expect(fetch.calls).to.have.lengthOf(2);
+    });
+
+    it('normalization carries architecture.modality onto DiscoveredModel (ENC-1044 R1 #3)', () => {
+        const models = normalizeOpenRouterLiveModels(livePayload());
+        expect(models[0].modality).to.equal('text+image->text');
+        expect(models[1].modality).to.equal('text->text');
+        const noModality = normalizeOpenRouterLiveModels({
+            data: [{ id: 'acme/no-modality', pricing: { prompt: '0.000001', completion: '0.000002' } }],
+        });
+        expect(noModality[0]).to.not.have.property('modality');
+    });
+
+    it('catalogModelFromLiveModel rejects a non-text modality and accepts text or absent modality (ENC-1044 R1 #3)', () => {
+        const base = {
+            id: 'acme/model',
+            name: 'Acme Model',
+            promptUsdPerMillion: 3,
+            completionUsdPerMillion: 15,
+        };
+        expect(catalogModelFromLiveModel({ ...base, modality: 'image->image' })).to.equal(undefined);
+        expect(catalogModelFromLiveModel({ ...base, modality: 'audio->audio' })).to.equal(undefined);
+        expect(catalogModelFromLiveModel({ ...base, modality: 'text->text' })?.modelId).to.equal('acme/model');
+        expect(catalogModelFromLiveModel({ ...base, modality: 'text+image->text' })?.modelId).to.equal('acme/model');
+        expect(catalogModelFromLiveModel(base)?.modelId).to.equal('acme/model');
+    });
+
+    it('catalogModelFromLiveModel rejects omitted prompt pricing and omitted completion pricing', () => {
+        expect(catalogModelFromLiveModel({ id: 'acme/a', name: 'A', completionUsdPerMillion: 15 })).to.equal(undefined);
+        expect(catalogModelFromLiveModel({ id: 'acme/a', name: 'A', promptUsdPerMillion: 3 })).to.equal(undefined);
+    });
+
+    it('createProvidedLiveModelResolver maps key failures to unavailable (ENC-1044 R1 #11)', async () => {
+        const makeResolver = (upstreamKey: ProvidedLiveCatalogDeps['upstreamKey']) =>
+            createProvidedLiveModelResolver({
+                upstreamKey,
+                upstreamFetch: (async () =>
+                    new Response(JSON.stringify(livePayload()), { status: 200 })) as typeof fetch,
+                cache: createInMemoryLiveCatalogCache(),
+                nowMs: () => NOW,
+            });
+        const notProvisioned = makeResolver(async () => {
+            throw new KeyNotProvisionedError();
+        });
+        expect(await notProvisioned.resolveLiveCatalogModel('alice', 'acme/special-model:free')).to.deep.equal({
+            kind: 'unavailable',
+        });
+        const generic = makeResolver(async () => {
+            throw new Error('secret store down');
+        });
+        expect(await generic.resolveLiveCatalogModel('alice', 'acme/special-model:free')).to.deep.equal({
+            kind: 'unavailable',
+        });
+    });
+
+    it('getDefaultProvidedLiveModelResolver is memoized (ENC-1044 R1 nit)', () => {
+        expect(getDefaultProvidedLiveModelResolver()).to.equal(getDefaultProvidedLiveModelResolver());
     });
 
     it('empty upstream data array is malformed, not an empty success', async () => {

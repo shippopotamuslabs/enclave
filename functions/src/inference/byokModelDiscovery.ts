@@ -57,6 +57,12 @@ export interface DiscoveredModel {
     maxOutputTokens?: number;
     promptUsdPerMillion?: number;
     completionUsdPerMillion?: number;
+    /** ENC-1044: OpenRouter `pricing.input_cache_read`, USD per million tokens. */
+    cacheReadUsdPerMillion?: number;
+    /** ENC-1044: OpenRouter `architecture.modality` (e.g. `text+image->text`).
+     * Carried for the proxy live-acceptance text gate; absent when the
+     * payload does not publish it. */
+    modality?: string;
 }
 
 /**
@@ -147,10 +153,13 @@ export function normalizeProviderModels(
         if (provider === 'openrouter') {
             const modality = isRecord(row.architecture) ? stringField(row.architecture, 'modality') : undefined;
             model.isMultimodal = modality?.includes('image') ?? false;
+            if (modality !== undefined) model.modality = modality;
             const prompt = perMillionField(row.pricing, 'prompt');
             const completion = perMillionField(row.pricing, 'completion');
             if (prompt !== undefined) model.promptUsdPerMillion = prompt;
             if (completion !== undefined) model.completionUsdPerMillion = completion;
+            const cacheRead = perMillionField(row.pricing, 'input_cache_read');
+            if (cacheRead !== undefined) model.cacheReadUsdPerMillion = cacheRead;
             const context = numberField(row, 'context_length');
             if (context !== undefined) model.contextWindowTokens = context;
         }

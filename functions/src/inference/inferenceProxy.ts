@@ -9,9 +9,14 @@ import {
 import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import {
     CatalogModel,
+    CatalogSource,
     getDefaultProvidedRosterSource,
     ProvidedRosterSource,
 } from './providedRoster';
+import {
+    getDefaultProvidedLiveModelResolver,
+    ProvidedLiveModelResolver,
+} from './providedLiveCatalog';
 import {
     INFERENCE_PROXY_SERVICE_ACCOUNT,
     InferenceProxyErrorCode,
@@ -27,7 +32,7 @@ import {
     isByokProviderId,
     isByokProxyPathAllowed,
 } from './byokProviderMatrix';
-import { getDefaultByokKms, getDefaultByokStore } from './byokShared';
+import { getDefaultByokKms, getDefaultByokStore, nonNegativeFiniteNumber } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
 import { SseUsageExtractor } from './sseUsage';
 import {
@@ -98,6 +103,14 @@ export interface InferenceProxyDeps {
      * upstream_error — there is no hard-coded fallback roster.
      */
     providedRoster?: ProvidedRosterSource;
+    /**
+     * ENC-1044 live-catalog fallback: consulted only when the roster
+     * returns not_found. Optional so BYOK compositions/tests need not
+     * supply it; without it a roster miss stays `model_not_in_catalog`
+     * exactly as before. Production wires the resolver over the same
+     * `LiveCatalogCache` the Provided live catalog endpoint uses.
+     */
+    providedLiveCatalog?: ProvidedLiveModelResolver;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -139,6 +152,9 @@ export type ValidateCatalogRequestResult =
           ok: true;
           model: string;
           catalogModel: CatalogModel;
+          /** ENC-1044: `roster` = Remote Config (curated path, unchanged);
+           * `live` = resolved from the live OpenRouter catalog. */
+          catalogSource: CatalogSource;
           stream: boolean;
           upstreamBody: Record<string, unknown>;
       }
@@ -146,15 +162,51 @@ export type ValidateCatalogRequestResult =
     | { ok: false; status: 502; code: 'upstream_error'; message: string };
 
 /**
+ * Bundled live fallback (ENC-1044 R1 #6): resolver and uid must
+ * co-occur in one object, so a resolver without a uid is
+ * unrepresentable at the type level.
+ */
+export interface LiveFallback {
+    resolver: ProvidedLiveModelResolver;
+    uid: string;
+}
+
+const MODEL_NOT_IN_CATALOG_MESSAGE = 'Model not in catalog.';
+
+function modelNotInCatalog(): Extract<
+    ValidateCatalogRequestResult,
+    { ok: false; status: 400 }
+> {
+    return {
+        ok: false,
+        status: 400,
+        code: 'model_not_in_catalog',
+        message: MODEL_NOT_IN_CATALOG_MESSAGE,
+    };
+}
+
+/**
  * Request validation and upstream-body construction: checks the
  * caller's model/messages shape, resolves the model against the
  * Remote Config roster (ENC-1042), and builds the upstream body
  * (routing fields stripped, streaming usage requested). Never touches
  * the response; the handler sends failures.
+ *
+ * ENC-1044: only on a roster `not_found` does resolution fall back to
+ * the live OpenRouter catalog through the bundled `liveFallback`
+ * (the same cache seam the Provided live catalog endpoint uses). A
+ * roster `disabled` row resolves `model_not_in_catalog` without
+ * consulting the live resolver. A roster hit keeps the curated path
+ * byte-identical, including its pricing source; a live fetch failure
+ * is the existing 502 path, and a model in neither source — or a live
+ * model without usable pricing — is the existing
+ * `model_not_in_catalog` 400. `liveFallback.uid` scopes the resolver's
+ * server-side key resolution.
  */
 export async function validateCatalogRequest(
     callerBody: Record<string, unknown> | undefined,
     rosterSource: ProvidedRosterSource | undefined,
+    liveFallback?: LiveFallback,
 ): Promise<ValidateCatalogRequestResult> {
     if (
         !callerBody ||
@@ -173,15 +225,42 @@ export async function validateCatalogRequest(
     if (resolution.kind === 'unavailable') {
         return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
     }
-    if (resolution.kind === 'not_found') {
-        return {
-            ok: false,
-            status: 400,
-            code: 'model_not_in_catalog',
-            message: 'Model not in catalog.',
-        };
+    let catalogModel: CatalogModel;
+    let catalogSource: CatalogSource;
+    if (resolution.kind === 'disabled') {
+        // ENC-1044 R1 MAJOR: a disabled roster row is never resurrected
+        // through the live fallback.
+        return modelNotInCatalog();
     }
-    const catalogModel = resolution.model;
+    if (resolution.kind === 'not_found') {
+        if (liveFallback === undefined) {
+            return modelNotInCatalog();
+        }
+        if (
+            !liveFallback.resolver ||
+            typeof liveFallback.uid !== 'string' ||
+            liveFallback.uid.length === 0
+        ) {
+            // A supplied-but-incomplete composition is a server
+            // composition error (502), never a silent 400.
+            return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
+        }
+        const live = await liveFallback.resolver.resolveLiveCatalogModel(
+            liveFallback.uid,
+            model,
+        );
+        if (live.kind === 'unavailable') {
+            return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
+        }
+        if (live.kind === 'not_found' || live.kind === 'disabled') {
+            return modelNotInCatalog();
+        }
+        catalogModel = live.model;
+        catalogSource = 'live';
+    } else {
+        catalogModel = resolution.model;
+        catalogSource = 'roster';
+    }
 
     const stream = callerBody.stream === true;
     const upstreamBody: Record<string, unknown> = {
@@ -200,7 +279,125 @@ export async function validateCatalogRequest(
         upstreamBody.stream_options = { ...callerStreamOptions, include_usage: true };
     }
 
-    return { ok: true, model, catalogModel, stream, upstreamBody };
+    return { ok: true, model, catalogModel, catalogSource, stream, upstreamBody };
+}
+
+/**
+ * Cached prompt tokens reported in usage (ENC-1044): OpenRouter and
+ * OpenAI shapes carry `prompt_tokens_details.cached_tokens`;
+ * `input_tokens_details.cached_tokens` and a top-level
+ * `cache_read_input_tokens` are accepted as fallbacks. The result is
+ * clamped to the reported prompt-token total when both are present.
+ */
+export function cachedTokensFromUsage(
+    usage: Record<string, unknown> | undefined,
+): number | undefined {
+    if (!usage) {
+        return undefined;
+    }
+    let cached: number | undefined;
+    const promptDetails = usage.prompt_tokens_details;
+    if (isRecord(promptDetails)) {
+        cached = nonNegativeFiniteNumber(promptDetails.cached_tokens);
+    }
+    if (cached === undefined) {
+        const inputDetails = usage.input_tokens_details;
+        if (isRecord(inputDetails)) {
+            cached = nonNegativeFiniteNumber(inputDetails.cached_tokens);
+        }
+    }
+    cached ??= nonNegativeFiniteNumber(usage.cache_read_input_tokens);
+    if (cached === undefined) {
+        return undefined;
+    }
+    // Clamp against whichever prompt total is present (ENC-1044 R1 #1):
+    // chat shape `prompt_tokens`, Responses shape `input_tokens`.
+    const promptTokens =
+        nonNegativeFiniteNumber(usage.prompt_tokens) ??
+        nonNegativeFiniteNumber(usage.input_tokens);
+    return promptTokens !== undefined ? Math.min(cached, promptTokens) : cached;
+}
+
+/**
+ * Token-priced settle amount in micro-USD (ENC-1044): non-cached
+ * prompt tokens at the prompt rate, cached prompt tokens at the
+ * cache-read rate when the model publishes one (otherwise the prompt
+ * rate — cached tokens are never free), completion tokens at the
+ * completion rate. Rates are USD per million, i.e. micro-USD per
+ * token. Rounds half up, mirroring `usdToMicro`.
+ */
+export function tokenPricedMicroUsd(
+    catalogModel: CatalogModel,
+    promptTokens: number,
+    completionTokens: number,
+    cachedTokens: number,
+): number {
+    const cacheRate =
+        catalogModel.pricing.cacheReadUsdPerMillion ??
+        catalogModel.pricing.promptUsdPerMillion;
+    const raw =
+        (promptTokens - cachedTokens) * catalogModel.pricing.promptUsdPerMillion +
+        cachedTokens * cacheRate +
+        completionTokens * catalogModel.pricing.completionUsdPerMillion;
+    return Math.floor(raw + 0.5);
+}
+
+/**
+ * Settle truth table (ENC-1044 R1 #5, pure): decides the settle
+ * amount in micro-USD from the catalog model/source, the usage
+ * report, and the upstream-reported cost. Returns undefined when
+ * neither token pricing nor an upstream cost applies (the caller
+ * then settles at the reservation estimate on completed requests).
+ *
+ * Token pricing applies when cached tokens were reported and the
+ * model publishes a cache-read rate (either source) or the model is
+ * live-resolved, and for live-resolved models when upstream reports
+ * no cost. Prompt/completion totals accept the Responses aliases
+ * `input_tokens`/`output_tokens` (R1 #1). A token-priced amount of
+ * 0 never discards a positive upstream cost (R1 #2); with no
+ * upstream cost a 0 token price settles 0 (genuine free model).
+ */
+export function settleMicroUsd(
+    catalogModel: CatalogModel | undefined,
+    catalogSource: CatalogSource | undefined,
+    usage: Record<string, unknown> | undefined,
+    upstreamCostMicroUsd: number | undefined,
+): number | undefined {
+    if (!catalogModel || !usage) {
+        return upstreamCostMicroUsd;
+    }
+    const promptTokens =
+        nonNegativeFiniteNumber(usage.prompt_tokens) ??
+        nonNegativeFiniteNumber(usage.input_tokens);
+    const completionTokens =
+        nonNegativeFiniteNumber(usage.completion_tokens) ??
+        nonNegativeFiniteNumber(usage.output_tokens);
+    if (promptTokens === undefined || completionTokens === undefined) {
+        return upstreamCostMicroUsd;
+    }
+    const cachedTokens = cachedTokensFromUsage(usage);
+    const cacheRate = catalogModel.pricing.cacheReadUsdPerMillion;
+    const useTokenPricing =
+        (cachedTokens !== undefined &&
+            cachedTokens > 0 &&
+            (cacheRate !== undefined || catalogSource === 'live')) ||
+        (catalogSource === 'live' && upstreamCostMicroUsd === undefined);
+    if (!useTokenPricing) {
+        return upstreamCostMicroUsd;
+    }
+    const tokenPriced = tokenPricedMicroUsd(
+        catalogModel,
+        promptTokens,
+        completionTokens,
+        cachedTokens ?? 0,
+    );
+    if (tokenPriced > 0) {
+        return tokenPriced;
+    }
+    if (upstreamCostMicroUsd !== undefined && upstreamCostMicroUsd > 0) {
+        return upstreamCostMicroUsd;
+    }
+    return tokenPriced;
 }
 
 export type CallUpstreamOutcome =
@@ -490,6 +687,9 @@ export async function handleInferenceProxyRequest(
     let streamCompleted = false;
     let reservation: { reservationId: string; periodKey: string } | undefined;
     let reservationReleased = false;
+    // ENC-1044: set from validation; `fireUsage` reads them at settle time.
+    let catalogModel: CatalogModel | undefined;
+    let catalogSource: CatalogSource | undefined;
     const controller = new AbortController();
 
     const releaseReservation = async (reason: string): Promise<void> => {
@@ -537,10 +737,15 @@ export async function handleInferenceProxyRequest(
         }
         try {
             const cost = usage?.cost;
-            const actualMicroUsd =
+            let actualMicroUsd =
                 typeof cost === 'number' && Number.isFinite(cost)
                     ? usdToMicro(Math.max(0, cost))
                     : undefined;
+            // ENC-1044 token-priced settle (ENC-1044 R1 #5): the pure
+            // `settleMicroUsd` truth table owns the decision; the
+            // upstream-cost settle stays authoritative for roster
+            // models with no cache-read rate (curated amounts unchanged).
+            actualMicroUsd = settleMicroUsd(catalogModel, catalogSource, usage, actualMicroUsd);
             if (outcome === 'completed' && actualMicroUsd === undefined) {
                 // Cost was incurred; settle at the estimate rather than 0.
                 logger.warn(
@@ -556,9 +761,13 @@ export async function handleInferenceProxyRequest(
             if (usage) {
                 if (typeof usage.prompt_tokens === 'number') {
                     tokens.inputTokens = usage.prompt_tokens;
+                } else if (typeof usage.input_tokens === 'number') {
+                    tokens.inputTokens = usage.input_tokens;
                 }
                 if (typeof usage.completion_tokens === 'number') {
                     tokens.outputTokens = usage.completion_tokens;
+                } else if (typeof usage.output_tokens === 'number') {
+                    tokens.outputTokens = usage.output_tokens;
                 }
                 const details = usage.completion_tokens_details;
                 if (
@@ -662,12 +871,20 @@ export async function handleInferenceProxyRequest(
             });
             return;
         }
-        const validated = await validateCatalogRequest(callerBody, deps.providedRoster);
+        const validated = await validateCatalogRequest(
+            callerBody,
+            deps.providedRoster,
+            deps.providedLiveCatalog
+                ? { resolver: deps.providedLiveCatalog, uid }
+                : undefined,
+        );
         if (!validated.ok) {
             sendError(res, validated.status, validated.code, validated.message);
             return;
         }
         model = validated.model;
+        catalogModel = validated.catalogModel;
+        catalogSource = validated.catalogSource;
 
         const estimatedMicroUsd = estimateTokensRequestMicroUsd({
             model: validated.catalogModel,
@@ -888,6 +1105,7 @@ function defaultInferenceProxyDeps(): InferenceProxyDeps {
         },
         upstreamKey: getDefaultUpstreamKeyResolver(),
         providedRoster: getDefaultProvidedRosterSource(),
+        providedLiveCatalog: getDefaultProvidedLiveModelResolver(),
         upstreamFetch: fetch,
         onUsage: defaultOnUsage,
         usageMeter: getDefaultUsageMeter(),
