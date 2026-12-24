@@ -153,6 +153,8 @@ open class CloudSyncTrigger
         }
     }
 
+internal const val ORIGIN_UID_MISMATCH_REASON = "origin_uid_mismatch"
+
 internal fun verifySyncOriginUid(
     originUid: String?,
     currentUid: String?,

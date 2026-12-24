@@ -9,6 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import com.browntowndev.enclave.application.port.repository.SyncProgress
+import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -21,8 +22,10 @@ class SyncOrchestratorImpl
     constructor(
         private val workManager: WorkManager,
         private val userIdProvider: () -> String?,
+        private val loggingPort: LoggingPort,
     ) : SyncOrchestratorPort {
         companion object {
+            private const val TAG = "SyncOrchestratorImpl"
             private const val UNIQUE_WORK_NAME = CloudSyncTrigger.WORK_INITIAL_SYNC
             private const val WORK_TAG = "initial_sync"
 
@@ -44,9 +47,27 @@ class SyncOrchestratorImpl
                 }
 
         override suspend fun enqueueInitialSync(uploadLocalFirst: Boolean) {
-            val originUid = userIdProvider()?.takeIf { it.isNotBlank() } ?: return
-            if (findMatchingActiveWork(originUid, uploadLocalFirst) != null) return
+            val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
+            if (originUid == null) {
+                loggingPort.warning(
+                    TAG,
+                    "Skipping enqueueInitialSync(uploadLocalFirst=$uploadLocalFirst): signed-out or blank user ID",
+                )
+                return
+            }
+            val matchingActive = findMatchingActiveWork(originUid, uploadLocalFirst)
+            if (matchingActive != null) {
+                loggingPort.debug(
+                    TAG,
+                    "Skipping enqueueInitialSync: matching active work id=${matchingActive.id} state=${matchingActive.state}",
+                )
+                return
+            }
             val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
+            loggingPort.info(
+                TAG,
+                "Enqueuing initial sync work id=${workRequest.id} uploadLocalFirst=$uploadLocalFirst policy=REPLACE",
+            )
             workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
         }
 

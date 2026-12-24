@@ -72,8 +72,8 @@ class InitialSyncWorker
                     tag = TAG,
                 )
             if (originUid == null) {
-                recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "origin_uid_mismatch")
-                return WorkerRunResult.failure()
+                recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, ORIGIN_UID_MISMATCH_REASON)
+                return WorkerRunResult.failure(workDataOf(KEY_PROGRESS_STATUS to ORIGIN_UID_MISMATCH_REASON))
             }
 
             SyncForegroundNotificationHelper.ensureChannel(applicationContext)
