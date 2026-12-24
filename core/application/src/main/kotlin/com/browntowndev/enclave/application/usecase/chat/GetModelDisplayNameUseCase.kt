@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import javax.inject.Inject
@@ -13,6 +15,13 @@ import javax.inject.Inject
 sealed interface ModelDisplayNameResult {
     data class Resolved(
         val name: String,
+        /**
+         * Routing source of the resolved configuration (ENC-593), read from
+         * the same configuration as [name] so the chat header badge can
+         * never disagree with the shown model. Null when no configuration
+         * is registered; presentation then shows no badge.
+         */
+        val source: ModelSource? = null,
     ) : ModelDisplayNameResult
 
     data object DecryptFailed : ModelDisplayNameResult
@@ -37,10 +46,20 @@ open class GetModelDisplayNameUseCase
          */
         open suspend operator fun invoke(modelType: ModelType): ModelDisplayNameResult =
             try {
+                val configuration = activeModelProvider.getActiveConfiguration(modelType)
                 ModelDisplayNameResult.Resolved(
-                    activeModelProvider.getActiveConfiguration(modelType)?.name ?: "",
+                    name = configuration?.name ?: "",
+                    source = configuration?.source(),
                 )
             } catch (_: ActiveModelConfigurationDecryptException) {
                 ModelDisplayNameResult.DecryptFailed
             }
+    }
+
+/** Routing source of one active configuration: Provided wins (ENC-1148). */
+private fun ActiveModelConfiguration.source(): ModelSource =
+    when {
+        isProvided -> ModelSource.PROVIDED
+        isLocal -> ModelSource.ON_DEVICE
+        else -> ModelSource.API
     }

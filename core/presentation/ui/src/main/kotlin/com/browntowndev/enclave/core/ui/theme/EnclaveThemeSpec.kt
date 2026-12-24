@@ -33,6 +33,11 @@ data class EnclaveColors(
      */
     val success: Color,
     /**
+     * Semantic warning accent (ENC-593): the amber BYOK source chip in the
+     * chat header, read from the Gospel palette Warning roles.
+     */
+    val warning: Color,
+    /**
      * Fullscreen media stage (ENC-427, UI_DESIGN_SPEC §1.4.1 sanctioned
      * media exception): true black in both modes — the letterbox the
      * media itself sits on, never a canvas color.

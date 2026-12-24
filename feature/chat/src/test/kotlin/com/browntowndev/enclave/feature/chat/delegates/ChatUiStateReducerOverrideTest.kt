@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.ChatModelSourceUi
 import com.browntowndev.enclave.feature.chat.ShareState
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
@@ -108,5 +109,36 @@ class ChatUiStateReducerOverrideTest {
         // ENC-654: the THINKING chip shows the same DEFAULT slot name.
         assertEquals("Slot Fast Name", result.uiState.modeModelNames[ChatModeUi.THINKING])
         assertNull(result.uiState.modeModelNames[ChatModeUi.COUNCIL])
+    }
+
+    @Test
+    @DisplayName("OTHER source is null for a blank override display name")
+    fun otherSource_blankOverrideDisplayNameIsNull() {
+        val blank =
+            ChatModelOverride.Api(
+                configId = ApiModelConfigurationId("api-blank"),
+                displayName = "  ",
+            )
+        val named =
+            ChatModelOverride.Api(
+                configId = ApiModelConfigurationId("api-grok-beta"),
+                displayName = "Grok Beta",
+            )
+
+        assertNull(
+            resolveSourceForMode(
+                mode = ChatModeUi.OTHER,
+                modelDisplayNames = emptyMap(),
+                selectedModelOverride = blank,
+            ),
+        )
+        assertEquals(
+            ChatModelSourceUi.BYOK,
+            resolveSourceForMode(
+                mode = ChatModeUi.OTHER,
+                modelDisplayNames = emptyMap(),
+                selectedModelOverride = named,
+            ),
+        )
     }
 }

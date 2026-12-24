@@ -159,12 +159,12 @@ private fun ProvidedUsageSection(section: ProvidedUsageSectionUi) {
     when (section) {
         ProvidedUsageSectionUi.Hidden -> Unit
         ProvidedUsageSectionUi.Loading ->
-            ProvidedSimplePanel(label = "Provided pool", value = "Loading…", testTagSuffix = "provided_loading")
+            ProvidedSimplePanel(label = "Enclave Cloud pool", value = "Loading…", testTagSuffix = "provided_loading")
 
         is ProvidedUsageSectionUi.Success -> ProvidedSuccessPanel(section = section)
 
         is ProvidedUsageSectionUi.Error ->
-            ProvidedSimplePanel(label = "Provided pool", value = section.message, testTagSuffix = "provided_error")
+            ProvidedSimplePanel(label = "Enclave Cloud pool", value = section.message, testTagSuffix = "provided_error")
     }
 }
 
@@ -174,7 +174,7 @@ private fun ProvidedSimplePanel(
     value: String,
     testTagSuffix: String,
 ) {
-    EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
+    EnclaveTelemetrySectionTitle(title = "Enclave Cloud pool (monthly)")
     EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
         EnclaveTelemetryMetricRow(
             label = label,
@@ -186,7 +186,7 @@ private fun ProvidedSimplePanel(
 
 @Composable
 private fun ProvidedSuccessPanel(section: ProvidedUsageSectionUi.Success) {
-    EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
+    EnclaveTelemetrySectionTitle(title = "Enclave Cloud pool (monthly)")
     EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
         EnclaveTelemetryMetricRow(
             label = "Plan",

@@ -38,6 +38,7 @@ internal fun ChatScreenScaffold(
             ChatTopBar(
                 selectedMode = uiState.selectedMode,
                 selectedModeModelName = uiState.selectedModeModelName,
+                selectedModeSource = uiState.selectedModeSource,
                 modeModelNames = uiState.modeModelNames,
                 onModeChange = args.topBarCallbacks.onModeChange,
                 onOtherClick = args.topBarCallbacks.onOtherClick,

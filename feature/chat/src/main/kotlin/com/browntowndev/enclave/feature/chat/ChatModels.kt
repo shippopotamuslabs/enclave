@@ -25,6 +25,23 @@ enum class ChatModeUi(
     OTHER(R.string.mode_other, R.drawable.robot),
 }
 
+/**
+ * Header source badge for the selected chat model (ENC-593): presentation
+ * mirror of the domain routing source, so no domain type enters UiState.
+ * PROVIDED reads as Enclave Cloud in user-facing copy; "Provided" stays
+ * internal-only.
+ */
+enum class ChatModelSourceUi {
+    /** On-device model (domain ON_DEVICE): green "Local" chip. */
+    LOCAL,
+
+    /** Buy-your-own-key API model (domain API): amber "BYOK" chip. */
+    BYOK,
+
+    /** Enclave Cloud model (domain PROVIDED): 16dp logo mark, no text. */
+    ENCLAVE_CLOUD,
+}
+
 enum class MessageRole {
     User,
     Assistant,
@@ -140,6 +157,8 @@ data class ChatUiState(
     val hasTtsProviderAssigned: Boolean = false,
     val liveVoiceState: LiveVoiceUiState = LiveVoiceUiState.Idle,
     val selectedModeModelName: String? = null,
+    /** Header source badge for [selectedModeModelName] (ENC-593); null = no badge. */
+    val selectedModeSource: ChatModelSourceUi? = null,
     val modeModelNames: Map<ChatModeUi, String?> = emptyMap(),
     val isChatModelConfigured: Boolean = false,
     val hasLiveVoiceProviderAssigned: Boolean = false,

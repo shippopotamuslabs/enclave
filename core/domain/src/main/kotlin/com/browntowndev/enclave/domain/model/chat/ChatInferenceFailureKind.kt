@@ -24,4 +24,5 @@ enum class ChatInferenceFailureKind {
     TOKEN_LIMIT,
     AGENT_INTERNAL,
     MODEL_STOPPED,
+    ALLOWANCE_EXHAUSTED,
 }

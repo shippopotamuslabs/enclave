@@ -114,6 +114,12 @@ internal fun buildChatUiState(
                 modelDisplayNames = params.modelDisplayNames,
                 selectedModelOverride = params.selectedModelOverride,
             ),
+        selectedModeSource =
+            resolveSourceForMode(
+                mode = params.selectedMode,
+                modelDisplayNames = params.modelDisplayNames,
+                selectedModelOverride = params.selectedModelOverride,
+            ),
         modeModelNames =
             ChatModeUi.entries
                 .filter { it != ChatModeUi.OTHER }

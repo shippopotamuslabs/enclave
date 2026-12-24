@@ -56,6 +56,7 @@ object TonalSpec {
                 error = ShippopotamusPalette.Danger,
                 onError = ShippopotamusPalette.BgBase,
                 success = ShippopotamusPalette.Success,
+                warning = ShippopotamusPalette.Warning,
                 mediaStage = Color.Black,
                 onMedia = Color.White,
             )
@@ -77,6 +78,7 @@ object TonalSpec {
                 error = ShippopotamusPaletteLight.Danger,
                 onError = ShippopotamusPaletteLight.Surface1,
                 success = ShippopotamusPaletteLight.Success,
+                warning = ShippopotamusPaletteLight.Warning,
                 mediaStage = Color.Black,
                 onMedia = Color.White,
             )

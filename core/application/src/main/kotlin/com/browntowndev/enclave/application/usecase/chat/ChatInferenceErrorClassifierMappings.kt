@@ -30,6 +30,16 @@ internal fun mapPromptTooLarge(normalized: String): Failure? {
     )
 }
 
+internal fun mapAllowanceExhausted(normalized: String): Failure? {
+    if (!normalized.contains("monthly inference allowance exhausted", ignoreCase = true)) {
+        return null
+    }
+    return Failure(
+        category = ChatInferenceErrorCategory.GENERIC,
+        kind = ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
+    )
+}
+
 internal fun mapGuardrailExceeded(
     normalized: String,
     httpStatusFromRaw: Int?,
