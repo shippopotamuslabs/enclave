@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.ui.component.assignment
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,12 +19,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChevronCard
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,6 +42,8 @@ fun AssignmentSelectionBottomSheet(
     providedAssets: List<ProvidedModelAssetUi> = emptyList(),
     selectedProvidedModelId: String? = null,
     modifier: Modifier = Modifier,
+    initialTab: AssignmentSelectionTab? = null,
+    chrome: AssignmentPickerChrome? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -57,6 +62,8 @@ fun AssignmentSelectionBottomSheet(
             mediaAssets = mediaAssets,
             providedAssets = providedAssets,
             selectedProvidedModelId = selectedProvidedModelId,
+            initialTab = initialTab,
+            chrome = chrome,
             onDismiss = onDismiss,
             onSelect = onSelect,
         )
@@ -72,7 +79,7 @@ enum class AssignmentSelectionTab(
     val title: String,
 ) {
     Local("Local Models"),
-    Api("API Models"),
+    Api("BYOK"),
     Provided("Enclave Cloud"),
     Tts("TTS Providers"),
     LiveVoice("Live Voice Providers"),
@@ -92,7 +99,7 @@ private sealed interface AssignmentSelectionView {
     ) : AssignmentSelectionView
 }
 
-// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,31 +117,29 @@ fun AssignmentSelectionContent(
     selectedProvidedModelId: String? = null,
     initialTab: AssignmentSelectionTab? = null,
     modifier: Modifier = Modifier,
+    chrome: AssignmentPickerChrome? = null,
 ) {
     // Single sealed selection (F5). Preselection is gated on visible
     // membership (F2): a stale/signed-out Provided id never enables Confirm
     // with an invisible selection.
     val selectionState = rememberAssignmentSelectionState(providedAssets, selectedProvidedModelId)
     var selection by selectionState
-    val hasLocalTab = localAssets.isNotEmpty()
-    val hasApiTab = apiAssets.isNotEmpty()
-    val hasTtsTab = ttsAssets.isNotEmpty()
-    val hasLiveVoiceTab = liveVoiceAssets.isNotEmpty()
-    val hasMediaTab = mediaAssets.isNotEmpty()
-    val hasProvidedTab = providedAssets.isNotEmpty()
-    val availableTabs =
-        rememberAssignmentTabs(
-            AssignmentTabAvailability(
-                hasLocalTab = hasLocalTab,
-                hasApiTab = hasApiTab,
-                hasProvidedTab = hasProvidedTab,
-                hasTtsTab = hasTtsTab,
-                hasLiveVoiceTab = hasLiveVoiceTab,
-                hasMediaTab = hasMediaTab,
-            ),
+    val allLists =
+        AssignmentAssetLists(
+            localAssets = localAssets,
+            apiAssets = apiAssets,
+            providedAssets = providedAssets,
+            ttsAssets = ttsAssets,
+            liveVoiceAssets = liveVoiceAssets,
+            mediaAssets = mediaAssets,
         )
+    val availableTabs = rememberAssignmentTabs(assignmentTabAvailability(allLists), chrome = chrome)
     val selectedTabState = rememberSelectedAssignmentTab(availableTabs, initialTab)
     var viewState by remember { mutableStateOf<AssignmentSelectionView>(AssignmentSelectionView.AssetList) }
+    val pickerQueryState = remember { mutableStateOf("") }
+    val pickerSortState = remember { mutableStateOf(AssignmentPickerSort.Name) }
+    val visibleLists =
+        visibleAssignmentLists(allLists, chrome, pickerQueryState.value, pickerSortState.value)
 
     Column(modifier = modifier.fillMaxWidth()) {
         AssignmentSelectionHeader(
@@ -147,14 +152,10 @@ fun AssignmentSelectionContent(
 
         AssignmentSelectionAnimatedContent(
             viewState = viewState,
-            lists =
-                AssignmentAssetLists(
-                    localAssets = localAssets,
-                    apiAssets = apiAssets,
-                    providedAssets = providedAssets,
-                    ttsAssets = ttsAssets,
-                    liveVoiceAssets = liveVoiceAssets,
-                    mediaAssets = mediaAssets,
+            pickerContent =
+                AssignmentPickerContentState(
+                    lists = visibleLists,
+                    chromeState = assignmentPickerChromeState(chrome, allLists, pickerQueryState, pickerSortState),
                 ),
             tabState = AssignmentTabState(tabs = availableTabs, selectedTabState = selectedTabState),
             selectionState = selectionState,
@@ -184,7 +185,12 @@ internal class AssignmentAssetLists(
     val mediaAssets: List<MediaProviderAssetUi>,
 )
 
-private data class AssignmentTabAvailability(
+internal class AssignmentPickerContentState(
+    val lists: AssignmentAssetLists,
+    val chromeState: AssignmentPickerChromeState,
+)
+
+internal data class AssignmentTabAvailability(
     val hasLocalTab: Boolean,
     val hasApiTab: Boolean,
     val hasProvidedTab: Boolean,
@@ -194,18 +200,23 @@ private data class AssignmentTabAvailability(
 )
 
 @Composable
-private fun rememberAssignmentTabs(availability: AssignmentTabAvailability): List<AssignmentSelectionTab> =
-    remember(availability) {
-        AssignmentSelectionTab.entries.filter { tab ->
-            when (tab) {
-                AssignmentSelectionTab.Local -> availability.hasLocalTab
-                AssignmentSelectionTab.Api -> availability.hasApiTab
-                AssignmentSelectionTab.Provided -> availability.hasProvidedTab
-                AssignmentSelectionTab.Tts -> availability.hasTtsTab
-                AssignmentSelectionTab.LiveVoice -> availability.hasLiveVoiceTab
-                AssignmentSelectionTab.Media -> availability.hasMediaTab
+private fun rememberAssignmentTabs(
+    availability: AssignmentTabAvailability,
+    chrome: AssignmentPickerChrome?,
+): List<AssignmentSelectionTab> =
+    remember(availability, chrome) {
+        val legacyTabs =
+            AssignmentSelectionTab.entries.filter { tab ->
+                when (tab) {
+                    AssignmentSelectionTab.Local -> availability.hasLocalTab
+                    AssignmentSelectionTab.Api -> availability.hasApiTab
+                    AssignmentSelectionTab.Provided -> availability.hasProvidedTab
+                    AssignmentSelectionTab.Tts -> availability.hasTtsTab
+                    AssignmentSelectionTab.LiveVoice -> availability.hasLiveVoiceTab
+                    AssignmentSelectionTab.Media -> availability.hasMediaTab
+                }
             }
-        }
+        if (chrome?.chatTabOrder == true) chatOrderedTabs(legacyTabs) else legacyTabs
     }
 
 // A null initial tab (the production default) selects the first available
@@ -249,11 +260,13 @@ private class AssignmentTabState(
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAnimatedContent(
     viewState: AssignmentSelectionView,
-    lists: AssignmentAssetLists,
+    pickerContent: AssignmentPickerContentState,
     tabState: AssignmentTabState,
     selectionState: androidx.compose.runtime.MutableState<AssignmentSelection?>,
     callbacks: AssignmentSelectionCallbacks,
 ) {
+    val lists = pickerContent.lists
+    val pickerChromeState = pickerContent.chromeState
     AnimatedContent(
         targetState = viewState,
         label = "AssignmentSelectionTransition",
@@ -270,6 +283,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAn
                         tabs = tabState.tabs,
                         selectedTab = tabState.selectedTabState.value,
                         selection = selectionState.value,
+                        pickerChromeState = pickerChromeState,
                         onTabSelected = callbacks.onTabSelected,
                         onSelectionChange = callbacks.onSelectionChange,
                         onOpenLocalConfig = callbacks.onOpenLocalConfig,
@@ -282,6 +296,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAn
                     asset = state.asset,
                     selection = selectionState.value,
                     onSelectionChange = callbacks.onSelectionChange,
+                    showCapabilityChips = pickerChromeState.showCapabilityChips,
                 )
             }
             is AssignmentSelectionView.ApiConfigList -> {
@@ -289,6 +304,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAn
                     asset = state.asset,
                     selection = selectionState.value,
                     onSelectionChange = callbacks.onSelectionChange,
+                    showCapabilityChips = pickerChromeState.showCapabilityChips,
                 )
             }
         }
@@ -331,11 +347,12 @@ private fun AssignmentSelectionHeader(
     }
 }
 
-private data class AssignmentAssetListContentArgs(
+internal data class AssignmentAssetListContentArgs(
     val lists: AssignmentAssetLists,
     val tabs: List<AssignmentSelectionTab>,
     val selectedTab: AssignmentSelectionTab?,
     val selection: AssignmentSelection?,
+    val pickerChromeState: AssignmentPickerChromeState,
     val onTabSelected: (AssignmentSelectionTab) -> Unit,
     val onSelectionChange: (AssignmentSelection?) -> Unit,
     val onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
@@ -352,57 +369,25 @@ private fun AssignmentAssetListContent(
         if (args.tabs.size > 1) {
             EnclaveSheetTabRow(
                 selectedTabIndex = args.tabs.indexOf(args.selectedTab).coerceAtLeast(0),
-                tabs = args.tabs.map { it.title },
+                tabs =
+                    args.tabs.map { tab ->
+                        assignmentTabTitle(tab, args.pickerChromeState.chrome, args.pickerChromeState.tabCounts)
+                    },
                 onTabSelected = { index -> args.tabs.getOrNull(index)?.let(args.onTabSelected) },
             )
         }
 
-        AnimatedContent(
-            targetState = args.selectedTab,
-            label = "AssignmentSelectionTabTransition",
-            modifier = Modifier.fillMaxWidth(),
-        ) { tab ->
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                when (tab) {
-                    AssignmentSelectionTab.Local ->
-                        assignmentLocalItems(args.lists, args.selection, args.onOpenLocalConfig)
-                    AssignmentSelectionTab.Api ->
-                        assignmentApiItems(args.lists, args.selection, args.onOpenApiConfig)
-                    AssignmentSelectionTab.Provided ->
-                        assignmentProvidedItems(args.lists, args.selection, args.onSelectionChange)
-                    AssignmentSelectionTab.Tts ->
-                        assignmentTtsItems(args.lists, args.selection, args.onSelectionChange)
-                    AssignmentSelectionTab.LiveVoice ->
-                        assignmentLiveVoiceItems(args.lists, args.selection, args.onSelectionChange)
-                    AssignmentSelectionTab.Media ->
-                        assignmentMediaItems(args.lists, args.selection, args.onSelectionChange)
-                    null -> {
-                        item {
-                            Text(
-                                text = "No options available.",
-                                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                                color = EnclaveThemeAccessor.colors.textMuted,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        AssignmentPickerSearchSortRow(pickerChromeState = args.pickerChromeState)
+
+        AssignmentTabLazyList(args = args)
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems(
+internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems(
     lists: AssignmentAssetLists,
     selection: AssignmentSelection?,
     onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
+    showBadges: Boolean,
 ) {
     items(
         items = lists.localAssets,
@@ -416,15 +401,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems(
             isMultimodal = asset.isMultimodal,
             isSelected =
                 asset.configurations.any { (selection as? AssignmentSelection.Local)?.id == it.id },
+            badges = if (showBadges) asset.localPickerBadges() else emptyList(),
             onClick = { onOpenLocalConfig(asset) },
         )
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
+internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
     lists: AssignmentAssetLists,
     selection: AssignmentSelection?,
     onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+    showBadges: Boolean,
 ) {
     items(
         items = lists.apiAssets,
@@ -438,6 +425,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
             isMultimodal = asset.configurations.any { it.isMultimodal },
             isSelected =
                 asset.configurations.any { (selection as? AssignmentSelection.Api)?.id == it.id },
+            badges = if (showBadges) asset.apiPickerBadges() else emptyList(),
             onClick = { onOpenApiConfig(asset) },
         )
     }
