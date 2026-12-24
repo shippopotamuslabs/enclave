@@ -200,6 +200,24 @@ export type FalPricingBatchOutcome =
     | { kind: 'ok'; entries: Map<string, ParsedFalPricingEntry> }
     | { kind: 'error'; status: number; cause?: unknown };
 
+/**
+ * Bounded snippet of a 200 pricing payload for terminal-error
+ * causes (ENC-1101 diagnostics): stringifies the payload and
+ * slices to the shared error-snippet cap. Stringify failures
+ * (circular references, BigInt) and non-string results yield
+ * undefined so the cause still carries status and count.
+ */
+function pricingPayloadSnippet(payload: unknown): string | undefined {
+    try {
+        const serialized = JSON.stringify(payload);
+        return typeof serialized === 'string'
+            ? serialized.slice(0, PRICING_ERROR_BODY_SNIPPET_MAX_CHARS)
+            : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 function pricingBatchUrl(endpointIds: string[]): string {
     const params = new URLSearchParams();
     for (const endpointId of endpointIds) {
@@ -271,8 +289,19 @@ export async function fetchPricingBatchWithRetry(
             return { kind: 'error', status: 502, cause: error };
         }
         const entries = normalizeFalPricingPayload(payload);
-        if (entries === undefined) {
-            return { kind: 'error', status: 502 };
+        if (entries === undefined || entries.size === 0) {
+            // Unrecognizable shape, or a recognizable batch whose
+            // rows all fail parsing (e.g. the parser's field
+            // assumptions miss Fal's actual payload): fail the
+            // batch with a cause carrying a bounded payload
+            // snippet so the live shape reaches the logs instead
+            // of surfacing later as a cause-less empty build.
+            const cause: FalPricingUpstreamCause = {
+                status: upstream.status,
+                body: pricingPayloadSnippet(payload),
+                endpointIdCount: endpointIds.length,
+            };
+            return { kind: 'error', status: 502, cause };
         }
         return { kind: 'ok', entries };
     }

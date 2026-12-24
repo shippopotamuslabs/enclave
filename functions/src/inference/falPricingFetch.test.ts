@@ -324,6 +324,68 @@ describe('fetchPricingBatchWithRetry (ENC-1101)', () => {
         if (outcome.kind !== 'error') return;
         expect(outcome.status).to.equal(502);
         expect(calls).to.equal(1);
+        const cause = outcome.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(200);
+        expect(cause.body).to.be.a('string').and.include('nope');
+        expect(cause.endpointIdCount).to.equal(1);
+    });
+
+    it('attaches a bounded payload snippet to the cause on an unrecognized 200 payload shape', async () => {
+        const detail = `unrecognized-shape-${'x'.repeat(1500)}`;
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a', 'fal-ai/img-b'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    return new Response(JSON.stringify({ detail }), { status: 200 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            2,
+            noSleep,
+        );
+        expect(outcome.kind).to.equal('error');
+        if (outcome.kind !== 'error') return;
+        expect(outcome.status).to.equal(502);
+        expect(calls).to.equal(1);
+        const cause = outcome.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(200);
+        expect(cause.body).to.be.a('string');
+        expect(cause.body!.length).to.be.at.most(1000);
+        expect(cause.body).to.include('unrecognized-shape-');
+        expect(cause.endpointIdCount).to.equal(2);
+    });
+
+    it('attaches the payload snippet to the cause when a recognizable 200 batch yields no priced entries', async () => {
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    // Recognizable array shape, but the row carries no
+                    // price fields the parser understands.
+                    return new Response(
+                        JSON.stringify({
+                            pricing: [{ endpoint_id: 'fal-ai/img-a', unit: 'image', currency: 'USD' }],
+                        }),
+                        { status: 200 },
+                    );
+                }) as typeof fetch,
+            },
+            API_KEY,
+            2,
+            noSleep,
+        );
+        expect(outcome.kind).to.equal('error');
+        if (outcome.kind !== 'error') return;
+        expect(outcome.status).to.equal(502);
+        expect(calls).to.equal(1);
+        const cause = outcome.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(200);
+        expect(cause.body).to.be.a('string').and.include('fal-ai/img-a');
+        expect(cause.endpointIdCount).to.equal(1);
     });
 
     it('sanitizes NaN, Infinity, and negative maxRetries to the finite default', async () => {

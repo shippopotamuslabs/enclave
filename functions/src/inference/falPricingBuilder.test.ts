@@ -8,7 +8,7 @@ import {
     PricingBuildResult,
     unitPriceMicroUsdForEntry,
 } from './falPricingBuilder';
-import { FAL_PRICING_BATCH_SIZE } from './falPricingFetch';
+import { FAL_PRICING_BATCH_SIZE, FalPricingUpstreamCause } from './falPricingFetch';
 import {
     FalPricingBlob,
     PricingBlobReadResult,
@@ -345,7 +345,7 @@ describe('buildMergedFalPricing (ENC-1101)', () => {
         expect(result.stats?.priced).to.equal(0);
     });
 
-    it('fails with empty_pricing when no endpoint is priced in the responses', async () => {
+    it('fails with partial_fanout_failure and the payload cause when a 200 batch yields no priced entries', async () => {
         const result = await buildMergedFalPricing({
             nowMs: () => NOW,
             sleep: async () => undefined,
@@ -362,9 +362,15 @@ describe('buildMergedFalPricing (ENC-1101)', () => {
         });
         expect(result.kind).to.equal('error');
         if (result.kind !== 'error') return;
-        expect(result.reason).to.equal('empty_pricing');
+        expect(result.status).to.equal(502);
+        expect(result.reason).to.equal('partial_fanout_failure');
         expect(result.stats?.priced).to.equal(0);
         expect(result.stats?.skippedUnpriced).to.equal(2);
+        expect(result.stats?.failedBatches).to.equal(1);
+        const cause = result.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(200);
+        expect(cause.body).to.be.a('string').and.include('pricing');
+        expect(cause.endpointIdCount).to.equal(2);
     });
 
     it('still runs batches and prices with NaN concurrency', async () => {
