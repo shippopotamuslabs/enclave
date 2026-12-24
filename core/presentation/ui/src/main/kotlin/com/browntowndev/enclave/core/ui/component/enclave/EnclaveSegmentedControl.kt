@@ -29,13 +29,15 @@ fun EnclaveSegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val borderColor = enclaveBorderColor()
-    val trackPadding = 2.dp
-    // Nested radius (UI_DESIGN_SPEC §2): parent (panel) radius minus track
-    // padding, so selected corners follow the track instead of squaring off
-    // over it under Tonal (12dp panel -> 10dp segment; Neo stays 4dp -> 2dp).
+    val trackPadding = 4.dp
+    // Track radius from the theme spec (ENC-1052): the pill token, so
+    // track and segment clamp to a full pill at 40dp/32dp heights.
+    // Nested radius (UI_DESIGN_SPEC §2): segment radius = track radius
+    // minus track padding, so selected corners follow the track.
+    val trackCorner = EnclaveThemeAccessor.shapes.segmentedCorner
     val segmentShape =
         RoundedCornerShape(
-            (EnclaveThemeAccessor.shapes.mediumCorner - trackPadding).coerceAtLeast(0.dp),
+            (trackCorner - trackPadding).coerceAtLeast(0.dp),
         )
     Row(
         modifier =
@@ -45,6 +47,7 @@ fun EnclaveSegmentedControl(
                     backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
                     borderColor = borderColor,
                     withShadow = false,
+                    shape = RoundedCornerShape(trackCorner),
                 ).padding(trackPadding),
     ) {
         options.forEachIndexed { index, option ->

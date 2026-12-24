@@ -29,6 +29,20 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
+    fun segmentedCorner_pillTokenBothModes() {
+        // ENC-1052: pill ratified as the Tonal default; the segmented
+        // control reads this one spec value (track), with the segment
+        // at this value minus the 4dp track padding.
+        for (dark in listOf(true, false)) {
+            assertEquals(
+                ShippopotamusButtonPillCorner,
+                TonalSpec.resolve(dark = dark).shapes.segmentedCorner,
+            )
+            assertEquals(100.dp, TonalSpec.resolve(dark = dark).shapes.segmentedCorner)
+        }
+    }
+
+    @Test
     fun shapeResolver_tonalRolesMatchGospelScale() {
         val shapes = ShapeResolver.resolve(TonalSpec.resolve(dark = true))
         assertEquals(RoundedCornerShape(ShippopotamusShapeScale.extraSmall), shapes.extraSmall)
@@ -55,8 +69,8 @@ class EnclaveShapesSpecTest {
 
     @Test
     fun tonalButtonPress_squareRestPressedAndScaleMatchTokensBothModes() {
-        // ENC-137: shipped square Tonal geometry retained pending Sean's
-        // ratification of the pill default; pill token stays unwired.
+        // ENC-137/ENC-1052: pill ratified and wired for the segmented
+        // control; the button press corners themselves stay square here.
         for (dark in listOf(true, false)) {
             val shapes = TonalSpec.resolve(dark = dark).shapes
             assertEquals(ShippopotamusShapeScale.medium, shapes.buttonRestCorner)
