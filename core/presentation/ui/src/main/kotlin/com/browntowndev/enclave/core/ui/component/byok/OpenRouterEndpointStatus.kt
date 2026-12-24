@@ -49,9 +49,9 @@ fun OpenRouterModelEndpointUi.endpointStatusLabel(): String =
 fun OpenRouterEndpointNameSlug(
     endpoint: OpenRouterModelEndpointUi,
     nameStyle: TextStyle,
-    modifier: Modifier = Modifier,
     nameFontWeight: FontWeight? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier,
