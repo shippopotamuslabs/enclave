@@ -23,8 +23,15 @@ class FakeLiveProvidedCatalogPort(
     var refreshCalls: Int = 0
         private set
 
+    /** When set, the next [refresh] throws it (consumed once). */
+    var nextRefreshFailure: Throwable? = null
+
     override suspend fun refresh() {
         refreshCalls += 1
+        nextRefreshFailure?.let { failure ->
+            nextRefreshFailure = null
+            throw failure
+        }
     }
 
     /** Number of [clear] calls observed. */

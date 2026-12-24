@@ -39,7 +39,6 @@ class FakeProvidedEndpointsPort(
     var byokDiscoveryUrl: String? = "https://example.test/byokModelDiscovery",
     var liveCatalogUrl: String? = "https://example.test/providedLiveCatalog",
 ) : ProvidedEndpointsPort {
-
     override fun url(functionName: String): String? =
         when (functionName) {
             PROVIDED_INFERENCE_PROXY_FUNCTION -> inferenceUrl
