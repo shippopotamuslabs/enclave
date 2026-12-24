@@ -289,6 +289,27 @@ class SettingsUiStateFactoryTest {
         assertEquals("Live Default", default.currentModelName)
     }
 
+    @Test
+    fun `thinking only assignment supplies the default chat slot`() {
+        val state =
+            factory.create(
+                localAssets = emptyList(),
+                defaults = defaultFactoryArgs(),
+                defaultModels =
+                    listOf(
+                        DefaultModelAssignment(
+                            modelType = ModelType.THINKING,
+                            displayName = "Legacy Thinking",
+                        ),
+                    ),
+            )
+
+        val default =
+            state.assignments.assignments.single { it.modelType == ModelTypeUi.DEFAULT }
+        assertEquals("Default", default.displayLabel)
+        assertEquals("Legacy Thinking", default.currentModelName)
+    }
+
     // endregion
 
     // region helpers

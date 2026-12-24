@@ -89,7 +89,7 @@ internal data class SettingsUiStateCreateArgs(
     val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
 )
 
-// ENC-943 (LargeClass, 573 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (LargeClass, 582 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("LargeClass")
 class SettingsUiStateAssembler
     // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
