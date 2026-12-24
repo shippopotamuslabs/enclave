@@ -133,10 +133,11 @@ dark-first intent; 48dp targets; tonal no-hard-shadow direction.
 | C9 | Spacing system | Open. No Spacing object yet; use spec roles (§2 exceptions) over ad-hoc padding. |
 | C10 | Component metrics | Open (heights/switch/nav/field metrics). Button shape: see §2 (pill ratified, ENC-1052). |
 | C11 | Input bar | Open vs field spec, but §4 lock wins for existing chat input until explicitly migrated. |
-| C12 | Motion | Open. Enclave functional-only motion stands for existing surfaces; gospel expressive/morph primitives are for new work within §1. |
+| C12 | Motion | Open. Enclave functional-only motion stands for existing surfaces; gospel expressive/morph primitives are for new work within §1. Button press morph is carved out in C16. |
 | C13 | Glass/blur | **Resolved in glass direction** for bars/sheets/overlays (§2); shipped on Haze 2.x. |
 | C14 | Semantic colors | Open. Provider-tier colors preserve-mode (`Color.kt`); error/success read the gospel tokens since ENC-1050. |
 | C15 | Custom surface engine | Open. The engine stays after ENC-1051 for direct modifiers. `enclaveSurface`: 38 caller files (chat 13, core-ui shared 8, settings 6, studio 4, onboarding 3, core-ui enclave 3, history 1). `enclaveMenuSurface`: 5 main files plus 1 screenshot test file. `enclaveSurfaceEdges`: 1 file. `UserBubble` needs the asymmetric shape and the 6dp offset shadow (§4 lock, §2 exception). It is the hard dependency. Other `withShadow` sites resolve to 0dp/Transparent under Tonal. They migrate mechanically. Migration runs as per-group follow-up tickets. Full deletion waits for Sean's ruling on the §4 bubble shadow. |
+| C16 | Shared button primitives (ENC-1051 migration) | Open. Gospel (`android/compose.md`) presses pill and square buttons to `ShippopotamusPressedShape` 12dp on a high-stiffness spring at scale 0.96 plus ripple. The morph does not apply here: Material state layers and ripple inside the Material 3 wrappers (ENC-1062 et seq.) replace it. ENC-1076 deleted the morph plumbing as dead code. Owner: Sean (Option C, ENC-1032/ENC-1051). |
 
 Full register closure is a ratification audit, not a drive-by restyle: changing
 a registered-conflict surface's values requires the migration sub-issue that

@@ -68,25 +68,6 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
-    fun tonalButtonPress_squareRestPressedAndScaleMatchTokensBothModes() {
-        // ENC-137/ENC-1052: pill ratified and wired for the segmented
-        // control; the button press corners themselves stay square here.
-        for (dark in listOf(true, false)) {
-            val shapes = TonalSpec.resolve(dark = dark).shapes
-            assertEquals(ShippopotamusShapeScale.medium, shapes.buttonRestCorner)
-            assertEquals(ShippopotamusShapeScale.medium, shapes.buttonPressedCorner)
-            assertEquals(12.dp, shapes.buttonRestCorner)
-            assertEquals(12.dp, shapes.buttonPressedCorner)
-            assertEquals(
-                RoundedCornerShape(ShippopotamusShapeScale.medium),
-                RoundedCornerShape(shapes.buttonPressedCorner),
-            )
-            assertEquals(ShippopotamusButtonPressedScale, shapes.buttonPressScale, 0.001f)
-            assertEquals(0.96f, shapes.buttonPressScale, 0.001f)
-        }
-    }
-
-    @Test
     fun lockedChatShapes_holdLockedValuesBothModes() {
         // ENC-419 locked §2/§3 shapes, carried unchanged (ENC-1050).
         val expectedUserBubble =
