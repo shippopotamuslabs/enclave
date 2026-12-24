@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -107,6 +109,7 @@ fun EnclaveTabScaffold(
     content: @Composable ColumnScope.(GlassChromePadding) -> Unit,
 ) {
     val overlayStates = rememberTabOverlayStates(overlayTopBar = overlayTopBar, overlayBottomBar = overlayBottomBar)
+    val surfaceColor = EnclaveThemeAccessor.colors.surfaceBase
     EnclaveScaffold(
         modifier = modifier.fillMaxSize(),
         topBar = topBar,
@@ -125,6 +128,7 @@ fun EnclaveTabScaffold(
                     paddingValues = paddingValues,
                     overlayStates = overlayStates,
                     horizontalPadding = horizontalPadding,
+                    surfaceColor = surfaceColor,
                 ),
             verticalArrangement = verticalArrangement,
             horizontalAlignment = horizontalAlignment,
@@ -176,13 +180,27 @@ private fun tabColumnModifier(
     paddingValues: PaddingValues,
     overlayStates: TabOverlayStates,
     horizontalPadding: Dp,
+    surfaceColor: Color,
 ): Modifier {
     val topPadding = if (overlayStates.overlay) 0.dp else paddingValues.calculateTopPadding()
     val bottomPadding = if (overlayStates.overlayBottom) 0.dp else paddingValues.calculateBottomPadding()
     val sourceState = overlayStates.sourceState
+    // Paint surfaceBase INSIDE hazeSource so Haze's capture layer is fully
+    // opaque: GlassStyleResolver leaves HazeBlurStyle.backgroundColor
+    // transparent (so fullscreen media keeps its own stage color), and
+    // blurring text over a transparent layer drops alpha below 1.0, letting
+    // crisp unblurred content bleed through the glazed bar (ENC-1054).
     return Modifier
         .fillMaxSize()
-        .then(if (sourceState != null) Modifier.hazeSource(state = sourceState) else Modifier)
+        .then(
+            if (sourceState != null) {
+                Modifier
+                    .hazeSource(state = sourceState)
+                    .background(surfaceColor)
+            } else {
+                Modifier
+            },
+        )
         .padding(
             top = topPadding,
             bottom = bottomPadding,
