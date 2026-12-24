@@ -71,7 +71,18 @@ class AutoAssignLocalModelsUseCaseTest {
         ttsProviders: List<TtsProviderAsset> = emptyList(),
         mediaProviders: List<MediaProviderAsset> = emptyList(),
         existingAssignments: List<DefaultModelAssignment> = emptyList(),
-        liveCatalog: List<ProvidedRosterModel> = emptyList(),
+        liveCatalog: List<ProvidedRosterModel> =
+            listOf(
+                ProvidedRosterModel(
+                    modelId = "openai/gpt-5",
+                    displayName = "OpenAI: GPT-5",
+                    isMultimodal = true,
+                    contextLength = 0,
+                    promptUsdPerMillion = 0.0,
+                    completionUsdPerMillion = 0.0,
+                    supportsReasoning = false,
+                ),
+            ),
     ): AutoAssignLocalModelsUseCase {
         val localModelRepository = FakeLocalModelPort()
         localModelRepository.setAssets(localAssets)

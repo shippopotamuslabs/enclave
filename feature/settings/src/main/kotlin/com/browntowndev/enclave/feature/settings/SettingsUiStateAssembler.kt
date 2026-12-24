@@ -25,6 +25,7 @@ import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
@@ -85,6 +86,8 @@ internal data class SettingsUiStateCreateArgs(
     val providedRoster: List<com.browntowndev.enclave.domain.model.config.ProvidedRosterModel> =
         emptyList(),
     val providedDefaultEnabledIds: Set<String> = emptySet(),
+    val providedCatalogState: ProvidedCatalogLoadState =
+        ProvidedCatalogLoadState.Loaded(providedRoster),
     val byokEnabledModelsState: ByokEnabledModelsState = ByokEnabledModelsState(),
     val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
 )
@@ -524,6 +527,7 @@ class SettingsUiStateAssembler
                         defaultModels = defaultModels,
                         catalog = args.providedRoster,
                         defaultEnabledIds = args.providedDefaultEnabledIds,
+                        catalogState = args.providedCatalogState,
                         byokState = args.byokEnabledModelsState,
                         byokCatalog =
                             apiAssets

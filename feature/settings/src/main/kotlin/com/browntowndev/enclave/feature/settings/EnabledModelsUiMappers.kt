@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.EnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import java.util.Locale
@@ -71,7 +72,7 @@ internal data class LocalEnabledModelCatalogEntry(
     val contextLength: Int = 0,
 )
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 /**
  * Builds the Enabled Models section state from the catalog, the persisted
@@ -96,6 +97,7 @@ internal fun buildEnabledModelsUiState(
     byokCatalog: List<ByokEnabledModelCatalogEntry> = emptyList(),
     localState: LocalEnabledModelsState = LocalEnabledModelsState(),
     localCatalog: List<LocalEnabledModelCatalogEntry> = emptyList(),
+    catalogState: ProvidedCatalogLoadState = ProvidedCatalogLoadState.Loaded(catalog),
 ): EnabledModelsUiState {
     val rows = providedSortableRows(catalog, enabledState, defaultEnabledIds, defaultModels)
     val query = transient.searchQuery.trim().lowercase(Locale.US)
@@ -116,6 +118,14 @@ internal fun buildEnabledModelsUiState(
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
     return EnabledModelsUiState(
         tab = transient.tab,
+        catalogStatus =
+            when (catalogState) {
+                ProvidedCatalogLoadState.Loading -> EnabledModelsCatalogStatusUi.LOADING
+                ProvidedCatalogLoadState.SignedOut -> EnabledModelsCatalogStatusUi.SIGNED_OUT
+                is ProvidedCatalogLoadState.Loaded -> EnabledModelsCatalogStatusUi.LOADED
+                is ProvidedCatalogLoadState.Failed -> EnabledModelsCatalogStatusUi.FAILED
+            },
+        builtAtMillis = (catalogState as? ProvidedCatalogLoadState.Loaded)?.builtAtMillis,
         searchQuery = transient.searchQuery,
         selectedLab = transient.selectedLab,
         labs = rows.map { it.ui.lab }.distinct().sorted(),

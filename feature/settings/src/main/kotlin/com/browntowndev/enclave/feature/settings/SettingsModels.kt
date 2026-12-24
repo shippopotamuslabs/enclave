@@ -392,10 +392,21 @@ data class EnabledModelUi(
     val assignedSlotLabels: List<String> = emptyList(),
 )
 
-/** Enabled Models section state (ENC-644). [models] is already filtered and sorted. */
+/** Explicit catalog load state shown on Enabled Models (ENC-1081). */
+@Immutable
+enum class EnabledModelsCatalogStatusUi {
+    LOADING,
+    SIGNED_OUT,
+    LOADED,
+    FAILED,
+}
+
+/** Enabled Models section state (ENC-644, ENC-1081). [models] is already filtered and sorted. */
 @Immutable
 data class EnabledModelsUiState(
     val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
+    val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
+    val builtAtMillis: Long? = null,
     val searchQuery: String = "",
     val selectedLab: String? = null,
     val labs: List<String> = emptyList(),

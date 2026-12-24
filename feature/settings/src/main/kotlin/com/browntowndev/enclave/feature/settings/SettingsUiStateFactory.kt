@@ -291,6 +291,7 @@ class SettingsUiStateFactory
                         enabledModelsTransient = editor.enabledModelsTransient,
                         providedRoster = repository.providedRosterData.roster,
                         providedDefaultEnabledIds = repository.providedRosterData.defaultEnabledModelIds,
+                        providedCatalogState = repository.providedRosterData.catalogState,
                         byokEnabledModelsState = repository.byokEnabledModelsState,
                         localEnabledModelsState = repository.localEnabledModelsState,
                     ),

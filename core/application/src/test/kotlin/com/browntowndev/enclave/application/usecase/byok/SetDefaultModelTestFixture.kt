@@ -76,7 +76,8 @@ internal class SetDefaultModelTestFixture(
                 ),
             initialDefaultEnabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
         )
-    var liveCatalogPort: FakeLiveProvidedCatalogPort = FakeLiveProvidedCatalogPort()
+    var liveCatalogPort: FakeLiveProvidedCatalogPort =
+        FakeLiveProvidedCatalogPort(initialCatalog = providedCatalogPort.snapshot.value.roster)
     var byokEnabledModelsPort: FakeByokEnabledModelsPort = FakeByokEnabledModelsPort()
     var localEnabledModelsPort: FakeLocalEnabledModelsPort = FakeLocalEnabledModelsPort()
     var byokEnabledModelsGuard: ByokEnabledModelsGuard = ByokEnabledModelsGuard(byokEnabledModelsPort)

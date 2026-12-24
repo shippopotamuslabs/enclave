@@ -141,4 +141,7 @@ internal class ModelConfigurationViewModel
             configId,
             enabled,
         )
+
+        fun onRetryEnabledModelsCatalog() =
+            assignmentsDelegate.onRetryEnabledModelsCatalog(viewModelScope)
     }

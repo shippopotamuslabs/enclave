@@ -228,7 +228,20 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
-                        FakeLiveProvidedCatalogPort(),
+                        FakeLiveProvidedCatalogPort(
+                            initialCatalog =
+                                listOf(
+                                    ProvidedRosterModel(
+                                        modelId = "google/gemini-3-flash-preview",
+                                        displayName = "Google: Gemini 3 Flash Preview",
+                                        isMultimodal = true,
+                                        contextLength = 0,
+                                        promptUsdPerMillion = 0.0,
+                                        completionUsdPerMillion = 0.0,
+                                        supportsReasoning = false,
+                                    ),
+                                ),
+                        ),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
                         observeEnabledModels = observeEnabledModelsUseCase(),
@@ -291,6 +304,7 @@ class OnboardingViewModelTest {
      */
     private fun invalidThenClearingSetDefaultUseCase(
         rosterPort: FakeProvidedCatalogPort,
+        livePort: FakeLiveProvidedCatalogPort,
     ): SetDefaultModelUseCase =
         object : SetDefaultModelUseCase {
             private var flipped = false
@@ -301,6 +315,7 @@ class OnboardingViewModelTest {
             ): SetDefaultModelOutcome {
                 if (!flipped && target is DefaultModelTarget.Provided) {
                     flipped = true
+                    livePort.updateCatalog(emptyList())
                     rosterPort.updateSnapshot(
                         ProvidedRosterSnapshot(
                             roster = emptyList(),
@@ -457,7 +472,20 @@ class OnboardingViewModelTest {
                                 ),
                             ),
                     ),
-                FakeLiveProvidedCatalogPort(),
+                FakeLiveProvidedCatalogPort(
+                    initialCatalog =
+                        listOf(
+                            ProvidedRosterModel(
+                                modelId = "google/gemini-3-flash-preview",
+                                displayName = "Google: Gemini 3 Flash Preview",
+                                isMultimodal = true,
+                                contextLength = 0,
+                                promptUsdPerMillion = 0.0,
+                                completionUsdPerMillion = 0.0,
+                                supportsReasoning = false,
+                            ),
+                        ),
+                ),
                 ),
                 seedEnabledModels = seedEnabledModelsUseCase(),
                 observeEnabledModels = observeEnabledModelsUseCase(),
@@ -1621,7 +1649,20 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
-                        FakeLiveProvidedCatalogPort(),
+                        FakeLiveProvidedCatalogPort(
+                            initialCatalog =
+                                listOf(
+                                    ProvidedRosterModel(
+                                        modelId = "google/gemini-3-flash-preview",
+                                        displayName = "Google: Gemini 3 Flash Preview",
+                                        isMultimodal = true,
+                                        contextLength = 0,
+                                        promptUsdPerMillion = 0.0,
+                                        completionUsdPerMillion = 0.0,
+                                        supportsReasoning = false,
+                                    ),
+                                ),
+                        ),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
                         observeEnabledModels = observeEnabledModelsUseCase(),
@@ -1895,7 +1936,20 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
-                        FakeLiveProvidedCatalogPort(),
+                        FakeLiveProvidedCatalogPort(
+                            initialCatalog =
+                                listOf(
+                                    ProvidedRosterModel(
+                                        modelId = "google/gemini-3-flash-preview",
+                                        displayName = "Google: Gemini 3 Flash Preview",
+                                        isMultimodal = true,
+                                        contextLength = 0,
+                                        promptUsdPerMillion = 0.0,
+                                        completionUsdPerMillion = 0.0,
+                                        supportsReasoning = false,
+                                    ),
+                                ),
+                        ),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
                         observeEnabledModels = observeEnabledModelsUseCase(),
@@ -2147,7 +2201,29 @@ class OnboardingViewModelTest {
                                             ),
                                         initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
                                     ),
-                                FakeLiveProvidedCatalogPort(),
+                                FakeLiveProvidedCatalogPort(
+                                    initialCatalog =
+                                        listOf(
+                                            ProvidedRosterModel(
+                                                modelId = "google/gemini-3-flash-preview",
+                                                displayName = "Google: Gemini 3 Flash Preview",
+                                                isMultimodal = true,
+                                                contextLength = 1048576,
+                                                promptUsdPerMillion = 0.5,
+                                                completionUsdPerMillion = 3.0,
+                                                supportsReasoning = true,
+                                            ),
+                                            ProvidedRosterModel(
+                                                modelId = "openai/gpt-5",
+                                                displayName = "OpenAI: GPT-5",
+                                                isMultimodal = true,
+                                                contextLength = 400000,
+                                                promptUsdPerMillion = 1.25,
+                                                completionUsdPerMillion = 10.0,
+                                                supportsReasoning = true,
+                                            ),
+                                        ),
+                                ),
                                 ),
                                 seedEnabledModels = seedEnabledModelsUseCase(),
                                 observeEnabledModels = observeEnabledModelsUseCase(),
@@ -2212,7 +2288,7 @@ class OnboardingViewModelTest {
                         initialRoster = listOf(rosterModel("acme/first"), rosterModel("acme/second")),
                         initialDefaultEnabledModelIds = emptySet(),
                     ),
-                    FakeLiveProvidedCatalogPort(),
+                    FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel("acme/first"), rosterModel("acme/second"))),
                 )
             viewModel = createViewModelWithRealSetDefault(roster)
             driveEntitledToCompletionStep()
@@ -2240,7 +2316,7 @@ class OnboardingViewModelTest {
                         initialRoster = listOf(rosterModel("acme/first"), rosterModel("acme/second")),
                         initialDefaultEnabledModelIds = setOf("acme/second"),
                     ),
-                    FakeLiveProvidedCatalogPort(),
+                    FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel("acme/first"), rosterModel("acme/second"))),
                 )
             viewModel = createViewModelWithRealSetDefault(roster)
             driveEntitledToCompletionStep()
@@ -2299,7 +2375,7 @@ class OnboardingViewModelTest {
                         initialRoster = listOf(rosterModel("acme/first"), rosterModel("acme/second")),
                         initialDefaultEnabledModelIds = setOf("acme/first"),
                     ),
-                    FakeLiveProvidedCatalogPort(),
+                    FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel("acme/first"), rosterModel("acme/second"))),
                 )
             viewModel = createViewModelWithRealSetDefault(roster)
             driveEntitledToCompletionStep()
@@ -2331,7 +2407,7 @@ class OnboardingViewModelTest {
                         initialRoster = listOf(rosterModel("acme/first"), rosterModel("acme/second")),
                         initialDefaultEnabledModelIds = setOf("acme/second"),
                     ),
-                    FakeLiveProvidedCatalogPort(),
+                    FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel("acme/first"), rosterModel("acme/second"))),
                 )
             viewModel = createViewModelWithRealSetDefault(roster)
             driveEntitledToCompletionStep()
@@ -2359,7 +2435,7 @@ class OnboardingViewModelTest {
                         initialRoster = listOf(rosterModel("acme/first"), rosterModel("acme/second")),
                         initialDefaultEnabledModelIds = emptySet(),
                     ),
-                    FakeLiveProvidedCatalogPort(),
+                    FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel("acme/first"), rosterModel("acme/second"))),
                 )
             viewModel = createViewModelWithRealSetDefault(roster)
             driveEntitledToCompletionStep()
@@ -2410,7 +2486,7 @@ class OnboardingViewModelTest {
     @DisplayName("ENC-1043 R3 — Live catalog landing between pick and assign re-picks within completion")
     fun `ENC-1043 catalog landing mid-completion re-picks and succeeds`() =
         runTest {
-            val live = FakeLiveProvidedCatalogPort()
+            val live = FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel("acme/old")))
             val roster =
                 ObserveProvidedRosterUseCase(
                     FakeProvidedCatalogPort(
@@ -2473,11 +2549,12 @@ class OnboardingViewModelTest {
                     initialRoster = listOf(rosterModel("acme/old")),
                     initialDefaultEnabledModelIds = emptySet(),
                 )
-            val roster = ObserveProvidedRosterUseCase(rosterPort, FakeLiveProvidedCatalogPort())
+            val livePort = FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel("acme/old")))
+            val roster = ObserveProvidedRosterUseCase(rosterPort, livePort)
             viewModel =
                 createViewModelWithRealSetDefault(
                     roster,
-                    invalidThenClearingSetDefaultUseCase(rosterPort),
+                    invalidThenClearingSetDefaultUseCase(rosterPort, livePort),
                 )
             driveEntitledToCompletionStep()
 
@@ -2533,7 +2610,7 @@ class OnboardingViewModelTest {
                         initialRoster = listOf(rosterModel(""), rosterModel("acme/second")),
                         initialDefaultEnabledModelIds = setOf("", "acme/second"),
                     ),
-                    FakeLiveProvidedCatalogPort(),
+                    FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel(""), rosterModel("acme/second"))),
                 )
             viewModel = createViewModelWithRealSetDefault(roster)
             driveEntitledToCompletionStep()

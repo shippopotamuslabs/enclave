@@ -1,21 +1,30 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * In-memory [LiveProvidedCatalogPort] fake (ENC-1043). Starts empty
- * like production (no successful fetch yet) unless seeded; tests push
- * a fetched catalog with [updateCatalog]. [refresh] only records the
- * call — it never changes the catalog on its own, so fallback tests
- * control the merge inputs directly.
+ * In-memory [LiveProvidedCatalogPort] fake (ENC-1043, ENC-1081).
+ *
+ * When [initialCatalog] is non-empty, starts in [ProvidedCatalogLoadState.Loaded];
+ * otherwise starts in [initialState] (default [ProvidedCatalogLoadState.Loading]).
  */
 class FakeLiveProvidedCatalogPort(
     initialCatalog: List<ProvidedRosterModel> = emptyList(),
+    initialState: ProvidedCatalogLoadState =
+        if (initialCatalog.isNotEmpty()) {
+            ProvidedCatalogLoadState.Loaded(initialCatalog)
+        } else {
+            ProvidedCatalogLoadState.Loading
+        },
 ) : LiveProvidedCatalogPort {
+    private val stateFlow = MutableStateFlow(initialState)
+    override val state: StateFlow<ProvidedCatalogLoadState> = stateFlow.asStateFlow()
+
     private val catalogFlow = MutableStateFlow(initialCatalog)
     override val catalog: StateFlow<List<ProvidedRosterModel>> = catalogFlow.asStateFlow()
 
@@ -23,11 +32,16 @@ class FakeLiveProvidedCatalogPort(
     var refreshCalls: Int = 0
         private set
 
+    /** Last `forceRefresh` flag passed to [refresh]. */
+    var lastForceRefresh: Boolean = false
+        private set
+
     /** When set, the next [refresh] throws it (consumed once). */
     var nextRefreshFailure: Throwable? = null
 
-    override suspend fun refresh() {
+    override suspend fun refresh(forceRefresh: Boolean) {
         refreshCalls += 1
+        lastForceRefresh = forceRefresh
         nextRefreshFailure?.let { failure ->
             nextRefreshFailure = null
             throw failure
@@ -45,6 +59,7 @@ class FakeLiveProvidedCatalogPort(
         clearCalls += 1
         clearFailure?.let { throw it }
         catalogFlow.value = emptyList()
+        stateFlow.value = ProvidedCatalogLoadState.SignedOut
     }
 
     /** Resets the recorded call counts so a test can attribute new calls exactly. */
@@ -54,7 +69,17 @@ class FakeLiveProvidedCatalogPort(
     }
 
     /** Replaces the catalog as if a fetch had just succeeded. */
-    fun updateCatalog(models: List<ProvidedRosterModel>) {
+    fun updateCatalog(
+        models: List<ProvidedRosterModel>,
+        builtAtMillis: Long? = null,
+    ) {
         catalogFlow.value = models
+        stateFlow.value = ProvidedCatalogLoadState.Loaded(models, builtAtMillis)
+    }
+
+    /** Forces an explicit catalog load state (e.g. Failed, SignedOut, Loading). */
+    fun updateState(newState: ProvidedCatalogLoadState) {
+        stateFlow.value = newState
+        catalogFlow.value = (newState as? ProvidedCatalogLoadState.Loaded)?.models ?: emptyList()
     }
 }

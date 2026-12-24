@@ -442,7 +442,8 @@ class FakeGetChatCapablePresetsUseCase(
     authManager: FakeAuthManager = FakeAuthManager(),
     enabledModelsPort: FakeEnabledModelsPort = FakeEnabledModelsPort(),
     providedCatalogPort: FakeProvidedCatalogPort = FakeProvidedCatalogPort(),
-    liveCatalogPort: FakeLiveProvidedCatalogPort = FakeLiveProvidedCatalogPort(),
+    liveCatalogPort: FakeLiveProvidedCatalogPort =
+        FakeLiveProvidedCatalogPort(initialCatalog = providedCatalogPort.snapshot.value.roster),
 ) :
     GetChatCapablePresetsUseCase(
         FakeLocalModelPort(),
@@ -790,7 +791,10 @@ class FakeChatSettingsAssignmentUseCases(
         )
 
     override val observeProvidedRoster =
-        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort, FakeLiveProvidedCatalogPort())
+        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
+            providedCatalogPort,
+            FakeLiveProvidedCatalogPort(initialCatalog = providedCatalogPort.snapshot.value.roster),
+        )
 
     override val observeByokEnabledModels =
         ObserveByokEnabledModelsUseCase(FakeByokEnabledModelsPort())

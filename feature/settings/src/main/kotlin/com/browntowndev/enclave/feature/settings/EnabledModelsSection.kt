@@ -1,7 +1,11 @@
 package com.browntowndev.enclave.feature.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,20 +20,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 
 internal const val ENABLED_MODELS_PARTNER_LINE = "Runs on partner infrastructure via OpenRouter"
+internal const val ENABLED_MODELS_FAILED_TITLE = "Failed to load models"
+internal const val ENABLED_MODELS_FAILED_BODY =
+    "Couldn't load the live model catalog. Your saved selections and local or BYOK models " +
+        "aren't affected. Check your connection and try again."
+internal const val ENABLED_MODELS_SIGNED_OUT_TITLE = "Sign in to view models"
+internal const val ENABLED_MODELS_SIGNED_OUT_BODY =
+    "Enclave Cloud models appear once you sign in."
 
 private val sortChipLabels =
     listOf(
@@ -38,7 +49,7 @@ private val sortChipLabels =
         EnabledModelsSortUi.CONTEXT to "Context",
     )
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun EnabledModelsList(
@@ -49,32 +60,36 @@ internal fun EnabledModelsList(
     onToggleEnabledModel: (String, Boolean) -> Unit,
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onRetryCatalog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val hasIndependentSubsections = state.byokTotalCount > 0 || state.localTotalCount > 0
+    if (state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED && !hasIndependentSubsections) {
+        EnabledModelsCatalogStatusContent(
+            status = state.catalogStatus,
+            onRetry = onRetryCatalog,
+            modifier = modifier,
+        )
+        return
+    }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
-        enabledModelsHeaderItems(
-            state = state,
-            onSearchQueryChange = onSearchQueryChange,
-            onLabChange = onLabChange,
-            onSortChange = onSortChange,
-        )
-        if (state.models.isEmpty() && state.byokModels.isEmpty() && state.localModels.isEmpty()) {
-            item(key = "enabled-models-empty") {
-                Text(
-                    text = "No models match your search.",
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
+        if (state.catalogStatus == EnabledModelsCatalogStatusUi.LOADED) {
+            enabledModelsProvidedItems(
+                state = state,
+                onSearchQueryChange = onSearchQueryChange,
+                onLabChange = onLabChange,
+                onSortChange = onSortChange,
+                onToggleEnabledModel = onToggleEnabledModel,
+            )
         } else {
-            items(items = state.models, key = { model -> model.id }) { model ->
-                EnabledModelRow(
-                    model = model,
-                    onCheckedChange = { enabled -> onToggleEnabledModel(model.id, enabled) },
+            item(key = "enabled-models-catalog-status") {
+                EnabledModelsCatalogStatusContent(
+                    status = state.catalogStatus,
+                    onRetry = onRetryCatalog,
                 )
             }
         }
@@ -83,13 +98,7 @@ internal fun EnabledModelsList(
             totalCount = state.byokTotalCount,
             headerKey = "enabled-byok-header",
             keyPrefix = "byok-",
-            header = {
-                EnabledModelsSubsectionHeader(
-                    text = "OpenRouter BYOK",
-                    enabledCount = state.byokEnabledCount,
-                    totalCount = state.byokTotalCount,
-                )
-            },
+            header = { EnabledModelsSubsectionHeader("OpenRouter BYOK", state.byokEnabledCount, state.byokTotalCount) },
             onToggle = onToggleByokModelEnabled,
         )
         enabledModelsSubsectionItems(
@@ -97,13 +106,7 @@ internal fun EnabledModelsList(
             totalCount = state.localTotalCount,
             headerKey = "enabled-local-header",
             keyPrefix = "local-",
-            header = {
-                EnabledModelsSubsectionHeader(
-                    text = "Local",
-                    enabledCount = state.localEnabledCount,
-                    totalCount = state.localTotalCount,
-                )
-            },
+            header = { EnabledModelsSubsectionHeader("Local", state.localEnabledCount, state.localTotalCount) },
             onToggle = onToggleLocalModelEnabled,
         )
     }
@@ -119,12 +122,8 @@ private fun LazyListScope.enabledModelsSubsectionItems(
     header: @Composable () -> Unit,
     onToggle: (String, Boolean) -> Unit,
 ) {
-    // Render the header whenever the unfiltered catalog is non-empty,
-    // even when search filters every row out.
     if (totalCount == 0) return
-    item(key = headerKey) {
-        header()
-    }
+    item(key = headerKey) { header() }
     items(items = models, key = { model -> "$keyPrefix${model.id}" }) { model ->
         EnabledModelRow(
             model = model,
@@ -270,54 +269,124 @@ private fun EnabledModelRow(
     }
 }
 
-private val previewEnabledModelsState =
-    buildEnabledModelsUiState(
-        enabledState =
-            EnabledModelsState(
-                enabledModelIds = setOf("anthropic/claude-sonnet-4.5", "openai/gpt-5"),
-                isSeeded = true,
-            ),
-        transient = EnabledModelsTransientState(tab = ModelConfigurationTabUi.ENABLED_MODELS),
-        defaultModels = emptyList(),
-        catalog =
-            listOf(
-                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
-                    modelId = "anthropic/claude-sonnet-4.5",
-                    displayName = "Anthropic: Claude Sonnet 4.5",
-                    isMultimodal = true,
-                    contextLength = 0,
-                    promptUsdPerMillion = 0.0,
-                    completionUsdPerMillion = 0.0,
-                    supportsReasoning = false,
-                ),
-                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
-                    modelId = "openai/gpt-5",
-                    displayName = "OpenAI: GPT-5",
-                    isMultimodal = true,
-                    contextLength = 0,
-                    promptUsdPerMillion = 0.0,
-                    completionUsdPerMillion = 0.0,
-                    supportsReasoning = false,
-                ),
-            ),
-        defaultEnabledIds = setOf("anthropic/claude-sonnet-4.5", "openai/gpt-5"),
-    )
-
-@Preview(showBackground = true, name = "Enabled Models Section")
 @Composable
-private fun PreviewEnabledModelsList() {
-    EnclaveTheme {
-        Column(modifier = Modifier.padding(16.dp)) {
-            EnclaveSectionHeader(text = "Enabled Models")
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
-            EnabledModelsList(
-                state = previewEnabledModelsState,
-                onSearchQueryChange = {},
-                onLabChange = {},
-                onSortChange = {},
-                onToggleEnabledModel = { _, _ -> },
-                modifier = Modifier.height(420.dp),
+private fun EnabledModelsStatusBox(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth().padding(ShippopotamusSpacing.s24),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
+            content = content,
+        )
+    }
+}
+
+private fun LazyListScope.enabledModelsProvidedItems(
+    state: EnabledModelsUiState,
+    onSearchQueryChange: (String) -> Unit,
+    onLabChange: (String?) -> Unit,
+    onSortChange: (EnabledModelsSortUi) -> Unit,
+    onToggleEnabledModel: (String, Boolean) -> Unit,
+) {
+    enabledModelsHeaderItems(
+        state = state,
+        onSearchQueryChange = onSearchQueryChange,
+        onLabChange = onLabChange,
+        onSortChange = onSortChange,
+    )
+    if (state.models.isEmpty() && state.byokModels.isEmpty() && state.localModels.isEmpty()) {
+        item(key = "enabled-models-empty") {
+            Text(
+                text = "No models match your search.",
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
+        }
+    } else {
+        items(items = state.models, key = { model -> model.id }) { model ->
+            EnabledModelRow(
+                model = model,
+                onCheckedChange = { enabled -> onToggleEnabledModel(model.id, enabled) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EnabledModelsCatalogStatusContent(
+    status: EnabledModelsCatalogStatusUi,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (status) {
+        EnabledModelsCatalogStatusUi.LOADING -> {
+            EnabledModelsStatusBox(modifier = modifier) {
+                EnclaveCircularProgressIndicator()
+                Text(
+                    text = "Loading models…",
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+        }
+        EnabledModelsCatalogStatusUi.SIGNED_OUT -> {
+            EnabledModelsStatusBox(modifier = modifier) {
+                Text(
+                    text = ENABLED_MODELS_SIGNED_OUT_TITLE,
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = ENABLED_MODELS_SIGNED_OUT_BODY,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        EnabledModelsCatalogStatusUi.FAILED ->
+            EnabledModelsFailedCard(onRetry = onRetry, modifier = modifier)
+        EnabledModelsCatalogStatusUi.LOADED -> Unit
+    }
+}
+
+@Composable
+private fun EnabledModelsFailedCard(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = EnclaveThemeAccessor.shapes.panel
+    EnabledModelsStatusBox(modifier = modifier) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(EnclaveThemeAccessor.colors.surfaceRaised, shape)
+                    .border(1.dp, enclaveBorderColor(), shape)
+                    .padding(ShippopotamusSpacing.s24),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
+        ) {
+            Text(
+                text = ENABLED_MODELS_FAILED_TITLE,
+                style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = ENABLED_MODELS_FAILED_BODY,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+            EnclavePrimaryButton(text = "Retry", onClick = onRetry)
         }
     }
 }
