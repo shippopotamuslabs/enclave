@@ -148,10 +148,9 @@ internal class ChatGenerationAccumulatorManager(
 
     private fun defaultModelTypeForMode(): ModelType =
         when (mode) {
-            Mode.FAST -> ModelType.FAST
-            Mode.THINKING -> ModelType.THINKING
+            Mode.DEFAULT -> ModelType.DEFAULT
             Mode.COUNCIL -> ModelType.DRAFT_ONE
-            Mode.OTHER -> ModelType.FAST
+            Mode.OTHER -> ModelType.DEFAULT
         }
 
     suspend fun markIncompleteAsCancelled() {

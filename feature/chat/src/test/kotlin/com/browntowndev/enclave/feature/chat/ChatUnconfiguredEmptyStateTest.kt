@@ -92,7 +92,7 @@ class ChatUnconfiguredEmptyStateTest {
             val displayNamesUseCase =
                 object : GetModelDisplayNameUseCase(FakeActiveModelProvider()) {
                     override suspend fun invoke(modelType: ModelType): ModelDisplayNameResult =
-                        if (modelType == ModelType.FAST) {
+                        if (modelType == ModelType.DEFAULT) {
                             ModelDisplayNameResult.Resolved(currentDisplayName)
                         } else {
                             ModelDisplayNameResult.Resolved("")
@@ -108,7 +108,7 @@ class ChatUnconfiguredEmptyStateTest {
             defaultModelsFlow.value =
                 listOf(
                     DefaultModelAssignment(
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         localConfigId = LocalModelConfigurationId("local-fast"),
                     ),
                 )
@@ -125,7 +125,7 @@ class ChatUnconfiguredEmptyStateTest {
             defaultModelsFlow.value =
                 listOf(
                     DefaultModelAssignment(
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         apiConfigId = ApiModelConfigurationId("api-fast"),
                     ),
                 )

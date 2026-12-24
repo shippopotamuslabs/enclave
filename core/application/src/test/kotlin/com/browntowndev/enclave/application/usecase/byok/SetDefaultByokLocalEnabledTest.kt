@@ -160,17 +160,17 @@ class SetDefaultByokLocalEnabledTest {
                         ),
                 )
 
-            val outcome = useCase(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1")))
+            val outcome = useCase(ModelType.DEFAULT, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1")))
 
             assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
-            assertNull(defaultPort.getDefault(ModelType.FAST)?.localConfigId)
+            assertNull(defaultPort.getDefault(ModelType.DEFAULT)?.localConfigId)
         }
 
     @Test
     fun `local unseeded admits any config`() =
         runTest {
             val outcome =
-                build()(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1")))
+                build()(ModelType.DEFAULT, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1")))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
         }
@@ -186,7 +186,7 @@ class SetDefaultByokLocalEnabledTest {
                         ),
                 )
 
-            val outcome = useCase(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1")))
+            val outcome = useCase(ModelType.DEFAULT, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1")))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
         }

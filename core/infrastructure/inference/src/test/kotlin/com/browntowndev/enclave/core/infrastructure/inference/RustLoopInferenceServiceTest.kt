@@ -1551,11 +1551,11 @@ class RustLoopInferenceServiceTest {
         }
 
     @Test
-    fun summarize_usesHostedFastWhenContextWindowFits() =
+    fun summarize_usesHostedDefaultWhenContextWindowFits() =
         runTest {
             val summaryService =
                 RecordingInferenceService(
-                    events = listOf(InferenceEvent.PartialResponse("summary text", ModelType.FAST)),
+                    events = listOf(InferenceEvent.PartialResponse("summary text", ModelType.DEFAULT)),
                 )
             val factory = RecordingInferenceFactory(summaryService)
             lateinit var summary: AgentSummaryResult
@@ -1592,7 +1592,7 @@ class RustLoopInferenceServiceTest {
 
             service.sendPrompt("summarize").toList()
 
-            assertEquals(ModelType.FAST, factory.requestedModelType)
+            assertEquals(ModelType.DEFAULT, factory.requestedModelType)
             assertEquals("summary text", summary.summaryText)
             assertEquals("a2", summary.lastMessageId)
             assertTrue(summaryService.prompts.single().contains("Question one"))
@@ -1603,7 +1603,7 @@ class RustLoopInferenceServiceTest {
         }
 
     @Test
-    fun summarize_usesActiveTurnWhenFastIsLocal() =
+    fun summarize_usesActiveTurnWhenDefaultIsLocal() =
         runTest {
             val summaryService =
                 RecordingInferenceService(
@@ -2247,7 +2247,7 @@ class RustLoopInferenceServiceTest {
     private fun resolveCompactionSummaryModel(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {
         val activeModelProvider =
             FakeActiveModelProvider().apply {
-                if (fastConfig != null) configurationsByType[ModelType.FAST] = fastConfig
+                if (fastConfig != null) configurationsByType[ModelType.DEFAULT] = fastConfig
             }
         return ResolveCompactionSummaryModelUseCase(activeModelProvider, JTokkitTokenCounter)
     }

@@ -74,7 +74,7 @@ class ChatViewModelGenerationStateTransitionTest {
             kotlinx.coroutines.flow.MutableStateFlow(
                 listOf(
                     DefaultModelAssignment(
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         localConfigId = LocalModelConfigurationId("local-fast-1"),
                     ),
                 ),

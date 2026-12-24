@@ -97,7 +97,7 @@ class InferenceOrchestratorNavigationDetachTest {
                 orchestrator.sendMessage(
                     scope = viewModelScope,
                     input = "Hello",
-                    responseMode = ChatResponseMode.Thinking,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,

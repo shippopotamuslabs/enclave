@@ -120,23 +120,75 @@ class SetDefaultModelUseCaseTest {
         }.build()
 
     @Test
-    fun `set FAST slot to API source`() =
+    fun `set DEFAULT slot to API source`() =
         runTest {
-            val outcome = useCase(ModelType.FAST, target = DefaultModelTarget.Api(ApiModelConfigurationId("5")))
+            // ENC-654: DEFAULT is chat-validated like MAIN, so seed a
+            // chat-capable API configuration instead of relying on the
+            // former unchecked FAST path.
+            val credId = ApiCredentialsId("cred-5")
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    ApiModelConfiguration(
+                        id = ApiModelConfigurationId("5"),
+                        apiCredentialsId = credId,
+                        modelId = "gpt-5",
+                        displayName = "GPT-5",
+                    ),
+                ),
+            )
+            apiModelRepository.seedCredentials(
+                listOf(
+                    ApiCredentials(
+                        id = credId,
+                        displayName = "OpenAI",
+                        provider = ApiProvider.OPENAI,
+                        credentialAlias = "openai-alias",
+                    ),
+                ),
+            )
+            val outcome = useCase(ModelType.DEFAULT, target = DefaultModelTarget.Api(ApiModelConfigurationId("5")))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
-            val assignment = repository.getDefault(ModelType.FAST)
+            val assignment = repository.getDefault(ModelType.DEFAULT)
             assertEquals(ApiModelConfigurationId("5"), assignment?.apiConfigId)
         }
 
     @Test
-    fun `set THINKING slot back to ON_DEVICE`() =
+    fun `provided assignment to legacy FAST slot is rejected`() =
         runTest {
+            @Suppress("DEPRECATION")
             val outcome =
+                useCase(ModelType.FAST, target = DefaultModelTarget.Provided("openai/gpt-5"))
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            @Suppress("DEPRECATION")
+            assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
+    fun `api and local assignments to legacy THINKING slot are rejected`() =
+        runTest {
+            @Suppress("DEPRECATION")
+            val apiOutcome =
+                useCase(ModelType.THINKING, target = DefaultModelTarget.Api(ApiModelConfigurationId("5")))
+            @Suppress("DEPRECATION")
+            val localOutcome =
                 useCase(ModelType.THINKING, target = DefaultModelTarget.Local(LocalModelConfigurationId("1")))
 
+            assertTrue(apiOutcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertTrue(localOutcome is SetDefaultModelOutcome.InvalidAssignment)
+            @Suppress("DEPRECATION")
+            assertNull(repository.getDefault(ModelType.THINKING))
+        }
+
+    @Test
+    fun `set DEFAULT slot back to ON_DEVICE`() =
+        runTest {
+            val outcome =
+                useCase(ModelType.DEFAULT, target = DefaultModelTarget.Local(LocalModelConfigurationId("1")))
+
             assertEquals(SetDefaultModelOutcome.Success, outcome)
-            val assignment = repository.getDefault(ModelType.THINKING)
+            val assignment = repository.getDefault(ModelType.DEFAULT)
             assertEquals(LocalModelConfigurationId("1"), assignment?.localConfigId)
         }
 
@@ -171,10 +223,10 @@ class SetDefaultModelUseCaseTest {
     fun `Provided assignment is rejected for unknown catalog ids`() =
         runTest {
             val outcome =
-                useCase(ModelType.FAST, target = DefaultModelTarget.Provided("nope/unknown"))
+                useCase(ModelType.DEFAULT, target = DefaultModelTarget.Provided("nope/unknown"))
 
             assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
-            assertNull(repository.getDefault(ModelType.FAST))
+            assertNull(repository.getDefault(ModelType.DEFAULT))
         }
 
     @Test
@@ -183,10 +235,10 @@ class SetDefaultModelUseCaseTest {
             enabledModelsPort.seedIfUnseeded(setOf("openai/gpt-5"))
 
             val enabledOutcome =
-                useCase(ModelType.FAST, target = DefaultModelTarget.Provided("openai/gpt-5"))
+                useCase(ModelType.DEFAULT, target = DefaultModelTarget.Provided("openai/gpt-5"))
 
             assertEquals(SetDefaultModelOutcome.Success, enabledOutcome)
-            assertEquals("openai/gpt-5", repository.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("openai/gpt-5", repository.getDefault(ModelType.DEFAULT)?.providedModelId)
         }
 
     @Test
@@ -195,10 +247,10 @@ class SetDefaultModelUseCaseTest {
             enabledModelsPort.seedIfUnseeded(setOf("openai/gpt-5"))
 
             val disabledOutcome =
-                useCase(ModelType.THINKING, target = DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5"))
+                useCase(ModelType.DEFAULT, target = DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5"))
 
             assertTrue(disabledOutcome is SetDefaultModelOutcome.InvalidAssignment)
-            assertNull(repository.getDefault(ModelType.THINKING))
+            assertNull(repository.getDefault(ModelType.DEFAULT))
         }
 
     private fun liveCatalogUseCase(): SetDefaultModelUseCase =
@@ -227,20 +279,20 @@ class SetDefaultModelUseCaseTest {
             enabledModelsPort.seedIfUnseeded(setOf("acme/new-model"))
 
             val outcome =
-                liveCatalogUseCase()(ModelType.FAST, target = DefaultModelTarget.Provided("acme/new-model"))
+                liveCatalogUseCase()(ModelType.DEFAULT, target = DefaultModelTarget.Provided("acme/new-model"))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
-            assertEquals("acme/new-model", repository.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("acme/new-model", repository.getDefault(ModelType.DEFAULT)?.providedModelId)
         }
 
     @Test
     fun `Provided assignment rejects a live-only non-default model while unseeded`() =
         runTest {
             val outcome =
-                liveCatalogUseCase()(ModelType.FAST, target = DefaultModelTarget.Provided("acme/new-model"))
+                liveCatalogUseCase()(ModelType.DEFAULT, target = DefaultModelTarget.Provided("acme/new-model"))
 
             assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
-            assertNull(repository.getDefault(ModelType.FAST))
+            assertNull(repository.getDefault(ModelType.DEFAULT))
         }
 
     @Test
@@ -266,10 +318,10 @@ class SetDefaultModelUseCaseTest {
                         )
                 }.build()
 
-            val outcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided("openai/gpt-5"))
+            val outcome = useCase(ModelType.DEFAULT, target = DefaultModelTarget.Provided("openai/gpt-5"))
 
             assertEquals(SetDefaultModelOutcome.Success, outcome)
-            assertEquals("openai/gpt-5", repository.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals("openai/gpt-5", repository.getDefault(ModelType.DEFAULT)?.providedModelId)
         }
 
     @Test
@@ -278,10 +330,10 @@ class SetDefaultModelUseCaseTest {
             enabledModelsPort.seedIfUnseeded(setOf("openai/gpt-5"))
 
             val outcome =
-                liveCatalogUseCase()(ModelType.FAST, target = DefaultModelTarget.Provided("acme/new-model"))
+                liveCatalogUseCase()(ModelType.DEFAULT, target = DefaultModelTarget.Provided("acme/new-model"))
 
             assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
-            assertNull(repository.getDefault(ModelType.FAST))
+            assertNull(repository.getDefault(ModelType.DEFAULT))
         }
 
     @Test
@@ -310,15 +362,15 @@ class SetDefaultModelUseCaseTest {
                     liveCatalogPort = FakeLiveProvidedCatalogPort()
                 }.build()
 
-            val unseededOutcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided(modelId))
+            val unseededOutcome = useCase(ModelType.DEFAULT, target = DefaultModelTarget.Provided(modelId))
             assertTrue(unseededOutcome is SetDefaultModelOutcome.InvalidAssignment)
-            assertNull(repository.getDefault(ModelType.FAST))
+            assertNull(repository.getDefault(ModelType.DEFAULT))
 
             enabledModelsPort.seedIfUnseeded(setOf(modelId))
 
-            val seededOutcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided(modelId))
+            val seededOutcome = useCase(ModelType.DEFAULT, target = DefaultModelTarget.Provided(modelId))
             assertEquals(SetDefaultModelOutcome.Success, seededOutcome)
-            assertEquals(modelId, repository.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals(modelId, repository.getDefault(ModelType.DEFAULT)?.providedModelId)
         }
 
     @Test
@@ -567,7 +619,7 @@ class SetDefaultModelUseCaseTest {
         }
 
     @Test
-    fun `SCN-USECASE-CHAT-002 THINKING slot rejects provider that does not support chat`() =
+    fun `SCN-USECASE-CHAT-002 DEFAULT slot rejects provider that does not support chat`() =
         runTest {
             val configId = ApiModelConfigurationId("config-fal-2")
             val credId = ApiCredentialsId("cred-fal-2")
@@ -592,7 +644,7 @@ class SetDefaultModelUseCaseTest {
                 ),
             )
 
-            val outcome = useCase(ModelType.THINKING, target = DefaultModelTarget.Api(configId))
+            val outcome = useCase(ModelType.DEFAULT, target = DefaultModelTarget.Api(configId))
 
             assertTrue(outcome is SetDefaultModelOutcome.UnsupportedProvider)
             assertTrue(

@@ -33,25 +33,14 @@ internal class GenerateChatResponseModeExecutor(
         backgroundInferenceEnabled: Boolean,
     ): Flow<MessageGenerationState> =
         when (responseMode) {
-            ChatResponseMode.Fast ->
+            ChatResponseMode.Default ->
                 executeSingleModelMode(
                     prompt = prompt,
                     userMessageId = userMessageId,
                     assistantMessageId = assistantMessageId,
                     chatId = chatId,
                     userHasImage = userHasImage,
-                    modelType = ModelType.FAST,
-                    backgroundInferenceEnabled = backgroundInferenceEnabled,
-                )
-
-            ChatResponseMode.Thinking ->
-                executeSingleModelMode(
-                    prompt = prompt,
-                    userMessageId = userMessageId,
-                    assistantMessageId = assistantMessageId,
-                    chatId = chatId,
-                    userHasImage = userHasImage,
-                    modelType = ModelType.THINKING,
+                    modelType = ModelType.DEFAULT,
                     backgroundInferenceEnabled = backgroundInferenceEnabled,
                 )
 
@@ -97,7 +86,7 @@ internal class GenerateChatResponseModeExecutor(
                                 IllegalStateException(
                                     "Override configuration not found for ${modelOverride.displayName}",
                                 ),
-                                ModelType.FAST,
+                                ModelType.DEFAULT,
                             ),
                         )
                         return@flow

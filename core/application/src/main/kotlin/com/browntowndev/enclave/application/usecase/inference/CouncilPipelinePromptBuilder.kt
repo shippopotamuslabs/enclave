@@ -37,7 +37,7 @@ object CouncilPipelinePromptBuilder {
                     contextWindow,
                 )
             PipelineStep.FINAL -> {
-                val userSystemPrompt = activeModelProvider.getActiveConfiguration(ModelType.FAST)?.systemPrompt ?: ""
+                val userSystemPrompt = activeModelProvider.getActiveConfiguration(ModelType.DEFAULT)?.systemPrompt ?: ""
                 buildFinalReviewPrompt(
                     userPrompt,
                     state.stepOutputs[PipelineStep.SYNTHESIS] ?: "",

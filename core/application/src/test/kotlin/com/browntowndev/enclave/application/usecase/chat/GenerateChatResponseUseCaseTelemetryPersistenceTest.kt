@@ -22,7 +22,7 @@ class GenerateChatResponseUseCaseTelemetryPersistenceTest {
 
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = TelemetryTestFixtures.chat1,
                     userMessageId = MessageId("user-1"),
                     defaultAssistantMessageId = TelemetryTestFixtures.mOpenAi1,

@@ -33,7 +33,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -58,7 +58,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -89,7 +89,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -126,7 +126,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -181,7 +181,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -209,7 +209,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -235,7 +235,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -255,7 +255,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -277,7 +277,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -309,7 +309,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -335,7 +335,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -356,7 +356,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -381,7 +381,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -493,7 +493,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -538,7 +538,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -570,7 +570,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -602,7 +602,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -637,7 +637,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -667,7 +667,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -693,7 +693,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -725,7 +725,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
@@ -778,7 +778,7 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),

@@ -35,6 +35,11 @@ internal class SetDefaultLocalTargetValidator(
         localConfigId: LocalModelConfigurationId,
     ): SetDefaultModelOutcome =
         when (modelType) {
+            // ENC-654: Fast/Thinking slots no longer accept new assignments.
+            ModelType.FAST, ModelType.THINKING ->
+                SetDefaultModelOutcome.InvalidAssignment(
+                    "Fast and Thinking slots are deprecated; assign to the Default slot.",
+                )
             ModelType.VISION -> SetDefaultModelOutcome.InvalidAssignment("Vision slot is API-only.")
             ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
             ModelType.LIVE_VOICE ->

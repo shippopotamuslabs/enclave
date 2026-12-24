@@ -145,7 +145,7 @@ class ChatInferenceService : Service() {
                 val chatId = ChatId(intent.getStringExtra(EXTRA_CHAT_ID) ?: "")
                 val userHasImage = intent.getBooleanExtra(EXTRA_USER_HAS_IMAGE, false)
                 val modelOverride = ChatInferenceServiceIntentCodec.getModelOverride(intent)
-                val modelType = ModelType.valueOf(intent.getStringExtra(EXTRA_MODEL_TYPE) ?: ModelType.FAST.name)
+                val modelType = decodeModelTypeExtra(intent.getStringExtra(EXTRA_MODEL_TYPE))
                 loggingPort.info(
                     TAG,
                     "ACTION_START chat=${chatId.value} " +
@@ -193,7 +193,8 @@ class ChatInferenceService : Service() {
         currentChatId = startInferenceArgs.chatId
         currentAssistantMessageId = startInferenceArgs.assistantMessageId
         isStopping = false
-        val effectiveModelType = if (startInferenceArgs.modelOverride != null) ModelType.FAST else startInferenceArgs.modelType
+        val effectiveModelType =
+            if (startInferenceArgs.modelOverride != null) ModelType.DEFAULT else startInferenceArgs.modelType
         loggingPort.info(
             TAG,
             "startInference chat=${startInferenceArgs.chatId.value} " +
@@ -471,11 +472,17 @@ class ChatInferenceService : Service() {
         // the ACTION_STOP handler stops immediately when no job is active.
     }
 
-    private fun ModelType.toSingleModelMode(): Mode =
-        when (this) {
-            ModelType.THINKING -> Mode.THINKING
-            else -> Mode.FAST
+    // ENC-654: every single-model slot (including legacy FAST/THINKING
+    // extras) collapses to the default mode; overrides map to OTHER above.
+    private fun ModelType.toSingleModelMode(): Mode = Mode.DEFAULT
+
+    private fun decodeModelTypeExtra(encoded: String?): ModelType {
+        val name = encoded ?: return ModelType.DEFAULT
+        return when (name) {
+            ModelType.FAST.name, ModelType.THINKING.name -> ModelType.DEFAULT
+            else -> ModelType.valueOf(name)
         }
+    }
 
     private fun createOngoingNotification(chatId: ChatId): Notification {
         val stopIntent =

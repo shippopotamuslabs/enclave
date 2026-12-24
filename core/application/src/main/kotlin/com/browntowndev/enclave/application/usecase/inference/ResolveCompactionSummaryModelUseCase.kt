@@ -8,10 +8,9 @@ import com.browntowndev.enclave.domain.util.TokenCounter
 /**
  * Chooses which [ModelType] should run Rust agent-loop summary compaction.
  *
- * FAST is used only when it is a hosted (non-local) model whose context window can fit the
+ * The DEFAULT slot is used only when it is a hosted (non-local) model whose context window can fit the
  * full summarize payload plus the summary output reserve. Otherwise the active turn's model
- * is used so we do not spin up a second on-device runtime (e.g. LiteRT for FAST while THINKING
- * is already loaded).
+ * is used so we do not spin up a second on-device runtime.
  */
 class ResolveCompactionSummaryModelUseCase(
     private val activeModelProvider: ActiveModelProviderPort,
@@ -26,11 +25,11 @@ class ResolveCompactionSummaryModelUseCase(
             messagesToSummarize.sumOf { tokenCounter.countTokens(it.content) } +
                 summaryOutputTokenReserve
 
-        val fastConfig = activeModelProvider.getActiveConfiguration(ModelType.FAST)
-        if (fastConfig != null && !fastConfig.isLocal) {
-            val fastContextWindow = fastConfig.contextWindow
-            if (fastContextWindow != null && fastContextWindow >= requiredContextTokens) {
-                return ModelType.FAST
+        val defaultConfig = activeModelProvider.getActiveConfiguration(ModelType.DEFAULT)
+        if (defaultConfig != null && !defaultConfig.isLocal) {
+            val defaultContextWindow = defaultConfig.contextWindow
+            if (defaultContextWindow != null && defaultContextWindow >= requiredContextTokens) {
+                return ModelType.DEFAULT
             }
         }
 

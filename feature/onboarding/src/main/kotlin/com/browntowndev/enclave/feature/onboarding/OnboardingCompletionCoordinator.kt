@@ -211,7 +211,7 @@ internal class OnboardingCompletionCoordinator(
     /**
      * Waits until a fresh defaults collection (started after the seed write
      * returned, so its first Room emission already reflects the write)
-     * shows the seeded Provided assignment on the FAST slot. Completion must
+     * shows the seeded Provided assignment on the DEFAULT slot. Completion must
      * not send NavigateToChat before that reading exists: navigate handling
      * reads the provided-default flag at navigate time, and sending first
      * can route an entitled first-run user to MODEL_DOWNLOAD. On timeout
@@ -222,7 +222,7 @@ internal class OnboardingCompletionCoordinator(
         withTimeoutOrNull(PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS) {
             getDefaultModelsUseCase().first { assignments ->
                 assignments.any { assignment ->
-                    assignment.modelType == ModelType.FAST &&
+                    assignment.modelType == ModelType.DEFAULT &&
                         assignment.source == ModelSource.PROVIDED &&
                         assignment.providedModelId == catalogId
                 }
@@ -418,7 +418,7 @@ private suspend fun attemptProvidedSeed(
         val outcome =
             pick?.let { catalogModel ->
                 deps.setDefaultModelUseCase(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     target = DefaultModelTarget.Provided(catalogModel.modelId),
                 )
             }

@@ -33,7 +33,7 @@ class ChatGenerationProgressPersisterTest {
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
@@ -61,7 +61,7 @@ class ChatGenerationProgressPersisterTest {
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
@@ -98,7 +98,7 @@ class ChatGenerationProgressPersisterTest {
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
@@ -123,7 +123,7 @@ class ChatGenerationProgressPersisterTest {
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
@@ -150,7 +150,7 @@ class ChatGenerationProgressPersisterTest {
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
@@ -175,7 +175,7 @@ class ChatGenerationProgressPersisterTest {
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),
                 ).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
@@ -203,7 +203,7 @@ class ChatGenerationProgressPersisterTest {
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),
                 ).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
@@ -234,7 +234,7 @@ class ChatGenerationProgressPersisterTest {
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),
                 ).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
@@ -262,7 +262,7 @@ class ChatGenerationProgressPersisterTest {
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                     clock = SystemClock(),
                 ).startSession(
-                    mode = Mode.FAST,
+                    mode = Mode.DEFAULT,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),

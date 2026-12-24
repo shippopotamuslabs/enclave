@@ -849,7 +849,7 @@ private suspend fun prepareLlamaPrompt(
     cleanupTempImages: (GenerationOptions, GenerationOptions) -> Unit,
 ): PreparedLlamaPrompt? {
     // Get model type from options (we'll need to add it to GenerationOptions)
-    val targetModelType = options.modelType ?: ModelType.FAST
+    val targetModelType = options.modelType ?: ModelType.DEFAULT
     val imageUrisToProcess =
         truncateLlamaImageUris(
             options = options,

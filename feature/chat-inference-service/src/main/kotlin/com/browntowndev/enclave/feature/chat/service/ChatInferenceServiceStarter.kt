@@ -89,7 +89,7 @@ open class ChatInferenceServiceStarter
                     putExtra(ChatInferenceService.EXTRA_ASSISTANT_MESSAGE_ID, assistantMessageId.value)
                     putExtra(ChatInferenceService.EXTRA_CHAT_ID, chatId.value)
                     putExtra(ChatInferenceService.EXTRA_USER_HAS_IMAGE, userHasImage)
-                    putExtra(ChatInferenceService.EXTRA_MODEL_TYPE, ModelType.FAST.name)
+                    putExtra(ChatInferenceService.EXTRA_MODEL_TYPE, ModelType.DEFAULT.name)
                     ChatInferenceServiceIntentCodec.putModelOverride(this, modelOverride)
                 }
             loggingPort.debug(

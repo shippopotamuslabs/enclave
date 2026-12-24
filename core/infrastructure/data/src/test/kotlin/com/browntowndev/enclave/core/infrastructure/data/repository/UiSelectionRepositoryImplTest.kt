@@ -20,11 +20,11 @@ class UiSelectionRepositoryImplTest {
     lateinit var tempDir: Path
 
     @Test
-    fun selectedChatMode_defaultsToFastWhenNothingStored() =
+    fun selectedChatMode_defaultsToDefaultWhenNothingStored() =
         runTest {
             val repository = UiSelectionRepositoryImpl(createDataStore(backgroundScope))
 
-            assertEquals(Mode.FAST, repository.selectedChatMode.first())
+            assertEquals(Mode.DEFAULT, repository.selectedChatMode.first())
         }
 
     @Test
@@ -32,9 +32,9 @@ class UiSelectionRepositoryImplTest {
         runTest {
             val repository = UiSelectionRepositoryImpl(createDataStore(backgroundScope))
 
-            repository.setChatMode(Mode.THINKING)
+            repository.setChatMode(Mode.COUNCIL)
 
-            assertEquals(Mode.THINKING, repository.selectedChatMode.first())
+            assertEquals(Mode.COUNCIL, repository.selectedChatMode.first())
         }
 
     @Test
@@ -44,7 +44,27 @@ class UiSelectionRepositoryImplTest {
             dataStore.edit { it[stringPreferencesKey("ui_selected_chat_mode")] = "NOT_A_MODE" }
             val repository = UiSelectionRepositoryImpl(dataStore)
 
-            assertEquals(Mode.FAST, repository.selectedChatMode.first())
+            assertEquals(Mode.DEFAULT, repository.selectedChatMode.first())
+        }
+
+    @Test
+    fun selectedChatMode_decodesLegacyThinkingToDefault() =
+        runTest {
+            val dataStore = createDataStore(backgroundScope)
+            dataStore.edit { it[stringPreferencesKey("ui_selected_chat_mode")] = "THINKING" }
+            val repository = UiSelectionRepositoryImpl(dataStore)
+
+            assertEquals(Mode.DEFAULT, repository.selectedChatMode.first())
+        }
+
+    @Test
+    fun selectedChatMode_decodesLegacyFastToDefault() =
+        runTest {
+            val dataStore = createDataStore(backgroundScope)
+            dataStore.edit { it[stringPreferencesKey("ui_selected_chat_mode")] = "FAST" }
+            val repository = UiSelectionRepositoryImpl(dataStore)
+
+            assertEquals(Mode.DEFAULT, repository.selectedChatMode.first())
         }
 
     @Test

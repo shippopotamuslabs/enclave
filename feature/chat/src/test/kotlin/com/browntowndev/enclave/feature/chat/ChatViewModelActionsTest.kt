@@ -489,8 +489,10 @@ class ChatViewModelActionsTest {
                     modelId = "local-thinking",
                 )
             activeModelProvider.configuration = null
-            activeModelProvider.configurationsByType[ModelType.FAST] = null
-            activeModelProvider.configurationsByType[ModelType.THINKING] = localThinking
+            // ENC-654: both slot chips resolve DEFAULT. Start with the API
+            // vision config there (20-item cap), then swap in the local
+            // config (1-item cap) before switching chips to force a trim.
+            activeModelProvider.configurationsByType[ModelType.DEFAULT] = apiVision
             activeModelProvider.configurationsByType[ModelType.VISION] = apiVision
 
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
@@ -504,6 +506,7 @@ class ChatViewModelActionsTest {
             advanceUntilIdle()
             assertEquals(2, chatViewModel.uiState.value.selectedImageUris.size)
 
+            activeModelProvider.configurationsByType[ModelType.DEFAULT] = localThinking
             chatViewModel.onModeChange(ChatModeUi.THINKING)
             advanceUntilIdle()
 

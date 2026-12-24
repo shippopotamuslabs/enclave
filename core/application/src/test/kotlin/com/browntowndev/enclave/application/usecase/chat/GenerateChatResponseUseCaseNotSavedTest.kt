@@ -222,7 +222,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             userMessageId = userMessageId,
             assistantMessageId = assistantMessageId,
             chatId = chatId,
-            responseMode = ChatResponseMode.Fast,
+            responseMode = ChatResponseMode.Default,
             backgroundInferenceEnabled = false,
         )
 

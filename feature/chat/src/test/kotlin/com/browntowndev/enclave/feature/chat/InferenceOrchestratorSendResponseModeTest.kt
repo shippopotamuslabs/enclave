@@ -96,7 +96,7 @@ class InferenceOrchestratorSendResponseModeTest {
         }
 
     @Test
-    @DisplayName("S06b — FAST mode produces ChatResponseMode.Fast, never carries override")
+    @DisplayName("S06b — FAST mode produces ChatResponseMode.Default, never carries override")
     fun s06b_fastModeProducesFastResponseMode() =
         runTest(testDispatcher) {
             chatUseCases.generateChatResponseUseCase.flow = flowOf()
@@ -105,7 +105,7 @@ class InferenceOrchestratorSendResponseModeTest {
                 orchestrator.sendMessage(
                     scope = this,
                     input = "Hi",
-                    responseMode = ChatResponseMode.Fast,
+                    responseMode = ChatResponseMode.Default,
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
@@ -117,7 +117,7 @@ class InferenceOrchestratorSendResponseModeTest {
 
             val generation = chatUseCases.generateChatResponseUseCase.calls.single()
             assertEquals("Hi", generation.prompt)
-            assertEquals(ChatResponseMode.Fast, generation.responseMode)
+            assertEquals(ChatResponseMode.Default, generation.responseMode)
         }
 
 }

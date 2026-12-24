@@ -25,7 +25,7 @@ import org.junit.jupiter.api.assertThrows
 class PersistAccumulatedChatMessagesUseCaseTest {
     private fun manager(chatRepository: FakeChatPort): ChatGenerationAccumulatorManager =
         ChatGenerationAccumulatorManager(
-            mode = Mode.FAST,
+            mode = Mode.DEFAULT,
             chatId = ChatId("chat"),
             userMessageId = MessageId("user"),
             defaultAssistantMessageId = MessageId("assistant"),
