@@ -131,11 +131,12 @@ type LiveFetchOutcome =
 
 /**
  * In-flight dedupe (ENC-1042): concurrent cold-cache requests sharing
- * one deps object trigger exactly one upstream fetch and all observe
- * the same outcome. Keyed by the deps object because the cache lives
- * on it; the production composition is a process singleton.
+ * one cache trigger exactly one upstream fetch and all observe the
+ * same outcome. Keyed by `deps.cache`, not the deps object, because
+ * the production composition builds a fresh deps object per request
+ * while the cache is the process singleton.
  */
-const inFlightByDeps = new WeakMap<ProvidedLiveCatalogDeps, Promise<LiveFetchOutcome>>();
+const inFlightByCache = new WeakMap<LiveCatalogCache, Promise<LiveFetchOutcome>>();
 
 async function fetchLiveModels(
     deps: ProvidedLiveCatalogDeps,
@@ -191,14 +192,14 @@ function fetchLiveModelsDeduped(
     rawKey: string,
     uid: string,
 ): Promise<LiveFetchOutcome> {
-    const existing = inFlightByDeps.get(deps);
+    const existing = inFlightByCache.get(deps.cache);
     if (existing) {
         return existing;
     }
     const pending = fetchLiveModels(deps, rawKey, uid).finally(() => {
-        inFlightByDeps.delete(deps);
+        inFlightByCache.delete(deps.cache);
     });
-    inFlightByDeps.set(deps, pending);
+    inFlightByCache.set(deps.cache, pending);
     return pending;
 }
 

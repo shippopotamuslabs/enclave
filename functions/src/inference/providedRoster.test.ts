@@ -3,7 +3,9 @@ import 'mocha';
 import {
     CatalogModel,
     createProvidedRosterSource,
+    extractProvidedModelsJson,
     parseProvidedModelsJson,
+    PROVIDED_MODELS_RC_PARAM,
     PROVIDED_ROSTER_CACHE_TTL_MS,
     resolveCatalogModelFromRoster,
 } from './providedRoster';
@@ -69,6 +71,87 @@ describe('parseProvidedModelsJson', () => {
 
     it('returns undefined for an absent param value', () => {
         expect(parseProvidedModelsJson(undefined)).to.equal(undefined);
+    });
+
+    // Parity cases (ENC-1042): mirror ProvidedRosterJsonParserTest exactly.
+
+    it('parity: malformed disabled row makes the whole payload unavailable', () => {
+        const badDisabled = { ...DISABLED, capabilities: { vision: true, reasoning: true } };
+        const bad = JSON.stringify({ roster: [badDisabled, GPT5], defaultEnabledIds: ['openai/gpt-5'] });
+        expect(parseProvidedModelsJson(bad)).to.equal(undefined);
+    });
+
+    it('parity: missing tools makes the payload unavailable', () => {
+        const bad = { ...GPT5, capabilities: { vision: true, reasoning: true } };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: fractional contextLength makes the payload unavailable', () => {
+        const bad = { ...GPT5, contextLength: 1.5 };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: fractional maxOutputTokens makes the payload unavailable', () => {
+        const bad = { ...GPT5, maxOutputTokens: 128000.5 };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: negative pricing makes the payload unavailable', () => {
+        const bad = { ...GPT5, pricing: { promptUsdPerMillion: -0.5, completionUsdPerMillion: 10.0 } };
+        expect(
+            parseProvidedModelsJson(JSON.stringify({ roster: [bad], defaultEnabledIds: [] })),
+        ).to.equal(undefined);
+    });
+
+    it('parity: empty roster array is unavailable', () => {
+        expect(parseProvidedModelsJson(JSON.stringify({ roster: [], defaultEnabledIds: [] }))).to.equal(
+            undefined,
+        );
+    });
+
+    it('parity: empty defaultEnabledIds with a valid roster stays valid', () => {
+        const parsed = parseProvidedModelsJson(JSON.stringify({ roster: [GPT5], defaultEnabledIds: [] }));
+        expect(parsed?.roster.map((m) => m.modelId)).to.deep.equal(['openai/gpt-5']);
+        expect(parsed?.defaultEnabledIds).to.deep.equal([]);
+    });
+});
+
+describe('extractProvidedModelsJson (ENC-1042)', () => {
+    it('returns the explicit defaultValue.value', () => {
+        const template = {
+            parameters: {
+                [PROVIDED_MODELS_RC_PARAM]: { defaultValue: { value: '{"roster":[]}' } },
+            },
+        };
+        expect(extractProvidedModelsJson(template)).to.equal('{"roster":[]}');
+    });
+
+    it('returns undefined when the parameter is missing', () => {
+        expect(extractProvidedModelsJson({ parameters: {} })).to.equal(undefined);
+        expect(extractProvidedModelsJson({})).to.equal(undefined);
+        expect(extractProvidedModelsJson(undefined)).to.equal(undefined);
+    });
+
+    it('returns undefined when the parameter has no defaultValue', () => {
+        const template = { parameters: { [PROVIDED_MODELS_RC_PARAM]: {} } };
+        expect(extractProvidedModelsJson(template)).to.equal(undefined);
+    });
+
+    it('returns undefined for conditionalValues only (conditions are not evaluated)', () => {
+        const template = {
+            parameters: {
+                [PROVIDED_MODELS_RC_PARAM]: {
+                    conditionalValues: [{ condition: 'c1', value: '{"roster":[]}' }],
+                },
+            },
+        };
+        expect(extractProvidedModelsJson(template)).to.equal(undefined);
     });
 });
 

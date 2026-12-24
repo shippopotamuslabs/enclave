@@ -72,6 +72,15 @@ function isNonNegativeFinite(value: unknown): value is number {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
+/**
+ * Non-negative integers only (ENC-1042 parity rule with the Android
+ * parser): `contextLength` and `maxOutputTokens` reject fractional
+ * values on both sides; pricing keeps the finite-number rule above.
+ */
+function isNonNegativeInteger(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
 function parseCatalogModel(row: unknown): CatalogModel | undefined {
     if (!isRecord(row)) {
         return undefined;
@@ -85,8 +94,8 @@ function parseCatalogModel(row: unknown): CatalogModel | undefined {
         typeof displayName !== 'string' ||
         displayName.length === 0 ||
         typeof enabled !== 'boolean' ||
-        !isNonNegativeFinite(contextLength) ||
-        !isNonNegativeFinite(maxOutputTokens)
+        !isNonNegativeInteger(contextLength) ||
+        !isNonNegativeInteger(maxOutputTokens)
     ) {
         return undefined;
     }
@@ -128,8 +137,12 @@ function parseCatalogModel(row: unknown): CatalogModel | undefined {
 
 /**
  * Parses the `provided_models_json` value. Returns undefined for any
- * malformed input (unparseable JSON, wrong types, non-finite numbers):
- * callers treat that as roster unavailable, never as an empty roster.
+ * malformed input (unparseable JSON, wrong types, non-finite numbers,
+ * fractional `contextLength`/`maxOutputTokens`): callers treat that
+ * as roster unavailable, never as an empty roster. An empty roster
+ * array is also unavailable; an empty `defaultEnabledIds` is valid.
+ * Every row is validated fully before `enabled` resolution, matching
+ * the Android parser (ENC-1042 parity).
  */
 export function parseProvidedModelsJson(raw: unknown): ProvidedRoster | undefined {
     let parsed: unknown = raw;
@@ -141,6 +154,9 @@ export function parseProvidedModelsJson(raw: unknown): ProvidedRoster | undefine
         }
     }
     if (!isRecord(parsed) || !Array.isArray(parsed.roster) || !Array.isArray(parsed.defaultEnabledIds)) {
+        return undefined;
+    }
+    if (parsed.roster.length === 0) {
         return undefined;
     }
     const roster: CatalogModel[] = [];
@@ -210,16 +226,33 @@ export function createProvidedRosterSource(deps: ProvidedRosterDeps): ProvidedRo
 
 let defaultProvidedRosterSource: ProvidedRosterSource | undefined;
 
+/**
+ * Extracts the roster JSON from a Remote Config template
+ * (ENC-1042). Pure so the Admin SDK shape stays testable without
+ * the SDK. Only the parameter `defaultValue.value` counts:
+ * conditional values are never evaluated here, so publishing must
+ * set the parameter default to the roster JSON.
+ */
+export function extractProvidedModelsJson(template: unknown): string | undefined {
+    if (!isRecord(template) || !isRecord(template.parameters)) {
+        return undefined;
+    }
+    const parameter = template.parameters[PROVIDED_MODELS_RC_PARAM];
+    if (!isRecord(parameter)) {
+        return undefined;
+    }
+    const defaultValue = parameter.defaultValue;
+    if (isRecord(defaultValue) && typeof defaultValue.value === 'string') {
+        return defaultValue.value;
+    }
+    return undefined;
+}
+
 export function getDefaultProvidedRosterSource(): ProvidedRosterSource {
     defaultProvidedRosterSource ??= createProvidedRosterSource({
         fetchTemplateJson: async () => {
             const template = await admin.remoteConfig().getTemplate();
-            const parameter = template.parameters[PROVIDED_MODELS_RC_PARAM];
-            const defaultValue = parameter?.defaultValue;
-            if (defaultValue && 'value' in defaultValue && typeof defaultValue.value === 'string') {
-                return defaultValue.value;
-            }
-            return undefined;
+            return extractProvidedModelsJson(template);
         },
         nowMs: () => Date.now(),
     });

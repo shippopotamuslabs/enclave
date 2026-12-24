@@ -408,6 +408,29 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         expect(fetch.calls).to.have.lengthOf(1);
     });
 
+    it('two deps objects sharing one cache dedupe to exactly one upstream fetch', async () => {
+        // ENC-1042 M3: production builds a fresh deps object per request,
+        // so dedupe must key on the shared cache, not the deps object.
+        const sharedCache = createInMemoryLiveCatalogCache();
+        const { deps: firstDeps, fetch } = makeHarness({ cache: sharedCache });
+        const { deps: secondDeps } = makeHarness({ cache: sharedCache, upstreamFetch: fetch.fetch });
+        fetch.responseFactory = async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            return new Response(JSON.stringify(livePayload()), { status: 200 });
+        };
+
+        const first = new FakeResponse();
+        const second = new FakeResponse();
+        await Promise.all([
+            handleProvidedLiveCatalogRequest(new FakeRequest(), first, firstDeps),
+            handleProvidedLiveCatalogRequest(new FakeRequest(), second, secondDeps),
+        ]);
+
+        expect(first.statusCode).to.equal(200);
+        expect(second.statusCode).to.equal(200);
+        expect(fetch.calls).to.have.lengthOf(1);
+    });
+
     it('duplicate ids in the live payload keep the first maxOutputTokens value', () => {
         const models = normalizeOpenRouterLiveModels({
             data: [
