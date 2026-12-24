@@ -500,6 +500,86 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         expect(fetch.calls).to.have.lengthOf(2);
     });
 
+    it('waiter with a valid key retries with its own key after a shared 403 (ENC-1042 R4 #6)', async () => {
+        const sharedCache = createInMemoryLiveCatalogCache();
+        const { deps: firstDeps, fetch } = makeHarness({
+            cache: sharedCache,
+            upstreamKey: async () => ({ rawKey: REVOKED_KEY, fromCache: false }),
+        });
+        const { deps: secondDeps } = makeHarness({
+            cache: sharedCache,
+            upstreamFetch: fetch.fetch,
+            upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
+        });
+        fetch.responseFactory = async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            const last = fetch.calls[fetch.calls.length - 1];
+            const auth = (last.init.headers as Record<string, string>).Authorization;
+            if (auth === `Bearer ${REVOKED_KEY}`) {
+                return new Response(JSON.stringify({ error: { message: 'Forbidden.' } }), { status: 403 });
+            }
+            return new Response(JSON.stringify(livePayload()), { status: 200 });
+        };
+
+        const first = new FakeResponse();
+        const second = new FakeResponse();
+        await Promise.all([
+            handleProvidedLiveCatalogRequest(new FakeRequest(), first, firstDeps),
+            handleProvidedLiveCatalogRequest(new FakeRequest(), second, secondDeps),
+        ]);
+
+        expect(first.statusCode).to.equal(403);
+        expect(second.statusCode).to.equal(200);
+        expect(fetch.calls).to.have.lengthOf(2);
+    });
+
+    it('two waiters sharing one own key after a shared 401 fire one retry fetch (ENC-1042 R4 #5)', async () => {
+        const sharedCache = createInMemoryLiveCatalogCache();
+        const { deps: originatorDeps, fetch } = makeHarness({
+            cache: sharedCache,
+            upstreamKey: async () => ({ rawKey: REVOKED_KEY, fromCache: false }),
+        });
+        const { deps: waiterDepsA } = makeHarness({
+            cache: sharedCache,
+            upstreamFetch: fetch.fetch,
+            upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
+        });
+        const { deps: waiterDepsB } = makeHarness({
+            cache: sharedCache,
+            upstreamFetch: fetch.fetch,
+            upstreamKey: async () => ({ rawKey: SERVER_KEY, fromCache: false }),
+        });
+        fetch.responseFactory = async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            const last = fetch.calls[fetch.calls.length - 1];
+            const auth = (last.init.headers as Record<string, string>).Authorization;
+            if (auth === `Bearer ${REVOKED_KEY}`) {
+                return new Response(JSON.stringify({ error: { message: 'Revoked.' } }), { status: 401 });
+            }
+            return new Response(JSON.stringify(livePayload()), { status: 200 });
+        };
+
+        const originator = new FakeResponse();
+        const waiterA = new FakeResponse();
+        const waiterB = new FakeResponse();
+        await Promise.all([
+            handleProvidedLiveCatalogRequest(new FakeRequest(), originator, originatorDeps),
+            handleProvidedLiveCatalogRequest(new FakeRequest(), waiterA, waiterDepsA),
+            handleProvidedLiveCatalogRequest(new FakeRequest(), waiterB, waiterDepsB),
+        ]);
+
+        expect(originator.statusCode).to.equal(401);
+        expect(waiterA.statusCode).to.equal(200);
+        expect(waiterB.statusCode).to.equal(200);
+        const serverKeyCalls = fetch.calls.filter(
+            (call) =>
+                (call.init.headers as Record<string, string>).Authorization ===
+                `Bearer ${SERVER_KEY}`,
+        );
+        expect(serverKeyCalls).to.have.lengthOf(1);
+        expect(fetch.calls).to.have.lengthOf(2);
+    });
+
     it('empty upstream data array is malformed, not an empty success', async () => {
         const { deps, fetch } = makeHarness();
         fetch.responseFactory = () =>

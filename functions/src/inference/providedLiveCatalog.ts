@@ -141,6 +141,40 @@ const inFlightByCache = new WeakMap<
     { promise: Promise<LiveFetchOutcome>; rawKey: string }
 >();
 
+/**
+ * Own-key retry dedupe (ENC-1042 R4 #5): concurrent waiters that
+ * share the same key retry after a shared 401/403 with one upstream
+ * fetch per key; distinct keys fetch separately. Keyed by cache like
+ * `inFlightByCache`, then by the raw key (transient, in-process only).
+ */
+const retryInFlightByCache = new WeakMap<
+    LiveCatalogCache,
+    Map<string, Promise<LiveFetchOutcome>>
+>();
+
+function fetchLiveModelsRetryShared(
+    deps: ProvidedLiveCatalogDeps,
+    rawKey: string,
+    uid: string,
+): Promise<LiveFetchOutcome> {
+    let byKey = retryInFlightByCache.get(deps.cache);
+    if (byKey === undefined) {
+        byKey = new Map();
+        retryInFlightByCache.set(deps.cache, byKey);
+    }
+    const existing = byKey.get(rawKey);
+    if (existing !== undefined) {
+        return existing;
+    }
+    const pending = fetchLiveModels(deps, rawKey, uid).finally(() => {
+        if (byKey.get(rawKey) === pending) {
+            byKey.delete(rawKey);
+        }
+    });
+    byKey.set(rawKey, pending);
+    return pending;
+}
+
 async function fetchLiveModels(
     deps: ProvidedLiveCatalogDeps,
     rawKey: string,
@@ -263,7 +297,7 @@ export async function handleProvidedLiveCatalogRequest(
             (outcome.status === 401 || outcome.status === 403) &&
             rawKey !== shared.originatorKey
         ) {
-            outcome = await fetchLiveModels(deps, rawKey, uid);
+            outcome = await fetchLiveModelsRetryShared(deps, rawKey, uid);
         }
         if (outcome.kind === 'error') {
             if (outcome.retryAfter !== undefined) {
