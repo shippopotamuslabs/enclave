@@ -65,6 +65,7 @@ class ChatInputCoordinator
         fun onModeChange(mode: ChatModeUi) {
             if (mode != ChatModeUi.OTHER) {
                 clearModelOverride()
+                clearPendingSwapDefault()
             }
             // Seat overrides belong to Council mode (ENC-623 R1): leaving
             // COUNCIL clears them, mirroring the model-override rule above.

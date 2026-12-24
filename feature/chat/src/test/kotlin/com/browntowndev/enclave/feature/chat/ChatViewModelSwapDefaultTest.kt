@@ -148,7 +148,7 @@ class ChatViewModelSwapDefaultTest {
         )
 
     @Test
-    fun `picker pick stages swap prompt with right name kind and config`() =
+    fun `picker pick stages swap prompt with right name`() =
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
@@ -157,8 +157,6 @@ class ChatViewModelSwapDefaultTest {
 
             val prompt = viewModel.uiState.value.pendingSwapDefaultPrompt
             assertEquals("Cloud Keep", prompt?.modelDisplayName)
-            assertEquals(ChatSwapDefaultKindUi.PROVIDED, prompt?.kind)
-            assertEquals("cloud-keep", prompt?.configId)
             assertEquals(
                 ChatModelOverride.Provided(ProvidedModelConfigurationId("cloud-keep"), "Cloud Keep"),
                 harness.chatInputCoordinator.pendingSwapDefault.value?.override,
@@ -204,8 +202,6 @@ class ChatViewModelSwapDefaultTest {
 
             val prompt = viewModel.uiState.value.pendingSwapDefaultPrompt
             assertEquals("Local Pick", prompt?.modelDisplayName)
-            assertEquals(ChatSwapDefaultKindUi.LOCAL, prompt?.kind)
-            assertEquals("local-config-1", prompt?.configId)
 
             viewModel.onConfirmSwapDefault()
             runCurrent()
@@ -233,8 +229,6 @@ class ChatViewModelSwapDefaultTest {
 
             val prompt = viewModel.uiState.value.pendingSwapDefaultPrompt
             assertEquals("API Pick", prompt?.modelDisplayName)
-            assertEquals(ChatSwapDefaultKindUi.API, prompt?.kind)
-            assertEquals("api-config-1", prompt?.configId)
 
             viewModel.onConfirmSwapDefault()
             runCurrent()
@@ -319,6 +313,23 @@ class ChatViewModelSwapDefaultTest {
             assertNull(viewModel.uiState.value.pendingSwapDefaultPrompt)
             assertNull(harness.chatInputCoordinator.pendingSwapDefault.value)
             assertNull(harness.chatInputCoordinator.selectedModelOverride.value)
+            assertTrue(setDefaultModel.calls.isEmpty())
+        }
+
+    @Test
+    fun `mode change away from OTHER clears staged swap prompt`() =
+        runTest {
+            collectChatUiState(viewModel)
+            advanceUntilIdle()
+            viewModel.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
+            runCurrent()
+            assertTrue(viewModel.uiState.value.pendingSwapDefaultPrompt != null)
+
+            viewModel.onModeChange(ChatModeUi.FAST)
+            runCurrent()
+
+            assertNull(viewModel.uiState.value.pendingSwapDefaultPrompt)
+            assertNull(harness.chatInputCoordinator.pendingSwapDefault.value)
             assertTrue(setDefaultModel.calls.isEmpty())
         }
 }

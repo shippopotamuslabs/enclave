@@ -62,19 +62,10 @@ data class CouncilSeatDefaultPromptUi(
     val modelDisplayName: String,
 )
 
-/** UI mirror of a picked model override kind; no domain types in UiState (ENC-633). */
-enum class ChatSwapDefaultKindUi {
-    LOCAL,
-    API,
-    PROVIDED,
-}
-
 /** Presentation make-default prompt state after a chat picker pick (ENC-633). */
 @Immutable
 data class ChatSwapDefaultPromptUi(
     val modelDisplayName: String,
-    val kind: ChatSwapDefaultKindUi,
-    val configId: String,
 )
 
 @Immutable

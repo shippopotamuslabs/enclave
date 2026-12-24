@@ -143,7 +143,7 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
                 pendingSwap = pendingSwap,
             )
         }
-    return combine(baseInputs, seatInputs) { base, seat ->
+    return combine(baseInputs, seatInputs) { base, pending ->
         val selectedProvidedModelId =
             (chatInputCoordinator.selectedModelOverride.value as? ChatModelOverride.Provided)
                 ?.configId
@@ -158,18 +158,18 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
             modelOverrideSheetProvidedAssets = base.sheetAssets.providedAssets,
             modelOverrideSheetSelectedProvidedModelId = selectedProvidedModelId,
             councilSeatPicker =
-                seat.seatPickerSeat?.let { seatStep ->
+                pending.seatPickerSeat?.let { seatStep ->
                     CouncilSeatPickerUi(seat = seatStep, slotLabel = seatStep.slotLabel())
                 },
             pendingSeatDefaultPrompt =
-                seat.pendingSeat?.let { pending ->
+                pending.pendingSeat?.let { pendingSeat ->
                     CouncilSeatDefaultPromptUi(
-                        seat = pending.seat,
-                        seatLabel = pending.seat.slotLabel(),
-                        modelDisplayName = pending.override.displayName,
+                        seat = pendingSeat.seat,
+                        seatLabel = pendingSeat.seat.slotLabel(),
+                        modelDisplayName = pendingSeat.override.displayName,
                     )
                 },
-            pendingSwapDefaultPrompt = seat.pendingSwap?.toPromptUi(),
+            pendingSwapDefaultPrompt = pending.pendingSwap?.toPromptUi(),
         )
     }
 }
@@ -189,26 +189,7 @@ private data class PendingDefaultInputs(
 )
 
 private fun PendingChatSwapDefault.toPromptUi(): ChatSwapDefaultPromptUi =
-    when (val picked = override) {
-        is ChatModelOverride.Local ->
-            ChatSwapDefaultPromptUi(
-                modelDisplayName = picked.displayName,
-                kind = ChatSwapDefaultKindUi.LOCAL,
-                configId = picked.configId.value,
-            )
-        is ChatModelOverride.Api ->
-            ChatSwapDefaultPromptUi(
-                modelDisplayName = picked.displayName,
-                kind = ChatSwapDefaultKindUi.API,
-                configId = picked.configId.value,
-            )
-        is ChatModelOverride.Provided ->
-            ChatSwapDefaultPromptUi(
-                modelDisplayName = picked.displayName,
-                kind = ChatSwapDefaultKindUi.PROVIDED,
-                configId = picked.configId.value,
-            )
-    }
+    ChatSwapDefaultPromptUi(modelDisplayName = override.displayName)
 
 internal fun PipelineStepUi.slotLabel(): String =
     when (this) {

@@ -69,8 +69,6 @@ private fun ChatSwapDefaultPromptSample() {
                 pendingSwapDefaultPrompt =
                     ChatSwapDefaultPromptUi(
                         modelDisplayName = "OpenAI: GPT-5",
-                        kind = ChatSwapDefaultKindUi.PROVIDED,
-                        configId = "openai/gpt-5",
                     ),
             ),
         onConfirmSwapDefault = {},
