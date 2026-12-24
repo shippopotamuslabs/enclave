@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import android.content.Context
 import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.core.infrastructure.data.R
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -32,8 +33,12 @@ class FirebaseProvidedCatalogPort
     @Inject
     constructor(
         @ApplicationContext context: Context,
+        private val remoteConfig: FirebaseRemoteConfig,
+        private val loggingPort: LoggingPort,
     ) : ProvidedCatalogPort {
-        private val remoteConfig: FirebaseRemoteConfig = FirebaseRemoteConfig.getInstance()
+        private companion object {
+            const val TAG = "ProvidedCatalog"
+        }
 
         private val snapshotFlow = MutableStateFlow(ProvidedRosterSnapshot())
         override val snapshot: StateFlow<ProvidedRosterSnapshot> = snapshotFlow.asStateFlow()
@@ -58,9 +63,9 @@ class FirebaseProvidedCatalogPort
                     ?.let { snapshotFlow.value = it }
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 // Keep prior values on any fetch/parse failure.
-                Unit
+                loggingPort.warning(TAG, "Provided roster refresh failed; keeping prior snapshot", error)
             }
         }
 

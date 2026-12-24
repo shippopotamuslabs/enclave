@@ -39,6 +39,7 @@ import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.functions.FirebaseFunctions
 import dagger.Module
 import dagger.Provides
@@ -154,6 +155,15 @@ object DataModule {
         FirebaseAvailability.ensureFirebaseApp(context)
         return FirebaseFunctions
             .getInstance("us-central1")
+    }
+
+    @Provides
+    @Singleton
+    fun provideFirebaseRemoteConfig(
+        @ApplicationContext context: Context,
+    ): FirebaseRemoteConfig {
+        FirebaseAvailability.ensureFirebaseApp(context)
+        return FirebaseRemoteConfig.getInstance()
     }
 
     @Provides

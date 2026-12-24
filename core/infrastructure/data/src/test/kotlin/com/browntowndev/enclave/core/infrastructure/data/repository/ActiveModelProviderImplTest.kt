@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLocalModelConfigurationsDao
@@ -68,9 +67,8 @@ class ActiveModelProviderImplTest {
                 mediaProviderDao = mediaProviderDao,
                 ttsProviderDao = ttsProviderDao,
                 localEncryption = localEncryption,
-                observeProvidedRoster =
-                    ObserveProvidedRosterUseCase(
-                        FakeProvidedCatalogPort(
+                providedCatalogPort =
+                    FakeProvidedCatalogPort(
                         initialRoster =
                             listOf(
                                 ProvidedRosterModel(
@@ -92,7 +90,6 @@ class ActiveModelProviderImplTest {
                                     supportsReasoning = false,
                                 ),
                             ),
-                        ),
                     ),
             )
     }

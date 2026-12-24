@@ -157,6 +157,8 @@ internal class OnboardingCompletionCoordinator(
         val snapshot = observeProvidedRoster.current()
         // Prefer the first default-enabled roster entry (ENC-1042); fall
         // back to the first roster entry when no default is marked.
+        // Onboarding must seed some Provided default even when
+        // defaultEnabledIds is empty, so entitled users land on chat.
         val catalogModel =
             snapshot.roster.firstOrNull { it.modelId in snapshot.defaultEnabledModelIds }
                 ?: snapshot.roster.firstOrNull() ?: return true

@@ -48,7 +48,8 @@ internal fun capabilityLabelFor(
  * allowlist, and the transient search/filter/sort state (ENC-644).
  *
  * The allowlist follows [EnabledModelsState] rules: an unseeded store falls
- * back to the full catalog, a seeded store is authoritative even when empty.
+ * back to the roster default-enabled set (`defaultEnabledIds`), a seeded
+ * store is authoritative even when empty.
  * Search matches name, id, and lab. Lab values come from the model id prefix.
  */
 internal fun buildEnabledModelsUiState(

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
-import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
@@ -33,7 +33,7 @@ class ActiveModelProviderImpl
         private val mediaProviderDao: MediaProviderDao,
         private val ttsProviderDao: TtsProviderDao,
         private val localEncryption: LocalDataEncryptionService,
-        private val observeProvidedRoster: ObserveProvidedRosterUseCase,
+        private val providedCatalogPort: ProvidedCatalogPort,
     ) : ActiveModelProviderPort {
         private val delegate =
             ActiveModelProviderImplDelegate(
@@ -104,7 +104,7 @@ class ActiveModelProviderImpl
             )
 
         private fun findProvidedModel(modelId: String?): ProvidedRosterModel? =
-            observeProvidedRoster.current().roster.firstOrNull { it.modelId == modelId }
+            providedCatalogPort.findByModelId(modelId)
 
         private fun buildProvidedConfiguration(
             catalogId: String,

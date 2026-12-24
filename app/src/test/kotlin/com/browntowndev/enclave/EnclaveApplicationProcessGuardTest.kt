@@ -3,6 +3,7 @@ package com.browntowndev.enclave
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxProcessService
+import com.browntowndev.enclave.testing.projectRoot
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -24,6 +25,19 @@ class EnclaveApplicationProcessGuardTest {
         assertTrue(isIsolatedUtilityOnnxProcess(UtilityOnnxProcessService.PROCESS_SUFFIX))
         assertFalse(isIsolatedUtilityOnnxProcess("com.browntowndev.enclave"))
         assertFalse(isIsolatedUtilityOnnxProcess(null))
+    }
+
+    @Test
+    fun `EnclaveApplication startup triggers provided roster refresh`() {
+        val source =
+            projectRoot()
+                .resolve("app/src/main/kotlin/com/browntowndev/enclave/EnclaveApplication.kt")
+                .toFile()
+                .readText()
+        assertTrue(
+            source.contains("observeProvidedRosterUseCase().start(applicationScope)"),
+            "EnclaveApplication.onCreate must start the provided roster refresh (ENC-1042)",
+        )
     }
 
     @Test
