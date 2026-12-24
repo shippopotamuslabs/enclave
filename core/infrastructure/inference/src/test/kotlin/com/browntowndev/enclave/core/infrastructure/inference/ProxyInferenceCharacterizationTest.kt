@@ -200,7 +200,7 @@ class ProxyInferenceCharacterizationTest {
             val thrown =
                 runCatching { runByokTurn(byokService(provider = ApiProvider.PROVIDED)) }.exceptionOrNull()
             assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
-            assertEquals("Provided credentials cannot use the BYOK proxy.", thrown?.message)
+            assertEquals("Enclave Cloud credentials cannot use the BYOK proxy.", thrown?.message)
             assertEquals(null, capturedRequest)
         }
 
@@ -235,7 +235,7 @@ class ProxyInferenceCharacterizationTest {
                     )
                 }.exceptionOrNull()
             assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
-            assertEquals("Provided credentials cannot use the BYOK proxy.", thrown?.message)
+            assertEquals("Enclave Cloud credentials cannot use the BYOK proxy.", thrown?.message)
             assertEquals(null, capturedRequest)
         }
 
