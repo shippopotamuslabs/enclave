@@ -11,9 +11,6 @@ import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import java.util.Locale
 
-/** Lab prefix of an OpenRouter model id (`vendor/model`); blank ids map to empty. */
-internal fun labForModelId(modelId: String): String = modelId.substringBefore('/').trim()
-
 internal fun formatPriceLabel(
     promptUsdPerMillion: Double,
     completionUsdPerMillion: Double,
@@ -56,19 +53,31 @@ internal fun capabilityLabelFor(
  * store is authoritative even when empty.
  * Search matches name, id, and lab. Lab values come from the model id prefix.
  */
-/** One OpenRouter BYOK configuration offered in the BYOK subsection (ENC-1045). */
+/**
+ * One OpenRouter BYOK configuration offered in the BYOK subsection (ENC-1045).
+ * Price/context sort keys come from the saved configuration pricing and
+ * context window; zero means unknown (sorts as cheapest/smallest).
+ */
 internal data class ByokEnabledModelCatalogEntry(
     val configId: String,
     val displayName: String,
     val modelId: String,
     val isMultimodal: Boolean,
+    val promptUsdPerMillion: Double = 0.0,
+    val completionUsdPerMillion: Double = 0.0,
+    val contextLength: Int = 0,
 )
 
-/** One local configuration offered in the Local subsection (ENC-1045). */
+/**
+ * One local configuration offered in the Local subsection (ENC-1045).
+ * Local rows carry no price; [contextLength] is the configuration context
+ * window and drives the context sort.
+ */
 internal data class LocalEnabledModelCatalogEntry(
     val configId: String,
     val displayName: String,
     val assetDisplayName: String,
+    val contextLength: Int = 0,
 )
 
 // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
@@ -86,40 +95,43 @@ internal fun buildEnabledModelsUiState(
 ): EnabledModelsUiState {
     val rows = providedSortableRows(catalog, enabledState, defaultEnabledIds, defaultModels)
     val query = transient.searchQuery.trim().lowercase(Locale.US)
+    // The lab filter stays Provided-scoped: labs are the OpenRouter vendor
+    // prefixes of Provided model ids, while BYOK rows carry their model id
+    // and Local rows carry their asset name in the same field. Filtering
+    // those subsections by a Provided lab would hide rows the user can
+    // still search for by name/id. Search and sort apply to all three
+    // subsections (ENC-1045 R1).
     val filtered =
         rows.filter { row ->
             (transient.selectedLab == null || row.ui.lab == transient.selectedLab) &&
-                (
-                    query.isEmpty() ||
-                        row.ui.displayName.lowercase(Locale.US).contains(query) ||
-                        row.ui.id.lowercase(Locale.US).contains(query) ||
-                        row.ui.lab.lowercase(Locale.US).contains(query)
-                )
+                rowMatchesQuery(row.ui, query)
         }
-    val sorted =
-        when (transient.sort) {
-            EnabledModelsSortUi.NAME -> filtered.sortedBy { it.ui.displayName.lowercase(Locale.US) }
-            EnabledModelsSortUi.PRICE -> filtered.sortedBy { it.priceSortKey }
-            EnabledModelsSortUi.CONTEXT -> filtered.sortedByDescending { it.contextSortKey }
-        }
-    val byokRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
-    val localRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
+    val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
+    val localSortableRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
     return EnabledModelsUiState(
         tab = transient.tab,
         searchQuery = transient.searchQuery,
         selectedLab = transient.selectedLab,
         labs = rows.map { it.ui.lab }.distinct().sorted(),
         sort = transient.sort,
-        models = sorted.map { it.ui },
+        models = filtered.sortedByEnabledModelsSort(transient.sort).map { it.ui },
         enabledCount = rows.count { it.ui.isEnabled },
         totalCount = rows.size,
         blockedMessage = transient.blockedMessage,
-        byokModels = byokRows,
-        localModels = localRows,
-        byokEnabledCount = byokRows.count { it.isEnabled },
-        byokTotalCount = byokRows.size,
-        localEnabledCount = localRows.count { it.isEnabled },
-        localTotalCount = localRows.size,
+        byokModels =
+            byokSortableRows
+                .filter { rowMatchesQuery(it.ui, query) }
+                .sortedByEnabledModelsSort(transient.sort)
+                .map { it.ui },
+        localModels =
+            localSortableRows
+                .filter { rowMatchesQuery(it.ui, query) }
+                .sortedByEnabledModelsSort(transient.sort)
+                .map { it.ui },
+        byokEnabledCount = byokSortableRows.count { it.ui.isEnabled },
+        byokTotalCount = byokSortableRows.size,
+        localEnabledCount = localSortableRows.count { it.ui.isEnabled },
+        localTotalCount = localSortableRows.size,
     )
 }
 
@@ -141,7 +153,8 @@ private fun providedSortableRows(
                 EnabledModelUi(
                     id = model.modelId,
                     displayName = model.displayName,
-                    lab = labForModelId(model.modelId),
+                    // Lab: vendor prefix of the model id (`vendor/model`).
+                    lab = model.modelId.substringBefore('/').trim(),
                     priceLabel = formatPriceLabel(model.promptUsdPerMillion, model.completionUsdPerMillion),
                     contextLabel = formatContextLabel(model.contextLength),
                     capabilityLabel = capabilityLabelFor(model.isMultimodal, model.supportsReasoning),
@@ -168,50 +181,87 @@ internal fun buildByokEnabledModelRows(
     catalog: List<ByokEnabledModelCatalogEntry>,
     state: ByokEnabledModelsState,
     defaultModels: List<DefaultModelAssignment>,
-): List<EnabledModelUi> {
+): List<SortableEnabledModelRow> {
     val effectiveIds = state.effectiveEnabledIds(catalog.map { it.configId }.toSet())
     return catalog.map { entry ->
-        EnabledModelUi(
-            id = entry.configId,
-            displayName = entry.displayName,
-            lab = entry.modelId,
-            priceLabel = "",
-            contextLabel = "",
-            capabilityLabel = if (entry.isMultimodal) "Vision" else "",
-            isEnabled = entry.configId in effectiveIds,
-            assignedSlotLabels =
-                sortedAssignedSlotLabels(
-                    ByokEnabledModelsPolicy.activeApiSlotsForModel(entry.configId, defaultModels),
+        SortableEnabledModelRow(
+            ui =
+                EnabledModelUi(
+                    id = entry.configId,
+                    displayName = entry.displayName,
+                    lab = entry.modelId,
+                    priceLabel = "",
+                    contextLabel = "",
+                    capabilityLabel = if (entry.isMultimodal) "Vision" else "",
+                    isEnabled = entry.configId in effectiveIds,
+                    assignedSlotLabels =
+                        sortedAssignedSlotLabels(
+                            ByokEnabledModelsPolicy.activeApiSlotsForModel(entry.configId, defaultModels),
+                        ),
                 ),
+            priceSortKey = entry.promptUsdPerMillion + entry.completionUsdPerMillion,
+            contextSortKey = entry.contextLength,
         )
     }
 }
 
-/** Local subsection rows (ENC-1045): same seeded/unseeded rules as [buildByokEnabledModelRows]. */
+/**
+ * Local subsection rows (ENC-1045): same seeded/unseeded rules as
+ * [buildByokEnabledModelRows].
+ */
 internal fun buildLocalEnabledModelRows(
     catalog: List<LocalEnabledModelCatalogEntry>,
     state: LocalEnabledModelsState,
     defaultModels: List<DefaultModelAssignment>,
-): List<EnabledModelUi> {
+): List<SortableEnabledModelRow> {
     val effectiveIds = state.effectiveEnabledIds(catalog.map { it.configId }.toSet())
     return catalog.map { entry ->
-        EnabledModelUi(
-            id = entry.configId,
-            displayName = entry.displayName,
-            lab = entry.assetDisplayName,
-            priceLabel = "",
-            contextLabel = "",
-            capabilityLabel = "",
-            isEnabled = entry.configId in effectiveIds,
-            assignedSlotLabels =
-                sortedAssignedSlotLabels(
-                    LocalEnabledModelsPolicy.activeLocalSlotsForModel(entry.configId, defaultModels),
+        SortableEnabledModelRow(
+            ui =
+                EnabledModelUi(
+                    id = entry.configId,
+                    displayName = entry.displayName,
+                    lab = entry.assetDisplayName,
+                    priceLabel = "",
+                    contextLabel = "",
+                    capabilityLabel = "",
+                    isEnabled = entry.configId in effectiveIds,
+                    assignedSlotLabels =
+                        sortedAssignedSlotLabels(
+                            LocalEnabledModelsPolicy.activeLocalSlotsForModel(entry.configId, defaultModels),
+                        ),
                 ),
+            // Local rows carry no price, so the price sort key is a tie for
+            // every row and the stable sort keeps catalog order.
+            priceSortKey = 0.0,
+            contextSortKey = entry.contextLength,
         )
     }
 }
 
-private data class SortableEnabledModelRow(
+/**
+ * Search predicate shared by all three subsections (ENC-1045 R1): matches
+ * the text a row displays — its display name, its id (config id for
+ * BYOK/Local, model id for Provided), and its lab/detail line.
+ */
+private fun rowMatchesQuery(
+    row: EnabledModelUi,
+    query: String,
+): Boolean =
+    query.isEmpty() ||
+        row.displayName.lowercase(Locale.US).contains(query) ||
+        row.id.lowercase(Locale.US).contains(query) ||
+        row.lab.lowercase(Locale.US).contains(query)
+
+/** Applies the transient sort to any subsection's rows (ENC-1045 R1). */
+private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(sort: EnabledModelsSortUi): List<SortableEnabledModelRow> =
+    when (sort) {
+        EnabledModelsSortUi.NAME -> sortedBy { it.ui.displayName.lowercase(Locale.US) }
+        EnabledModelsSortUi.PRICE -> sortedBy { it.priceSortKey }
+        EnabledModelsSortUi.CONTEXT -> sortedByDescending { it.contextSortKey }
+    }
+
+internal data class SortableEnabledModelRow(
     val ui: EnabledModelUi,
     val priceSortKey: Double,
     val contextSortKey: Int,

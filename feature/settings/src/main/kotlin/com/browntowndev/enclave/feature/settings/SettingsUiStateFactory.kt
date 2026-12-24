@@ -303,7 +303,7 @@ class SettingsUiStateFactory
          * gets an inert default here, once, instead of per-destination fake
          * flows at each call site.
          */
-        // ENC-943 (LongParameterList, 24 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-943 (LongParameterList, 25 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         internal fun observeDestinationUiState(
             persistedSettings: Flow<SettingsData>,

@@ -336,6 +336,187 @@ class EnabledModelsUiStateTest {
         assertTrue(!state.localModels.single { it.id == "loc-2" }.isEnabled)
     }
 
+    private val byokCatalog =
+        listOf(
+            ByokEnabledModelCatalogEntry(
+                configId = "cfg-or-2",
+                displayName = "Zebra",
+                modelId = "anthropic/claude-sonnet-4.5",
+                isMultimodal = false,
+                promptUsdPerMillion = 3.0,
+                completionUsdPerMillion = 15.0,
+                contextLength = 200000,
+            ),
+            ByokEnabledModelCatalogEntry(
+                configId = "cfg-or-1",
+                displayName = "Alpha",
+                modelId = "openai/gpt-5",
+                isMultimodal = true,
+                promptUsdPerMillion = 1.0,
+                completionUsdPerMillion = 2.0,
+                contextLength = 400000,
+            ),
+        )
+
+    private val localCatalogEntries =
+        listOf(
+            LocalEnabledModelCatalogEntry("loc-2", "Creative", "Qwen 3 8B", contextLength = 32768),
+            LocalEnabledModelCatalogEntry("loc-1", "Default", "Llama 3 8B", contextLength = 131072),
+        )
+
+    @Test
+    fun `search filters BYOK rows by model id and display name`() {
+        val byModelId =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(searchQuery = "anthropic/claude"),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+            )
+        assertEquals(listOf("cfg-or-2"), byokCatalogIds(byModelId))
+
+        val byName =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(searchQuery = "ALPHA"),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+            )
+        assertEquals(listOf("cfg-or-1"), byokCatalogIds(byName))
+    }
+
+    @Test
+    fun `search filters local rows by asset name and display name`() {
+        val byAsset =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(searchQuery = "qwen"),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                localCatalog = localCatalogEntries,
+            )
+        assertEquals(listOf("loc-2"), byAsset.localModels.map { it.id })
+
+        val byName =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(searchQuery = "default"),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                localCatalog = localCatalogEntries,
+            )
+        assertEquals(listOf("loc-1"), byName.localModels.map { it.id })
+    }
+
+    @Test
+    fun `sort by name applies to BYOK and local rows`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.NAME),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+
+        assertEquals(listOf("cfg-or-1", "cfg-or-2"), state.byokModels.map { it.id })
+        assertEquals(listOf("loc-2", "loc-1"), state.localModels.map { it.id })
+    }
+
+    @Test
+    fun `sort by price and context apply to BYOK rows and context applies to local rows`() {
+        val byPrice =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.PRICE),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+            )
+        assertEquals(listOf("cfg-or-1", "cfg-or-2"), byPrice.byokModels.map { it.id })
+
+        val byContext =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.CONTEXT),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+        assertEquals(listOf("cfg-or-1", "cfg-or-2"), byContext.byokModels.map { it.id })
+        assertEquals(listOf("loc-1", "loc-2"), byContext.localModels.map { it.id })
+    }
+
+    @Test
+    fun `no-match search leaves all three lists empty and counts stay unfiltered`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(searchQuery = "zzzz-no-match"),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+
+        assertTrue(state.models.isEmpty())
+        assertTrue(state.byokModels.isEmpty())
+        assertTrue(state.localModels.isEmpty())
+        assertEquals(3, state.totalCount)
+        assertEquals(2, state.byokTotalCount)
+        assertEquals(2, state.localTotalCount)
+    }
+
+    @Test
+    fun `search matching only a BYOK row leaves Provided empty but BYOK present`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(searchQuery = "zebra"),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+
+        assertTrue(state.models.isEmpty())
+        assertEquals(listOf("cfg-or-2"), state.byokModels.map { it.id })
+        assertTrue(state.localModels.isEmpty())
+    }
+
+    @Test
+    fun `lab filter stays Provided-scoped and keeps BYOK and local rows`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(selectedLab = "openai"),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+
+        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+        assertEquals(2, state.byokModels.size)
+        assertEquals(2, state.localModels.size)
+    }
+
+    private fun byokCatalogIds(state: EnabledModelsUiState): List<String> = state.byokModels.map { it.id }
+
     @Test
     fun `partner line is the verbatim catalog line`() {
         assertEquals("Runs on partner infrastructure via OpenRouter", ENABLED_MODELS_PARTNER_LINE)

@@ -62,7 +62,7 @@ internal fun EnabledModelsList(
             onLabChange = onLabChange,
             onSortChange = onSortChange,
         )
-        if (state.models.isEmpty()) {
+        if (state.models.isEmpty() && state.byokModels.isEmpty() && state.localModels.isEmpty()) {
             item(key = "enabled-models-empty") {
                 Text(
                     text = "No models match your search.",
@@ -78,28 +78,67 @@ internal fun EnabledModelsList(
                 )
             }
         }
-        if (state.byokModels.isNotEmpty()) {
-            item(key = "enabled-byok-header") {
-                EnclaveSectionHeader(text = "OpenRouter BYOK")
-            }
-            items(items = state.byokModels, key = { model -> "byok-${model.id}" }) { model ->
-                EnabledModelRow(
-                    model = model,
-                    onCheckedChange = { enabled -> onToggleByokModelEnabled(model.id, enabled) },
+        enabledModelsSubsectionItems(
+            models = state.byokModels,
+            headerKey = "enabled-byok-header",
+            keyPrefix = "byok-",
+            header = {
+                EnabledModelsSubsectionHeader(
+                    text = "OpenRouter BYOK",
+                    enabledCount = state.byokEnabledCount,
+                    totalCount = state.byokTotalCount,
                 )
-            }
-        }
-        if (state.localModels.isNotEmpty()) {
-            item(key = "enabled-local-header") {
-                EnclaveSectionHeader(text = "Local")
-            }
-            items(items = state.localModels, key = { model -> "local-${model.id}" }) { model ->
-                EnabledModelRow(
-                    model = model,
-                    onCheckedChange = { enabled -> onToggleLocalModelEnabled(model.id, enabled) },
+            },
+            onToggle = onToggleByokModelEnabled,
+        )
+        enabledModelsSubsectionItems(
+            models = state.localModels,
+            headerKey = "enabled-local-header",
+            keyPrefix = "local-",
+            header = {
+                EnabledModelsSubsectionHeader(
+                    text = "Local",
+                    enabledCount = state.localEnabledCount,
+                    totalCount = state.localTotalCount,
                 )
-            }
-        }
+            },
+            onToggle = onToggleLocalModelEnabled,
+        )
+    }
+}
+
+private fun LazyListScope.enabledModelsSubsectionItems(
+    models: List<EnabledModelUi>,
+    headerKey: String,
+    keyPrefix: String,
+    header: @Composable () -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+) {
+    if (models.isEmpty()) return
+    item(key = headerKey) {
+        header()
+    }
+    items(items = models, key = { model -> "$keyPrefix${model.id}" }) { model ->
+        EnabledModelRow(
+            model = model,
+            onCheckedChange = { enabled -> onToggle(model.id, enabled) },
+        )
+    }
+}
+
+@Composable
+private fun EnabledModelsSubsectionHeader(
+    text: String,
+    enabledCount: Int,
+    totalCount: Int,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+        EnclaveSectionHeader(text = text)
+        Text(
+            text = "$enabledCount of $totalCount models enabled",
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
     }
 }
 

@@ -89,7 +89,7 @@ internal data class SettingsUiStateCreateArgs(
     val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
 )
 
-// ENC-943 (LargeClass, 479 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (LargeClass, 573 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("LargeClass")
 class SettingsUiStateAssembler
     // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -129,7 +129,7 @@ class SettingsUiStateAssembler
             modelPackUiMapper = modelPackUiMapper,
         )
 
-        // ENC-943 (LongMethod, 369 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
+        // ENC-943 (LongMethod, 433 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
         @Suppress("LongMethod")
         internal fun create(args: SettingsUiStateCreateArgs): SettingsUiState {
             val persistedSettings = args.persistedSettings
@@ -535,6 +535,9 @@ class SettingsUiStateAssembler
                                             displayName = config.displayName,
                                             modelId = config.modelId,
                                             isMultimodal = config.isMultimodal,
+                                            promptUsdPerMillion = config.pricing.promptUsdPerMillion ?: 0.0,
+                                            completionUsdPerMillion = config.pricing.completionUsdPerMillion ?: 0.0,
+                                            contextLength = config.contextWindow,
                                         )
                                     }
                                 },
@@ -546,6 +549,7 @@ class SettingsUiStateAssembler
                                         configId = config.id.value,
                                         displayName = config.displayName,
                                         assetDisplayName = asset.metadata.displayName,
+                                        contextLength = config.contextWindow,
                                     )
                                 }
                             },
