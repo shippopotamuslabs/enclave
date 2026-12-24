@@ -34,6 +34,7 @@ import {
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore, nonNegativeFiniteNumber } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
+import { isValidCredentialId } from './credentialId';
 import { SseUsageExtractor } from './sseUsage';
 import {
     getDefaultUpstreamKeyResolver,
@@ -519,8 +520,7 @@ function validateByokProxyBody(
     }
     const { credentialId, provider, path, body } = callerBody;
     if (
-        typeof credentialId !== 'string' ||
-        credentialId.length === 0 ||
+        !isValidCredentialId(credentialId) ||
         !isByokProviderId(provider) ||
         typeof path !== 'string' ||
         !isRecord(body) ||

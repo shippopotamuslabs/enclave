@@ -1,5 +1,6 @@
 import * as admin from 'firebase-admin';
 import { ByokVaultProviderId } from './byokProviderMatrix';
+import { isValidCredentialId } from './credentialId';
 
 /** BYOK vault credential store (ENC-1159): record types + Firestore impl. */
 
@@ -56,6 +57,11 @@ export interface ByokVaultStore {
 export function createFirestoreByokVaultStore(
     firestore: admin.firestore.Firestore,
 ): ByokVaultStore {
+    // Funnel guard (ENC-1020): credentialDoc is the only `.doc(id)`
+    // site for vault credentials. Every method below validates the id
+    // with isValidCredentialId before calling it, so `.doc()` never
+    // receives an invalid id — even from a future caller that skips
+    // the handler-level validator.
     const credentialDoc = (uid: string, id: string) =>
         firestore.collection('users').doc(uid).collection(BYOK_VAULT_COLLECTION).doc(id);
 
@@ -71,6 +77,13 @@ export function createFirestoreByokVaultStore(
 
     return {
         async put(uid, record) {
+            // Put ids are server-generated UUIDs; an invalid one here
+            // is a programming error, never caller input to sanitize.
+            if (!isValidCredentialId(record.id)) {
+                throw new Error(
+                    'byokVaultStore.put: invalid credential id (ids are server-generated and must satisfy isValidCredentialId).',
+                );
+            }
             await credentialDoc(uid, record.id).set({
                 provider: record.provider,
                 label: record.label,
@@ -81,10 +94,16 @@ export function createFirestoreByokVaultStore(
             });
         },
         async get(uid, id) {
+            if (!isValidCredentialId(id)) {
+                return undefined;
+            }
             const snap = await credentialDoc(uid, id).get();
             return snap.exists ? toRecord(id, snap.data() ?? {}) : undefined;
         },
         async delete(uid, id) {
+            if (!isValidCredentialId(id)) {
+                return false;
+            }
             const ref = credentialDoc(uid, id);
             const snap = await ref.get();
             if (!snap.exists) {
