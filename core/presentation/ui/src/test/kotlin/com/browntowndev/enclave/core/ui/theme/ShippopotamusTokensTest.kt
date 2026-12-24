@@ -139,7 +139,6 @@ class ShippopotamusTokensTest {
     fun buttonPressMorphTokens_matchButtonShapeGospel() {
         // ENC-137 Chomp round-1: only the consumed Dp/Float tokens remain.
         assertEquals(100.dp, ShippopotamusButtonPillCorner)
-        assertEquals(0.96f, ShippopotamusButtonPressedScale, 0.001f)
     }
 
     @Test
