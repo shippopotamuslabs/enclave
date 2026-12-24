@@ -299,7 +299,6 @@ class LiveProvidedCatalogRepositoryImplTest {
             repo.refresh()
             assertEquals(before + 1, requestCount.get())
             assertEquals(listOf("openai/gpt-5"), ids(repo))
-            now += 1
         }
 
     @Test
@@ -346,7 +345,7 @@ class LiveProvidedCatalogRepositoryImplTest {
         }
 
     @Test
-    fun `owner cancellation releases waiter with cancellation same gated fetch`() =
+    fun `owner cancellation makes waiter retry as owner with its own fetch`() =
         runTest {
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
@@ -361,12 +360,9 @@ class LiveProvidedCatalogRepositoryImplTest {
             owner.cancel()
             release.countDown()
 
-            var waiterCancelled = false
-            try {
-                waiter.await()
-            } catch (_: CancellationException) {
-                waiterCancelled = true
-            }
+            // The waiter must not be abandoned with the owner: it
+            // re-claims the slot and completes its own fetch.
+            waiter.await()
             var ownerCancelled = false
             try {
                 owner.await()
@@ -374,9 +370,62 @@ class LiveProvidedCatalogRepositoryImplTest {
                 ownerCancelled = true
             }
             assertTrue(ownerCancelled)
-            assertTrue(waiterCancelled)
-            assertEquals(1, requestCount.get())
+            assertEquals(2, requestCount.get())
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
+        }
+
+    @Test
+    fun `duplicate ids and non-object rows reject whole payload same instance`() =
+        runTest {
+            val script = Script()
+            val repo = repoWith(script)
+            repo.refresh()
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
+
+            script.body = """{"models":[{"id":"a/one"},{"id":"a/one"}]}"""
+            repo.refresh()
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
+
+            script.body = """{"models":[{"id":"a/one"},"not-an-object"]}"""
+            repo.refresh()
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
+        }
+
+    @Test
+    fun `clear during in-flight fetch discards the stale response and stamp`() =
+        runTest {
+            var now = 1_000L
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val script = Script().apply { gateEntered = entered; gateRelease = release }
+            val repo = repoWith(script)
+            repo.minRefreshIntervalMillis = 60_000
+            repo.clockMillis = { now }
+
+            val staleFetch = async { repo.refresh() }
+            withContext(Dispatchers.IO) { assertTrue(entered.await(10, TimeUnit.SECONDS)) }
+            val staleWaiter = async { repo.refresh() }
+            testScheduler.runCurrent()
+
+            repo.clear()
             assertTrue(repo.catalog.value.isEmpty())
+
+            release.countDown()
+            staleFetch.await()
+            // The waiter on the detached fetch is released by the
+            // clear, not left suspended and not joined to a new fetch.
+            staleWaiter.await()
+
+            // The pre-clear response landed after clear(): it must
+            // not repopulate the catalog or stamp the cooldown.
+            assertTrue(repo.catalog.value.isEmpty())
+            assertEquals(1, requestCount.get())
+
+            // The next refresh claims a fresh fetch (no cooldown
+            // stamp from the stale response) and populates again.
+            repo.refresh()
+            assertEquals(2, requestCount.get())
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
         }
 
     @Test

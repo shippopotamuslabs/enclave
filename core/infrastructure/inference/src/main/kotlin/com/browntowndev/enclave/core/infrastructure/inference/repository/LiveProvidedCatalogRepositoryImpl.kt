@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
+import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.application.port.inference.PROVIDED_LIVE_CATALOG_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
@@ -9,9 +10,11 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -43,7 +46,10 @@ import javax.inject.Singleton
  * missing, any non-200 status, malformed payloads, and transport
  * failures all keep the prior [catalog], so consumers fall back to
  * the Remote Config roster until the first successful fetch.
- * Concurrent refreshes share one in-flight call, and a minimum
+ * Concurrent refreshes share one in-flight call; [clear] bumps a
+ * generation counter and detaches the in-flight slot, so a fetch
+ * that started before the clear never writes afterwards and
+ * post-clear refreshes claim a fresh fetch. A minimum
  * interval between successful fetches ([MIN_REFRESH_INTERVAL_MILLIS])
  * stops collection-triggered refreshes from hammering the proxy.
  * Payload acceptance is all-or-nothing: one malformed row in a
@@ -72,30 +78,65 @@ class LiveProvidedCatalogRepositoryImpl
         private var inFlight: CompletableDeferred<Unit>? = null
         private var lastSuccessfulFetchMillis: Long? = null
 
+        // Bumped by clear() so a fetch that started before the clear
+        // cannot write its catalog or cooldown stamp afterwards.
+        private var generation: Long = 0
+
         /** Test seam: clock for the cooldown check. Production uses wall time. */
+        @VisibleForTesting
         internal var clockMillis: () -> Long = { System.currentTimeMillis() }
 
         /** Test seam: minimum interval between successful fetches. */
+        @VisibleForTesting
         internal var minRefreshIntervalMillis: Long = MIN_REFRESH_INTERVAL_MILLIS
 
+        private data class RefreshClaim(
+            val deferred: CompletableDeferred<Unit>,
+            val owner: Boolean,
+            val generation: Long,
+        )
+
         override suspend fun refresh() {
-            val claim =
-                synchronized(inFlightLock) {
-                    val existing = inFlight
-                    when {
-                        existing != null -> existing to false
-                        isInCooldownLocked() -> null
-                        else -> CompletableDeferred<Unit>().also { inFlight = it } to true
+            // A waiter whose owner was cancelled retries once as the
+            // new owner when its own job is still active; the retry
+            // flag bounds this to one re-claim per cancellation cycle.
+            var retried = false
+            while (true) {
+                val claim = claimRefreshSlot() ?: return
+                if (!claim.owner) {
+                    try {
+                        claim.deferred.await()
+                    } catch (error: CancellationException) {
+                        if (!retried && currentCoroutineContext().isActive) {
+                            retried = true
+                            continue
+                        }
+                        throw error
                     }
-                } ?: return
-            val (deferred, owner) = claim
-            if (!owner) {
-                deferred.await()
+                    return
+                }
+                runOwnedFetch(claim)
                 return
             }
+        }
+
+        private fun claimRefreshSlot(): RefreshClaim? =
+            synchronized(inFlightLock) {
+                val existing = inFlight
+                when {
+                    existing != null -> RefreshClaim(existing, owner = false, generation = generation)
+                    isInCooldownLocked() -> null
+                    else ->
+                        CompletableDeferred<Unit>()
+                            .also { inFlight = it }
+                            .let { RefreshClaim(it, owner = true, generation = generation) }
+                }
+            }
+
+        private suspend fun runOwnedFetch(claim: RefreshClaim) {
             var cancellation: CancellationException? = null
             try {
-                fetchCatalog()
+                fetchCatalog(claim.generation)
             } catch (error: CancellationException) {
                 cancellation = error
                 throw error
@@ -110,26 +151,34 @@ class LiveProvidedCatalogRepositoryImpl
                 // Completion lives in finally so waiters are released
                 // even if fetch or logging threw a non-Exception
                 // Throwable. Owner cancellation completes
-                // exceptionally so waiters are released with it,
-                // never left suspended.
+                // exceptionally so waiters can retry as the new
+                // owner, never left suspended. A detached deferred
+                // (clear() already completed it) ignores both calls.
                 synchronized(inFlightLock) {
-                    if (inFlight === deferred) {
+                    if (inFlight === claim.deferred) {
                         inFlight = null
                     }
                 }
                 if (cancellation != null) {
-                    deferred.completeExceptionally(cancellation)
+                    claim.deferred.completeExceptionally(cancellation)
                 } else {
-                    deferred.complete(Unit)
+                    claim.deferred.complete(Unit)
                 }
             }
-            cancellation?.let { throw it }
         }
 
         override suspend fun clear() {
-            synchronized(inFlightLock) {
-                lastSuccessfulFetchMillis = null
-            }
+            val detached =
+                synchronized(inFlightLock) {
+                    generation += 1
+                    lastSuccessfulFetchMillis = null
+                    inFlight.also { inFlight = null }
+                }
+            // Release waiters on the pre-clear fetch without letting
+            // the detached owner write afterwards: its captured
+            // generation no longer matches, and post-clear refreshes
+            // claim a fresh fetch instead of joining the stale slot.
+            detached?.complete(Unit)
             catalogFlow.value = emptyList()
         }
 
@@ -147,7 +196,7 @@ class LiveProvidedCatalogRepositoryImpl
             }
         }
 
-        private suspend fun fetchCatalog() {
+        private suspend fun fetchCatalog(capturedGeneration: Long) {
             val token = tokenPort.idToken()?.takeIf { it.isNotBlank() } ?: return
             val endpoint =
                 endpointsPort.url(PROVIDED_LIVE_CATALOG_FUNCTION)?.takeIf { it.isNotBlank() } ?: return
@@ -177,9 +226,15 @@ class LiveProvidedCatalogRepositoryImpl
                 )
                 return
             }
-            catalogFlow.value = parsed.models
+            // Write the catalog and stamp the cooldown together, and
+            // only when clear() has not detached this fetch: a stale
+            // generation leaves the cleared (empty) catalog and the
+            // reset cooldown untouched.
             synchronized(inFlightLock) {
-                lastSuccessfulFetchMillis = clockMillis()
+                if (generation == capturedGeneration) {
+                    catalogFlow.value = parsed.models
+                    lastSuccessfulFetchMillis = clockMillis()
+                }
             }
         }
 
