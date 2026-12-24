@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -281,6 +282,43 @@ class SetDefaultModelUseCaseTest {
 
             assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
             assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
+    fun `Provided assignment rejects an RC non-default model with empty live catalog while unseeded`() =
+        runTest {
+            val modelId = "acme/rc-only-model"
+            val useCase =
+                SetDefaultModelTestFixture(enabledModelsGuard = enabledModelsGuard).apply {
+                    defaultModelRepository = repository
+                    providedCatalogPort =
+                        FakeProvidedCatalogPort(
+                            initialRoster =
+                                listOf(
+                                    ProvidedRosterModel(
+                                        modelId = modelId,
+                                        displayName = "Acme: RC Only",
+                                        isMultimodal = false,
+                                        contextLength = 128000,
+                                        promptUsdPerMillion = 0.5,
+                                        completionUsdPerMillion = 2.0,
+                                        supportsReasoning = false,
+                                    ),
+                                ),
+                            initialDefaultEnabledModelIds = emptySet(),
+                        )
+                    liveCatalogPort = FakeLiveProvidedCatalogPort()
+                }.build()
+
+            val unseededOutcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided(modelId))
+            assertTrue(unseededOutcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.FAST))
+
+            enabledModelsPort.seedIfUnseeded(setOf(modelId))
+
+            val seededOutcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided(modelId))
+            assertEquals(SetDefaultModelOutcome.Success, seededOutcome)
+            assertEquals(modelId, repository.getDefault(ModelType.FAST)?.providedModelId)
         }
 
     @Test

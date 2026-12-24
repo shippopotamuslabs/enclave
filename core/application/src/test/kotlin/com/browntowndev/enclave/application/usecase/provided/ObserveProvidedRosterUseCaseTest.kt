@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveProvidedRosterUseCaseTest {
@@ -230,6 +231,69 @@ class ObserveProvidedRosterUseCaseTest {
             live.clear()
 
             assertEquals(listOf("openai/gpt-5"), useCase.current().roster.map { it.modelId })
+        }
+
+    @Test
+    fun `live catalog landing after collection starts emits a second merged snapshot`() =
+        runTest {
+            val roster =
+                FakeProvidedCatalogPort(
+                    initialRoster = listOf(model("openai/gpt-5")),
+                    initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
+                )
+            val live = FakeLiveProvidedCatalogPort()
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
+
+            useCase().test {
+                val first = awaitItem()
+                assertEquals(listOf("openai/gpt-5"), first.roster.map { it.modelId })
+
+                live.updateCatalog(listOf(model("acme/new-model")))
+
+                val second = awaitItem()
+                assertEquals(listOf("acme/new-model"), second.roster.map { it.modelId })
+                assertEquals(setOf("openai/gpt-5"), second.defaultEnabledModelIds)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `failed Remote Config refresh resets the claim and still runs the live refresh`() =
+        runTest {
+            val roster = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))
+            val live = FakeLiveProvidedCatalogPort()
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
+            roster.nextRefreshFailure = IOException("rc unavailable")
+
+            // First call: RC fails, the claim resets, and the live
+            // refresh still runs for this call (no throw).
+            useCase.refresh()
+            assertEquals(1, roster.refreshCalls)
+            assertEquals(1, live.refreshCalls)
+
+            // Second call retries the RC fetch because the claim reset.
+            useCase.refresh()
+            assertEquals(2, roster.refreshCalls)
+            assertEquals(2, live.refreshCalls)
+        }
+
+    @Test
+    fun `live reasoning flag survives the merge when Remote Config row lacks it`() =
+        runTest {
+            val rosterModel = model("openai/gpt-5").copy(supportsReasoning = false)
+            val roster =
+                FakeProvidedCatalogPort(
+                    initialRoster = listOf(rosterModel),
+                    initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
+                )
+            val liveRow = model("openai/gpt-5").copy(displayName = "Live GPT-5", supportsReasoning = true)
+            val live = FakeLiveProvidedCatalogPort(initialCatalog = listOf(liveRow))
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
+
+            val merged = useCase.current()
+
+            assertEquals(listOf(liveRow), merged.roster)
+            assertTrue(merged.roster.single().supportsReasoning)
         }
 
     @Test

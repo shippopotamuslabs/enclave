@@ -71,6 +71,7 @@ class AutoAssignLocalModelsUseCaseTest {
         ttsProviders: List<TtsProviderAsset> = emptyList(),
         mediaProviders: List<MediaProviderAsset> = emptyList(),
         existingAssignments: List<DefaultModelAssignment> = emptyList(),
+        liveCatalog: List<ProvidedRosterModel> = emptyList(),
     ): AutoAssignLocalModelsUseCase {
         val localModelRepository = FakeLocalModelPort()
         localModelRepository.setAssets(localAssets)
@@ -102,7 +103,7 @@ class AutoAssignLocalModelsUseCaseTest {
                         ),
                     ),
                 ),
-            com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+            com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(initialCatalog = liveCatalog),
             ),
         )
     }
@@ -394,6 +395,40 @@ class AutoAssignLocalModelsUseCaseTest {
                 buildUseCase(
                     localAssets = listOf(localAsset),
                     existingAssignments = listOf(existing),
+                )
+
+            useCase()
+
+            assertNotAssigned(ModelType.MAIN)
+        }
+
+    @Test
+    fun `live-only Provided assignment is valid per the merged snapshot`() =
+        runTest {
+            // The live-only id is absent from the RC roster, so only
+            // the merged snapshot (current()) can validate it; a
+            // stale RC-only read would reassign MAIN to the local.
+            val existing =
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "acme/live-only-model",
+                )
+            val liveModel =
+                ProvidedRosterModel(
+                    modelId = "acme/live-only-model",
+                    displayName = "Acme: Live Only",
+                    isMultimodal = false,
+                    contextLength = 128000,
+                    promptUsdPerMillion = 0.5,
+                    completionUsdPerMillion = 2.0,
+                    supportsReasoning = false,
+                )
+            val useCase =
+                buildUseCase(
+                    localAssets = listOf(localAsset),
+                    existingAssignments = listOf(existing),
+                    liveCatalog = listOf(liveModel),
                 )
 
             useCase()

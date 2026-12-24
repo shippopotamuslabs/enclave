@@ -60,8 +60,10 @@ class ObserveProvidedRosterUseCase
          * and collection-triggered refreshes share the single RC
          * fetch while the live catalog stays fresh per call
          * (subject to the production port's dedupe and cooldown).
-         * A cancelled RC fetch releases the claim so a later call
-         * can retry (ENC-1043 R1).
+         * A cancelled or failed RC fetch releases the claim so a
+         * later call can retry (ENC-1043 R1, R2); a non-cancellation
+         * RC failure still falls through to the live refresh for
+         * that call instead of skipping it.
          */
         suspend fun refresh() {
             if (refreshClaimed.compareAndSet(false, true)) {
@@ -70,6 +72,8 @@ class ObserveProvidedRosterUseCase
                 } catch (error: CancellationException) {
                     refreshClaimed.set(false)
                     throw error
+                } catch (_: Exception) {
+                    refreshClaimed.set(false)
                 }
             }
             liveCatalogPort.refresh()

@@ -48,18 +48,17 @@ internal fun providedAllowlistRejection(
     enabledModelsState: EnabledModelsState,
     providedModelId: String,
     defaultEnabledModelIds: Set<String>,
-): SetDefaultModelOutcome =
-    if (!enabledModelsState.isSeeded && providedModelId !in defaultEnabledModelIds) {
-        SetDefaultModelOutcome.InvalidAssignment(
-            "Model '$providedModelId' is not enabled.",
-        )
-    } else if (!enabledModelsState.admitsAssignment(providedModelId)) {
+): SetDefaultModelOutcome {
+    val unseededOutsideDefaults =
+        !enabledModelsState.isSeeded && providedModelId !in defaultEnabledModelIds
+    return if (unseededOutsideDefaults || !enabledModelsState.admitsAssignment(providedModelId)) {
         SetDefaultModelOutcome.InvalidAssignment(
             "Model '$providedModelId' is not enabled.",
         )
     } else {
         SetDefaultModelOutcome.Success
     }
+}
 
 internal fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
     when (modelType) {
