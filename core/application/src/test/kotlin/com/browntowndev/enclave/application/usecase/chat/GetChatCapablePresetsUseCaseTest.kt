@@ -21,11 +21,15 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
+import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -41,6 +45,8 @@ class GetChatCapablePresetsUseCaseTest {
     private lateinit var apiRepo: FakeApiModelPort
     private lateinit var authManager: FakeAuthManager
     private lateinit var enabledModelsPort: FakeEnabledModelsPort
+    private lateinit var byokEnabledModelsPort: FakeByokEnabledModelsPort
+    private lateinit var localEnabledModelsPort: FakeLocalEnabledModelsPort
     private lateinit var providedCatalogPort: FakeProvidedCatalogPort
     private lateinit var useCase: GetChatCapablePresetsUseCase
 
@@ -50,6 +56,8 @@ class GetChatCapablePresetsUseCaseTest {
         apiRepo = FakeApiModelPort()
         authManager = FakeAuthManager()
         enabledModelsPort = FakeEnabledModelsPort()
+        byokEnabledModelsPort = FakeByokEnabledModelsPort()
+        localEnabledModelsPort = FakeLocalEnabledModelsPort()
         providedCatalogPort =
             FakeProvidedCatalogPort(
                 initialRoster =
@@ -82,6 +90,8 @@ class GetChatCapablePresetsUseCaseTest {
                 authManager,
                 enabledModelsPort,
                 ObserveProvidedRosterUseCase(providedCatalogPort, FakeLiveProvidedCatalogPort()),
+                byokEnabledModelsPort,
+                localEnabledModelsPort,
             )
     }
 
@@ -295,6 +305,85 @@ class GetChatCapablePresetsUseCaseTest {
         }
 
     @Test
+    @DisplayName("ENC-1045 — seeded BYOK set filters disabled OpenRouter configs only")
+    fun seededByok_filtersDisabledOpenRouterConfigs() =
+        runTest {
+            byokEnabledModelsPort.seed(
+                ByokEnabledModelsState(enabledConfigIds = setOf("cfg-or-keep"), isSeeded = true),
+            )
+            apiRepo.credentials =
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("cred-or"),
+                        displayName = "OpenRouter",
+                        provider = ApiProvider.OPENROUTER,
+                        credentialAlias = "openrouter",
+                    ),
+                    ApiCredentials(
+                        id = ApiCredentialsId("cred-oai"),
+                        displayName = "OpenAI",
+                        provider = ApiProvider.OPENAI,
+                        credentialAlias = "openai",
+                    ),
+                )
+            apiRepo.configurations =
+                listOf(
+                    ApiModelConfiguration(
+                        id = ApiModelConfigurationId("cfg-or-keep"),
+                        apiCredentialsId = ApiCredentialsId("cred-or"),
+                        modelId = "openai/gpt-5",
+                        displayName = "Keep",
+                    ),
+                    ApiModelConfiguration(
+                        id = ApiModelConfigurationId("cfg-or-drop"),
+                        apiCredentialsId = ApiCredentialsId("cred-or"),
+                        modelId = "anthropic/claude-sonnet-4.5",
+                        displayName = "Drop",
+                    ),
+                    ApiModelConfiguration(
+                        id = ApiModelConfigurationId("cfg-oai-1"),
+                        apiCredentialsId = ApiCredentialsId("cred-oai"),
+                        modelId = "gpt-4o",
+                        displayName = "Unaffected",
+                    ),
+                )
+
+            val presets = useCase().first()
+
+            assertEquals(
+                listOf("cfg-or-keep"),
+                presets.apiAssets.single { it.credentials.id == ApiCredentialsId("cred-or") }
+                    .configurations.map { it.id.value },
+            )
+            assertEquals(
+                listOf("cfg-oai-1"),
+                presets.apiAssets.single { it.credentials.id == ApiCredentialsId("cred-oai") }
+                    .configurations.map { it.id.value },
+            )
+        }
+
+    @Test
+    @DisplayName("ENC-1045 — seeded local set filters disabled local configs")
+    fun seededLocal_filtersDisabledLocalConfigs() =
+        runTest {
+            localEnabledModelsPort.seed(
+                LocalEnabledModelsState(enabledConfigIds = setOf("preset-keep"), isSeeded = true),
+            )
+            localRepo.assets =
+                listOf(
+                    localAsset(displayName = "Qwen 3 8B", configId = "preset-keep"),
+                    localAsset(displayName = "Gemma 4 E4B", configId = "preset-drop"),
+                )
+
+            val presets = useCase().first()
+
+            assertEquals(
+                listOf("Qwen 3 8B"),
+                presets.localAssets.map { it.metadata.displayName },
+            )
+        }
+
+    @Test
     @DisplayName("ENC-1034 — signed-out emits no provided assets")
     fun signedOut_emitsNoProvided() =
         runTest {
@@ -339,6 +428,8 @@ class GetChatCapablePresetsUseCaseTest {
             authManager,
             enabledModelsPort,
             ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
+            byokEnabledModelsPort,
+            localEnabledModelsPort,
         )
     }
 
@@ -413,6 +504,8 @@ class GetChatCapablePresetsUseCaseTest {
                     authManager,
                     enabledModelsPort,
                     ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
+                    byokEnabledModelsPort,
+                    localEnabledModelsPort,
                 )
 
             val presets = useCase().first()

@@ -180,6 +180,44 @@ private fun EnabledModelsSample() {
                     ),
                 defaultEnabledIds =
                     setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),
+                byokState =
+                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-or-1"),
+                        isSeeded = true,
+                    ),
+                byokCatalog =
+                    listOf(
+                        ByokEnabledModelCatalogEntry(
+                            configId = "cfg-or-1",
+                            displayName = "GPT-5.2 Reliability",
+                            modelId = "openai/gpt-5.2",
+                            isMultimodal = true,
+                        ),
+                        ByokEnabledModelCatalogEntry(
+                            configId = "cfg-or-2",
+                            displayName = "Claude Sonnet via OpenRouter",
+                            modelId = "anthropic/claude-sonnet-4.5",
+                            isMultimodal = false,
+                        ),
+                    ),
+                localState =
+                    com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-loc-1"),
+                        isSeeded = true,
+                    ),
+                localCatalog =
+                    listOf(
+                        LocalEnabledModelCatalogEntry(
+                            configId = "cfg-loc-1",
+                            displayName = "Default",
+                            assetDisplayName = "Meta Llama 3 8B Instruct",
+                        ),
+                        LocalEnabledModelCatalogEntry(
+                            configId = "cfg-loc-2",
+                            displayName = "Creative",
+                            assetDisplayName = "Meta Llama 3 8B Instruct",
+                        ),
+                    ),
             )
         ModelConfigurationScreen(
             uiState = MockSettingsData.baseUiState.copy(enabledModels = enabled),

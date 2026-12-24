@@ -262,6 +262,81 @@ class EnabledModelsUiStateTest {
     }
 
     @Test
+    fun `byok unseeded enables every entry and seeded membership wins`() {
+        val byokCatalog =
+            listOf(
+                ByokEnabledModelCatalogEntry("cfg-or-1", "One", "openai/gpt-5", isMultimodal = true),
+                ByokEnabledModelCatalogEntry("cfg-or-2", "Two", "anthropic/claude-sonnet-4.5", isMultimodal = false),
+            )
+
+        val unseeded =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+            )
+        assertEquals(2, unseeded.byokEnabledCount)
+        assertEquals("Vision", unseeded.byokModels.single { it.id == "cfg-or-1" }.capabilityLabel)
+
+        val seeded =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokState =
+                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-or-2"),
+                        isSeeded = true,
+                    ),
+                byokCatalog = byokCatalog,
+            )
+        assertEquals(1, seeded.byokEnabledCount)
+        assertEquals(2, seeded.byokTotalCount)
+        assertTrue(!seeded.byokModels.single { it.id == "cfg-or-1" }.isEnabled)
+    }
+
+    @Test
+    fun `local rows carry assigned slot labels and seeded membership`() {
+        val localCatalog =
+            listOf(
+                LocalEnabledModelCatalogEntry("loc-1", "Default", "Qwen 3 8B"),
+                LocalEnabledModelCatalogEntry("loc-2", "Creative", "Qwen 3 8B"),
+            )
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels =
+                    listOf(
+                        DefaultModelAssignment(
+                            modelType = ModelType.FAST,
+                            source = null,
+                            localConfigId =
+                                com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId("loc-1"),
+                        ),
+                    ),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                localState =
+                    com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
+                        enabledConfigIds = setOf("loc-1"),
+                        isSeeded = true,
+                    ),
+                localCatalog = localCatalog,
+            )
+
+        assertEquals(listOf("Fast"), state.localModels.single { it.id == "loc-1" }.assignedSlotLabels)
+        assertEquals(1, state.localEnabledCount)
+        assertEquals(2, state.localTotalCount)
+        assertTrue(!state.localModels.single { it.id == "loc-2" }.isEnabled)
+    }
+
+    @Test
     fun `partner line is the verbatim catalog line`() {
         assertEquals("Runs on partner infrastructure via OpenRouter", ENABLED_MODELS_PARTNER_LINE)
     }

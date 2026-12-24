@@ -152,6 +152,8 @@ internal class SettingsViewModel
                         modelPackRows = modelPackRowsFlow,
                         localModelPresence = localModelPresenceFlow,
                         enabledModelsState = assignmentUseCases.observeEnabledModels(),
+                        byokEnabledModelsState = assignmentUseCases.observeByokEnabledModels(),
+                        localEnabledModelsState = assignmentUseCases.observeLocalEnabledModels(),
                         providedRosterData = assignmentUseCases.observeProvidedRoster(),
                         enabledModelsTransient = assignmentHolder.enabledModelsTransient,
                     ),

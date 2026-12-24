@@ -80,6 +80,10 @@ interface SettingsAssignmentUseCases {
     val observeEnabledModels: ObserveEnabledModelsUseCase
     val setModelEnabled: SetModelEnabledUseCase
     val observeProvidedRoster: ObserveProvidedRosterUseCase
+    val observeByokEnabledModels: ObserveByokEnabledModelsUseCase
+    val setByokModelEnabled: SetByokModelEnabledUseCase
+    val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase
+    val setLocalModelEnabled: SetLocalModelEnabledUseCase
 }
 
 interface SettingsDeletionUseCases {

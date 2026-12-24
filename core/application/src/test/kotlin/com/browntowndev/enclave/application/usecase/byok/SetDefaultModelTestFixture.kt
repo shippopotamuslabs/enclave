@@ -11,6 +11,8 @@ import com.browntowndev.enclave.application.usecase.download.VerifyModelPackComp
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -75,6 +77,10 @@ internal class SetDefaultModelTestFixture(
             initialDefaultEnabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
         )
     var liveCatalogPort: FakeLiveProvidedCatalogPort = FakeLiveProvidedCatalogPort()
+    var byokEnabledModelsPort: FakeByokEnabledModelsPort = FakeByokEnabledModelsPort()
+    var localEnabledModelsPort: FakeLocalEnabledModelsPort = FakeLocalEnabledModelsPort()
+    var byokEnabledModelsGuard: ByokEnabledModelsGuard = ByokEnabledModelsGuard(byokEnabledModelsPort)
+    var localEnabledModelsGuard: LocalEnabledModelsGuard = LocalEnabledModelsGuard(localEnabledModelsPort)
 
     fun build(): SetDefaultModelUseCaseImpl =
         SetDefaultModelUseCaseImpl(
@@ -103,5 +109,7 @@ internal class SetDefaultModelTestFixture(
             qnnModelDirectoryPort = qnnModelDirectoryPort,
             enabledModelsGuard = enabledModelsGuard,
             observeProvidedRoster = ObserveProvidedRosterUseCase(providedCatalogPort, liveCatalogPort),
+            byokEnabledModelsGuard = byokEnabledModelsGuard,
+            localEnabledModelsGuard = localEnabledModelsGuard,
         )
 }

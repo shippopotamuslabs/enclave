@@ -65,6 +65,8 @@ internal class ModelConfigurationViewModel
                     modelPackRows = localModelPackRowsFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
                     localModelPresence = localModelPresenceFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
                     enabledModelsState = settingsUseCases.assignments.observeEnabledModels(),
+                    byokEnabledModelsState = settingsUseCases.assignments.observeByokEnabledModels(),
+                    localEnabledModelsState = settingsUseCases.assignments.observeLocalEnabledModels(),
                     providedRosterData = settingsUseCases.assignments.observeProvidedRoster(),
                     enabledModelsTransient = assignmentHolder.enabledModelsTransient,
                     searchSkillState = byokState.searchSkillState,
@@ -117,6 +119,26 @@ internal class ModelConfigurationViewModel
             viewModelScope,
             assignmentHolder.enabledModelsTransient,
             modelId,
+            enabled,
+        )
+
+        fun onToggleByokModelEnabled(
+            configId: String,
+            enabled: Boolean,
+        ) = assignmentsDelegate.onToggleByokModelEnabled(
+            viewModelScope,
+            assignmentHolder.enabledModelsTransient,
+            configId,
+            enabled,
+        )
+
+        fun onToggleLocalModelEnabled(
+            configId: String,
+            enabled: Boolean,
+        ) = assignmentsDelegate.onToggleLocalModelEnabled(
+            viewModelScope,
+            assignmentHolder.enabledModelsTransient,
+            configId,
             enabled,
         )
     }

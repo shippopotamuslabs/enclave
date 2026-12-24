@@ -2,7 +2,9 @@ package com.browntowndev.enclave.core.infrastructure.data
 
 import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
+import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
@@ -11,7 +13,9 @@ import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
 import com.browntowndev.enclave.core.infrastructure.data.entitlement.FirebaseEntitlementPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
+import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreByokEnabledModelsRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreEnabledModelsRepository
+import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreLocalEnabledModelsRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.FirebaseProvidedCatalogPort
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreThemePreferencesRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
@@ -27,6 +31,8 @@ import javax.inject.Singleton
  */
 @Module
 @InstallIn(SingletonComponent::class)
+// ENC-943 (TooManyFunctions, 12 functions): Hilt binding module: one bind per port in this cohesive account/settings group.; grouping rejected: splitting would scatter one DI provision site across modules.
+@Suppress("TooManyFunctions")
 abstract class DataAccountRepositoryModule {
     @Binds
     @Singleton
@@ -53,6 +59,14 @@ abstract class DataAccountRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindEnabledModelsRepository(impl: DataStoreEnabledModelsRepository): EnabledModelsPort
+
+    @Binds
+    @Singleton
+    abstract fun bindByokEnabledModelsRepository(impl: DataStoreByokEnabledModelsRepository): ByokEnabledModelsPort
+
+    @Binds
+    @Singleton
+    abstract fun bindLocalEnabledModelsRepository(impl: DataStoreLocalEnabledModelsRepository): LocalEnabledModelsPort
 
     @Binds
     @Singleton

@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
@@ -15,14 +17,18 @@ import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -60,6 +66,14 @@ class DeleteAccountUseCaseTest {
         FakeEnabledModelsPort(
             EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
         )
+    private val byokEnabledModelsPort =
+        FakeByokEnabledModelsPort(
+            ByokEnabledModelsState(enabledConfigIds = setOf("cfg-or-1"), isSeeded = true),
+        )
+    private val localEnabledModelsPort =
+        FakeLocalEnabledModelsPort(
+            LocalEnabledModelsState(enabledConfigIds = setOf("cfg-loc-1"), isSeeded = true),
+        )
     private val liveCatalogPort = FakeLiveProvidedCatalogPort()
     private val useCase =
         DeleteAccountUseCase(
@@ -72,6 +86,8 @@ class DeleteAccountUseCaseTest {
             autoAssignLocalModelsUseCase = autoAssignLocalModelsUseCase,
             enabledModelsGuard = EnabledModelsGuard(enabledModelsPort),
             liveCatalogPort = liveCatalogPort,
+            byokEnabledModelsGuard = ByokEnabledModelsGuard(byokEnabledModelsPort),
+            localEnabledModelsGuard = LocalEnabledModelsGuard(localEnabledModelsPort),
         )
 
     @Test
@@ -90,6 +106,8 @@ class DeleteAccountUseCaseTest {
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
             assertEquals(EnabledModelsState(), enabledModelsPort.getState())
+            assertEquals(ByokEnabledModelsState(), byokEnabledModelsPort.getState())
+            assertEquals(LocalEnabledModelsState(), localEnabledModelsPort.getState())
             assertEquals(1, liveCatalogPort.clearCalls)
         }
 

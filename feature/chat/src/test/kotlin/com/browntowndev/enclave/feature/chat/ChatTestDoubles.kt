@@ -8,7 +8,9 @@ import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -65,7 +67,13 @@ import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SharePort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
+import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.settings.ObserveByokEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveLocalEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetByokModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetLocalModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -423,7 +431,7 @@ class FakeGetChatUseCase : GetChatUseCase(FakeChatPort()) {
 
 /** Flow-backed [GetChatCapablePresetsUseCase] fake (ENC-28). */
 class FakeGetChatCapablePresetsUseCase :
-    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort(), ObserveProvidedRosterUseCase(FakeProvidedCatalogPort(), FakeLiveProvidedCatalogPort())) {
+    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort(), ObserveProvidedRosterUseCase(FakeProvidedCatalogPort(), FakeLiveProvidedCatalogPort()), FakeByokEnabledModelsPort(), FakeLocalEnabledModelsPort()) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))
     var callCount = 0
@@ -761,6 +769,26 @@ class FakeChatSettingsAssignmentUseCases(
 
     override val observeProvidedRoster =
         com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort, FakeLiveProvidedCatalogPort())
+
+    override val observeByokEnabledModels =
+        ObserveByokEnabledModelsUseCase(FakeByokEnabledModelsPort())
+
+    override val setByokModelEnabled =
+        SetByokModelEnabledUseCase(
+            ByokEnabledModelsGuard(FakeByokEnabledModelsPort()),
+            defaultModelPort,
+            FakeApiModelPort(),
+        )
+
+    override val observeLocalEnabledModels =
+        ObserveLocalEnabledModelsUseCase(FakeLocalEnabledModelsPort())
+
+    override val setLocalModelEnabled =
+        SetLocalModelEnabledUseCase(
+            LocalEnabledModelsGuard(FakeLocalEnabledModelsPort()),
+            defaultModelPort,
+            FakeLocalModelPort(),
+        )
 }
 
 /** [SettingsPreferencesUseCases] fake for chat tests: only getSettings is exercised (ENC-28). */

@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.application.usecase.byok
 
+import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -59,6 +61,39 @@ internal fun providedAllowlistRejection(
         SetDefaultModelOutcome.Success
     }
 }
+
+/**
+ * Allowlist rejection for an OpenRouter BYOK assignment (ENC-1045): unseeded
+ * admits every config id; seeded admits only enabled ids. Mirrors
+ * [providedAllowlistRejection] for the separate BYOK set.
+ */
+internal fun byokAllowlistRejection(
+    byokEnabledModelsState: ByokEnabledModelsState,
+    configId: String,
+): SetDefaultModelOutcome =
+    if (!byokEnabledModelsState.admitsAssignment(configId)) {
+        SetDefaultModelOutcome.InvalidAssignment(
+            "Model '$configId' is not enabled.",
+        )
+    } else {
+        SetDefaultModelOutcome.Success
+    }
+
+/**
+ * Allowlist rejection for a local assignment (ENC-1045): unseeded admits
+ * every config id; seeded admits only enabled ids.
+ */
+internal fun localAllowlistRejection(
+    localEnabledModelsState: LocalEnabledModelsState,
+    configId: String,
+): SetDefaultModelOutcome =
+    if (!localEnabledModelsState.admitsAssignment(configId)) {
+        SetDefaultModelOutcome.InvalidAssignment(
+            "Model '$configId' is not enabled.",
+        )
+    } else {
+        SetDefaultModelOutcome.Success
+    }
 
 internal fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
     when (modelType) {

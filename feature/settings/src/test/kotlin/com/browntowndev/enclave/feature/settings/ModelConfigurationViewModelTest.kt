@@ -230,6 +230,10 @@ class ModelConfigurationViewModelTest {
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
                         observeEnabledModels = enabledModelsPair.observeEnabledModels,
                         setModelEnabled = enabledModelsPair.setModelEnabled,
+                        observeByokEnabledModels = enabledModelsPair.observeByokEnabledModels,
+                        setByokModelEnabled = enabledModelsPair.setByokModelEnabled,
+                        observeLocalEnabledModels = enabledModelsPair.observeLocalEnabledModels,
+                        setLocalModelEnabled = enabledModelsPair.setLocalModelEnabled,
                         observeProvidedRoster =
                             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                                 fakeProvidedCatalogPort(),

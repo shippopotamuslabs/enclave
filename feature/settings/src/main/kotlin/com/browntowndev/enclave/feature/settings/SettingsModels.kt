@@ -404,6 +404,14 @@ data class EnabledModelsUiState(
     val enabledCount: Int = 0,
     val totalCount: Int = 0,
     val blockedMessage: String? = null,
+    /** OpenRouter BYOK subsection rows (ENC-1045); [EnabledModelUi.id] is the API configuration id. */
+    val byokModels: List<EnabledModelUi> = emptyList(),
+    /** Local subsection rows (ENC-1045); [EnabledModelUi.id] is the local configuration id. */
+    val localModels: List<EnabledModelUi> = emptyList(),
+    val byokEnabledCount: Int = 0,
+    val byokTotalCount: Int = 0,
+    val localEnabledCount: Int = 0,
+    val localTotalCount: Int = 0,
 )
 
 @Immutable

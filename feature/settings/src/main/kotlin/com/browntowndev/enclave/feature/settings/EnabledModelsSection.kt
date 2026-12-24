@@ -38,7 +38,7 @@ private val sortChipLabels =
         EnabledModelsSortUi.CONTEXT to "Context",
     )
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun EnabledModelsList(
@@ -47,6 +47,8 @@ internal fun EnabledModelsList(
     onLabChange: (String?) -> Unit,
     onSortChange: (EnabledModelsSortUi) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
+    onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -73,6 +75,28 @@ internal fun EnabledModelsList(
                 EnabledModelRow(
                     model = model,
                     onCheckedChange = { enabled -> onToggleEnabledModel(model.id, enabled) },
+                )
+            }
+        }
+        if (state.byokModels.isNotEmpty()) {
+            item(key = "enabled-byok-header") {
+                EnclaveSectionHeader(text = "OpenRouter BYOK")
+            }
+            items(items = state.byokModels, key = { model -> "byok-${model.id}" }) { model ->
+                EnabledModelRow(
+                    model = model,
+                    onCheckedChange = { enabled -> onToggleByokModelEnabled(model.id, enabled) },
+                )
+            }
+        }
+        if (state.localModels.isNotEmpty()) {
+            item(key = "enabled-local-header") {
+                EnclaveSectionHeader(text = "Local")
+            }
+            items(items = state.localModels, key = { model -> "local-${model.id}" }) { model ->
+                EnabledModelRow(
+                    model = model,
+                    onCheckedChange = { enabled -> onToggleLocalModelEnabled(model.id, enabled) },
                 )
             }
         }

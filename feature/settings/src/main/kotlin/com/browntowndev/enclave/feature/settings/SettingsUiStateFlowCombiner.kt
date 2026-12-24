@@ -5,8 +5,10 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
+import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -73,6 +75,31 @@ internal object SettingsUiStateFlowCombiner {
                     )
                 },
                 mediaAssets,
+                observeRepositoryMetaSlice(sources),
+            ) { assets, mediaAssets, meta ->
+                SettingsRepositorySlice(
+                    persistedSettings = assets.persistedSettings,
+                    localAssets = assets.localAssets,
+                    apiAssets = assets.apiAssets,
+                    ttsAssets = assets.ttsAssets,
+                    liveVoiceAssets = assets.liveVoiceAssets,
+                    mediaAssets = mediaAssets,
+                    defaultModels = meta.defaultModels,
+                    authState = meta.authState,
+                    entitlementState = meta.entitlementState,
+                    enabledModelsState = meta.enabledModelsState,
+                    providedRosterData = meta.providedRosterData,
+                    byokEnabledModelsState = meta.byokEnabledModelsState,
+                    localEnabledModelsState = meta.localEnabledModelsState,
+                )
+            }
+        }
+
+    private fun observeRepositoryMetaSlice(
+        sources: SettingsUiStateSources,
+    ): Flow<SettingsRepositoryMetaSlice> =
+        with(sources) {
+            combine(
                 combine(
                     defaultModels,
                     authState,
@@ -88,19 +115,12 @@ internal object SettingsUiStateFlowCombiner {
                         providedRosterData = providedRoster,
                     )
                 },
-            ) { assets, mediaAssets, meta ->
-                SettingsRepositorySlice(
-                    persistedSettings = assets.persistedSettings,
-                    localAssets = assets.localAssets,
-                    apiAssets = assets.apiAssets,
-                    ttsAssets = assets.ttsAssets,
-                    liveVoiceAssets = assets.liveVoiceAssets,
-                    mediaAssets = mediaAssets,
-                    defaultModels = meta.defaultModels,
-                    authState = meta.authState,
-                    entitlementState = meta.entitlementState,
-                    enabledModelsState = meta.enabledModelsState,
-                    providedRosterData = meta.providedRosterData,
+                byokEnabledModelsState,
+                localEnabledModelsState,
+            ) { meta, byokEnabled, localEnabled ->
+                meta.copy(
+                    byokEnabledModelsState = byokEnabled,
+                    localEnabledModelsState = localEnabled,
                 )
             }
         }
@@ -225,6 +245,8 @@ internal data class SettingsRepositoryMetaSlice(
     val enabledModelsState: EnabledModelsState,
     val providedRosterData: ProvidedRosterSnapshot =
         ProvidedRosterSnapshot(),
+    val byokEnabledModelsState: ByokEnabledModelsState = ByokEnabledModelsState(),
+    val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
 )
 
 internal data class SettingsRepositorySlice(
@@ -240,6 +262,8 @@ internal data class SettingsRepositorySlice(
     val enabledModelsState: EnabledModelsState,
     val providedRosterData: ProvidedRosterSnapshot =
         ProvidedRosterSnapshot(),
+    val byokEnabledModelsState: ByokEnabledModelsState = ByokEnabledModelsState(),
+    val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
 )
 
 internal data class SettingsEditorPrimarySlice(
