@@ -13,7 +13,15 @@ package com.browntowndev.enclave.domain.model.chat
 sealed interface ChatResponseMode {
     data object Default : ChatResponseMode
 
-    data object Council : ChatResponseMode
+    /**
+     * Council pipeline dispatch. [seatOverrides] holds ephemeral per-chat
+     * seat swaps keyed by seat slot ([com.browntowndev.enclave.domain.model.inference.ModelType]);
+     * never persisted. Empty means every seat uses its global slot assignment.
+     */
+    data class Council(
+        val seatOverrides: Map<com.browntowndev.enclave.domain.model.inference.ModelType, ChatModelOverride> =
+            emptyMap(),
+    ) : ChatResponseMode
 
     data class Other(val modelOverride: ChatModelOverride) : ChatResponseMode
 }

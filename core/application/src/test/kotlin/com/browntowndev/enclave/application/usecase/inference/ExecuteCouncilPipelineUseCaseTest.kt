@@ -3,8 +3,11 @@ package com.browntowndev.enclave.application.usecase.inference
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakePipelineStatePort
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import kotlinx.coroutines.CancellationException
@@ -86,5 +89,42 @@ class ExecuteCouncilPipelineUseCaseTest {
             assertTrue(thrown is CancellationException, "expected CancellationException but was $thrown")
             assertTrue(states.none { it is MessageGenerationState.Failed }, "no Failed expected in $states")
             assertTrue(pipelineStatePort.clearCalls.isEmpty())
+        }
+
+    @Test
+    fun `seat override wins for its step and other steps use slot assignments`() =
+        runTest {
+            val seatOverride =
+                ChatModelOverride.Local(
+                    configId = LocalModelConfigurationId("seat-local-1"),
+                    displayName = "Seat Local Model",
+                )
+
+            val states = mutableListOf<MessageGenerationState>()
+            val collectJob = launch { inferenceEventBus.openPipelineRequest("chat-1").toList(states) }
+            runCurrent()
+
+            useCase(
+                chatId = "chat-1",
+                initialState = initialState,
+                persistenceSession = null,
+                seatOverrides = mapOf(ModelType.DRAFT_ONE to seatOverride),
+            )
+            advanceUntilIdle()
+            collectJob.cancel()
+
+            assertEquals(listOf(LocalModelConfigurationId("seat-local-1")), inferenceFactory.invokedLocalConfigIds)
+            assertTrue(
+                ModelType.DRAFT_ONE !in inferenceFactory.invokedModelTypes,
+                "draft-one slot must be bypassed, was ${inferenceFactory.invokedModelTypes}",
+            )
+            assertTrue(ModelType.DRAFT_TWO in inferenceFactory.invokedModelTypes)
+            assertTrue(ModelType.MAIN in inferenceFactory.invokedModelTypes)
+            assertTrue(ModelType.FINAL_SYNTHESIS in inferenceFactory.invokedModelTypes)
+            assertTrue(seatOverride in activeModelProvider.requestedOverrides)
+            val draftCompleted =
+                states.filterIsInstance<MessageGenerationState.StepCompleted>()
+                    .single { it.stepType == PipelineStep.DRAFT_ONE }
+            assertEquals("Seat Local Model", draftCompleted.modelDisplayName)
         }
 }

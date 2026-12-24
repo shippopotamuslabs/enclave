@@ -21,6 +21,7 @@ class FakePipelineExecutor : PipelineExecutorPort {
     var lastChatId: String? = null
     var lastUserMessage: String? = null
     var lastPipelineId: String? = null
+    var lastSeatOverrides: Map<ModelType, com.browntowndev.enclave.domain.model.chat.ChatModelOverride> = emptyMap()
 
     override fun executePipeline(
         chatId: String,
@@ -28,11 +29,13 @@ class FakePipelineExecutor : PipelineExecutorPort {
         userMessageId: MessageId?,
         assistantMessageId: MessageId?,
         toolingEnabled: Boolean,
+        seatOverrides: Map<ModelType, com.browntowndev.enclave.domain.model.chat.ChatModelOverride>,
     ): Flow<MessageGenerationState> =
         flow {
             executePipelineCalled = true
             lastChatId = chatId
             lastUserMessage = userMessage
+            lastSeatOverrides = seatOverrides
 
             shouldThrow?.let { throw it }
 

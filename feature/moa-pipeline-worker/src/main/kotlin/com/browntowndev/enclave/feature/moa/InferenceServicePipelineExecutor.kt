@@ -47,6 +47,7 @@ class InferenceServicePipelineExecutor
             userMessageId: MessageId?,
             assistantMessageId: MessageId?,
             toolingEnabled: Boolean,
+            seatOverrides: Map<ModelType, com.browntowndev.enclave.domain.model.chat.ChatModelOverride>,
         ): Flow<MessageGenerationState> =
             flow {
                 val initialState = PipelineState.createInitial(chatId, userMessage, toolingEnabled, nowMs = System.currentTimeMillis())
@@ -59,6 +60,7 @@ class InferenceServicePipelineExecutor
                         stateJson = stateJson,
                         userMessageId = userMessageId?.value,
                         assistantMessageId = assistantMessageId?.value,
+                        seatOverrides = seatOverrides,
                     )
                 } catch (ex: Exception) {
                     inferenceEventBus.clearPipelineRequest(chatId)

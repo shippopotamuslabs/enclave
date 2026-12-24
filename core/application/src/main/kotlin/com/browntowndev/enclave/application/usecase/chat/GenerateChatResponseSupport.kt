@@ -35,7 +35,7 @@ internal suspend fun reconcileDegraded(block: suspend () -> Unit) {
 internal fun responseModeToMode(responseMode: ChatResponseMode): Mode =
     when (responseMode) {
         ChatResponseMode.Default -> Mode.DEFAULT
-        ChatResponseMode.Council -> Mode.COUNCIL
+        is ChatResponseMode.Council -> Mode.COUNCIL
         is ChatResponseMode.Other -> Mode.OTHER
     }
 

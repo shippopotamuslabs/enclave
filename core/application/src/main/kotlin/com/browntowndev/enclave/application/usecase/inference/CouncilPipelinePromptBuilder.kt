@@ -19,10 +19,11 @@ object CouncilPipelinePromptBuilder {
     suspend fun buildPromptForStep(
         state: PipelineState,
         activeModelProvider: ActiveModelProviderPort,
+        seatOverrides: Map<ModelType, com.browntowndev.enclave.domain.model.chat.ChatModelOverride> = emptyMap(),
     ): String {
         val userPrompt = state.userMessage
         val modelType = CouncilPipelineStepSupport.getModelTypeForStep(state.currentStep)
-        val config = activeModelProvider.getActiveConfiguration(modelType)
+        val config = seatOrSlotConfig(modelType, seatOverrides, activeModelProvider)
         val contextWindow = config?.contextWindow ?: 4096
 
         return when (state.currentStep) {
@@ -48,6 +49,14 @@ object CouncilPipelinePromptBuilder {
             }
         }
     }
+
+    private suspend fun seatOrSlotConfig(
+        modelType: ModelType,
+        seatOverrides: Map<ModelType, com.browntowndev.enclave.domain.model.chat.ChatModelOverride>,
+        activeModelProvider: ActiveModelProviderPort,
+    ) =
+        seatOverrides[modelType]?.let { activeModelProvider.getActiveConfigurationByOverride(it) }
+            ?: activeModelProvider.getActiveConfiguration(modelType)
 
     suspend fun calculateMaxTokensForStep(
         step: PipelineStep,

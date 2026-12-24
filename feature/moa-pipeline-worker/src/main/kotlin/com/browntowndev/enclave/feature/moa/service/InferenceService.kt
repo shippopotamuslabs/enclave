@@ -143,6 +143,7 @@ class InferenceService : Service() {
                 PipelineState.createInitial(chatId, userMessage, nowMs = System.currentTimeMillis())
             }
 
+        val seatOverrides = decodeSeatOverrides(intent)
         launchPipelineJob(
             chatId = chatId,
             serviceStartId = serviceStartId,
@@ -150,7 +151,7 @@ class InferenceService : Service() {
             userMessageId = intent.getStringExtra(EXTRA_USER_MESSAGE_ID),
             assistantMessageId = intent.getStringExtra(EXTRA_ASSISTANT_MESSAGE_ID),
         ) { session ->
-            executePipeline(chatId, state, session)
+            executePipeline(chatId, state, session, seatOverrides)
         }
     }
 
@@ -316,6 +317,7 @@ class InferenceService : Service() {
         chatId: String,
         initialState: PipelineState,
         persistenceSession: ChatGenerationProgressSession?,
+        seatOverrides: Map<ModelType, com.browntowndev.enclave.domain.model.chat.ChatModelOverride> = emptyMap(),
     ) {
         val powerManager = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
         val finalState =
@@ -329,6 +331,7 @@ class InferenceService : Service() {
                 onThermalCheck = {
                     powerManager?.let { enforceThermalHeadroomOrAbort(it) }
                 },
+                seatOverrides = seatOverrides,
             )
         showCompletionNotification(chatId, finalState.durationSeconds(System.currentTimeMillis()))
     }
