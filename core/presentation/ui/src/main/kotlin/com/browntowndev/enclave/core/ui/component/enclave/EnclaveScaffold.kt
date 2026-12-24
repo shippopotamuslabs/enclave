@@ -39,11 +39,12 @@ fun EnclaveScaffold(
     bottomBar: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    containerColor: Color = EnclaveThemeAccessor.colors.surfaceBase,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
         modifier = modifier,
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
+        containerColor = containerColor,
         contentColor = EnclaveThemeAccessor.colors.textPrimary,
         topBar = topBar,
         bottomBar = bottomBar,
@@ -106,16 +107,19 @@ fun EnclaveTabScaffold(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     overlayTopBar: Boolean = false,
     overlayBottomBar: Boolean = false,
+    contentBackgroundColor: Color = EnclaveThemeAccessor.colors.surfaceBase,
     content: @Composable ColumnScope.(GlassChromePadding) -> Unit,
 ) {
     val overlayStates = rememberTabOverlayStates(overlayTopBar = overlayTopBar, overlayBottomBar = overlayBottomBar)
-    val surfaceColor = EnclaveThemeAccessor.colors.surfaceBase
+    // When hazeSource paints contentBackgroundColor inside the column, keep
+    // the outer Scaffold transparent to avoid a redundant full-screen fill.
     EnclaveScaffold(
         modifier = modifier.fillMaxSize(),
         topBar = topBar,
         bottomBar = bottomBar,
         snackbarHostState = snackbarHostState,
         contentWindowInsets = WindowInsets(0),
+        containerColor = if (overlayStates.sourceState != null) Color.Transparent else contentBackgroundColor,
     ) { paddingValues ->
         // Overlay mode: content flows UNDER the top bar so the glass has
         // something to blur; the screen's own scrollable then owns the top
@@ -128,7 +132,7 @@ fun EnclaveTabScaffold(
                     paddingValues = paddingValues,
                     overlayStates = overlayStates,
                     horizontalPadding = horizontalPadding,
-                    surfaceColor = surfaceColor,
+                    surfaceColor = contentBackgroundColor,
                 ),
             verticalArrangement = verticalArrangement,
             horizontalAlignment = horizontalAlignment,

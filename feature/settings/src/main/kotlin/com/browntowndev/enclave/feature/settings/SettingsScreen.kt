@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -265,34 +266,47 @@ fun SettingsScreen(
             onConfirmAdoptCloudFromSettings,
             onCancelVaultReauth,
         )
+    val listHolders =
+        SettingsListHolders(
+            accountCallbacks,
+            appearanceCallbacks,
+            experienceCallbacks,
+            dictationCallbacks,
+            modelsCallbacks,
+            toolsCallbacks,
+            privacyCallbacks,
+            aboutCallbacks,
+        )
     SettingsScaffoldHost(
-        uiState = uiState,
         snackbarHostState = snackbarHostState,
         onCloseClick = onCloseClick,
-        listState = listState,
-        listHolders =
-            SettingsListHolders(
-                accountCallbacks,
-                appearanceCallbacks,
-                experienceCallbacks,
-                dictationCallbacks,
-                modelsCallbacks,
-                toolsCallbacks,
-                privacyCallbacks,
-                aboutCallbacks,
-            ),
-        sheetHolders =
-            SettingsSheetHolders(
-                visionCallbacks,
-                byokCallbacks,
-                providerCallbacks,
-                localModelsCallbacks,
-                dataControlsActions,
-                memoriesCallbacks,
-                searchSkillActions,
-                infoCallbacks,
-            ),
-    )
+        sheets = {
+            val sheetHolders =
+                SettingsSheetHolders(
+                    visionCallbacks,
+                    byokCallbacks,
+                    providerCallbacks,
+                    localModelsCallbacks,
+                    dataControlsActions,
+                    memoriesCallbacks,
+                    searchSkillActions,
+                    infoCallbacks,
+                )
+            SettingsProviderSheetsHost(uiState = uiState, holders = sheetHolders)
+            SettingsInfoSheetsHost(
+                uiState = uiState,
+                holders = sheetHolders,
+                showSearchSkillSheet = listHolders.tools.onShowSearchSkillSheet,
+            )
+        },
+    ) { topPadding ->
+        SettingsContentList(
+            uiState = uiState,
+            topPadding = topPadding,
+            listState = listState,
+            holders = listHolders,
+        )
+    }
 }
 
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
@@ -325,16 +339,12 @@ internal class SettingsSheetHolders(
 // above and the Tonal family, the content column is the haze source and
 // this top bar glazes over the list scrolling beneath it; without a host
 // or under Neo the bar renders solid in-flow (chrome.top = 0 there).
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 private fun SettingsScaffoldHost(
-    uiState: SettingsUiState,
     snackbarHostState: SnackbarHostState,
     onCloseClick: () -> Unit,
-    listState: LazyListState,
-    listHolders: SettingsListHolders,
-    sheetHolders: SettingsSheetHolders,
+    sheets: @Composable () -> Unit,
+    content: @Composable ColumnScope.(topPadding: Dp) -> Unit,
 ) {
     EnclaveTabScaffold(
         snackbarHostState = snackbarHostState,
@@ -342,18 +352,8 @@ private fun SettingsScaffoldHost(
         overlayTopBar = true,
         topBar = { SettingsTopBar(onCloseClick) },
     ) { chrome ->
-        SettingsContentList(
-            uiState = uiState,
-            topPadding = chrome.top,
-            listState = listState,
-            holders = listHolders,
-        )
-        SettingsProviderSheetsHost(uiState = uiState, holders = sheetHolders)
-        SettingsInfoSheetsHost(
-            uiState = uiState,
-            holders = sheetHolders,
-            showSearchSkillSheet = listHolders.tools.onShowSearchSkillSheet,
-        )
+        content(chrome.top)
+        sheets()
     }
 }
 
