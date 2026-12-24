@@ -813,6 +813,8 @@ class FakePrepareModelDeletionUseCase :
             FakeDefaultModelPort(),
             FakeModelFileScanner(),
             FakeApiModelPort(),
+            FakeLocalEnabledModelsPort(),
+            FakeByokEnabledModelsPort(),
         ),
         com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCaseImpl(
             FakeApiModelPort(),
@@ -824,6 +826,8 @@ class FakePrepareModelDeletionUseCase :
             FakeApiModelPort(),
             FakeDefaultModelPort(),
             FakeTransactionProvider(),
+            FakeByokEnabledModelsPort(),
+            FakeLocalEnabledModelsPort(),
         ),
         com.browntowndev.enclave.application.usecase.download
             .ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
@@ -846,6 +850,8 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
             FakeDefaultModelPort(),
             FakeModelFileScanner(),
             FakeApiModelPort(),
+            FakeLocalEnabledModelsPort(),
+            FakeByokEnabledModelsPort(),
         ),
         com.browntowndev.enclave.application.usecase.modelconfig
             .DeleteLocalModelConfigurationUseCaseImpl(FakeLocalModelPort()),
@@ -859,6 +865,8 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
             FakeApiModelPort(),
             FakeDefaultModelPort(),
             FakeTransactionProvider(),
+            FakeByokEnabledModelsPort(),
+            FakeLocalEnabledModelsPort(),
         ),
         FakeSetDefaultModelUseCase(),
         com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase(
@@ -867,6 +875,8 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
                 FakeDefaultModelPort(),
                 FakeModelFileScanner(),
                 FakeApiModelPort(),
+                FakeLocalEnabledModelsPort(),
+                FakeByokEnabledModelsPort(),
             ),
             FakeUtilityModelPort(),
             FakeModelFileScanner(),
@@ -907,6 +917,8 @@ class FakeDeleteModelPackUseCase :
             FakeDefaultModelPort(),
             FakeModelFileScanner(),
             FakeApiModelPort(),
+            FakeLocalEnabledModelsPort(),
+            FakeByokEnabledModelsPort(),
         ),
         FakeUtilityModelPort(),
         FakeModelFileScanner(),

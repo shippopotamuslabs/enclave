@@ -119,6 +119,28 @@ class ByokLocalEnabledModelsUseCasesTest {
         }
 
     @Test
+    fun `byok unseeded baseline excludes assigned non-OpenRouter configs`() =
+        runTest {
+            val port = FakeByokEnabledModelsPort()
+            val defaultPort =
+                FakeDefaultModelPort().apply {
+                    seed(
+                        listOf(
+                            DefaultModelAssignment.fromTarget(
+                                ModelType.MAIN,
+                                DefaultModelTarget.Api(ApiModelConfigurationId("cfg-oai-1")),
+                            ),
+                        ),
+                    )
+                }
+            val setEnabled =
+                SetByokModelEnabledUseCase(ByokEnabledModelsGuard(port), defaultPort, openRouterApiPort())
+
+            assertEquals(SetByokModelEnabledOutcome.Updated, setEnabled("cfg-or-1", enabled = false))
+            assertEquals(setOf("cfg-or-2"), port.getState().enabledConfigIds)
+        }
+
+    @Test
     fun `byok blank config id is rejected without seeding`() =
         runTest {
             val port = FakeByokEnabledModelsPort()
@@ -202,6 +224,22 @@ class ByokLocalEnabledModelsUseCasesTest {
             assertEquals(SetLocalModelEnabledOutcome.Updated, setEnabled("loc-1", enabled = false))
             assertEquals(
                 LocalEnabledModelsState(enabledConfigIds = setOf("loc-2"), isSeeded = true),
+                port.getState(),
+            )
+        }
+
+    @Test
+    fun `local enable while unseeded seeds with all visible local ids`() =
+        runTest {
+            val port = FakeLocalEnabledModelsPort()
+            val localPort = FakeLocalModelPort()
+            localPort.upsertLocalAsset(localAsset("Qwen", "loc-1", "loc-2"))
+            val setEnabled =
+                SetLocalModelEnabledUseCase(LocalEnabledModelsGuard(port), FakeDefaultModelPort(), localPort)
+
+            assertEquals(SetLocalModelEnabledOutcome.Updated, setEnabled("loc-2", enabled = true))
+            assertEquals(
+                LocalEnabledModelsState(enabledConfigIds = setOf("loc-1", "loc-2"), isSeeded = true),
                 port.getState(),
             )
         }

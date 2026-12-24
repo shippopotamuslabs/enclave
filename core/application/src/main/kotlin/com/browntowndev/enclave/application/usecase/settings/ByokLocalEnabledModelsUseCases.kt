@@ -72,8 +72,14 @@ class SetByokModelEnabledUseCase
                 }
                 val unseededBaselineIds =
                     if (needsBaseline) {
-                        visibleOpenRouterConfigIds() +
-                            ByokEnabledModelsPolicy.assignedApiConfigIds(assignments = assignments)
+                        val openRouterConfigIds = visibleOpenRouterConfigIds()
+                        // Only OpenRouter assigned ids join the baseline
+                        // (ENC-1045 R1): an assigned non-OpenRouter config
+                        // is not part of the BYOK set and must not seed it.
+                        openRouterConfigIds +
+                            ByokEnabledModelsPolicy
+                                .assignedApiConfigIds(assignments = assignments)
+                                .filter { it in openRouterConfigIds }
                     } else {
                         emptySet()
                     }

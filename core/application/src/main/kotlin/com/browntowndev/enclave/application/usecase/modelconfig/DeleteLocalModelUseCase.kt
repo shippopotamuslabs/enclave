@@ -9,8 +9,11 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -30,6 +33,8 @@ open class DeleteLocalModelUseCase
         private val defaultModelRepository: DefaultModelPort,
         private val modelFileScanner: ModelFileScannerPort,
         private val apiModelRepository: ApiModelPort,
+        private val localEnabledModelsPort: LocalEnabledModelsPort,
+        private val byokEnabledModelsPort: ByokEnabledModelsPort,
     ) {
         /**
          * Deletes a local model with optional reassignment of its default slot.
@@ -96,6 +101,28 @@ open class DeleteLocalModelUseCase
                 return Result.failure(
                     IllegalArgumentException("Reassignment is required but no replacement was provided"),
                 )
+            }
+            // ENC-1045 R1: a replacement disabled in its per-source set is
+            // skipped — the deletion fails closed with no assignment and
+            // no delete, instead of writing a disabled default directly.
+            replacementLocalConfigId?.let { replacementId ->
+                if (!localEnabledModelsPort.getState().admitsAssignment(replacementId.value)) {
+                    return Result.failure(
+                        IllegalArgumentException("Replacement model '$replacementId' is not enabled."),
+                    )
+                }
+            }
+            replacementApiConfigId?.let { replacementId ->
+                val config = apiModelRepository.getConfigurationById(replacementId)
+                val credentials =
+                    config?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
+                if (credentials?.provider == ApiProvider.OPENROUTER &&
+                    !byokEnabledModelsPort.getState().admitsAssignment(replacementId.value)
+                ) {
+                    return Result.failure(
+                        IllegalArgumentException("Replacement model '$replacementId' is not enabled."),
+                    )
+                }
             }
             // Step 3: Perform reassignment for ALL slots using this model
             return suspendRunCatching {

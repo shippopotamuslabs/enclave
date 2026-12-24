@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
@@ -69,6 +70,7 @@ class FakeInitializeModelsUseCase(
             FakeLocalModelPort(),
             FakeDefaultModelPort(),
             FakeTransactionProvider(),
+            FakeLocalEnabledModelsPort(),
         ),
         FakeLocalModelPort(),
         FakeModelDownloadOrchestrator(),

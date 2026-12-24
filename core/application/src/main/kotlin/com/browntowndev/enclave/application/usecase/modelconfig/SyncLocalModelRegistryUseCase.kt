@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.SlotResolvedLocalModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import javax.inject.Inject
@@ -18,6 +19,7 @@ open class SyncLocalModelRegistryUseCase
         private val localModelRepository: LocalModelPort,
         private val defaultModelRepository: DefaultModelPort,
         private val transactionProvider: TransactionProviderPort,
+        private val localEnabledModelsPort: LocalEnabledModelsPort,
     ) {
         /**
          * Syncs a local model asset to the registry.
@@ -60,7 +62,14 @@ open class SyncLocalModelRegistryUseCase
                         modelType = modelType,
                     )
 
-                if (assignAsDefault && existingAssignment == null) {
+                // ENC-1045 R1: a config disabled in the local set is
+                // synced but never assigned as a default; the slot keeps
+                // its existing (empty) assignment until the user enables
+                // the config and assigns it.
+                if (assignAsDefault &&
+                    existingAssignment == null &&
+                    localEnabledModelsPort.getState().admitsAssignment(persistedConfigId.value)
+                ) {
                     defaultModelRepository.setDefault(modelType, target = DefaultModelTarget.Local(persistedConfigId))
                 }
 
