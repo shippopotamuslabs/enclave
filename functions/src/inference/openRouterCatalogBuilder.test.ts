@@ -1,0 +1,598 @@
+import { expect } from 'chai';
+import 'mocha';
+import {
+    buildMergedOpenRouterCatalog,
+    CatalogBuildResult,
+    createOpenRouterCatalogService,
+    encodeModelPath,
+    isModelAllProvidersDown,
+    MergedCatalogBlob,
+    normalizeOpenRouterEndpoints,
+    normalizeOpenRouterLiveModels,
+} from './openRouterCatalogBuilder';
+import {
+    CATALOG_BUILD_LOCK_STALE_MS,
+    CatalogBlobReadResult,
+    CatalogBlobStore,
+    CatalogMeta,
+    CatalogMetaStore,
+    LockAcquireResult,
+    versionedCatalogBlobPath,
+} from './openRouterCatalogStore';
+
+const NOW = 1_700_000_000_000;
+
+class FakeMetaStore implements CatalogMetaStore {
+    meta: CatalogMeta | undefined;
+    acquireCalls = 0;
+    lastMinAgeMs: number | undefined;
+    commitShouldFail = false;
+
+    async read(): Promise<CatalogMeta | undefined> {
+        return this.meta ? { ...this.meta } : undefined;
+    }
+
+    async tryAcquireBuildLock({
+        nowMs,
+        staleAfterMs,
+        minAgeMs,
+        token,
+    }: {
+        nowMs: number;
+        staleAfterMs: number;
+        minAgeMs?: number;
+        token?: string;
+    }): Promise<LockAcquireResult> {
+        this.acquireCalls += 1;
+        this.lastMinAgeMs = minAgeMs;
+        if (this.meta && minAgeMs !== undefined && this.meta.builtAt > 0 && nowMs - this.meta.builtAt < minAgeMs) {
+            return { kind: 'fresh', meta: { ...this.meta } };
+        }
+        if (
+            this.meta?.buildInProgress &&
+            this.meta.buildStartedAt !== null &&
+            nowMs - this.meta.buildStartedAt < staleAfterMs
+        ) {
+            return { kind: 'locked', meta: { ...this.meta } };
+        }
+        const ownerToken = token ?? `tok-${this.acquireCalls}`;
+        this.meta = {
+            builtAt: this.meta?.builtAt ?? 0,
+            modelCount: this.meta?.modelCount ?? 0,
+            blobPath: this.meta?.blobPath ?? '',
+            buildInProgress: true,
+            buildStartedAt: nowMs,
+            buildToken: ownerToken,
+        };
+        return { kind: 'acquired', token: ownerToken };
+    }
+
+    async commitBuild(params: {
+        token: string;
+        builtAt: number;
+        modelCount: number;
+        blobPath: string;
+    }): Promise<boolean> {
+        if (this.commitShouldFail) {
+            throw new Error('firestore commit failed');
+        }
+        if (!this.meta || !this.meta.buildInProgress || this.meta.buildToken !== params.token) {
+            return false;
+        }
+        this.meta = {
+            builtAt: params.builtAt,
+            modelCount: params.modelCount,
+            blobPath: params.blobPath,
+            buildInProgress: false,
+            buildStartedAt: null,
+            buildToken: null,
+        };
+        return true;
+    }
+
+    async releaseBuildLock(token: string): Promise<boolean> {
+        if (!this.meta || !this.meta.buildInProgress || this.meta.buildToken !== token) {
+            return false;
+        }
+        this.meta = { ...this.meta, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        return true;
+    }
+}
+
+class FakeBlobStore implements CatalogBlobStore {
+    blobs = new Map<string, MergedCatalogBlob>();
+    corruptPaths = new Map<string, { reason: string; cause?: unknown }>();
+    readCount = 0;
+    writeCount = 0;
+    deletedPaths: string[] = [];
+
+    async read(path: string): Promise<CatalogBlobReadResult> {
+        this.readCount += 1;
+        const corrupt = this.corruptPaths.get(path);
+        if (corrupt) return { kind: 'corrupt', ...corrupt };
+        const found = this.blobs.get(path);
+        if (!found) return { kind: 'missing' };
+        return { kind: 'ok', blob: { ...found, models: [...found.models] } };
+    }
+
+    async write(path: string, blob: MergedCatalogBlob): Promise<number> {
+        this.writeCount += 1;
+        this.blobs.set(path, { ...blob, models: [...blob.models] });
+        return JSON.stringify(blob).length;
+    }
+
+    async delete(path: string): Promise<void> {
+        this.deletedPaths.push(path);
+        this.blobs.delete(path);
+    }
+}
+
+function modelsPayload() {
+    return {
+        data: [
+            {
+                id: 'nvidia/nemotron-3.5-super-vl:free',
+                name: 'NVIDIA: Nemotron 3.5 Super VL (free)',
+                context_length: 1000000,
+                architecture: { modality: 'text+image->text' },
+                pricing: { prompt: '0', completion: '0' },
+                top_provider: { max_completion_tokens: 131072 },
+            },
+            {
+                id: 'anthropic/claude-sonnet-4.5',
+                name: 'Anthropic: Claude Sonnet 4.5',
+                context_length: 1000000,
+                architecture: { modality: 'text+image->text' },
+                pricing: { prompt: '0.000003', completion: '0.000015' },
+                top_provider: { max_completion_tokens: 64000 },
+            },
+        ],
+    };
+}
+
+function endpointsPayload(status: number | undefined, providerName: string, tag: string) {
+    return {
+        data: {
+            endpoints: [
+                {
+                    name: `${providerName} | model`,
+                    provider_name: providerName,
+                    tag,
+                    quantization: 'fp8',
+                    ...(status !== undefined ? { status } : {}),
+                    context_length: 1000000,
+                    max_completion_tokens: 64000,
+                    pricing: {
+                        prompt: '0.000003',
+                        completion: '0.000015',
+                        input_cache_read: '0.0000003',
+                        discount: 0,
+                    },
+                    uptime_last_30m: status === 0 ? 100 : 12.5,
+                    uptime_last_1d: 96.5,
+                },
+            ],
+        },
+    };
+}
+
+function okBuild(builtAt: number, modelId = 'a/b'): CatalogBuildResult {
+    return {
+        kind: 'ok',
+        blob: {
+            builtAt,
+            modelCount: 1,
+            models: [{ id: modelId, name: modelId, endpoints: [] }],
+        },
+        stats: {
+            totalModels: 1,
+            succeeded: 1,
+            notFound: 0,
+            failed: 0,
+            totalEndpoints: 0,
+            downModels: 0,
+            durationMs: 10,
+            builtAt,
+        },
+    };
+}
+
+describe('openRouterCatalogBuilder (ENC-1082)', () => {
+    it('normalizes live models carrying maxOutputTokens', () => {
+        const models = normalizeOpenRouterLiveModels(modelsPayload());
+        expect(models).to.have.lengthOf(2);
+        expect(models[0].maxOutputTokens).to.equal(131072);
+    });
+
+    it('normalizes endpoints with pricing, status, and uptime', () => {
+        const endpoints = normalizeOpenRouterEndpoints(endpointsPayload(-2, 'Nvidia', 'nvidia'));
+        expect(endpoints).to.deep.equal([
+            {
+                name: 'Nvidia | model',
+                providerName: 'Nvidia',
+                tag: 'nvidia',
+                quantization: 'fp8',
+                status: -2,
+                contextLength: 1000000,
+                maxCompletionTokens: 64000,
+                pricing: {
+                    promptUsdPerMillion: 3,
+                    completionUsdPerMillion: 15,
+                    cacheReadUsdPerMillion: 0.3,
+                    discount: 0,
+                },
+                uptimeLast30m: 12.5,
+                uptimeLast1d: 96.5,
+            },
+        ]);
+    });
+
+    it('omits status when upstream omits it rather than defaulting to online', () => {
+        const endpoints = normalizeOpenRouterEndpoints(endpointsPayload(undefined, 'Nvidia', 'nvidia'));
+        expect(endpoints?.[0]).to.not.have.property('status');
+        expect(isModelAllProvidersDown({ id: 'x', name: 'x', endpoints: endpoints! })).to.equal(false);
+    });
+
+    it('reports all providers down only when every endpoint has a negative status', () => {
+        const down = normalizeOpenRouterEndpoints(endpointsPayload(-2, 'Nvidia', 'nvidia'))!;
+        const mixed = [...down, ...normalizeOpenRouterEndpoints(endpointsPayload(0, 'Bedrock', 'bedrock'))!];
+        expect(isModelAllProvidersDown({ id: 'x', name: 'x', endpoints: down })).to.equal(true);
+        expect(isModelAllProvidersDown({ id: 'x', name: 'x', endpoints: mixed })).to.equal(false);
+    });
+
+    it('encodes model paths keeping colons literal and rejecting traversal', () => {
+        expect(encodeModelPath('nvidia/nemotron-3.5-super-vl:free')).to.equal('nvidia/nemotron-3.5-super-vl:free');
+        expect(encodeModelPath('../etc/passwd')).to.equal(undefined);
+        expect(encodeModelPath('a/b?foo=1')).to.equal(undefined);
+        expect(encodeModelPath('a/b#frag')).to.equal(undefined);
+    });
+
+    it('fans out endpoints in parallel batches and merges into one blob', async () => {
+        const calls: string[] = [];
+        const result = await buildMergedOpenRouterCatalog({
+            nowMs: () => NOW,
+            sleep: async () => undefined,
+            concurrency: 2,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                const u = String(url);
+                calls.push(u);
+                if (u.endsWith('/models')) {
+                    return new Response(JSON.stringify(modelsPayload()), { status: 200 });
+                }
+                if (u.includes('nemotron')) {
+                    return new Response(JSON.stringify(endpointsPayload(-2, 'Nvidia', 'nvidia')), { status: 200 });
+                }
+                return new Response(JSON.stringify(endpointsPayload(0, 'Amazon Bedrock', 'amazon-bedrock')), { status: 200 });
+            }) as typeof fetch,
+        });
+
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(calls).to.have.lengthOf(3);
+        expect(result.stats.downModels).to.equal(1);
+        expect(result.blob.models[0].endpoints[0].providerName).to.equal('Nvidia');
+    });
+
+    it('retries transient 429 on endpoint fetches and cancels the response body', async () => {
+        let attempts = 0;
+        let cancelled = 0;
+        const result = await buildMergedOpenRouterCatalog({
+            nowMs: () => NOW,
+            sleep: async () => undefined,
+            maxRetries: 2,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                if (String(url).endsWith('/models')) {
+                    return new Response(JSON.stringify({ data: [modelsPayload().data[0]] }), { status: 200 });
+                }
+                attempts += 1;
+                if (attempts === 1) {
+                    const stream = new ReadableStream({
+                        cancel() {
+                            cancelled += 1;
+                        },
+                    });
+                    return new Response(stream, { status: 429, headers: { 'Retry-After': '1' } });
+                }
+                return new Response(JSON.stringify(endpointsPayload(-2, 'Nvidia', 'nvidia')), { status: 200 });
+            }) as typeof fetch,
+        });
+
+        expect(result.kind).to.equal('ok');
+        expect(attempts).to.equal(2);
+        expect(cancelled).to.equal(1);
+    });
+
+    it('treats endpoint 404 as empty endpoints and counts it under notFound', async () => {
+        const result = await buildMergedOpenRouterCatalog({
+            nowMs: () => NOW,
+            sleep: async () => undefined,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                if (String(url).endsWith('/models')) {
+                    return new Response(JSON.stringify({ data: [modelsPayload().data[0]] }), { status: 200 });
+                }
+                return new Response('missing', { status: 404 });
+            }) as typeof fetch,
+        });
+
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.stats.notFound).to.equal(1);
+        expect(result.blob.models[0].endpoints).to.deep.equal([]);
+    });
+
+    it('fails the build when any endpoint fails after retries', async () => {
+        const result = await buildMergedOpenRouterCatalog({
+            nowMs: () => NOW,
+            sleep: async () => undefined,
+            maxRetries: 1,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                if (String(url).endsWith('/models')) {
+                    return new Response(JSON.stringify(modelsPayload()), { status: 200 });
+                }
+                if (String(url).includes('nemotron')) {
+                    return new Response('boom', { status: 503 });
+                }
+                return new Response(JSON.stringify(endpointsPayload(0, 'Bedrock', 'bedrock')), { status: 200 });
+            }) as typeof fetch,
+        });
+
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('partial_fanout_failure');
+        expect(result.stats?.succeeded).to.equal(1);
+        expect(result.stats?.failed).to.equal(1);
+    });
+
+    it('returns models_upstream_error when /models returns non-2xx', async () => {
+        const result = await buildMergedOpenRouterCatalog({
+            nowMs: () => NOW,
+            upstreamFetch: (async () => new Response('down', { status: 503 })) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('models_upstream_error');
+        expect(result.status).to.equal(503);
+    });
+});
+
+describe('openRouterCatalogService (ENC-1082)', () => {
+    it('builds on cold boot and serves subsequent reads from memory', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        let builds = 0;
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => {
+                builds += 1;
+                return okBuild(NOW);
+            },
+        });
+
+        const first = await service.getCatalog();
+        const second = await service.getCatalog();
+        expect(first.kind).to.equal('ok');
+        expect(second.kind).to.equal('ok');
+        if (first.kind !== 'ok' || second.kind !== 'ok') return;
+        expect(first.rebuilt).to.equal(true);
+        expect(second.fromMemory).to.equal(true);
+        expect(builds).to.equal(1);
+        expect(blobStore.readCount).to.equal(0);
+    });
+
+    it('does not rebuild when refresh is called inside the freshness floor', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const path = versionedCatalogBlobPath(NOW, 'old');
+        await blobStore.write(path, { builtAt: NOW, modelCount: 1, models: [{ id: 'a/b', name: 'A', endpoints: [] }] });
+        metaStore.meta = { builtAt: NOW, modelCount: 1, blobPath: path, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        let builds = 0;
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW + 10 * 60 * 1000,
+            buildCatalog: async () => {
+                builds += 1;
+                return okBuild(NOW + 10 * 60 * 1000);
+            },
+        });
+
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        if (res.kind !== 'ok') return;
+        expect(res.rebuilt).to.equal(false);
+        expect(builds).to.equal(0);
+        expect(blobStore.writeCount).to.equal(1);
+    });
+
+    it('passes minAgeMs to lock acquisition so a racing refresh inside the floor skips rebuild', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const stalePath = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
+        const freshPath = versionedCatalogBlobPath(NOW, 'new');
+        await blobStore.write(stalePath, { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, models: [{ id: 'old', name: 'Old', endpoints: [] }] });
+        await blobStore.write(freshPath, { builtAt: NOW, modelCount: 1, models: [{ id: 'new', name: 'New', endpoints: [] }] });
+        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: stalePath, buildInProgress: false, buildStartedAt: null, buildToken: null };
+
+        let builds = 0;
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => {
+                // Simulate another caller finishing a rebuild while RC read was in flight.
+                metaStore.meta = { builtAt: NOW, modelCount: 1, blobPath: freshPath, buildInProgress: false, buildStartedAt: null, buildToken: null };
+                return 30 * 60 * 1000;
+            },
+            nowMs: () => NOW + 1_000,
+            buildCatalog: async () => {
+                builds += 1;
+                return okBuild(NOW + 1_000);
+            },
+        });
+
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        if (res.kind !== 'ok') return;
+        expect(res.rebuilt).to.equal(false);
+        expect(res.models[0].id).to.equal('new');
+        expect(metaStore.lastMinAgeMs).to.equal(30 * 60 * 1000);
+        expect(builds).to.equal(0);
+    });
+
+    it('skips the lock transaction when meta already shows an active non-stale build', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const path = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
+        await blobStore.write(path, { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, models: [{ id: 'old', name: 'Old', endpoints: [] }] });
+        metaStore.meta = {
+            builtAt: NOW - 60 * 60 * 1000,
+            modelCount: 1,
+            blobPath: path,
+            buildInProgress: true,
+            buildStartedAt: NOW - 5_000,
+            buildToken: 'active-owner',
+        };
+
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => okBuild(NOW),
+        });
+
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        expect(metaStore.acquireCalls).to.equal(0);
+    });
+
+    it('returns 503 on cold boot when another build holds the lock', async () => {
+        const metaStore = new FakeMetaStore();
+        metaStore.meta = {
+            builtAt: 0,
+            modelCount: 0,
+            blobPath: '',
+            buildInProgress: true,
+            buildStartedAt: NOW - 5_000,
+            buildToken: 'other',
+        };
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore: new FakeBlobStore(),
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => okBuild(NOW),
+        });
+
+        const res = await service.getCatalog();
+        expect(res.kind).to.equal('error');
+        if (res.kind !== 'error') return;
+        expect(res.status).to.equal(503);
+    });
+
+    it('returns 409 from rebuildScheduled when another build holds the lock', async () => {
+        const metaStore = new FakeMetaStore();
+        metaStore.meta = {
+            builtAt: NOW,
+            modelCount: 1,
+            blobPath: 'old',
+            buildInProgress: true,
+            buildStartedAt: NOW - 5_000,
+            buildToken: 'other',
+        };
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore: new FakeBlobStore(),
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => okBuild(NOW),
+        });
+
+        const res = await service.rebuildScheduled();
+        expect(res.kind).to.equal('error');
+        if (res.kind !== 'error') return;
+        expect(res.status).to.equal(409);
+    });
+
+    it('preserves previous blob and releases lock when commitBuild throws', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const oldPath = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
+        await blobStore.write(oldPath, { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, models: [{ id: 'good', name: 'Good', endpoints: [] }] });
+        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: oldPath, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        metaStore.commitShouldFail = true;
+
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => okBuild(NOW, 'new'),
+        });
+
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        if (res.kind !== 'ok') return;
+        expect(res.models[0].id).to.equal('good');
+        expect(metaStore.meta?.buildInProgress).to.equal(false);
+        expect(blobStore.blobs.has(oldPath)).to.equal(true);
+    });
+
+    it('reports blob corruption and discards mismatched builtAt payloads', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const path = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
+        await blobStore.write(path, { builtAt: NOW - 1_000, modelCount: 1, models: [{ id: 'wrong', name: 'Wrong', endpoints: [] }] });
+        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: path, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        const corruptions: string[] = [];
+
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => okBuild(NOW, 'healed'),
+            onBlobCorruption: (info) => corruptions.push(info.reason),
+        });
+
+        const res = await service.getCatalog();
+        expect(res.kind).to.equal('ok');
+        if (res.kind !== 'ok') return;
+        expect(res.rebuilt).to.equal(true);
+        expect(corruptions).to.include('built_at_mismatch');
+    });
+
+    it('deletes the orphaned new blob and returns lock_lost when a slow builder loses its lock', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        metaStore.meta = { builtAt: 0, modelCount: 0, blobPath: '', buildInProgress: false, buildStartedAt: null, buildToken: null };
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW + CATALOG_BUILD_LOCK_STALE_MS + 1,
+            buildCatalog: async () => {
+                // Another worker reclaims the lock while this build is running.
+                metaStore.meta = {
+                    builtAt: 0,
+                    modelCount: 0,
+                    blobPath: '',
+                    buildInProgress: true,
+                    buildStartedAt: NOW + CATALOG_BUILD_LOCK_STALE_MS + 1,
+                    buildToken: 'reclaimed-owner',
+                };
+                return okBuild(NOW + CATALOG_BUILD_LOCK_STALE_MS + 1, 'stale');
+            },
+        });
+
+        const res = await service.rebuildScheduled();
+        expect(res.kind).to.equal('error');
+        if (res.kind !== 'error') return;
+        expect(res.reason).to.equal('lock_lost');
+        expect(metaStore.meta?.buildToken).to.equal('reclaimed-owner');
+        expect(blobStore.deletedPaths).to.have.lengthOf(1);
+    });
+});

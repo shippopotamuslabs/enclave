@@ -108,7 +108,7 @@ function numberField(row: Record<string, unknown>, key: string): number | undefi
 }
 
 /** OpenRouter reports per-token USD strings; `-1` means unpriced. */
-function perMillionField(pricing: unknown, key: string): number | undefined {
+export function perMillionField(pricing: unknown, key: string): number | undefined {
     if (!isRecord(pricing)) {
         return undefined;
     }
