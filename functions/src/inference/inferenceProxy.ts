@@ -146,10 +146,11 @@ export type ValidateCatalogRequestResult =
     | { ok: false; status: 502; code: 'upstream_error'; message: string };
 
 /**
- * Pure request validation and upstream-body construction: checks the
- * caller's model/messages shape, resolves the model against the catalog,
- * and builds the upstream body (routing fields stripped, streaming usage
- * requested). Never touches the response; the handler sends failures.
+ * Request validation and upstream-body construction: checks the
+ * caller's model/messages shape, resolves the model against the
+ * Remote Config roster (ENC-1042), and builds the upstream body
+ * (routing fields stripped, streaming usage requested). Never touches
+ * the response; the handler sends failures.
  */
 export async function validateCatalogRequest(
     callerBody: Record<string, unknown> | undefined,
