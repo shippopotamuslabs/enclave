@@ -36,6 +36,7 @@ fun AssistantResponse(
     onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit = { _, _, _, _ -> },
     onShareClick: (String) -> Unit = {},
     onStatsClick: (String) -> Unit = {},
+    onCouncilSeatClick: ((PipelineStepUi) -> Unit)? = null,
 ) {
     val contentText = message.content.text
     val pipelineStep = message.content.pipelineStep
@@ -66,12 +67,12 @@ fun AssistantResponse(
     Column(modifier = modifier.fillMaxWidth()) {
         val isCompletedStep = pipelineStep != null && pipelineStep != PipelineStepUi.FINAL
 
-        if (isCompletedStep) {
+        if (isCompletedStep && pipelineStep != null) {
             CompletedStepRow(
                 stepName = pipelineStep.displayName(),
                 stepOutput = contentText,
                 indicatorState = message.indicatorState,
-                onClick = {
+                onClick = completedStepOnClick(pipelineStep, onCouncilSeatClick) {
                     selectedStepName = pipelineStep.displayName()
                     showStepDetails = true
                 },
@@ -99,6 +100,17 @@ fun AssistantResponse(
         }
     }
 }
+
+private fun completedStepOnClick(
+    step: PipelineStepUi,
+    onCouncilSeatClick: ((PipelineStepUi) -> Unit)?,
+    onShowDetails: () -> Unit,
+): () -> Unit =
+    if (onCouncilSeatClick != null) {
+        { onCouncilSeatClick(step) }
+    } else {
+        onShowDetails
+    }
 
 private fun assistantResponseIsStreaming(
     message: ChatMessage,

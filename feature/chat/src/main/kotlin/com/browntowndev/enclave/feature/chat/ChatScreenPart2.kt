@@ -119,6 +119,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
             onShareClick = callbacks.onShareClick,
             onNavigateToSettings = callbacks.onNavigateToSettings,
             onStatsClick = callbacks.onStatsClick,
+            onCouncilSeatClick = callbacks.onCouncilSeatClick,
         )
         InFeatureOptionalPackSlot(
             prompt = uiState.optionalPackPrompt,

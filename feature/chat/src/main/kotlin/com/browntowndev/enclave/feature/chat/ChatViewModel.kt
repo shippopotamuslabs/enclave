@@ -168,6 +168,9 @@ class ChatViewModel
         internal val optionalPackCoordinator: InFeatureOptionalPackCoordinator
             get() = toolDeps.optionalPackCoordinator
 
+        internal val setDefaultModel: com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+            get() = toolDeps.setDefaultModel
+
         internal val vmScope: CoroutineScope
             get() = viewModelScope
 

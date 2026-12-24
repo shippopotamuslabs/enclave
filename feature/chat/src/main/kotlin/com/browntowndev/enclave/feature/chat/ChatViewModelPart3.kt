@@ -58,6 +58,7 @@ fun ChatViewModel.createNewChat() {
     inferenceOrchestrator.createNewChat()
     chatInputCoordinator.clearInput()
     chatInputCoordinator.clearModelOverride()
+    chatInputCoordinator.clearCouncilSeatOverrides()
     mutableModelOverrideSheetVisibleFlow().value = false
     vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
         val persistedMode = getSelectedChatMode().first()
@@ -104,6 +105,7 @@ fun ChatViewModel.onSendMessage() {
             ChatResponseModeMapper.fromSelection(
                 chatInputCoordinator.selectedMode.value,
                 chatInputCoordinator.selectedModelOverride.value,
+                seatOverrides = councilSeatOverridesBySlot(),
             )
         inferenceOrchestrator.sendMessage(
             scope = vmScope,

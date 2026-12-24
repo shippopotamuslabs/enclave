@@ -5,6 +5,7 @@ import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 
 @Immutable
 internal data class MessageListCallbacks(
+    val onCouncilSeatClick: ((com.browntowndev.enclave.feature.chat.PipelineStepUi) -> Unit)? = null,
     val onEditMessage: (String) -> Unit = {},
     val onPlayAudio: (String) -> Unit = {},
     val onPauseAudio: () -> Unit = {},

@@ -69,7 +69,9 @@ fun MessageList(
     onNavigateToSettings: () -> Unit = {},
     onShareClick: (String) -> Unit = {},
     onStatsClick: (String) -> Unit = {},
+    onCouncilSeatClick: ((com.browntowndev.enclave.feature.chat.PipelineStepUi) -> Unit)? = null,
 ) {
+    val onCouncilSeatClickRef = rememberUpdatedState(onCouncilSeatClick)
     val onEditMessageRef = rememberUpdatedState(onEditMessage)
     val onPlayAudioRef = rememberUpdatedState(onPlayAudio)
     val onPauseAudioRef = rememberUpdatedState(onPauseAudio)
@@ -80,6 +82,14 @@ fun MessageList(
     val callbacks =
         remember {
             MessageListCallbacks(
+                onCouncilSeatClick =
+                    if (onCouncilSeatClickRef.value == null) {
+                        null
+                    } else {
+                        { seat: com.browntowndev.enclave.feature.chat.PipelineStepUi ->
+                            onCouncilSeatClickRef.value?.invoke(seat)
+                        }
+                    },
                 onEditMessage = { onEditMessageRef.value(it) }, onPlayAudio = { onPlayAudioRef.value(it) },
                 onPauseAudio = { onPauseAudioRef.value() },
                 onArtifactCardClick = { messageId, card -> onArtifactCardClickRef.value(messageId, card) },

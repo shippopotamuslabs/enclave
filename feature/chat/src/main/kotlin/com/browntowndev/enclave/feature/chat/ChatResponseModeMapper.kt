@@ -14,11 +14,12 @@ object ChatResponseModeMapper {
     fun fromSelection(
         selectedMode: ChatModeUi,
         override: ChatModelOverride?,
+        seatOverrides: Map<com.browntowndev.enclave.domain.model.inference.ModelType, ChatModelOverride> = emptyMap(),
     ): ChatResponseMode =
         when (selectedMode) {
             ChatModeUi.FAST -> ChatResponseMode.Default
             ChatModeUi.THINKING -> ChatResponseMode.Default
-            ChatModeUi.COUNCIL -> ChatResponseMode.Council
+            ChatModeUi.COUNCIL -> ChatResponseMode.Council(seatOverrides = seatOverrides)
             ChatModeUi.OTHER ->
                 ChatResponseMode.Other(
                     modelOverride =

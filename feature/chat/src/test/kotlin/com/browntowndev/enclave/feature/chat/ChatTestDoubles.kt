@@ -37,6 +37,7 @@ import com.browntowndev.enclave.core.testing.FakeWhisperInference
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -174,6 +175,7 @@ class FakePipelineExecutorPort : PipelineExecutorPort {
     val executeCalls = mutableListOf<String>()
     val stopCalls = mutableListOf<String>()
     val resumeCalls = mutableListOf<String>()
+    var lastSeatOverrides: Map<ModelType, ChatModelOverride> = emptyMap()
 
     override fun executePipeline(
         chatId: String,
@@ -181,8 +183,10 @@ class FakePipelineExecutorPort : PipelineExecutorPort {
         userMessageId: MessageId?,
         assistantMessageId: MessageId?,
         toolingEnabled: Boolean,
+        seatOverrides: Map<ModelType, ChatModelOverride>,
     ): Flow<MessageGenerationState> {
         executeCalls += chatId
+        lastSeatOverrides = seatOverrides
         return pipelineFlow
     }
 

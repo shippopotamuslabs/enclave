@@ -127,6 +127,7 @@ internal fun MessageListItem(
                 onNavigateToStudio = messageListItemArgs.callbacks.onNavigateToStudio,
                 onShareClick = messageListItemArgs.callbacks.onShareClick,
                 onStatsClick = messageListItemArgs.callbacks.onStatsClick,
+                onCouncilSeatClick = messageListItemArgs.callbacks.onCouncilSeatClick,
             )
         }
     }

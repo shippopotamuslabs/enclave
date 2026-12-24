@@ -110,23 +110,55 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
         chatTelemetryCoordinator.chatStatsSheet,
         mutableModelOverrideSheetVisibleFlow(),
         modelOverrideSheetAssetsStateFlow(),
-    ) { reduceResult, responseStatsSheet, chatStatsSheet, isSheetVisible, sheetAssets ->
+        chatInputCoordinator.councilSeatPickerSeat,
+        chatInputCoordinator.pendingSeatDefault,
+        chatInputCoordinator.councilSeatOverrides,
+    ) { args ->
+        val reduceResult = args[0] as com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer.ReduceResult
+        val responseStatsSheet = args[1]
+        val chatStatsSheet = args[2]
+        val isSheetVisible = args[3] as Boolean
+        val sheetAssets = args[4] as ModelOverrideSheetAssets
+        val seatPickerSeat = args[5] as PipelineStepUi?
+        val pendingSeat = args[6] as com.browntowndev.enclave.feature.chat.delegates.PendingCouncilSeatDefault?
+        val seatOverrides = args[7] as Map<PipelineStepUi, ChatModelOverride>
         val selectedProvidedModelId =
             (chatInputCoordinator.selectedModelOverride.value as? ChatModelOverride.Provided)
                 ?.configId
                 ?.value
                 ?.takeIf { id -> sheetAssets.providedAssets.any { it.modelId == id } }
         reduceResult.uiState.copy(
-            responseStatsSheet = responseStatsSheet,
-            chatStatsSheet = chatStatsSheet,
+            responseStatsSheet = responseStatsSheet as com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState,
+            chatStatsSheet = chatStatsSheet as com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState,
             isModelOverrideSheetVisible = isSheetVisible,
             modelOverrideSheetLocalAssets = sheetAssets.localAssets,
             modelOverrideSheetApiAssets = sheetAssets.apiAssets,
             modelOverrideSheetProvidedAssets = sheetAssets.providedAssets,
             modelOverrideSheetSelectedProvidedModelId = selectedProvidedModelId,
+            councilSeatPicker =
+                seatPickerSeat?.let { seat ->
+                    CouncilSeatPickerUi(seat = seat, slotLabel = seat.slotLabel())
+                },
+            pendingSeatDefaultPrompt =
+                pendingSeat?.let { pending ->
+                    CouncilSeatDefaultPromptUi(
+                        seat = pending.seat,
+                        seatLabel = pending.seat.slotLabel(),
+                        modelDisplayName = pending.override.displayName,
+                    )
+                },
+            councilSeatDisplayNames = seatOverrides.mapValues { (_, override) -> override.displayName },
         )
     }
 }
+
+internal fun PipelineStepUi.slotLabel(): String =
+    when (this) {
+        PipelineStepUi.DRAFT_ONE -> "Draft One"
+        PipelineStepUi.DRAFT_TWO -> "Draft Two"
+        PipelineStepUi.SYNTHESIS -> "Synthesis"
+        PipelineStepUi.FINAL -> "Final Review"
+    }
 
 internal fun ChatViewModel.startChatCoordinators() {
     optionalPackCoordinator.start(

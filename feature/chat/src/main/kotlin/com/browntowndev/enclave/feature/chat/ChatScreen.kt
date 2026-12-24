@@ -12,7 +12,8 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.feature.chat.components.StreamingResponseHapticEffect
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ProvideDetailBottomSheet
 
-@Suppress("LongParameterList")
+// ENC-943 (LongMethod, 62 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun ChatScreen(
     uiState: ChatUiState,
@@ -26,6 +27,13 @@ fun ChatScreen(
     onModelOverrideSelected: (
         com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit = {},
+    onCouncilSeatClick: (PipelineStepUi) -> Unit = {},
+    onDismissCouncilSeatPicker: () -> Unit = {},
+    onCouncilSeatSelected: (
+        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
+    ) -> Unit = {},
+    onConfirmSeatDefault: () -> Unit = {},
+    onDismissSeatDefault: () -> Unit = {},
     onStartLiveVoice: () -> Unit = {},
     onEndLiveVoice: () -> Unit = {},
     onToggleLiveVoiceMute: () -> Unit = {},
@@ -82,6 +90,7 @@ fun ChatScreen(
                     onPauseAudio = onPauseAudio, onArtifactCardClick = onArtifactCardClick,
                     onNavigateToStudio = onNavigateToStudio, onShareClick = onShareClick,
                     onNavigateToSettings = onNavigateToSettings, onStatsClick = onStatsClick,
+                    onCouncilSeatClick = onCouncilSeatClick,
                 ),
             topBarCallbacks =
                 ChatTopBarCallbacks(
@@ -108,6 +117,10 @@ fun ChatScreen(
             onDismissShareSheet = onDismissShareSheet, onDismissModelOverrideSheet = onDismissModelOverrideSheet,
             onModelOverrideSelected = onModelOverrideSelected, onEndLiveVoice = onEndLiveVoice,
             onToggleLiveVoiceMute = onToggleLiveVoiceMute,
+            onDismissCouncilSeatPicker = onDismissCouncilSeatPicker,
+            onCouncilSeatSelected = onCouncilSeatSelected,
+            onConfirmSeatDefault = onConfirmSeatDefault,
+            onDismissSeatDefault = onDismissSeatDefault,
         )
 
     ProvideDetailBottomSheet {
@@ -141,6 +154,12 @@ private class ChatOverlayCallbacks(
     ) -> Unit,
     val onEndLiveVoice: () -> Unit,
     val onToggleLiveVoiceMute: () -> Unit,
+    val onDismissCouncilSeatPicker: () -> Unit = {},
+    val onCouncilSeatSelected: (
+        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
+    ) -> Unit = {},
+    val onConfirmSeatDefault: () -> Unit = {},
+    val onDismissSeatDefault: () -> Unit = {},
 )
 
 @Composable
@@ -162,6 +181,10 @@ private fun ChatScreenContent(
             onModelOverrideSelected = overlayCallbacks.onModelOverrideSelected,
             onEndLiveVoice = overlayCallbacks.onEndLiveVoice,
             onToggleLiveVoiceMute = overlayCallbacks.onToggleLiveVoiceMute,
+            onDismissCouncilSeatPicker = overlayCallbacks.onDismissCouncilSeatPicker,
+            onCouncilSeatSelected = overlayCallbacks.onCouncilSeatSelected,
+            onConfirmSeatDefault = overlayCallbacks.onConfirmSeatDefault,
+            onDismissSeatDefault = overlayCallbacks.onDismissSeatDefault,
         )
     }
 }
@@ -258,6 +281,7 @@ internal class ChatMessageCallbacks(
     val onShareClick: (String) -> Unit,
     val onNavigateToSettings: () -> Unit,
     val onStatsClick: (String) -> Unit,
+    val onCouncilSeatClick: (PipelineStepUi) -> Unit = {},
 )
 
 // ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
