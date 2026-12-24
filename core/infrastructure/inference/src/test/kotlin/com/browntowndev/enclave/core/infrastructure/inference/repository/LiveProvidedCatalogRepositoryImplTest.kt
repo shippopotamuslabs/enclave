@@ -203,6 +203,20 @@ class LiveProvidedCatalogRepositoryImplTest {
         }
 
     @Test
+    fun `non-exception throwable from transport keeps prior catalog and completes`() =
+        runTest {
+            val script = Script()
+            val repo = repoWith(script)
+            repo.refresh()
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
+
+            script.failure = AssertionError("transport exploded")
+            repo.refresh()
+
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
+        }
+
+    @Test
     fun `refresh makes no request when token or endpoint blank or missing`() =
         runTest {
             val signedOut = repoWith(token = null)
