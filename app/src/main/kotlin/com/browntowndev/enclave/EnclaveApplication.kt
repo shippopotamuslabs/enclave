@@ -7,6 +7,8 @@ import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCheckUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.application.usecase.settings.LegacyThinkingSlotMigrationOutcome
+import com.browntowndev.enclave.application.usecase.settings.MigrateLegacyThinkingSlotUseCase
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ScheduleTelemetryUploadUseCase
@@ -16,6 +18,7 @@ import com.browntowndev.enclave.core.ui.error.GlobalErrorHandler
 import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.inference.DynamicToolSchemaProvider
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -23,6 +26,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 internal fun isIsolatedUtilityOnnxProcess(processName: String?): Boolean =
     processName?.endsWith(UtilityOnnxProcessService.PROCESS_SUFFIX) == true
@@ -32,7 +36,7 @@ class EnclaveApplication :
     Application(),
     Configuration.Provider,
     coil3.SingletonImageLoader.Factory {
-    // ENC-943 (TooManyFunctions, 12 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+    // ENC-943 (TooManyFunctions, 14 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
     @Suppress("TooManyFunctions")
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -46,6 +50,8 @@ class EnclaveApplication :
         fun observeCloudSyncGateUseCase(): ObserveCloudSyncGateUseCase
 
         fun observeProvidedRosterUseCase(): ObserveProvidedRosterUseCase
+
+        fun migrateLegacyThinkingSlotUseCase(): MigrateLegacyThinkingSlotUseCase
 
         @ApplicationScope
         fun applicationScope(): CoroutineScope
@@ -121,6 +127,29 @@ class EnclaveApplication :
         // defaults already seed the snapshot, so this never blocks first
         // frame and no screen or turn refetches.
         entryPoint.observeProvidedRosterUseCase().start(applicationScope)
+
+        // ENC-659: one-time idempotent capture of any legacy THINKING
+        // assignment into its enabled-models set, then delete the row.
+        // Contained like neighboring startup init: a failure is logged and
+        // startup continues; the row stays in place so the next launch
+        // retries the capture.
+        applicationScope.launch {
+            suspendRunCatching { entryPoint.migrateLegacyThinkingSlotUseCase()() }
+                .onSuccess { outcome ->
+                    if (outcome == LegacyThinkingSlotMigrationOutcome.NoTargetLeftInPlace) {
+                        loggingPort.warning(
+                            "EnclaveApplication",
+                            "Legacy THINKING slot migration left the row in place; will retry next launch",
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    loggingPort.warning(
+                        "EnclaveApplication",
+                        "Legacy THINKING slot migration failed; will retry next launch: ${throwable.message}",
+                    )
+                }
+        }
     }
 
     override val workManagerConfiguration: Configuration

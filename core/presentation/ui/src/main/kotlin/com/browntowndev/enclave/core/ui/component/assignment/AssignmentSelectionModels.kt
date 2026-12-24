@@ -414,6 +414,7 @@ enum class AssignmentModelTypeUi {
     DRAFT_ONE,
     DRAFT_TWO,
     MAIN,
+    DEFAULT,
     FAST,
     THINKING,
     FINAL_SYNTHESIS,

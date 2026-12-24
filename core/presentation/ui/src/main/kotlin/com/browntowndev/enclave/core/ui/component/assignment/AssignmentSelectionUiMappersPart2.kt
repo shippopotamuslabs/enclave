@@ -44,6 +44,7 @@ fun com.browntowndev.enclave.domain.model.inference.ModelType.toAssignmentUi(): 
         com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_ONE -> AssignmentModelTypeUi.DRAFT_ONE
         com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_TWO -> AssignmentModelTypeUi.DRAFT_TWO
         com.browntowndev.enclave.domain.model.inference.ModelType.MAIN -> AssignmentModelTypeUi.MAIN
+        com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT -> AssignmentModelTypeUi.DEFAULT
         com.browntowndev.enclave.domain.model.inference.ModelType.FAST -> AssignmentModelTypeUi.FAST
         com.browntowndev.enclave.domain.model.inference.ModelType.THINKING -> AssignmentModelTypeUi.THINKING
         com.browntowndev.enclave.domain.model.inference.ModelType.FINAL_SYNTHESIS -> AssignmentModelTypeUi.FINAL_SYNTHESIS

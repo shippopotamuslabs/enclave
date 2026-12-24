@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test
  */
 class ModelTypeTest {
     @Test
-    fun `ModelType has exactly 15 values`() {
-        assertEquals(15, ModelType.entries.size)
+    fun `ModelType has exactly 16 values`() {
+        assertEquals(16, ModelType.entries.size)
     }
 
     @Test
@@ -19,6 +19,7 @@ class ModelTypeTest {
         assertEquals(ModelType.DRAFT_ONE, ModelType.fromApiValue("draft_one"))
         assertEquals(ModelType.DRAFT_TWO, ModelType.fromApiValue("draft_two"))
         assertEquals(ModelType.MAIN, ModelType.fromApiValue("main"))
+        assertEquals(ModelType.DEFAULT, ModelType.fromApiValue("default"))
         assertEquals(ModelType.FAST, ModelType.fromApiValue("fast"))
         assertEquals(ModelType.THINKING, ModelType.fromApiValue("thinking"))
         assertEquals(ModelType.FINAL_SYNTHESIS, ModelType.fromApiValue("final_synthesis"))
@@ -33,6 +34,7 @@ class ModelTypeTest {
 
     @Test
     fun `isTextModel returns true for all LLM slots`() {
+        assert(ModelType.DEFAULT.isTextModel)
         assert(ModelType.FAST.isTextModel)
         assert(ModelType.THINKING.isTextModel)
         assert(ModelType.MAIN.isTextModel)
@@ -49,6 +51,7 @@ class ModelTypeTest {
         assertEquals("Draft One", ModelType.DRAFT_ONE.displayName())
         assertEquals("Draft Two", ModelType.DRAFT_TWO.displayName())
         assertEquals("Synthesis", ModelType.MAIN.displayName())
+        assertEquals("Default", ModelType.DEFAULT.displayName())
         assertEquals("Fast", ModelType.FAST.displayName())
         assertEquals("Thinking", ModelType.THINKING.displayName())
         assertEquals("Final Review", ModelType.FINAL_SYNTHESIS.displayName())
@@ -69,6 +72,7 @@ class ModelTypeTest {
         assertEquals("Quick initial drafting of responses.", ModelType.DRAFT_ONE.description)
         assertEquals("Refining initial drafts for better quality.", ModelType.DRAFT_TWO.description)
         assertEquals("Produces the primary, high-quality chat response.", ModelType.MAIN.description)
+        assertEquals("Primary model for everyday chat responses.", ModelType.DEFAULT.description)
         assertEquals("Immediate, non-thinking, responses for simple queries.", ModelType.FAST.description)
         assertEquals("Deep reasoning and logic for complex tasks.", ModelType.THINKING.description)
         assertEquals("Polishing and final synthesis of the response.", ModelType.FINAL_SYNTHESIS.description)

@@ -29,13 +29,34 @@ enum class ModelType(
     MAIN("main", "Synthesis", "Produces the primary, high-quality chat response."),
 
     /**
-     * Fast model for immediate, non-thinking, responses
+     * Default chat model slot (ENC-659): the single everyday slot that
+     * replaces [FAST] as the fast assignment. The FAST assignment becomes
+     * DEFAULT unconditionally; THINKING is captured into the enabled-models
+     * set at migration time, not consulted.
      */
+    DEFAULT("default", "Default", "Primary model for everyday chat responses."),
+
+    /**
+     * Fast model for immediate, non-thinking, responses
+     *
+     * @deprecated Legacy slot kept resolvable for one release (ENC-659) so
+     * stored rows and sync documents written before the DEFAULT migration
+     * still decode. Removal is scheduled after one release; new code must
+     * use [DEFAULT].
+     */
+    @Deprecated("Legacy slot; use DEFAULT.", level = DeprecationLevel.WARNING)
     FAST("fast", "Fast", "Immediate, non-thinking, responses for simple queries."),
 
     /**
      * Thinking model for reasoning tasks with extended context.
+     *
+     * @deprecated Legacy slot kept resolvable for one release (ENC-659) so
+     * stored rows and sync documents written before the DEFAULT migration
+     * still decode. Its assignment is captured into the enabled-models set
+     * and the row deleted at migration; removal is scheduled after one
+     * release.
      */
+    @Deprecated("Legacy slot; use DEFAULT.", level = DeprecationLevel.WARNING)
     THINKING("thinking", "Thinking", "Deep reasoning and logic for complex tasks."),
 
     /**
@@ -106,7 +127,7 @@ enum class ModelType(
     val isTextModel: Boolean
         get() =
             when (this) {
-                FAST, THINKING, MAIN, DRAFT_ONE, DRAFT_TWO, FINAL_SYNTHESIS, VISION -> true
+                FAST, THINKING, DEFAULT, MAIN, DRAFT_ONE, DRAFT_TWO, FINAL_SYNTHESIS, VISION -> true
                 else -> false
             }
 

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
@@ -12,7 +13,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.atomic.AtomicBoolean
 
-// ENC-943 (LongParameterList, 13 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class FirestoreSyncDependencies(
     private val firestoreProvider: () -> FirebaseFirestore,
@@ -28,8 +29,9 @@ internal class FirestoreSyncDependencies(
     val purgeInProgress: AtomicBoolean = AtomicBoolean(false),
     val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     val settingsRepository: SettingsRepositoryImpl? = null,
+    val legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
 ) {
-    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 14 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     constructor(
         firestore: FirebaseFirestore,
@@ -45,6 +47,7 @@ internal class FirestoreSyncDependencies(
         purgeInProgress: AtomicBoolean = AtomicBoolean(false),
         searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
         settingsRepository: SettingsRepositoryImpl? = null,
+        legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
     ) : this(
         firestoreProvider = { firestore },
         daos = daos,
@@ -59,6 +62,7 @@ internal class FirestoreSyncDependencies(
         purgeInProgress = purgeInProgress,
         searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
         settingsRepository = settingsRepository,
+        legacyThinkingCapture = legacyThinkingCapture,
     )
 
     val firestore: FirebaseFirestore
@@ -79,5 +83,6 @@ internal class FirestoreSyncDependencies(
             purgeInProgress = purgeInProgress,
             searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             settingsRepository = settingsRepository,
+            legacyThinkingCapture = legacyThinkingCapture,
         )
 }
