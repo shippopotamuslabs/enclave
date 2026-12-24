@@ -16,6 +16,7 @@ import {
     CatalogBlobStore,
     CatalogMeta,
     CatalogMetaStore,
+    CommitBuildResult,
     LockAcquireResult,
     versionedCatalogBlobPath,
 } from './openRouterCatalogStore';
@@ -36,17 +37,37 @@ class FakeMetaStore implements CatalogMetaStore {
         nowMs,
         staleAfterMs,
         minAgeMs,
+        failureBackoffMs,
+        expectedMissingBlobPath,
         token,
     }: {
         nowMs: number;
         staleAfterMs: number;
         minAgeMs?: number;
+        failureBackoffMs?: number;
+        expectedMissingBlobPath?: string;
         token?: string;
     }): Promise<LockAcquireResult> {
         this.acquireCalls += 1;
         this.lastMinAgeMs = minAgeMs;
+        if (
+            this.meta &&
+            expectedMissingBlobPath &&
+            this.meta.blobPath.length > 0 &&
+            this.meta.blobPath !== expectedMissingBlobPath
+        ) {
+            return { kind: 'stale_meta', meta: { ...this.meta } };
+        }
         if (this.meta && minAgeMs !== undefined && this.meta.builtAt > 0 && nowMs - this.meta.builtAt < minAgeMs) {
             return { kind: 'fresh', meta: { ...this.meta } };
+        }
+        if (
+            this.meta &&
+            failureBackoffMs !== undefined &&
+            this.meta.lastFailedAt !== null &&
+            nowMs - this.meta.lastFailedAt < failureBackoffMs
+        ) {
+            return { kind: 'backoff', meta: { ...this.meta } };
         }
         if (
             this.meta?.buildInProgress &&
@@ -63,6 +84,7 @@ class FakeMetaStore implements CatalogMetaStore {
             buildInProgress: true,
             buildStartedAt: nowMs,
             buildToken: ownerToken,
+            lastFailedAt: this.meta?.lastFailedAt ?? null,
         };
         return { kind: 'acquired', token: ownerToken };
     }
@@ -72,13 +94,14 @@ class FakeMetaStore implements CatalogMetaStore {
         builtAt: number;
         modelCount: number;
         blobPath: string;
-    }): Promise<boolean> {
+    }): Promise<CommitBuildResult> {
         if (this.commitShouldFail) {
             throw new Error('firestore commit failed');
         }
         if (!this.meta || !this.meta.buildInProgress || this.meta.buildToken !== params.token) {
-            return false;
+            return { committed: false };
         }
+        const previousBlobPath = this.meta.blobPath.length > 0 ? this.meta.blobPath : null;
         this.meta = {
             builtAt: params.builtAt,
             modelCount: params.modelCount,
@@ -86,15 +109,22 @@ class FakeMetaStore implements CatalogMetaStore {
             buildInProgress: false,
             buildStartedAt: null,
             buildToken: null,
+            lastFailedAt: null,
         };
-        return true;
+        return { committed: true, previousBlobPath };
     }
 
-    async releaseBuildLock(token: string): Promise<boolean> {
+    async releaseBuildLock(token: string, failedAtMs?: number): Promise<boolean> {
         if (!this.meta || !this.meta.buildInProgress || this.meta.buildToken !== token) {
             return false;
         }
-        this.meta = { ...this.meta, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        this.meta = {
+            ...this.meta,
+            buildInProgress: false,
+            buildStartedAt: null,
+            buildToken: null,
+            ...(failedAtMs !== undefined ? { lastFailedAt: failedAtMs } : {}),
+        };
         return true;
     }
 }
@@ -353,6 +383,42 @@ describe('openRouterCatalogBuilder (ENC-1082)', () => {
         expect(result.reason).to.equal('models_upstream_error');
         expect(result.status).to.equal(503);
     });
+
+    it('keeps first maxOutputTokens value for duplicate model ids', () => {
+        const models = normalizeOpenRouterLiveModels({
+            data: [
+                { id: 'acme/dup', top_provider: { max_completion_tokens: 111 } },
+                { id: 'acme/dup', top_provider: { max_completion_tokens: 222 } },
+            ],
+        });
+        expect(models.every((m) => m.maxOutputTokens === 111)).to.equal(true);
+    });
+
+    it('omits maxOutputTokens when top_provider.max_completion_tokens is null', () => {
+        const models = normalizeOpenRouterLiveModels({
+            data: [{ id: 'acme/no-max', top_provider: { max_completion_tokens: null } }],
+        });
+        expect(models[0]).to.not.have.property('maxOutputTokens');
+    });
+
+    it('preserves architecture.modality when present and omits it when absent', () => {
+        const withModality = normalizeOpenRouterLiveModels(modelsPayload());
+        const withoutModality = normalizeOpenRouterLiveModels({
+            data: [{ id: 'acme/plain' }],
+        });
+        expect(withModality[0].modality).to.equal('text+image->text');
+        expect(withoutModality[0]).to.not.have.property('modality');
+    });
+
+    it('rejects empty /models data array as malformed', async () => {
+        const result = await buildMergedOpenRouterCatalog({
+            nowMs: () => NOW,
+            upstreamFetch: (async () => new Response(JSON.stringify({ data: [] }), { status: 200 })) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('models_malformed_payload');
+    });
 });
 
 describe('openRouterCatalogService (ENC-1082)', () => {
@@ -387,7 +453,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
         const blobStore = new FakeBlobStore();
         const path = versionedCatalogBlobPath(NOW, 'old');
         await blobStore.write(path, { builtAt: NOW, modelCount: 1, models: [{ id: 'a/b', name: 'A', endpoints: [] }] });
-        metaStore.meta = { builtAt: NOW, modelCount: 1, blobPath: path, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        metaStore.meta = { builtAt: NOW, modelCount: 1, blobPath: path, buildInProgress: false, buildStartedAt: null, buildToken: null, lastFailedAt: null };
         let builds = 0;
         const service = createOpenRouterCatalogService({
             metaStore,
@@ -415,7 +481,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
         const freshPath = versionedCatalogBlobPath(NOW, 'new');
         await blobStore.write(stalePath, { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, models: [{ id: 'old', name: 'Old', endpoints: [] }] });
         await blobStore.write(freshPath, { builtAt: NOW, modelCount: 1, models: [{ id: 'new', name: 'New', endpoints: [] }] });
-        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: stalePath, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: stalePath, buildInProgress: false, buildStartedAt: null, buildToken: null, lastFailedAt: null };
 
         let builds = 0;
         const service = createOpenRouterCatalogService({
@@ -423,7 +489,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
             blobStore,
             readFreshnessFloorMs: async () => {
                 // Simulate another caller finishing a rebuild while RC read was in flight.
-                metaStore.meta = { builtAt: NOW, modelCount: 1, blobPath: freshPath, buildInProgress: false, buildStartedAt: null, buildToken: null };
+                metaStore.meta = { builtAt: NOW, modelCount: 1, blobPath: freshPath, buildInProgress: false, buildStartedAt: null, buildToken: null, lastFailedAt: null };
                 return 30 * 60 * 1000;
             },
             nowMs: () => NOW + 1_000,
@@ -454,6 +520,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
             buildInProgress: true,
             buildStartedAt: NOW - 5_000,
             buildToken: 'active-owner',
+            lastFailedAt: null,
         };
 
         const service = createOpenRouterCatalogService({
@@ -478,6 +545,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
             buildInProgress: true,
             buildStartedAt: NOW - 5_000,
             buildToken: 'other',
+            lastFailedAt: null,
         };
         const service = createOpenRouterCatalogService({
             metaStore,
@@ -502,6 +570,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
             buildInProgress: true,
             buildStartedAt: NOW - 5_000,
             buildToken: 'other',
+            lastFailedAt: null,
         };
         const service = createOpenRouterCatalogService({
             metaStore,
@@ -522,7 +591,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
         const blobStore = new FakeBlobStore();
         const oldPath = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
         await blobStore.write(oldPath, { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, models: [{ id: 'good', name: 'Good', endpoints: [] }] });
-        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: oldPath, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: oldPath, buildInProgress: false, buildStartedAt: null, buildToken: null, lastFailedAt: null };
         metaStore.commitShouldFail = true;
 
         const service = createOpenRouterCatalogService({
@@ -546,7 +615,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
         const blobStore = new FakeBlobStore();
         const path = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
         await blobStore.write(path, { builtAt: NOW - 1_000, modelCount: 1, models: [{ id: 'wrong', name: 'Wrong', endpoints: [] }] });
-        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: path, buildInProgress: false, buildStartedAt: null, buildToken: null };
+        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: path, buildInProgress: false, buildStartedAt: null, buildToken: null, lastFailedAt: null };
         const corruptions: string[] = [];
 
         const service = createOpenRouterCatalogService({
@@ -568,7 +637,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
     it('deletes the orphaned new blob and returns lock_lost when a slow builder loses its lock', async () => {
         const metaStore = new FakeMetaStore();
         const blobStore = new FakeBlobStore();
-        metaStore.meta = { builtAt: 0, modelCount: 0, blobPath: '', buildInProgress: false, buildStartedAt: null, buildToken: null };
+        metaStore.meta = { builtAt: 0, modelCount: 0, blobPath: '', buildInProgress: false, buildStartedAt: null, buildToken: null, lastFailedAt: null };
         const service = createOpenRouterCatalogService({
             metaStore,
             blobStore,
@@ -583,6 +652,7 @@ describe('openRouterCatalogService (ENC-1082)', () => {
                     buildInProgress: true,
                     buildStartedAt: NOW + CATALOG_BUILD_LOCK_STALE_MS + 1,
                     buildToken: 'reclaimed-owner',
+                    lastFailedAt: null,
                 };
                 return okBuild(NOW + CATALOG_BUILD_LOCK_STALE_MS + 1, 'stale');
             },
@@ -594,5 +664,51 @@ describe('openRouterCatalogService (ENC-1082)', () => {
         expect(res.reason).to.equal('lock_lost');
         expect(metaStore.meta?.buildToken).to.equal('reclaimed-owner');
         expect(blobStore.deletedPaths).to.have.lengthOf(1);
+    });
+
+    it('records failure backoff and suppresses immediate retry on refresh', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const oldPath = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
+        await blobStore.write(oldPath, { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, models: [{ id: 'old', name: 'Old', endpoints: [] }] });
+        metaStore.meta = { builtAt: NOW - 60 * 60 * 1000, modelCount: 1, blobPath: oldPath, buildInProgress: false, buildStartedAt: null, buildToken: null, lastFailedAt: NOW - 60_000 };
+        let builds = 0;
+
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => {
+                builds += 1;
+                return okBuild(NOW);
+            },
+        });
+
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        if (res.kind !== 'ok') return;
+        expect(res.models[0].id).to.equal('old');
+        expect(builds).to.equal(0);
+    });
+
+    it('does not trigger a build when allowBuild is false and cache is missing', async () => {
+        let builds = 0;
+        const service = createOpenRouterCatalogService({
+            metaStore: new FakeMetaStore(),
+            blobStore: new FakeBlobStore(),
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => {
+                builds += 1;
+                return okBuild(NOW);
+            },
+        });
+
+        const res = await service.getCatalog({ refresh: false, allowBuild: false });
+        expect(res.kind).to.equal('error');
+        if (res.kind !== 'error') return;
+        expect(res.reason).to.equal('cache_unavailable');
+        expect(builds).to.equal(0);
     });
 });

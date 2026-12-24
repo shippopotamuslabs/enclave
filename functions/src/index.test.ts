@@ -7,11 +7,13 @@ import {
     providedExaContents,
     providedExaSearch,
     providedImageGeneration,
+    providedLiveCatalog,
     providedUsage,
     providedVideoGeneration,
     providedWebExtract,
     providedWebSearch,
     providedXSearch,
+    rebuildOpenRouterCatalog,
     revokeInferenceKey,
     rotateInferenceKey,
     share,
@@ -52,6 +54,11 @@ describe('inference key provisioning exports', () => {
     it('exports the ENC-1164 provided media functions', () => {
         expect(providedImageGeneration).to.be.a('function');
         expect(providedVideoGeneration).to.be.a('function');
+    });
+
+    it('exports the ENC-1082 merged catalog endpoint and daily rebuild schedule', () => {
+        expect(providedLiveCatalog).to.be.a('function');
+        expect(rebuildOpenRouterCatalog).to.be.a('function');
     });
 });
 

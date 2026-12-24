@@ -23,6 +23,7 @@ export const DEFAULT_FRESHNESS_FLOOR_MINUTES = 30;
 export const MIN_FRESHNESS_FLOOR_MINUTES = 15;
 export const MAX_FRESHNESS_FLOOR_MINUTES = 30;
 export const CATALOG_BUILD_LOCK_STALE_MS = 10 * 60 * 1000;
+export const CATALOG_BUILD_FAILURE_BACKOFF_MS = 5 * 60 * 1000;
 const FLOOR_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export function versionedCatalogBlobPath(builtAt: number, token: string): string {
@@ -36,12 +37,19 @@ export interface CatalogMeta {
     buildInProgress: boolean;
     buildStartedAt: number | null;
     buildToken: string | null;
+    lastFailedAt: number | null;
 }
 
 export type LockAcquireResult =
     | { kind: 'acquired'; token: string }
     | { kind: 'fresh'; meta: CatalogMeta }
-    | { kind: 'locked'; meta: CatalogMeta };
+    | { kind: 'locked'; meta: CatalogMeta }
+    | { kind: 'stale_meta'; meta: CatalogMeta }
+    | { kind: 'backoff'; meta: CatalogMeta };
+
+export type CommitBuildResult =
+    | { committed: true; previousBlobPath: string | null }
+    | { committed: false };
 
 export type CatalogBlobReadResult =
     | { kind: 'ok'; blob: MergedCatalogBlob }
@@ -50,16 +58,12 @@ export type CatalogBlobReadResult =
 
 export interface CatalogMetaStore {
     read(): Promise<CatalogMeta | undefined>;
-    /**
-     * Atomically acquires the build lock if no non-stale lock is held.
-     * When `minAgeMs` is provided, re-checks cache freshness inside the
-     * transaction and returns `fresh` without acquiring if the cache was
-     * rebuilt inside the floor.
-     */
     tryAcquireBuildLock(params: {
         nowMs: number;
         staleAfterMs: number;
         minAgeMs?: number;
+        failureBackoffMs?: number;
+        expectedMissingBlobPath?: string;
         token?: string;
     }): Promise<LockAcquireResult>;
     /** Commits metadata only if the caller still owns the active lock token. */
@@ -68,9 +72,9 @@ export interface CatalogMetaStore {
         builtAt: number;
         modelCount: number;
         blobPath: string;
-    }): Promise<boolean>;
+    }): Promise<CommitBuildResult>;
     /** Releases the lock only if the caller still owns the active lock token. */
-    releaseBuildLock(token: string): Promise<boolean>;
+    releaseBuildLock(token: string, failedAtMs?: number): Promise<boolean>;
 }
 
 export interface CatalogBlobStore {
@@ -98,6 +102,7 @@ function parseMetaData(data: unknown): CatalogMeta | undefined {
         buildInProgress: data.buildInProgress === true,
         buildStartedAt: finiteOrUndefined(data.buildStartedAt) ?? null,
         buildToken: nonEmptyString(data.buildToken) ?? null,
+        lastFailedAt: finiteOrUndefined(data.lastFailedAt) ?? null,
     };
 }
 
@@ -167,9 +172,10 @@ export function createRemoteConfigFreshnessFloorReader(
 }
 
 export function createFirestoreCatalogMetaStore(
-    db: admin.firestore.Firestore,
+    dbOrProvider: admin.firestore.Firestore | (() => admin.firestore.Firestore),
 ): CatalogMetaStore {
-    const docRef = () => db.collection(CATALOG_META_COLLECTION).doc(CATALOG_META_DOC_ID);
+    const getDb = () => (typeof dbOrProvider === 'function' ? dbOrProvider() : dbOrProvider);
+    const docRef = () => getDb().collection(CATALOG_META_COLLECTION).doc(CATALOG_META_DOC_ID);
 
     return {
         async read(): Promise<CatalogMeta | undefined> {
@@ -180,14 +186,37 @@ export function createFirestoreCatalogMetaStore(
             return parseMetaData(snap.data());
         },
 
-        async tryAcquireBuildLock({ nowMs, staleAfterMs, minAgeMs, token }): Promise<LockAcquireResult> {
+        async tryAcquireBuildLock({
+            nowMs,
+            staleAfterMs,
+            minAgeMs,
+            failureBackoffMs,
+            expectedMissingBlobPath,
+            token,
+        }): Promise<LockAcquireResult> {
             const ref = docRef();
             const ownerToken = token ?? randomUUID();
-            return db.runTransaction(async (tx) => {
+            return getDb().runTransaction(async (tx) => {
                 const snap = await tx.get(ref);
                 const meta = snap.exists ? parseMetaData(snap.data()) : undefined;
+                if (
+                    meta &&
+                    expectedMissingBlobPath &&
+                    meta.blobPath.length > 0 &&
+                    meta.blobPath !== expectedMissingBlobPath
+                ) {
+                    return { kind: 'stale_meta', meta };
+                }
                 if (meta && minAgeMs !== undefined && meta.builtAt > 0 && nowMs - meta.builtAt < minAgeMs) {
                     return { kind: 'fresh', meta };
+                }
+                if (
+                    meta &&
+                    failureBackoffMs !== undefined &&
+                    meta.lastFailedAt !== null &&
+                    nowMs - meta.lastFailedAt < failureBackoffMs
+                ) {
+                    return { kind: 'backoff', meta };
                 }
                 if (meta && isLockActive(meta, nowMs, staleAfterMs)) {
                     return { kind: 'locked', meta };
@@ -205,14 +234,15 @@ export function createFirestoreCatalogMetaStore(
             });
         },
 
-        async commitBuild({ token, builtAt, modelCount, blobPath }): Promise<boolean> {
+        async commitBuild({ token, builtAt, modelCount, blobPath }): Promise<CommitBuildResult> {
             const ref = docRef();
-            return db.runTransaction(async (tx) => {
+            return getDb().runTransaction(async (tx) => {
                 const snap = await tx.get(ref);
                 const meta = snap.exists ? parseMetaData(snap.data()) : undefined;
                 if (!meta || !meta.buildInProgress || meta.buildToken !== token) {
-                    return false;
+                    return { committed: false };
                 }
+                const previousBlobPath = meta.blobPath.length > 0 ? meta.blobPath : null;
                 tx.set(ref, {
                     builtAt,
                     modelCount,
@@ -220,14 +250,15 @@ export function createFirestoreCatalogMetaStore(
                     buildInProgress: false,
                     buildStartedAt: null,
                     buildToken: null,
+                    lastFailedAt: null,
                 });
-                return true;
+                return { committed: true, previousBlobPath };
             });
         },
 
-        async releaseBuildLock(token: string): Promise<boolean> {
+        async releaseBuildLock(token: string, failedAtMs?: number): Promise<boolean> {
             const ref = docRef();
-            return db.runTransaction(async (tx) => {
+            return getDb().runTransaction(async (tx) => {
                 const snap = await tx.get(ref);
                 const meta = snap.exists ? parseMetaData(snap.data()) : undefined;
                 if (!meta || !meta.buildInProgress || meta.buildToken !== token) {
@@ -239,6 +270,7 @@ export function createFirestoreCatalogMetaStore(
                         buildInProgress: false,
                         buildStartedAt: null,
                         buildToken: null,
+                        ...(failedAtMs !== undefined ? { lastFailedAt: failedAtMs } : {}),
                     },
                     { merge: true },
                 );
@@ -248,12 +280,15 @@ export function createFirestoreCatalogMetaStore(
     };
 }
 
-export function createStorageCatalogBlobStore(bucket: Bucket): CatalogBlobStore {
+export function createStorageCatalogBlobStore(
+    bucketOrProvider: Bucket | (() => Bucket),
+): CatalogBlobStore {
+    const getBucket = () => (typeof bucketOrProvider === 'function' ? bucketOrProvider() : bucketOrProvider);
     return {
         async read(path: string): Promise<CatalogBlobReadResult> {
             let buf: Buffer;
             try {
-                [buf] = await bucket.file(path).download();
+                [buf] = await getBucket().file(path).download();
             } catch (error) {
                 if (isNotFoundError(error)) {
                     return { kind: 'missing' };
@@ -287,7 +322,7 @@ export function createStorageCatalogBlobStore(bucket: Bucket): CatalogBlobStore 
 
         async write(path: string, blob: MergedCatalogBlob): Promise<number> {
             const json = Buffer.from(JSON.stringify(blob), 'utf8');
-            await bucket.file(path).save(json, {
+            await getBucket().file(path).save(json, {
                 contentType: 'application/json; charset=utf-8',
                 resumable: false,
                 metadata: { cacheControl: 'no-store' },
@@ -297,7 +332,7 @@ export function createStorageCatalogBlobStore(bucket: Bucket): CatalogBlobStore 
 
         async delete(path: string): Promise<void> {
             try {
-                await bucket.file(path).delete({ ignoreNotFound: true });
+                await getBucket().file(path).delete({ ignoreNotFound: true });
             } catch {
                 // Best-effort cleanup of superseded versioned blobs.
             }

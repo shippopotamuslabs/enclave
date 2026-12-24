@@ -2,28 +2,21 @@ import { expect } from 'chai';
 import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
+import type { CatalogServeResult, OpenRouterCatalogReader, OpenRouterCatalogService } from './openRouterCatalogBuilder';
 import {
+    CATALOG_REFRESH_RATE_LIMIT,
     catalogModelFromLiveModel,
-    createInMemoryLiveCatalogCache,
     createProvidedLiveModelResolver,
     getDefaultProvidedLiveModelResolver,
     handleProvidedLiveCatalogRequest,
-    LIVE_CATALOG_CACHE_TTL_MS,
+    handleRebuildOpenRouterCatalog,
     normalizeOpenRouterLiveModels,
     ProvidedLiveCatalogDeps,
 } from './providedLiveCatalog';
 
-/**
- * ENC-1042 / ENC-1072: the Provided live catalog is auth + entitlement
- * gated, fetches the public OpenRouter catalog anonymously (no per-user
- * key required, client-supplied keys ignored), caches server-side, and
- * never serves a garbage upstream payload as success.
- */
-
-const CLIENT_KEY = 'sk-client-supplied-key';
 const VALID_TOKEN = 'valid-' + 'token';
 const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
-const NOW = 1_700_000_000_000;
+const BUILT_AT = 1_700_000_000_000;
 
 class FakeRequest extends EventEmitter {
     method?: string = 'POST';
@@ -33,12 +26,8 @@ class FakeRequest extends EventEmitter {
     constructor(overrides: { headers?: { authorization?: string }; body?: unknown } = {}) {
         super();
         Object.assign(this, overrides);
-        if (overrides.headers) {
-            this.headers = overrides.headers;
-        }
-        if (overrides.body !== undefined) {
-            this.body = overrides.body;
-        }
+        if (overrides.headers) this.headers = overrides.headers;
+        if (overrides.body !== undefined) this.body = overrides.body;
     }
 }
 
@@ -80,25 +69,9 @@ class FakeResponse extends EventEmitter {
         return this.jsonBody as { error: { code: string; message: string } };
     }
 
-    modelsBody(): { models: Array<Record<string, unknown>> } {
-        return this.jsonBody as { models: Array<Record<string, unknown>> };
+    catalogBody(): { models: Array<Record<string, unknown>>; builtAt: number } {
+        return this.jsonBody as { models: Array<Record<string, unknown>>; builtAt: number };
     }
-}
-
-interface FetchCall {
-    url: string;
-    init: RequestInit;
-}
-
-class FakeFetch {
-    calls: FetchCall[] = [];
-    responseFactory: () => Response | Promise<Response> = () =>
-        new Response(JSON.stringify({ data: [] }), { status: 200 });
-
-    fetch: typeof fetch = async (url, init) => {
-        this.calls.push({ url: String(url), init: init ?? {} });
-        return this.responseFactory();
-    };
 }
 
 function codedError(code: string): Error {
@@ -106,329 +79,203 @@ function codedError(code: string): Error {
 }
 
 const verifyIdToken = async (idToken: string): Promise<{ uid: string }> => {
-    if (idToken === VALID_TOKEN) {
-        return { uid: 'alice' };
-    }
+    if (idToken === VALID_TOKEN) return { uid: 'alice' };
     throw codedError('auth/invalid');
 };
 
-function livePayload(): unknown {
-    return {
-        data: [
+function makeFakeReader(
+    result: CatalogServeResult = {
+        kind: 'ok',
+        builtAt: BUILT_AT,
+        rebuilt: false,
+        fromMemory: true,
+        models: [
             {
                 id: 'acme/special-model:free',
                 name: 'Acme: Special Model',
-                context_length: 200000,
-                architecture: { modality: 'text+image->text' },
-                pricing: { prompt: '0.000001', completion: '0.000002' },
-                top_provider: { context_length: 200000, max_completion_tokens: 8192, is_moderated: false },
-            },
-            {
-                id: 'openai/gpt-5',
-                context_length: 400000,
-                architecture: { modality: 'text->text' },
-                pricing: { prompt: '-1', completion: '-1' },
-                top_provider: { context_length: 400000, max_completion_tokens: null, is_moderated: true },
+                isMultimodal: true,
+                contextWindowTokens: 200000,
+                maxOutputTokens: 8192,
+                promptUsdPerMillion: 1,
+                completionUsdPerMillion: 2,
+                endpoints: [
+                    {
+                        name: 'Nvidia | special',
+                        providerName: 'Nvidia',
+                        tag: 'nvidia',
+                        status: -2,
+                        pricing: { promptUsdPerMillion: 0, completionUsdPerMillion: 0 },
+                    },
+                ],
             },
         ],
+    },
+): { reader: OpenRouterCatalogReader; calls: Array<{ refresh?: boolean; allowBuild?: boolean }> } {
+    const calls: Array<{ refresh?: boolean; allowBuild?: boolean }> = [];
+    const reader: OpenRouterCatalogReader = {
+        async getCatalog(options) {
+            calls.push(options ?? {});
+            return result;
+        },
     };
+    return { reader, calls };
 }
 
-function makeHarness(overrides: Partial<ProvidedLiveCatalogDeps> = {}): {
+function makeHarness(
+    overrides: Partial<ProvidedLiveCatalogDeps> = {},
+    catalogResult?: CatalogServeResult,
+): {
     deps: ProvidedLiveCatalogDeps;
-    fetch: FakeFetch;
-    setNow: (ms: number) => void;
+    calls: Array<{ refresh?: boolean; allowBuild?: boolean }>;
 } {
-    const fakeFetch = new FakeFetch();
-    fakeFetch.responseFactory = () => new Response(JSON.stringify(livePayload()), { status: 200 });
-    let now = NOW;
-    const deps: ProvidedLiveCatalogDeps = {
-        verifyIdToken,
-        assertEntitled: async () => undefined,
-        rateLimiter: new InMemoryCallableRateLimiter(),
-        upstreamFetch: fakeFetch.fetch,
-        cache: createInMemoryLiveCatalogCache(),
-        nowMs: () => now,
-        ...overrides,
+    const fake = makeFakeReader(catalogResult);
+    return {
+        deps: {
+            verifyIdToken,
+            assertEntitled: async () => undefined,
+            rateLimiter: new InMemoryCallableRateLimiter(),
+            catalogService: fake.reader,
+            nowMs: () => BUILT_AT,
+            ...overrides,
+        },
+        calls: fake.calls,
     };
-    return { deps, fetch: fakeFetch, setNow: (ms: number) => { now = ms; } };
 }
 
-describe('providedLiveCatalog (ENC-1042)', () => {
-    it('rejects unauthenticated callers with 401 unauthenticated and no upstream call', async () => {
-        const { deps, fetch } = makeHarness();
-
+describe('providedLiveCatalog (ENC-1072 / ENC-1082)', () => {
+    it('rejects unauthenticated callers with 401 unauthenticated', async () => {
+        const { deps, calls } = makeHarness();
         const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(
-            new FakeRequest({ headers: {} }),
-            res,
-            deps,
-        );
+        await handleProvidedLiveCatalogRequest(new FakeRequest({ headers: {} }), res, deps);
 
         expect(res.statusCode).to.equal(401);
         expect(res.errorBody().error.code).to.equal('unauthenticated');
-        expect(fetch.calls).to.have.lengthOf(0);
+        expect(calls).to.have.lengthOf(0);
     });
 
-    it('rejects unentitled callers with 403 entitlement_required and no upstream call', async () => {
-        const { deps, fetch } = makeHarness({
-            assertEntitled: async () => { throw codedError('permission-denied'); },
+    it('rejects unentitled callers with 403 entitlement_required', async () => {
+        const { deps, calls } = makeHarness({
+            assertEntitled: async () => {
+                throw codedError('permission-denied');
+            },
         });
-
         const res = new FakeResponse();
         await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
 
         expect(res.statusCode).to.equal(403);
         expect(res.errorBody().error.code).to.equal('entitlement_required');
-        expect(fetch.calls).to.have.lengthOf(0);
+        expect(calls).to.have.lengthOf(0);
     });
 
-    it('keyless entitled caller gets the normalized live list including non-curated ids with no auth header', async () => {
-        const { deps, fetch } = makeHarness();
-
-        const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(
-            new FakeRequest({ body: { apiKey: CLIENT_KEY } }),
-            res,
-            deps,
-        );
-
-        expect(res.statusCode).to.equal(200);
-        const models = res.modelsBody().models;
-        expect(models.map((m) => m.id)).to.deep.equal(['acme/special-model:free', 'openai/gpt-5']);
-        const special = models[0];
-        expect(special.name).to.equal('Acme: Special Model');
-        expect(special.isMultimodal).to.equal(true);
-        expect(special.contextWindowTokens).to.equal(200000);
-        expect(special.maxOutputTokens).to.equal(8192);
-        expect(special.promptUsdPerMillion).to.equal(1);
-        expect(special.completionUsdPerMillion).to.equal(2);
-        expect(models[1].isMultimodal).to.equal(false);
-        expect(models[1].name).to.equal('openai/gpt-5');
-        expect(models[1]).to.not.have.property('maxOutputTokens');
-        expect(models[1]).to.not.have.property('promptUsdPerMillion');
-        expect(fetch.calls).to.have.lengthOf(1);
-        expect(fetch.calls[0].url).to.equal('https://openrouter.ai/api/v1/models');
-        expect(fetch.calls[0].init.method).to.equal('GET');
-        expect(new Headers(fetch.calls[0].init.headers).get('authorization')).to.equal(null);
-        expect(fetch.calls[0].init.signal).to.be.instanceOf(AbortSignal);
-    });
-
-    it('normalization maps only evidenced fields (top_provider.max_completion_tokens)', () => {
-        const models = normalizeOpenRouterLiveModels(livePayload());
-        expect(models).to.have.lengthOf(2);
-        expect(models[0].maxOutputTokens).to.equal(8192);
-        expect(models[1].maxOutputTokens).to.equal(undefined);
-    });
-
-    it('second call within TTL does not refetch upstream; after TTL it refetches', async () => {
-        const { deps, fetch, setNow } = makeHarness();
-
-        const first = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), first, deps);
-        expect(first.statusCode).to.equal(200);
-
-        const second = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), second, deps);
-        expect(second.statusCode).to.equal(200);
-        expect(second.modelsBody().models.map((m) => m.id)).to.deep.equal(
-            first.modelsBody().models.map((m) => m.id),
-        );
-        expect(fetch.calls).to.have.lengthOf(1);
-
-        setNow(NOW + LIVE_CATALOG_CACHE_TTL_MS + 1);
-        const third = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), third, deps);
-        expect(third.statusCode).to.equal(200);
-        expect(fetch.calls).to.have.lengthOf(2);
-    });
-
-    it('upstream non-2xx surfaces upstream_error and caches nothing', async () => {
-        const { deps, fetch } = makeHarness();
-        fetch.responseFactory = () =>
-            new Response(JSON.stringify({ error: { message: 'Provider down.' } }), { status: 503 });
-
-        const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
-        expect(res.statusCode).to.equal(503);
-        expect(res.errorBody().error.code).to.equal('upstream_error');
-        expect(res.errorBody().error.message).to.equal('Provider down.');
-
-        fetch.responseFactory = () => new Response(JSON.stringify(livePayload()), { status: 200 });
-        const retry = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), retry, deps);
-        expect(retry.statusCode).to.equal(200);
-        expect(fetch.calls).to.have.lengthOf(2);
-    });
-
-    it('upstream fetch failure surfaces a 502 upstream_error', async () => {
-        const { deps, fetch } = makeHarness();
-        fetch.responseFactory = async () => { throw new Error('network down'); };
-
-        const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
-
-        expect(res.statusCode).to.equal(502);
-        expect(res.errorBody().error.code).to.equal('upstream_error');
-    });
-
-    it('malformed upstream payload is a 502 upstream_error, never a success', async () => {
-        const { deps, fetch } = makeHarness();
-        fetch.responseFactory = () =>
-            new Response(JSON.stringify({ nope: true }), { status: 200 });
-
-        const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
-
-        expect(res.statusCode).to.equal(502);
-        expect(res.errorBody().error.code).to.equal('upstream_error');
-    });
-
-    it('rejects non-POST with 405 method_not_allowed and no upstream call', async () => {
-        const { deps, fetch } = makeHarness();
+    it('rejects non-POST with 405 method_not_allowed', async () => {
+        const { deps, calls } = makeHarness();
         const req = new FakeRequest();
         req.method = 'GET';
-
         const res = new FakeResponse();
         await handleProvidedLiveCatalogRequest(req, res, deps);
 
         expect(res.statusCode).to.equal(405);
         expect(res.errorBody().error.code).to.equal('method_not_allowed');
-        expect(fetch.calls).to.have.lengthOf(0);
+        expect(calls).to.have.lengthOf(0);
     });
 
-    it('rate-limited callers get 429 rate_limited and no upstream call', async () => {
-        const { deps, fetch } = makeHarness({
+    it('rate-limits callers with 429 rate_limited', async () => {
+        const { deps, calls } = makeHarness({
             rateLimiter: {
-                assertAndRecord: async () => { throw codedError('resource-exhausted'); },
+                assertAndRecord: async () => {
+                    throw codedError('resource-exhausted');
+                },
             } as ProvidedLiveCatalogDeps['rateLimiter'],
         });
-
         const res = new FakeResponse();
         await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
 
         expect(res.statusCode).to.equal(429);
         expect(res.errorBody().error.code).to.equal('rate_limited');
-        expect(fetch.calls).to.have.lengthOf(0);
+        expect(calls).to.have.lengthOf(0);
     });
 
-    it('an unexpected gate throw is a 500 internal, never a hang', async () => {
-        const { deps, fetch } = makeHarness({
-            assertEntitled: async () => { throw new Error('boom'); },
+    it('returns 500 internal when the gate throws unexpectedly', async () => {
+        const { deps, calls } = makeHarness({
+            assertEntitled: async () => {
+                throw new Error('boom');
+            },
         });
-
         const res = new FakeResponse();
         await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
 
         expect(res.statusCode).to.equal(500);
         expect(res.errorBody().error.code).to.equal('internal');
-        expect(fetch.calls).to.have.lengthOf(0);
+        expect(calls).to.have.lengthOf(0);
     });
 
-    it('200 with an unparseable JSON body is a 502 upstream_error', async () => {
-        const { deps, fetch } = makeHarness();
-        fetch.responseFactory = () => new Response('not json', { status: 200 });
-
+    it('returns merged models and builtAt ignoring client-supplied apiKey', async () => {
+        const { deps, calls } = makeHarness();
         const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
-
-        expect(res.statusCode).to.equal(502);
-        expect(res.errorBody().error.code).to.equal('upstream_error');
-        expect(fetch.calls).to.have.lengthOf(1);
-    });
-
-    it('a non-JSON upstream error body passes through with the generic message', async () => {
-        const { deps, fetch } = makeHarness();
-        fetch.responseFactory = () => new Response('Bad Gateway', { status: 503 });
-
-        const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
-
-        expect(res.statusCode).to.equal(503);
-        expect(res.errorBody().error.code).to.equal('upstream_error');
-        expect(res.errorBody().error.message).to.equal('Upstream provider error.');
-    });
-
-    it('cache is a miss exactly at expiresAt', async () => {
-        const { deps, fetch, setNow } = makeHarness();
-
-        const first = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), first, deps);
-        expect(fetch.calls).to.have.lengthOf(1);
-
-        setNow(NOW + LIVE_CATALOG_CACHE_TTL_MS);
-        const second = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), second, deps);
-        expect(second.statusCode).to.equal(200);
-        expect(fetch.calls).to.have.lengthOf(2);
-    });
-
-    it('concurrent cold-cache requests trigger exactly one upstream fetch', async () => {
-        const { deps, fetch } = makeHarness();
-        fetch.responseFactory = async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            return new Response(JSON.stringify(livePayload()), { status: 200 });
-        };
-
-        const first = new FakeResponse();
-        const second = new FakeResponse();
-        await Promise.all([
-            handleProvidedLiveCatalogRequest(new FakeRequest(), first, deps),
-            handleProvidedLiveCatalogRequest(new FakeRequest(), second, deps),
-        ]);
-
-        expect(first.statusCode).to.equal(200);
-        expect(second.statusCode).to.equal(200);
-        expect(second.modelsBody().models.map((m) => m.id)).to.deep.equal(
-            first.modelsBody().models.map((m) => m.id),
+        await handleProvidedLiveCatalogRequest(
+            new FakeRequest({ body: { apiKey: 'sk-client-supplied' } }),
+            res,
+            deps,
         );
-        expect(fetch.calls).to.have.lengthOf(1);
+
+        expect(res.statusCode).to.equal(200);
+        expect(res.catalogBody().builtAt).to.equal(BUILT_AT);
+        expect(res.catalogBody().models[0].id).to.equal('acme/special-model:free');
+        expect(calls).to.deep.equal([{ refresh: false }]);
     });
 
-    it('two deps objects sharing one cache dedupe to exactly one upstream fetch', async () => {
-        // ENC-1042 M3: production builds a fresh deps object per request,
-        // so dedupe must key on the shared cache, not the deps object.
-        const sharedCache = createInMemoryLiveCatalogCache();
-        const { deps: firstDeps, fetch } = makeHarness({ cache: sharedCache });
-        const { deps: secondDeps } = makeHarness({ cache: sharedCache, upstreamFetch: fetch.fetch });
-        fetch.responseFactory = async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            return new Response(JSON.stringify(livePayload()), { status: 200 });
-        };
+    it('treats non-boolean refresh values as false', async () => {
+        const { deps, calls } = makeHarness();
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest({ body: { refresh: 'yes' } }), res, deps);
 
-        const first = new FakeResponse();
-        const second = new FakeResponse();
-        await Promise.all([
-            handleProvidedLiveCatalogRequest(new FakeRequest(), first, firstDeps),
-            handleProvidedLiveCatalogRequest(new FakeRequest(), second, secondDeps),
-        ]);
-
-        expect(first.statusCode).to.equal(200);
-        expect(second.statusCode).to.equal(200);
-        expect(fetch.calls).to.have.lengthOf(1);
+        expect(res.statusCode).to.equal(200);
+        expect(calls).to.deep.equal([{ refresh: false }]);
     });
 
-    it('duplicate ids in the live payload keep the first maxOutputTokens value', () => {
-        const models = normalizeOpenRouterLiveModels({
-            data: [
-                { id: 'acme/dup', top_provider: { max_completion_tokens: 111 } },
-                { id: 'acme/dup', top_provider: { max_completion_tokens: 222 } },
-            ],
+    it('forwards refresh:true after checking the dedicated refresh rate limit', async () => {
+        const checkedBuckets: string[] = [];
+        const { deps, calls } = makeHarness({
+            rateLimiter: {
+                assertAndRecord: async (_uid, policy) => {
+                    checkedBuckets.push(policy.bucket);
+                },
+            } as ProvidedLiveCatalogDeps['rateLimiter'],
         });
-        const dup = models.find((m) => m.id === 'acme/dup');
-        // normalizeProviderModels keeps both rows; the max-output map is first-wins.
-        expect(models.filter((m) => m.id === 'acme/dup').every((m) => m.maxOutputTokens === 111)).to.equal(true);
-        expect(dup?.maxOutputTokens).to.equal(111);
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest({ body: { refresh: true } }), res, deps);
+
+        expect(res.statusCode).to.equal(200);
+        expect(calls).to.deep.equal([{ refresh: true }]);
+        expect(checkedBuckets).to.include(CATALOG_REFRESH_RATE_LIMIT.bucket);
     });
 
-    it('upstream 429 forwards the Retry-After header to the client (ENC-1042)', async () => {
-        const { deps, fetch } = makeHarness();
-        fetch.responseFactory = () =>
-            new Response(JSON.stringify({ error: { message: 'Slow down.' } }), {
-                status: 429,
-                headers: { 'Retry-After': '17' },
-            });
+    it('returns 429 when refresh:true exceeds the refresh rate limit', async () => {
+        const { deps, calls } = makeHarness({
+            rateLimiter: {
+                assertAndRecord: async (_uid, policy) => {
+                    if (policy.bucket === CATALOG_REFRESH_RATE_LIMIT.bucket) {
+                        throw codedError('resource-exhausted');
+                    }
+                },
+            } as ProvidedLiveCatalogDeps['rateLimiter'],
+        });
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest({ body: { refresh: true } }), res, deps);
 
+        expect(res.statusCode).to.equal(429);
+        expect(res.errorBody().error.code).to.equal('rate_limited');
+        expect(calls).to.have.lengthOf(0);
+    });
+
+    it('forwards upstream error status and Retry-After header', async () => {
+        const { deps } = makeHarness({}, {
+            kind: 'error',
+            status: 429,
+            message: 'Slow down.',
+            reason: 'models_upstream_error',
+            retryAfter: '17',
+        });
         const res = new FakeResponse();
         await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
 
@@ -437,84 +284,141 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         expect(res.headers['Retry-After']).to.equal('17');
     });
 
-    it('concurrent waiters share an upstream 401 with a single anonymous fetch (ENC-1072)', async () => {
-        const sharedCache = createInMemoryLiveCatalogCache();
-        const { deps: firstDeps, fetch } = makeHarness({ cache: sharedCache });
-        const { deps: secondDeps } = makeHarness({ cache: sharedCache, upstreamFetch: fetch.fetch });
-        fetch.responseFactory = async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            return new Response(JSON.stringify({ error: { message: 'Unauthorized.' } }), { status: 401 });
-        };
-
-        const first = new FakeResponse();
-        const second = new FakeResponse();
-        await Promise.all([
-            handleProvidedLiveCatalogRequest(new FakeRequest(), first, firstDeps),
-            handleProvidedLiveCatalogRequest(new FakeRequest(), second, secondDeps),
-        ]);
-
-        expect(first.statusCode).to.equal(401);
-        expect(second.statusCode).to.equal(401);
-        expect(first.errorBody().error.code).to.equal('upstream_error');
-        expect(second.errorBody().error.code).to.equal('upstream_error');
-        expect(fetch.calls).to.have.lengthOf(1);
-    });
-
-    it('normalization carries architecture.modality onto DiscoveredModel (ENC-1044 R1 #3)', () => {
-        const models = normalizeOpenRouterLiveModels(livePayload());
-        expect(models[0].modality).to.equal('text+image->text');
-        expect(models[1].modality).to.equal('text->text');
-        const noModality = normalizeOpenRouterLiveModels({
-            data: [{ id: 'acme/no-modality', pricing: { prompt: '0.000001', completion: '0.000002' } }],
+    it('maps internal build_in_progress 503 to unavailable with Retry-After', async () => {
+        const { deps } = makeHarness({}, {
+            kind: 'error',
+            status: 503,
+            message: 'Catalog is currently building.',
+            reason: 'build_in_progress',
         });
-        expect(noModality[0]).to.not.have.property('modality');
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+
+        expect(res.statusCode).to.equal(503);
+        expect(res.errorBody().error.code).to.equal('unavailable');
+        expect(res.headers['Retry-After']).to.equal('30');
     });
 
-    it('catalogModelFromLiveModel rejects a non-text modality and accepts text or absent modality (ENC-1044 R1 #3)', () => {
-        const base = {
-            id: 'acme/model',
-            name: 'Acme Model',
-            promptUsdPerMillion: 3,
-            completionUsdPerMillion: 15,
-        };
-        expect(catalogModelFromLiveModel({ ...base, modality: 'image->image' })).to.equal(undefined);
-        expect(catalogModelFromLiveModel({ ...base, modality: 'audio->audio' })).to.equal(undefined);
-        expect(catalogModelFromLiveModel({ ...base, modality: 'text->text' })?.modelId).to.equal('acme/model');
-        expect(catalogModelFromLiveModel({ ...base, modality: 'text+image->text' })?.modelId).to.equal('acme/model');
-        expect(catalogModelFromLiveModel(base)?.modelId).to.equal('acme/model');
-    });
-
-    it('catalogModelFromLiveModel rejects omitted prompt pricing and omitted completion pricing', () => {
-        expect(catalogModelFromLiveModel({ id: 'acme/a', name: 'A', completionUsdPerMillion: 15 })).to.equal(undefined);
-        expect(catalogModelFromLiveModel({ id: 'acme/a', name: 'A', promptUsdPerMillion: 3 })).to.equal(undefined);
-    });
-
-    it('createProvidedLiveModelResolver maps upstream fetch failures to unavailable (ENC-1044 R1 #11)', async () => {
-        const resolver = createProvidedLiveModelResolver({
-            upstreamFetch: (async () => {
-                throw new Error('network down');
-            }) as typeof fetch,
-            cache: createInMemoryLiveCatalogCache(),
-            nowMs: () => NOW,
+    it('returns 500 internal when catalogService throws unexpectedly', async () => {
+        const { deps } = makeHarness({
+            catalogService: {
+                async getCatalog() {
+                    throw new Error('unexpected boom');
+                },
+            },
         });
-        expect(await resolver.resolveLiveCatalogModel('alice', 'acme/special-model:free')).to.deep.equal({
+        const res = new FakeResponse();
+        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+
+        expect(res.statusCode).to.equal(500);
+        expect(res.errorBody().error.code).to.equal('internal');
+    });
+
+    it('falls back to a single /models fetch when cache is unavailable in the proxy resolver', async () => {
+        const { reader, calls } = makeFakeReader({
+            kind: 'error',
+            status: 503,
+            message: 'unavailable',
+            reason: 'cache_unavailable',
+        });
+        let fallbackCalls = 0;
+        const resolver = createProvidedLiveModelResolver(reader, (async () => {
+            fallbackCalls += 1;
+            return new Response(
+                JSON.stringify({
+                    data: [{ id: 'acme/m', name: 'M', pricing: { prompt: '0.000003', completion: '0.000015' } }],
+                }),
+                { status: 200 },
+            );
+        }) as typeof fetch);
+
+        const resolved = await resolver.resolveLiveCatalogModel('alice', 'acme/m');
+        expect(resolved.kind).to.equal('found');
+        expect(calls).to.deep.equal([{ refresh: false, allowBuild: false }]);
+        expect(fallbackCalls).to.equal(1);
+    });
+
+    it('maps proxy resolver fallback failures to unavailable', async () => {
+        const { reader } = makeFakeReader({
+            kind: 'error',
+            status: 503,
+            message: 'unavailable',
+            reason: 'cache_unavailable',
+        });
+        const resolver = createProvidedLiveModelResolver(reader, (async () => {
+            throw new Error('network down');
+        }) as typeof fetch);
+        expect(await resolver.resolveLiveCatalogModel('alice', 'acme/m')).to.deep.equal({
             kind: 'unavailable',
         });
     });
 
-    it('getDefaultProvidedLiveModelResolver is memoized (ENC-1044 R1 nit)', () => {
-        expect(getDefaultProvidedLiveModelResolver()).to.equal(getDefaultProvidedLiveModelResolver());
+    it('resolves a priced live text model from cached catalog without fallback fetch', async () => {
+        const { reader } = makeFakeReader();
+        let fallbackCalls = 0;
+        const resolver = createProvidedLiveModelResolver(reader, (async () => {
+            fallbackCalls += 1;
+            throw new Error('should not be called');
+        }) as typeof fetch);
+        const resolved = await resolver.resolveLiveCatalogModel('alice', 'acme/special-model:free');
+        expect(resolved.kind).to.equal('found');
+        expect(fallbackCalls).to.equal(0);
     });
 
-    it('empty upstream data array is malformed, not an empty success', async () => {
-        const { deps, fetch } = makeHarness();
-        fetch.responseFactory = () =>
-            new Response(JSON.stringify({ data: [] }), { status: 200 });
+    it('rejects image-only and audio-only modalities in catalogModelFromLiveModel', () => {
+        const base = { id: 'acme/m', name: 'M', promptUsdPerMillion: 3, completionUsdPerMillion: 15 };
+        expect(catalogModelFromLiveModel({ ...base, modality: 'image->image' })).to.equal(undefined);
+        expect(catalogModelFromLiveModel({ ...base, modality: 'audio->audio' })).to.equal(undefined);
+    });
 
-        const res = new FakeResponse();
-        await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);
+    it('accepts text, multimodal, and absent modalities in catalogModelFromLiveModel', () => {
+        const base = { id: 'acme/m', name: 'M', promptUsdPerMillion: 3, completionUsdPerMillion: 15 };
+        expect(catalogModelFromLiveModel({ ...base, modality: 'text->text' })?.modelId).to.equal('acme/m');
+        expect(catalogModelFromLiveModel({ ...base, modality: 'text+image->text' })?.modelId).to.equal('acme/m');
+        expect(catalogModelFromLiveModel(base)?.modelId).to.equal('acme/m');
+    });
 
-        expect(res.statusCode).to.equal(502);
-        expect(fetch.calls).to.have.lengthOf(1);
+    it('rejects omitted prompt pricing in catalogModelFromLiveModel', () => {
+        expect(catalogModelFromLiveModel({ id: 'acme/m', name: 'M', completionUsdPerMillion: 15 })).to.equal(undefined);
+    });
+
+    it('rejects omitted completion pricing in catalogModelFromLiveModel', () => {
+        expect(catalogModelFromLiveModel({ id: 'acme/m', name: 'M', promptUsdPerMillion: 3 })).to.equal(undefined);
+    });
+
+    it('re-exports normalizeOpenRouterLiveModels', () => {
+        expect(normalizeOpenRouterLiveModels({ data: [] })).to.deep.equal([]);
+    });
+
+    it('memoizes getDefaultProvidedLiveModelResolver', () => {
+        expect(getDefaultProvidedLiveModelResolver()).to.equal(getDefaultProvidedLiveModelResolver());
+    });
+});
+
+describe('handleRebuildOpenRouterCatalog (ENC-1082)', () => {
+    it('returns cleanly when scheduled rebuild skips due to build_in_progress', async () => {
+        const svc: Pick<OpenRouterCatalogService, 'rebuildScheduled'> = {
+            async rebuildScheduled() {
+                return { kind: 'error', status: 409, message: 'busy', reason: 'build_in_progress' };
+            },
+        };
+        await handleRebuildOpenRouterCatalog(svc);
+    });
+
+    it('throws preserving cause on non-lock scheduled rebuild failure', async () => {
+        const rootCause = new Error('boom');
+        const svc: Pick<OpenRouterCatalogService, 'rebuildScheduled'> = {
+            async rebuildScheduled() {
+                return { kind: 'error', status: 502, message: 'err', reason: 'partial_fanout_failure', cause: rootCause };
+            },
+        };
+        let caught: unknown;
+        try {
+            await handleRebuildOpenRouterCatalog(svc);
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(Error);
+        expect((caught as Error & { cause?: unknown }).cause).to.equal(rootCause);
     });
 });
