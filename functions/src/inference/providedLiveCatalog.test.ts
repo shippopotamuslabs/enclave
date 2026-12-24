@@ -242,6 +242,8 @@ describe('providedLiveCatalog (ENC-1042)', () => {
         const { deps, fetch } = makeHarness({
             upstreamKey: async () => { throw new KeyNotProvisionedError(); },
         });
+        // A warm cache must not bypass key resolution.
+        deps.cache.write([{ id: 'vendor/cached', name: 'Cached' }], NOW);
 
         const res = new FakeResponse();
         await handleProvidedLiveCatalogRequest(new FakeRequest(), res, deps);

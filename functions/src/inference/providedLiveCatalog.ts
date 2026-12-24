@@ -158,11 +158,9 @@ export async function handleProvidedLiveCatalogRequest(
         return;
     }
     try {
-        const cached = deps.cache.read(deps.nowMs());
-        if (cached !== undefined) {
-            res.status(200).json({ models: cached });
-            return;
-        }
+        // Resolve the caller's key before consulting the cache so an
+        // entitled caller without a provisioned key gets the same
+        // 403 on every instance, warm or cold.
         let rawKey: string;
         try {
             rawKey = (await deps.upstreamKey(uid)).rawKey;
@@ -172,6 +170,11 @@ export async function handleProvidedLiveCatalogRequest(
                 return;
             }
             throw error;
+        }
+        const cached = deps.cache.read(deps.nowMs());
+        if (cached !== undefined) {
+            res.status(200).json({ models: cached });
+            return;
         }
         const url = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models`;
         let upstream: Response;
