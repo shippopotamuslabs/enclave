@@ -443,6 +443,104 @@ class DefaultModelSyncHandlerTest {
             assertNull(dao.getDefault(ModelType.THINKING))
             val tombstone = dao.defaultsByModelType[ModelType.THINKING]
             assertEquals(true, tombstone?.deleted)
+            // Already-deleted incoming converges: no re-pend, incoming
+            // updated_at preserved (no push/pull churn).
+            assertEquals(0, tombstone?.pendingSync)
+            assertEquals(7L, tombstone?.updatedAt)
+        }
+
+    private fun thinkingSnapshot(
+        updatedAt: Long = 7L,
+        deleted: Boolean = false,
+        providedModelId: String = "catalog-thinking",
+    ): DocumentSnapshot =
+        doc(
+            "THINKING",
+            mapOf(
+                "source" to "PROVIDED",
+                "provided_model_id" to providedModelId,
+                "updated_at" to updatedAt,
+                "deleted" to deleted,
+            ),
+        )
+
+    @Test
+    fun `second deleted THINKING pull after tombstone push does not re-pend`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            val providedPort = FakeEnabledModelsPort()
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                        legacyThinkingCapture = captureUseCase(providedPort),
+                    ),
+                )
+            // First pull: live THINKING initiates the deletion.
+            val liveSnapshot = thinkingSnapshot()
+            val live = localHandler.fromFirestore(liveSnapshot)
+            assertNotNull(live)
+            localHandler.upsertLocal(live!!, liveSnapshot, overwrite = false)
+            val tombstone = dao.defaultsByModelType[ModelType.THINKING]
+            assertEquals(true, tombstone?.deleted)
             assertEquals(1, tombstone?.pendingSync)
+            val pushedAt = tombstone?.updatedAt
+            assertNotNull(pushedAt)
+
+            // Simulate the tombstone push: claim, then mark synced.
+            dao.claimPending()
+            dao.markSynced(listOf(ModelType.THINKING))
+            assertEquals(0, dao.defaultsByModelType[ModelType.THINKING]?.pendingSync)
+
+            // Pull the pushed deleted document again: it must converge.
+            val deletedSnapshot = thinkingSnapshot(updatedAt = pushedAt!!, deleted = true)
+            val deleted = localHandler.fromFirestore(deletedSnapshot)
+            assertNotNull(deleted)
+            localHandler.upsertLocal(deleted!!, deletedSnapshot, overwrite = false)
+
+            val row = dao.defaultsByModelType[ModelType.THINKING]
+            assertEquals(true, row?.deleted)
+            assertEquals(0, row?.pendingSync)
+            assertEquals(pushedAt, row?.updatedAt)
+        }
+
+    @Test
+    fun `older deleted THINKING document does not overwrite newer live local row`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            dao.upsert(
+                DefaultModelEntity(
+                    modelType = ModelType.THINKING,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "catalog-thinking-local",
+                    updatedAt = 100L,
+                    pendingSync = 1,
+                ),
+            )
+            val providedPort = FakeEnabledModelsPort()
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                        legacyThinkingCapture = captureUseCase(providedPort),
+                    ),
+                )
+            val snapshot = thinkingSnapshot(deleted = true)
+            val entity = localHandler.fromFirestore(snapshot)
+            assertNotNull(entity)
+
+            localHandler.upsertLocal(entity!!, snapshot, overwrite = false)
+
+            // Capture of the incoming ids still ran.
+            assertEquals(setOf("catalog-thinking"), providedPort.getState().enabledModelIds)
+            // The newer live local row survived untouched.
+            val row = dao.getDefault(ModelType.THINKING)
+            assertNotNull(row)
+            assertEquals(false, row?.deleted)
+            assertEquals("catalog-thinking-local", row?.providedModelId)
+            assertEquals(100L, row?.updatedAt)
+            assertEquals(1, row?.pendingSync)
         }
 }

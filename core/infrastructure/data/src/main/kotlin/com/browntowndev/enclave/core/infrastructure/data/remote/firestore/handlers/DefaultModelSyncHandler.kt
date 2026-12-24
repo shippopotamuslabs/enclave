@@ -117,13 +117,16 @@ internal class DefaultModelSyncHandler(
         // ENC-659: a legacy THINKING document is not stored as an
         // assignment. Its config is captured into that source's enabled
         // set (same rules as startup capture), then a deleted THINKING
-        // tombstone with pending_sync=1 replaces any local row so the
-        // next push soft-deletes the remote document through the normal
-        // mechanics. A capture failure throws before the tombstone write,
-        // leaving state for a later retry. Deleted THINKING documents
-        // (tombstones from another device) capture too (M-1): their
-        // config ids ride along on the tombstone, so skipping them would
-        // lose that capture forever.
+        // tombstone replaces any local row so the remote document ends
+        // deleted. A live incoming document initiates that deletion
+        // (pending_sync=1, fresh updated_at); an already-deleted incoming
+        // document converges in place (pending_sync=0, incoming
+        // updated_at preserved) so re-pulls never re-pend it. A capture
+        // failure throws before the tombstone write, leaving state for a
+        // later retry. Deleted THINKING documents (tombstones from
+        // another device) capture too (M-1): their config ids ride along
+        // on the tombstone, so skipping them would lose that capture
+        // forever.
         if (effectiveEntity.modelType == ModelType.THINKING) {
             return upsertLegacyThinking(effectiveEntity, doc)
         }
@@ -183,13 +186,31 @@ internal class DefaultModelSyncHandler(
                 "Skipping legacy THINKING capture for ${doc.id}: capture rejected the target id",
             )
         }
-        ctx.daos.defaultModelsDao.upsert(
-            entity.copy(
-                deleted = true,
-                pendingSync = 1,
-                updatedAt = System.currentTimeMillis(),
-            ),
-        )
+        // Guard: never let an older incoming THINKING document overwrite
+        // a newer live local row (capture above already ran on the
+        // incoming ids). Mirrors the normal path: log and report Applied.
+        val existing = ctx.daos.defaultModelsDao.getDefault(entity.modelType)
+        if (existing != null && existing.updatedAt >= entity.updatedAt) {
+            ctx.loggingPort.debug(
+                FirestoreSyncContext.TAG,
+                "DefaultModel ${entity.modelType.name} local is newer or same age, skipping remote update",
+            )
+            return UpsertLocalOutcome.Applied
+        }
+        // Already-deleted incoming: converge in place (pending_sync=0,
+        // incoming updated_at preserved) so re-pulls never re-pend it.
+        // Live incoming: we initiate the deletion (pending_sync=1, now).
+        val tombstone =
+            if (entity.deleted) {
+                entity.copy(deleted = true, pendingSync = 0)
+            } else {
+                entity.copy(
+                    deleted = true,
+                    pendingSync = 1,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            }
+        ctx.daos.defaultModelsDao.upsert(tombstone)
         return UpsertLocalOutcome.Applied
     }
 
