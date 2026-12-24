@@ -375,8 +375,10 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
-            assertEquals(5, section.enabledCount)
-            assertEquals(6, section.totalCount)
+            // Headline spans Provided (5 of 6 after toggle) + the one
+            // unseeded-enabled OpenRouter BYOK row.
+            assertEquals(6, section.enabledCount)
+            assertEquals(7, section.totalCount)
             assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled.not())
             assertTrue(section.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
         }
@@ -403,7 +405,7 @@ class ModelConfigurationViewModelTest {
             assertEquals("settings.enabledModels.toggle", request.operationName)
             assertEquals("Failed to update enabled model", request.userMessage)
             val section = viewModel.uiState.value.enabledModels
-            assertEquals(6, section.enabledCount)
+            assertEquals(7, section.enabledCount)
             assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled)
             assertEquals(null, section.blockedMessage)
         }
@@ -507,7 +509,7 @@ class ModelConfigurationViewModelTest {
 
             val section = viewModel.uiState.value.enabledModels
             assertEquals(listOf("deepseek/deepseek-chat-v3.1"), section.models.map { it.id })
-            assertEquals(6, section.enabledCount)
+            assertEquals(7, section.enabledCount)
         }
 
 

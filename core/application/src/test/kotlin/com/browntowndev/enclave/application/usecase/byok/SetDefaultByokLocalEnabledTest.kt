@@ -18,6 +18,7 @@ import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPo
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -25,6 +26,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -259,6 +261,63 @@ class SetDefaultByokLocalEnabledTest {
                     "Image generation slot requires a registered local model configuration.",
                 ),
                 outcome,
+            )
+            assertNull(defaultPort.getDefault(ModelType.IMAGE_GENERATION)?.localConfigId)
+        }
+
+    @Test
+    fun `pack flipping incomplete inside the lock clears declined decision`() =
+        runTest {
+            val configId = LocalModelConfigurationId(ModelPackTestFixtures.SD15_CONFIG_ID)
+            val localModelPort =
+                FakeLocalModelPort().apply {
+                    seedAssetForConfig(
+                        configId,
+                        localImageAsset(configId, LocalImageGenerationModelRegistry.SD15_QNN_SHA256),
+                    )
+                }
+            val verifier =
+                FakeModelPackVerifierPort().apply {
+                    completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                        ModelPackCompleteness(
+                            packId = ModelPackTestFixtures.PACK_ID,
+                            installedCount = 1,
+                            totalCount = 1,
+                            isComplete = true,
+                            members = emptyList(),
+                        )
+                }
+            val decisionPort = FakeOptionalPackDecisionPort()
+            val flippingPort =
+                VanishingLocalPort(FakeLocalEnabledModelsPort()) {
+                    verifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                        ModelPackCompleteness(
+                            packId = ModelPackTestFixtures.PACK_ID,
+                            installedCount = 0,
+                            totalCount = 1,
+                            isComplete = false,
+                            members = emptyList(),
+                        )
+                }
+            val useCase =
+                SetDefaultModelTestFixture(enabledModelsGuard = EnabledModelsGuard(FakeEnabledModelsPort(EnabledModelsState()))).apply {
+                    defaultModelRepository = defaultPort
+                    apiModelRepository = apiPort()
+                    localModelRepository = localModelPort
+                    gpuCapabilityPort = FakeGpuCapability().apply { localImageGenerationSupported = true }
+                    modelPackVerifierPort = verifier
+                    optionalPackDecisionPort = decisionPort
+                    byokEnabledModelsGuard = ByokEnabledModelsGuard(FakeByokEnabledModelsPort())
+                    localEnabledModelsGuard = LocalEnabledModelsGuard(flippingPort)
+                }.build()
+            decisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
+
+            val outcome = useCase(ModelType.IMAGE_GENERATION, DefaultModelTarget.Local(configId))
+
+            assertTrue(outcome is SetDefaultModelOutcome.PackNotComplete)
+            assertEquals(
+                OptionalPackDecision.NOT_CHOSEN,
+                decisionPort.getDecision(ModelPackTestFixtures.PACK_ID),
             )
             assertNull(defaultPort.getDefault(ModelType.IMAGE_GENERATION)?.localConfigId)
         }

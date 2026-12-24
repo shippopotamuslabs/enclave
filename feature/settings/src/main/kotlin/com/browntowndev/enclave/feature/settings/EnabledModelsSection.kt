@@ -80,6 +80,7 @@ internal fun EnabledModelsList(
         }
         enabledModelsSubsectionItems(
             models = state.byokModels,
+            totalCount = state.byokTotalCount,
             headerKey = "enabled-byok-header",
             keyPrefix = "byok-",
             header = {
@@ -93,6 +94,7 @@ internal fun EnabledModelsList(
         )
         enabledModelsSubsectionItems(
             models = state.localModels,
+            totalCount = state.localTotalCount,
             headerKey = "enabled-local-header",
             keyPrefix = "local-",
             header = {
@@ -107,14 +109,19 @@ internal fun EnabledModelsList(
     }
 }
 
+// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: a holder would scatter the subsection identity, counts, header, and toggle callback callers must unpack.
+@Suppress("LongParameterList")
 private fun LazyListScope.enabledModelsSubsectionItems(
     models: List<EnabledModelUi>,
+    totalCount: Int,
     headerKey: String,
     keyPrefix: String,
     header: @Composable () -> Unit,
     onToggle: (String, Boolean) -> Unit,
 ) {
-    if (models.isEmpty()) return
+    // Render the header whenever the unfiltered catalog is non-empty,
+    // even when search filters every row out.
+    if (totalCount == 0) return
     item(key = headerKey) {
         header()
     }

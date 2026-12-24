@@ -222,6 +222,12 @@ class SetDefaultModelUseCaseImpl
                 // rejected with the validator's outcome.
                 val validityRejection = localValidator.localTargetOutcome(modelType, target.configId)
                 if (validityRejection != SetDefaultModelOutcome.Success) {
+                    // Mirror the pre-lock PackNotComplete side effect so a
+                    // pack that flips incomplete inside the lock clears a
+                    // remembered decline the same way.
+                    if (validityRejection is SetDefaultModelOutcome.PackNotComplete) {
+                        packDecisionRecorder.clearDeclinedPackDecision(target.configId)
+                    }
                     return@withLock validityRejection
                 }
                 val rejection =

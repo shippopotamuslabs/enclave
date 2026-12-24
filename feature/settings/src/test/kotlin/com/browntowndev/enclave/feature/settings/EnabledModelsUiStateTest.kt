@@ -474,7 +474,9 @@ class EnabledModelsUiStateTest {
         assertTrue(state.models.isEmpty())
         assertTrue(state.byokModels.isEmpty())
         assertTrue(state.localModels.isEmpty())
-        assertEquals(3, state.totalCount)
+        // Headline totals span all three subsections, unfiltered.
+        assertEquals(7, state.totalCount)
+        assertEquals(7, state.enabledCount)
         assertEquals(2, state.byokTotalCount)
         assertEquals(2, state.localTotalCount)
     }
@@ -513,6 +515,86 @@ class EnabledModelsUiStateTest {
         assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
         assertEquals(2, state.byokModels.size)
         assertEquals(2, state.localModels.size)
+    }
+
+    @Test
+    fun `headline counts equal the sum across Provided BYOK and Local rows`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokState =
+                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-or-1"),
+                        isSeeded = true,
+                    ),
+                byokCatalog = byokCatalog,
+                localState =
+                    com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
+                        enabledConfigIds = setOf("loc-1"),
+                        isSeeded = true,
+                    ),
+                localCatalog = localCatalogEntries,
+            )
+
+        assertEquals(3, state.models.count { it.isEnabled })
+        assertEquals(1, state.byokEnabledCount)
+        assertEquals(1, state.localEnabledCount)
+        assertEquals(5, state.enabledCount)
+        assertEquals(
+            state.models.size + state.byokTotalCount + state.localTotalCount,
+            state.totalCount,
+        )
+        assertEquals(7, state.totalCount)
+    }
+
+    @Test
+    fun `BYOK and local rows carry price and context labels when data present`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+
+        val alpha = state.byokModels.single { it.id == "cfg-or-1" }
+        assertEquals("$1.00 in / $2.00 out per 1M tokens", alpha.priceLabel)
+        assertEquals("400,000 context", alpha.contextLabel)
+
+        val local = state.localModels.single { it.id == "loc-1" }
+        assertEquals("", local.priceLabel)
+        assertEquals("131,072 context", local.contextLabel)
+    }
+
+    @Test
+    fun `BYOK and local rows keep empty labels when price and context absent`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog =
+                    listOf(
+                        ByokEnabledModelCatalogEntry("cfg-x", "X", "openai/gpt-5", isMultimodal = false),
+                    ),
+                localCatalog =
+                    listOf(
+                        LocalEnabledModelCatalogEntry("loc-x", "X", "Qwen 3 8B"),
+                    ),
+            )
+
+        assertEquals("", state.byokModels.single().priceLabel)
+        assertEquals("", state.byokModels.single().contextLabel)
+        assertEquals("", state.localModels.single().contextLabel)
     }
 
     private fun byokCatalogIds(state: EnabledModelsUiState): List<String> = state.byokModels.map { it.id }

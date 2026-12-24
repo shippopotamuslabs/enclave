@@ -45,15 +45,6 @@ internal fun capabilityLabelFor(
     ).joinToString(" · ")
 
 /**
- * Builds the Enabled Models section state from the catalog, the persisted
- * allowlist, and the transient search/filter/sort state (ENC-644).
- *
- * The allowlist follows [EnabledModelsState] rules: an unseeded store falls
- * back to the roster default-enabled set (`defaultEnabledIds`), a seeded
- * store is authoritative even when empty.
- * Search matches name, id, and lab. Lab values come from the model id prefix.
- */
-/**
  * One OpenRouter BYOK configuration offered in the BYOK subsection (ENC-1045).
  * Price/context sort keys come from the saved configuration pricing and
  * context window; zero means unknown (sorts as cheapest/smallest).
@@ -82,6 +73,19 @@ internal data class LocalEnabledModelCatalogEntry(
 
 // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
+/**
+ * Builds the Enabled Models section state from the catalog, the persisted
+ * allowlist, and the transient search/filter/sort state (ENC-644).
+ *
+ * The allowlist follows [EnabledModelsState] rules: an unseeded store falls
+ * back to the roster default-enabled set (`defaultEnabledIds`), a seeded
+ * store is authoritative even when empty.
+ * Search matches name, id, and lab. Lab values come from the model id prefix.
+ * The headline [EnabledModelsUiState.enabledCount] /
+ * [EnabledModelsUiState.totalCount] span Provided, BYOK, and Local rows
+ * (unfiltered), so the headline moves with every subsection toggle;
+ * per-subsection counts stay separate.
+ */
 internal fun buildEnabledModelsUiState(
     enabledState: EnabledModelsState,
     transient: EnabledModelsTransientState,
@@ -108,6 +112,8 @@ internal fun buildEnabledModelsUiState(
         }
     val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
     val localSortableRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
+    val byokEnabledCount = byokSortableRows.count { it.ui.isEnabled }
+    val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
     return EnabledModelsUiState(
         tab = transient.tab,
         searchQuery = transient.searchQuery,
@@ -115,8 +121,10 @@ internal fun buildEnabledModelsUiState(
         labs = rows.map { it.ui.lab }.distinct().sorted(),
         sort = transient.sort,
         models = filtered.sortedByEnabledModelsSort(transient.sort).map { it.ui },
-        enabledCount = rows.count { it.ui.isEnabled },
-        totalCount = rows.size,
+        // Headline counts span all three subsections (unfiltered), so the
+        // headline moves with BYOK/Local toggles as well as Provided ones.
+        enabledCount = rows.count { it.ui.isEnabled } + byokEnabledCount + localEnabledCount,
+        totalCount = rows.size + byokSortableRows.size + localSortableRows.size,
         blockedMessage = transient.blockedMessage,
         byokModels =
             byokSortableRows
@@ -128,9 +136,9 @@ internal fun buildEnabledModelsUiState(
                 .filter { rowMatchesQuery(it.ui, query) }
                 .sortedByEnabledModelsSort(transient.sort)
                 .map { it.ui },
-        byokEnabledCount = byokSortableRows.count { it.ui.isEnabled },
+        byokEnabledCount = byokEnabledCount,
         byokTotalCount = byokSortableRows.size,
-        localEnabledCount = localSortableRows.count { it.ui.isEnabled },
+        localEnabledCount = localEnabledCount,
         localTotalCount = localSortableRows.size,
     )
 }
@@ -177,7 +185,7 @@ private fun providedSortableRows(
  * BYOK subsection rows (ENC-1045): unseeded enables every visible config,
  * seeded membership is authoritative (no starter curation).
  */
-internal fun buildByokEnabledModelRows(
+private fun buildByokEnabledModelRows(
     catalog: List<ByokEnabledModelCatalogEntry>,
     state: ByokEnabledModelsState,
     defaultModels: List<DefaultModelAssignment>,
@@ -190,8 +198,8 @@ internal fun buildByokEnabledModelRows(
                     id = entry.configId,
                     displayName = entry.displayName,
                     lab = entry.modelId,
-                    priceLabel = "",
-                    contextLabel = "",
+                    priceLabel = formatPriceLabel(entry.promptUsdPerMillion, entry.completionUsdPerMillion),
+                    contextLabel = formatContextLabel(entry.contextLength),
                     capabilityLabel = if (entry.isMultimodal) "Vision" else "",
                     isEnabled = entry.configId in effectiveIds,
                     assignedSlotLabels =
@@ -209,7 +217,7 @@ internal fun buildByokEnabledModelRows(
  * Local subsection rows (ENC-1045): same seeded/unseeded rules as
  * [buildByokEnabledModelRows].
  */
-internal fun buildLocalEnabledModelRows(
+private fun buildLocalEnabledModelRows(
     catalog: List<LocalEnabledModelCatalogEntry>,
     state: LocalEnabledModelsState,
     defaultModels: List<DefaultModelAssignment>,
@@ -223,7 +231,7 @@ internal fun buildLocalEnabledModelRows(
                     displayName = entry.displayName,
                     lab = entry.assetDisplayName,
                     priceLabel = "",
-                    contextLabel = "",
+                    contextLabel = formatContextLabel(entry.contextLength),
                     capabilityLabel = "",
                     isEnabled = entry.configId in effectiveIds,
                     assignedSlotLabels =
@@ -261,7 +269,7 @@ private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(sort: Enable
         EnabledModelsSortUi.CONTEXT -> sortedByDescending { it.contextSortKey }
     }
 
-internal data class SortableEnabledModelRow(
+private data class SortableEnabledModelRow(
     val ui: EnabledModelUi,
     val priceSortKey: Double,
     val contextSortKey: Int,

@@ -31,10 +31,12 @@ class ObserveByokEnabledModelsUseCase
  * Enables or disables one OpenRouter BYOK configuration (ENC-1045).
  *
  * Disabling is blocked when any slot still references the configuration.
- * When unseeded, the currently visible OpenRouter configuration ids unioned
- * with actively assigned API ids form the baseline in the same atomic write:
- * disabling X seeds with (visible - X), enabling seeds with all visible ids.
- * Enabling a seeded store skips the assignment read entirely.
+ * When unseeded, the currently visible OpenRouter configuration ids alone
+ * form the baseline in the same atomic write: disabling X seeds with
+ * (visible - X), enabling seeds with all visible ids. Assigned ids that
+ * are no longer visible stay outside the baseline — they are not
+ * protected from seeding. Enabling a seeded store skips the assignment
+ * read entirely.
  */
 class SetByokModelEnabledUseCase
     @Inject
@@ -70,16 +72,12 @@ class SetByokModelEnabledUseCase
                         return@withLock SetByokModelEnabledOutcome.BlockedByActiveAssignments(assignedSlots)
                     }
                 }
+                // Baseline is the visible OpenRouter set only (ENC-1045
+                // R2): intersecting assigned ids with that set adds
+                // nothing, and dangling assigned ids are not protected.
                 val unseededBaselineIds =
                     if (needsBaseline) {
-                        val openRouterConfigIds = visibleOpenRouterConfigIds()
-                        // Only OpenRouter assigned ids join the baseline
-                        // (ENC-1045 R1): an assigned non-OpenRouter config
-                        // is not part of the BYOK set and must not seed it.
-                        openRouterConfigIds +
-                            ByokEnabledModelsPolicy
-                                .assignedApiConfigIds(assignments = assignments)
-                                .filter { it in openRouterConfigIds }
+                        visibleOpenRouterConfigIds()
                     } else {
                         emptySet()
                     }
