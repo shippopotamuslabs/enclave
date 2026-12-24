@@ -47,35 +47,35 @@ open class EmbeddingProgressManager
 internal class SyncFailureLogTracker(
     private val loggingPort: LoggingPort,
 ) {
-    private var lastLoggedFailureKey: FailedWorkKey? = null
+    private val lastLoggedByPhase = mutableMapOf<SyncIndexingPhase, FailedWorkKey>()
 
     fun onSnapshot(snapshot: SyncIndexingSnapshot) {
+        if (snapshot !is SyncIndexingSnapshot.Failed) return
         val status = snapshot.status
-        if (status !is SyncIndexingStatus.Failed) {
-            lastLoggedFailureKey = null
-            return
-        }
         val key =
             FailedWorkKey(
                 phase = status.phase,
-                workId = snapshot.failedWorkId,
+                workId = snapshot.workId,
                 reason = status.reason,
             )
-        if (key == lastLoggedFailureKey) return
-        lastLoggedFailureKey = key
+        // WorkInfo.State.FAILED is terminal (any real retry gets a new UUID),
+        // so never clear entries when another worker's RUNNING or higher-precedence
+        // FAILED state temporarily shadows this phase.
+        if (lastLoggedByPhase[status.phase] == key) return
+        lastLoggedByPhase[status.phase] = key
         // SettingsUiStateAssemblerPart4 deliberately hides raw exception text
         // behind generic copy (ENC-1088), so log the persisted WorkInfo reason
-        // whenever a FAILED entry is observed across restarts (ENC-1040).
+        // as an operational observation when first seen across restarts (ENC-1040).
         loggingPort.warning(
             TAG,
-            "Observed failed ${status.phase} work id=${snapshot.failedWorkId} " +
-                "attempts=${snapshot.failedAttempts} reason=${status.reason ?: "<none>"}",
+            "Observed failed ${status.phase} work id=${snapshot.workId} " +
+                "attempts=${snapshot.attempts} reason=${status.reason ?: "<none>"}",
         )
     }
 
     private data class FailedWorkKey(
         val phase: SyncIndexingPhase,
-        val workId: UUID?,
+        val workId: UUID,
         val reason: String?,
     )
 
@@ -84,16 +84,19 @@ internal class SyncFailureLogTracker(
     }
 }
 
-internal data class SyncIndexingSnapshot(
-    val status: SyncIndexingStatus,
-    val failedWorkId: UUID? = null,
-    val failedAttempts: Int = 0,
-)
+internal sealed interface SyncIndexingSnapshot {
+    val status: SyncIndexingStatus
 
-internal fun computeSyncIndexingStatus(
-    initialInfos: List<WorkInfo>,
-    regenInfos: List<WorkInfo>,
-): SyncIndexingStatus = computeSyncIndexingSnapshot(initialInfos, regenInfos).status
+    data class Failed(
+        override val status: SyncIndexingStatus.Failed,
+        val workId: UUID,
+        val attempts: Int,
+    ) : SyncIndexingSnapshot
+
+    data class Other(
+        override val status: SyncIndexingStatus,
+    ) : SyncIndexingSnapshot
+}
 
 @Suppress("ReturnCount")
 internal fun computeSyncIndexingSnapshot(
@@ -102,49 +105,34 @@ internal fun computeSyncIndexingSnapshot(
 ): SyncIndexingSnapshot {
     val runningInitial = initialInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
     if (runningInitial != null) {
-        return SyncIndexingSnapshot(runningInitialStatus(runningInitial))
+        return SyncIndexingSnapshot.Other(runningInitialStatus(runningInitial))
     }
 
     val runningRegen = regenInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
     if (runningRegen != null) {
-        return SyncIndexingSnapshot(runningRegenStatus(runningRegen))
+        return SyncIndexingSnapshot.Other(runningRegenStatus(runningRegen))
     }
 
-    val failedInitial = initialInfos.firstOrNull { it.state == WorkInfo.State.FAILED }
-    if (failedInitial != null) {
-        val reason =
-            failedInitial.outputData
-                .getString(InitialSyncWorker.KEY_PROGRESS_STATUS)
-                ?.takeIf { it.isNotBlank() }
-        return SyncIndexingSnapshot(
-            status =
-                SyncIndexingStatus.Failed(
-                    phase = SyncIndexingPhase.CLOUD_SYNC,
-                    reason = reason,
-                ),
-            failedWorkId = failedInitial.id,
-            failedAttempts = failedInitial.runAttemptCount,
-        )
-    }
+    failedSnapshot(initialInfos, SyncIndexingPhase.CLOUD_SYNC, InitialSyncWorker.KEY_PROGRESS_STATUS)
+        ?.let { return it }
+    failedSnapshot(regenInfos, SyncIndexingPhase.EMBEDDING_INDEXING, EmbeddingRegenerationWorker.KEY_ERROR)
+        ?.let { return it }
 
-    val failedRegen = regenInfos.firstOrNull { it.state == WorkInfo.State.FAILED }
-    if (failedRegen != null) {
-        val reason =
-            failedRegen.outputData
-                .getString(EmbeddingRegenerationWorker.KEY_ERROR)
-                ?.takeIf { it.isNotBlank() }
-        return SyncIndexingSnapshot(
-            status =
-                SyncIndexingStatus.Failed(
-                    phase = SyncIndexingPhase.EMBEDDING_INDEXING,
-                    reason = reason,
-                ),
-            failedWorkId = failedRegen.id,
-            failedAttempts = failedRegen.runAttemptCount,
-        )
-    }
+    return SyncIndexingSnapshot.Other(SyncIndexingStatus.Idle)
+}
 
-    return SyncIndexingSnapshot(SyncIndexingStatus.Idle)
+private fun failedSnapshot(
+    infos: List<WorkInfo>,
+    phase: SyncIndexingPhase,
+    reasonKey: String,
+): SyncIndexingSnapshot.Failed? {
+    val failed = infos.firstOrNull { it.state == WorkInfo.State.FAILED } ?: return null
+    val reason = failed.outputData.getString(reasonKey)?.takeIf { it.isNotBlank() }
+    return SyncIndexingSnapshot.Failed(
+        status = SyncIndexingStatus.Failed(phase = phase, reason = reason),
+        workId = failed.id,
+        attempts = failed.runAttemptCount,
+    )
 }
 
 private fun runningInitialStatus(runningInitial: WorkInfo): SyncIndexingStatus.Running {

@@ -12,6 +12,11 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class EmbeddingProgressManagerTest {
+    private fun computeSyncIndexingStatus(
+        initialInfos: List<WorkInfo>,
+        regenInfos: List<WorkInfo>,
+    ): SyncIndexingStatus = computeSyncIndexingSnapshot(initialInfos, regenInfos).status
+
     private fun workInfo(
         state: WorkInfo.State,
         progress: Data = Data.EMPTY,
@@ -189,7 +194,7 @@ class EmbeddingProgressManagerTest {
     }
 
     @Test
-    fun `persisted failed work logs diagnostics once per failure and resets after idle`() {
+    fun `persisted failed work logs diagnostics once per work id even after shadowing`() {
         val failedId = UUID.randomUUID()
         val failedInfo =
             WorkInfo(
@@ -221,13 +226,56 @@ class EmbeddingProgressManagerTest {
         assertTrue(msg.contains("attempts=1"))
         assertTrue(msg.contains("Entitlement state unknown"))
 
-        // Duplicate emission with the same failed WorkInfo must not spam logs.
+        // Duplicate emission and temporary shadowing by RUNNING or Idle must not re-log the same work ID.
         tracker.onSnapshot(computeSyncIndexingSnapshot(listOf(failedInfo), listOf(workInfo(WorkInfo.State.ENQUEUED))))
-        assertEquals(1, loggingPort.warningCalls.size)
-
-        // Transitioning through Idle resets deduplication so a subsequent failure logs.
+        tracker.onSnapshot(computeSyncIndexingSnapshot(listOf(failedInfo), listOf(workInfo(WorkInfo.State.RUNNING))))
         tracker.onSnapshot(computeSyncIndexingSnapshot(emptyList(), emptyList()))
         tracker.onSnapshot(failedSnapshot)
+        assertEquals(1, loggingPort.warningCalls.size)
+
+        // A genuinely new failed work ID in the same phase logs again.
+        val nextFailedId = UUID.randomUUID()
+        val nextFailedInfo =
+            WorkInfo(
+                id = nextFailedId,
+                state = WorkInfo.State.FAILED,
+                tags = emptySet(),
+                outputData = Data.EMPTY,
+                progress = Data.EMPTY,
+                runAttemptCount = 3,
+                generation = 0,
+            )
+        tracker.onSnapshot(computeSyncIndexingSnapshot(listOf(nextFailedInfo), emptyList()))
         assertEquals(2, loggingPort.warningCalls.size)
+        val (_, nextMsg) = loggingPort.warningCalls.last()
+        assertTrue(nextMsg.contains(nextFailedId.toString()))
+        assertTrue(nextMsg.contains("attempts=3"))
+        assertTrue(nextMsg.contains("reason=<none>"))
+    }
+
+    @Test
+    fun `embedding indexing failure logs phase work id attempts and reason independently`() {
+        val regenId = UUID.randomUUID()
+        val regenFailed =
+            WorkInfo(
+                id = regenId,
+                state = WorkInfo.State.FAILED,
+                tags = emptySet(),
+                outputData = workDataOf(EmbeddingRegenerationWorker.KEY_ERROR to "Model missing"),
+                progress = Data.EMPTY,
+                runAttemptCount = 2,
+                generation = 0,
+            )
+        val loggingPort = FakeLoggingPort()
+        val tracker = SyncFailureLogTracker(loggingPort)
+
+        tracker.onSnapshot(computeSyncIndexingSnapshot(emptyList(), listOf(regenFailed)))
+
+        assertEquals(1, loggingPort.warningCalls.size)
+        val (_, msg) = loggingPort.warningCalls.single()
+        assertTrue(msg.contains("EMBEDDING_INDEXING"))
+        assertTrue(msg.contains(regenId.toString()))
+        assertTrue(msg.contains("attempts=2"))
+        assertTrue(msg.contains("Model missing"))
     }
 }
