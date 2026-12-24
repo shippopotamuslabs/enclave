@@ -607,4 +607,59 @@ describe('fetchPricingBatchWithRetry (ENC-1101)', () => {
         expect(outcome.kind).to.equal('ok');
         expect(sleeps).to.deep.equal([250, 500]);
     });
+
+    it('stops before a Retry-After sleep that would exceed the deadline (ENC-1101)', async () => {
+        const fakeNow = 1_000_000;
+        const sleeps: number[] = [];
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    return new Response('slow down', { status: 429, headers: { 'Retry-After': '60' } });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            PRICING_DEFAULT_MAX_RETRIES,
+            async (ms: number) => {
+                sleeps.push(ms);
+            },
+            { deadlineMs: fakeNow + 30_000, nowMs: () => fakeNow },
+        );
+        expect(outcome.kind).to.equal('error');
+        if (outcome.kind !== 'error') return;
+        expect(outcome.status).to.equal(429);
+        expect(calls).to.equal(1);
+        expect(sleeps).to.deep.equal([]);
+        const cause = outcome.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(429);
+        expect(cause.endpointIdCount).to.equal(1);
+    });
+
+    it('returns 502 without fetching when already past the deadline (ENC-1101)', async () => {
+        const fakeNow = 1_000_000;
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a', 'fal-ai/img-b'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    return new Response(pricingPayload(['fal-ai/img-a']), { status: 200 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            PRICING_DEFAULT_MAX_RETRIES,
+            noSleep,
+            { deadlineMs: fakeNow - 1, nowMs: () => fakeNow },
+        );
+        expect(outcome.kind).to.equal('error');
+        if (outcome.kind !== 'error') return;
+        expect(outcome.status).to.equal(502);
+        expect(calls).to.equal(0);
+        const cause = outcome.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(502);
+        expect(cause.body).to.equal(undefined);
+        expect(cause.endpointIdCount).to.equal(2);
+    });
 });
