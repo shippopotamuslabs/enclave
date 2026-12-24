@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
@@ -64,10 +65,7 @@ fun ChatTopBar(
             contentDescription = "Open history",
         )
         Box(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .clickable { modeExpanded = true },
+            modifier = Modifier.weight(1f),
             contentAlignment = Alignment.Center,
         ) {
             val chevronRotationState = animateFloatAsState(
@@ -78,11 +76,17 @@ fun ChatTopBar(
                 selectedMode = selectedMode,
                 selectedModeModelName = selectedModeModelName,
                 chevronRotationState = chevronRotationState,
+                onTitleClick = { modeExpanded = true },
+                onModelClick = onOtherClick,
             )
             ChatTopBarModeMenu(
                 expanded = modeExpanded,
                 onDismiss = { modeExpanded = false },
-                modeModelNames = modeModelNames,
+                menuState =
+                    ChatTopBarModeMenuState(
+                        selectedMode = selectedMode,
+                        modeModelNames = modeModelNames,
+                    ),
                 onModeChange = onModeChange,
                 onOtherClick = onOtherClick,
             )
@@ -107,11 +111,14 @@ private fun ChatTopBarModeTitle(
     selectedMode: ChatModeUi,
     selectedModeModelName: String?,
     chevronRotationState: androidx.compose.runtime.State<Float>,
+    onTitleClick: () -> Unit,
+    onModelClick: () -> Unit,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.clickable { onTitleClick() },
         ) {
             Text(
                 text = stringResource(selectedMode.displayNameRes),
@@ -126,67 +133,111 @@ private fun ChatTopBarModeTitle(
                 modifier = Modifier.graphicsLayer { rotationZ = chevronRotationState.value },
             )
         }
-        OptionalMutedSubtitle(
-            text = selectedModeModelName,
-            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-        )
+        // Direct picker entry (ENC-639 item 1): tapping the current model name
+        // opens the model picker without expanding the mode menu.
+        selectedModeModelName?.takeIf { it.isNotBlank() }?.let { modelName ->
+            Text(
+                text = modelName,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.clickable { onModelClick() },
+            )
+        }
     }
 }
+
+private class ChatTopBarModeMenuState(
+    val selectedMode: ChatModeUi,
+    val modeModelNames: Map<ChatModeUi, String?>,
+)
 
 @Composable
 private fun ChatTopBarModeMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
-    modeModelNames: Map<ChatModeUi, String?>,
+    menuState: ChatTopBarModeMenuState,
     onModeChange: (ChatModeUi) -> Unit,
     onOtherClick: () -> Unit,
 ) {
+    val selectedMode = menuState.selectedMode
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = false),
         modifier =
             Modifier
-                .width(200.dp)
+                .width(272.dp)
                 .enclaveMenuSurface(),
     ) {
         ChatModeUi.entries.filter { it != ChatModeUi.OTHER }.forEach { mode ->
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(
-                            stringResource(mode.displayNameRes),
-                            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = EnclaveThemeAccessor.colors.textPrimary,
-                        )
-                        OptionalMutedSubtitle(
-                            text = modeModelNames[mode],
-                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        )
-                    }
-                },
-                onClick = {
-                    onModeChange(mode)
-                    onDismiss()
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(mode.iconRes),
-                        contentDescription = null,
-                        tint = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                },
+            ChatTopBarModeMenuItem(
+                mode = mode,
+                menuState = menuState,
+                onModeChange = onModeChange,
+                onDismiss = onDismiss,
             )
         }
-        ChatTopBarOtherMenuItem(onOtherClick = onOtherClick, onDismiss = onDismiss)
+        ChatTopBarOtherMenuItem(
+            onOtherClick = onOtherClick,
+            onDismiss = onDismiss,
+            isSelected = selectedMode == ChatModeUi.OTHER,
+        )
     }
+}
+
+@Composable
+private fun ChatTopBarModeMenuItem(
+    mode: ChatModeUi,
+    menuState: ChatTopBarModeMenuState,
+    onModeChange: (ChatModeUi) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(
+                    stringResource(mode.displayNameRes),
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                )
+                OptionalMutedSubtitle(
+                    text = menuState.modeModelNames[mode],
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                )
+            }
+        },
+        onClick = {
+            onModeChange(mode)
+            onDismiss()
+        },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(mode.iconRes),
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        },
+        trailingIcon =
+            if (mode == menuState.selectedMode) {
+                {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected mode",
+                        tint = EnclaveThemeAccessor.colors.textPrimary,
+                    )
+                }
+            } else {
+                null
+            },
+    )
 }
 
 @Composable
 private fun ChatTopBarOtherMenuItem(
     onOtherClick: () -> Unit,
     onDismiss: () -> Unit,
+    isSelected: Boolean = false,
 ) {
     DropdownMenuItem(
         text = {
@@ -209,11 +260,19 @@ private fun ChatTopBarOtherMenuItem(
             )
         },
         trailingIcon = {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = EnclaveThemeAccessor.colors.textMuted,
-            )
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Selected mode",
+                    tint = EnclaveThemeAccessor.colors.textPrimary,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
         },
     )
 }

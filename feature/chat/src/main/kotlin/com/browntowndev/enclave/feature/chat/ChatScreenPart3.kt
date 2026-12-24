@@ -3,7 +3,9 @@ package com.browntowndev.enclave.feature.chat
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentPickerChrome
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionTab
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomSheet
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
@@ -59,6 +61,8 @@ internal fun ChatOverlays(
             ttsAssets = emptyList(),
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
+            initialTab = AssignmentSelectionTab.Provided,
+            chrome = AssignmentPickerChrome.Chat,
             onDismiss = onDismissModelOverrideSheet,
             onSelect = onModelOverrideSelected,
         )
