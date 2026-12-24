@@ -499,8 +499,18 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         await expectLedgerUntouched(harness);
     });
 
-    it('non-string credentialId falls to Provided validation 400, not a crash', async () => {
+    it('non-string credentialId is a BYOK 400, not a fall-through to Provided (ENC-1021)', async () => {
         const harness = await makeHarness();
+        const inner = harness.deps.byokStore!;
+        let getCalls = 0;
+        harness.deps.byokStore = {
+            put: (uid, record) => inner.put(uid, record),
+            get: async (uid, id) => {
+                getCalls += 1;
+                return inner.get(uid, id);
+            },
+            delete: (uid, id) => inner.delete(uid, id),
+        };
         const res = await run(
             byokRequest({
                 credentialId: 42,
@@ -512,6 +522,8 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         );
         expect(res.statusCode).to.equal(400);
         expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(res.errorBody().error.message).to.equal('Invalid BYOK proxy request.');
+        expect(getCalls).to.equal(0);
         expect(harness.fetch.calls).to.have.lengthOf(0);
         expect(harness.kmsUnwraps()).to.equal(0);
         expect(harness.upstreamKeyCalls()).to.equal(0);
@@ -550,8 +562,156 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         await expectLedgerUntouched(harness);
     });
 
-    it('non-string credentialId with a valid Provided body executes the metered Provided branch', async () => {
+    it('non-string credentialId with a valid Provided body is a BYOK 400 and never meters (ENC-1021)', async () => {
         const harness = await makeHarness();
+        const inner = harness.deps.byokStore!;
+        let getCalls = 0;
+        harness.deps.byokStore = {
+            put: (uid, record) => inner.put(uid, record),
+            get: async (uid, id) => {
+                getCalls += 1;
+                return inner.get(uid, id);
+            },
+            delete: (uid, id) => inner.delete(uid, id),
+        };
+        const innerMeter = harness.deps.usageMeter;
+        let meterCalls = 0;
+        harness.deps.usageMeter = {
+            reserveTokens: async (input) => {
+                meterCalls += 1;
+                return innerMeter.reserveTokens(input);
+            },
+            reserveCompute: async (input) => {
+                meterCalls += 1;
+                return innerMeter.reserveCompute(input);
+            },
+            settleUsage: async (input) => {
+                meterCalls += 1;
+                return innerMeter.settleUsage(input);
+            },
+            releaseUsage: async (input) => {
+                meterCalls += 1;
+                return innerMeter.releaseUsage(input);
+            },
+        };
+        const res = await run(
+            byokRequest({
+                credentialId: 42,
+                model: 'openai/gpt-5',
+                messages: [{ role: 'user', content: 'hi' }],
+            }),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(res.errorBody().error.message).to.equal('Invalid BYOK proxy request.');
+        expect(getCalls).to.equal(0);
+        expect(meterCalls).to.equal(0);
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('malformed-present credentialId values are BYOK 400 with zero store/ledger/KMS/upstream calls (ENC-1021)', async () => {
+        const harness = await makeHarness();
+        const inner = harness.deps.byokStore!;
+        let getCalls = 0;
+        harness.deps.byokStore = {
+            put: (uid, record) => inner.put(uid, record),
+            get: async (uid, id) => {
+                getCalls += 1;
+                return inner.get(uid, id);
+            },
+            delete: (uid, id) => inner.delete(uid, id),
+        };
+        const innerMeter = harness.deps.usageMeter;
+        let meterCalls = 0;
+        harness.deps.usageMeter = {
+            reserveTokens: async (input) => {
+                meterCalls += 1;
+                return innerMeter.reserveTokens(input);
+            },
+            reserveCompute: async (input) => {
+                meterCalls += 1;
+                return innerMeter.reserveCompute(input);
+            },
+            settleUsage: async (input) => {
+                meterCalls += 1;
+                return innerMeter.settleUsage(input);
+            },
+            releaseUsage: async (input) => {
+                meterCalls += 1;
+                return innerMeter.releaseUsage(input);
+            },
+        };
+        const malformed: { label: string; credentialId: unknown }[] = [
+            { label: 'null', credentialId: null },
+            { label: '123', credentialId: 123 },
+            { label: '{}', credentialId: {} },
+            { label: '[]', credentialId: [] },
+            { label: "''", credentialId: '' },
+        ];
+        for (const { label, credentialId } of malformed) {
+            const res = await run(
+                byokRequest({
+                    credentialId,
+                    provider: 'openai',
+                    path: '/chat/completions',
+                    body: { model: 'gpt-5' },
+                }),
+                harness.deps,
+            );
+            expect(res.statusCode, label).to.equal(400);
+            expect(res.errorBody().error.code, label).to.equal('invalid_request');
+            expect(res.errorBody().error.message, label).to.equal(
+                'Invalid BYOK proxy request.',
+            );
+        }
+        expect(getCalls).to.equal(0);
+        expect(meterCalls).to.equal(0);
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('malformed-present credentialId gets BYOK gate wording on 401 (ENC-1021)', async () => {
+        const harness = await makeHarness();
+        const res = await run(
+            byokRequest(
+                {
+                    credentialId: null,
+                    provider: 'openai',
+                    path: '/chat/completions',
+                    body: { model: 'gpt-5' },
+                },
+                {},
+            ),
+            harness.deps,
+        );
+        expect(res.statusCode).to.equal(401);
+        expect(res.errorBody().error.code).to.equal('unauthenticated');
+        expect(res.errorBody().error.message).to.equal(
+            'User must be logged in to use BYOK proxy.',
+        );
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(harness.kmsUnwraps()).to.equal(0);
+        await expectLedgerUntouched(harness);
+    });
+
+    it('absent credentialId executes the metered Provided branch with zero BYOK store calls (ENC-1021)', async () => {
+        const harness = await makeHarness();
+        const inner = harness.deps.byokStore!;
+        let getCalls = 0;
+        harness.deps.byokStore = {
+            put: (uid, record) => inner.put(uid, record),
+            get: async (uid, id) => {
+                getCalls += 1;
+                return inner.get(uid, id);
+            },
+            delete: (uid, id) => inner.delete(uid, id),
+        };
         const upstreamBody = {
             id: 'chatcmpl-1',
             choices: [{ message: { role: 'assistant', content: 'hello' } }],
@@ -564,7 +724,6 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
             });
         const res = await run(
             byokRequest({
-                credentialId: 42,
                 model: 'openai/gpt-5',
                 messages: [{ role: 'user', content: 'hi' }],
             }),
@@ -576,6 +735,7 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         expect(harness.fetch.calls[0].url).to.equal(
             'https://openrouter.ai/api/v1/chat/completions',
         );
+        expect(getCalls).to.equal(0);
         expect(harness.upstreamKeyCalls()).to.equal(1);
         expect(harness.kmsUnwraps()).to.equal(0);
         const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
