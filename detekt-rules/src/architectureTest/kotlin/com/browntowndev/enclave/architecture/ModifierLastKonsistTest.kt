@@ -843,8 +843,10 @@ class ModifierLastKonsistTest {
                     "lot(prompt:InFeatureOptionalPackPromptUi?=,actions:InFeatureOptionalPackAc" +
                     "tions=,modifier:Modifier=Modifier,topPadding:Dp=0.dp)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveActionRow(title:" +
-                    "String=,icon:ImageVector=,onClick:()->Unit=,modifier:Modifier=Modifier,ena" +
-                    "bled:Boolean=true)",
+                    "String=,icon:ImageVector?=null,onClick:()->Unit=,modifier:Modifier=Modifier,ena" +
+                    "bled:Boolean=true,titleColor:Color=MaterialTheme.colorScheme.onSurface," +
+                    "containerColor:Color=MaterialTheme.colorScheme.surface,leadingContent:(()" +
+                    "->Unit)?=null)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveAlbumSelectionRo" +
                     "w(name:String=,itemCount:Int=,onClick:()->Unit=,modifier:Modifier=Modifier" +
                     ",coverUri:String?=null,coverMediaType:AlbumMediaTypeUi?=null)",
@@ -861,7 +863,9 @@ class ModifierLastKonsistTest {
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge(label:Stri" +
                     "ng=,modifier:Modifier=Modifier,containerColor:Color=MaterialTheme.colorSch" +
                     "eme.surfaceVariant,contentColor:Color=MaterialTheme.colorScheme.onSurfaceV" +
-                    "ariant)",
+                    "ariant,textStyle:TextStyle?=null,shape:Shape=EnclaveThemeAccessor.shapes.pa" +
+                    "nel,contentPadding:PaddingValues=PaddingValues(horizontal=8.dp,vertical=4" +
+                    ".dp))",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox(checked" +
                     ":Boolean=,onCheckedChange:((Boolean)->Unit)?=,modifier:Modifier=Modifier,e" +
                     "nabled:Boolean=true,uncheckedColor:Color=EnclaveThemeAccessor.colors.textM" +
@@ -946,8 +950,8 @@ class ModifierLastKonsistTest {
                     "=99)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSurface(modifier" +
                     ":Modifier=Modifier,color:Color=MaterialTheme.colorScheme.surface,shape:Sha" +
-                    "pe=EnclaveThemeAccessor.shapes.panel,borderColor:Color?=null,withShadow:Bo" +
-                    "olean=false,outlined:Boolean=false,content:BoxScope.()->Unit=)",
+                    "pe=EnclaveThemeAccessor.shapes.panel,borderColor:Color?=null,outlined:Boole" +
+                    "an=false,content:BoxScope.()->Unit=)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow" +
                     "(onDelete:()->Unit=,modifier:Modifier=Modifier,gesturesEnabled:Boolean=tru" +
                     "e,deleteContentDescription:String=\"Delete\",content:()->Unit=)",

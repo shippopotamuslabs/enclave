@@ -4,17 +4,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 
 /**
- * Grouped settings surface driven by the spec surface policy (ENC-39):
- * borderless tonal surface under Tonal unless [outlined]; bordered with the
- * hard shadow under Neo, exactly as before.
+ * Grouped settings surface on the Material 3 [Card] primitive (ENC-1069):
+ * spec panel (medium) shape, borderless `surface` fill per UI_DESIGN_SPEC
+ * §2; [outlined] draws the 1dp outline-role border (`outlineVariant`, the
+ * bridge's `borderSubtle` tier) exactly as the former spec surface resolved
+ * it. The former hard shadow drew only under the deleted Neo family, so the
+ * filled card is shadowless as rendered today. The inner column keeps the
+ * former full-width extent.
  */
 @Composable
 fun EnclavePanel(
@@ -22,19 +29,18 @@ fun EnclavePanel(
     outlined: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
-                    withShadow = true,
-                    shadowColor = enclaveShadowColor(),
-                    shadowOffset = enclaveButtonShadowOffset(),
-                    outlined = outlined,
-                ),
-        content = content,
-    )
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = EnclaveThemeAccessor.shapes.panel,
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        border = enclaveOutlinedBorder(outlined = outlined, color = null),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
 }
 
 /** Stacks standalone neo rows/cards with consistent vertical spacing between sections. */

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,14 +16,17 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Chooser-sheet standard (ENC-1146): action rows live in a grouped rounded
@@ -32,20 +34,29 @@ import androidx.compose.ui.unit.dp
  * row carries a 24dp leading icon slot, a title, an optional one-line muted
  * subtitle, and a trailing chevron (row navigates) or check (row is the
  * current selection). No chooser-sheet action renders as a naked text line.
+ *
+ * ENC-1069: the container is the Material 3 [Surface] primitive at the
+ * spec panel shape with the former `surfaceVariant` fill; the
+ * shape clip keeps row ripples inside the group corners exactly as the
+ * former clip+background did. Rows keep the shared scaffold below (48dp
+ * minimum, 16dp/12dp padding): `selectable` needs a selected state this API
+ * does not carry, and ListItem's 56dp-plus min-heights/slots would move
+ * every row — so clickability stays a conditional `clickable` (button role)
+ * on the scaffold, and non-clickable rows carry no role at all.
  */
 @Composable
 fun EnclaveChooserGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        content = content,
-    )
+    Surface(
+        modifier = modifier.fillMaxWidth().clip(EnclaveThemeAccessor.shapes.panel),
+        shape = EnclaveThemeAccessor.shapes.panel,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Column(content = content)
+    }
 }
 
 /** Hairline divider between rows inside an [EnclaveChooserGroup]. */
@@ -110,7 +121,12 @@ fun EnclaveChooserCheck(modifier: Modifier = Modifier) {
     )
 }
 
-/** Shared chooser-row chrome: full-width 48dp-min row, 16/12dp padding, 12dp gaps, leading slot. */
+/**
+ * Shared chooser-row chrome: full-width 48dp-min row, 16/12dp padding, 12dp
+ * gaps, leading slot (ENC-1069: conditional `clickable` with an explicit
+ * button role; a null [onClick] leaves the row fully non-interactive — no
+ * semantics role, no ripple).
+ */
 @Composable
 private fun EnclaveChooserRowScaffold(
     modifier: Modifier = Modifier,
@@ -123,8 +139,13 @@ private fun EnclaveChooserRowScaffold(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(role = Role.Button, onClick = onClick)
+                    } else {
+                        Modifier
+                    },
+                ).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
