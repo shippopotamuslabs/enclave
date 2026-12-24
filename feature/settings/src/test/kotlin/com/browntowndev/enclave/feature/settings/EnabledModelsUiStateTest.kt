@@ -197,7 +197,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals(listOf("Fast"), state.models.single { it.id == "openai/gpt-5" }.assignedSlotLabels)
+        assertEquals(listOf("Default"), state.models.single { it.id == "openai/gpt-5" }.assignedSlotLabels)
         assertTrue(state.models.single { it.id == "deepseek/deepseek-chat-v3.1" }.assignedSlotLabels.isEmpty())
     }
 
@@ -330,7 +330,7 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalog,
             )
 
-        assertEquals(listOf("Fast"), state.localModels.single { it.id == "loc-1" }.assignedSlotLabels)
+        assertEquals(listOf("Default"), state.localModels.single { it.id == "loc-1" }.assignedSlotLabels)
         assertEquals(1, state.localEnabledCount)
         assertEquals(2, state.localTotalCount)
         assertTrue(!state.localModels.single { it.id == "loc-2" }.isEnabled)

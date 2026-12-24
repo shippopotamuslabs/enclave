@@ -140,10 +140,7 @@ fun ModelConfigurationScreen(
     }
 }
 
-private val generalChatTypes = listOf(ModelTypeUi.FAST, ModelTypeUi.THINKING)
-
-private val crewModeTypes =
-    listOf(ModelTypeUi.DRAFT_ONE, ModelTypeUi.DRAFT_TWO, ModelTypeUi.MAIN, ModelTypeUi.FINAL_SYNTHESIS)
+private val generalChatTypes = listOf(ModelTypeUi.DEFAULT)
 
 private val audioTypes = listOf(ModelTypeUi.TTS, ModelTypeUi.LIVE_VOICE)
 
@@ -178,17 +175,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ModelAssignmentsList(
                 onEditAssignment = { onShowAssignmentDialog(true, it) },
                 isLoading = isLoading,
                 shimmer = shimmer,
-                skeletonCount = 2,
-            )
-        }
-        item {
-            DefaultAssignmentsCard(
-                title = "Crew Mode",
-                assignments = uiState.assignments.assignments.filter { it.modelType in crewModeTypes },
-                onEditAssignment = { onShowAssignmentDialog(true, it) },
-                isLoading = isLoading,
-                shimmer = shimmer,
-                skeletonCount = 4,
+                skeletonCount = 1,
             )
         }
         item {
@@ -319,7 +306,7 @@ private fun AssignmentDialogSection(
  * non-null for any asset whose registry descriptor or catalog config id
  * identifies a diffusion pack, so an image model never leaks into a chat
  * picker because its persisted SHA drifted from the registry pin. Chat slots
- * (Fast, Thinking, Crew Mode drafts/Main/Final) list only non-diffusion
+ * (Default, Crew Mode drafts/Main/Final) list only non-diffusion
  * assets; image slots list only diffusion assets serving that slot — declared
  * assignments win where present (Juggernaut catalogs as Image Edit only),
  * otherwise the registry's assignable slots for the pack decide; every other

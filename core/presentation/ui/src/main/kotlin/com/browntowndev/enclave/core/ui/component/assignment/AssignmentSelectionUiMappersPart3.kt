@@ -26,8 +26,6 @@ fun AssignmentModelTypeUi.toDomain(): com.browntowndev.enclave.domain.model.infe
         AssignmentModelTypeUi.DRAFT_TWO -> com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_TWO
         AssignmentModelTypeUi.MAIN -> com.browntowndev.enclave.domain.model.inference.ModelType.MAIN
         AssignmentModelTypeUi.DEFAULT -> com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT
-        AssignmentModelTypeUi.FAST -> com.browntowndev.enclave.domain.model.inference.ModelType.FAST
-        AssignmentModelTypeUi.THINKING -> com.browntowndev.enclave.domain.model.inference.ModelType.THINKING
         AssignmentModelTypeUi.FINAL_SYNTHESIS -> com.browntowndev.enclave.domain.model.inference.ModelType.FINAL_SYNTHESIS
         else -> toDomainMedia()
     }

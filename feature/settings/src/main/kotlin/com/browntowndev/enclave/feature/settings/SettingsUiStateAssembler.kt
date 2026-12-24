@@ -574,7 +574,14 @@ class SettingsUiStateAssembler
         ): List<DefaultModelAssignmentUi> {
             val byModelType = defaultModels.associateBy { it.modelType }
             return VISIBLE_MODEL_ASSIGNMENT_TYPES.map { modelType ->
-                byModelType[modelType]
+                val domainAssignment =
+                    byModelType[modelType]
+                        ?: if (modelType == ModelType.DEFAULT) {
+                            legacyDefaultAssignment(byModelType)
+                        } else {
+                            null
+                        }
+                domainAssignment
                     ?.let { assignment ->
                         assignment.toUi(
                             isMultimodal =
@@ -645,15 +652,17 @@ class SettingsUiStateAssembler
             )
         }
 
+        // Legacy FAST/THINKING rows converge on the single DEFAULT slot (ENC-649);
+        // crew seats are edited in-chat, so they stay out of Settings state.
+        private fun legacyDefaultAssignment(
+            byModelType: Map<ModelType, DefaultModelAssignment>,
+        ): DefaultModelAssignment? =
+            byModelType[ModelType.FAST] ?: byModelType[ModelType.THINKING]
+
         private companion object {
             val VISIBLE_MODEL_ASSIGNMENT_TYPES =
                 listOf(
-                    ModelType.FAST,
-                    ModelType.THINKING,
-                    ModelType.DRAFT_ONE,
-                    ModelType.DRAFT_TWO,
-                    ModelType.MAIN,
-                    ModelType.FINAL_SYNTHESIS,
+                    ModelType.DEFAULT,
                     ModelType.TTS,
                     ModelType.LIVE_VOICE,
                     ModelType.IMAGE_GENERATION,

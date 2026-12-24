@@ -50,8 +50,7 @@ internal fun selectableLocalAssetsForSlot(
                 }
             }
         }
-        ModelTypeUi.FAST,
-        ModelTypeUi.THINKING,
+        ModelTypeUi.DEFAULT,
         ModelTypeUi.MAIN,
         ModelTypeUi.DRAFT_ONE,
         ModelTypeUi.DRAFT_TWO,

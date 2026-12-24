@@ -91,10 +91,10 @@ class DefaultModelAssignmentUiMapperTest {
     fun `API assignment row shows preset provider and model id`() {
         val display =
             DefaultModelAssignmentUi(
-                modelType = ModelTypeUi.FAST,
+                modelType = ModelTypeUi.DEFAULT,
                 source = ModelSourceUi.API,
                 currentModelName = "OpenRouter",
-                displayLabel = "Fast",
+                displayLabel = "Default",
                 providerName = "OpenRouter",
                 presetName = "Default Preset",
                 modelId = "stepfun/step-3.7-flash",
@@ -154,5 +154,25 @@ class DefaultModelAssignmentUiMapperTest {
         assertEquals("Grok TTS", display.presetName)
         assertEquals("xAI", display.providerName)
         assertEquals("eve", display.modelName)
+    }
+
+    @Test
+    fun `legacy fast and thinking assignments converge on the default ui slot`() {
+        val fast =
+            DefaultModelAssignment(
+                modelType = ModelType.FAST,
+                displayName = "Legacy Fast",
+            ).toUi()
+        val thinking =
+            DefaultModelAssignment(
+                modelType = ModelType.THINKING,
+                displayName = "Legacy Thinking",
+            ).toUi()
+
+        assertEquals(ModelTypeUi.DEFAULT, fast.modelType)
+        assertEquals(ModelTypeUi.DEFAULT, thinking.modelType)
+        assertEquals("Default", fast.displayLabel)
+        assertEquals("Default", thinking.displayLabel)
+        assertEquals(ModelType.DEFAULT, ModelTypeUi.DEFAULT.toDomain())
     }
 }

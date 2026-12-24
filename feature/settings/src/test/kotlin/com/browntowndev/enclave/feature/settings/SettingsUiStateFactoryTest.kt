@@ -197,16 +197,16 @@ class SettingsUiStateFactoryTest {
                 defaultModels =
                     listOf(
                         DefaultModelAssignment(
-                            modelType = ModelType.FAST,
-                            displayName = "Gemma Fast",
+                            modelType = ModelType.DEFAULT,
+                            displayName = "Gemma Default",
                         ),
                     ),
             )
 
-        val fast =
-            state.assignments.assignments.single { it.modelType == ModelTypeUi.FAST }
-        assertEquals("Fast", fast.displayLabel)
-        assertEquals("Gemma Fast", fast.currentModelName)
+        val default =
+            state.assignments.assignments.single { it.modelType == ModelTypeUi.DEFAULT }
+        assertEquals("Default", default.displayLabel)
+        assertEquals("Gemma Default", default.currentModelName)
 
         val tts =
             state.assignments.assignments.single { it.modelType == ModelTypeUi.TTS }
@@ -217,6 +217,76 @@ class SettingsUiStateFactoryTest {
             state.assignments.assignments.single { it.modelType == ModelTypeUi.VISION }
         assertEquals("Vision (API)", vision.displayLabel)
         assertEquals("None Assigned", vision.currentModelName)
+    }
+
+    @Test
+    fun `visible assignments contain only the default chat slot`() {
+        val state =
+            factory.create(
+                localAssets = emptyList(),
+                defaults = defaultFactoryArgs(),
+                defaultModels =
+                    listOf(
+                        DefaultModelAssignment(
+                            modelType = ModelType.FAST,
+                            displayName = "Legacy Fast",
+                        ),
+                        DefaultModelAssignment(
+                            modelType = ModelType.THINKING,
+                            displayName = "Legacy Thinking",
+                        ),
+                        DefaultModelAssignment(
+                            modelType = ModelType.DRAFT_ONE,
+                            displayName = "Crew Draft",
+                        ),
+                        DefaultModelAssignment(
+                            modelType = ModelType.MAIN,
+                            displayName = "Crew Main",
+                        ),
+                    ),
+            )
+
+        assertEquals(
+            listOf(
+                ModelTypeUi.DEFAULT,
+                ModelTypeUi.TTS,
+                ModelTypeUi.LIVE_VOICE,
+                ModelTypeUi.IMAGE_GENERATION,
+                ModelTypeUi.IMAGE_EDIT,
+                ModelTypeUi.VIDEO_GENERATION,
+                ModelTypeUi.IMAGE_TO_VIDEO,
+                ModelTypeUi.VISION,
+            ),
+            state.assignments.assignments.map { it.modelType },
+        )
+        val default =
+            state.assignments.assignments.single { it.modelType == ModelTypeUi.DEFAULT }
+        assertEquals("Default", default.displayLabel)
+        assertEquals("Legacy Fast", default.currentModelName)
+    }
+
+    @Test
+    fun `live default assignment wins over legacy fast assignment`() {
+        val state =
+            factory.create(
+                localAssets = emptyList(),
+                defaults = defaultFactoryArgs(),
+                defaultModels =
+                    listOf(
+                        DefaultModelAssignment(
+                            modelType = ModelType.FAST,
+                            displayName = "Legacy Fast",
+                        ),
+                        DefaultModelAssignment(
+                            modelType = ModelType.DEFAULT,
+                            displayName = "Live Default",
+                        ),
+                    ),
+            )
+
+        val default =
+            state.assignments.assignments.single { it.modelType == ModelTypeUi.DEFAULT }
+        assertEquals("Live Default", default.currentModelName)
     }
 
     // endregion

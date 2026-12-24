@@ -415,8 +415,6 @@ enum class AssignmentModelTypeUi {
     DRAFT_TWO,
     MAIN,
     DEFAULT,
-    FAST,
-    THINKING,
     FINAL_SYNTHESIS,
     TTS,
     LIVE_VOICE,
