@@ -11,16 +11,16 @@ import {
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
-import {
-    DiscoveredModel,
-    normalizeProviderModels,
-    UPSTREAM_ERROR_MESSAGE,
-    upstreamErrorMessage,
-} from './byokModelDiscovery';
-import { isRecord, nonNegativeFiniteNumber, runByokGate } from './byokShared';
-import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
+import { DiscoveredModel } from './byokModelDiscovery';
+import { nonNegativeFiniteNumber, runByokGate } from './byokShared';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
+import {
+    fetchOpenRouterLiveModels,
+    normalizeOpenRouterLiveModels,
+} from './openRouterCatalogBuilder';
 import { CatalogModel, CatalogResolution } from './providedRoster';
+
+export { normalizeOpenRouterLiveModels };
 
 /**
  * ENC-1042 / ENC-1072: live OpenRouter catalog for the Provided surface.
@@ -51,9 +51,6 @@ import { CatalogModel, CatalogResolution } from './providedRoster';
  * minutes. Mirrors the catalog's daily churn, not per-request spend. */
 export const LIVE_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
 
-// Bounds one upstream fetch; mirrors byokModelDiscovery's 30s.
-const LIVE_CATALOG_UPSTREAM_TIMEOUT_MS = 30_000;
-
 export interface LiveCatalogCache {
     read(nowMs: number): DiscoveredModel[] | undefined;
     write(models: DiscoveredModel[], nowMs: number): void;
@@ -83,44 +80,6 @@ export interface ProvidedLiveCatalogDeps extends LiveCatalogFetchDeps {
 }
 
 /**
- * Maps the live OpenRouter payload to the Provided catalog list:
- * the shared `normalizeProviderModels('openrouter', …)` shape plus
- * `maxOutputTokens` from `top_provider.max_completion_tokens`.
- * The shared normalization also carries `cacheReadUsdPerMillion`
- * from `pricing.input_cache_read` (ENC-1044).
- */
-export function normalizeOpenRouterLiveModels(payload: unknown): DiscoveredModel[] {
-    const models = normalizeProviderModels('openrouter', payload);
-    if (models.length === 0 || !isRecord(payload) || !Array.isArray(payload.data)) {
-        return models;
-    }
-    const maxOutputById = new Map<string, number>();
-    for (const row of payload.data) {
-        if (!isRecord(row) || typeof row.id !== 'string') {
-            continue;
-        }
-        const topProvider = isRecord(row.top_provider) ? row.top_provider : undefined;
-        const maxOutput = topProvider?.max_completion_tokens;
-        // First-wins: a later duplicate id never overwrites the first value.
-        if (
-            typeof maxOutput === 'number' &&
-            Number.isFinite(maxOutput) &&
-            maxOutput > 0 &&
-            !maxOutputById.has(row.id)
-        ) {
-            maxOutputById.set(row.id, maxOutput);
-        }
-    }
-    for (const model of models) {
-        const maxOutput = maxOutputById.get(model.id);
-        if (maxOutput !== undefined) {
-            model.maxOutputTokens = maxOutput;
-        }
-    }
-    return models;
-}
-
-/**
  * In-flight dedupe (ENC-1042): concurrent cold-cache requests sharing
  * one cache trigger exactly one upstream fetch and all observe the
  * same outcome. Keyed by `deps.cache`, not the deps object, because
@@ -133,50 +92,22 @@ async function fetchLiveModels(
     deps: LiveCatalogFetchDeps,
     originatorUid: string,
 ): Promise<LiveCatalogResolution> {
-    const url = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models`;
-    let upstream: Response;
-    try {
-        upstream = await deps.upstreamFetch(url, {
-            method: 'GET',
-            redirect: 'manual',
-            signal: AbortSignal.timeout(LIVE_CATALOG_UPSTREAM_TIMEOUT_MS),
-        });
-    } catch {
-        logger.warn('provided live catalog: upstream fetch failed', { uid: originatorUid });
-        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
-    }
-    if (upstream.status < 200 || upstream.status >= 300) {
-        let bodyText: string;
-        try {
-            bodyText = await upstream.text();
-        } catch {
-            return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
-        }
+    const result = await fetchOpenRouterLiveModels({ upstreamFetch: deps.upstreamFetch });
+    if (result.kind === 'error') {
         logger.warn('provided live catalog: upstream error', {
             uid: originatorUid,
-            status: upstream.status,
+            status: result.status,
+            reason: result.reason,
         });
-        const retryAfter = upstream.headers.get('retry-after') ?? undefined;
         return {
             kind: 'error',
-            status: upstream.status,
-            message: upstreamErrorMessage(bodyText),
-            ...(retryAfter !== undefined ? { retryAfter } : {}),
+            status: result.status,
+            message: result.message,
+            ...(result.retryAfter !== undefined ? { retryAfter: result.retryAfter } : {}),
         };
     }
-    let payload: unknown;
-    try {
-        payload = await upstream.json();
-    } catch {
-        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
-    }
-    const models = normalizeOpenRouterLiveModels(payload);
-    if (!isRecord(payload) || !Array.isArray(payload.data) || models.length === 0) {
-        logger.warn('provided live catalog: malformed upstream payload', { uid: originatorUid });
-        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
-    }
-    deps.cache.write(models, deps.nowMs());
-    return { kind: 'ok', models };
+    deps.cache.write(result.models, deps.nowMs());
+    return { kind: 'ok', models: result.models };
 }
 
 function fetchLiveModelsShared(

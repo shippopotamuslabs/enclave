@@ -1,45 +1,37 @@
-import { Bucket } from '@google-cloud/storage';
-import * as admin from 'firebase-admin';
-import { logger } from 'firebase-functions';
 import {
     DiscoveredModel,
     normalizeProviderModels,
+    perMillionField,
     UPSTREAM_ERROR_MESSAGE,
     upstreamErrorMessage,
 } from './byokModelDiscovery';
 import { isRecord, nonNegativeFiniteNumber } from './byokShared';
 import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
+import {
+    CATALOG_BUILD_LOCK_STALE_MS,
+    CatalogBlobStore,
+    CatalogMeta,
+    CatalogMetaStore,
+    isLockActive,
+    versionedCatalogBlobPath,
+} from './openRouterCatalogStore';
 
 /**
- * ENC-1082: Global merged OpenRouter catalog builder & day-cache store.
+ * ENC-1082: Global merged OpenRouter catalog builder & single-flight service.
  *
  * Fetches `GET /api/v1/models`, fans out per-model
  * `GET /api/v1/models/{author}/{slug}/endpoints` calls with bounded
- * concurrency and per-call retry, and merges them into one JSON blob
- * stored in Cloud Storage with a small Firestore meta document holding
- * `builtAt`, `modelCount`, and a single-flight `buildInProgress` lock.
+ * concurrency and per-call retry, and merges them into one JSON blob.
  *
- * Function instances cache the parsed blob in memory keyed to
- * `meta.builtAt`, so each instance downloads the blob at most once per
- * build. Partial fan-out failures never replace an existing blob.
+ * Diagnostics are returned in result objects (never logged alongside a
+ * returned error) so the outer HTTP or scheduled handler logs once.
  */
 
-export const CATALOG_META_COLLECTION = 'server_cache';
-export const CATALOG_META_DOC_ID = 'openrouter_catalog_meta';
-export const CATALOG_BLOB_PATH = 'server_cache/openrouter_catalog.json';
-
-export const CATALOG_FRESHNESS_FLOOR_RC_PARAM = 'provided_catalog_freshness_floor_minutes';
-export const DEFAULT_FRESHNESS_FLOOR_MINUTES = 30;
-export const MIN_FRESHNESS_FLOOR_MINUTES = 15;
-export const MAX_FRESHNESS_FLOOR_MINUTES = 30;
-
-export const CATALOG_BUILD_LOCK_STALE_MS = 10 * 60 * 1000;
 export const CATALOG_DEFAULT_CONCURRENCY = 12;
 export const CATALOG_DEFAULT_MAX_RETRIES = 2;
 const CATALOG_UPSTREAM_TIMEOUT_MS = 30_000;
 const CATALOG_RETRY_BASE_MS = 250;
 const CATALOG_RETRY_MAX_MS = 5_000;
-const FLOOR_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export interface OpenRouterEndpointPricing {
     promptUsdPerMillion?: number;
@@ -54,12 +46,13 @@ export interface OpenRouterModelEndpoint {
     providerName: string;
     tag: string;
     quantization?: string;
-    /** OpenRouter endpoint status (0 = online, negative values = degraded/down). */
-    status: number;
+    /** OpenRouter endpoint status (0 = online, negative = degraded/down); omitted when absent. */
+    status?: number;
     contextLength?: number;
     maxCompletionTokens?: number;
     pricing: OpenRouterEndpointPricing;
     uptimeLast30m?: number;
+    uptimeLast1d?: number;
 }
 
 export interface MergedCatalogModel extends DiscoveredModel {
@@ -70,14 +63,6 @@ export interface MergedCatalogBlob {
     builtAt: number;
     modelCount: number;
     models: MergedCatalogModel[];
-}
-
-export interface CatalogMeta {
-    builtAt: number;
-    modelCount: number;
-    blobPath: string;
-    buildInProgress: boolean;
-    buildStartedAt: number | null;
 }
 
 export interface CatalogBuildStats {
@@ -93,23 +78,23 @@ export interface CatalogBuildStats {
 
 export type CatalogBuildResult =
     | { kind: 'ok'; blob: MergedCatalogBlob; stats: CatalogBuildStats }
-    | { kind: 'error'; status: number; message: string; retryAfter?: string; stats?: CatalogBuildStats };
+    | {
+          kind: 'error';
+          status: number;
+          message: string;
+          reason: string;
+          retryAfter?: string;
+          stats?: CatalogBuildStats;
+          cause?: unknown;
+      };
+
+export type LiveModelsFetchResult =
+    | { kind: 'ok'; models: DiscoveredModel[] }
+    | { kind: 'error'; status: number; message: string; reason: string; retryAfter?: string; cause?: unknown };
 
 export type CatalogServeResult =
     | { kind: 'ok'; models: MergedCatalogModel[]; builtAt: number; rebuilt: boolean; fromMemory: boolean }
-    | { kind: 'error'; status: number; message: string; retryAfter?: string };
-
-export interface CatalogMetaStore {
-    read(): Promise<CatalogMeta | undefined>;
-    tryAcquireBuildLock(nowMs: number, staleAfterMs: number): Promise<boolean>;
-    commitBuild(meta: { builtAt: number; modelCount: number; blobPath: string }): Promise<void>;
-    releaseBuildLock(): Promise<void>;
-}
-
-export interface CatalogBlobStore {
-    read(path: string): Promise<MergedCatalogBlob | undefined>;
-    write(path: string, blob: MergedCatalogBlob): Promise<number>;
-}
+    | { kind: 'error'; status: number; message: string; reason: string; retryAfter?: string; cause?: unknown };
 
 export interface CatalogBuilderDeps {
     upstreamFetch: typeof fetch;
@@ -121,10 +106,14 @@ export interface CatalogBuilderDeps {
     apiKey?: string;
 }
 
-export interface CatalogServiceDeps extends CatalogBuilderDeps {
+export interface CatalogServiceDeps {
     metaStore: CatalogMetaStore;
     blobStore: CatalogBlobStore;
     readFreshnessFloorMs: () => Promise<number>;
+    buildCatalog: () => Promise<CatalogBuildResult>;
+    nowMs: () => number;
+    onBuildCommitted?: (info: { stats: CatalogBuildStats; blobBytes: number; blobPath: string }) => void;
+    onBlobCorruption?: (info: { path: string; reason: string; cause?: unknown }) => void;
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -139,22 +128,31 @@ function finiteOrUndefined(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-function perMillionField(pricing: unknown, key: string): number | undefined {
-    if (!isRecord(pricing)) {
-        return undefined;
-    }
-    const raw = pricing[key];
-    const parsed = typeof raw === 'string' ? Number.parseFloat(raw) : typeof raw === 'number' ? raw : NaN;
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed * 1_000_000 : undefined;
-}
-
 function nonEmptyString(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
+async function cancelBodySafely(response: Response): Promise<void> {
+    try {
+        await response.body?.cancel();
+    } catch {
+        // Response body cancellation is best-effort connection cleanup.
+    }
+}
+
+function requestHeaders(apiKey: string | undefined): Record<string, string> | undefined {
+    return apiKey && apiKey.trim().length > 0
+        ? { Authorization: `Bearer ${apiKey.trim()}` }
+        : undefined;
+}
+
+function isRetryableNetworkError(error: unknown): boolean {
+    return error instanceof Error;
+}
+
 /**
- * Maps the live OpenRouter `/models` payload to normalized models:
- * the shared `normalizeProviderModels('openrouter', ...)` shape plus
+ * Single owner of OpenRouter `/models` normalization: the shared
+ * `normalizeProviderModels('openrouter', ...)` shape plus
  * `maxOutputTokens` from `top_provider.max_completion_tokens`.
  */
 export function normalizeOpenRouterLiveModels(payload: unknown): DiscoveredModel[] {
@@ -198,10 +196,11 @@ export function normalizeOpenRouterEndpoints(payload: unknown): OpenRouterModelE
         }
         const name = nonEmptyString(raw.name) ?? providerName;
         const quantization = nonEmptyString(raw.quantization);
-        const status = finiteOrUndefined(raw.status) ?? 0;
+        const status = finiteOrUndefined(raw.status);
         const contextLength = positiveFiniteOrUndefined(raw.context_length);
         const maxCompletionTokens = positiveFiniteOrUndefined(raw.max_completion_tokens);
         const uptimeLast30m = finiteOrUndefined(raw.uptime_last_30m);
+        const uptimeLast1d = finiteOrUndefined(raw.uptime_last_1d);
 
         const pricing: OpenRouterEndpointPricing = {};
         const prompt = perMillionField(raw.pricing, 'prompt');
@@ -215,22 +214,77 @@ export function normalizeOpenRouterEndpoints(payload: unknown): OpenRouterModelE
         if (cacheWrite !== undefined) pricing.cacheWriteUsdPerMillion = cacheWrite;
         if (discount !== undefined) pricing.discount = discount;
 
-        const endpoint: OpenRouterModelEndpoint = { name, providerName, tag, status, pricing };
+        const endpoint: OpenRouterModelEndpoint = { name, providerName, tag, pricing };
+        if (status !== undefined) endpoint.status = status;
         if (quantization !== undefined && quantization !== 'unknown') endpoint.quantization = quantization;
         if (contextLength !== undefined) endpoint.contextLength = contextLength;
         if (maxCompletionTokens !== undefined) endpoint.maxCompletionTokens = maxCompletionTokens;
         if (uptimeLast30m !== undefined) endpoint.uptimeLast30m = uptimeLast30m;
+        if (uptimeLast1d !== undefined) endpoint.uptimeLast1d = uptimeLast1d;
         endpoints.push(endpoint);
     }
     return endpoints;
 }
 
-/** True when a model has endpoint data and every endpoint is offline (status < 0). */
+/** True when a model has endpoint data and every endpoint carries a known negative (down) status. */
 export function isModelAllProvidersDown(model: MergedCatalogModel): boolean {
-    return model.endpoints.length > 0 && model.endpoints.every((ep) => ep.status < 0);
+    return (
+        model.endpoints.length > 0 &&
+        model.endpoints.every((ep) => ep.status !== undefined && ep.status < 0)
+    );
 }
 
-function encodeModelPath(modelId: string): string | undefined {
+/**
+ * Shared OpenRouter `/models` fetch boundary used by both the catalog
+ * builder and `providedLiveCatalog`. Never logs returned errors.
+ */
+export async function fetchOpenRouterLiveModels(params: {
+    upstreamFetch: typeof fetch;
+    apiKey?: string;
+}): Promise<LiveModelsFetchResult> {
+    const url = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models`;
+    const headers = requestHeaders(params.apiKey);
+    let upstream: Response;
+    try {
+        upstream = await params.upstreamFetch(url, {
+            method: 'GET',
+            ...(headers ? { headers } : {}),
+            redirect: 'manual',
+            signal: AbortSignal.timeout(CATALOG_UPSTREAM_TIMEOUT_MS),
+        });
+    } catch (error) {
+        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE, reason: 'models_fetch_failed', cause: error };
+    }
+    if (upstream.status < 200 || upstream.status >= 300) {
+        let bodyText: string;
+        try {
+            bodyText = await upstream.text();
+        } catch (error) {
+            return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE, reason: 'models_error_body_failed', cause: error };
+        }
+        const retryAfter = upstream.headers.get('retry-after') ?? undefined;
+        return {
+            kind: 'error',
+            status: upstream.status,
+            message: upstreamErrorMessage(bodyText),
+            reason: 'models_upstream_error',
+            ...(retryAfter !== undefined ? { retryAfter } : {}),
+        };
+    }
+    let payload: unknown;
+    try {
+        payload = await upstream.json();
+    } catch (error) {
+        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE, reason: 'models_invalid_json', cause: error };
+    }
+    const models = normalizeOpenRouterLiveModels(payload);
+    if (!isRecord(payload) || !Array.isArray(payload.data) || models.length === 0) {
+        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE, reason: 'models_malformed_payload' };
+    }
+    return { kind: 'ok', models };
+}
+
+export function encodeModelPath(modelId: string): string | undefined {
     const trimmed = modelId.trim();
     if (!trimmed || trimmed.includes('?') || trimmed.includes('#') || trimmed.includes('..')) {
         return undefined;
@@ -253,16 +307,10 @@ function retryDelayMs(attempt: number, retryAfterHeader: string | null): number 
     return Math.min(CATALOG_RETRY_BASE_MS * Math.pow(2, attempt), CATALOG_RETRY_MAX_MS);
 }
 
-function requestHeaders(apiKey: string | undefined): Record<string, string> | undefined {
-    return apiKey && apiKey.trim().length > 0
-        ? { Authorization: `Bearer ${apiKey.trim()}` }
-        : undefined;
-}
-
 type EndpointFetchOutcome =
     | { kind: 'ok'; endpoints: OpenRouterModelEndpoint[] }
     | { kind: 'not_found' }
-    | { kind: 'error'; status: number };
+    | { kind: 'error'; status: number; cause?: unknown };
 
 async function fetchModelEndpointsWithRetry(
     modelId: string,
@@ -286,39 +334,43 @@ async function fetchModelEndpointsWithRetry(
                 redirect: 'manual',
                 signal: AbortSignal.timeout(CATALOG_UPSTREAM_TIMEOUT_MS),
             });
-        } catch {
-            if (attempt < maxRetries) {
+        } catch (error) {
+            if (isRetryableNetworkError(error) && attempt < maxRetries) {
                 await sleep(retryDelayMs(attempt, null));
                 continue;
             }
-            return { kind: 'error', status: 502 };
+            return { kind: 'error', status: 502, cause: error };
         }
 
         if (upstream.status === 404) {
+            await cancelBodySafely(upstream);
             return { kind: 'not_found' };
         }
 
         if (upstream.status === 429 || upstream.status >= 500) {
+            const retryAfter = upstream.headers.get('retry-after');
+            await cancelBodySafely(upstream);
             if (attempt < maxRetries) {
-                await sleep(retryDelayMs(attempt, upstream.headers.get('retry-after')));
+                await sleep(retryDelayMs(attempt, retryAfter));
                 continue;
             }
             return { kind: 'error', status: upstream.status };
         }
 
         if (upstream.status < 200 || upstream.status >= 300) {
+            await cancelBodySafely(upstream);
             return { kind: 'error', status: upstream.status };
         }
 
         let payload: unknown;
         try {
             payload = await upstream.json();
-        } catch {
-            if (attempt < maxRetries) {
+        } catch (error) {
+            if (error instanceof SyntaxError && attempt < maxRetries) {
                 await sleep(retryDelayMs(attempt, null));
                 continue;
             }
-            return { kind: 'error', status: 502 };
+            return { kind: 'error', status: 502, cause: error };
         }
         const endpoints = normalizeOpenRouterEndpoints(payload);
         if (endpoints === undefined) {
@@ -345,8 +397,7 @@ function dedupeModelsById(models: DiscoveredModel[]): DiscoveredModel[] {
 /**
  * Fetches `/models`, fans out `/models/{id}/endpoints` in bounded parallel
  * batches with per-call retry, and returns a single merged catalog blob.
- * Any model whose endpoint fetch fails after retries fails the whole build
- * so callers never replace a good blob with a half-built catalog.
+ * Any model whose endpoint fetch fails after retries fails the whole build.
  */
 export async function buildMergedOpenRouterCatalog(
     deps: CatalogBuilderDeps,
@@ -355,49 +406,16 @@ export async function buildMergedOpenRouterCatalog(
     const concurrency = Math.max(1, Math.floor(deps.concurrency ?? CATALOG_DEFAULT_CONCURRENCY));
     const maxRetries = Math.max(0, Math.floor(deps.maxRetries ?? CATALOG_DEFAULT_MAX_RETRIES));
     const sleep = deps.sleep ?? defaultSleep;
-    const headers = requestHeaders(deps.apiKey);
 
-    let listResp: Response;
-    try {
-        listResp = await deps.upstreamFetch(`${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models`, {
-            method: 'GET',
-            ...(headers ? { headers } : {}),
-            redirect: 'manual',
-            signal: AbortSignal.timeout(CATALOG_UPSTREAM_TIMEOUT_MS),
-        });
-    } catch {
-        logger.warn('openrouter catalog build: models list fetch failed');
-        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
-    }
-    if (listResp.status < 200 || listResp.status >= 300) {
-        let bodyText = '';
-        try {
-            bodyText = await listResp.text();
-        } catch {
-            return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
-        }
-        const retryAfter = listResp.headers.get('retry-after') ?? undefined;
-        logger.warn('openrouter catalog build: models list upstream error', { status: listResp.status });
-        return {
-            kind: 'error',
-            status: listResp.status,
-            message: upstreamErrorMessage(bodyText),
-            ...(retryAfter !== undefined ? { retryAfter } : {}),
-        };
+    const listResult = await fetchOpenRouterLiveModels({
+        upstreamFetch: deps.upstreamFetch,
+        apiKey: deps.apiKey,
+    });
+    if (listResult.kind === 'error') {
+        return listResult;
     }
 
-    let listPayload: unknown;
-    try {
-        listPayload = await listResp.json();
-    } catch {
-        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
-    }
-    const baseModels = dedupeModelsById(normalizeOpenRouterLiveModels(listPayload));
-    if (!isRecord(listPayload) || !Array.isArray(listPayload.data) || baseModels.length === 0) {
-        logger.warn('openrouter catalog build: malformed models list payload');
-        return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
-    }
-
+    const baseModels = dedupeModelsById(listResult.models);
     const merged: MergedCatalogModel[] = new Array(baseModels.length);
     let nextIndex = 0;
     let succeeded = 0;
@@ -406,6 +424,7 @@ export async function buildMergedOpenRouterCatalog(
     let totalEndpoints = 0;
     let downModels = 0;
     let firstFailureStatus = 502;
+    let firstFailureCause: unknown;
 
     const worker = async (): Promise<void> => {
         while (true) {
@@ -429,14 +448,14 @@ export async function buildMergedOpenRouterCatalog(
             } else {
                 if (failed === 0) {
                     firstFailureStatus = outcome.status;
+                    firstFailureCause = outcome.cause;
                 }
                 failed += 1;
             }
         }
     };
 
-    const workerCount = Math.min(concurrency, baseModels.length);
-    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    await Promise.all(Array.from({ length: Math.min(concurrency, baseModels.length) }, () => worker()));
 
     const builtAt = deps.nowMs();
     const stats: CatalogBuildStats = {
@@ -451,73 +470,20 @@ export async function buildMergedOpenRouterCatalog(
     };
 
     if (failed > 0) {
-        logger.warn('openrouter catalog build failed: keeping previous blob', stats);
         return {
             kind: 'error',
             status: firstFailureStatus,
             message: UPSTREAM_ERROR_MESSAGE,
+            reason: 'partial_fanout_failure',
             stats,
+            ...(firstFailureCause !== undefined ? { cause: firstFailureCause } : {}),
         };
     }
 
     return {
         kind: 'ok',
-        blob: {
-            builtAt,
-            modelCount: merged.length,
-            models: merged,
-        },
+        blob: { builtAt, modelCount: merged.length, models: merged },
         stats,
-    };
-}
-
-/**
- * Parses and clamps the Remote Config freshness floor (15..30 minutes).
- * Falls back to 30 minutes when absent or invalid.
- */
-export function parseFreshnessFloorMinutes(raw: unknown): number {
-    const parsed =
-        typeof raw === 'string'
-            ? Number.parseFloat(raw.trim())
-            : typeof raw === 'number'
-                ? raw
-                : NaN;
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-        return DEFAULT_FRESHNESS_FLOOR_MINUTES;
-    }
-    return Math.min(MAX_FRESHNESS_FLOOR_MINUTES, Math.max(MIN_FRESHNESS_FLOOR_MINUTES, Math.floor(parsed)));
-}
-
-export function extractFreshnessFloorFromTemplate(template: unknown): number {
-    if (!isRecord(template) || !isRecord(template.parameters)) {
-        return DEFAULT_FRESHNESS_FLOOR_MINUTES;
-    }
-    const param = template.parameters[CATALOG_FRESHNESS_FLOOR_RC_PARAM];
-    if (!isRecord(param) || !isRecord(param.defaultValue)) {
-        return DEFAULT_FRESHNESS_FLOOR_MINUTES;
-    }
-    return parseFreshnessFloorMinutes(param.defaultValue.value);
-}
-
-export function createRemoteConfigFreshnessFloorReader(
-    fetchTemplate: () => Promise<unknown> = () => admin.remoteConfig().getTemplate(),
-    nowMs: () => number = () => Date.now(),
-): () => Promise<number> {
-    let cached: { floorMs: number; expiresAtMs: number } | undefined;
-    return async () => {
-        const now = nowMs();
-        if (cached && now < cached.expiresAtMs) {
-            return cached.floorMs;
-        }
-        let minutes = DEFAULT_FRESHNESS_FLOOR_MINUTES;
-        try {
-            minutes = extractFreshnessFloorFromTemplate(await fetchTemplate());
-        } catch {
-            logger.warn('openrouter catalog: failed to read freshness floor from Remote Config; using default');
-        }
-        const floorMs = minutes * 60 * 1000;
-        cached = { floorMs, expiresAtMs: now + FLOOR_CACHE_TTL_MS };
-        return floorMs;
     };
 }
 
@@ -529,54 +495,98 @@ export interface OpenRouterCatalogService {
 }
 
 /**
- * Coordinates the global Storage blob, Firestore meta doc, instance-local
- * memory cache (keyed to `meta.builtAt`), and single-flight refresh gated
- * by the Remote Config freshness floor.
+ * Coordinates the versioned Storage blob, fenced Firestore build lock,
+ * instance-local memory cache (keyed to `meta.builtAt`), and freshness floor.
  */
 export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRouterCatalogService {
     let memoryEntry: MergedCatalogBlob | undefined;
 
-    const loadBlobForMeta = async (meta: CatalogMeta): Promise<{ blob?: MergedCatalogBlob; fromMemory: boolean }> => {
-        if (meta.builtAt <= 0) {
+    const loadBlobForMeta = async (
+        meta: CatalogMeta,
+    ): Promise<{ blob?: MergedCatalogBlob; fromMemory: boolean }> => {
+        if (meta.builtAt <= 0 || !meta.blobPath) {
             return { blob: undefined, fromMemory: false };
         }
         if (memoryEntry && memoryEntry.builtAt === meta.builtAt && memoryEntry.models.length > 0) {
             return { blob: memoryEntry, fromMemory: true };
         }
-        const downloaded = await deps.blobStore.read(meta.blobPath || CATALOG_BLOB_PATH);
-        if (downloaded && downloaded.models.length > 0 && downloaded.builtAt > 0) {
-            memoryEntry = downloaded;
-            return { blob: downloaded, fromMemory: false };
+        const readResult = await deps.blobStore.read(meta.blobPath);
+        if (readResult.kind === 'corrupt') {
+            deps.onBlobCorruption?.({ path: meta.blobPath, reason: readResult.reason, cause: readResult.cause });
+            return { blob: undefined, fromMemory: false };
         }
-        return { blob: undefined, fromMemory: false };
+        if (readResult.kind === 'missing') {
+            return { blob: undefined, fromMemory: false };
+        }
+        if (readResult.blob.builtAt !== meta.builtAt || readResult.blob.models.length === 0) {
+            deps.onBlobCorruption?.({ path: meta.blobPath, reason: 'built_at_mismatch' });
+            return { blob: undefined, fromMemory: false };
+        }
+        memoryEntry = readResult.blob;
+        return { blob: readResult.blob, fromMemory: false };
     };
 
-    const runLockedBuild = async (): Promise<CatalogBuildResult> => {
+    const serveExisting = async (meta: CatalogMeta | undefined): Promise<CatalogServeResult | undefined> => {
+        if (!meta || meta.builtAt <= 0) {
+            return undefined;
+        }
+        const loaded = await loadBlobForMeta(meta);
+        if (!loaded.blob) {
+            return undefined;
+        }
+        return {
+            kind: 'ok',
+            models: [...loaded.blob.models],
+            builtAt: loaded.blob.builtAt,
+            rebuilt: false,
+            fromMemory: loaded.fromMemory,
+        };
+    };
+
+    const runLockedBuild = async (token: string, previousBlobPath: string | undefined): Promise<CatalogBuildResult> => {
         try {
-            const result = await buildMergedOpenRouterCatalog(deps);
+            const result = await deps.buildCatalog();
             if (result.kind !== 'ok') {
-                await deps.metaStore.releaseBuildLock();
+                await deps.metaStore.releaseBuildLock(token);
                 return result;
             }
-            const blobBytes = await deps.blobStore.write(CATALOG_BLOB_PATH, result.blob);
-            await deps.metaStore.commitBuild({
+            const nextBlobPath = versionedCatalogBlobPath(result.blob.builtAt, token);
+            const blobBytes = await deps.blobStore.write(nextBlobPath, result.blob);
+            const committed = await deps.metaStore.commitBuild({
+                token,
                 builtAt: result.blob.builtAt,
                 modelCount: result.blob.modelCount,
-                blobPath: CATALOG_BLOB_PATH,
+                blobPath: nextBlobPath,
             });
+            if (!committed) {
+                await deps.blobStore.delete?.(nextBlobPath);
+                return {
+                    kind: 'error',
+                    status: 409,
+                    message: 'Catalog build lock was lost before commit.',
+                    reason: 'lock_lost',
+                    stats: result.stats,
+                };
+            }
             memoryEntry = result.blob;
-            logger.info('openrouter catalog build complete', { ...result.stats, blobBytes });
+            if (previousBlobPath && previousBlobPath !== nextBlobPath) {
+                await deps.blobStore.delete?.(previousBlobPath);
+            }
+            deps.onBuildCommitted?.({ stats: result.stats, blobBytes, blobPath: nextBlobPath });
             return result;
         } catch (error) {
             try {
-                await deps.metaStore.releaseBuildLock();
+                await deps.metaStore.releaseBuildLock(token);
             } catch {
-                logger.warn('openrouter catalog build: failed to release build lock');
+                // Keep the original build failure as the returned cause.
             }
-            logger.error('openrouter catalog build: unexpected failure', {
-                message: error instanceof Error ? error.message : String(error),
-            });
-            return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE };
+            return {
+                kind: 'error',
+                status: 502,
+                message: UPSTREAM_ERROR_MESSAGE,
+                reason: 'build_threw',
+                cause: error,
+            };
         }
     };
 
@@ -584,60 +594,49 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
         async getCatalog(options?: { refresh?: boolean }): Promise<CatalogServeResult> {
             const refresh = options?.refresh === true;
             const meta = await deps.metaStore.read();
-            const currentBuiltAt = meta?.builtAt ?? 0;
-            const hasBlob = currentBuiltAt > 0;
+            let minAgeMs: number | undefined;
 
-            if (hasBlob && meta) {
+            if (meta && meta.builtAt > 0) {
                 if (!refresh) {
-                    const loaded = await loadBlobForMeta(meta);
-                    if (loaded.blob) {
-                        return {
-                            kind: 'ok',
-                            models: [...loaded.blob.models],
-                            builtAt: loaded.blob.builtAt,
-                            rebuilt: false,
-                            fromMemory: loaded.fromMemory,
-                        };
-                    }
+                    const existing = await serveExisting(meta);
+                    if (existing) return existing;
                 } else {
-                    const floorMs = await deps.readFreshnessFloorMs();
-                    if (deps.nowMs() - meta.builtAt < floorMs) {
-                        const loaded = await loadBlobForMeta(meta);
-                        if (loaded.blob) {
-                            return {
-                                kind: 'ok',
-                                models: [...loaded.blob.models],
-                                builtAt: loaded.blob.builtAt,
-                                rebuilt: false,
-                                fromMemory: loaded.fromMemory,
-                            };
-                        }
+                    minAgeMs = await deps.readFreshnessFloorMs();
+                    if (deps.nowMs() - meta.builtAt < minAgeMs) {
+                        const existing = await serveExisting(meta);
+                        if (existing) return existing;
                     }
                 }
             }
 
-            // Either no blob exists yet, or caller requested refresh past the freshness floor.
-            const acquired = await deps.metaStore.tryAcquireBuildLock(
-                deps.nowMs(),
-                CATALOG_BUILD_LOCK_STALE_MS,
-            );
-            if (!acquired) {
-                if (meta && hasBlob) {
-                    const loaded = await loadBlobForMeta(meta);
-                    if (loaded.blob) {
-                        return {
-                            kind: 'ok',
-                            models: [...loaded.blob.models],
-                            builtAt: loaded.blob.builtAt,
-                            rebuilt: false,
-                            fromMemory: loaded.fromMemory,
-                        };
+            if (isLockActive(meta, deps.nowMs(), CATALOG_BUILD_LOCK_STALE_MS)) {
+                return (
+                    (await serveExisting(meta)) ?? {
+                        kind: 'error',
+                        status: 503,
+                        message: 'Catalog is currently building. Please try again shortly.',
+                        reason: 'build_in_progress',
                     }
-                }
-                return { kind: 'error', status: 503, message: 'Catalog is currently building. Please try again shortly.' };
+                );
             }
 
-            const buildResult = await runLockedBuild();
+            const lock = await deps.metaStore.tryAcquireBuildLock({
+                nowMs: deps.nowMs(),
+                staleAfterMs: CATALOG_BUILD_LOCK_STALE_MS,
+                ...(refresh && minAgeMs !== undefined ? { minAgeMs } : {}),
+            });
+            if (lock.kind === 'fresh' || lock.kind === 'locked') {
+                return (
+                    (await serveExisting(lock.meta)) ?? {
+                        kind: 'error',
+                        status: 503,
+                        message: 'Catalog is currently building. Please try again shortly.',
+                        reason: lock.kind === 'fresh' ? 'cache_missing_after_fresh' : 'build_in_progress',
+                    }
+                );
+            }
+
+            const buildResult = await runLockedBuild(lock.token, meta?.blobPath);
             if (buildResult.kind === 'ok') {
                 return {
                     kind: 'ok',
@@ -648,147 +647,33 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                 };
             }
 
-            // Failed rebuild never replaces an existing good blob.
-            if (meta && hasBlob) {
-                const loaded = await loadBlobForMeta(meta);
-                if (loaded.blob) {
-                    return {
-                        kind: 'ok',
-                        models: [...loaded.blob.models],
-                        builtAt: loaded.blob.builtAt,
-                        rebuilt: false,
-                        fromMemory: loaded.fromMemory,
-                    };
-                }
-            }
+            const existing = await serveExisting(meta);
+            if (existing) return existing;
             return {
                 kind: 'error',
                 status: buildResult.status,
                 message: buildResult.message,
+                reason: buildResult.reason,
                 ...(buildResult.retryAfter !== undefined ? { retryAfter: buildResult.retryAfter } : {}),
+                ...(buildResult.cause !== undefined ? { cause: buildResult.cause } : {}),
             };
         },
 
         async rebuildScheduled(): Promise<CatalogBuildResult> {
-            const acquired = await deps.metaStore.tryAcquireBuildLock(
-                deps.nowMs(),
-                CATALOG_BUILD_LOCK_STALE_MS,
-            );
-            if (!acquired) {
-                logger.info('openrouter catalog scheduled build: skipped because build already in progress');
-                return { kind: 'error', status: 409, message: 'Catalog build already in progress.' };
-            }
-            return runLockedBuild();
-        },
-    };
-}
-
-export function createFirestoreCatalogMetaStore(
-    db: admin.firestore.Firestore,
-): CatalogMetaStore {
-    const docRef = () => db.collection(CATALOG_META_COLLECTION).doc(CATALOG_META_DOC_ID);
-
-    return {
-        async read(): Promise<CatalogMeta | undefined> {
-            const snap = await docRef().get();
-            if (!snap.exists) {
-                return undefined;
-            }
-            const data = snap.data();
-            if (!isRecord(data)) {
-                return undefined;
-            }
-            const builtAt = finiteOrUndefined(data.builtAt) ?? 0;
-            const modelCount = finiteOrUndefined(data.modelCount) ?? 0;
-            const blobPath = nonEmptyString(data.blobPath) ?? CATALOG_BLOB_PATH;
-            const buildInProgress = data.buildInProgress === true;
-            const buildStartedAt = finiteOrUndefined(data.buildStartedAt) ?? null;
-            return { builtAt, modelCount, blobPath, buildInProgress, buildStartedAt };
-        },
-
-        async tryAcquireBuildLock(nowMs: number, staleAfterMs: number): Promise<boolean> {
-            const ref = docRef();
-            return db.runTransaction(async (tx) => {
-                const snap = await tx.get(ref);
-                const data = snap.exists ? snap.data() : undefined;
-                const inProgress = isRecord(data) && data.buildInProgress === true;
-                const startedAt = isRecord(data) ? finiteOrUndefined(data.buildStartedAt) : undefined;
-                if (inProgress && startedAt !== undefined && nowMs - startedAt < staleAfterMs) {
-                    return false;
-                }
-                tx.set(
-                    ref,
-                    {
-                        buildInProgress: true,
-                        buildStartedAt: nowMs,
-                    },
-                    { merge: true },
-                );
-                return true;
+            const meta = await deps.metaStore.read();
+            const lock = await deps.metaStore.tryAcquireBuildLock({
+                nowMs: deps.nowMs(),
+                staleAfterMs: CATALOG_BUILD_LOCK_STALE_MS,
             });
-        },
-
-        async commitBuild(meta: { builtAt: number; modelCount: number; blobPath: string }): Promise<void> {
-            await docRef().set({
-                builtAt: meta.builtAt,
-                modelCount: meta.modelCount,
-                blobPath: meta.blobPath,
-                buildInProgress: false,
-                buildStartedAt: null,
-            });
-        },
-
-        async releaseBuildLock(): Promise<void> {
-            await docRef().set(
-                {
-                    buildInProgress: false,
-                    buildStartedAt: null,
-                },
-                { merge: true },
-            );
-        },
-    };
-}
-
-export function createStorageCatalogBlobStore(bucket: Bucket): CatalogBlobStore {
-    return {
-        async read(path: string): Promise<MergedCatalogBlob | undefined> {
-            const file = bucket.file(path);
-            const [exists] = await file.exists();
-            if (!exists) {
-                return undefined;
+            if (lock.kind !== 'acquired') {
+                return {
+                    kind: 'error',
+                    status: 409,
+                    message: 'Catalog build already in progress.',
+                    reason: 'build_in_progress',
+                };
             }
-            const [buf] = await file.download();
-            let parsed: unknown;
-            try {
-                parsed = JSON.parse(buf.toString('utf8'));
-            } catch {
-                logger.warn('openrouter catalog: corrupt blob JSON in Storage', { path });
-                return undefined;
-            }
-            if (
-                !isRecord(parsed) ||
-                typeof parsed.builtAt !== 'number' ||
-                !Number.isFinite(parsed.builtAt) ||
-                !Array.isArray(parsed.models)
-            ) {
-                return undefined;
-            }
-            return {
-                builtAt: parsed.builtAt,
-                modelCount: finiteOrUndefined(parsed.modelCount) ?? parsed.models.length,
-                models: parsed.models as MergedCatalogModel[],
-            };
-        },
-
-        async write(path: string, blob: MergedCatalogBlob): Promise<number> {
-            const json = Buffer.from(JSON.stringify(blob), 'utf8');
-            await bucket.file(path).save(json, {
-                contentType: 'application/json; charset=utf-8',
-                resumable: false,
-                metadata: { cacheControl: 'no-store' },
-            });
-            return json.byteLength;
+            return runLockedBuild(lock.token, meta?.blobPath);
         },
     };
 }

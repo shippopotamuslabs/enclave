@@ -275,25 +275,32 @@ export function createProvidedRosterSource(deps: ProvidedRosterDeps): ProvidedRo
 let defaultProvidedRosterSource: ProvidedRosterSource | undefined;
 
 /**
+ * Extracts a parameter's raw `defaultValue.value` from a Remote Config
+ * template. Pure so the Admin SDK shape stays testable without the SDK.
+ */
+export function readRemoteConfigDefaultValue(
+    template: unknown,
+    paramName: string,
+): unknown {
+    if (!isRecord(template) || !isRecord(template.parameters)) {
+        return undefined;
+    }
+    const parameter = template.parameters[paramName];
+    if (!isRecord(parameter) || !isRecord(parameter.defaultValue)) {
+        return undefined;
+    }
+    return parameter.defaultValue.value;
+}
+
+/**
  * Extracts the roster JSON from a Remote Config template
- * (ENC-1042). Pure so the Admin SDK shape stays testable without
- * the SDK. Only the parameter `defaultValue.value` counts:
+ * (ENC-1042). Only the parameter `defaultValue.value` counts:
  * conditional values are never evaluated here, so publishing must
  * set the parameter default to the roster JSON.
  */
 export function extractProvidedModelsJson(template: unknown): string | undefined {
-    if (!isRecord(template) || !isRecord(template.parameters)) {
-        return undefined;
-    }
-    const parameter = template.parameters[PROVIDED_MODELS_RC_PARAM];
-    if (!isRecord(parameter)) {
-        return undefined;
-    }
-    const defaultValue = parameter.defaultValue;
-    if (isRecord(defaultValue) && typeof defaultValue.value === 'string') {
-        return defaultValue.value;
-    }
-    return undefined;
+    const value = readRemoteConfigDefaultValue(template, PROVIDED_MODELS_RC_PARAM);
+    return typeof value === 'string' ? value : undefined;
 }
 
 export function getDefaultProvidedRosterSource(): ProvidedRosterSource {
