@@ -29,14 +29,13 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 /**
  * ENC-40 core-controls behavior pin: [EnclaveTextButton] delegates to the
  * Material3 `TextButton` primitive with the 48.dp minimum baked in
- * (ENC-1028), while [EnclaveIconButton] keeps its custom clickable with the
- * default bounded ripple (Material delegation rejected on Neo goldens; the
- * button renders naked by default since ENC-976). Enabled
- * controls fire once per click; disabled controls report disabled and never
- * fire. ONE `@Test` with a single `runComposeUiTest` block: `enabled` is held
- * in `mutableStateOf` and toggled between phases with `waitForIdle()`
- * (repo wedge caution — JUnit 5 + RobolectricExtension like
- * `GlassHostActivationTest`).
+ * (ENC-1028), and [EnclaveIconButton] delegates to the Material3
+ * `IconButton` primitive in its default naked treatment (ENC-1062; naked
+ * by default since ENC-976). Enabled controls fire once per click;
+ * disabled controls report disabled and never fire. ONE `@Test` with a
+ * single `runComposeUiTest` block: `enabled` is held in `mutableStateOf`
+ * and toggled between phases with `waitForIdle()` (repo wedge caution —
+ * JUnit 5 + RobolectricExtension like `GlassHostActivationTest`).
  */
 @ExtendWith(RobolectricExtension::class)
 @Config(application = android.app.Application::class)

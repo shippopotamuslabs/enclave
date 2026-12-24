@@ -11,10 +11,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
 /**
- * Shared shape-outline cache for [EnclaveHardShadowNode] and
- * [EnclaveSurfaceNode] (ENC-1114 review F3): one invalidation policy for
- * both nodes — the outline is cached per (shape, size, layoutDirection),
- * and [invalidate] drops the entry so the next [outline] call re-creates
+ * Shape-outline cache for [EnclaveSurfaceNode] (ENC-1114 review F3):
+ * the outline is cached per (shape, size, layoutDirection), and
+ * [invalidate] drops the entry so the next [outline] call re-creates
  * it under `observeReads`. [extraReads] runs inside the same
  * `observeReads` block as `createOutline`, so the node's single active
  * observation covers every read source; a second subscription would

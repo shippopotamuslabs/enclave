@@ -79,20 +79,6 @@ fun enclaveButtonShadowOffset(): Dp =
         0.dp
     }
 
-/**
- * Solid offset fill behind the node (neo hard shadow, no blur).
- * Apply before [background] so the face paints on top.
- *
- * Node-backed (ENC-1114): value-equal element (the former `drawWithCache`
- * lambda identity invalidated its cache every recomposition); identical
- * translated outline path, cached per size/layoutDirection/shape.
- */
-fun Modifier.enclaveHardShadow(
-    offset: Dp = EnclaveTokens.hardShadowOffset,
-    color: Color,
-    shape: Shape = EnclaveTokens.shape,
-): Modifier = this.then(EnclaveHardShadowElement(offset, color, shape))
-
 fun Modifier.enclaveBorder(
     width: Dp = EnclaveTokens.borderWidth,
     color: Color,
