@@ -13,6 +13,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboarding
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SeedEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
@@ -46,6 +47,7 @@ class OnboardingDiscoveryDeps
         val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
         val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
         val observeProvidedRoster: ObserveProvidedRosterUseCase,
+        val seedEnabledModels: SeedEnabledModelsUseCase,
     )
 
 /** Sign-in and Enclave Cloud plan use cases for [OnboardingViewModel] (ENC-588). */

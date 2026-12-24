@@ -137,6 +137,7 @@ class OnboardingViewModel
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 mediaCoordinator = mediaCoordinator,
                 observeProvidedRoster = observeProvidedRoster,
+                seedEnabledModels = discoveryDeps.seedEnabledModels,
                 errorHandler = errorHandler,
                 currentPlanUi = { _uiState.value.planState },
             )

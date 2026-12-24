@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboarding
 import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.SeedEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
@@ -61,6 +62,7 @@ internal class OnboardingCompletionCoordinator(
     private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
     private val mediaCoordinator: OnboardingMediaCoordinator,
     private val observeProvidedRoster: ObserveProvidedRosterUseCase,
+    private val seedEnabledModels: SeedEnabledModelsUseCase,
     private val errorHandler: ViewModelErrorHandler,
     private val currentPlanUi: () -> OnboardingPlanUi = { OnboardingPlanUi.UNKNOWN },
 ) {
@@ -162,6 +164,13 @@ internal class OnboardingCompletionCoordinator(
         val catalogModel =
             snapshot.roster.firstOrNull { it.modelId in snapshot.defaultEnabledModelIds }
                 ?: snapshot.roster.firstOrNull() ?: return true
+        // Seed the allowlist before assigning (ENC-1043 R2): the
+        // fallback pick may sit outside defaultEnabledModelIds
+        // (empty defaults), which the unseeded SetDefault gate
+        // rejects. Seeding is one-time and first-run only on this
+        // path, so no user toggle exists yet to overwrite; the
+        // picked id joins the defaults so the gate admits it.
+        seedEnabledModels(snapshot.defaultEnabledModelIds + catalogModel.modelId)
         val outcome =
             setDefaultModelUseCase(
                 modelType = ModelType.FAST,
