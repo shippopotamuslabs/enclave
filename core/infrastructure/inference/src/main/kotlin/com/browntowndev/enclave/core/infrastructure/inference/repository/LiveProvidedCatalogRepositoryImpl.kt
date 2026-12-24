@@ -103,22 +103,33 @@ class LiveProvidedCatalogRepositoryImpl
             var retried = false
             while (true) {
                 val claim = claimRefreshSlot() ?: return
-                if (!claim.owner) {
-                    try {
-                        claim.deferred.await()
-                    } catch (error: CancellationException) {
-                        if (!retried && currentCoroutineContext().isActive) {
-                            retried = true
-                            continue
-                        }
-                        throw error
-                    }
+                if (claim.owner) {
+                    runOwnedFetch(claim)
                     return
                 }
-                runOwnedFetch(claim)
-                return
+                val retryAsOwner = awaitClaimedFetch(claim)
+                if (!retryAsOwner || retried) return
+                retried = true
             }
         }
+
+        /**
+         * Awaits a claimed in-flight fetch as a waiter. Returns true
+         * when the owner was cancelled but this coroutine is still
+         * active (the caller may re-claim once as the new owner);
+         * rethrows when this coroutine itself was cancelled.
+         */
+        private suspend fun awaitClaimedFetch(claim: RefreshClaim): Boolean =
+            try {
+                claim.deferred.await()
+                false
+            } catch (error: CancellationException) {
+                if (currentCoroutineContext().isActive) {
+                    true
+                } else {
+                    throw error
+                }
+            }
 
         private fun claimRefreshSlot(): RefreshClaim? =
             synchronized(inFlightLock) {
@@ -266,57 +277,6 @@ class LiveProvidedCatalogRepositoryImpl
             return ParsedCatalog(models = models, totalRows = rows.size, skippedRows = skipped)
         }
 
-        /** Maps one row, or returns null when the row is malformed or a duplicate id. */
-        private fun parseRow(
-            element: JsonElement,
-            seenIds: MutableSet<String>,
-        ): ProvidedRosterModel? {
-            val row = element as? JsonObject ?: return null
-            val idPrimitive = row["id"] as? JsonPrimitive
-            val id =
-                if (idPrimitive != null && idPrimitive.isString) {
-                    idPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-                } else {
-                    null
-                } ?: return null
-            val namePrimitive = row["name"] as? JsonPrimitive
-            if (namePrimitive != null && !namePrimitive.isString) {
-                return null
-            }
-            if (!seenIds.add(id)) {
-                return null
-            }
-            val displayName =
-                namePrimitive
-                    ?.contentOrNull
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() } ?: id
-            return ProvidedRosterModel(
-                modelId = id,
-                displayName = displayName,
-                isMultimodal = (row["isMultimodal"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                contextLength = contextWindowOrZero(row),
-                promptUsdPerMillion = priceOrZero(row, "promptUsdPerMillion"),
-                completionUsdPerMillion = priceOrZero(row, "completionUsdPerMillion"),
-                // The endpoint sends no reasoning flag today (ENC-1043).
-                supportsReasoning = false,
-            )
-        }
-
-        private fun contextWindowOrZero(row: JsonObject): Int {
-            val value = (row["contextWindowTokens"] as? JsonPrimitive)?.doubleOrNull ?: return 0
-            if (!value.isFinite() || value <= 0) return 0
-            if (value >= Int.MAX_VALUE.toDouble()) return Int.MAX_VALUE
-            return value.toInt()
-        }
-
-        private fun priceOrZero(
-            row: JsonObject,
-            field: String,
-        ): Double {
-            val value = (row[field] as? JsonPrimitive)?.doubleOrNull ?: return 0.0
-            return if (value.isFinite() && value >= 0) value else 0.0
-        }
 
         private companion object {
             const val TAG = "LiveProvidedCatalog"
@@ -328,3 +288,55 @@ class LiveProvidedCatalogRepositoryImpl
             const val MIN_REFRESH_INTERVAL_MILLIS = 60_000L
         }
     }
+
+/** Maps one row, or returns null when the row is malformed or a duplicate id. */
+private fun parseRow(
+    element: JsonElement,
+    seenIds: MutableSet<String>,
+): ProvidedRosterModel? {
+    val row = element as? JsonObject ?: return null
+    val idPrimitive = row["id"] as? JsonPrimitive
+    val id =
+        if (idPrimitive != null && idPrimitive.isString) {
+            idPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        } ?: return null
+    val namePrimitive = row["name"] as? JsonPrimitive
+    if (namePrimitive != null && !namePrimitive.isString) {
+        return null
+    }
+    if (!seenIds.add(id)) {
+        return null
+    }
+    val displayName =
+        namePrimitive
+            ?.contentOrNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: id
+    return ProvidedRosterModel(
+        modelId = id,
+        displayName = displayName,
+        isMultimodal = (row["isMultimodal"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        contextLength = contextWindowOrZero(row),
+        promptUsdPerMillion = priceOrZero(row, "promptUsdPerMillion"),
+        completionUsdPerMillion = priceOrZero(row, "completionUsdPerMillion"),
+        // The endpoint sends no reasoning flag today (ENC-1043).
+        supportsReasoning = false,
+    )
+}
+
+private fun contextWindowOrZero(row: JsonObject): Int {
+    val value = (row["contextWindowTokens"] as? JsonPrimitive)?.doubleOrNull ?: return 0
+    if (!value.isFinite() || value <= 0) return 0
+    if (value >= Int.MAX_VALUE.toDouble()) return Int.MAX_VALUE
+    return value.toInt()
+}
+
+private fun priceOrZero(
+    row: JsonObject,
+    field: String,
+): Double {
+    val value = (row[field] as? JsonPrimitive)?.doubleOrNull ?: return 0.0
+    return if (value.isFinite() && value >= 0) value else 0.0
+}
