@@ -17,14 +17,19 @@ import kotlinx.serialization.json.put
  * instead of a block the proxy would reject with 400.
  */
 internal object ProvidedProviderBlockSerializer {
-    private val slugSegmentPattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]*")
+    // Client mirror of the proxy allowlist (`functions/src/inference/inferenceProxy.ts`):
+    // each slash segment is alphanumerics joined by single separators, and the
+    // full slug is at most 64 characters. Trailing or doubled separators,
+    // spaces, and empty segments never match.
+    private val slugSegmentPattern = Regex("[A-Za-z0-9]+([._-][A-Za-z0-9]+)*")
+
+    private const val MAX_SLUG_LENGTH = 64
 
     /** Returns the trimmed slug when every segment is valid, else null. */
     fun sanitizedSlug(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
-        if (trimmed.isEmpty()) return null
+        if (trimmed.isEmpty() || trimmed.length > MAX_SLUG_LENGTH) return null
         val segments = trimmed.split('/')
-        if (segments.any { it.isEmpty() || it == ".." || it.contains("..") }) return null
         if (segments.any { !slugSegmentPattern.matches(it) }) return null
         return trimmed
     }

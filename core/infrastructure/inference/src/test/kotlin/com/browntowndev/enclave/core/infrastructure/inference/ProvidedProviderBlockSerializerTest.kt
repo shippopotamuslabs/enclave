@@ -71,6 +71,35 @@ class ProvidedProviderBlockSerializerTest {
     }
 
     @Test
+    fun `trailing and doubled separator slugs degrade to automatic routing`() {
+        val invalidSlugs = listOf("foo-", "a.-b", "a__b", "a..b", "anthropic.", "a/b-", "a//b", "a/-b")
+        invalidSlugs.forEach { slug ->
+            val provider =
+                ProvidedProviderBlockSerializer.buildProviderObject(
+                    OpenRouterRoutingConfiguration(preferredProvider = slug),
+                )
+            assertNull(provider["order"], "slug <$slug> must not pin order")
+            assertNull(provider["only"], "slug <$slug> must not pin only")
+            assertEquals(JsonPrimitive("throughput"), provider["sort"], "slug <$slug> must stay unpinned")
+        }
+    }
+
+    @Test
+    fun `over-length slug degrades to automatic routing`() {
+        val slug = "a".repeat(65)
+        val provider =
+            ProvidedProviderBlockSerializer.buildProviderObject(
+                OpenRouterRoutingConfiguration(preferredProvider = slug),
+            )
+
+        assertNull(provider["order"])
+        assertNull(provider["only"])
+        assertEquals(JsonPrimitive("throughput"), provider["sort"])
+        assertNull(ProvidedProviderBlockSerializer.sanitizedSlug(slug))
+        assertEquals("a".repeat(64), ProvidedProviderBlockSerializer.sanitizedSlug("a".repeat(64)))
+    }
+
+    @Test
     fun `valid slug segments accept dots underscores and dashes after first character`() {
         assertEquals("google-vertex/global_v2.1", ProvidedProviderBlockSerializer.sanitizedSlug("google-vertex/global_v2.1"))
         assertNull(ProvidedProviderBlockSerializer.sanitizedSlug("a..b/c"))

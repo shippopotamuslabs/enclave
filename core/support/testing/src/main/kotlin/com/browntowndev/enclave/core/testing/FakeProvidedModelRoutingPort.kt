@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.update
 
 /**
  * In-memory [ProvidedModelRoutingPort] fake mirroring
- * [FakeProvidedCatalogPort] style (ENC-1077).
+ * [FakeProvidedCatalogPort] style (ENC-1077). Model-id normalization
+ * matches the port contract: trim the id, ignore a blank id.
  */
 class FakeProvidedModelRoutingPort(
     initial: Map<String, OpenRouterRoutingConfiguration> = emptyMap(),
@@ -27,7 +28,9 @@ class FakeProvidedModelRoutingPort(
         configuration: OpenRouterRoutingConfiguration,
     ) {
         failure?.let { throw it }
-        snapshotFlow.update { current -> current + (modelId to configuration) }
+        val normalizedId = modelId.trim()
+        if (normalizedId.isEmpty()) return
+        snapshotFlow.update { current -> current + (normalizedId to configuration) }
     }
 
     override suspend fun clear() {

@@ -29,10 +29,10 @@ class SaveProvidedModelRoutingUseCase
             modelId: String,
             configuration: OpenRouterRoutingConfiguration,
         ) {
-            val normalizedId = modelId.trim()
-            if (normalizedId.isEmpty()) return
+            // Model-id normalization (trim, blank guard) is owned by the
+            // port implementation; see ProvidedModelRoutingPort KDoc.
             providedModelRoutingPort.setForModel(
-                modelId = normalizedId,
+                modelId = modelId,
                 configuration = configuration.enforcePinningInvariant(),
             )
         }

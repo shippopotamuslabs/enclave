@@ -31,6 +31,7 @@ import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
@@ -92,7 +93,7 @@ class InferenceFactoryImpl
         private val providedTokenPort: ProvidedInferenceTokenPort,
         private val providedEndpointPort: ProvidedEndpointsPort,
         private val providedHttpClient: okhttp3.OkHttpClient,
-        private val providedModelRoutingPort: ProvidedModelRoutingPort? = null,
+        private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
     ) : InferenceFactoryPort {
         // The cache creates and owns its maps and the mutex guarding them;
         // the factory holds only the cache instance.

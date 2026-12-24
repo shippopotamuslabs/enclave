@@ -18,13 +18,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.put
 import javax.inject.Inject
 
 /**
@@ -32,6 +29,10 @@ import javax.inject.Inject
  * store (ENC-1077). One JSON string key holds the whole map; reads during
  * [snapshot] collection keep the synchronous value current for the
  * inference request path. No Room involvement (schema lock).
+ *
+ * The init DataStore collector is the only writer of [snapshotFlow]:
+ * [setForModel] and [clear] only commit the DataStore edit, so a newer
+ * save can never be overwritten by a stale collector emission.
  */
 class DataStoreProvidedModelRoutingRepository
     @Inject
@@ -58,17 +59,14 @@ class DataStoreProvidedModelRoutingRepository
         ) {
             val normalizedId = modelId.trim()
             if (normalizedId.isEmpty()) return
-            var updated: Map<String, OpenRouterRoutingConfiguration> = emptyMap()
             dataStore.edit { prefs ->
-                updated = decode(prefs) + (normalizedId to configuration)
+                val updated = decode(prefs) + (normalizedId to configuration)
                 prefs[ROUTING_KEY] = encode(updated)
             }
-            snapshotFlow.value = updated
         }
 
         override suspend fun clear() {
             dataStore.edit { prefs -> prefs.remove(ROUTING_KEY) }
-            snapshotFlow.value = emptyMap()
         }
 
         private fun decode(prefs: Preferences): Map<String, OpenRouterRoutingConfiguration> =
@@ -77,60 +75,83 @@ class DataStoreProvidedModelRoutingRepository
         private companion object {
             val ROUTING_KEY = stringPreferencesKey("provided_model_routing_json")
 
+            // encodeDefaults keeps every stored key present; explicitNulls=false
+            // omits a null preferredProvider, matching the legacy hand encoding.
+            val json =
+                Json {
+                    encodeDefaults = true
+                    explicitNulls = false
+                }
+
             fun decode(raw: String?): Map<String, OpenRouterRoutingConfiguration> {
                 if (raw.isNullOrBlank()) return emptyMap()
-                val root =
+                val decoded =
                     try {
-                        Json.parseToJsonElement(raw) as? JsonObject
+                        json.decodeFromString<Map<String, ProvidedRoutingConfigurationJson>>(raw)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
-                        null
+                        return emptyMap()
                     }
-                if (root == null) return emptyMap()
-                return root.entries.mapNotNull { (modelId, element) ->
-                    val obj = element as? JsonObject ?: return@mapNotNull null
-                    modelId to decodeConfiguration(obj)
-                }.toMap()
+                return decoded.mapValues { (_, dto) -> dto.toDomain() }
             }
 
-            fun decodeConfiguration(obj: JsonObject): OpenRouterRoutingConfiguration =
-                OpenRouterRoutingConfiguration(
-                    providerSort =
-                        OpenRouterProviderSort.fromWireValue(
-                            (obj["sort"] as? JsonPrimitive)?.contentOrNull,
-                        ),
-                    allowFallbacks = (obj["allowFallbacks"] as? JsonPrimitive)?.booleanOrNull ?: true,
-                    requireParameters =
-                        (obj["requireParameters"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                    dataCollectionPolicy =
-                        OpenRouterDataCollectionPolicy.fromWireValue(
-                            (obj["dataCollection"] as? JsonPrimitive)?.contentOrNull,
-                        ),
-                    zeroDataRetention =
-                        (obj["zdr"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                    preferredProvider =
-                        (obj["preferredProvider"] as? JsonPrimitive)
-                            ?.contentOrNull
-                            ?.trim()
-                            ?.takeIf { it.isNotEmpty() },
-                )
-
             fun encode(configurations: Map<String, OpenRouterRoutingConfiguration>): String =
-                buildJsonObject {
-                    configurations.forEach { (modelId, config) ->
-                        put(
-                            modelId,
-                            buildJsonObject {
-                                put("sort", config.providerSort.wireValue)
-                                put("allowFallbacks", config.allowFallbacks)
-                                put("requireParameters", config.requireParameters)
-                                put("dataCollection", config.dataCollectionPolicy.wireValue)
-                                put("zdr", config.zeroDataRetention)
-                                config.preferredProvider?.let { put("preferredProvider", it) }
-                            },
-                        )
-                    }
-                }.toString()
+                json.encodeToString(
+                    configurations.mapValues { (_, config) -> ProvidedRoutingConfigurationJson.fromDomain(config) },
+                )
         }
     }
+
+/**
+ * Stored form of one [OpenRouterRoutingConfiguration] (ENC-1077). The
+ * [SerialName]s are the keys the legacy hand-written codec stored, so
+ * existing installs decode unchanged.
+ */
+@Serializable
+private data class ProvidedRoutingConfigurationJson(
+    @SerialName("sort") val sort: String = ROUTING_DEFAULT.sort,
+    @SerialName("allowFallbacks") val allowFallbacks: Boolean = ROUTING_DEFAULT.allowFallbacks,
+    @SerialName("requireParameters") val requireParameters: Boolean = ROUTING_DEFAULT.requireParameters,
+    @SerialName("dataCollection") val dataCollection: String = ROUTING_DEFAULT.dataCollection,
+    @SerialName("zdr") val zdr: Boolean = ROUTING_DEFAULT.zdr,
+    @SerialName("preferredProvider") val preferredProvider: String? = ROUTING_DEFAULT.preferredProvider,
+) {
+    fun toDomain(): OpenRouterRoutingConfiguration =
+        OpenRouterRoutingConfiguration(
+            providerSort = OpenRouterProviderSort.fromWireValue(sort),
+            allowFallbacks = allowFallbacks,
+            requireParameters = requireParameters,
+            dataCollectionPolicy = OpenRouterDataCollectionPolicy.fromWireValue(dataCollection),
+            zeroDataRetention = zdr,
+            preferredProvider =
+                preferredProvider
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() },
+        )
+
+    companion object {
+        fun fromDomain(config: OpenRouterRoutingConfiguration): ProvidedRoutingConfigurationJson =
+            ProvidedRoutingConfigurationJson(
+                sort = config.providerSort.wireValue,
+                allowFallbacks = config.allowFallbacks,
+                requireParameters = config.requireParameters,
+                dataCollection = config.dataCollectionPolicy.wireValue,
+                zdr = config.zeroDataRetention,
+                preferredProvider = config.preferredProvider,
+            )
+    }
+}
+
+// One default domain instance is the single source for every DTO default.
+private val ROUTING_DEFAULT_CONFIG = OpenRouterRoutingConfiguration()
+
+private val ROUTING_DEFAULT =
+    ProvidedRoutingConfigurationJson(
+        sort = ROUTING_DEFAULT_CONFIG.providerSort.wireValue,
+        allowFallbacks = ROUTING_DEFAULT_CONFIG.allowFallbacks,
+        requireParameters = ROUTING_DEFAULT_CONFIG.requireParameters,
+        dataCollection = ROUTING_DEFAULT_CONFIG.dataCollectionPolicy.wireValue,
+        zdr = ROUTING_DEFAULT_CONFIG.zeroDataRetention,
+        preferredProvider = ROUTING_DEFAULT_CONFIG.preferredProvider,
+    )

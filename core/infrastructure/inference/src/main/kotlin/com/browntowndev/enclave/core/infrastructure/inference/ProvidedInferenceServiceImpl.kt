@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
@@ -36,7 +37,7 @@ internal class ProvidedInferenceServiceImpl(
     endpointPort: ProvidedEndpointsPort,
     loggingPort: LoggingPort,
     okHttpClient: OkHttpClient = OkHttpClient(),
-    private val providedModelRoutingPort: ProvidedModelRoutingPort? = null,
+    private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
 ) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, loggingPort, okHttpClient) {
     override val logTag: String get() = TAG
 
@@ -52,7 +53,7 @@ internal class ProvidedInferenceServiceImpl(
         val modelId =
             ProvidedProviderBlockSerializer.modelIdOf(innerBody) ?: catalogModelId
         val configuration =
-            providedModelRoutingPort?.snapshot?.value?.get(modelId)
+            providedModelRoutingPort.snapshot.value[modelId]
                 ?: OpenRouterRoutingConfiguration()
         return ProvidedProviderBlockSerializer.attach(innerBody, configuration)
     }
