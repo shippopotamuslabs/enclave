@@ -160,6 +160,22 @@ class LegacyThinkingSlotMigrationUseCasesTest {
         }
 
     @Test
+    fun `blank local config id leaves thinking row in place for retry`() =
+        runTest {
+            // A blank Provided catalog id cannot be constructed
+            // (DefaultModelTarget.Provided requires non-blank), so the
+            // blank-local-config path exercises the same InvalidModelId
+            // mapping (m-2).
+            val fixture = Fixture()
+            seedThinking(fixture.defaultPort, DefaultModelTarget.Local(LocalModelConfigurationId(" ")))
+
+            val outcome = fixture.migrate()
+
+            assertEquals(LegacyThinkingSlotMigrationOutcome.NoTargetLeftInPlace, outcome)
+            assertNotNull(fixture.defaultPort.getDefault(ModelType.THINKING))
+        }
+
+    @Test
     fun `capture failure leaves the thinking row in place for retry`() =
         runTest {
             val fixture = Fixture()

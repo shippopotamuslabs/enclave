@@ -3,13 +3,13 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
+import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetByokModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetLocalModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
-import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
-import com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard
 import com.browntowndev.enclave.core.infrastructure.data.FakeDefaultModelsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
@@ -262,4 +262,187 @@ class DefaultModelSyncHandlerTest {
         assertEquals(ModelType.DEFAULT, entity?.modelType)
         assertEquals(ApiModelConfigurationId("api-1"), entity?.apiConfigId)
     }
+
+    private suspend fun seedDefaultRow(
+        dao: FakeDefaultModelsDao,
+        updatedAt: Long,
+    ) {
+        dao.upsert(
+            DefaultModelEntity(
+                modelType = ModelType.DEFAULT,
+                source = ModelSource.PROVIDED,
+                providedModelId = "catalog-default",
+                updatedAt = updatedAt,
+            ),
+        )
+    }
+
+    private fun deletedFastSnapshot(updatedAt: Long = 7L): DocumentSnapshot =
+        doc(
+            "FAST",
+            mapOf(
+                "source" to "PROVIDED",
+                "provided_model_id" to "catalog-fast",
+                "updated_at" to updatedAt,
+                "deleted" to true,
+            ),
+        )
+
+    @Test
+    fun `deleted legacy FAST document leaves newer DEFAULT assignment intact`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            seedDefaultRow(dao, updatedAt = 100L)
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                    ),
+                )
+            val snapshot = deletedFastSnapshot()
+            val entity = localHandler.fromFirestore(snapshot)
+            assertNotNull(entity)
+            @Suppress("DEPRECATION")
+            assertEquals(ModelType.FAST, entity?.modelType)
+
+            localHandler.upsertLocal(entity!!, snapshot, overwrite = false)
+
+            val defaultRow = dao.defaultsByModelType[ModelType.DEFAULT]
+            assertEquals(false, defaultRow?.deleted)
+            assertEquals("catalog-default", defaultRow?.providedModelId)
+            @Suppress("DEPRECATION")
+            val fastRow = dao.defaultsByModelType[ModelType.FAST]
+            assertEquals(true, fastRow?.deleted)
+        }
+
+    @Test
+    fun `deleted legacy FAST document leaves older DEFAULT assignment intact`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            seedDefaultRow(dao, updatedAt = 1L)
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                    ),
+                )
+            val snapshot = deletedFastSnapshot()
+            val entity = localHandler.fromFirestore(snapshot)
+            assertNotNull(entity)
+
+            localHandler.upsertLocal(entity!!, snapshot, overwrite = false)
+
+            val defaultRow = dao.defaultsByModelType[ModelType.DEFAULT]
+            assertEquals(false, defaultRow?.deleted)
+            assertEquals("catalog-default", defaultRow?.providedModelId)
+            @Suppress("DEPRECATION")
+            val fastRow = dao.defaultsByModelType[ModelType.FAST]
+            assertEquals(true, fastRow?.deleted)
+        }
+
+    @Test
+    fun `second deleted FAST pull after tombstone push still leaves DEFAULT intact`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            seedDefaultRow(dao, updatedAt = 1L)
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                    ),
+                )
+            val snapshot = deletedFastSnapshot()
+            val first = localHandler.fromFirestore(snapshot)
+            assertNotNull(first)
+            localHandler.upsertLocal(first!!, snapshot, overwrite = false)
+
+            // Simulate the tombstone push: claim pending rows, then mark
+            // the FAST tombstone synced.
+            dao.claimPending()
+            @Suppress("DEPRECATION")
+            dao.markSynced(listOf(ModelType.FAST))
+
+            val second = localHandler.fromFirestore(snapshot)
+            assertNotNull(second)
+            localHandler.upsertLocal(second!!, snapshot, overwrite = false)
+
+            val defaultRow = dao.defaultsByModelType[ModelType.DEFAULT]
+            assertEquals(false, defaultRow?.deleted)
+            assertEquals("catalog-default", defaultRow?.providedModelId)
+            @Suppress("DEPRECATION")
+            val fastRow = dao.defaultsByModelType[ModelType.FAST]
+            assertEquals(true, fastRow?.deleted)
+        }
+
+    @Test
+    fun `deleteLocal FAST soft-deletes FAST row only`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            seedDefaultRow(dao, updatedAt = 42L)
+            @Suppress("DEPRECATION")
+            dao.upsert(
+                DefaultModelEntity(
+                    modelType = ModelType.FAST,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "catalog-fast",
+                    updatedAt = 42L,
+                ),
+            )
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                    ),
+                )
+
+            localHandler.deleteLocal("FAST")
+
+            @Suppress("DEPRECATION")
+            val fastRow = dao.defaultsByModelType[ModelType.FAST]
+            assertEquals(true, fastRow?.deleted)
+            assertEquals(1, fastRow?.pendingSync)
+            val defaultRow = dao.defaultsByModelType[ModelType.DEFAULT]
+            assertEquals(false, defaultRow?.deleted)
+            assertEquals("catalog-default", defaultRow?.providedModelId)
+        }
+
+    @Test
+    fun `deleted legacy THINKING document is captured and leaves tombstone row`() =
+        runTest {
+            val dao = FakeDefaultModelsDao()
+            val providedPort = FakeEnabledModelsPort()
+            val localHandler =
+                DefaultModelSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(defaultModelsDao = dao),
+                        loggingPort = loggingPort,
+                        legacyThinkingCapture = captureUseCase(providedPort),
+                    ),
+                )
+            val snapshot =
+                doc(
+                    "THINKING",
+                    mapOf(
+                        "source" to "PROVIDED",
+                        "provided_model_id" to "catalog-thinking",
+                        "updated_at" to 7L,
+                        "deleted" to true,
+                    ),
+                )
+            val entity = localHandler.fromFirestore(snapshot)
+            assertNotNull(entity)
+            assertEquals(true, entity?.deleted)
+
+            localHandler.upsertLocal(entity!!, snapshot, overwrite = false)
+
+            assertEquals(setOf("catalog-thinking"), providedPort.getState().enabledModelIds)
+            assertNull(dao.getDefault(ModelType.THINKING))
+            val tombstone = dao.defaultsByModelType[ModelType.THINKING]
+            assertEquals(true, tombstone?.deleted)
+            assertEquals(1, tombstone?.pendingSync)
+        }
 }

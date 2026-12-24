@@ -7,6 +7,7 @@ import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCheckUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.application.usecase.settings.LegacyThinkingSlotMigrationOutcome
 import com.browntowndev.enclave.application.usecase.settings.MigrateLegacyThinkingSlotUseCase
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveAutomaticErrorTrackingUseCase
@@ -35,7 +36,7 @@ class EnclaveApplication :
     Application(),
     Configuration.Provider,
     coil3.SingletonImageLoader.Factory {
-    // ENC-943 (TooManyFunctions, 12 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+    // ENC-943 (TooManyFunctions, 14 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
     @Suppress("TooManyFunctions")
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -134,6 +135,14 @@ class EnclaveApplication :
         // retries the capture.
         applicationScope.launch {
             suspendRunCatching { entryPoint.migrateLegacyThinkingSlotUseCase()() }
+                .onSuccess { outcome ->
+                    if (outcome == LegacyThinkingSlotMigrationOutcome.NoTargetLeftInPlace) {
+                        loggingPort.warning(
+                            "EnclaveApplication",
+                            "Legacy THINKING slot migration left the row in place; will retry next launch",
+                        )
+                    }
+                }
                 .onFailure { throwable ->
                     loggingPort.warning(
                         "EnclaveApplication",

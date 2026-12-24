@@ -172,11 +172,13 @@ object EnclaveDatabaseMigrations {
             }
         }
 
-    // ENC-659 (slot collapse phase 1, schema v11): the FAST assignment
+    // ENC-659 (slot collapse phase 1, schema v11): the live FAST assignment
     // becomes the DEFAULT slot unconditionally (FAST wins; MAIN is not
     // consulted). Data-only migration: rename the fast row in place,
     // preserving every config id column, and mark it pending_sync so the
-    // DEFAULT document pushes on the next sync. The THINKING row is NOT
+    // DEFAULT document pushes on the next sync. Soft-deleted fast rows stay
+    // as fast tombstones (B-1): renaming one would wipe the DEFAULT
+    // assignment when the tombstone pushes. The THINKING row is NOT
     // deleted here: startup capture copies its config into that source's
     // enabled-models set, then deletes the row through the normal
     // soft-delete path so sync propagates the deletion.
@@ -185,7 +187,7 @@ object EnclaveDatabaseMigrations {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "UPDATE default_models SET model_type = 'default', pending_sync = 1 " +
-                        "WHERE model_type = 'fast'",
+                        "WHERE model_type = 'fast' AND deleted = 0",
                 )
             }
         }

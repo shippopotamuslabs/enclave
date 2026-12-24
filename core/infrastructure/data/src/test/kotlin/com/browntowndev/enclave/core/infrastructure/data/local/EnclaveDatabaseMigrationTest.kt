@@ -802,6 +802,52 @@ class EnclaveDatabaseMigrationTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-10-11-002")
+    fun scnMigration10To11002_softDeletedFastRowStaysFastAfter10To11() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-10-11-deleted-fast",
+                10,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_10_11),
+                targetVersion = 11,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO default_models (model_type, local_config_id, api_config_id, " +
+                            "tts_provider_id, media_provider_id, live_voice_provider_id, source, " +
+                            "provided_model_id, updated_at, pending_sync, deleted) VALUES " +
+                            "('fast', NULL, NULL, NULL, NULL, NULL, 'PROVIDED', 'catalog-fast', 42, 1, 1)",
+                    )
+                },
+            )
+
+        assertEquals(11, migratedDb.version)
+
+        var fastRow: Pair<Int, Int>? = null
+        var defaultExists = false
+        val fastCursor =
+            migratedDb.query(
+                "SELECT pending_sync, deleted FROM default_models WHERE model_type='fast'",
+            )
+        fastCursor.use {
+            if (it.moveToFirst()) {
+                fastRow = it.getInt(0) to it.getInt(1)
+            }
+        }
+        val defaultCursor =
+            migratedDb.query(
+                "SELECT COUNT(*) FROM default_models WHERE model_type='default'",
+            )
+        defaultCursor.use {
+            defaultExists = it.moveToFirst() && it.getInt(0) > 0
+        }
+
+        // Soft-deleted fast row stays a fast tombstone (B-1); no DEFAULT
+        // row is created from it.
+        assertEquals(1 to 1, fastRow)
+        assertFalse(defaultExists)
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-1-2-001")
     fun scnMigration1To2001_databaseMigration1To2AddsLiveVoiceProviderAndPreservesRow() {
         val migratedDb =

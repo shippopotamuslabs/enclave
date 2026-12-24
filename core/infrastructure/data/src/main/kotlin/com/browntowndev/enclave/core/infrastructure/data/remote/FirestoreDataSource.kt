@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ChatSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ConfigSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreCloudPurgeClient
@@ -456,7 +456,7 @@ class FirestoreSyncDependenciesFacade
             legacyThinkingCapture = legacyThinkingCapture,
         )
 
-        // ENC-943 (LongParameterList, 19 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        // ENC-943 (LongParameterList, 20 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
         @Suppress("LongParameterList")
         private constructor(
             firestoreProvider: () -> FirebaseFirestore,
@@ -734,6 +734,7 @@ class FirestoreSyncDependenciesFacade
                         .FirestoreSyncDocumentCache(firestore),
                 feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery,
                 deleteAccountCallable: suspend () -> Unit = {},
+                legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
             ): FirestoreSyncDependenciesFacade =
                 FirestoreSyncDependenciesFacade(
                     firestoreProvider = { firestore },
@@ -756,6 +757,7 @@ class FirestoreSyncDependenciesFacade
                     documentCache = documentCache,
                     feedIntegrityRecoveryOverride = feedIntegrityRecovery,
                     deleteAccountCallable = deleteAccountCallable,
+                    legacyThinkingCapture = legacyThinkingCapture,
                 )
 
             private const val DELETE_USER_ACCOUNT_CALLABLE = "deleteUserAccount"

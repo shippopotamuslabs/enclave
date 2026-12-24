@@ -3,6 +3,9 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.SetByokModelEnabledOutcome
+import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
+import com.browntowndev.enclave.domain.model.config.SetLocalModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import javax.inject.Inject
@@ -41,6 +44,11 @@ enum class LegacyThinkingSlotMigrationOutcome {
  * Shared by the startup migration ([MigrateLegacyThinkingSlotUseCase]) and
  * the Firestore sync handler's legacy-THINKING tolerance path, so both
  * apply the same source rules.
+ *
+ * Returns true when the target was captured (or needed no capture). An
+ * `InvalidModelId` outcome from any set-enabled use case returns false
+ * (m-2): the caller must treat that as a capture failure and leave the
+ * THINKING row in place for a later retry instead of clearing it.
  */
 class CaptureLegacyThinkingTargetUseCase
     @Inject
@@ -50,21 +58,26 @@ class CaptureLegacyThinkingTargetUseCase
         private val setLocalModelEnabled: SetLocalModelEnabledUseCase,
         private val apiModelPort: ApiModelPort,
     ) {
-        suspend operator fun invoke(target: DefaultModelTarget) {
+        suspend operator fun invoke(target: DefaultModelTarget): Boolean =
             when (target) {
-                is DefaultModelTarget.Provided -> setModelEnabled(target.catalogId, enabled = true)
+                is DefaultModelTarget.Provided ->
+                    setModelEnabled(target.catalogId, enabled = true) != SetEnabledModelOutcome.InvalidModelId
                 is DefaultModelTarget.Api -> {
                     if (isOpenRouterConfig(target)) {
-                        setByokModelEnabled(target.configId.value, enabled = true)
+                        setByokModelEnabled(target.configId.value, enabled = true) !=
+                            SetByokModelEnabledOutcome.InvalidModelId
+                    } else {
+                        true
                     }
                 }
-                is DefaultModelTarget.Local -> setLocalModelEnabled(target.configId.value, enabled = true)
+                is DefaultModelTarget.Local ->
+                    setLocalModelEnabled(target.configId.value, enabled = true) !=
+                        SetLocalModelEnabledOutcome.InvalidModelId
                 is DefaultModelTarget.Tts,
                 is DefaultModelTarget.Media,
                 is DefaultModelTarget.LiveVoice,
-                -> Unit
+                -> true
             }
-        }
 
         private suspend fun isOpenRouterConfig(target: DefaultModelTarget.Api): Boolean {
             val configuration = apiModelPort.getConfigurationById(target.configId) ?: return false
@@ -79,9 +92,10 @@ class CaptureLegacyThinkingTargetUseCase
  * set via [CaptureLegacyThinkingTargetUseCase], then deletes the THINKING
  * row through the normal clear path so sync soft-deletes its document.
  *
- * A second run finds no THINKING row and does nothing. If capture throws,
- * the clear never runs, so the row stays in place and the next launch
- * retries. Callers must contain failures so startup never crashes.
+ * A second run finds no THINKING row and does nothing. If capture throws
+ * or reports an invalid target id (m-2), the clear never runs, so the row
+ * stays in place and the next launch retries. Callers must contain
+ * failures so startup never crashes.
  */
 class MigrateLegacyThinkingSlotUseCase
     @Inject
@@ -95,7 +109,9 @@ class MigrateLegacyThinkingSlotUseCase
                     ?: return LegacyThinkingSlotMigrationOutcome.NoThinkingRow
             val target =
                 assignment.target ?: return LegacyThinkingSlotMigrationOutcome.NoTargetLeftInPlace
-            captureLegacyThinkingTarget(target)
+            if (!captureLegacyThinkingTarget(target)) {
+                return LegacyThinkingSlotMigrationOutcome.NoTargetLeftInPlace
+            }
             defaultModelPort.clearDefault(ModelType.THINKING)
             return LegacyThinkingSlotMigrationOutcome.CapturedAndDeleted
         }
