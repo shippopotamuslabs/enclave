@@ -17,6 +17,7 @@ fun PreviewChatTopBarDark() {
         ChatTopBar(
             selectedMode = ChatModeUi.FAST,
             selectedModeModelName = "GPT-4o",
+            selectedModeSource = ChatModelSourceUi.BYOK,
             onModeChange = {},
             onMenuClick = {},
             onNewChatClick = {},

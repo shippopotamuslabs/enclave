@@ -44,6 +44,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 fun ChatTopBar(
     selectedMode: ChatModeUi = ChatModeUi.FAST,
     selectedModeModelName: String? = null,
+    selectedModeSource: ChatModelSourceUi? = null,
     modeModelNames: Map<ChatModeUi, String?> = emptyMap(),
     onModeChange: (ChatModeUi) -> Unit = {},
     onOtherClick: () -> Unit = {},
@@ -73,8 +74,12 @@ fun ChatTopBar(
                 label = "topBarModeChevron",
             )
             ChatTopBarModeTitle(
-                selectedMode = selectedMode,
-                selectedModeModelName = selectedModeModelName,
+                titleState =
+                    ChatTopBarModeTitleState(
+                        selectedMode = selectedMode,
+                        selectedModeModelName = selectedModeModelName,
+                        selectedModeSource = selectedModeSource,
+                    ),
                 chevronRotationState = chevronRotationState,
                 onTitleClick = { modeExpanded = true },
                 onModelClick = onOtherClick,
@@ -108,12 +113,12 @@ fun ChatTopBar(
 
 @Composable
 private fun ChatTopBarModeTitle(
-    selectedMode: ChatModeUi,
-    selectedModeModelName: String?,
+    titleState: ChatTopBarModeTitleState,
     chevronRotationState: androidx.compose.runtime.State<Float>,
     onTitleClick: () -> Unit,
     onModelClick: () -> Unit,
 ) {
+    val selectedMode = titleState.selectedMode
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -134,17 +139,30 @@ private fun ChatTopBarModeTitle(
             )
         }
         // Direct picker entry (ENC-639 item 1): tapping the current model name
-        // opens the model picker without expanding the mode menu.
-        selectedModeModelName?.takeIf { it.isNotBlank() }?.let { modelName ->
-            Text(
-                text = modelName,
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
+        // opens the model picker without expanding the mode menu. The source
+        // badge (ENC-593) rides in the same row, so name + badge share the tap.
+        titleState.selectedModeModelName?.takeIf { it.isNotBlank() }?.let { modelName ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.clickable { onModelClick() },
-            )
+            ) {
+                Text(
+                    text = modelName,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+                ChatTopBarSourceIndicator(source = titleState.selectedModeSource)
+            }
         }
     }
 }
+
+private class ChatTopBarModeTitleState(
+    val selectedMode: ChatModeUi,
+    val selectedModeModelName: String?,
+    val selectedModeSource: ChatModelSourceUi?,
+)
 
 private class ChatTopBarModeMenuState(
     val selectedMode: ChatModeUi,
@@ -417,6 +435,7 @@ private fun ChatTopBarPreview() {
         ChatTopBar(
             selectedMode = ChatModeUi.FAST,
             selectedModeModelName = "Gemma 4 E4B",
+            selectedModeSource = ChatModelSourceUi.LOCAL,
             modeModelNames =
                 mapOf(
                     ChatModeUi.FAST to "Gemma 4 E4B",

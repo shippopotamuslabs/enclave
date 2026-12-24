@@ -81,7 +81,7 @@ class SettingsUsageSpendScreenTest {
         composeExtension.onNodeWithTag("usage_spend_provided").assertExists()
         composeExtension.onNodeWithTag("telemetry_metric_provided_tokens").assertExists()
         composeExtension.onNodeWithTag("telemetry_metric_provided_compute").assertExists()
-        composeExtension.onNodeWithText("Provided pool (monthly)").assertExists()
+        composeExtension.onNodeWithText("Enclave Cloud pool (monthly)").assertExists()
         composeExtension.onNodeWithText("$33.5").assertExists()
         composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
     }
