@@ -221,7 +221,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                 userMessageId = MessageId("1"),
                 assistantMessageId = MessageId("2"),
                 chatId = ChatId("chat"),
-                responseMode = ChatResponseMode.Council,
+                responseMode = ChatResponseMode.Council(),
                 backgroundInferenceEnabled = false,
             ).toList()
 
@@ -261,7 +261,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                     userMessageId = MessageId("1"),
                     assistantMessageId = MessageId("2"),
                     chatId = ChatId("chat"),
-                    responseMode = ChatResponseMode.Council,
+                    responseMode = ChatResponseMode.Council(),
                     backgroundInferenceEnabled = false,
                 ).toList()
 
@@ -303,7 +303,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                         userMessageId = MessageId("1"),
                         assistantMessageId = MessageId("2"),
                         chatId = ChatId("chat"),
-                        responseMode = ChatResponseMode.Council,
+                        responseMode = ChatResponseMode.Council(),
                         backgroundInferenceEnabled = false,
                     ).toList()
                 }

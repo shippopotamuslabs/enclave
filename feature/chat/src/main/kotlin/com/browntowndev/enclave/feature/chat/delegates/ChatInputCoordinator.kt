@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
+import com.browntowndev.enclave.feature.chat.PipelineStepUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Pure input/presentation controller (ENC-525 classification): owns input text, mode, model override and attachment selection state; storage staging runs behind use cases. */
-// ENC-943 (TooManyFunctions, 11 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 16 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 class ChatInputCoordinator
     @Inject
@@ -43,6 +44,17 @@ class ChatInputCoordinator
         private val _selectedModelOverride = MutableStateFlow<ChatModelOverride?>(null)
         val selectedModelOverride: StateFlow<ChatModelOverride?> = _selectedModelOverride.asStateFlow()
 
+        private val _councilSeatOverrides =
+            MutableStateFlow<Map<PipelineStepUi, ChatModelOverride>>(emptyMap())
+        val councilSeatOverrides: StateFlow<Map<PipelineStepUi, ChatModelOverride>> =
+            _councilSeatOverrides.asStateFlow()
+
+        private val _councilSeatPickerSeat = MutableStateFlow<PipelineStepUi?>(null)
+        val councilSeatPickerSeat: StateFlow<PipelineStepUi?> = _councilSeatPickerSeat.asStateFlow()
+
+        private val _pendingSeatDefault = MutableStateFlow<PendingCouncilSeatDefault?>(null)
+        val pendingSeatDefault: StateFlow<PendingCouncilSeatDefault?> = _pendingSeatDefault.asStateFlow()
+
         fun onInputChange(text: String) {
             _inputText.value = text
         }
@@ -50,6 +62,11 @@ class ChatInputCoordinator
         fun onModeChange(mode: ChatModeUi) {
             if (mode != ChatModeUi.OTHER) {
                 clearModelOverride()
+            }
+            // Seat overrides belong to Council mode (ENC-623 R1): leaving
+            // COUNCIL clears them, mirroring the model-override rule above.
+            if (_selectedMode.value == ChatModeUi.COUNCIL && mode != ChatModeUi.COUNCIL) {
+                clearCouncilSeatOverrides()
             }
             _selectedMode.value = mode
         }
@@ -61,6 +78,30 @@ class ChatInputCoordinator
 
         fun clearModelOverride() {
             _selectedModelOverride.value = null
+        }
+
+        fun onCouncilSeatClick(seat: PipelineStepUi) {
+            _councilSeatPickerSeat.value = seat
+        }
+
+        fun dismissCouncilSeatPicker() {
+            _councilSeatPickerSeat.value = null
+        }
+
+        fun onCouncilSeatSelected(seat: PipelineStepUi, override: ChatModelOverride) {
+            _councilSeatOverrides.update { current -> current + (seat to override) }
+            _pendingSeatDefault.value = PendingCouncilSeatDefault(seat = seat, override = override)
+            _councilSeatPickerSeat.value = null
+        }
+
+        fun clearPendingSeatDefault() {
+            _pendingSeatDefault.value = null
+        }
+
+        fun clearCouncilSeatOverrides() {
+            _councilSeatOverrides.value = emptyMap()
+            _councilSeatPickerSeat.value = null
+            _pendingSeatDefault.value = null
         }
 
         fun onImagesSelected(
@@ -136,3 +177,9 @@ class ChatInputCoordinator
         }
 
     }
+
+/** A council seat pick awaiting the make-default prompt decision. */
+data class PendingCouncilSeatDefault(
+    val seat: PipelineStepUi,
+    val override: ChatModelOverride,
+)

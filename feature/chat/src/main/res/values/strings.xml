@@ -24,6 +24,11 @@
     <string name="artifact_export_back">Back</string>
     <string name="artifact_export_close">Close export sheet</string>
     <string name="artifact_export_in_progress">Exporting…</string>
+    <string name="council_seat_default_title">Use this model as the default?</string>
+    <string name="council_seat_default_body">Use %1$s as the default model for the %2$s seat? This changes the default for future council chats.</string>
+    <string name="council_seat_default_yes">Make default</string>
+    <string name="council_seat_default_no">This chat only</string>
+    <string name="council_seat_default_failed">Could not set the default model. Try again.</string>
     <string name="chat_prompt_too_large">Your prompt is too large for this model. Please edit it and try again.</string>
     <string name="chat_response_not_saved">Your response was generated but could not be saved.</string>
     <string name="chat_share_chooser_title">Share Chat</string>

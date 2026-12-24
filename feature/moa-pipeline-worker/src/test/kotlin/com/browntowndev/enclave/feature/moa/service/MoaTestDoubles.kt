@@ -28,6 +28,7 @@ class FakeInferenceServiceStarter : InferenceServiceStarter(ContextWrapper(null)
         stateJson: String?,
         userMessageId: String?,
         assistantMessageId: String?,
+        seatOverrides: Map<com.browntowndev.enclave.domain.model.inference.ModelType, com.browntowndev.enclave.domain.model.chat.ChatModelOverride>,
     ) {
         startCalls += StartCall(chatId, userMessage, stateJson)
         startFailure?.let { throw it }

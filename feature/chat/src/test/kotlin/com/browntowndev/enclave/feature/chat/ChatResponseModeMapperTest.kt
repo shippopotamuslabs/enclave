@@ -65,7 +65,7 @@ class ChatResponseModeMapperTest {
                     override = null,
                 )
 
-            assertEquals(ChatResponseMode.Council, result)
+            assertEquals(ChatResponseMode.Council(), result)
         }
     }
 }

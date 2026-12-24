@@ -37,8 +37,8 @@ internal val MessageListTopContentPadding = 12.dp
 /** Test-visible alias for [MessageListLazyCacheWindow]. */
 internal val MessageListLazyCacheWindowDp = MessageListLazyCacheWindow
 
-// ENC-943 (LongMethod, 61 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
-// ENC-943 (LongParameterList, 25 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongMethod, 70 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+// ENC-943 (LongParameterList, 26 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -69,7 +69,9 @@ fun MessageList(
     onNavigateToSettings: () -> Unit = {},
     onShareClick: (String) -> Unit = {},
     onStatsClick: (String) -> Unit = {},
+    onCouncilSeatClick: ((com.browntowndev.enclave.feature.chat.PipelineStepUi) -> Unit)? = null,
 ) {
+    val onCouncilSeatClickRef = rememberUpdatedState(onCouncilSeatClick)
     val onEditMessageRef = rememberUpdatedState(onEditMessage)
     val onPlayAudioRef = rememberUpdatedState(onPlayAudio)
     val onPauseAudioRef = rememberUpdatedState(onPauseAudio)
@@ -80,6 +82,14 @@ fun MessageList(
     val callbacks =
         remember {
             MessageListCallbacks(
+                onCouncilSeatClick =
+                    if (onCouncilSeatClickRef.value == null) {
+                        null
+                    } else {
+                        { seat: com.browntowndev.enclave.feature.chat.PipelineStepUi ->
+                            onCouncilSeatClickRef.value?.invoke(seat)
+                        }
+                    },
                 onEditMessage = { onEditMessageRef.value(it) }, onPlayAudio = { onPlayAudioRef.value(it) },
                 onPauseAudio = { onPauseAudioRef.value() },
                 onArtifactCardClick = { messageId, card -> onArtifactCardClickRef.value(messageId, card) },

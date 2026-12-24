@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -43,6 +44,8 @@ class ExecuteCouncilPipelineUseCase
         private val recordPipelineStateUseCase: RecordPipelineStateUseCase,
         private val clearPipelineStateUseCase: ClearPipelineStateUseCase,
     ) {
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         suspend operator fun invoke(
             chatId: String,
             initialState: PipelineState,
@@ -52,6 +55,7 @@ class ExecuteCouncilPipelineUseCase
                 hasMoreSteps: Boolean,
             ) -> Unit = { _, _ -> },
             onThermalCheck: suspend () -> Unit = {},
+            seatOverrides: Map<ModelType, ChatModelOverride> = emptyMap(),
         ): PipelineState =
             runCouncilPipelineLoop(
                 chatId = chatId,
@@ -59,8 +63,11 @@ class ExecuteCouncilPipelineUseCase
                 persistenceSession = persistenceSession,
                 onStepProgress = onStepProgress,
                 onThermalCheck = onThermalCheck,
+                seatOverrides = seatOverrides,
             )
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         private suspend fun runCouncilPipelineLoop(
             chatId: String,
             initialState: PipelineState,
@@ -70,13 +77,15 @@ class ExecuteCouncilPipelineUseCase
                 hasMoreSteps: Boolean,
             ) -> Unit,
             onThermalCheck: suspend () -> Unit,
+            seatOverrides: Map<ModelType, ChatModelOverride>,
         ): PipelineState {
             var currentState = initialState
             var currentStep = currentState.currentStep
 
             @Suppress("LoopWithTooManyJumpStatements")
             while (true) {
-                val prompt = CouncilPipelinePromptBuilder.buildPromptForStep(currentState, activeModelProvider)
+                val prompt =
+                    CouncilPipelinePromptBuilder.buildPromptForStep(currentState, activeModelProvider, seatOverrides)
                 val modelType = CouncilPipelineStepSupport.getModelTypeForStep(currentStep)
 
                 emitPipelineState(
@@ -103,6 +112,7 @@ class ExecuteCouncilPipelineUseCase
                                 onThermalCheck = onThermalCheck,
                             ),
                         persistenceSession = persistenceSession,
+                        seatOverride = seatOverrides[modelType],
                     ) ?: return currentState
 
                 currentState = currentState.withStepOutput(currentStep, result)
@@ -114,6 +124,7 @@ class ExecuteCouncilPipelineUseCase
                     currentStep = currentStep,
                     modelType = modelType,
                     persistenceSession = persistenceSession,
+                    seatOverride = seatOverrides[modelType],
                 )
 
                 if (currentStep == PipelineStep.FINAL) {
@@ -132,12 +143,15 @@ class ExecuteCouncilPipelineUseCase
             }
         }
 
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         private suspend fun emitStepCompleted(
             chatId: String,
             result: String,
             currentStep: PipelineStep,
             modelType: ModelType,
             persistenceSession: ChatGenerationProgressSession?,
+            seatOverride: ChatModelOverride?,
         ) {
             emitPipelineState(
                 chatId = chatId,
@@ -145,10 +159,11 @@ class ExecuteCouncilPipelineUseCase
                     MessageGenerationState.StepCompleted(
                         stepOutput = result,
                         modelDisplayName =
-                            CouncilPipelineStepSupport.getModelDisplayNameForStep(
-                                currentStep,
-                                activeModelProvider,
-                            ),
+                            seatOverride?.displayName
+                                ?: CouncilPipelineStepSupport.getModelDisplayNameForStep(
+                                    currentStep,
+                                    activeModelProvider,
+                                ),
                         modelType = modelType,
                         stepType = currentStep,
                     ),
@@ -161,11 +176,13 @@ class ExecuteCouncilPipelineUseCase
             modelType: ModelType,
             runtime: PipelineStepRuntime,
             persistenceSession: ChatGenerationProgressSession?,
+            seatOverride: ChatModelOverride?,
         ): String? =
             try {
                 executeStepForPipeline(
                     call = call,
                     runtime = runtime,
+                    seatOverride = seatOverride,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -196,12 +213,28 @@ class ExecuteCouncilPipelineUseCase
         private suspend fun executeStepForPipeline(
             call: PipelineStepCall,
             runtime: PipelineStepRuntime,
+            seatOverride: ChatModelOverride?,
         ): String {
             val output = StringBuilder()
             val modelType = CouncilPipelineStepSupport.getModelTypeForStep(call.step)
 
-            inferenceFactory.withInferenceService(modelType) { service ->
-                val config = activeModelProvider.getActiveConfiguration(modelType)
+            val runWithService: suspend (suspend (com.browntowndev.enclave.application.port.inference.LlmInferencePort) -> Unit) -> Unit =
+                when (val seat = seatOverride) {
+                    null -> { block -> inferenceFactory.withInferenceService(modelType, block) }
+                    is ChatModelOverride.Local -> { block ->
+                        inferenceFactory.withInferenceServiceForLocalConfig(seat.configId, block)
+                    }
+                    is ChatModelOverride.Api -> { block ->
+                        inferenceFactory.withApiServiceForConfig(seat.configId, block)
+                    }
+                    is ChatModelOverride.Provided -> { block ->
+                        inferenceFactory.withProvidedServiceForModel(seat.configId, block)
+                    }
+                }
+            runWithService { service ->
+                val config =
+                    seatOverride?.let { activeModelProvider.getActiveConfigurationByOverride(it) }
+                        ?: activeModelProvider.getActiveConfiguration(modelType)
 
                 val currentMaxTokens = config?.maxTokens ?: 1024
                 val finalMaxTokens =

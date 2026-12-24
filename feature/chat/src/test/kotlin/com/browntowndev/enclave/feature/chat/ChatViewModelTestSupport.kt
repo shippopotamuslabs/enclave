@@ -92,6 +92,8 @@ object ChatViewModelTestSupport {
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
+        setDefaultModelUseCase: com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase =
+            com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase(),
         optionalPackUseCases: com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases =
             com.browntowndev.enclave.core.testing.download
                 .FakeInFeatureOptionalPackUseCases()
@@ -118,6 +120,7 @@ object ChatViewModelTestSupport {
             stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             uiSelectionRepository = uiSelectionRepository,
             inferenceTelemetryRepositoryPort = inferenceTelemetryRepositoryPort,
+            setDefaultModelUseCase = setDefaultModelUseCase,
             optionalPackUseCases = optionalPackUseCases,
         ).viewModel
 
@@ -143,6 +146,8 @@ object ChatViewModelTestSupport {
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
         outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+        setDefaultModelUseCase: com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase =
+            com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase(),
         optionalPackUseCases: com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases =
             com.browntowndev.enclave.core.testing.download
                 .FakeInFeatureOptionalPackUseCases()
@@ -410,6 +415,7 @@ object ChatViewModelTestSupport {
                                     optionalPackUseCases = optionalPackUseCases,
                                     errorHandler = errorHandler,
                                 ),
+                            setDefaultModel = setDefaultModelUseCase,
                         ),
                     savedStateHandle = savedStateHandle,
                 ),

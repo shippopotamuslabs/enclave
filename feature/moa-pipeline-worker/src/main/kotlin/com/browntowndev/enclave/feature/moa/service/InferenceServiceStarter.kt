@@ -2,6 +2,12 @@ package com.browntowndev.enclave.feature.moa.service
 
 import android.content.Context
 import android.content.Intent
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,12 +30,16 @@ open class InferenceServiceStarter
          * @param stateJson Optional serialized pipeline state for resuming
          * @return Intent ready for startForegroundService()
          */
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         fun createStartIntent(
             chatId: String,
             userMessage: String,
             stateJson: String? = null,
             userMessageId: String? = null,
             assistantMessageId: String? = null,
+            seatOverrides: Map<ModelType, ChatModelOverride> =
+                emptyMap(),
         ): Intent =
             Intent(context, InferenceService::class.java).apply {
                 action = InferenceService.ACTION_START
@@ -38,6 +48,20 @@ open class InferenceServiceStarter
                 stateJson?.let { putExtra(InferenceService.EXTRA_STATE_JSON, it) }
                 userMessageId?.let { putExtra(InferenceService.EXTRA_USER_MESSAGE_ID, it) }
                 assistantMessageId?.let { putExtra(InferenceService.EXTRA_ASSISTANT_MESSAGE_ID, it) }
+                seatOverrides.forEach { (slot, override) ->
+                    val (configId, kind) =
+                        when (override) {
+                            is ChatModelOverride.Local ->
+                                override.configId.value to "local"
+                            is ChatModelOverride.Api ->
+                                override.configId.value to "api"
+                            is ChatModelOverride.Provided ->
+                                override.configId.value to "provided"
+                        }
+                    putExtra(seatExtraKey(slot), configId)
+                    putExtra(seatKindExtraKey(slot), kind)
+                    putExtra(seatNameExtraKey(slot), override.displayName)
+                }
             }
 
         /**
@@ -60,12 +84,16 @@ open class InferenceServiceStarter
          * @param stateJson Optional serialized pipeline state for resuming
          * @throws SecurityException if foreground service permission not granted
          */
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         open fun startService(
             chatId: String,
             userMessage: String,
             stateJson: String? = null,
             userMessageId: String? = null,
             assistantMessageId: String? = null,
+            seatOverrides: Map<ModelType, ChatModelOverride> =
+                emptyMap(),
         ) {
             val intent =
                 createStartIntent(
@@ -74,6 +102,7 @@ open class InferenceServiceStarter
                     stateJson = stateJson,
                     userMessageId = userMessageId,
                     assistantMessageId = assistantMessageId,
+                    seatOverrides = seatOverrides,
                 )
             context.startForegroundService(intent)
         }
@@ -122,3 +151,68 @@ open class InferenceServiceStarter
             context.startForegroundService(intent)
         }
     }
+
+internal fun seatExtraKey(slot: ModelType): String =
+    "seat_${slot.apiValue}"
+
+internal fun seatKindExtraKey(slot: ModelType): String =
+    "seat_kind_${slot.apiValue}"
+
+internal fun seatNameExtraKey(slot: ModelType): String =
+    "seat_name_${slot.apiValue}"
+
+/**
+ * Decodes per-seat model overrides from a start intent (ENC-623).
+ *
+ * Codec asymmetry, kept deliberately: the encoder in [InferenceServiceStarter.createStartIntent]
+ * writes an override for any [ModelType] key it is given, while this decoder reads only the four
+ * council seat slots ([ModelType.DRAFT_ONE], [ModelType.DRAFT_TWO], [ModelType.MAIN],
+ * [ModelType.FINAL_SYNTHESIS]). Non-seat keys therefore never round-trip through the intent.
+ *
+ * Fails closed (ENC-623 R1): a present config id with a missing or unknown kind extra drops that
+ * seat override (logged) instead of misrouting it to the API factory. Only the exact encoder
+ * kinds `local`, `api`, and `provided` decode.
+ */
+internal fun decodeSeatOverrides(
+    intent: Intent,
+    logger: LoggingPort? = null,
+): Map<ModelType, ChatModelOverride> {
+    val slots =
+        listOf(
+            ModelType.DRAFT_ONE,
+            ModelType.DRAFT_TWO,
+            ModelType.MAIN,
+            ModelType.FINAL_SYNTHESIS,
+        )
+    return slots.mapNotNull { slot ->
+        val configId = intent.getStringExtra(seatExtraKey(slot)) ?: return@mapNotNull null
+        val kind = intent.getStringExtra(seatKindExtraKey(slot))
+        val name = intent.getStringExtra(seatNameExtraKey(slot)) ?: configId
+        val override =
+            when (kind) {
+                "local" ->
+                    ChatModelOverride.Local(
+                        LocalModelConfigurationId(configId),
+                        name,
+                    )
+                "api" ->
+                    ChatModelOverride.Api(
+                        ApiModelConfigurationId(configId),
+                        name,
+                    )
+                "provided" ->
+                    ChatModelOverride.Provided(
+                        ProvidedModelConfigurationId(configId),
+                        name,
+                    )
+                else -> {
+                    logger?.warning(
+                        "InferenceServiceStarter",
+                        "Dropping seat override for $slot: missing or unknown kind '$kind'",
+                    )
+                    null
+                }
+            }
+        override?.let { slot to it }
+    }.toMap()
+}

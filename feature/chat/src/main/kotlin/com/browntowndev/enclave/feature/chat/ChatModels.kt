@@ -47,6 +47,21 @@ enum class ResponseHapticPhase {
     GeneratingBuzz,
 }
 
+/** Presentation seat-picker state: which council seat the picker serves. */
+@Immutable
+data class CouncilSeatPickerUi(
+    val seat: PipelineStepUi,
+    val slotLabel: String,
+)
+
+/** Presentation make-default prompt state after a council seat pick. */
+@Immutable
+data class CouncilSeatDefaultPromptUi(
+    val seat: PipelineStepUi,
+    val seatLabel: String,
+    val modelDisplayName: String,
+)
+
 @Immutable
 data class OutboundToolConfirmationUi(
     val requestId: String,
@@ -138,6 +153,8 @@ data class ChatUiState(
     val pendingOutboundToolConfirmation: OutboundToolConfirmationUi? = null,
     val cacSession: CacSessionUiState = CacSessionUiState(),
     val optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
+    val councilSeatPicker: CouncilSeatPickerUi? = null,
+    val pendingSeatDefaultPrompt: CouncilSeatDefaultPromptUi? = null,
 ) {
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() = if (isReadOnly) null else cacSession.codingEnvironmentMenu

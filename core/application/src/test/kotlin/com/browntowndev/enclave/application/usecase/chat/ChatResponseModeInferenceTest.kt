@@ -48,9 +48,9 @@ class ChatResponseModeInferenceTest {
         }
 
         @Test
-        @DisplayName("S06 — ChatResponseMode.Council is a data object with no override field")
+        @DisplayName("S06 — ChatResponseMode.Council carries seat overrides, not a modelOverride with no override field")
         fun s06_councilHasNoOverrideField() {
-            val mode = ChatResponseMode.Council
+            val mode = ChatResponseMode.Council()
             val memberNames = mode::class.members.map { it.name }.toSet()
             assertFalse("modelOverride" in memberNames)
         }
@@ -144,7 +144,7 @@ class ChatResponseModeInferenceTest {
         @DisplayName("ENC-654 — Default resolves Mode.DEFAULT")
         fun enc654_defaultResolvesModeDefault() {
             assertEquals(Mode.DEFAULT, responseModeToMode(ChatResponseMode.Default))
-            assertEquals(Mode.COUNCIL, responseModeToMode(ChatResponseMode.Council))
+            assertEquals(Mode.COUNCIL, responseModeToMode(ChatResponseMode.Council()))
         }
     }
 }

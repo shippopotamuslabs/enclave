@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.application.port.inference
 
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -15,12 +17,15 @@ interface PipelineExecutorPort {
      * @param userMessage The user's input text
      * @return Flow of MessageGenerationState for UI updates
      */
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     fun executePipeline(
         chatId: String,
         userMessage: String,
         userMessageId: MessageId? = null,
         assistantMessageId: MessageId? = null,
         toolingEnabled: Boolean = false,
+        seatOverrides: Map<ModelType, ChatModelOverride> = emptyMap(),
     ): Flow<MessageGenerationState>
 
     /**

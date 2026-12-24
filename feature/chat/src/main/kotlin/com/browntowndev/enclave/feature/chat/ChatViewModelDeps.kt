@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
@@ -82,6 +83,8 @@ class ChatUiDeps
     )
 
 /** Tool-confirmation and infrastructure dependencies for [ChatViewModel] (ENC-1031 grouping). */
+// ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+@Suppress("LongParameterList")
 class ChatToolDeps
     @Inject
     constructor(
@@ -91,4 +94,5 @@ class ChatToolDeps
         val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase,
         val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase,
         val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
+        val setDefaultModel: SetDefaultModelUseCase,
     )

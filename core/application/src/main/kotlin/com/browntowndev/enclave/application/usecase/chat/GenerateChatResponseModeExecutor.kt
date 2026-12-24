@@ -44,7 +44,7 @@ internal class GenerateChatResponseModeExecutor(
                     backgroundInferenceEnabled = backgroundInferenceEnabled,
                 )
 
-            ChatResponseMode.Council ->
+            is ChatResponseMode.Council ->
                 executeCrewMode(
                     prompt = prompt,
                     chatId = chatId,
@@ -52,6 +52,7 @@ internal class GenerateChatResponseModeExecutor(
                     assistantMessageId = assistantMessageId,
                     userHasImage = userHasImage,
                     fileAttachments = fileAttachments,
+                    seatOverrides = responseMode.seatOverrides,
                 )
 
             is ChatResponseMode.Other ->
@@ -133,7 +134,7 @@ internal class GenerateChatResponseModeExecutor(
             backgroundInferenceEnabled = backgroundInferenceEnabled,
         )
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal fun executeCrewMode(
         prompt: String,
@@ -142,6 +143,7 @@ internal class GenerateChatResponseModeExecutor(
         assistantMessageId: MessageId,
         userHasImage: Boolean,
         fileAttachments: List<com.browntowndev.enclave.domain.model.chat.FileAttachment>,
+        seatOverrides: Map<com.browntowndev.enclave.domain.model.inference.ModelType, ChatModelOverride> = emptyMap(),
     ): Flow<MessageGenerationState> =
         flow {
             try {
@@ -168,6 +170,7 @@ internal class GenerateChatResponseModeExecutor(
                         userMessageId = userMessageId,
                         assistantMessageId = assistantMessageId,
                         toolingEnabled = userHasImage && apiVisionConfigured,
+                        seatOverrides = seatOverrides,
                     ),
                 )
             } catch (e: CancellationException) {

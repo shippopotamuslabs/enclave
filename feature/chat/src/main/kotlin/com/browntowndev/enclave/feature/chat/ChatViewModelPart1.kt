@@ -10,6 +10,10 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer
+import com.browntowndev.enclave.feature.chat.delegates.PendingCouncilSeatDefault
+import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
+import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -104,29 +108,83 @@ internal fun ChatViewModel.buildTtsPlaybackFlow(): Flow<TtsPlaybackState> {
 }
 
 internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUiState> {
-    return combine(
-        reduceResultFlow,
-        chatTelemetryCoordinator.responseStatsSheet,
-        chatTelemetryCoordinator.chatStatsSheet,
-        mutableModelOverrideSheetVisibleFlow(),
-        modelOverrideSheetAssetsStateFlow(),
-    ) { reduceResult, responseStatsSheet, chatStatsSheet, isSheetVisible, sheetAssets ->
+    // Typed nested combines (ENC-623 R1): the 7-input vararg combine forced
+    // Array casts. Two sub-combines (5 + 2 inputs) feed one outer combine, so
+    // every slot keeps its compile-time type. The seat-overrides flow is gone:
+    // its only reader was the dead councilSeatDisplayNames field (ENC-623 R1).
+    val baseInputs =
+        combine(
+            reduceResultFlow,
+            chatTelemetryCoordinator.responseStatsSheet,
+            chatTelemetryCoordinator.chatStatsSheet,
+            mutableModelOverrideSheetVisibleFlow(),
+            modelOverrideSheetAssetsStateFlow(),
+        ) { reduceResult, responseStatsSheet, chatStatsSheet, isSheetVisible, sheetAssets ->
+            PendingConfirmationBaseInputs(
+                reduceResult = reduceResult,
+                responseStatsSheet = responseStatsSheet,
+                chatStatsSheet = chatStatsSheet,
+                isSheetVisible = isSheetVisible,
+                sheetAssets = sheetAssets,
+            )
+        }
+    val seatInputs =
+        combine(
+            chatInputCoordinator.councilSeatPickerSeat,
+            chatInputCoordinator.pendingSeatDefault,
+        ) { seatPickerSeat, pendingSeat ->
+            CouncilSeatPendingInputs(seatPickerSeat = seatPickerSeat, pendingSeat = pendingSeat)
+        }
+    return combine(baseInputs, seatInputs) { base, seat ->
         val selectedProvidedModelId =
             (chatInputCoordinator.selectedModelOverride.value as? ChatModelOverride.Provided)
                 ?.configId
                 ?.value
-                ?.takeIf { id -> sheetAssets.providedAssets.any { it.modelId == id } }
-        reduceResult.uiState.copy(
-            responseStatsSheet = responseStatsSheet,
-            chatStatsSheet = chatStatsSheet,
-            isModelOverrideSheetVisible = isSheetVisible,
-            modelOverrideSheetLocalAssets = sheetAssets.localAssets,
-            modelOverrideSheetApiAssets = sheetAssets.apiAssets,
-            modelOverrideSheetProvidedAssets = sheetAssets.providedAssets,
+                ?.takeIf { id -> base.sheetAssets.providedAssets.any { it.modelId == id } }
+        base.reduceResult.uiState.copy(
+            responseStatsSheet = base.responseStatsSheet,
+            chatStatsSheet = base.chatStatsSheet,
+            isModelOverrideSheetVisible = base.isSheetVisible,
+            modelOverrideSheetLocalAssets = base.sheetAssets.localAssets,
+            modelOverrideSheetApiAssets = base.sheetAssets.apiAssets,
+            modelOverrideSheetProvidedAssets = base.sheetAssets.providedAssets,
             modelOverrideSheetSelectedProvidedModelId = selectedProvidedModelId,
+            councilSeatPicker =
+                seat.seatPickerSeat?.let { seatStep ->
+                    CouncilSeatPickerUi(seat = seatStep, slotLabel = seatStep.slotLabel())
+                },
+            pendingSeatDefaultPrompt =
+                seat.pendingSeat?.let { pending ->
+                    CouncilSeatDefaultPromptUi(
+                        seat = pending.seat,
+                        seatLabel = pending.seat.slotLabel(),
+                        modelDisplayName = pending.override.displayName,
+                    )
+                },
         )
     }
 }
+
+private data class PendingConfirmationBaseInputs(
+    val reduceResult: ChatUiStateReducer.ReduceResult,
+    val responseStatsSheet: ResponseStatsSheetUiState,
+    val chatStatsSheet: ChatStatsSheetUiState,
+    val isSheetVisible: Boolean,
+    val sheetAssets: ModelOverrideSheetAssets,
+)
+
+private data class CouncilSeatPendingInputs(
+    val seatPickerSeat: PipelineStepUi?,
+    val pendingSeat: PendingCouncilSeatDefault?,
+)
+
+internal fun PipelineStepUi.slotLabel(): String =
+    when (this) {
+        PipelineStepUi.DRAFT_ONE -> "Draft One"
+        PipelineStepUi.DRAFT_TWO -> "Draft Two"
+        PipelineStepUi.SYNTHESIS -> "Synthesis"
+        PipelineStepUi.FINAL -> "Final Review"
+    }
 
 internal fun ChatViewModel.startChatCoordinators() {
     optionalPackCoordinator.start(

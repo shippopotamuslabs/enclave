@@ -36,6 +36,7 @@ fun AssistantResponse(
     onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit = { _, _, _, _ -> },
     onShareClick: (String) -> Unit = {},
     onStatsClick: (String) -> Unit = {},
+    onCouncilSeatClick: ((PipelineStepUi) -> Unit)? = null,
 ) {
     val contentText = message.content.text
     val pipelineStep = message.content.pipelineStep
@@ -66,17 +67,13 @@ fun AssistantResponse(
     Column(modifier = modifier.fillMaxWidth()) {
         val isCompletedStep = pipelineStep != null && pipelineStep != PipelineStepUi.FINAL
 
-        if (isCompletedStep) {
-            CompletedStepRow(
-                stepName = pipelineStep.displayName(),
-                stepOutput = contentText,
-                indicatorState = message.indicatorState,
-                onClick = {
-                    selectedStepName = pipelineStep.displayName()
-                    showStepDetails = true
-                },
-            )
-        } else {
+        FinalSeatRowIfPresent(pipelineStep, contentText, message.indicatorState, onCouncilSeatClick)
+        CompletedStepRowIfPresent(pipelineStep, contentText, message.indicatorState, onCouncilSeatClick) { stepName ->
+            selectedStepName = stepName
+            showStepDetails = true
+        }
+
+        if (!isCompletedStep) {
             AssistantResponseFinalMessage(
                 message = message,
                 contentText = contentText,
@@ -99,6 +96,58 @@ fun AssistantResponse(
         }
     }
 }
+
+// FINAL seat tap (ENC-623 R1): in production (seat callback present) the
+// Final Review seat gets the same tappable CompletedStepRow as the other
+// seats, above the final message so the answer stays visible. When the
+// callback is absent (previews) rendering is unchanged.
+@Composable
+private fun FinalSeatRowIfPresent(
+    pipelineStep: PipelineStepUi?,
+    contentText: String,
+    indicatorState: IndicatorState?,
+    onCouncilSeatClick: ((PipelineStepUi) -> Unit)?,
+) {
+    if (pipelineStep == PipelineStepUi.FINAL && onCouncilSeatClick != null) {
+        CompletedStepRow(
+            stepName = PipelineStepUi.FINAL.displayName(),
+            stepOutput = contentText,
+            indicatorState = indicatorState,
+            onClick = { onCouncilSeatClick.invoke(PipelineStepUi.FINAL) },
+        )
+    }
+}
+
+@Composable
+private fun CompletedStepRowIfPresent(
+    pipelineStep: PipelineStepUi?,
+    contentText: String,
+    indicatorState: IndicatorState?,
+    onCouncilSeatClick: ((PipelineStepUi) -> Unit)?,
+    onShowDetails: (String) -> Unit,
+) {
+    if (pipelineStep != null && pipelineStep != PipelineStepUi.FINAL) {
+        CompletedStepRow(
+            stepName = pipelineStep.displayName(),
+            stepOutput = contentText,
+            indicatorState = indicatorState,
+            onClick = completedStepOnClick(pipelineStep, onCouncilSeatClick) {
+                onShowDetails(pipelineStep.displayName())
+            },
+        )
+    }
+}
+
+private fun completedStepOnClick(
+    step: PipelineStepUi,
+    onCouncilSeatClick: ((PipelineStepUi) -> Unit)?,
+    onShowDetails: () -> Unit,
+): () -> Unit =
+    if (onCouncilSeatClick != null) {
+        { onCouncilSeatClick(step) }
+    } else {
+        onShowDetails
+    }
 
 private fun assistantResponseIsStreaming(
     message: ChatMessage,
