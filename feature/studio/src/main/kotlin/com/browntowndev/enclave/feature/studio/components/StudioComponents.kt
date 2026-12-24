@@ -179,6 +179,7 @@ fun StudioOptionsSheetContent(
             subtitle = state.resolvedModelTypeLabel,
             onClick = onOpenModelPicker,
             modifier = Modifier.padding(horizontal = 8.dp),
+            showChevron = false,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
