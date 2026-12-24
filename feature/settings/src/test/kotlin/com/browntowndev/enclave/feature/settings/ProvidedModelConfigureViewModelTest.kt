@@ -160,4 +160,63 @@ class ProvidedModelConfigureViewModelTest {
             }
         }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `pinning then clearing restores allowFallbacks`() =
+        runTest {
+            val vm = viewModel()
+
+            vm.uiState.test {
+                var state = awaitItem()
+                while (!state.isFound) {
+                    state = awaitItem()
+                }
+                vm.onSelectPreferredProvider("anthropic")
+                var pinned = awaitItem()
+                while (pinned.routing.preferredProvider != "anthropic") {
+                    pinned = awaitItem()
+                }
+                assertFalse(pinned.routing.allowFallbacks)
+
+                vm.onSelectPreferredProvider(null)
+                var cleared = awaitItem()
+                while (cleared.routing == pinned.routing) {
+                    cleared = awaitItem()
+                }
+                assertEquals(null, cleared.routing.preferredProvider)
+                assertTrue(cleared.routing.allowFallbacks)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `successful save invokes the success callback`() =
+        runTest {
+            val routingPort = FakeProvidedModelRoutingPort()
+            val vm = viewModel(routingPort = routingPort)
+            var succeeded = false
+
+            vm.save(onSuccess = { succeeded = true })
+            advanceUntilIdle()
+
+            assertTrue(succeeded)
+            assertEquals(OpenRouterRoutingConfiguration(), routingPort.snapshot.value[model.modelId])
+        }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `failed save does not invoke the success callback`() =
+        runTest {
+            val routingPort = FakeProvidedModelRoutingPort()
+            routingPort.failure = RuntimeException("save failed")
+            val vm = viewModel(routingPort = routingPort)
+            var succeeded = false
+
+            vm.save(onSuccess = { succeeded = true })
+            advanceUntilIdle()
+
+            assertFalse(succeeded)
+        }
+
 }

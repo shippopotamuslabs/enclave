@@ -13,17 +13,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointNameSlug
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointStatus
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterModelEndpointUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterRoutingCard
+import com.browntowndev.enclave.core.ui.component.byok.endpointPricingLabel
+import com.browntowndev.enclave.core.ui.component.byok.endpointStatus
+import com.browntowndev.enclave.core.ui.component.byok.endpointStatusLabel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.ProvidersDownChip
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import java.util.Locale
 
 /** Route entry for the Provided model detail screen (ENC-1077). */
 @Composable
@@ -39,10 +43,7 @@ internal fun ProvidedModelConfigureRoute(
         onShowProvidersSheet = { viewModel.onShowProvidersSheet(true) },
         onSelectPreferredProvider = viewModel::onSelectPreferredProvider,
         onDismissProvidersSheet = { viewModel.onShowProvidersSheet(false) },
-        onSave = {
-            viewModel.save()
-            onNavigateBack()
-        },
+        onSave = { viewModel.save(onSuccess = onNavigateBack) },
     )
 }
 
@@ -112,13 +113,7 @@ private fun ProvidedModelHeader(uiState: ProvidedModelConfigureUiState) {
                 uiState.contextLabel.takeIf { it.isNotEmpty() },
                 uiState.capabilityLabel.takeIf { it.isNotEmpty() },
             )
-        detailLines.forEach { line ->
-            Text(
-                text = line,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
+        ModelDetailLines(detailLines)
         if (uiState.allProvidersDown) {
             ProvidersDownChip(modifier = Modifier.padding(top = ShippopotamusSpacing.s4))
         }
@@ -164,52 +159,26 @@ private fun ProvidedEndpointRow(endpoint: OpenRouterModelEndpointUi) {
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            Text(
-                text = endpoint.providerName,
-                style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                color = EnclaveThemeAccessor.colors.textPrimary,
+            OpenRouterEndpointNameSlug(
+                endpoint = endpoint,
+                nameStyle = EnclaveThemeAccessor.spec.typography.titleMedium,
+                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             )
             Text(
-                text = endpoint.providerSlug,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-            Text(
-                text =
-                    String.format(
-                        Locale.US,
-                        "$%.2f in / $%.2f out per 1M tokens",
-                        endpoint.promptPriceUsdPerMillion,
-                        endpoint.completionPriceUsdPerMillion,
-                    ),
+                text = endpointPricingLabel(endpoint),
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
         Text(
-            text = endpointStatusLabel(endpoint),
+            text = endpoint.endpointStatusLabel(),
             style = EnclaveThemeAccessor.spec.typography.labelLarge,
             color =
-                if (isEndpointDown(endpoint)) {
+                if (endpoint.endpointStatus() == OpenRouterEndpointStatus.DOWN) {
                     EnclaveThemeAccessor.colors.error
                 } else {
                     EnclaveThemeAccessor.colors.textPrimary
                 },
         )
-    }
-}
-
-internal fun isEndpointDown(endpoint: OpenRouterModelEndpointUi): Boolean {
-    val status = endpoint.status
-    return status != null && status < 0
-}
-
-internal fun endpointStatusLabel(endpoint: OpenRouterModelEndpointUi): String {
-    val status = endpoint.status
-    return when {
-        status == null -> if (endpoint.isOperational) "Online" else "Unknown"
-        status == 0 -> "Online"
-        status < 0 -> "Down"
-        else -> "Unknown"
     }
 }

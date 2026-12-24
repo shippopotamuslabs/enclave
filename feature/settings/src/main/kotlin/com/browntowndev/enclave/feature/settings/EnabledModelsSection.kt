@@ -265,13 +265,7 @@ private fun EnabledModelRow(
                         "Assigned to ${slots.joinToString()}"
                     },
                 )
-            detailLines.forEach { line ->
-                Text(
-                    text = line,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
+            ModelDetailLines(detailLines)
             if (model.allProvidersDown) {
                 ProvidersDownChip()
             }

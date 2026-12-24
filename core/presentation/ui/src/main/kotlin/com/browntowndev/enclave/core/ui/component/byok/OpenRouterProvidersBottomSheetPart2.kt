@@ -61,20 +61,12 @@ private fun EndpointHeaderRow(endpoint: OpenRouterModelEndpointUi) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
-            Text(
-                text = endpoint.providerName,
-                style = EnclaveThemeAccessor.spec.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-            )
-            Text(
-                text = endpoint.providerSlug,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
-        if (!endpoint.isOperational) {
+        OpenRouterEndpointNameSlug(
+            endpoint = endpoint,
+            nameStyle = EnclaveThemeAccessor.spec.typography.titleSmall,
+            nameFontWeight = FontWeight.Bold,
+        )
+        if (endpoint.endpointStatus() == OpenRouterEndpointStatus.DOWN) {
             Text(
                 text = "Offline",
                 style = EnclaveThemeAccessor.spec.typography.labelSmall,

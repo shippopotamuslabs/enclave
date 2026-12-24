@@ -60,7 +60,9 @@ internal class ProvidedModelConfigureViewModel
         private val saveProvidedModelRouting: SaveProvidedModelRoutingUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
-        private val modelId: String = savedStateHandle.get<String>("modelId").orEmpty()
+        // Trimmed once at read so the lookup key matches the stored key the
+        // port implementations normalize to (see ProvidedModelRoutingPort).
+        private val modelId: String = savedStateHandle.get<String>("modelId").orEmpty().trim()
 
         private val draftRouting = MutableStateFlow<OpenRouterRoutingConfigurationUi?>(null)
         private val showProvidersSheet = MutableStateFlow(false)
@@ -119,14 +121,24 @@ internal class ProvidedModelConfigureViewModel
         }
 
         fun onSelectPreferredProvider(providerSlug: String?) {
-            onRoutingChange(uiState.value.routing.copy(preferredProvider = providerSlug))
+            // Mirrors the BYOK sheet's updatedRouting: clearing the pin
+            // restores fallbacks; selecting a slug pins with fallbacks off.
+            val current = uiState.value.routing
+            val updated =
+                if (providerSlug.isNullOrBlank()) {
+                    current.copy(preferredProvider = null, allowFallbacks = true)
+                } else {
+                    current.copy(preferredProvider = providerSlug, allowFallbacks = false)
+                }
+            onRoutingChange(updated)
         }
 
-        fun save() {
+        fun save(onSuccess: () -> Unit = {}) {
             val routing = uiState.value.routing.toDomain()
             viewModelScope.launch {
                 try {
                     saveProvidedModelRouting(modelId, routing)
+                    onSuccess()
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
