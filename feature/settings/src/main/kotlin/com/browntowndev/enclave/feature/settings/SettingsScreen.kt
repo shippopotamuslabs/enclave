@@ -610,7 +610,7 @@ private fun LazyListScope.settingsModelsItem(models: SettingsModelsCallbacks) {
                 onClick = { models.onShowLocalModelsSheet(true) },
             )
             EnclaveNavRow(
-                title = "API Models",
+                title = "BYOK",
                 subtitle = "Manage API keys and presets",
                 icon = Icons.Default.Cloud,
                 onClick = { models.onShowByokSheet(true) },

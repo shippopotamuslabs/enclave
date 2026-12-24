@@ -55,12 +55,20 @@ data class LiveVoiceProviderAssetUi(
     override val assetId: LiveVoiceProviderId get() = LiveVoiceProviderId(id)
 }
 
-/** One Provided catalog row in the assignment picker (ENC-1154); [modelId] is the catalog id. */
+/**
+ * One Provided catalog row in the assignment picker (ENC-1154); [modelId] is the catalog id.
+ * Pricing/context/reasoning mirror the catalog display fields (ENC-639 chat picker sort/chips);
+ * zero values mean unknown and degrade to name order.
+ */
 @Immutable
 data class ProvidedModelAssetUi(
     val modelId: String,
     val displayName: String,
     val isMultimodal: Boolean = false,
+    val contextLength: Int = 0,
+    val promptUsdPerMillion: Double = 0.0,
+    val completionUsdPerMillion: Double = 0.0,
+    val supportsReasoning: Boolean = false,
 )
 
 /** Shared Provided catalog row mapper; sits beside [ProvidedModelAssetUi] so both features map catalog rows identically. */
@@ -69,6 +77,10 @@ fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi =
         modelId = modelId,
         displayName = displayName,
         isMultimodal = isMultimodal,
+        contextLength = contextLength,
+        promptUsdPerMillion = promptUsdPerMillion,
+        completionUsdPerMillion = completionUsdPerMillion,
+        supportsReasoning = supportsReasoning,
     )
 
 /**
@@ -294,7 +306,7 @@ enum class ApiProviderUi(
     DEEPSEEK("DeepSeek"),
 
     /** Enclave Provided pool (ENC-1158); mirrors domain `ApiProvider.PROVIDED`. */
-    PROVIDED("Provided"),
+    PROVIDED("Enclave Cloud"),
     ;
 
     // Policy values derive from the domain provider (single source of truth);

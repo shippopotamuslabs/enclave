@@ -77,7 +77,7 @@ class AssignmentSelectionExtractionRegressionTest {
 
         composeExtension.onNodeWithText("Assign Model to Main").assertIsDisplayed()
         composeExtension.onNodeWithText("Local Models").assertIsDisplayed()
-        composeExtension.onNodeWithText("API Models").assertIsDisplayed()
+        composeExtension.onNodeWithText("BYOK").assertIsDisplayed()
         composeExtension.onNodeWithText("Cancel").assertIsDisplayed()
         composeExtension.onNodeWithText("Confirm").assertIsDisplayed()
     }

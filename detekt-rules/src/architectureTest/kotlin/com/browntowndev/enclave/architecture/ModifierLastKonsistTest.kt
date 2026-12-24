@@ -866,10 +866,6 @@ class ModifierLastKonsistTest {
                     ":Boolean=,onCheckedChange:((Boolean)->Unit)?=,modifier:Modifier=Modifier,e" +
                     "nabled:Boolean=true,uncheckedColor:Color=EnclaveThemeAccessor.colors.textM" +
                     "uted,checkmarkColor:Color?=EnclaveThemeAccessor.colors.onAccent)",
-                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveChevronCard(titl" +
-                    "e:String=,onClick:()->Unit=,modifier:Modifier=Modifier,subtitle:String?=nu" +
-                    "ll,footer:String?=null,isMultimodal:Boolean=false,isSelected:Boolean=false" +
-                    ")",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserRow(title" +
                     ":String=,onClick:()->Unit=,modifier:Modifier=Modifier,subtitle:String?=nul" +
                     "l,leading:()->Unit={},trailing:(()->Unit)?=null,titleTrailing:()->Unit={})",

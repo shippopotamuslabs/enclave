@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
@@ -77,6 +79,51 @@ class ChatTopBarOtherEntryTest {
 
         assertEquals(1, otherClickCount.get())
         assertEquals(0, modeChangeCount.get())
+    }
+
+    @Test
+    fun `ENC-639 — tapping the current model name opens the picker directly`() {
+        val otherClickCount = AtomicInteger(0)
+        val modeChangeCount = AtomicInteger(0)
+
+        composeExtension.setContent {
+            EnclaveTheme {
+                ChatTopBar(
+                    selectedMode = ChatModeUi.FAST,
+                    selectedModeModelName = "Gemma 4 E4B",
+                    onModeChange = { modeChangeCount.incrementAndGet() },
+                    onOtherClick = { otherClickCount.incrementAndGet() },
+                    onMenuClick = {},
+                    onNewChatClick = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithText("Gemma 4 E4B").performClick()
+
+        assertEquals(1, otherClickCount.get())
+        assertEquals(0, modeChangeCount.get())
+        // The mode menu stays closed: Council only exists inside it.
+        composeExtension.onNodeWithText("Council").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ENC-639 — mode menu marks the active mode with a checkmark`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                ChatTopBar(
+                    selectedMode = ChatModeUi.THINKING,
+                    onMenuClick = {},
+                    onNewChatClick = {},
+                    onOtherClick = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithText("Thinking").performClick()
+
+        composeExtension.onAllNodesWithContentDescription("Selected mode").assertCountEquals(1)
+        composeExtension.onNodeWithContentDescription("Selected mode").assertExists()
     }
 
     @Test

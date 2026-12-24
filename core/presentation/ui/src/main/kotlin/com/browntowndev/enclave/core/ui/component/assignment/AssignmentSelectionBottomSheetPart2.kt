@@ -22,6 +22,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedIt
     lists: AssignmentAssetLists,
     selection: AssignmentSelection?,
     onSelectionChange: (AssignmentSelection?) -> Unit,
+    showBadges: Boolean,
 ) {
     item(key = "provided_partner_infrastructure_note", contentType = "assignment_provided_note") {
         Text(
@@ -36,12 +37,20 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedIt
         key = { "provided_${it.modelId}" },
         contentType = { "assignment_provided_asset" },
     ) { asset ->
+        val showChips = showBadges
+        val footerDetail = if (showChips) asset.pickerFooterDetail() else null
         EnclaveChevronCard(
             title = asset.displayName,
             subtitle = asset.modelId,
-            footer = "Enclave Cloud",
+            footer =
+                if (footerDetail != null) {
+                    "Enclave Cloud • $footerDetail"
+                } else {
+                    "Enclave Cloud"
+                },
             isMultimodal = asset.isMultimodal,
             isSelected = (selection as? AssignmentSelection.Provided)?.modelId == asset.modelId,
+            badges = if (showChips) asset.providedPickerBadges() else emptyList(),
             onClick = { onSelectionChange(AssignmentSelection.Provided(asset.modelId)) },
         )
     }
@@ -108,6 +117,7 @@ internal fun AssignmentLocalConfigList(
     asset: LocalModelAssetUi,
     selection: AssignmentSelection?,
     onSelectionChange: (AssignmentSelection?) -> Unit,
+    showCapabilityChips: Boolean = false,
 ) {
     LazyColumn(
         modifier =
@@ -120,6 +130,12 @@ internal fun AssignmentLocalConfigList(
         items(asset.configurations, key = { it.id }, contentType = { "assignment_local_config" }) { config ->
             ConfigSelectionCard(
                 label = config.displayName,
+                subtitle =
+                    if (showCapabilityChips) {
+                        config.localConfigPickerBadges().joinToString(" • ").takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    },
                 isSelected = (selection as? AssignmentSelection.Local)?.id == config.id,
                 onClick = { onSelectionChange(AssignmentSelection.Local(config.id)) },
             )
@@ -132,6 +148,7 @@ internal fun AssignmentApiConfigList(
     asset: ApiModelAssetUi,
     selection: AssignmentSelection?,
     onSelectionChange: (AssignmentSelection?) -> Unit,
+    showCapabilityChips: Boolean = false,
 ) {
     LazyColumn(
         modifier =
@@ -142,9 +159,20 @@ internal fun AssignmentApiConfigList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(asset.configurations, key = { it.id }, contentType = { "assignment_api_config" }) { config ->
+            val badgeText =
+                if (showCapabilityChips) {
+                    config.apiConfigPickerBadges().joinToString(" • ")
+                } else {
+                    ""
+                }
+            val subtitleParts =
+                listOfNotNull(
+                    config.modelId.takeIf { it.isNotBlank() },
+                    badgeText.takeIf { it.isNotBlank() },
+                )
             ConfigSelectionCard(
                 label = config.displayName,
-                subtitle = config.modelId.takeIf { it.isNotBlank() },
+                subtitle = subtitleParts.joinToString(" • ").takeIf { it.isNotBlank() },
                 isSelected = (selection as? AssignmentSelection.Api)?.id == config.id,
                 onClick = { onSelectionChange(AssignmentSelection.Api(config.id)) },
             )

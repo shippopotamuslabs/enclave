@@ -85,8 +85,8 @@ class ReassignmentOptionUiMapper
 private const val MODEL_SETTINGS_DECRYPT_MESSAGE =
     "Could not read your model settings. Unlock your vault with your password and try again."
 
-/** Source label for Provided assignments (ENC-1154), distinct from BYOK API rows. */
-internal const val PROVIDED_PROVIDER_LABEL = "Provided"
+/** Source label for Provided assignments (ENC-1154), distinct from BYOK API rows. User-facing copy reads Enclave Cloud (ENC-639). */
+internal const val PROVIDED_PROVIDER_LABEL = "Enclave Cloud"
 
 /**
  * Provided catalog candidates for an assignment slot (ENC-1154 F4/F6):

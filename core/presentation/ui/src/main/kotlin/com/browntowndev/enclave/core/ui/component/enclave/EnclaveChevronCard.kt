@@ -20,17 +20,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveChevronCard(
     title: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     subtitle: String? = null,
     footer: String? = null,
     isMultimodal: Boolean = false,
     isSelected: Boolean = false,
+    badges: List<String> = emptyList(),
+    modifier: Modifier = Modifier,
 ) {
     val borderColor =
         if (isSelected) {
@@ -53,7 +54,13 @@ fun EnclaveChevronCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ChevronCardTextColumn(title = title, subtitle = subtitle, footer = footer, isMultimodal = isMultimodal)
+        ChevronCardTextColumn(
+            title = title,
+            subtitle = subtitle,
+            footer = footer,
+            isMultimodal = isMultimodal,
+            badges = badges,
+        )
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -68,6 +75,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
     subtitle: String?,
     footer: String?,
     isMultimodal: Boolean,
+    badges: List<String> = emptyList(),
 ) {
     Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -95,12 +103,40 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
+        if (badges.isNotEmpty()) {
+            ChevronCardBadges(badges = badges)
+        }
         if (footer != null) {
             Text(
                 text = footer,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChevronCardBadges(badges: List<String>) {
+    Row(
+        modifier = Modifier.padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        badges.forEach { badge ->
+            Text(
+                text = badge,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .enclaveSurface(
+                            backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                            borderColor = enclaveBorderColor(),
+                            withShadow = false,
+                            outlined = true,
+                        ).padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
     }

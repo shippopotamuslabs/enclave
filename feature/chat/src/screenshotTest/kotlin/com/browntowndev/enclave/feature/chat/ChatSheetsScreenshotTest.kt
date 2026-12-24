@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentPickerChrome
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
@@ -216,6 +217,10 @@ private fun ModelOverrideSheetWithProvidedSample() {
                         modelId = "openai/gpt-5",
                         displayName = "OpenAI: GPT-5",
                         isMultimodal = true,
+                        contextLength = 400000,
+                        promptUsdPerMillion = 1.25,
+                        completionUsdPerMillion = 10.0,
+                        supportsReasoning = true,
                     ),
                     ProvidedModelAssetUi(
                         modelId = "anthropic/claude-sonnet-4.5",
@@ -227,6 +232,7 @@ private fun ModelOverrideSheetWithProvidedSample() {
             // Show the Provided tab content (incl. the
             // partner-infrastructure line) in goldens.
             initialTab = AssignmentSelectionTab.Provided,
+            chrome = AssignmentPickerChrome.Chat,
             onDismiss = {},
             onSelect = {},
         )
@@ -245,6 +251,7 @@ private fun ModelOverrideSheetWithoutProvidedSample() {
             mediaAssets = emptyList(),
             providedAssets = emptyList(),
             selectedProvidedModelId = null,
+            chrome = AssignmentPickerChrome.Chat,
             onDismiss = {},
             onSelect = {},
         )
