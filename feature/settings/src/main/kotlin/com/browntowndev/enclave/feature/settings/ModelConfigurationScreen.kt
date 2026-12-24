@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDefaultModelTarget
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -41,9 +43,16 @@ internal fun ModelConfigurationRoute(
             )
         },
         onShowAssignmentDialog = { show, slot -> viewModel.onShowAssignmentDialog(show, slot?.toDomain()) },
+        onModelConfigurationTabChange = viewModel::onModelConfigurationTabChange,
+        onEnabledModelsSearchQueryChange = viewModel::onEnabledModelsSearchQueryChange,
+        onEnabledModelsLabChange = viewModel::onEnabledModelsLabChange,
+        onEnabledModelsSortChange = viewModel::onEnabledModelsSortChange,
+        onToggleEnabledModel = viewModel::onToggleEnabledModel,
     )
 }
 
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelConfigurationScreen(
@@ -54,6 +63,11 @@ fun ModelConfigurationScreen(
         com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
+    onModelConfigurationTabChange: (ModelConfigurationTabUi) -> Unit = {},
+    onEnabledModelsSearchQueryChange: (String) -> Unit = {},
+    onEnabledModelsLabChange: (String?) -> Unit = {},
+    onEnabledModelsSortChange: (EnabledModelsSortUi) -> Unit = {},
+    onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
     // with an EnclaveGlassHost above and the Tonal family, the content
@@ -74,14 +88,41 @@ fun ModelConfigurationScreen(
     ) { chrome ->
         val shimmer = rememberEnclaveShimmer(label = "shimmer")
         val isLoading = uiState.assignments.assignments.isEmpty()
+        val enabledState = uiState.enabledModels
 
-        ModelAssignmentsList(
-            uiState = uiState,
-            shimmer = shimmer,
-            isLoading = isLoading,
-            onShowAssignmentDialog = onShowAssignmentDialog,
-            topPadding = chrome.top,
+        EnclaveSegmentedControl(
+            options = listOf("Enabled Models", "Model Roles"),
+            selectedIndex =
+                if (enabledState.tab == ModelConfigurationTabUi.ENABLED_MODELS) 0 else 1,
+            onOptionSelected = { index ->
+                onModelConfigurationTabChange(
+                    if (index == 0) ModelConfigurationTabUi.ENABLED_MODELS else ModelConfigurationTabUi.MODEL_ROLES,
+                )
+            },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = chrome.top),
         )
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+
+        if (enabledState.tab == ModelConfigurationTabUi.ENABLED_MODELS) {
+            EnabledModelsList(
+                state = enabledState,
+                onSearchQueryChange = onEnabledModelsSearchQueryChange,
+                onLabChange = onEnabledModelsLabChange,
+                onSortChange = onEnabledModelsSortChange,
+                onToggleEnabledModel = onToggleEnabledModel,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            ModelAssignmentsList(
+                uiState = uiState,
+                shimmer = shimmer,
+                isLoading = isLoading,
+                onShowAssignmentDialog = onShowAssignmentDialog,
+            )
+        }
 
         AssignmentDialogSection(
             uiState = uiState,
@@ -113,14 +154,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.ModelAssignmentsList(
     shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
     isLoading: Boolean,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
-    topPadding: androidx.compose.ui.unit.Dp,
 ) {
     LazyColumn(
         modifier =
             Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-        contentPadding = PaddingValues(top = topPadding),
+        contentPadding = PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
         item {

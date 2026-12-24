@@ -58,6 +58,7 @@ import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.PrepareModelDeletionUseCase
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
@@ -72,6 +73,7 @@ import com.browntowndev.enclave.application.usecase.settings.SaveLocalModelPrese
 import com.browntowndev.enclave.application.usecase.settings.SaveTavilyApiKeyUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveXApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.UpdateAllowMemoriesUseCase
@@ -1320,13 +1322,39 @@ class FakeSettingsApiProviderUseCases(
     override val testApiProviderConnection: FakeTestApiProviderConnectionUseCase = FakeTestApiProviderConnectionUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 
+internal data class EnabledModelsTestPair(
+    val observeEnabledModels: ObserveEnabledModelsUseCase,
+    val setModelEnabled: SetModelEnabledUseCase,
+)
+
+internal fun enabledModelsTestPair(
+    enabledModelsPort: FakeEnabledModelsPort,
+    defaultModelPort: FakeDefaultModelPort = FakeDefaultModelPort(),
+): EnabledModelsTestPair =
+    EnabledModelsTestPair(
+        observeEnabledModels = ObserveEnabledModelsUseCase(enabledModelsPort),
+        setModelEnabled = SetModelEnabledUseCase(EnabledModelsGuard(enabledModelsPort), defaultModelPort),
+    )
+
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases] bundle (ENC-28). */
 class FakeSettingsAssignmentUseCases(
     override val getDefaultModels: FakeGetDefaultModelsUseCase = FakeGetDefaultModelsUseCase(),
     override val setDefaultModel: FakeSetDefaultModelUseCase = FakeSetDefaultModelUseCase(),
     override val clearDefaultModel: FakeClearDefaultModelUseCase = FakeClearDefaultModelUseCase(),
     override val resolveAssignedModelSelection: FakeResolveAssignedModelSelectionUseCase = FakeResolveAssignedModelSelectionUseCase(),
-) : com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
+    enabledModelsPort: FakeEnabledModelsPort =
+        FakeEnabledModelsPort(),
+    defaultModelPort: FakeDefaultModelPort =
+        FakeDefaultModelPort(),
+) : com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases {
+    private val enabledModelsPair = enabledModelsTestPair(enabledModelsPort, defaultModelPort)
+
+    override val observeEnabledModels: ObserveEnabledModelsUseCase =
+        enabledModelsPair.observeEnabledModels
+
+    override val setModelEnabled: SetModelEnabledUseCase =
+        enabledModelsPair.setModelEnabled
+}
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases] bundle (ENC-28). */
 class FakeSettingsDeletionUseCases(

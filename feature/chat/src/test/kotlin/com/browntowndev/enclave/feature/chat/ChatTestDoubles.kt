@@ -62,6 +62,7 @@ import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SharePort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -94,8 +95,10 @@ import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.ResolvedAssignedModelSelection
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
@@ -740,7 +743,17 @@ class FakeChatSettingsAssignmentUseCases(
     override val clearDefaultModel: FakeChatClearDefaultModelUseCase = FakeChatClearDefaultModelUseCase(),
     override val resolveAssignedModelSelection: FakeResolveAssignedModelSelectionUseCase =
         FakeResolveAssignedModelSelectionUseCase(),
-) : SettingsAssignmentUseCases
+    enabledModelsPort: FakeEnabledModelsPort = FakeEnabledModelsPort(),
+    defaultModelPort: FakeDefaultModelPort = FakeDefaultModelPort(),
+) : SettingsAssignmentUseCases {
+    override val observeEnabledModels = ObserveEnabledModelsUseCase(enabledModelsPort)
+
+    override val setModelEnabled =
+        SetModelEnabledUseCase(
+            EnabledModelsGuard(enabledModelsPort),
+            defaultModelPort,
+        )
+}
 
 /** [SettingsPreferencesUseCases] fake for chat tests: only getSettings is exercised (ENC-28). */
 class FakeChatSettingsPreferencesUseCases(

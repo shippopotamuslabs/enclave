@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
@@ -93,13 +94,27 @@ internal const val PROVIDED_PROVIDER_LABEL = "Provided"
  * when signed in — Provided inference needs an account token, so the
  * never-sign-in local-only path never sees the tab. Computed in the
  * ViewModel state path (assembler), not in composition.
+ *
+ * Candidates follow the same effective-enabled rule as the Enabled Models
+ * tab ([EnabledModelsState.effectiveEnabledIds] against the catalog ids),
+ * which mirrors the assignment guard ([EnabledModelsState.admitsAssignment]):
+ * an unseeded store offers the full catalog; a seeded store offers only
+ * enabled ids. The guard has no already-assigned exception — it rejects
+ * assigning a disabled model even to the slot that already holds it — so
+ * a disabled current assignment is not offered either; the user moves
+ * away by picking another model.
  */
 internal fun selectableProvidedAssetsForSlot(
     modelType: com.browntowndev.enclave.domain.model.inference.ModelType,
     isSignedIn: Boolean,
+    enabledModelsState: EnabledModelsState = EnabledModelsState(),
 ): List<ProvidedModelAssetUi> =
     if (isSignedIn && modelType.isProvidedEligible) {
-        ProvidedModelCatalog.models.map { it.toUi() }
+        val catalogIds = ProvidedModelCatalog.modelIds
+        val effectiveIds = enabledModelsState.effectiveEnabledIds(catalogIds)
+        ProvidedModelCatalog.models
+            .filter { it.modelId in effectiveIds }
+            .map { it.toUi() }
     } else {
         emptyList()
     }

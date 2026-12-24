@@ -28,7 +28,9 @@ private const val ASSIGNMENT_STATE_SHARING_TIMEOUT_MS = 5_000L
  * design). Repository-backed slices are collected from the same use
  * cases and assembled through the same [SettingsUiStateFactory]
  * pipeline, so the screen renders the identical [SettingsUiState] as
- * before.
+ * before. The Enabled Models tab owns its handlers here (ENC-644);
+ * its transient flow lives in [AssignmentStateHolder], shared with
+ * [SettingsViewModel] for the assembled enabled-models slice.
  */
 @HiltViewModel
 internal class ModelConfigurationViewModel
@@ -62,6 +64,8 @@ internal class ModelConfigurationViewModel
                     localAssets = settingsUseCases.localModels.getLocalModelAssets(),
                     modelPackRows = localModelPackRowsFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
                     localModelPresence = localModelPresenceFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
+                    enabledModelsState = settingsUseCases.assignments.observeEnabledModels(),
+                    enabledModelsTransient = assignmentHolder.enabledModelsTransient,
                     searchSkillState = byokState.searchSkillState,
                     deletionState = byokState.deletionState,
                     currentTavilyApiKey = byokState.currentTavilyApiKey,
@@ -90,4 +94,28 @@ internal class ModelConfigurationViewModel
             show: Boolean,
             modelType: ModelType?,
         ) = assignmentsDelegate.onShowAssignmentDialog(assignmentHolder.assignmentsState, show, modelType)
+
+        // --- Enabled Models (ENC-644) ---
+
+        fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) =
+            assignmentsDelegate.onModelConfigurationTabChange(assignmentHolder.enabledModelsTransient, tab)
+
+        fun onEnabledModelsSearchQueryChange(query: String) =
+            assignmentsDelegate.onEnabledModelsSearchQueryChange(assignmentHolder.enabledModelsTransient, query)
+
+        fun onEnabledModelsLabChange(lab: String?) =
+            assignmentsDelegate.onEnabledModelsLabChange(assignmentHolder.enabledModelsTransient, lab)
+
+        fun onEnabledModelsSortChange(sort: EnabledModelsSortUi) =
+            assignmentsDelegate.onEnabledModelsSortChange(assignmentHolder.enabledModelsTransient, sort)
+
+        fun onToggleEnabledModel(
+            modelId: String,
+            enabled: Boolean,
+        ) = assignmentsDelegate.onToggleEnabledModel(
+            viewModelScope,
+            assignmentHolder.enabledModelsTransient,
+            modelId,
+            enabled,
+        )
     }

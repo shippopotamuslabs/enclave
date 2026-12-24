@@ -50,7 +50,7 @@ open class GetChatCapablePresetsUseCase
             enabledState: EnabledModelsState,
         ): List<ProvidedCatalogModel> {
             if (authState !is AuthState.Authenticated) return emptyList()
-            val catalogIds = ProvidedModelCatalog.models.map { it.modelId }.toSet()
+            val catalogIds = ProvidedModelCatalog.modelIds
             val effectiveIds = enabledState.effectiveEnabledIds(catalogIds)
             return ProvidedModelCatalog.models.filter { it.modelId in effectiveIds }
         }

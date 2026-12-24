@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -79,11 +80,13 @@ internal fun parentCredentialsIdFor(
 internal fun providedAssetsForEditingSlot(
     assignmentsState: AssignmentDialogTransientState,
     authState: AuthState,
+    enabledModelsState: EnabledModelsState,
 ): List<ProvidedModelAssetUi> =
     assignmentsState.editingSlot?.let { slot ->
         selectableProvidedAssetsForSlot(
             modelType = slot,
             isSignedIn = authState is AuthState.Authenticated,
+            enabledModelsState = enabledModelsState,
         )
     } ?: emptyList()
 

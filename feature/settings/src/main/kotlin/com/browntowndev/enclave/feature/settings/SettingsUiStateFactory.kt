@@ -17,6 +17,7 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -168,6 +169,15 @@ internal data class AssignmentDialogTransientState(
     val editingSlot: com.browntowndev.enclave.domain.model.inference.ModelType? = null,
 )
 
+/** UI-only state for the Enabled Models section (ENC-644); durable facts stay in the allowlist store. */
+internal data class EnabledModelsTransientState(
+    val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
+    val searchQuery: String = "",
+    val selectedLab: String? = null,
+    val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
+    val blockedMessage: String? = null,
+)
+
 internal data class DeletionTransientState(
     val showLastModelAlert: Boolean = false,
     val pendingTarget: PendingDeletionTarget? = null,
@@ -211,6 +221,10 @@ internal data class SettingsUiStateSources(
         kotlinx.coroutines.flow.flowOf(emptyMap()),
     val providedMonthlyUsageResult: Flow<com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult?> =
         kotlinx.coroutines.flow.flowOf(null),
+    val enabledModelsState: Flow<EnabledModelsState> =
+        flowOf(EnabledModelsState()),
+    val enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
+        MutableStateFlow(EnabledModelsTransientState()),
 )
 
 class SettingsUiStateFactory
@@ -264,6 +278,8 @@ class SettingsUiStateFactory
                         syncIndexingStatus = searchAndVault.syncIndexingStatus,
                         localModelPresence = localModelPresence,
                         providedMonthlyUsageResult = providedMonthlyUsageResult,
+                        enabledModelsState = repository.enabledModelsState,
+                        enabledModelsTransient = editor.enabledModelsTransient,
                     ),
                 )
             }
@@ -274,7 +290,7 @@ class SettingsUiStateFactory
          * gets an inert default here, once, instead of per-destination fake
          * flows at each call site.
          */
-        // ENC-943 (LongParameterList, 20 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-943 (LongParameterList, 22 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         internal fun observeDestinationUiState(
             persistedSettings: Flow<SettingsData>,
@@ -293,6 +309,10 @@ class SettingsUiStateFactory
             localAssets: Flow<List<LocalModelAsset>> = flowOf(emptyList()),
             modelPackRows: Flow<List<ModelPackSettingsRow>> = flowOf(emptyList()),
             localModelPresence: Flow<Map<LocalModelId, LocalModelPresenceRow>> = flowOf(emptyMap()),
+            enabledModelsState: Flow<EnabledModelsState> =
+                flowOf(EnabledModelsState()),
+            enabledModelsTransient: StateFlow<EnabledModelsTransientState> =
+                MutableStateFlow(EnabledModelsTransientState()),
             searchSkillState: StateFlow<SearchSkillTransientState>,
             deletionState: StateFlow<DeletionTransientState>,
             currentTavilyApiKey: StateFlow<String>,
@@ -329,6 +349,8 @@ class SettingsUiStateFactory
                     usageSpendSummary = flowOf(zeroUsageSpendSummary()),
                     modelPackRows = modelPackRows,
                     localModelPresence = localModelPresence,
+                    enabledModelsState = enabledModelsState,
+                    enabledModelsTransient = enabledModelsTransient,
                 ),
             )
 

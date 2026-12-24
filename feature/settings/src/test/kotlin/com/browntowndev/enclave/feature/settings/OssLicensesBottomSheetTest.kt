@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -388,6 +389,8 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val clearExaApiKeyUseCase = FakeClearExaApiKeyUseCase()
     val updateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase()
     val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
+    val enabledModelsPort = FakeEnabledModelsPort()
+    val enabledModelsPair = enabledModelsTestPair(enabledModelsPort)
 
     val settingsUseCases =
         SettingsUseCasesImpl(
@@ -448,6 +451,8 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     setDefaultModel = FakeSetDefaultModelUseCase(),
                     clearDefaultModel = FakeClearDefaultModelUseCase(),
                     resolveAssignedModelSelection = FakeResolveAssignedModelSelectionUseCase(),
+                    observeEnabledModels = enabledModelsPair.observeEnabledModels,
+                    setModelEnabled = enabledModelsPair.setModelEnabled,
                 ),
             deletion =
                 SettingsDeletionUseCasesImpl(

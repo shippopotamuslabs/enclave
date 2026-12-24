@@ -76,6 +76,8 @@ interface SettingsAssignmentUseCases {
     val setDefaultModel: SetDefaultModelUseCase
     val clearDefaultModel: ClearDefaultModelUseCase
     val resolveAssignedModelSelection: ResolveAssignedModelSelectionUseCase
+    val observeEnabledModels: ObserveEnabledModelsUseCase
+    val setModelEnabled: SetModelEnabledUseCase
 }
 
 interface SettingsDeletionUseCases {

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
@@ -22,6 +23,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -117,6 +119,7 @@ class SettingsViewModelTest {
     private val logoutUseCase = FakeLogoutUseCase()
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
+    private val enabledModelsPort = FakeEnabledModelsPort()
 
     @JvmField
     @RegisterExtension
@@ -160,6 +163,7 @@ class SettingsViewModelTest {
 
     @BeforeEach
     fun setup() {
+        enabledModelsPort.seed(EnabledModelsState())
         getSettingsUseCase.flow = settingsFlow
         getLocalModelAssetsUseCase.flow = localModelAssetsStateFlow
         val apiAssets =
@@ -196,6 +200,7 @@ class SettingsViewModelTest {
         val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
 
         val dataControlsUseCases = FakeSettingsDataControlsUseCases()
+        val enabledModelsPair = enabledModelsTestPair(enabledModelsPort)
 
         val settingsUseCases =
             SettingsUseCasesImpl(
@@ -258,6 +263,8 @@ class SettingsViewModelTest {
                         setDefaultModel = setDefaultModelUseCase,
                         clearDefaultModel = clearDefaultModelUseCase,
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
+                        observeEnabledModels = enabledModelsPair.observeEnabledModels,
+                        setModelEnabled = enabledModelsPair.setModelEnabled,
                     ),
                 deletion =
                     SettingsDeletionUseCasesImpl(
@@ -1219,6 +1226,7 @@ class SettingsViewModelTest {
             assertEquals(listOf(true), updateSearchEnabledUseCase.calls)
             assertEquals(listOf(true), updateXSearchEnabledUseCase.calls)
         }
+
 }
 
 internal fun testUsageSpendSummaryUseCase(): ObserveUsageSpendSummaryUseCase = FakeObserveUsageSpendSummaryUseCase()

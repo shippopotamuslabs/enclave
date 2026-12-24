@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -87,6 +88,7 @@ class MediaConfigureViewModelTest {
     private val setDefaultModelUseCase = FakeSetDefaultModelUseCase()
     private val resolveAssignedModelSelectionUseCase = FakeResolveAssignedModelSelectionUseCase()
     private val clearDefaultModelUseCase = FakeClearDefaultModelUseCase()
+    private val enabledModelsPort = FakeEnabledModelsPort()
     private val prepareModelDeletionUseCase = FakePrepareModelDeletionUseCase()
     private val executeModelDeletionWithReassignmentUseCase = FakeExecuteModelDeletionWithReassignmentUseCase()
     private val getTtsProvidersUseCase = FakeGetTtsProvidersUseCase()
@@ -157,6 +159,7 @@ class MediaConfigureViewModelTest {
         val updateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase()
         val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
         val dataControlsUseCases = FakeSettingsDataControlsUseCases()
+        val enabledModelsPair = enabledModelsTestPair(enabledModelsPort)
 
         settingsUseCases =
             SettingsUseCasesImpl(
@@ -219,6 +222,8 @@ class MediaConfigureViewModelTest {
                         setDefaultModel = setDefaultModelUseCase,
                         clearDefaultModel = clearDefaultModelUseCase,
                         resolveAssignedModelSelection = resolveAssignedModelSelectionUseCase,
+                        observeEnabledModels = enabledModelsPair.observeEnabledModels,
+                        setModelEnabled = enabledModelsPair.setModelEnabled,
                     ),
                 deletion =
                     SettingsDeletionUseCasesImpl(

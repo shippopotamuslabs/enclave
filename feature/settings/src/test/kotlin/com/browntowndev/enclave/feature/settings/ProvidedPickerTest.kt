@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -43,6 +46,68 @@ class ProvidedPickerTest {
         assertEquals(6, signedInChat.size)
         assertEquals("google/gemini-3-flash-preview", signedInChat.first().modelId)
         assertEquals("OpenAI: GPT-5", signedInChat.first { it.modelId == "openai/gpt-5" }.displayName)
+    }
+
+    @Test
+    fun `seeded store offers only enabled provided models in the picker`() {
+        val assets =
+            selectableProvidedAssetsForSlot(
+                ModelType.MAIN,
+                isSignedIn = true,
+                enabledModelsState =
+                    EnabledModelsState(
+                        enabledModelIds = setOf("openai/gpt-5"),
+                        isSeeded = true,
+                    ),
+            )
+
+        assertEquals(listOf("openai/gpt-5"), assets.map { it.modelId })
+    }
+
+    @Test
+    fun `unseeded store offers the full provided catalog in the picker`() {
+        val assets =
+            selectableProvidedAssetsForSlot(
+                ModelType.MAIN,
+                isSignedIn = true,
+                enabledModelsState = EnabledModelsState(),
+            )
+
+        assertEquals(6, assets.size)
+    }
+
+    @Test
+    fun `assigned but disabled model is not offered and not preselected in the picker`() {
+        // The assignment guard admitsAssignment has no already-assigned
+        // exception: a seeded-disabled model cannot be (re)assigned even
+        // to the slot that already holds it, so the picker mirrors that.
+        val providedAssets =
+            selectableProvidedAssetsForSlot(
+                ModelType.MAIN,
+                isSignedIn = true,
+                enabledModelsState =
+                    EnabledModelsState(
+                        enabledModelIds = setOf("anthropic/claude-sonnet-4.5"),
+                        isSeeded = true,
+                    ),
+            )
+        val selected =
+            selectedProvidedModelIdForEditingSlot(
+                assignmentsState =
+                    AssignmentDialogTransientState(isOpen = true, editingSlot = ModelType.MAIN),
+                defaultModels =
+                    listOf(
+                        DefaultModelAssignment(
+                            modelType = ModelType.MAIN,
+                            source = ModelSource.PROVIDED,
+                            providedModelId = "openai/gpt-5",
+                        ),
+                    ),
+                providedAssets = providedAssets,
+            )
+
+        assertEquals(listOf("anthropic/claude-sonnet-4.5"), providedAssets.map { it.modelId })
+        assertEquals(null, selected)
     }
 
     @Test

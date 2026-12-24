@@ -19,6 +19,7 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiStat
 import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -75,9 +76,12 @@ internal data class SettingsUiStateCreateArgs(
     val syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
     val localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> = emptyMap(),
     val providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
+    val enabledModelsState: EnabledModelsState =
+        EnabledModelsState(),
+    val enabledModelsTransient: EnabledModelsTransientState = EnabledModelsTransientState(),
 )
 
-// ENC-943 (LargeClass, 473 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (LargeClass, 479 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("LargeClass")
 class SettingsUiStateAssembler
     // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -117,7 +121,7 @@ class SettingsUiStateAssembler
             modelPackUiMapper = modelPackUiMapper,
         )
 
-        // ENC-943 (LongMethod, 363 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
+        // ENC-943 (LongMethod, 369 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
         @Suppress("LongMethod")
         internal fun create(args: SettingsUiStateCreateArgs): SettingsUiState {
             val persistedSettings = args.persistedSettings
@@ -294,7 +298,7 @@ class SettingsUiStateAssembler
                 )
 
             val providedAssetsForEditingSlot =
-                providedAssetsForEditingSlot(assignmentsState, authState)
+                providedAssetsForEditingSlot(assignmentsState, authState, args.enabledModelsState)
             val selectedProvidedModelIdForEditingSlot =
                 selectedProvidedModelIdForEditingSlot(
                     assignmentsState = assignmentsState,
@@ -497,6 +501,12 @@ class SettingsUiStateAssembler
                         editingSlot = assignmentsState.editingSlot?.toUi(),
                         providedAssets = providedAssetsForEditingSlot,
                         selectedProvidedModelId = selectedProvidedModelIdForEditingSlot,
+                    ),
+                enabledModels =
+                    buildEnabledModelsUiState(
+                        enabledState = args.enabledModelsState,
+                        transient = args.enabledModelsTransient,
+                        defaultModels = defaultModels,
                     ),
                 deletion =
                     DeletionFlowUiState(

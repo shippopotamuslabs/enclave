@@ -86,6 +86,8 @@ private class StubSettingsAssignmentUseCases : SettingsAssignmentUseCases {
     override val setDefaultModel: SetDefaultModelUseCase get() = unused()
     override val clearDefaultModel: ClearDefaultModelUseCase get() = unused()
     override val resolveAssignedModelSelection: ResolveAssignedModelSelectionUseCase get() = unused()
+    override val observeEnabledModels: ObserveEnabledModelsUseCase get() = unused()
+    override val setModelEnabled: SetModelEnabledUseCase get() = unused()
 }
 
 private class StubSettingsDeletionUseCases : SettingsDeletionUseCases {

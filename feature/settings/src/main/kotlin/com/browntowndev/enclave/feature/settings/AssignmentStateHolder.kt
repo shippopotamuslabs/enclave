@@ -6,7 +6,8 @@ import javax.inject.Singleton
 
 /**
  * Single source of truth for the assignment dialog transient state
- * (ENC-525).
+ * (ENC-525) and the Enabled Models transient state (ENC-644), both
+ * owned by the Model Configuration destination.
  *
  * The settings main screen opens the assignment dialog on
  * [SettingsViewModel] and then navigates to the Model Configuration
@@ -34,7 +35,10 @@ internal class AssignmentStateHolder
     constructor() {
         val assignmentsState = MutableStateFlow(AssignmentDialogTransientState())
 
+        val enabledModelsTransient = MutableStateFlow(EnabledModelsTransientState())
+
         fun reset() {
             assignmentsState.value = AssignmentDialogTransientState()
+            enabledModelsTransient.value = EnabledModelsTransientState()
         }
     }
