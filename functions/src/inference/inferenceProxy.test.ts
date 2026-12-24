@@ -21,7 +21,7 @@ import {
 } from './usageLedger';
 import { createUsageMeter, UsageMeter } from './usageMeter';
 import { CatalogModel, ProvidedRosterSource } from './providedRoster';
-import type { OpenRouterCatalogService } from './openRouterCatalogBuilder';
+import type { OpenRouterCatalogReader } from './openRouterCatalogBuilder';
 import {
     createProvidedLiveModelResolver,
     normalizeOpenRouterLiveModels,
@@ -1450,7 +1450,7 @@ describe('inferenceProxy (ENC-740)', () => {
             calls: () => number;
         } {
             let calls = 0;
-            const service: OpenRouterCatalogService = {
+            const reader: OpenRouterCatalogReader = {
                 async getCatalog() {
                     calls += 1;
                     if (mode === 'throw') {
@@ -1467,11 +1467,10 @@ describe('inferenceProxy (ENC-740)', () => {
                         })),
                     };
                 },
-                async rebuildScheduled() {
-                    throw new Error('unexpected rebuildScheduled');
-                },
             };
-            const resolver = createProvidedLiveModelResolver(service);
+            const resolver = createProvidedLiveModelResolver(reader, (async () => {
+                throw new Error('live catalog network down');
+            }) as typeof fetch);
             return { resolver, calls: () => calls };
         }
 

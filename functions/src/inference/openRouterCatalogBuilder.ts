@@ -8,6 +8,7 @@ import {
 import { isRecord, nonNegativeFiniteNumber } from './byokShared';
 import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
 import {
+    CATALOG_BUILD_FAILURE_BACKOFF_MS,
     CATALOG_BUILD_LOCK_STALE_MS,
     CatalogBlobStore,
     CatalogMeta,
@@ -487,9 +488,12 @@ export async function buildMergedOpenRouterCatalog(
     };
 }
 
-export interface OpenRouterCatalogService {
-    /** Reads the global blob (instance-cached keyed to meta.builtAt). Triggers single-flight build when requested and past the freshness floor, or when no blob exists yet. */
-    getCatalog(options?: { refresh?: boolean }): Promise<CatalogServeResult>;
+export interface OpenRouterCatalogReader {
+    /** Reads the global blob (instance-cached keyed to meta.builtAt). Triggers single-flight build when requested and past the freshness floor, or when no blob exists yet (unless `allowBuild` is false). */
+    getCatalog(options?: { refresh?: boolean; allowBuild?: boolean }): Promise<CatalogServeResult>;
+}
+
+export interface OpenRouterCatalogService extends OpenRouterCatalogReader {
     /** Runs a single-flight rebuild unconditionally (used by the daily scheduler). */
     rebuildScheduled(): Promise<CatalogBuildResult>;
 }
@@ -543,22 +547,22 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
         };
     };
 
-    const runLockedBuild = async (token: string, previousBlobPath: string | undefined): Promise<CatalogBuildResult> => {
+    const runLockedBuild = async (token: string): Promise<CatalogBuildResult> => {
         try {
             const result = await deps.buildCatalog();
             if (result.kind !== 'ok') {
-                await deps.metaStore.releaseBuildLock(token);
+                await deps.metaStore.releaseBuildLock(token, deps.nowMs());
                 return result;
             }
             const nextBlobPath = versionedCatalogBlobPath(result.blob.builtAt, token);
             const blobBytes = await deps.blobStore.write(nextBlobPath, result.blob);
-            const committed = await deps.metaStore.commitBuild({
+            const commitResult = await deps.metaStore.commitBuild({
                 token,
                 builtAt: result.blob.builtAt,
                 modelCount: result.blob.modelCount,
                 blobPath: nextBlobPath,
             });
-            if (!committed) {
+            if (!commitResult.committed) {
                 await deps.blobStore.delete?.(nextBlobPath);
                 return {
                     kind: 'error',
@@ -569,14 +573,14 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                 };
             }
             memoryEntry = result.blob;
-            if (previousBlobPath && previousBlobPath !== nextBlobPath) {
-                await deps.blobStore.delete?.(previousBlobPath);
+            if (commitResult.previousBlobPath && commitResult.previousBlobPath !== nextBlobPath) {
+                await deps.blobStore.delete?.(commitResult.previousBlobPath);
             }
             deps.onBuildCommitted?.({ stats: result.stats, blobBytes, blobPath: nextBlobPath });
             return result;
         } catch (error) {
             try {
-                await deps.metaStore.releaseBuildLock(token);
+                await deps.metaStore.releaseBuildLock(token, deps.nowMs());
             } catch {
                 // Keep the original build failure as the returned cause.
             }
@@ -591,15 +595,18 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
     };
 
     return {
-        async getCatalog(options?: { refresh?: boolean }): Promise<CatalogServeResult> {
+        async getCatalog(options?: { refresh?: boolean; allowBuild?: boolean }): Promise<CatalogServeResult> {
             const refresh = options?.refresh === true;
+            const allowBuild = options?.allowBuild !== false;
             const meta = await deps.metaStore.read();
             let minAgeMs: number | undefined;
+            let expectedMissingBlobPath: string | undefined;
 
             if (meta && meta.builtAt > 0) {
                 if (!refresh) {
                     const existing = await serveExisting(meta);
                     if (existing) return existing;
+                    expectedMissingBlobPath = meta.blobPath || undefined;
                 } else {
                     minAgeMs = await deps.readFreshnessFloorMs();
                     if (deps.nowMs() - meta.builtAt < minAgeMs) {
@@ -607,6 +614,15 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                         if (existing) return existing;
                     }
                 }
+            }
+
+            if (!allowBuild) {
+                return {
+                    kind: 'error',
+                    status: 503,
+                    message: 'Catalog cache is not currently available.',
+                    reason: 'cache_unavailable',
+                };
             }
 
             if (isLockActive(meta, deps.nowMs(), CATALOG_BUILD_LOCK_STALE_MS)) {
@@ -623,20 +639,32 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
             const lock = await deps.metaStore.tryAcquireBuildLock({
                 nowMs: deps.nowMs(),
                 staleAfterMs: CATALOG_BUILD_LOCK_STALE_MS,
+                failureBackoffMs: CATALOG_BUILD_FAILURE_BACKOFF_MS,
                 ...(refresh && minAgeMs !== undefined ? { minAgeMs } : {}),
+                ...(expectedMissingBlobPath ? { expectedMissingBlobPath } : {}),
             });
-            if (lock.kind === 'fresh' || lock.kind === 'locked') {
+            if (lock.kind === 'stale_meta' || lock.kind === 'fresh' || lock.kind === 'locked' || lock.kind === 'backoff') {
                 return (
                     (await serveExisting(lock.meta)) ?? {
                         kind: 'error',
                         status: 503,
-                        message: 'Catalog is currently building. Please try again shortly.',
-                        reason: lock.kind === 'fresh' ? 'cache_missing_after_fresh' : 'build_in_progress',
+                        message:
+                            lock.kind === 'backoff'
+                                ? 'Catalog rebuild is temporarily backing off after a failure.'
+                                : 'Catalog is currently building. Please try again shortly.',
+                        reason:
+                            lock.kind === 'fresh'
+                                ? 'cache_missing_after_fresh'
+                                : lock.kind === 'backoff'
+                                    ? 'build_backoff'
+                                    : lock.kind === 'stale_meta'
+                                        ? 'stale_meta_retry'
+                                        : 'build_in_progress',
                     }
                 );
             }
 
-            const buildResult = await runLockedBuild(lock.token, meta?.blobPath);
+            const buildResult = await runLockedBuild(lock.token);
             if (buildResult.kind === 'ok') {
                 return {
                     kind: 'ok',
@@ -660,7 +688,6 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
         },
 
         async rebuildScheduled(): Promise<CatalogBuildResult> {
-            const meta = await deps.metaStore.read();
             const lock = await deps.metaStore.tryAcquireBuildLock({
                 nowMs: deps.nowMs(),
                 staleAfterMs: CATALOG_BUILD_LOCK_STALE_MS,
@@ -673,7 +700,7 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                     reason: 'build_in_progress',
                 };
             }
-            return runLockedBuild(lock.token, meta?.blobPath);
+            return runLockedBuild(lock.token);
         },
     };
 }
