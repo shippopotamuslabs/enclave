@@ -25,3 +25,21 @@ internal fun DownloadModelsResult?.requiresDownloadScreen(
     } else {
         requiresDownloadScreen(initializationError)
     }
+
+/**
+ * Post-onboarding navigation target (ENC-588). The provided-default flag is
+ * read through [hasProvidedDefaultProvider] at navigate time: the NavHost
+ * graph is built once (nav-compose remembers it keyed on
+ * navController/startDestination/route), so a captured boolean would keep
+ * the onboarding-time value even after seeding flips the startup flag.
+ */
+internal fun postOnboardingTargetRoute(
+    modelsResult: DownloadModelsResult?,
+    errorMessage: String?,
+    hasProvidedDefaultProvider: () -> Boolean,
+): String =
+    if (modelsResult.requiresDownloadScreen(errorMessage, hasProvidedDefaultProvider())) {
+        Routes.MODEL_DOWNLOAD
+    } else {
+        Routes.CHAT
+    }

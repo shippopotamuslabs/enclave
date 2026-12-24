@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.presentation.navigation.Routes
+import com.browntowndev.enclave.presentation.navigation.postOnboardingTargetRoute
 import com.browntowndev.enclave.presentation.navigation.requiresDownloadScreen
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -156,6 +157,20 @@ class AppStartupStateTest {
             )
 
         assertEquals(Routes.MODEL_DOWNLOAD, readyState.initialRoute)
+    }
+
+    @Test
+    fun `postOnboardingTargetRoute reads the provided flag at navigate time`() {
+        var hasProvidedDefault = false
+        val provider = { hasProvidedDefault }
+        val missingEssentials = modelsResult(modelsToDownload = listOf(essentialAsset()))
+
+        assertEquals(Routes.MODEL_DOWNLOAD, postOnboardingTargetRoute(missingEssentials, null, provider))
+
+        // Seeding flips the flag after the graph/provider was built (ENC-588):
+        // the navigate-time read must see the new value, not the capture.
+        hasProvidedDefault = true
+        assertEquals(Routes.CHAT, postOnboardingTargetRoute(missingEssentials, null, provider))
     }
 
     @Test

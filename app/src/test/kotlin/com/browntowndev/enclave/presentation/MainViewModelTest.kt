@@ -2,7 +2,10 @@ package com.browntowndev.enclave.presentation
 
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.inference.ModelSource
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
@@ -174,6 +177,30 @@ class MainViewModelTest {
             }
 
             assertEquals(0, initializeModelsUseCase.callCount)
+        }
+
+    @Test
+    fun `provided defaults emission before Ready is carried into Ready`() =
+        runTest(testDispatcher) {
+            // Seed before the collectors start: the defaults collector runs
+            // before the auth collector creates Ready, and the seeded
+            // StateFlow never re-emits, so the reading must be retained.
+            fixture.fakeDefaultModelPort.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "provided-fast",
+                ),
+            )
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            val state = viewModel.startupState.value
+            if (state is AppStartupState.Ready) {
+                assertTrue(state.hasProvidedDefault, "Provided default emission before Ready must not be dropped")
+            } else {
+                throw AssertionError("State should be Ready")
+            }
         }
 
     @Test

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.presentation.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
@@ -20,6 +21,9 @@ fun EnclaveNavGraph(
     refreshDownloadPlan: DownloadPlanRefresher? = null,
     isSharedChatImportAllowed: Boolean = false,
 ) {
+    // rememberUpdatedState so the once-built NavHost graph reads the current
+    // flag at navigate time instead of the onboarding-time capture (ENC-588).
+    val hasProvidedDefaultState = rememberUpdatedState(hasProvidedDefault)
     val chatActions = chatNavActions(navController = navController, onShowSnackbar = onShowSnackbar)
     val historyActions = historyNavActions(navController)
     val studioActions = studioNavActions(navController = navController, onShowSnackbar = onShowSnackbar)
@@ -39,7 +43,7 @@ fun EnclaveNavGraph(
                 EnclaveNavHostArgs(
                     modelsResult = modelsResult,
                     errorMessage = errorMessage,
-                    hasProvidedDefault = hasProvidedDefault,
+                    hasProvidedDefaultProvider = { hasProvidedDefaultState.value },
                     refreshDownloadPlan = refreshDownloadPlan,
                     isSharedChatImportAllowed = isSharedChatImportAllowed,
                 ),
@@ -50,7 +54,7 @@ fun EnclaveNavGraph(
 private class EnclaveNavHostArgs(
     val modelsResult: DownloadModelsResult?,
     val errorMessage: String?,
-    val hasProvidedDefault: Boolean,
+    val hasProvidedDefaultProvider: () -> Boolean,
     val refreshDownloadPlan: DownloadPlanRefresher?,
     val isSharedChatImportAllowed: Boolean,
 )
@@ -165,11 +169,11 @@ private fun androidx.navigation.NavGraphBuilder.enclaveNavHostGraph(
     onboardingNavGraph(
         onOnboardingComplete = {
             val targetRoute =
-                if (args.modelsResult.requiresDownloadScreen(args.errorMessage, args.hasProvidedDefault)) {
-                    Routes.MODEL_DOWNLOAD
-                } else {
-                    Routes.CHAT
-                }
+                postOnboardingTargetRoute(
+                    modelsResult = args.modelsResult,
+                    errorMessage = args.errorMessage,
+                    hasProvidedDefaultProvider = args.hasProvidedDefaultProvider,
+                )
             navController.navigate(targetRoute) {
                 popUpTo(Routes.ONBOARDING) { inclusive = true }
             }
