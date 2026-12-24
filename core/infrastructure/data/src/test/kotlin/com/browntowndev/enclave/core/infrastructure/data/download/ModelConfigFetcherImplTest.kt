@@ -427,7 +427,8 @@ class ModelConfigFetcherImplTest {
             assertTrue(assets[0].metadata.isMultimodal)
             assertEquals(1, assets[0].configurations.size)
             assertEquals("Test Model", assets[0].configurations[0].displayName)
-            assertEquals(listOf(ModelType.MAIN, ModelType.FAST), assets[0].configurations[0].defaultAssignments)
+            // ENC-654: legacy "fast" wire value collapses to DEFAULT in the mapper.
+            assertEquals(listOf(ModelType.MAIN, ModelType.DEFAULT), assets[0].configurations[0].defaultAssignments)
         }
 
     @Test

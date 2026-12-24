@@ -28,6 +28,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
@@ -179,6 +180,51 @@ class SetDefaultModelUseCaseTest {
             assertTrue(localOutcome is SetDefaultModelOutcome.InvalidAssignment)
             @Suppress("DEPRECATION")
             assertNull(repository.getDefault(ModelType.THINKING))
+        }
+
+    @Test
+    fun `tts assignment to legacy FAST slot is rejected`() =
+        runTest {
+            @Suppress("DEPRECATION")
+            val outcome =
+                useCase(ModelType.FAST, target = DefaultModelTarget.Tts(TtsProviderId("tts-1")))
+
+            assertEquals(
+                SetDefaultModelOutcome.InvalidAssignment(DEPRECATED_SLOT_MESSAGE),
+                outcome,
+            )
+            @Suppress("DEPRECATION")
+            assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
+    fun `media assignment to legacy THINKING slot is rejected`() =
+        runTest {
+            @Suppress("DEPRECATION")
+            val outcome =
+                useCase(ModelType.THINKING, target = DefaultModelTarget.Media(MediaProviderId("media-1")))
+
+            assertEquals(
+                SetDefaultModelOutcome.InvalidAssignment(DEPRECATED_SLOT_MESSAGE),
+                outcome,
+            )
+            @Suppress("DEPRECATION")
+            assertNull(repository.getDefault(ModelType.THINKING))
+        }
+
+    @Test
+    fun `live voice assignment to legacy FAST slot is rejected`() =
+        runTest {
+            @Suppress("DEPRECATION")
+            val outcome =
+                useCase(ModelType.FAST, target = DefaultModelTarget.LiveVoice(LiveVoiceProviderId("lv-1")))
+
+            assertEquals(
+                SetDefaultModelOutcome.InvalidAssignment(DEPRECATED_SLOT_MESSAGE),
+                outcome,
+            )
+            @Suppress("DEPRECATION")
+            assertNull(repository.getDefault(ModelType.FAST))
         }
 
     @Test

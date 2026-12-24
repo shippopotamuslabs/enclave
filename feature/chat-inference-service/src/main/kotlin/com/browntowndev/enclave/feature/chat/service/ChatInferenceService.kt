@@ -61,7 +61,7 @@ private data class StartInferenceArgs(
 )
 
 
-// ENC-943 (LargeClass, 424 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (LargeClass, 420 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 // ENC-943 (TooManyFunctions, 22 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LargeClass", "TooManyFunctions")
 @AndroidEntryPoint
@@ -214,7 +214,7 @@ class ChatInferenceService : Service() {
     ) {
         val persistenceSession =
             chatGenerationProgressPersister.startSession(
-                mode = inferenceMode(startInferenceArgs.modelOverride, startInferenceArgs.modelType),
+                mode = inferenceMode(startInferenceArgs.modelOverride),
                 chatId = startInferenceArgs.chatId,
                 userMessageId = startInferenceArgs.userMessageId,
                 assistantMessageId = startInferenceArgs.assistantMessageId,
@@ -293,15 +293,10 @@ class ChatInferenceService : Service() {
         )
     }
 
-    private fun inferenceMode(
-        modelOverride: ChatModelOverride?,
-        modelType: ModelType,
-    ): Mode =
-        if (modelOverride != null) {
-            Mode.OTHER
-        } else {
-            modelType.toSingleModelMode()
-        }
+    // ENC-654: every single-model slot (including legacy FAST/THINKING
+    // extras) collapses to the default mode; overrides map to OTHER.
+    private fun inferenceMode(modelOverride: ChatModelOverride?): Mode =
+        if (modelOverride != null) Mode.OTHER else Mode.DEFAULT
 
     private fun inferenceStates(
         inferenceStatesArgs: InferenceStatesArgs,
@@ -471,10 +466,6 @@ class ChatInferenceService : Service() {
         // finally block is the sole deferred stop when a job was active, and
         // the ACTION_STOP handler stops immediately when no job is active.
     }
-
-    // ENC-654: every single-model slot (including legacy FAST/THINKING
-    // extras) collapses to the default mode; overrides map to OTHER above.
-    private fun ModelType.toSingleModelMode(): Mode = Mode.DEFAULT
 
     private fun decodeModelTypeExtra(encoded: String?): ModelType {
         val name = encoded ?: return ModelType.DEFAULT

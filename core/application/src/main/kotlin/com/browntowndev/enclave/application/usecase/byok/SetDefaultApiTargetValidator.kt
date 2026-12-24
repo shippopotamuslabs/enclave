@@ -15,10 +15,6 @@ internal class SetDefaultApiTargetValidator(
             // ENC-654: DEFAULT is the everyday chat slot; MAIN keeps its
             // separate Council synthesis role and stays chat-validated.
             ModelType.MAIN, ModelType.DEFAULT -> chatSlotOutcome(apiConfigId)
-            ModelType.FAST, ModelType.THINKING ->
-                SetDefaultModelOutcome.InvalidAssignment(
-                    "Fast and Thinking slots are deprecated; assign to the Default slot.",
-                )
             ModelType.VISION -> visionApiConfigOutcome(apiConfigId)
             ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
             ModelType.LIVE_VOICE ->

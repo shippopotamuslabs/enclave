@@ -95,13 +95,24 @@ internal fun localAllowlistRejection(
         SetDefaultModelOutcome.Success
     }
 
+/**
+ * ENC-654: the deprecated FAST/THINKING slots accept no new assignments of
+ * any target kind. `SetDefaultModelUseCaseImpl` runs this guard at dispatch
+ * start, before every per-kind validator (including Provided), so the
+ * rejection lives in exactly one place.
+ */
+internal fun deprecatedSlotOutcome(modelType: ModelType): SetDefaultModelOutcome =
+    when (modelType) {
+        ModelType.FAST, ModelType.THINKING ->
+            SetDefaultModelOutcome.InvalidAssignment(DEPRECATED_SLOT_MESSAGE)
+        else -> SetDefaultModelOutcome.Success
+    }
+
+internal const val DEPRECATED_SLOT_MESSAGE =
+    "Fast and Thinking slots are deprecated; assign to the Default slot."
+
 internal fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
     when (modelType) {
-        // ENC-654: deprecated slots accept no new assignments of any target kind.
-        ModelType.FAST, ModelType.THINKING ->
-            SetDefaultModelOutcome.InvalidAssignment(
-                "Fast and Thinking slots are deprecated; assign to the Default slot.",
-            )
         ModelType.TTS -> SetDefaultModelOutcome.Success
         ModelType.LIVE_VOICE ->
             SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only.")
@@ -122,10 +133,6 @@ internal fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
 
 internal fun mediaTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
     when (modelType) {
-        ModelType.FAST, ModelType.THINKING ->
-            SetDefaultModelOutcome.InvalidAssignment(
-                "Fast and Thinking slots are deprecated; assign to the Default slot.",
-            )
         ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
         ModelType.LIVE_VOICE ->
             SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only.")
@@ -139,10 +146,6 @@ internal fun mediaTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
 
 internal fun liveVoiceTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
     when (modelType) {
-        ModelType.FAST, ModelType.THINKING ->
-            SetDefaultModelOutcome.InvalidAssignment(
-                "Fast and Thinking slots are deprecated; assign to the Default slot.",
-            )
         ModelType.LIVE_VOICE -> SetDefaultModelOutcome.Success
         ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
         ModelType.IMAGE_GENERATION ->

@@ -210,7 +210,7 @@ class ChatInferenceServiceTest {
             putExtra(ChatInferenceService.EXTRA_ASSISTANT_MESSAGE_ID, "a1")
             putExtra(ChatInferenceService.EXTRA_CHAT_ID, "chat-1")
             putExtra(ChatInferenceService.EXTRA_USER_HAS_IMAGE, userHasImage)
-            putExtra(ChatInferenceService.EXTRA_MODEL_TYPE, ModelType.FAST.name)
+            putExtra(ChatInferenceService.EXTRA_MODEL_TYPE, ModelType.DEFAULT.name)
         }
 
     private fun processLifecycleRegistry(): LifecycleRegistry = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
