@@ -9,8 +9,11 @@ import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
+import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.SeedEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
@@ -18,6 +21,10 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
+import com.browntowndev.enclave.domain.model.config.SeedEnabledModelsOutcome
+import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy
@@ -41,11 +48,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal const val PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS = 5_000L
 
 /**
+ * Attempts per completion for the Provided default seed (ENC-1043):
+ * one initial attempt plus one re-pick when assignment rejects the
+ * pick because a fresh catalog landed between pick and assignment.
+ */
+internal const val PROVIDED_PICK_ATTEMPTS = 2
+
+/**
  * Completion step for onboarding: age and terms, API assignment, deferred TTS
  * and media saves, then the navigate-to-chat event. Extracted from
  * [OnboardingViewModel] so that class stays under the LargeClass threshold.
  */
-// ENC-943 (LongParameterList, 16 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 19 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class OnboardingCompletionCoordinator(
     private val uiState: MutableStateFlow<OnboardingUiState>,
@@ -63,6 +77,8 @@ internal class OnboardingCompletionCoordinator(
     private val mediaCoordinator: OnboardingMediaCoordinator,
     private val observeProvidedRoster: ObserveProvidedRosterUseCase,
     private val seedEnabledModels: SeedEnabledModelsUseCase,
+    private val observeEnabledModels: ObserveEnabledModelsUseCase,
+    private val setModelEnabled: SetModelEnabledUseCase,
     private val errorHandler: ViewModelErrorHandler,
     private val currentPlanUi: () -> OnboardingPlanUi = { OnboardingPlanUi.UNKNOWN },
 ) {
@@ -156,37 +172,69 @@ internal class OnboardingCompletionCoordinator(
     private suspend fun seedProvidedDefaultIfEntitled(latestState: OnboardingUiState): Boolean {
         if (latestState.flowMode != OnboardingFlowModeUi.FULL) return true
         if (currentPlanUi() != OnboardingPlanUi.ENTITLED) return true
-        val snapshot = observeProvidedRoster.current()
-        // Prefer the first default-enabled roster entry (ENC-1042); fall
-        // back to the first roster entry when no default is marked.
-        // Onboarding must seed some Provided default even when
-        // defaultEnabledIds is empty, so entitled users land on chat.
-        val catalogModel =
-            snapshot.roster.firstOrNull { it.modelId in snapshot.defaultEnabledModelIds }
-                ?: snapshot.roster.firstOrNull() ?: return true
-        // Seed the allowlist before assigning (ENC-1043 R2): the
-        // fallback pick may sit outside defaultEnabledModelIds
-        // (empty defaults), which the unseeded SetDefault gate
-        // rejects. Seeding is one-time and first-run only on this
-        // path, so no user toggle exists yet to overwrite; the
-        // picked id joins the defaults so the gate admits it.
-        seedEnabledModels(snapshot.defaultEnabledModelIds + catalogModel.modelId)
-        val outcome =
-            setDefaultModelUseCase(
-                modelType = ModelType.FAST,
-                target = DefaultModelTarget.Provided(catalogModel.modelId),
-            )
-        val failure = outcome.failureOrNull()
-        if (failure != null) {
-            reportFailure(
-                operationName = "onboarding.provided.seedDefault",
-                userMessage = "Failed to set up Enclave Cloud",
-                cause = failure,
-            )
-            return false
+        var result: Boolean? = null
+        repeat(PROVIDED_PICK_ATTEMPTS) { attempt ->
+            if (result != null) return@repeat
+            // Re-read the merged snapshot on every attempt (ENC-1043
+            // R3): SetDefault re-reads current() at assign time, so a
+            // live catalog landing between the pick here and that
+            // read can make the pick absent. An InvalidAssignment
+            // rejection loops back and re-picks from the fresh
+            // snapshot instead of failing completion.
+            val snapshot = observeProvidedRoster.current()
+            // Prefer the first default-enabled roster entry (ENC-1042);
+            // fall back to the first roster entry when no default is
+            // marked. Onboarding must seed some Provided default even
+            // when defaultEnabledIds is empty, so entitled users land
+            // on chat.
+            val initialPick = initialProvidedPick(snapshot) ?: return true
+            val rosterIds = snapshot.roster.map { it.modelId }.toSet()
+            // Seed ids intersected with the merged roster (ENC-1043
+            // R3): a Remote Config default absent from a non-empty
+            // live catalog must not enter the allowlist as a ghost id.
+            val seedIds =
+                (snapshot.defaultEnabledModelIds intersect rosterIds) + initialPick.modelId
+            // Seed the allowlist before assigning (ENC-1043 R2): the
+            // fallback pick may sit outside defaultEnabledModelIds
+            // (empty defaults), which the unseeded SetDefault gate
+            // rejects. Seeding is one-time and first-run only on this
+            // path, so no user toggle exists yet to overwrite; the
+            // picked id joins the defaults so the gate admits it.
+            val seedOutcome = seedEnabledModels(seedIds)
+            val pick =
+                if (seedOutcome == SeedEnabledModelsOutcome.AlreadySeeded) {
+                    pickFromSeededAllowlist(observeEnabledModels, setModelEnabled, snapshot, initialPick)
+                } else {
+                    initialPick
+                }
+            val outcome =
+                pick?.let { catalogModel ->
+                    setDefaultModelUseCase(
+                        modelType = ModelType.FAST,
+                        target = DefaultModelTarget.Provided(catalogModel.modelId),
+                    )
+                }
+            val retryable =
+                outcome is SetDefaultModelOutcome.InvalidAssignment && attempt == 0
+            when {
+                outcome == SetDefaultModelOutcome.Success && pick != null -> {
+                    awaitSeededProvidedDefaultVisible(pick.modelId)
+                    result = true
+                }
+                retryable -> Unit
+                else -> {
+                    reportFailure(
+                        operationName = "onboarding.provided.seedDefault",
+                        userMessage = "Failed to set up Enclave Cloud",
+                        cause =
+                            outcome?.failureOrNull()
+                                ?: IllegalStateException("Provided default model could not be enabled"),
+                    )
+                    result = false
+                }
+            }
         }
-        awaitSeededProvidedDefaultVisible(catalogModel.modelId)
-        return true
+        return result ?: false
     }
 
     /**
@@ -332,6 +380,51 @@ internal class OnboardingCompletionCoordinator(
                 saveError = userMessage,
             )
         }
+    }
+}
+
+/**
+ * The initial Provided pick for a snapshot: the first default-enabled
+ * roster entry, else the first roster entry, else null.
+ */
+private fun initialProvidedPick(snapshot: ProvidedRosterSnapshot): ProvidedRosterModel? =
+    snapshot.roster.firstOrNull { it.modelId in snapshot.defaultEnabledModelIds }
+        ?: snapshot.roster.firstOrNull()
+
+/**
+ * Picks the Provided default when the allowlist was already seeded
+ * (ENC-1043 R3): seeding no-ops in that state, so the initial pick
+ * may sit outside the seeded allowlist and SetDefault would reject
+ * it on every retry. Prefer the first default-enabled roster entry
+ * inside the seeded intersection, else the first roster entry
+ * there. When the intersection is empty, explicitly enable the
+ * fallback pick. Safe on this path only: completion runs once for
+ * a first-run FULL-flow user before any settings toggle exists, so
+ * enabling the single model being assigned cannot resurrect a
+ * model the user deliberately disabled (no such toggle has run).
+ * Returns null when the enable does not apply.
+ */
+private suspend fun pickFromSeededAllowlist(
+    observeEnabledModels: ObserveEnabledModelsUseCase,
+    setModelEnabled: SetModelEnabledUseCase,
+    snapshot: ProvidedRosterSnapshot,
+    fallbackPick: ProvidedRosterModel,
+): ProvidedRosterModel? {
+    val seededIds = observeEnabledModels().first().enabledModelIds
+    val inIntersection = snapshot.roster.filter { it.modelId in seededIds }
+    if (inIntersection.isNotEmpty()) {
+        return inIntersection.firstOrNull { it.modelId in snapshot.defaultEnabledModelIds }
+            ?: inIntersection.first()
+    }
+    val enableOutcome =
+        setModelEnabled(
+            modelId = fallbackPick.modelId,
+            enabled = true,
+        )
+    return if (enableOutcome == SetEnabledModelOutcome.Updated) {
+        fallbackPick
+    } else {
+        null
     }
 }
 

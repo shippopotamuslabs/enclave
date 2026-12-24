@@ -44,8 +44,13 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SeedEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
 import com.browntowndev.enclave.domain.model.inference.ZaiEndpoint
@@ -222,6 +227,8 @@ class OnboardingViewModelTest {
                         com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
+                        observeEnabledModels = observeEnabledModelsUseCase(),
+                        setModelEnabled = setModelEnabledUseCase(),
                 ),
                 connectionDeps = OnboardingConnectionDeps(
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -238,6 +245,41 @@ class OnboardingViewModelTest {
             enabledModelsGuard = EnabledModelsGuard(fakeEnabledModelsPort),
             defaultModelPort = fakeDefaultModelPort,
         )
+
+    private fun observeEnabledModelsUseCase(): ObserveEnabledModelsUseCase =
+        ObserveEnabledModelsUseCase(fakeEnabledModelsPort)
+
+    private fun setModelEnabledUseCase(): SetModelEnabledUseCase =
+        SetModelEnabledUseCase(
+            enabledModelsGuard = EnabledModelsGuard(fakeEnabledModelsPort),
+            defaultModelPort = fakeDefaultModelPort,
+        )
+
+    /**
+     * Wraps the real SetDefault gate and lands [replacement] as the
+     * live catalog on the first Provided assignment, simulating a
+     * live fetch completing between the coordinator pick and the
+     * gate's own roster re-read (ENC-1043 R3 race).
+     */
+    private fun racingSetDefaultUseCase(
+        delegate: SetDefaultModelUseCaseImpl,
+        live: FakeLiveProvidedCatalogPort,
+        replacement: List<ProvidedRosterModel>,
+    ): SetDefaultModelUseCase =
+        object : SetDefaultModelUseCase {
+            private var flipped = false
+
+            override suspend operator fun invoke(
+                modelType: ModelType,
+                target: DefaultModelTarget,
+            ): SetDefaultModelOutcome {
+                if (!flipped && target is DefaultModelTarget.Provided) {
+                    flipped = true
+                    live.updateCatalog(replacement)
+                }
+                return delegate.invoke(modelType, target)
+            }
+        }
 
     private fun rosterModel(modelId: String) =
         ProvidedRosterModel(
@@ -286,7 +328,10 @@ class OnboardingViewModelTest {
         )
     }
 
-    private fun createViewModelWithRealSetDefault(roster: ObserveProvidedRosterUseCase): OnboardingViewModel =
+    private fun createViewModelWithRealSetDefault(
+        roster: ObserveProvidedRosterUseCase,
+        setDefault: SetDefaultModelUseCase = realSetDefaultUseCase(roster),
+    ): OnboardingViewModel =
         OnboardingViewModel(
             completionDeps =
                 OnboardingCompletionDeps(
@@ -300,12 +345,14 @@ class OnboardingViewModelTest {
                 OnboardingDiscoveryDeps(
                     discoverApiModelsUseCase = discoverModels,
                     saveMediaProviderUseCase = saveMedia,
-                    setDefaultModelUseCase = realSetDefaultUseCase(roster),
+                    setDefaultModelUseCase = setDefault,
                     getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                     skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                     observeProvidedRoster = roster,
                     seedEnabledModels = seedEnabledModelsUseCase(),
+                    observeEnabledModels = observeEnabledModelsUseCase(),
+                    setModelEnabled = setModelEnabledUseCase(),
                 ),
             connectionDeps =
                 OnboardingConnectionDeps(
@@ -377,6 +424,8 @@ class OnboardingViewModelTest {
                 com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                 ),
                 seedEnabledModels = seedEnabledModelsUseCase(),
+                observeEnabledModels = observeEnabledModelsUseCase(),
+                setModelEnabled = setModelEnabledUseCase(),
             ),
             connectionDeps = OnboardingConnectionDeps(
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -1539,6 +1588,8 @@ class OnboardingViewModelTest {
                         com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
+                        observeEnabledModels = observeEnabledModelsUseCase(),
+                        setModelEnabled = setModelEnabledUseCase(),
                     ),
                     connectionDeps = OnboardingConnectionDeps(
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -1811,6 +1862,8 @@ class OnboardingViewModelTest {
                         com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                         ),
                         seedEnabledModels = seedEnabledModelsUseCase(),
+                        observeEnabledModels = observeEnabledModelsUseCase(),
+                        setModelEnabled = setModelEnabledUseCase(),
                 ),
                     connectionDeps = OnboardingConnectionDeps(
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
@@ -2061,6 +2114,8 @@ class OnboardingViewModelTest {
                                 com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                                 ),
                                 seedEnabledModels = seedEnabledModelsUseCase(),
+                                observeEnabledModels = observeEnabledModelsUseCase(),
+                                setModelEnabled = setModelEnabledUseCase(),
                         ),
                     connectionDeps =
                         OnboardingConnectionDeps(
@@ -2193,6 +2248,161 @@ class OnboardingViewModelTest {
             val enabled = fakeEnabledModelsPort.getState()
             assertTrue(enabled.isSeeded)
             assertEquals(setOf("acme/live-only"), enabled.enabledModelIds)
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R3 — Already-seeded allowlist lacking the would-be pick assigns an allowlisted model")
+    fun `ENC-1043 already-seeded completion assigns an allowlisted model`() =
+        runTest {
+            fakeEnabledModelsPort.seed(
+                EnabledModelsState(enabledModelIds = setOf("acme/second"), isSeeded = true),
+            )
+            val roster =
+                ObserveProvidedRosterUseCase(
+                    FakeProvidedCatalogPort(
+                        initialRoster = listOf(rosterModel("acme/first"), rosterModel("acme/second")),
+                        initialDefaultEnabledModelIds = setOf("acme/first"),
+                    ),
+                    FakeLiveProvidedCatalogPort(),
+                )
+            viewModel = createViewModelWithRealSetDefault(roster)
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("acme/second", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals(setOf("acme/second"), fakeEnabledModelsPort.getState().enabledModelIds)
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R3 — Already-seeded pick prefers a default-enabled model in the intersection")
+    fun `ENC-1043 already-seeded completion prefers default-enabled intersection entry`() =
+        runTest {
+            fakeEnabledModelsPort.seed(
+                EnabledModelsState(
+                    enabledModelIds = setOf("acme/first", "acme/second"),
+                    isSeeded = true,
+                ),
+            )
+            val roster =
+                ObserveProvidedRosterUseCase(
+                    FakeProvidedCatalogPort(
+                        initialRoster = listOf(rosterModel("acme/first"), rosterModel("acme/second")),
+                        initialDefaultEnabledModelIds = setOf("acme/second"),
+                    ),
+                    FakeLiveProvidedCatalogPort(),
+                )
+            viewModel = createViewModelWithRealSetDefault(roster)
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("acme/second", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R3 — Already-seeded with empty intersection enables the fallback pick")
+    fun `ENC-1043 already-seeded empty intersection enables fallback pick`() =
+        runTest {
+            fakeEnabledModelsPort.seed(
+                EnabledModelsState(enabledModelIds = setOf("acme/ghost"), isSeeded = true),
+            )
+            val roster =
+                ObserveProvidedRosterUseCase(
+                    FakeProvidedCatalogPort(
+                        initialRoster = listOf(rosterModel("acme/first"), rosterModel("acme/second")),
+                        initialDefaultEnabledModelIds = emptySet(),
+                    ),
+                    FakeLiveProvidedCatalogPort(),
+                )
+            viewModel = createViewModelWithRealSetDefault(roster)
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("acme/first", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertEquals(
+                setOf("acme/ghost", "acme/first"),
+                fakeEnabledModelsPort.getState().enabledModelIds,
+            )
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R3 — RC default absent from the live catalog is not seeded as a ghost id")
+    fun `ENC-1043 ghost RC default absent from live catalog is not seeded`() =
+        runTest {
+            val roster =
+                ObserveProvidedRosterUseCase(
+                    FakeProvidedCatalogPort(
+                        initialRoster = listOf(rosterModel("acme/rc-only")),
+                        initialDefaultEnabledModelIds = setOf("acme/rc-only"),
+                    ),
+                    FakeLiveProvidedCatalogPort(initialCatalog = listOf(rosterModel("acme/live-only"))),
+                )
+            viewModel = createViewModelWithRealSetDefault(roster)
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("acme/live-only", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            val enabled = fakeEnabledModelsPort.getState()
+            assertTrue(enabled.isSeeded)
+            assertEquals(setOf("acme/live-only"), enabled.enabledModelIds)
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R3 — Live catalog landing between pick and assign re-picks within completion")
+    fun `ENC-1043 catalog landing mid-completion re-picks and succeeds`() =
+        runTest {
+            val live = FakeLiveProvidedCatalogPort()
+            val roster =
+                ObserveProvidedRosterUseCase(
+                    FakeProvidedCatalogPort(
+                        initialRoster = listOf(rosterModel("acme/old")),
+                        initialDefaultEnabledModelIds = emptySet(),
+                    ),
+                    live,
+                )
+            viewModel =
+                createViewModelWithRealSetDefault(
+                    roster,
+                    racingSetDefaultUseCase(
+                        delegate = realSetDefaultUseCase(roster),
+                        live = live,
+                        replacement = listOf(rosterModel("acme/new")),
+                    ),
+                )
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("acme/new", fakeDefaultModelPort.getDefault(ModelType.FAST)?.providedModelId)
+            assertTrue("acme/new" in fakeEnabledModelsPort.getState().enabledModelIds)
         }
 
     @Test
