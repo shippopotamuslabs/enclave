@@ -121,7 +121,7 @@ class SettingsUiStateAssembler
             modelPackUiMapper = modelPackUiMapper,
         )
 
-        // ENC-943 (LongMethod, 363 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
+        // ENC-943 (LongMethod, 369 lines): settings UI-state assembly is one cohesive mapping over all settings domains; grouping rejected: extracting would fragment the declarative reading order.
         @Suppress("LongMethod")
         internal fun create(args: SettingsUiStateCreateArgs): SettingsUiState {
             val persistedSettings = args.persistedSettings
