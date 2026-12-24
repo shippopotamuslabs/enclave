@@ -1,0 +1,754 @@
+import { randomBytes } from 'node:crypto';
+import { expect } from 'chai';
+import { EventEmitter } from 'node:events';
+import 'mocha';
+import { InMemoryCallableRateLimiter } from '../security/callableGuard';
+import { createFakeKmsEnvelopeClient, InMemoryByokVaultStore } from './byokTestFakes';
+import { handleByokCredentialEnroll } from './byokVault';
+import {
+    deriveFalModelDescriptor,
+    FAL_MODELS_API_URL,
+    FalModelCatalogDeps,
+    handleFalModelCatalogRequest,
+} from './falModelCatalog';
+
+const FAL_BYOK_KEY = 'fal-' + 'byok-test-key';
+const FAL_SERVER_KEY = 'fal-' + 'server-test-key';
+const VALID_TOKEN = 'valid-' + 'token';
+const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
+
+class FakeRequest extends EventEmitter {
+    method?: string = 'POST';
+    headers: { authorization?: string } = { authorization: VALID_AUTH_HEADER };
+    body: unknown;
+
+    constructor(overrides: { method?: string; headers?: { authorization?: string }; body?: unknown } = {}) {
+        super();
+        Object.assign(this, overrides);
+        if (overrides.headers) {
+            this.headers = overrides.headers;
+        }
+        if (overrides.body !== undefined) {
+            this.body = overrides.body;
+        }
+    }
+}
+
+class FakeResponse extends EventEmitter {
+    statusCode = 0;
+    headersSent = false;
+    jsonBody: unknown;
+
+    status(code: number): this {
+        this.statusCode = code;
+        return this;
+    }
+
+    json(body: unknown): void {
+        this.jsonBody = body;
+        this.headersSent = true;
+    }
+
+    writeHead(): this {
+        this.headersSent = true;
+        return this;
+    }
+
+    write(): boolean {
+        return true;
+    }
+
+    end(): void {
+        this.headersSent = true;
+    }
+
+    errorBody(): { error: { code: string; message: string } } {
+        return this.jsonBody as { error: { code: string; message: string } };
+    }
+
+    catalogBody(): {
+        models: Array<Record<string, unknown>>;
+        nextCursor?: string;
+        hasMore?: boolean;
+    } {
+        return this.jsonBody as {
+            models: Array<Record<string, unknown>>;
+            nextCursor?: string;
+            hasMore?: boolean;
+        };
+    }
+}
+
+interface FetchCall {
+    url: string;
+    init: RequestInit;
+}
+
+class FakeFetch {
+    calls: FetchCall[] = [];
+    responseFactory: () => Response = () =>
+        new Response(JSON.stringify({ models: [] }), { status: 200 });
+
+    fetch: typeof fetch = async (url, init) => {
+        this.calls.push({ url: String(url), init: init ?? {} });
+        return this.responseFactory();
+    };
+}
+
+function codedError(code: string): Error {
+    return Object.assign(new Error(code), { code });
+}
+
+const verifyIdToken = async (idToken: string): Promise<{ uid: string }> => {
+    if (idToken === VALID_TOKEN) {
+        return { uid: 'alice' };
+    }
+    throw codedError('auth/invalid');
+};
+
+async function makeHarness(serverKey: string | undefined = FAL_SERVER_KEY): Promise<{
+    deps: FalModelCatalogDeps;
+    fetch: FakeFetch;
+}> {
+    const store = new InMemoryByokVaultStore();
+    const kms = createFakeKmsEnvelopeClient(randomBytes(32));
+    const enroll = async (provider: string, apiKey: string, id: string) => {
+        await handleByokCredentialEnroll(
+            new FakeRequest({ body: { provider, label: provider, apiKey } }),
+            new FakeResponse(),
+            {
+                verifyIdToken,
+                assertEntitled: async () => undefined,
+                rateLimiter: new InMemoryCallableRateLimiter(),
+                store,
+                kms,
+                nowMs: () => 1_700_000_000_000,
+                newId: () => id,
+            },
+        );
+    };
+    await enroll('fal', FAL_BYOK_KEY, 'fal-cred-1');
+    await enroll('openai', 'sk-openai-test-key', 'openai-cred-1');
+
+    const fakeFetch = new FakeFetch();
+    return {
+        fetch: fakeFetch,
+        deps: {
+            verifyIdToken,
+            assertEntitled: async () => undefined,
+            rateLimiter: new InMemoryCallableRateLimiter(),
+            getProviderApiKey: () => serverKey,
+            byokStore: store,
+            byokKms: kms,
+            upstreamFetch: fakeFetch.fetch,
+            nowMs: () => 1_700_000_000_000,
+        },
+    };
+}
+
+function kontextFixture(): Record<string, unknown> {
+    return {
+        endpoint_id: 'fal-ai/flux-pro/kontext',
+        metadata: {
+            display_name: 'FLUX.1 Kontext [pro]',
+            category: 'image-to-image',
+        },
+        openapi: {
+            openapi: '3.1.0',
+            components: {
+                schemas: {
+                    QueueStatus: {
+                        type: 'object',
+                        properties: { status: { type: 'string' } },
+                    },
+                    FluxProKontextInput: {
+                        type: 'object',
+                        required: ['prompt', 'image_url'],
+                        properties: {
+                            prompt: { type: 'string' },
+                            image_url: { type: 'string' },
+                            aspect_ratio: {
+                                anyOf: [
+                                    { type: 'string', enum: ['16:9', '1:1', '9:16'] },
+                                    { type: 'null' },
+                                ],
+                            },
+                            num_images: { type: 'integer', minimum: 1, maximum: 4 },
+                        },
+                    },
+                    FluxProKontextOutput: {
+                        type: 'object',
+                        properties: {
+                            images: {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    properties: { url: { type: 'string' } },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    };
+}
+
+function nanoBananaEditFixture(): Record<string, unknown> {
+    return {
+        endpoint_id: 'fal-ai/nano-banana/edit',
+        metadata: {
+            display_name: 'Nano Banana Edit',
+            category: 'image-to-image',
+        },
+        openapi: {
+            openapi: '3.1.0',
+            components: {
+                schemas: {
+                    NanoBananaEditInput: {
+                        type: 'object',
+                        required: ['prompt', 'image_urls'],
+                        properties: {
+                            prompt: { type: 'string' },
+                            image_urls: {
+                                type: 'array',
+                                items: { type: 'string' },
+                            },
+                            aspect_ratio: {
+                                anyOf: [
+                                    { type: 'string', enum: ['auto', '1:1', '16:9'] },
+                                    { type: 'null' },
+                                ],
+                            },
+                            num_images: { type: 'integer', minimum: 1, maximum: 4 },
+                        },
+                    },
+                    NanoBananaEditOutput: {
+                        type: 'object',
+                        properties: {
+                            images: {
+                                type: 'array',
+                                items: { $ref: '#/components/schemas/ImageFile' },
+                            },
+                        },
+                    },
+                    ImageFile: {
+                        type: 'object',
+                        properties: { url: { type: 'string' } },
+                    },
+                },
+            },
+        },
+    };
+}
+
+function nestedRefImageFixture(): Record<string, unknown> {
+    return {
+        endpoint_id: 'vendor/nested-ref',
+        metadata: {
+            display_name: 'Nested Ref Image',
+            category: 'image-to-image',
+        },
+        openapi: {
+            openapi: '3.0.3',
+            paths: {
+                '/': {
+                    post: {
+                        requestBody: {
+                            content: {
+                                'application/json': {
+                                    schema: { $ref: '#/components/schemas/CustomBody' },
+                                },
+                            },
+                        },
+                    },
+                    get: {
+                        responses: {
+                            '200': {
+                                content: {
+                                    'application/json': {
+                                        schema: { $ref: '#/components/schemas/CustomResult' },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+            components: {
+                schemas: {
+                    ImageInputObject: {
+                        type: 'object',
+                        properties: { url: { type: 'string' } },
+                    },
+                    CustomBody: {
+                        type: 'object',
+                        required: ['prompt'],
+                        properties: {
+                            prompt: { type: 'string' },
+                            image: { $ref: '#/components/schemas/ImageInputObject' },
+                            resolution: { type: 'string', enum: ['1K', '2K'] },
+                        },
+                    },
+                    CustomResult: {
+                        type: 'object',
+                        properties: {
+                            image_url: { type: 'string' },
+                        },
+                    },
+                },
+            },
+        },
+    };
+}
+
+function klingVideoFixture(): Record<string, unknown> {
+    return {
+        endpoint_id: 'fal-ai/kling-video/v2.1/master/image-to-video',
+        metadata: {
+            display_name: 'Kling 2.1 Master',
+            category: 'image-to-video',
+        },
+        openapi: {
+            openapi: '3.1.0',
+            components: {
+                schemas: {
+                    KlingInput: {
+                        type: 'object',
+                        required: ['prompt', 'image_url'],
+                        properties: {
+                            prompt: { type: 'string' },
+                            image_url: { type: 'string' },
+                            duration: { type: 'string', enum: ['5', '10'] },
+                            resolution: { type: 'string', enum: ['720p', '1080p'] },
+                        },
+                    },
+                    KlingOutput: {
+                        type: 'object',
+                        properties: {
+                            video: {
+                                type: 'object',
+                                properties: { url: { type: 'string' } },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    };
+}
+
+function textToImageFixture(): Record<string, unknown> {
+    return {
+        endpoint_id: 'fal-ai/nano-banana-pro',
+        metadata: {
+            display_name: 'Nano Banana Pro',
+            category: 'text-to-image',
+        },
+        openapi: {
+            openapi: '3.1.0',
+            components: {
+                schemas: {
+                    NanoBananaProInput: {
+                        type: 'object',
+                        required: ['prompt'],
+                        properties: {
+                            prompt: { type: 'string' },
+                            resolution: { type: 'string', enum: ['1K', '2K', '4K'] },
+                            aspect_ratio: { type: 'string', enum: ['1:1', '16:9'] },
+                            num_images: { type: 'integer', minimum: 1, maximum: 4 },
+                        },
+                    },
+                    NanoBananaProOutput: {
+                        type: 'object',
+                        properties: {
+                            images: {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    properties: { url: { type: 'string' } },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    };
+}
+
+describe('falModelCatalog descriptor derivation (ENC-1027)', () => {
+    it('emits descriptors covering flat, array, nested-object, text-only, and video schemas', () => {
+        const fixtures = [
+            kontextFixture(),
+            nanoBananaEditFixture(),
+            nestedRefImageFixture(),
+            klingVideoFixture(),
+            textToImageFixture(),
+        ];
+
+        const descriptors = fixtures.map((f) => deriveFalModelDescriptor(f));
+        expect(descriptors.every((d) => d !== undefined)).to.equal(true);
+
+        const [kontext, nanoEdit, nested, kling, nanoPro] = descriptors as NonNullable<
+            (typeof descriptors)[number]
+        >[];
+
+        expect(kontext.id).to.equal('fal-ai/flux-pro/kontext');
+        expect(kontext.inputSchema.referenceImageField).to.deep.equal({
+            name: 'image_url',
+            nestedUrlObject: false,
+            isArray: false,
+        });
+        expect(kontext.inputSchema.imageInput).to.equal('REQUIRED');
+        expect(kontext.inputSchema.aspectRatioOptions).to.deep.equal(['16:9', '1:1', '9:16']);
+        expect(kontext.inputSchema.numImagesRange).to.deep.equal({ min: 1, max: 4 });
+        expect(kontext.tasks).to.deep.equal(['EDIT_IMAGE']);
+        expect(kontext.outputSchema.mediaUrlPaths).to.deep.equal([
+            { segments: ['images', '*', 'url'], kind: 'IMAGE', priority: 0 },
+        ]);
+
+        expect(nanoEdit.inputSchema.referenceImageField).to.deep.equal({
+            name: 'image_urls',
+            nestedUrlObject: false,
+            isArray: true,
+        });
+        expect(nanoEdit.inputSchema.imageInput).to.equal('REQUIRED');
+        expect(nanoEdit.outputSchema.mediaUrlPaths).to.deep.equal([
+            { segments: ['images', '*', 'url'], kind: 'IMAGE', priority: 0 },
+        ]);
+
+        expect(nested.inputSchema.referenceImageField).to.deep.equal({
+            name: 'image',
+            nestedUrlObject: true,
+            isArray: false,
+        });
+        expect(nested.inputSchema.imageInput).to.equal('OPTIONAL');
+        expect(nested.inputSchema.resolutionOptions).to.deep.equal(['1K', '2K']);
+        expect(nested.tasks).to.deep.equal(['TEXT_TO_IMAGE', 'EDIT_IMAGE']);
+        expect(nested.outputSchema.mediaUrlPaths).to.deep.equal([
+            { segments: ['image_url'], kind: 'IMAGE', priority: 0 },
+        ]);
+
+        expect(kling.isVideoGenerationCapable).to.equal(true);
+        expect(kling.isImageGenerationCapable).to.equal(false);
+        expect(kling.inputSchema.referenceImageField).to.deep.equal({
+            name: 'image_url',
+            nestedUrlObject: false,
+            isArray: false,
+        });
+        expect(kling.inputSchema.videoDurationTokens).to.deep.equal(['5', '10']);
+        expect(kling.inputSchema.videoDurationSeconds).to.deep.equal([5, 10]);
+        expect(kling.inputSchema.resolutionOptions).to.deep.equal(['720p', '1080p']);
+        expect(kling.tasks).to.deep.equal(['IMAGE_TO_VIDEO']);
+
+        expect(nanoPro.inputSchema.referenceImageField).to.equal(undefined);
+        expect(nanoPro.inputSchema.imageInput).to.equal('NONE');
+        expect(nanoPro.inputSchema.resolutionOptions).to.deep.equal(['1K', '2K', '4K']);
+        expect(nanoPro.tasks).to.deep.equal(['TEXT_TO_IMAGE']);
+    });
+
+    it('supports array of nested URL objects for reference images', () => {
+        const descriptor = deriveFalModelDescriptor({
+            endpoint_id: 'vendor/array-nested',
+            metadata: { display_name: 'Array Nested', category: 'image-to-image' },
+            openapi: {
+                components: {
+                    schemas: {
+                        Input: {
+                            type: 'object',
+                            required: ['prompt', 'reference_image_urls'],
+                            properties: {
+                                prompt: { type: 'string' },
+                                reference_image_urls: {
+                                    type: 'array',
+                                    items: {
+                                        type: 'object',
+                                        properties: { url: { type: 'string' } },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+        expect(descriptor?.inputSchema.referenceImageField).to.deep.equal({
+            name: 'reference_image_urls',
+            nestedUrlObject: true,
+            isArray: true,
+        });
+        expect(descriptor?.inputSchema.imageInput).to.equal('REQUIRED');
+    });
+
+    it('excludes TTS/speech models from audio generation capability (ENC-1168)', () => {
+        const descriptor = deriveFalModelDescriptor({
+            endpoint_id: 'fal-ai/elevenlabs/tts/eleven-v3',
+            metadata: { display_name: 'ElevenLabs TTS', category: 'text-to-speech' },
+            openapi: {
+                components: {
+                    schemas: {
+                        Input: {
+                            type: 'object',
+                            required: ['text'],
+                            properties: { text: { type: 'string' } },
+                        },
+                        Output: {
+                            type: 'object',
+                            properties: {
+                                audio: { type: 'object', properties: { url: { type: 'string' } } },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+        expect(descriptor?.isAudioGenerationCapable).to.equal(false);
+    });
+
+    it('returns undefined when openapi schema or input schema is missing (fail closed)', () => {
+        expect(deriveFalModelDescriptor({ endpoint_id: 'fal-ai/no-schema' })).to.equal(undefined);
+        expect(
+            deriveFalModelDescriptor({
+                endpoint_id: 'fal-ai/empty-openapi',
+                openapi: { components: { schemas: { QueueStatus: { type: 'object' } } } },
+            }),
+        ).to.equal(undefined);
+    });
+});
+
+describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
+    it('fetches single model with vaulted BYOK fal key when credentialId is supplied', async () => {
+        const { deps, fetch } = await makeHarness();
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ models: [kontextFixture()] }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(
+            new FakeRequest({
+                body: { credentialId: 'fal-cred-1', modelId: 'fal-ai/flux-pro/kontext' },
+            }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(200);
+        expect(res.catalogBody().models).to.have.lengthOf(1);
+        expect(res.catalogBody().models[0].id).to.equal('fal-ai/flux-pro/kontext');
+        expect(fetch.calls).to.have.lengthOf(1);
+        expect(fetch.calls[0].url).to.equal(
+            `${FAL_MODELS_API_URL}?expand=openapi-3.0&endpoint_id=fal-ai%2Fflux-pro%2Fkontext`,
+        );
+        expect((fetch.calls[0].init.headers as Record<string, string>).Authorization).to.equal(
+            `Key ${FAL_BYOK_KEY}`,
+        );
+    });
+
+    it('fetches with typed apiKey when BYOK key is not yet enrolled', async () => {
+        const { deps, fetch } = await makeHarness();
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ models: [nanoBananaEditFixture()] }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(
+            new FakeRequest({
+                body: { apiKey: '  fal-typed-key  ', modelId: 'fal-ai/nano-banana/edit' },
+            }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(200);
+        expect((fetch.calls[0].init.headers as Record<string, string>).Authorization).to.equal(
+            'Key fal-typed-key',
+        );
+    });
+
+    it('fetches with server FAL_API_KEY when BYOK is not enabled', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () =>
+            new Response(
+                JSON.stringify({
+                    models: [kontextFixture(), textToImageFixture()],
+                    next_cursor: 'cursor-2',
+                    has_more: true,
+                }),
+                { status: 200 },
+            );
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: { category: 'text-to-image' } }), res, deps);
+
+        expect(res.statusCode).to.equal(200);
+        expect(res.catalogBody().models).to.have.lengthOf(2);
+        expect(res.catalogBody().nextCursor).to.equal('cursor-2');
+        expect(res.catalogBody().hasMore).to.equal(true);
+        expect((fetch.calls[0].init.headers as Record<string, string>).Authorization).to.equal(
+            `Key ${FAL_SERVER_KEY}`,
+        );
+        expect(fetch.calls[0].url).to.include('expand=openapi-3.0');
+        expect(fetch.calls[0].url).to.include('status=active');
+        expect(fetch.calls[0].url).to.include('category=text-to-image');
+    });
+
+    it('does not cache across requests (each call fetches live from fal)', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ models: [kontextFixture()] }), { status: 200 });
+
+        const reqBody = { modelId: 'fal-ai/flux-pro/kontext' };
+        const res1 = new FakeResponse();
+        const res2 = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: reqBody }), res1, deps);
+        await handleFalModelCatalogRequest(new FakeRequest({ body: reqBody }), res2, deps);
+
+        expect(res1.statusCode).to.equal(200);
+        expect(res2.statusCode).to.equal(200);
+        expect(fetch.calls).to.have.lengthOf(2);
+    });
+
+    it('returns 503 when BYOK is not enabled and server FAL_API_KEY is unset', async () => {
+        const { deps, fetch } = await makeHarness('');
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: {} }), res, deps);
+
+        expect(res.statusCode).to.equal(503);
+        expect(res.errorBody().error.code).to.equal('catalog_not_configured');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('fails closed with 502 when fal omits the OpenAPI schema', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () =>
+            new Response(
+                JSON.stringify({
+                    models: [
+                        {
+                            endpoint_id: 'fal-ai/flux-pro/kontext',
+                            metadata: { display_name: 'Kontext', category: 'image-to-image' },
+                        },
+                    ],
+                }),
+                { status: 200 },
+            );
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(
+            new FakeRequest({ body: { modelId: 'fal-ai/flux-pro/kontext' } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(502);
+        expect(res.errorBody().error.code).to.equal('upstream_error');
+        expect(fetch.calls).to.have.lengthOf(1);
+    });
+
+    it('fails closed with 502 when any model in a list response lacks an OpenAPI schema', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () =>
+            new Response(
+                JSON.stringify({
+                    models: [
+                        kontextFixture(),
+                        { endpoint_id: 'fal-ai/broken-model', metadata: { category: 'text-to-image' } },
+                    ],
+                }),
+                { status: 200 },
+            );
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: {} }), res, deps);
+
+        expect(res.statusCode).to.equal(502);
+        expect(res.errorBody().error.code).to.equal('upstream_error');
+        expect(res.errorBody().error.message).to.include('fal-ai/broken-model');
+    });
+
+    it('rejects malformed credentialId with 400 and never falls back to apiKey or server key', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(
+            new FakeRequest({ body: { credentialId: 'bad/id', apiKey: 'fal-typed-key' } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('rejects non-fal vaulted credentials with 404 credential_not_found', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(
+            new FakeRequest({ body: { credentialId: 'openai-cred-1' } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(404);
+        expect(res.errorBody().error.code).to.equal('credential_not_found');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('rejects both credentialId and apiKey with 400', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(
+            new FakeRequest({ body: { credentialId: 'fal-cred-1', apiKey: 'fal-typed-key' } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('rejects empty or invalid typed apiKey with 400 and never falls back to server key', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+
+        for (const apiKey of ['', '   ', 'fal-bad\nkey', 'k'.repeat(1025)]) {
+            const res = new FakeResponse();
+            await handleFalModelCatalogRequest(new FakeRequest({ body: { apiKey } }), res, deps);
+            expect(res.statusCode, JSON.stringify(apiKey)).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+        }
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('rejects invalid modelId shapes with 400', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+
+        for (const modelId of ['../secret', 'https://evil.test/model', 'foo?bar=1', '']) {
+            const res = new FakeResponse();
+            await handleFalModelCatalogRequest(new FakeRequest({ body: { modelId } }), res, deps);
+            expect(res.statusCode, modelId).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+        }
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('rejects non-POST requests with 405 and unauthenticated requests with 401', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+
+        const getRes = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ method: 'GET', body: {} }), getRes, deps);
+        expect(getRes.statusCode).to.equal(405);
+
+        const unauthRes = new FakeResponse();
+        await handleFalModelCatalogRequest(
+            new FakeRequest({ headers: { authorization: 'Bearer bad' }, body: {} }),
+            unauthRes,
+            deps,
+        );
+        expect(unauthRes.statusCode).to.equal(401);
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+});

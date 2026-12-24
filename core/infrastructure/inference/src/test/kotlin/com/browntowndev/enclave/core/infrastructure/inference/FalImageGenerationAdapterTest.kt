@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.media.ReferenceImageField
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -226,6 +227,69 @@ class FalImageGenerationAdapterTest {
             assertTrue(result.isSuccess)
             val body = providedMediaClient.calls.single().body
             assertEquals(dataUri, body["input_image"]?.jsonPrimitive?.content)
+        }
+
+    @Test
+    fun generateImage_arrayStringSchemaField_shapesReferenceImageAsStringArray() =
+        runTest {
+            providedMediaClient.result =
+                buildJsonObject { put("image_url", "https://cdn.test/image.png") }
+            falService.resolveMediaBytesResult = "png".toByteArray()
+            val reference = "ref".toByteArray()
+            val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(reference)}"
+
+            val result =
+                adapter.generateImage(
+                    prompt = "draw",
+                    vaultCredentialId = null,
+                    modelId = "fal-ai/nano-banana/edit",
+                    settings = ImageGenerationSettings(),
+                    referenceImage = reference,
+                    supportsEdit = true,
+                    referenceImageField =
+                        ReferenceImageField(name = "image_urls", nestedUrlObject = false, isArray = true),
+                )
+
+            assertTrue(result.isSuccess)
+            val body = providedMediaClient.calls.single().body
+            assertEquals(listOf(dataUri), body["image_urls"]?.jsonArray?.map { it.jsonPrimitive.content })
+            assertNull(body["image_url"])
+        }
+
+    @Test
+    fun generateImage_arrayNestedObjectSchemaField_shapesReferenceImageAsObjectArray() =
+        runTest {
+            providedMediaClient.result =
+                buildJsonObject { put("image_url", "https://cdn.test/image.png") }
+            falService.resolveMediaBytesResult = "png".toByteArray()
+            val reference = "ref".toByteArray()
+            val dataUri = "data:image/png;base64,${Base64.getEncoder().encodeToString(reference)}"
+
+            val result =
+                adapter.generateImage(
+                    prompt = "draw",
+                    vaultCredentialId = null,
+                    modelId = "vendor/array-nested",
+                    settings = ImageGenerationSettings(),
+                    referenceImage = reference,
+                    supportsEdit = true,
+                    referenceImageField =
+                        ReferenceImageField(name = "images", nestedUrlObject = true, isArray = true),
+                )
+
+            assertTrue(result.isSuccess)
+            val body = providedMediaClient.calls.single().body
+            assertEquals(
+                dataUri,
+                body["images"]
+                    ?.jsonArray
+                    ?.single()
+                    ?.jsonObject
+                    ?.get("url")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            assertNull(body["image_url"])
         }
 
     @Test

@@ -26,6 +26,7 @@ export {
     providedXSearch,
 } from './inference/providedSearch';
 export { providedImageGeneration, providedVideoGeneration } from './inference/providedMedia';
+export { providedFalModelCatalog } from './inference/falModelCatalog';
 export { byokCredentialEnroll, byokCredentialDelete } from './inference/byokVault';
 export { byokModelDiscovery } from './inference/byokModelDiscovery';
 export { providedLiveCatalog } from './inference/providedLiveCatalog';

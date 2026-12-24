@@ -118,4 +118,56 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
 
             assertEquals(listOf(4, 8, 12), capabilities.supportedVideoDurations)
         }
+
+    @Test
+    fun invoke_vaultedFalProvider_forwardsVaultAliasToCatalog() =
+        runTest {
+            val provider =
+                MediaProviderAsset(
+                    id = MediaProviderId("fal-vault"),
+                    displayName = "fal",
+                    provider = ApiProvider.FAL,
+                    capability = MediaCapability.IMAGE,
+                    credentialAlias = "vaulted:cred-42",
+                    modelName = "fal-ai/nano-banana-pro",
+                )
+            apiModelCatalog.modelResult =
+                DiscoveredApiModel(
+                    id = "fal-ai/nano-banana-pro",
+                    name = "Nano Banana Pro",
+                    isImageGenerationCapable = true,
+                    inputSchema = ModelGenerationInputSchema(resolutionOptions = listOf("1K", "2K", "4K")),
+                )
+
+            val capabilities = useCase(mediaProvider = provider, mediaCapability = MediaCapability.IMAGE)
+
+            assertEquals("vaulted:cred-42", apiModelCatalog.fetchModelCalls.single().credential)
+            assertEquals(listOf("1K", "2K", "4K"), capabilities.supportedImageResolutions)
+        }
+
+    @Test
+    fun invoke_falProviderWithoutByokKey_queriesCatalogWithBlankCredential() =
+        runTest {
+            val provider =
+                MediaProviderAsset(
+                    id = MediaProviderId("fal-provided"),
+                    displayName = "fal",
+                    provider = ApiProvider.FAL,
+                    capability = MediaCapability.IMAGE,
+                    credentialAlias = "missing-alias",
+                    modelName = "fal-ai/nano-banana-pro",
+                )
+            apiModelCatalog.modelResult =
+                DiscoveredApiModel(
+                    id = "fal-ai/nano-banana-pro",
+                    name = "Nano Banana Pro",
+                    isImageGenerationCapable = true,
+                    inputSchema = ModelGenerationInputSchema(resolutionOptions = listOf("1K", "4K")),
+                )
+
+            val capabilities = useCase(mediaProvider = provider, mediaCapability = MediaCapability.IMAGE)
+
+            assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
+            assertEquals(listOf("1K", "4K"), capabilities.supportedImageResolutions)
+        }
 }

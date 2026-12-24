@@ -1,0 +1,888 @@
+import { logger } from 'firebase-functions';
+import { onRequest } from 'firebase-functions/v2/https';
+import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { CallableRateLimiter, enforceCallableRateLimit } from '../security/callableGuard';
+import {
+    HttpProxyRequestLike,
+    HttpProxyResponseLike,
+    sendError,
+    verifyIdTokenRevocationChecked,
+} from '../security/httpProxyGuard';
+import { KmsEnvelopeClient, openByokApiKey } from './byokKms';
+import { byokMediaAuthHeader } from './byokProviderMatrix';
+import {
+    getDefaultByokKms,
+    getDefaultByokStore,
+    isRecord,
+    parseRequestJson,
+    runByokGate,
+    trimmedValidByokApiKey,
+} from './byokShared';
+import { ByokVaultStore } from './byokVaultStore';
+import { isValidCredentialId } from './credentialId';
+import { FAL_API_KEY_SECRET, isValidFalModelId } from './providedMedia';
+import { secretValue } from './providedPipeline';
+import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
+
+/**
+ * ENC-1027: Producer for generic fal.ai model descriptors derived live
+ * from fal's Platform API (`GET https://api.fal.ai/v1/models?expand=openapi-3.0`).
+ *
+ * Key selection (Sean's ENC-1027 direction):
+ * - BYOK vaulted (`credentialId` present): unwrap the caller's `fal`
+ *   vault credential in-process and query fal with it.
+ * - BYOK just-typed (`apiKey` present, pre-enrollment): validate and
+ *   query fal with it in memory only.
+ * - Provided (neither present): query fal with the server-held
+ *   `FAL_API_KEY` secret (503 `catalog_not_configured` when unset).
+ *
+ * No in-process cache (Sean's ENC-1027 direction: avoid unnecessary
+ * cache maintenance for infrequent catalog/schema calls).
+ *
+ * Fail-closed: if fal returns a model without an OpenAPI schema or an
+ * input schema that cannot be resolved, this endpoint fails with 502
+ * `upstream_error` rather than inventing a descriptor.
+ */
+
+export const FAL_MODELS_API_URL = 'https://api.fal.ai/v1/models';
+const FAL_CATALOG_TIMEOUT_MS = 30_000;
+const DEFAULT_LIST_LIMIT = 50;
+const MAX_LIST_LIMIT = 100;
+const MAX_CATEGORY_CHARS = 64;
+const MAX_CURSOR_CHARS = 512;
+const MAX_QUERY_CHARS = 256;
+const CATEGORY_PATTERN = /^[a-z0-9-]+$/;
+// ASCII control characters.
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+
+const REFERENCE_IMAGE_FIELD_CANDIDATES = [
+    'image_url',
+    'image_urls',
+    'image',
+    'reference_image',
+    'reference_image_url',
+    'reference_image_urls',
+    'start_image_url',
+    'input_image',
+] as const;
+
+export type FalImageInputRequirement = 'NONE' | 'OPTIONAL' | 'REQUIRED';
+export type FalOutputMediaKind = 'VIDEO' | 'IMAGE' | 'AUDIO' | 'ANY';
+export type FalMediaTask = 'TEXT_TO_IMAGE' | 'EDIT_IMAGE' | 'TEXT_TO_VIDEO' | 'IMAGE_TO_VIDEO';
+
+export interface FalReferenceImageField {
+    name: string;
+    nestedUrlObject: boolean;
+    isArray: boolean;
+}
+
+export interface FalIntRange {
+    min: number;
+    max: number;
+}
+
+export interface FalModelInputSchema {
+    aspectRatioOptions: string[];
+    resolutionOptions: string[];
+    videoDurationSeconds: number[];
+    videoDurationTokens: string[];
+    numImagesRange?: FalIntRange;
+    musicDurationRange?: FalIntRange;
+    musicTempoRange?: FalIntRange;
+    imageInput: FalImageInputRequirement;
+    referenceImageField?: FalReferenceImageField;
+}
+
+export interface FalOutputMediaUrlPath {
+    segments: string[];
+    kind: FalOutputMediaKind;
+    priority: number;
+}
+
+export interface FalModelOutputSchema {
+    mediaUrlPaths: FalOutputMediaUrlPath[];
+}
+
+export interface FalModelDescriptor {
+    id: string;
+    name: string;
+    category?: string;
+    isImageGenerationCapable: boolean;
+    isVideoGenerationCapable: boolean;
+    isAudioGenerationCapable: boolean;
+    tasks: FalMediaTask[];
+    inputSchema: FalModelInputSchema;
+    outputSchema: FalModelOutputSchema;
+}
+
+export interface FalModelCatalogDeps {
+    verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
+    assertEntitled: (uid: string) => Promise<void>;
+    rateLimiter: CallableRateLimiter;
+    getProviderApiKey: () => string | undefined;
+    byokStore?: ByokVaultStore;
+    byokKms?: KmsEnvelopeClient;
+    upstreamFetch: typeof fetch;
+    nowMs: () => number;
+}
+
+type JsonObject = Record<string, unknown>;
+
+function nonEmptyString(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function resolveRef(
+    schemas: JsonObject,
+    ref: string,
+    visited: Set<string>,
+): JsonObject | undefined {
+    const prefix = '#/components/schemas/';
+    if (!ref.startsWith(prefix)) {
+        return undefined;
+    }
+    const name = ref.slice(prefix.length);
+    if (!name || visited.has(name)) {
+        return undefined;
+    }
+    const target = schemas[name];
+    if (!isRecord(target)) {
+        return undefined;
+    }
+    visited.add(name);
+    return resolveSchema(target, schemas, visited);
+}
+
+function isNullBranch(schema: unknown): boolean {
+    return isRecord(schema) && schema.type === 'null';
+}
+
+function resolveSchema(
+    schema: unknown,
+    schemas: JsonObject,
+    visited: Set<string> = new Set(),
+): JsonObject | undefined {
+    if (!isRecord(schema)) {
+        return undefined;
+    }
+    if (typeof schema.$ref === 'string') {
+        const refTarget = resolveRef(schemas, schema.$ref, new Set(visited));
+        if (refTarget) {
+            return refTarget;
+        }
+    }
+    for (const combinator of ['anyOf', 'oneOf'] as const) {
+        const branches = schema[combinator];
+        if (Array.isArray(branches)) {
+            const nonNull = branches.filter((b) => !isNullBranch(b));
+            if (nonNull.length > 0) {
+                const resolved = resolveSchema(nonNull[0], schemas, new Set(visited));
+                if (resolved) {
+                    return {
+                        ...resolved,
+                        ...(schema.required !== undefined ? { required: schema.required } : {}),
+                        ...(schema.properties !== undefined && resolved.properties === undefined
+                            ? { properties: schema.properties }
+                            : {}),
+                    };
+                }
+            }
+        }
+    }
+    if (Array.isArray(schema.allOf)) {
+        const mergedProperties: JsonObject = {};
+        const mergedRequired = new Set<string>();
+        for (const branch of schema.allOf) {
+            const resolved = resolveSchema(branch, schemas, new Set(visited));
+            if (!resolved) continue;
+            if (isRecord(resolved.properties)) {
+                Object.assign(mergedProperties, resolved.properties);
+            }
+            if (Array.isArray(resolved.required)) {
+                for (const item of resolved.required) {
+                    if (typeof item === 'string') mergedRequired.add(item);
+                }
+            }
+        }
+        if (isRecord(schema.properties)) {
+            Object.assign(mergedProperties, schema.properties);
+        }
+        if (Array.isArray(schema.required)) {
+            for (const item of schema.required) {
+                if (typeof item === 'string') mergedRequired.add(item);
+            }
+        }
+        if (Object.keys(mergedProperties).length > 0) {
+            return {
+                ...schema,
+                type: 'object',
+                properties: mergedProperties,
+                required: Array.from(mergedRequired),
+            };
+        }
+    }
+    return schema;
+}
+
+function enumValues(
+    properties: JsonObject,
+    schemas: JsonObject,
+    key: string,
+): unknown[] {
+    const resolved = resolveSchema(properties[key], schemas);
+    if (!resolved) {
+        return [];
+    }
+    if (Array.isArray(resolved.enum)) {
+        return resolved.enum;
+    }
+    if (resolved.const !== undefined) {
+        return [resolved.const];
+    }
+    return [];
+}
+
+function stringEnumOptions(
+    properties: JsonObject,
+    schemas: JsonObject,
+    key: string,
+): string[] {
+    return enumValues(properties, schemas, key)
+        .filter((v): v is string => typeof v === 'string' && v.length > 0);
+}
+
+function intEnumOptions(
+    properties: JsonObject,
+    schemas: JsonObject,
+    key: string,
+): number[] {
+    const out: number[] = [];
+    for (const value of enumValues(properties, schemas, key)) {
+        if (typeof value === 'number' && Number.isInteger(value)) {
+            out.push(value);
+        } else if (typeof value === 'string' && /^-?\d+$/.test(value)) {
+            out.push(Number.parseInt(value, 10));
+        }
+    }
+    return out;
+}
+
+function intRange(
+    properties: JsonObject,
+    schemas: JsonObject,
+    ...keys: string[]
+): FalIntRange | undefined {
+    for (const key of keys) {
+        const resolved = resolveSchema(properties[key], schemas);
+        if (!resolved) continue;
+        const min = resolved.minimum;
+        const max = resolved.maximum;
+        if (
+            typeof min === 'number' &&
+            typeof max === 'number' &&
+            Number.isFinite(min) &&
+            Number.isFinite(max) &&
+            min <= max
+        ) {
+            return { min: Math.ceil(min), max: Math.floor(max) };
+        }
+        const ints = intEnumOptions(properties, schemas, key);
+        if (ints.length > 0) {
+            return { min: Math.min(...ints), max: Math.max(...ints) };
+        }
+    }
+    return undefined;
+}
+
+function hasUrlProperty(schema: JsonObject | undefined): boolean {
+    if (!schema || !isRecord(schema.properties)) {
+        return false;
+    }
+    return Object.prototype.hasOwnProperty.call(schema.properties, 'url');
+}
+
+function describeReferenceImageField(
+    key: string,
+    rawProperty: unknown,
+    schemas: JsonObject,
+): FalReferenceImageField | undefined {
+    const resolved = resolveSchema(rawProperty, schemas);
+    if (!resolved) {
+        return undefined;
+    }
+    if (resolved.type === 'array') {
+        const itemSchema = resolveSchema(resolved.items, schemas);
+        if (!itemSchema) {
+            return undefined;
+        }
+        if (hasUrlProperty(itemSchema)) {
+            return { name: key, nestedUrlObject: true, isArray: true };
+        }
+        if (itemSchema.type === 'string') {
+            return { name: key, nestedUrlObject: false, isArray: true };
+        }
+        return undefined;
+    }
+    if (hasUrlProperty(resolved)) {
+        return { name: key, nestedUrlObject: true, isArray: false };
+    }
+    if (resolved.type === 'string') {
+        return { name: key, nestedUrlObject: false, isArray: false };
+    }
+    return undefined;
+}
+
+function findReferenceImageField(
+    properties: JsonObject,
+    schemas: JsonObject,
+): FalReferenceImageField | undefined {
+    for (const candidate of REFERENCE_IMAGE_FIELD_CANDIDATES) {
+        if (!Object.prototype.hasOwnProperty.call(properties, candidate)) {
+            continue;
+        }
+        const descriptor = describeReferenceImageField(candidate, properties[candidate], schemas);
+        if (descriptor) {
+            return descriptor;
+        }
+    }
+    return undefined;
+}
+
+function findSchemaRefFromPaths(
+    openapi: JsonObject,
+    method: 'post' | 'get',
+    kind: 'request' | 'response',
+): string | undefined {
+    const paths = openapi.paths;
+    if (!isRecord(paths)) {
+        return undefined;
+    }
+    for (const pathItem of Object.values(paths)) {
+        if (!isRecord(pathItem)) continue;
+        const operation = pathItem[method];
+        if (!isRecord(operation)) continue;
+        const schemaObj =
+            kind === 'request'
+                ? (isRecord(operation.requestBody) &&
+                    isRecord(operation.requestBody.content) &&
+                    isRecord(operation.requestBody.content['application/json']) &&
+                    isRecord(operation.requestBody.content['application/json'].schema)
+                    ? operation.requestBody.content['application/json'].schema
+                    : undefined)
+                : (isRecord(operation.responses) &&
+                    isRecord(operation.responses['200']) &&
+                    isRecord(operation.responses['200'].content) &&
+                    isRecord(operation.responses['200'].content['application/json']) &&
+                    isRecord(operation.responses['200'].content['application/json'].schema)
+                    ? operation.responses['200'].content['application/json'].schema
+                    : undefined);
+        const ref = schemaObj?.$ref;
+        if (typeof ref === 'string' && !ref.endsWith('/QueueStatus')) {
+            return ref;
+        }
+    }
+    return undefined;
+}
+
+function findInputSchema(openapi: JsonObject, schemas: JsonObject): JsonObject | undefined {
+    const postRef = findSchemaRefFromPaths(openapi, 'post', 'request');
+    if (postRef) {
+        const resolved = resolveRef(schemas, postRef, new Set());
+        if (resolved && isRecord(resolved.properties)) {
+            return resolved;
+        }
+    }
+    for (const [key, value] of Object.entries(schemas)) {
+        if (key === 'QueueStatus' || !key.endsWith('Input')) continue;
+        const resolved = resolveSchema(value, schemas);
+        if (resolved && isRecord(resolved.properties)) {
+            return resolved;
+        }
+    }
+    for (const [key, value] of Object.entries(schemas)) {
+        if (key === 'QueueStatus') continue;
+        const resolved = resolveSchema(value, schemas);
+        if (
+            resolved &&
+            isRecord(resolved.properties) &&
+            (Object.prototype.hasOwnProperty.call(resolved.properties, 'prompt') ||
+                Object.prototype.hasOwnProperty.call(resolved.properties, 'text'))
+        ) {
+            return resolved;
+        }
+    }
+    return undefined;
+}
+
+function findOutputSchema(openapi: JsonObject, schemas: JsonObject): JsonObject | undefined {
+    const getRef = findSchemaRefFromPaths(openapi, 'get', 'response');
+    if (getRef) {
+        const resolved = resolveRef(schemas, getRef, new Set());
+        if (resolved && isRecord(resolved.properties)) {
+            return resolved;
+        }
+    }
+    for (const [key, value] of Object.entries(schemas)) {
+        if (key === 'QueueStatus' || !key.endsWith('Output')) continue;
+        const resolved = resolveSchema(value, schemas);
+        if (resolved && isRecord(resolved.properties)) {
+            return resolved;
+        }
+    }
+    return undefined;
+}
+
+function outputMediaKindForKey(key: string): FalOutputMediaKind {
+    const lower = key.toLowerCase();
+    if (lower.includes('video')) return 'VIDEO';
+    if (lower.includes('image')) return 'IMAGE';
+    if (lower.includes('audio') || lower.includes('music')) return 'AUDIO';
+    return 'ANY';
+}
+
+function isMediaPropertyName(key: string): boolean {
+    const lower = key.toLowerCase();
+    return (
+        lower.endsWith('_url') ||
+        lower === 'video' ||
+        lower === 'videos' ||
+        lower === 'image' ||
+        lower === 'images' ||
+        lower === 'audio' ||
+        lower === 'file' ||
+        lower === 'output'
+    );
+}
+
+function collectOutputMediaPaths(
+    schema: JsonObject,
+    schemas: JsonObject,
+    parentSegments: string[] = [],
+): FalOutputMediaUrlPath[] {
+    if (!isRecord(schema.properties)) {
+        return [];
+    }
+    const paths: FalOutputMediaUrlPath[] = [];
+    for (const [key, rawProp] of Object.entries(schema.properties)) {
+        if (parentSegments.length === 0 && !isMediaPropertyName(key)) {
+            continue;
+        }
+        const resolved = resolveSchema(rawProp, schemas);
+        if (!resolved) continue;
+        const prefix = [...parentSegments, key];
+        const kind = outputMediaKindForKey(key);
+        if (key.toLowerCase().endsWith('_url') && resolved.type === 'string') {
+            paths.push({ segments: prefix, kind, priority: 0 });
+            continue;
+        }
+        if (resolved.type === 'array') {
+            const itemSchema = resolveSchema(resolved.items, schemas);
+            if (hasUrlProperty(itemSchema)) {
+                paths.push({ segments: [...prefix, '*', 'url'], kind, priority: 0 });
+            }
+            continue;
+        }
+        if (hasUrlProperty(resolved)) {
+            paths.push({ segments: [...prefix, 'url'], kind, priority: 0 });
+            continue;
+        }
+        if (isRecord(resolved.properties) && parentSegments.length < 2) {
+            paths.push(...collectOutputMediaPaths(resolved, schemas, prefix));
+        }
+    }
+    return paths;
+}
+
+function hasOutputKind(outputSchema: FalModelOutputSchema, kind: FalOutputMediaKind): boolean {
+    return outputSchema.mediaUrlPaths.some((p) => p.kind === kind);
+}
+
+function deriveCapabilitiesAndTasks(
+    category: string | undefined,
+    imageInput: FalImageInputRequirement,
+    outputSchema: FalModelOutputSchema,
+): {
+    isImageGenerationCapable: boolean;
+    isVideoGenerationCapable: boolean;
+    isAudioGenerationCapable: boolean;
+    tasks: FalMediaTask[];
+} {
+    const normalizedCat = category?.toLowerCase() ?? '';
+    const isTtsOrSpeech =
+        normalizedCat.includes('tts') || normalizedCat.includes('speech');
+    const isImageGenerationCapable =
+        normalizedCat.includes('image') && !normalizedCat.includes('image-to-video')
+            ? true
+            : hasOutputKind(outputSchema, 'IMAGE');
+    const isVideoGenerationCapable =
+        normalizedCat.includes('video') || hasOutputKind(outputSchema, 'VIDEO');
+    const isAudioGenerationCapable =
+        !isTtsOrSpeech &&
+        (normalizedCat.includes('audio') ||
+            normalizedCat.includes('music') ||
+            hasOutputKind(outputSchema, 'AUDIO'));
+
+    const tasks: FalMediaTask[] = [];
+    if (isImageGenerationCapable) {
+        if (imageInput !== 'REQUIRED') {
+            tasks.push('TEXT_TO_IMAGE');
+        }
+        if (imageInput !== 'NONE' || normalizedCat === 'image-to-image') {
+            tasks.push('EDIT_IMAGE');
+        }
+    }
+    if (isVideoGenerationCapable) {
+        if (imageInput !== 'REQUIRED') {
+            tasks.push('TEXT_TO_VIDEO');
+        }
+        if (imageInput !== 'NONE' || normalizedCat === 'image-to-video') {
+            tasks.push('IMAGE_TO_VIDEO');
+        }
+    }
+
+    return {
+        isImageGenerationCapable,
+        isVideoGenerationCapable,
+        isAudioGenerationCapable,
+        tasks,
+    };
+}
+
+/**
+ * Pure descriptor derivation from one `GET /v1/models?expand=openapi-3.0`
+ * model entry. Returns `undefined` when the entry lacks an `endpoint_id`,
+ * `openapi` object, or resolvable input schema (callers fail closed).
+ */
+export function deriveFalModelDescriptor(rawModel: unknown): FalModelDescriptor | undefined {
+    if (!isRecord(rawModel)) {
+        return undefined;
+    }
+    const id = nonEmptyString(rawModel.endpoint_id) ?? nonEmptyString(rawModel.id);
+    if (!id) {
+        return undefined;
+    }
+    const openapi = rawModel.openapi;
+    if (!isRecord(openapi) || !isRecord(openapi.components) || !isRecord(openapi.components.schemas)) {
+        return undefined;
+    }
+    const schemas = openapi.components.schemas;
+    const inputObj = findInputSchema(openapi, schemas);
+    if (!inputObj || !isRecord(inputObj.properties)) {
+        return undefined;
+    }
+    const properties = inputObj.properties;
+    const required = new Set<string>(
+        Array.isArray(inputObj.required)
+            ? inputObj.required.filter((item): item is string => typeof item === 'string')
+            : [],
+    );
+
+    const referenceImageField = findReferenceImageField(properties, schemas);
+    const imageInput: FalImageInputRequirement = !referenceImageField
+        ? 'NONE'
+        : required.has(referenceImageField.name)
+            ? 'REQUIRED'
+            : 'OPTIONAL';
+
+    const numImagesRange = intRange(properties, schemas, 'num_images');
+    const musicDurationRange = intRange(properties, schemas, 'duration', 'music_duration', 'length');
+    const musicTempoRange = intRange(properties, schemas, 'tempo', 'bpm');
+
+    const inputSchema: FalModelInputSchema = {
+        aspectRatioOptions: stringEnumOptions(properties, schemas, 'aspect_ratio'),
+        resolutionOptions: stringEnumOptions(properties, schemas, 'resolution'),
+        videoDurationSeconds: intEnumOptions(properties, schemas, 'duration'),
+        videoDurationTokens: stringEnumOptions(properties, schemas, 'duration'),
+        ...(numImagesRange ? { numImagesRange } : {}),
+        ...(musicDurationRange ? { musicDurationRange } : {}),
+        ...(musicTempoRange ? { musicTempoRange } : {}),
+        imageInput,
+        ...(referenceImageField ? { referenceImageField } : {}),
+    };
+
+    const outputObj = findOutputSchema(openapi, schemas);
+    const outputSchema: FalModelOutputSchema = {
+        mediaUrlPaths: outputObj ? collectOutputMediaPaths(outputObj, schemas) : [],
+    };
+
+    const metadata = isRecord(rawModel.metadata) ? rawModel.metadata : undefined;
+    const category = nonEmptyString(metadata?.category) ?? nonEmptyString(rawModel.category);
+    const name = nonEmptyString(metadata?.display_name) ?? nonEmptyString(rawModel.name) ?? id;
+    const capabilities = deriveCapabilitiesAndTasks(category, imageInput, outputSchema);
+
+    return {
+        id,
+        name,
+        ...(category ? { category } : {}),
+        ...capabilities,
+        inputSchema,
+        outputSchema,
+    };
+}
+
+interface ParsedCatalogRequest {
+    credentialId?: string;
+    typedApiKey?: string;
+    modelId?: string;
+    category?: string;
+    query?: string;
+    cursor?: string;
+    limit: number;
+}
+
+function parseCatalogRequest(body: Record<string, unknown> | undefined): ParsedCatalogRequest | undefined {
+    if (!body) {
+        return undefined;
+    }
+    // Present-but-malformed credentialId fails immediately with 400 —
+    // never coerces to undefined or falls back to apiKey/FAL_API_KEY (ENC-1020).
+    if (body.credentialId !== undefined && !isValidCredentialId(body.credentialId)) {
+        return undefined;
+    }
+    const credentialId = isValidCredentialId(body.credentialId) ? body.credentialId : undefined;
+    const hasTypedApiKey = body.apiKey !== undefined;
+    if (hasTypedApiKey && typeof body.apiKey !== 'string') {
+        return undefined;
+    }
+    const typedApiKey = hasTypedApiKey ? trimmedValidByokApiKey(body.apiKey) : undefined;
+    if (hasTypedApiKey && typedApiKey === undefined) {
+        return undefined;
+    }
+    if (credentialId !== undefined && typedApiKey !== undefined) {
+        return undefined;
+    }
+
+    let modelId: string | undefined;
+    if (body.modelId !== undefined) {
+        if (typeof body.modelId !== 'string' || !isValidFalModelId(body.modelId.trim())) {
+            return undefined;
+        }
+        modelId = body.modelId.trim();
+    }
+
+    let category: string | undefined;
+    if (body.category !== undefined) {
+        if (
+            typeof body.category !== 'string' ||
+            body.category.length === 0 ||
+            body.category.length > MAX_CATEGORY_CHARS ||
+            !CATEGORY_PATTERN.test(body.category)
+        ) {
+            return undefined;
+        }
+        category = body.category;
+    }
+
+    let query: string | undefined;
+    if (body.query !== undefined) {
+        if (
+            typeof body.query !== 'string' ||
+            body.query.length > MAX_QUERY_CHARS ||
+            CONTROL_CHAR_PATTERN.test(body.query)
+        ) {
+            return undefined;
+        }
+        query = body.query.trim() || undefined;
+    }
+
+    let cursor: string | undefined;
+    if (body.cursor !== undefined) {
+        if (
+            typeof body.cursor !== 'string' ||
+            body.cursor.length === 0 ||
+            body.cursor.length > MAX_CURSOR_CHARS ||
+            CONTROL_CHAR_PATTERN.test(body.cursor)
+        ) {
+            return undefined;
+        }
+        cursor = body.cursor;
+    }
+
+    let limit = DEFAULT_LIST_LIMIT;
+    if (body.limit !== undefined) {
+        if (
+            typeof body.limit !== 'number' ||
+            !Number.isInteger(body.limit) ||
+            body.limit < 1 ||
+            body.limit > MAX_LIST_LIMIT
+        ) {
+            return undefined;
+        }
+        limit = body.limit;
+    }
+
+    return { credentialId, typedApiKey, modelId, category, query, cursor, limit };
+}
+
+function buildFalModelsUrl(parsed: ParsedCatalogRequest): string {
+    const url = new URL(FAL_MODELS_API_URL);
+    url.searchParams.set('expand', 'openapi-3.0');
+    if (parsed.modelId !== undefined) {
+        url.searchParams.set('endpoint_id', parsed.modelId);
+        return url.toString();
+    }
+    url.searchParams.set('status', 'active');
+    url.searchParams.set('limit', String(parsed.limit));
+    if (parsed.category !== undefined) {
+        url.searchParams.set('category', parsed.category);
+    }
+    if (parsed.query !== undefined) {
+        url.searchParams.set('q', parsed.query);
+    }
+    if (parsed.cursor !== undefined) {
+        url.searchParams.set('cursor', parsed.cursor);
+    }
+    return url.toString();
+}
+
+export async function handleFalModelCatalogRequest(
+    req: HttpProxyRequestLike,
+    res: HttpProxyResponseLike,
+    deps: FalModelCatalogDeps,
+): Promise<void> {
+    if (req.method !== 'POST') {
+        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+        return;
+    }
+    const uid = await runByokGate(req, res, deps, {
+        unauthenticated: 'User must be logged in to fetch fal model schemas.',
+        rateLimited: 'Model catalog rate limit exceeded. Please try again later.',
+    });
+    if (uid === undefined) {
+        return;
+    }
+    const parsed = parseCatalogRequest(parseRequestJson(req));
+    if (!parsed) {
+        sendError(res, 400, 'invalid_request', 'Invalid fal model catalog request.');
+        return;
+    }
+
+    try {
+        let apiKey: string | undefined;
+        if (parsed.credentialId !== undefined) {
+            if (!deps.byokStore || !deps.byokKms) {
+                logger.error('fal model catalog: BYOK vault unwired', { uid });
+                sendError(res, 500, 'internal', 'Internal error.');
+                return;
+            }
+            const record = await deps.byokStore.get(uid, parsed.credentialId);
+            if (!record || record.provider !== 'fal') {
+                sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
+                return;
+            }
+            apiKey = await openByokApiKey(deps.byokKms, record);
+        } else if (parsed.typedApiKey !== undefined) {
+            apiKey = parsed.typedApiKey;
+        } else {
+            apiKey = deps.getProviderApiKey()?.trim();
+            if (!apiKey) {
+                sendError(res, 503, 'catalog_not_configured', 'fal model catalog is not configured.');
+                return;
+            }
+        }
+
+        const upstream = await deps.upstreamFetch(buildFalModelsUrl(parsed), {
+            method: 'GET',
+            headers: {
+                Accept: 'application/json',
+                ...byokMediaAuthHeader('fal', apiKey),
+            },
+            redirect: 'manual',
+            signal: AbortSignal.timeout(FAL_CATALOG_TIMEOUT_MS),
+        });
+        if (upstream.status < 200 || upstream.status >= 300) {
+            logger.warn('fal model catalog: upstream error', { uid, status: upstream.status });
+            sendError(res, upstream.status, 'upstream_error', 'Upstream provider error.');
+            return;
+        }
+        const payload: unknown = await upstream.json();
+        if (!isRecord(payload) || !Array.isArray(payload.models)) {
+            logger.warn('fal model catalog: malformed upstream payload', { uid });
+            sendError(res, 502, 'upstream_error', 'fal model catalog returned an invalid payload.');
+            return;
+        }
+
+        if (parsed.modelId !== undefined) {
+            const match = payload.models.find(
+                (entry) =>
+                    isRecord(entry) &&
+                    (nonEmptyString(entry.endpoint_id) ?? nonEmptyString(entry.id)) === parsed.modelId,
+            );
+            if (!match) {
+                sendError(res, 502, 'upstream_error', `fal did not return model '${parsed.modelId}'.`);
+                return;
+            }
+            const descriptor = deriveFalModelDescriptor(match);
+            if (!descriptor) {
+                logger.warn('fal model catalog: missing OpenAPI schema', { uid, modelId: parsed.modelId });
+                sendError(res, 502, 'upstream_error', `fal returned no usable OpenAPI schema for '${parsed.modelId}'.`);
+                return;
+            }
+            res.status(200).json({ models: [descriptor] });
+            return;
+        }
+
+        const models: FalModelDescriptor[] = [];
+        for (const entry of payload.models) {
+            const descriptor = deriveFalModelDescriptor(entry);
+            if (!descriptor) {
+                const entryId =
+                    isRecord(entry)
+                        ? nonEmptyString(entry.endpoint_id) ?? nonEmptyString(entry.id) ?? 'unknown'
+                        : 'unknown';
+                logger.warn('fal model catalog: missing OpenAPI schema in list', { uid, modelId: entryId });
+                sendError(res, 502, 'upstream_error', `fal returned no usable OpenAPI schema for '${entryId}'.`);
+                return;
+            }
+            models.push(descriptor);
+        }
+
+        const nextCursor = nonEmptyString(payload.next_cursor) ?? undefined;
+        const hasMore = typeof payload.has_more === 'boolean' ? payload.has_more : nextCursor !== undefined;
+        res.status(200).json({
+            models,
+            ...(nextCursor !== undefined ? { nextCursor } : {}),
+            hasMore,
+        });
+    } catch {
+        if (res.headersSent) {
+            return;
+        }
+        logger.error('fal model catalog: unexpected error', { uid });
+        sendError(res, 500, 'internal', 'Internal error.');
+    }
+}
+
+function defaultFalModelCatalogDeps(): FalModelCatalogDeps {
+    return {
+        verifyIdToken: verifyIdTokenRevocationChecked,
+        assertEntitled: assertUserEntitled,
+        rateLimiter: {
+            assertAndRecord: (uid, policy, nowMs) => enforceCallableRateLimit(uid, policy, nowMs),
+        },
+        getProviderApiKey: () => secretValue(FAL_API_KEY_SECRET),
+        byokStore: getDefaultByokStore(),
+        byokKms: {
+            wrapDek: (dek) => getDefaultByokKms().wrapDek(dek),
+            unwrapDek: (wrapped) => getDefaultByokKms().unwrapDek(wrapped),
+        },
+        upstreamFetch: fetch,
+        nowMs: () => Date.now(),
+    };
+}
+
+export const providedFalModelCatalog = onRequest(
+    {
+        region: 'us-central1',
+        invoker: 'public',
+        serviceAccount: LEDGER_API_SERVICE_ACCOUNT,
+        secrets: [FAL_API_KEY_SECRET],
+    },
+    async (req, res) => {
+        await handleFalModelCatalogRequest(
+            req as unknown as HttpProxyRequestLike,
+            res as unknown as HttpProxyResponseLike,
+            defaultFalModelCatalogDeps(),
+        );
+    },
+);

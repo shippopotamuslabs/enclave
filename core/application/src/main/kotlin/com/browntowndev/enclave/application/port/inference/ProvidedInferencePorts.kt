@@ -32,6 +32,9 @@ const val PROVIDED_IMAGE_GENERATION_FUNCTION = "providedImageGeneration"
 /** Gen 2 function name for Provided fal video generation (ENC-1164). */
 const val PROVIDED_VIDEO_GENERATION_FUNCTION = "providedVideoGeneration"
 
+/** Gen 2 function name for the live fal model catalog and OpenAPI descriptor producer (ENC-1027). */
+const val PROVIDED_FAL_MODEL_CATALOG_FUNCTION = "providedFalModelCatalog"
+
 /**
  * Supplies the signed-in user's Firebase ID token for Provided (proxy)
  * inference requests (ENC-1148). Returns null when nobody is signed in;

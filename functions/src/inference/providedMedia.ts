@@ -160,7 +160,7 @@ interface MediaProviderRunner {
     ): Promise<MediaGenerationOutcome>;
 }
 
-function isValidModelId(model: string): boolean {
+export function isValidFalModelId(model: string): boolean {
     if (model.length === 0 || model.length > MAX_MODEL_CHARS) {
         return false;
     }
@@ -239,7 +239,7 @@ function validateMediaParams(
     }
     const operation: ProvidedMediaOperation = PROVIDED_MEDIA_OPERATIONS[operationId];
     const model = body.model;
-    if (typeof model !== 'string' || !isValidModelId(model)) {
+    if (typeof model !== 'string' || !isValidFalModelId(model)) {
         return undefined;
     }
     const prompt = body.prompt;
