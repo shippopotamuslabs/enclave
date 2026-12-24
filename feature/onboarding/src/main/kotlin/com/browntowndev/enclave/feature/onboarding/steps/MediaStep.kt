@@ -41,7 +41,6 @@ import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable

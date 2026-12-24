@@ -4,10 +4,10 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -59,13 +59,18 @@ fun OnboardingViewModel.onSignInWithGoogle() {
             val result = loginWithGoogleUseCase()
             if (result.isSuccess) {
                 mutableUiStateFlow().update { state ->
-                    state
-                        .withEntitlement(observeEntitlementStateUseCase().value.toPlanUi())
-                        .copy(
+                    val signedIn =
+                        state.copy(
                             signInState = OnboardingSignInUi.SIGNED_IN,
                             signInError = null,
-                            currentStep = OnboardingViewModel.PLAN_STEP,
                         )
+                    // Guard: only auto-advance when the user is still on the
+                    // sign-in step; a step change mid-flight wins.
+                    if (state.currentStep == OnboardingViewModel.SIGN_IN_STEP) {
+                        advanceOnboardingFromSignInStep(signedIn)
+                    } else {
+                        signedIn
+                    }
                 }
             } else {
                 mutableUiStateFlow().update { state ->
@@ -95,28 +100,39 @@ fun OnboardingViewModel.onSignInWithGoogle() {
 
 /**
  * Owns the reactive Enclave Cloud plan reading for the plan step (ENC-588).
- * Kept out of the ViewModel body so the ViewModel keeps a single public
- * StateFlow (its UiState); the route forwards each reading into UiState.
+ * Collects the entitlement StateFlow inside the ViewModel scope and writes
+ * UiState directly (mirroring OnboardingMediaCoordinator), so UiState
+ * planState is the single source every decision reads.
  */
 internal class OnboardingAccountCoordinator(
     scope: CoroutineScope,
+    uiState: MutableStateFlow<OnboardingUiState>,
     observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
 ) {
-    val entitlementPlanUi: StateFlow<OnboardingPlanUi> =
+    init {
         observeEntitlementStateUseCase()
-            .map { entitlement -> entitlement.toPlanUi() }
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), OnboardingPlanUi.UNKNOWN)
+            .onEach { entitlement ->
+                uiState.update { state -> state.withEntitlement(entitlement.toPlanUi()) }
+            }.launchIn(scope)
+    }
 }
 
-/** Forwards a reactive entitlement reading into the plan step state. */
-fun OnboardingViewModel.onPlanUiObserved(plan: OnboardingPlanUi) {
-    mutableUiStateFlow().update { state -> state.withEntitlement(plan) }
-}
+/**
+ * Upper bound for the plan refresh spinner. The entitlement port exposes only
+ * a StateFlow fed by live Firestore listeners (no re-query/refresh API), so
+ * a manual refresh cannot force a new reading: the spinner clears on the
+ * next collector emission, or when this timeout elapses with none.
+ */
+internal const val PLAN_REFRESH_TIMEOUT_MILLIS = 3_000L
 
-/** Manual plan refresh for webhook lag: re-reads the reactive entitlement value. */
+/** Manual plan refresh for webhook lag: show Checking until the next entitlement emission (or timeout). */
 fun OnboardingViewModel.onRefreshEntitlement() {
+    if (uiState.value.isRefreshingPlan) return
     mutableUiStateFlow().update { it.copy(isRefreshingPlan = true) }
-    mutableUiStateFlow().update { state ->
-        state.withEntitlement(observeEntitlementStateUseCase().value.toPlanUi())
+    vmScope.launch {
+        delay(PLAN_REFRESH_TIMEOUT_MILLIS)
+        mutableUiStateFlow().update { state ->
+            if (state.isRefreshingPlan) state.copy(isRefreshingPlan = false) else state
+        }
     }
 }

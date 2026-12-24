@@ -20,10 +20,6 @@ fun OnboardingRoute(
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val entitlementPlanUi by viewModel.accountCoordinator.entitlementPlanUi.collectAsStateWithLifecycle()
-    LaunchedEffect(entitlementPlanUi) {
-        viewModel.onPlanUiObserved(entitlementPlanUi)
-    }
 
     OnboardingEventsEffect(viewModel = viewModel, onOnboardingComplete = onOnboardingComplete)
     val mediaCallbacks = rememberMediaCallbacks(viewModel)

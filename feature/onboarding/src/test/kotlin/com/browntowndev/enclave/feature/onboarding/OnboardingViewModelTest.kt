@@ -1867,6 +1867,52 @@ class OnboardingViewModelTest {
             }
         }
 
+    @Test
+    @DisplayName("ENC588-07 — Sign-in completing off the sign-in step does not force plan step")
+    fun `ENC588-07 sign-in success off sign-in step keeps current step`() =
+        runTest {
+            advanceUntilIdle()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.currentStep)
+
+            viewModel.onSignInWithGoogle()
+            advanceUntilIdle()
+            assertEquals(2, viewModel.uiState.value.currentStep)
+
+            // Back on the terms step, a second sign-in completion must not
+            // yank the user forward to the plan step.
+            viewModel.onPreviousStep()
+            viewModel.onPreviousStep()
+            advanceUntilIdle()
+            assertEquals(0, viewModel.uiState.value.currentStep)
+
+            viewModel.onSignInWithGoogle()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(OnboardingSignInUi.SIGNED_IN, state.signInState)
+            assertEquals(0, state.currentStep)
+        }
+
+    @Test
+    @DisplayName("ENC588-08 — Plan refresh shows checking until the next entitlement emission")
+    fun `ENC588-08 refresh spinner clears on next entitlement emission`() =
+        runTest {
+            advanceUntilIdle()
+            viewModel.onRefreshEntitlement()
+            assertTrue(viewModel.uiState.value.isRefreshingPlan)
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isRefreshingPlan)
+            assertEquals(OnboardingPlanUi.NOT_ENTITLED, state.planState)
+        }
+
     private fun optionalCatalog(): ParsedModelCatalog =
         ParsedModelCatalog(
             assets = listOf(ModelPackTestFixtures.diffusionAsset(), ModelPackTestFixtures.standaloneOptionalAsset()),

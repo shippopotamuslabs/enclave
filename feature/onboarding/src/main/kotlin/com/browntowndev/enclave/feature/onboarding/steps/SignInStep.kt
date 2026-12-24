@@ -148,10 +148,12 @@ private fun SignInBottomBar(
                 .padding(top = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val isSigningIn = signInState == OnboardingSignInUi.SIGNING_IN
         EnclaveSecondaryButton(
             text = "BACK",
             onClick = onPrevious,
             modifier = Modifier.weight(1f),
+            enabled = !isSigningIn,
         )
         if (signInState == OnboardingSignInUi.SIGNED_IN) {
             EnclavePrimaryButton(
@@ -164,6 +166,7 @@ private fun SignInBottomBar(
                 text = "SKIP FOR NOW",
                 onClick = onSkip,
                 modifier = Modifier.weight(1.5f),
+                enabled = !isSigningIn,
             )
         }
     }

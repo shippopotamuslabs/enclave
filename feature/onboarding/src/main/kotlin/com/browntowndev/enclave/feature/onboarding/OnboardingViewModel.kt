@@ -21,9 +21,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -42,14 +39,11 @@ import com.browntowndev.enclave.core.ui.component.byok.withProviderFilterToggled
 import com.browntowndev.enclave.core.ui.component.byok.withSearchQuery
 import com.browntowndev.enclave.core.ui.component.byok.withSortOption
 import com.browntowndev.enclave.core.ui.component.byok.freshApiPresetDraft
-import com.browntowndev.enclave.core.ui.component.byok.nextBaseUrlForProviderSwitch
 import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
-import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 
 @HiltViewModel
@@ -137,7 +131,7 @@ class OnboardingViewModel
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 mediaCoordinator = mediaCoordinator,
                 errorHandler = errorHandler,
-                currentPlanUi = { observeEntitlementStateUseCase().value.toPlanUi() },
+                currentPlanUi = { _uiState.value.planState },
             )
 
         // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
@@ -147,6 +141,7 @@ class OnboardingViewModel
         internal val accountCoordinator =
             OnboardingAccountCoordinator(
                 scope = viewModelScope,
+                uiState = _uiState,
                 observeEntitlementStateUseCase = observeEntitlementStateUseCase,
             )
 

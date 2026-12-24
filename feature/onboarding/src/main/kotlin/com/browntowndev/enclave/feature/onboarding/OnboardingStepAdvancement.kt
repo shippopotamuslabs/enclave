@@ -26,22 +26,3 @@ internal fun advanceOnboardingFromPlanStep(state: OnboardingUiState): Onboarding
         state.copy(currentStep = OnboardingViewModel.MEDIA_STEP)
     }
 
-/**
- * Legacy model-choice advancement, kept for the preserved BYOK configure
- * surface. The default onboarding path no longer routes through it
- * (ENC-588); RESTORED detection stays in the completion coordinator.
- */
-internal fun advanceOnboardingFromModelChoiceStep(state: OnboardingUiState): OnboardingUiState {
-    return when (state.selectedModelChoice) {
-        ModelChoice.LOCAL -> state.copy(currentStep = OnboardingViewModel.COMPLETION_STEP)
-        ModelChoice.SET_UP_LATER -> state.copy(currentStep = OnboardingViewModel.MEDIA_STEP)
-        ModelChoice.API -> {
-            if (!state.hasSelectedProvider || state.apiKey.isBlank() || state.apiModelPresetDraft.modelId.isBlank()) {
-                state
-            } else {
-                state.copy(currentStep = OnboardingViewModel.MEDIA_STEP)
-            }
-        }
-        ModelChoice.UNDECIDED, ModelChoice.RESTORED -> state
-    }
-}
