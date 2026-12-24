@@ -28,7 +28,7 @@ object ProvidedTtsAsset {
     /** Reserved assignment id; never a repository row id. */
     val ID: TtsProviderId = TtsProviderId("provided-tts")
 
-    const val DISPLAY_NAME: String = "Provided"
+    const val DISPLAY_NAME: String = "Enclave Cloud"
 
     /** Default voice: the xAI default (`eve`), the relay's own default too. */
     const val DEFAULT_VOICE: String = "eve"

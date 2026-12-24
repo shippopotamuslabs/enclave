@@ -4,8 +4,9 @@ import androidx.compose.runtime.Immutable
 
 /**
  * Opt-in chat-picker chrome for [AssignmentSelectionBottomSheet] (ENC-639).
- * A null chrome keeps the legacy Settings role-assignment behaviour byte-identical:
- * legacy tab order and titles, no search, no sort, no badges, no capability chips.
+ * A null chrome keeps the legacy Settings role-assignment tab order and
+ * behaviour: no search, no sort, no badges, no capability chips. The Api
+ * tab title reads BYOK in both contexts (the ENC-639 rename).
  * The chat picker passes [AssignmentPickerChrome.Chat] to get the tabbed
  * Enclave Cloud / BYOK / Local order with counts, search, sort, and chips.
  */

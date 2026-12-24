@@ -306,7 +306,7 @@ enum class ApiProviderUi(
     DEEPSEEK("DeepSeek"),
 
     /** Enclave Provided pool (ENC-1158); mirrors domain `ApiProvider.PROVIDED`. */
-    PROVIDED("Provided"),
+    PROVIDED("Enclave Cloud"),
     ;
 
     // Policy values derive from the domain provider (single source of truth);
