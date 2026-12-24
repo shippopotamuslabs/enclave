@@ -11,7 +11,8 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 /**
- * Goldens for the ENC-623 council seat picker and make-default prompt.
+ * Goldens for the ENC-623 council seat picker and make-default prompt,
+ * plus the ENC-633 chat swap make-default prompt (same overlay dispatch).
  * The dialog sample renders the production [CouncilSeatOverlays] dispatch
  * to [CouncilSeatDefaultDialog] from production state, never hand-copied
  * dialog copy (ENC-623 R1). The picker sample stages the production picker
@@ -61,6 +62,21 @@ private fun CouncilSeatPickerSample() {
 }
 
 @Composable
+private fun ChatSwapDefaultPromptSample() {
+    ChatSwapOverlays(
+        uiState =
+            ChatUiState(
+                pendingSwapDefaultPrompt =
+                    ChatSwapDefaultPromptUi(
+                        modelDisplayName = "OpenAI: GPT-5",
+                    ),
+            ),
+        onConfirmSwapDefault = {},
+        onDismissSwapDefault = {},
+    )
+}
+
+@Composable
 private fun CouncilSeatDefaultPromptSample() {
     CouncilSeatOverlays(
         uiState =
@@ -105,4 +121,18 @@ fun CouncilSeatDefaultPromptTonalLightPreview() {
 @Composable
 fun CouncilSeatDefaultPromptTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) { CouncilSeatDefaultPromptSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatSwapDefaultPrompt Tonal Light", showBackground = true)
+@Composable
+fun ChatSwapDefaultPromptTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ChatSwapDefaultPromptSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatSwapDefaultPrompt Tonal Dark", showBackground = true)
+@Composable
+fun ChatSwapDefaultPromptTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ChatSwapDefaultPromptSample() }
 }

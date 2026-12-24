@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer
+import com.browntowndev.enclave.feature.chat.delegates.PendingChatSwapDefault
 import com.browntowndev.enclave.feature.chat.delegates.PendingCouncilSeatDefault
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
@@ -109,9 +110,11 @@ internal fun ChatViewModel.buildTtsPlaybackFlow(): Flow<TtsPlaybackState> {
 
 internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUiState> {
     // Typed nested combines (ENC-623 R1): the 7-input vararg combine forced
-    // Array casts. Two sub-combines (5 + 2 inputs) feed one outer combine, so
+    // Array casts. Two sub-combines (5 + 3 inputs) feed one outer combine, so
     // every slot keeps its compile-time type. The seat-overrides flow is gone:
     // its only reader was the dead councilSeatDisplayNames field (ENC-623 R1).
+    // The second sub-combine also carries the pending swap-default prompt
+    // (ENC-633), folded in here so no new combine call site is added.
     val baseInputs =
         combine(
             reduceResultFlow,
@@ -132,10 +135,15 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
         combine(
             chatInputCoordinator.councilSeatPickerSeat,
             chatInputCoordinator.pendingSeatDefault,
-        ) { seatPickerSeat, pendingSeat ->
-            CouncilSeatPendingInputs(seatPickerSeat = seatPickerSeat, pendingSeat = pendingSeat)
+            chatInputCoordinator.pendingSwapDefault,
+        ) { seatPickerSeat, pendingSeat, pendingSwap ->
+            PendingDefaultInputs(
+                seatPickerSeat = seatPickerSeat,
+                pendingSeat = pendingSeat,
+                pendingSwap = pendingSwap,
+            )
         }
-    return combine(baseInputs, seatInputs) { base, seat ->
+    return combine(baseInputs, seatInputs) { base, pending ->
         val selectedProvidedModelId =
             (chatInputCoordinator.selectedModelOverride.value as? ChatModelOverride.Provided)
                 ?.configId
@@ -150,17 +158,18 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
             modelOverrideSheetProvidedAssets = base.sheetAssets.providedAssets,
             modelOverrideSheetSelectedProvidedModelId = selectedProvidedModelId,
             councilSeatPicker =
-                seat.seatPickerSeat?.let { seatStep ->
+                pending.seatPickerSeat?.let { seatStep ->
                     CouncilSeatPickerUi(seat = seatStep, slotLabel = seatStep.slotLabel())
                 },
             pendingSeatDefaultPrompt =
-                seat.pendingSeat?.let { pending ->
+                pending.pendingSeat?.let { pendingSeat ->
                     CouncilSeatDefaultPromptUi(
-                        seat = pending.seat,
-                        seatLabel = pending.seat.slotLabel(),
-                        modelDisplayName = pending.override.displayName,
+                        seat = pendingSeat.seat,
+                        seatLabel = pendingSeat.seat.slotLabel(),
+                        modelDisplayName = pendingSeat.override.displayName,
                     )
                 },
+            pendingSwapDefaultPrompt = pending.pendingSwap?.toPromptUi(),
         )
     }
 }
@@ -173,10 +182,14 @@ private data class PendingConfirmationBaseInputs(
     val sheetAssets: ModelOverrideSheetAssets,
 )
 
-private data class CouncilSeatPendingInputs(
+private data class PendingDefaultInputs(
     val seatPickerSeat: PipelineStepUi?,
     val pendingSeat: PendingCouncilSeatDefault?,
+    val pendingSwap: PendingChatSwapDefault?,
 )
+
+private fun PendingChatSwapDefault.toPromptUi(): ChatSwapDefaultPromptUi =
+    ChatSwapDefaultPromptUi(modelDisplayName = override.displayName)
 
 internal fun PipelineStepUi.slotLabel(): String =
     when (this) {

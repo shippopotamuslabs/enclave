@@ -3,8 +3,10 @@ package com.browntowndev.enclave.feature.chat
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -50,6 +52,7 @@ fun ChatViewModel.onNavigationChatIdChanged(chatId: ChatId?) {
     // re-selecting the same chat keeps the picks.
     if (chatId != null && previousChatId != chatId) {
         chatInputCoordinator.clearCouncilSeatOverrides()
+        chatInputCoordinator.clearPendingSwapDefault()
     }
 }
 
@@ -67,6 +70,7 @@ fun ChatViewModel.createNewChat() {
     chatInputCoordinator.clearInput()
     chatInputCoordinator.clearModelOverride()
     chatInputCoordinator.clearCouncilSeatOverrides()
+    chatInputCoordinator.clearPendingSwapDefault()
     mutableModelOverrideSheetVisibleFlow().value = false
     vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
         val persistedMode = getSelectedChatMode().first()
@@ -129,6 +133,10 @@ fun ChatViewModel.onSendMessage() {
         )
     }
 }
+
+internal fun ChatViewModel.councilSeatOverridesBySlot():
+    Map<ModelType, ChatModelOverride> =
+    chatInputCoordinator.councilSeatOverrides.value.mapKeys { (seat, _) -> seat.toModelType() }
 
 private fun ChatUiState.activeTurnKeyFromIndicator(): ActiveChatTurnKey? {
     val chatId = chatId ?: return null

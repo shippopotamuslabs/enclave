@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.feature.chat.components.StreamingResponseHapticEffect
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ProvideDetailBottomSheet
 
-// ENC-943 (LongMethod, 62 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+// ENC-943 (LongMethod, 64 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 fun ChatScreen(
@@ -34,6 +34,8 @@ fun ChatScreen(
     ) -> Unit = {},
     onConfirmSeatDefault: () -> Unit = {},
     onDismissSeatDefault: () -> Unit = {},
+    onConfirmSwapDefault: () -> Unit = {},
+    onDismissSwapDefault: () -> Unit = {},
     onStartLiveVoice: () -> Unit = {},
     onEndLiveVoice: () -> Unit = {},
     onToggleLiveVoiceMute: () -> Unit = {},
@@ -121,6 +123,8 @@ fun ChatScreen(
             onCouncilSeatSelected = onCouncilSeatSelected,
             onConfirmSeatDefault = onConfirmSeatDefault,
             onDismissSeatDefault = onDismissSeatDefault,
+            onConfirmSwapDefault = onConfirmSwapDefault,
+            onDismissSwapDefault = onDismissSwapDefault,
         )
 
     ProvideDetailBottomSheet {
@@ -142,7 +146,7 @@ internal class ChatScreenArgs(
     val dockCallbacks: ChatDockCallbacks,
 )
 
-// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private class ChatOverlayCallbacks(
     val onShareTurn: () -> Unit,
@@ -160,6 +164,8 @@ private class ChatOverlayCallbacks(
     ) -> Unit = {},
     val onConfirmSeatDefault: () -> Unit = {},
     val onDismissSeatDefault: () -> Unit = {},
+    val onConfirmSwapDefault: () -> Unit = {},
+    val onDismissSwapDefault: () -> Unit = {},
 )
 
 @Composable
@@ -185,6 +191,8 @@ private fun ChatScreenContent(
             onCouncilSeatSelected = overlayCallbacks.onCouncilSeatSelected,
             onConfirmSeatDefault = overlayCallbacks.onConfirmSeatDefault,
             onDismissSeatDefault = overlayCallbacks.onDismissSeatDefault,
+            onConfirmSwapDefault = overlayCallbacks.onConfirmSwapDefault,
+            onDismissSwapDefault = overlayCallbacks.onDismissSwapDefault,
         )
     }
 }

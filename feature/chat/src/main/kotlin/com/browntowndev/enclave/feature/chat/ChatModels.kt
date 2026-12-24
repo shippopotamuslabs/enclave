@@ -62,6 +62,12 @@ data class CouncilSeatDefaultPromptUi(
     val modelDisplayName: String,
 )
 
+/** Presentation make-default prompt state after a chat picker pick (ENC-633). */
+@Immutable
+data class ChatSwapDefaultPromptUi(
+    val modelDisplayName: String,
+)
+
 @Immutable
 data class OutboundToolConfirmationUi(
     val requestId: String,
@@ -155,6 +161,7 @@ data class ChatUiState(
     val optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
     val councilSeatPicker: CouncilSeatPickerUi? = null,
     val pendingSeatDefaultPrompt: CouncilSeatDefaultPromptUi? = null,
+    val pendingSwapDefaultPrompt: ChatSwapDefaultPromptUi? = null,
 ) {
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() = if (isReadOnly) null else cacSession.codingEnvironmentMenu

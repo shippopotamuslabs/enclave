@@ -15,7 +15,7 @@ import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomS
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheet
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun ChatOverlays(
@@ -36,6 +36,8 @@ internal fun ChatOverlays(
     ) -> Unit = {},
     onConfirmSeatDefault: () -> Unit = {},
     onDismissSeatDefault: () -> Unit = {},
+    onConfirmSwapDefault: () -> Unit = {},
+    onDismissSwapDefault: () -> Unit = {},
 ) {
     ShareBottomSheet(
         shareState = uiState.shareState,
@@ -62,11 +64,13 @@ internal fun ChatOverlays(
     }
 
     CouncilSeatOverlays(
-        uiState = uiState,
-        onDismissCouncilSeatPicker = onDismissCouncilSeatPicker,
-        onCouncilSeatSelected = onCouncilSeatSelected,
-        onConfirmSeatDefault = onConfirmSeatDefault,
+        uiState = uiState, onDismissCouncilSeatPicker = onDismissCouncilSeatPicker,
+        onCouncilSeatSelected = onCouncilSeatSelected, onConfirmSeatDefault = onConfirmSeatDefault,
         onDismissSeatDefault = onDismissSeatDefault,
+    )
+    ChatSwapOverlays(
+        uiState = uiState, onConfirmSwapDefault = onConfirmSwapDefault,
+        onDismissSwapDefault = onDismissSwapDefault,
     )
 
     if (uiState.isModelOverrideSheetVisible) {
@@ -131,35 +135,92 @@ internal fun CouncilSeatOverlays(
 }
 
 @Composable
-internal fun CouncilSeatDefaultDialog(
-    prompt: CouncilSeatDefaultPromptUi,
+internal fun ChatSwapOverlays(
+    uiState: ChatUiState,
+    onConfirmSwapDefault: () -> Unit,
+    onDismissSwapDefault: () -> Unit,
+) {
+    uiState.pendingSwapDefaultPrompt?.let { prompt ->
+        ChatSwapDefaultDialog(
+            prompt = prompt,
+            onConfirm = onConfirmSwapDefault,
+            onDismiss = onDismissSwapDefault,
+        )
+    }
+}
+
+/** Copy bundle for [MakeDefaultPromptDialog], keeping its parameter list under the Detekt threshold. */
+internal data class MakeDefaultPromptCopy(
+    val title: String,
+    val body: String,
+    val confirmText: String,
+    val dismissText: String,
+)
+
+@Composable
+internal fun MakeDefaultPromptDialog(
+    copy: MakeDefaultPromptCopy,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     EnclaveAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.council_seat_default_title)) },
-        text = {
-            Text(
-                text =
-                    stringResource(
-                        R.string.council_seat_default_body,
-                        prompt.modelDisplayName,
-                        prompt.seatLabel,
-                    ),
-            )
-        },
+        title = { Text(text = copy.title) },
+        text = { Text(text = copy.body) },
         confirmButton = {
             EnclaveTextButton(
-                text = stringResource(R.string.council_seat_default_yes),
+                text = copy.confirmText,
                 onClick = onConfirm,
             )
         },
         dismissButton = {
             EnclaveTextButton(
-                text = stringResource(R.string.council_seat_default_no),
+                text = copy.dismissText,
                 onClick = onDismiss,
             )
         },
+    )
+}
+
+@Composable
+internal fun CouncilSeatDefaultDialog(
+    prompt: CouncilSeatDefaultPromptUi,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    MakeDefaultPromptDialog(
+        copy =
+            MakeDefaultPromptCopy(
+                title = stringResource(R.string.council_seat_default_title),
+                body =
+                    stringResource(
+                        R.string.council_seat_default_body,
+                        prompt.modelDisplayName,
+                        prompt.seatLabel,
+                    ),
+                confirmText = stringResource(R.string.council_seat_default_yes),
+                dismissText = stringResource(R.string.council_seat_default_no),
+            ),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+internal fun ChatSwapDefaultDialog(
+    prompt: ChatSwapDefaultPromptUi,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    MakeDefaultPromptDialog(
+        copy =
+            MakeDefaultPromptCopy(
+                title = stringResource(R.string.chat_swap_default_title),
+                body = stringResource(R.string.chat_swap_default_body, prompt.modelDisplayName),
+                confirmText = stringResource(R.string.chat_swap_default_yes),
+                dismissText = stringResource(R.string.chat_swap_default_no),
+            ),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }

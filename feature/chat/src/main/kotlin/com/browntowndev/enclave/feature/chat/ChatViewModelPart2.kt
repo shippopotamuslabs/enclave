@@ -59,6 +59,7 @@ fun ChatViewModel.onModelOverrideSelected(selection: AssignmentSelection) {
     // resolution lives in selectionToOverride (ChatViewModelPart11).
     selectionToOverride(selection)?.let { override ->
         chatInputCoordinator.onModelOverrideSelected(override)
+        chatInputCoordinator.stageSwapDefaultPrompt(override)
     }
     mutableModelOverrideSheetVisibleFlow().value = false
 }
