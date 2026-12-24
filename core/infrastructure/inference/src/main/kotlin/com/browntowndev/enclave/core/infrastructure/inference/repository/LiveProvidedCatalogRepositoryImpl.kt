@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -97,6 +98,7 @@ class LiveProvidedCatalogRepositoryImpl
                 fetchCatalog()
             } catch (error: CancellationException) {
                 cancellation = error
+                throw error
             } catch (error: Throwable) {
                 logCautionally(
                     "Live Provided catalog refresh failed; keeping prior catalog: ${error.message}",
@@ -105,21 +107,23 @@ class LiveProvidedCatalogRepositoryImpl
                 // Clear inFlight BEFORE completing the deferred so a
                 // refresh arriving in the completion window starts a
                 // new fetch instead of joining the completed one.
+                // Completion lives in finally so waiters are released
+                // even if fetch or logging threw a non-Exception
+                // Throwable. Owner cancellation completes
+                // exceptionally so waiters are released with it,
+                // never left suspended.
                 synchronized(inFlightLock) {
                     if (inFlight === deferred) {
                         inFlight = null
                     }
                 }
+                if (cancellation != null) {
+                    deferred.completeExceptionally(cancellation)
+                } else {
+                    deferred.complete(Unit)
+                }
             }
-            // Guarantee waiter release even if fetch or logging threw a
-            // non-Exception Throwable: completion lives outside the
-            // catch blocks. Owner cancellation completes exceptionally
-            // so waiters are released with it, never left suspended.
-            if (cancellation != null) {
-                deferred.completeExceptionally(cancellation)
-                throw cancellation
-            }
-            deferred.complete(Unit)
+            cancellation?.let { throw it }
         }
 
         override suspend fun clear() {
@@ -196,49 +200,52 @@ class LiveProvidedCatalogRepositoryImpl
             var skipped = 0
             val models = mutableListOf<ProvidedRosterModel>()
             val seenIds = mutableSetOf<String>()
-            for (element in rows) {
-                val row = element as? JsonObject ?: run {
+            rows.forEach { element ->
+                val model = parseRow(element, seenIds)
+                if (model == null) {
                     skipped++
-                    continue
+                } else {
+                    models += model
                 }
-                val idPrimitive = row["id"] as? JsonPrimitive
-                val id =
-                    if (idPrimitive != null && idPrimitive.isString) {
-                        idPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-                    } else {
-                        null
-                    } ?: run {
-                        skipped++
-                        continue
-                    }
-                if (!seenIds.add(id)) {
-                    skipped++
-                    continue
-                }
-                val namePrimitive = row["name"] as? JsonPrimitive
-                if (namePrimitive != null && !namePrimitive.isString) {
-                    skipped++
-                    continue
-                }
-                val displayName =
-                    namePrimitive
-                        ?.takeIf { it.isString }
-                        ?.contentOrNull
-                        ?.trim()
-                        ?.takeIf { it.isNotEmpty() } ?: id
-                models +=
-                    ProvidedRosterModel(
-                        modelId = id,
-                        displayName = displayName,
-                        isMultimodal = (row["isMultimodal"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                        contextLength = contextWindowOrZero(row),
-                        promptUsdPerMillion = priceOrZero(row, "promptUsdPerMillion"),
-                        completionUsdPerMillion = priceOrZero(row, "completionUsdPerMillion"),
-                        // The endpoint sends no reasoning flag today (ENC-1043).
-                        supportsReasoning = false,
-                    )
             }
             return ParsedCatalog(models = models, totalRows = rows.size, skippedRows = skipped)
+        }
+
+        /** Maps one row, or returns null when the row is malformed or a duplicate id. */
+        private fun parseRow(
+            element: JsonElement,
+            seenIds: MutableSet<String>,
+        ): ProvidedRosterModel? {
+            val row = element as? JsonObject ?: return null
+            val idPrimitive = row["id"] as? JsonPrimitive
+            val id =
+                if (idPrimitive != null && idPrimitive.isString) {
+                    idPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                } ?: return null
+            val namePrimitive = row["name"] as? JsonPrimitive
+            if (namePrimitive != null && !namePrimitive.isString) {
+                return null
+            }
+            if (!seenIds.add(id)) {
+                return null
+            }
+            val displayName =
+                namePrimitive
+                    ?.contentOrNull
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: id
+            return ProvidedRosterModel(
+                modelId = id,
+                displayName = displayName,
+                isMultimodal = (row["isMultimodal"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                contextLength = contextWindowOrZero(row),
+                promptUsdPerMillion = priceOrZero(row, "promptUsdPerMillion"),
+                completionUsdPerMillion = priceOrZero(row, "completionUsdPerMillion"),
+                // The endpoint sends no reasoning flag today (ENC-1043).
+                supportsReasoning = false,
+            )
         }
 
         private fun contextWindowOrZero(row: JsonObject): Int {
