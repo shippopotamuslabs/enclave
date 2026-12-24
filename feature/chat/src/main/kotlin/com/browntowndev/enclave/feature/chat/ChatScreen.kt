@@ -142,7 +142,7 @@ internal class ChatScreenArgs(
     val dockCallbacks: ChatDockCallbacks,
 )
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private class ChatOverlayCallbacks(
     val onShareTurn: () -> Unit,
@@ -270,7 +270,7 @@ internal fun chatFileAttachAction(launchers: ChatLaunchers): () -> Unit = {
     )
 }
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class ChatMessageCallbacks(
     val onEditMessage: (String) -> Unit,

@@ -433,16 +433,34 @@ class FakeGetChatUseCase : GetChatUseCase(FakeChatPort()) {
     }
 }
 
-/** Flow-backed [GetChatCapablePresetsUseCase] fake (ENC-28). */
-class FakeGetChatCapablePresetsUseCase :
-    GetChatCapablePresetsUseCase(FakeLocalModelPort(), FakeApiModelPort(), FakeAuthManager(), FakeEnabledModelsPort(), ObserveProvidedRosterUseCase(FakeProvidedCatalogPort(), FakeLiveProvidedCatalogPort()), FakeByokEnabledModelsPort(), FakeLocalEnabledModelsPort()) {
+/**
+ * Flow-backed [GetChatCapablePresetsUseCase] fake (ENC-28). Set
+ * [useRealImplementation] to run the real filtering logic over the injected
+ * port fakes instead of returning [flow] (ENC-623 R1).
+ */
+class FakeGetChatCapablePresetsUseCase(
+    authManager: FakeAuthManager = FakeAuthManager(),
+    enabledModelsPort: FakeEnabledModelsPort = FakeEnabledModelsPort(),
+    providedCatalogPort: FakeProvidedCatalogPort = FakeProvidedCatalogPort(),
+    liveCatalogPort: FakeLiveProvidedCatalogPort = FakeLiveProvidedCatalogPort(),
+) :
+    GetChatCapablePresetsUseCase(
+        FakeLocalModelPort(),
+        FakeApiModelPort(),
+        authManager,
+        enabledModelsPort,
+        ObserveProvidedRosterUseCase(providedCatalogPort, liveCatalogPort),
+        FakeByokEnabledModelsPort(),
+        FakeLocalEnabledModelsPort(),
+    ) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))
     var callCount = 0
+    var useRealImplementation = false
 
     override fun invoke(): Flow<ChatCapablePresets> {
         callCount++
-        return flow
+        return if (useRealImplementation) super.invoke() else flow
     }
 }
 

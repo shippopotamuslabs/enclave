@@ -42,7 +42,15 @@ fun ChatViewModel.stopGeneration() {
 }
 
 fun ChatViewModel.onNavigationChatIdChanged(chatId: ChatId?) {
+    val previousChatId = inferenceOrchestrator.currentChatId.value
     inferenceOrchestrator.syncActiveChatFromNavigation(chatId)
+    // Seat overrides belong to one chat (ENC-623 R1): clear them (with the
+    // pending picker/prompt state) only when navigation actually changes the
+    // chat. Null navigation is a no-op in the orchestrator and clears nothing;
+    // re-selecting the same chat keeps the picks.
+    if (chatId != null && previousChatId != chatId) {
+        chatInputCoordinator.clearCouncilSeatOverrides()
+    }
 }
 
 fun ChatViewModel.createNewChat() {

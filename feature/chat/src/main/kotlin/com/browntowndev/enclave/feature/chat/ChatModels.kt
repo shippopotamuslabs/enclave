@@ -155,7 +155,6 @@ data class ChatUiState(
     val optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
     val councilSeatPicker: CouncilSeatPickerUi? = null,
     val pendingSeatDefaultPrompt: CouncilSeatDefaultPromptUi? = null,
-    val councilSeatDisplayNames: Map<PipelineStepUi, String> = emptyMap(),
 ) {
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() = if (isReadOnly) null else cacSession.codingEnvironmentMenu

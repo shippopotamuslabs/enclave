@@ -2,8 +2,13 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.usecase.chat.ChatCapablePresets
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
@@ -12,7 +17,9 @@ import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
@@ -59,28 +66,63 @@ class ChatViewModelCouncilSeatTest {
                     providedAssets = listOf(providedModel("cloud-keep", "Cloud Keep")),
                 ),
             )
-        harness =
-            ChatViewModelTestSupport.createHarness(
-                settingsUseCases = settingsUseCases,
-                chatUseCases = chatUseCases,
-                savedStateHandle = SavedStateHandle(),
-                cancelInferenceUseCase = FakeCancelInferenceUseCase(),
-                inferenceLockManager = FakeInferenceLockManager(),
-                modelDisplayNamesUseCase = FakeGetModelDisplayNameUseCase(),
-                activeModelProvider = FakeActiveModelProvider(),
-                toolExecutionEventPort = FakeToolExecutionEventPort(),
-                errorHandler = FakeViewModelErrorHandler(),
-                loggingPort = FakeLoggingPort(),
-                activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
-                playbackController = FakeTtsPlaybackController(),
-                studioRepository = FakeStudioPort(),
-                shareChatUseCase = FakeShareChatUseCase(),
-                chatRepository = FakeChatPort(),
-                exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
-                stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
-                setDefaultModelUseCase = setDefaultModel,
-            )
+        harness = createHarnessFor(chatUseCases)
         viewModel = harness.viewModel
+    }
+
+    private fun createHarnessFor(useCases: FakeChatUseCases): ChatViewModelTestSupport.Harness =
+        ChatViewModelTestSupport.createHarness(
+            settingsUseCases = settingsUseCases,
+            chatUseCases = useCases,
+            savedStateHandle = SavedStateHandle(),
+            cancelInferenceUseCase = FakeCancelInferenceUseCase(),
+            inferenceLockManager = FakeInferenceLockManager(),
+            modelDisplayNamesUseCase = FakeGetModelDisplayNameUseCase(),
+            activeModelProvider = FakeActiveModelProvider(),
+            toolExecutionEventPort = FakeToolExecutionEventPort(),
+            errorHandler = FakeViewModelErrorHandler(),
+            loggingPort = FakeLoggingPort(),
+            activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
+            playbackController = FakeTtsPlaybackController(),
+            studioRepository = FakeStudioPort(),
+            shareChatUseCase = FakeShareChatUseCase(),
+            chatRepository = FakeChatPort(),
+            exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
+            stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
+            setDefaultModelUseCase = setDefaultModel,
+        )
+
+    /**
+     * ViewModel wired to the real [com.browntowndev.enclave.application.usecase.chat.GetChatCapablePresetsUseCase]
+     * filtering over port fakes: both provided models are in the roster and
+     * default-enabled, but the seeded allowlist enables only `cloud-keep`, so
+     * real filtering must drop `cloud-drop`.
+     */
+    private fun createRealPresetsViewModel(): ChatViewModel {
+        val realPresets =
+            FakeGetChatCapablePresetsUseCase(
+                authManager =
+                    FakeAuthManager(
+                        AuthState.Authenticated(
+                            UserProfile(uid = "uid-1", displayName = "User", email = null, photoUrl = null),
+                        ),
+                    ),
+                enabledModelsPort =
+                    FakeEnabledModelsPort(
+                        EnabledModelsState(enabledModelIds = setOf("cloud-keep"), isSeeded = true),
+                    ),
+                providedCatalogPort =
+                    FakeProvidedCatalogPort(
+                        initialRoster =
+                            listOf(
+                                providedModel("cloud-keep", "Cloud Keep"),
+                                providedModel("cloud-drop", "Cloud Drop"),
+                            ),
+                        initialDefaultEnabledModelIds = setOf("cloud-keep", "cloud-drop"),
+                    ),
+            ).apply { useRealImplementation = true }
+        val realChatUseCases = FakeChatUseCases(getChatCapablePresetsUseCase = realPresets)
+        return createHarnessFor(realChatUseCases).viewModel
     }
 
     @Test
@@ -98,18 +140,20 @@ class ChatViewModelCouncilSeatTest {
     @Test
     fun `seat picker shows only enabled preset assets`() =
         runTest {
-            collectChatUiState(viewModel)
-            viewModel.onCouncilSeatClick(PipelineStepUi.SYNTHESIS)
+            // Real GetChatCapablePresetsUseCase filtering (ENC-623 R1): the
+            // roster carries cloud-keep and cloud-drop, the seeded allowlist
+            // enables only cloud-keep, so the picker must drop cloud-drop.
+            val realViewModel = createRealPresetsViewModel()
+            collectChatUiState(realViewModel)
+            realViewModel.onCouncilSeatClick(PipelineStepUi.SYNTHESIS)
             runCurrent()
+            advanceUntilIdle()
 
-            // The presets flow is the enabled-filtered source (ENC-1045 tests
-            // in GetChatCapablePresetsUseCaseTest prove disabled configs are
-            // dropped there); the seat picker must surface exactly that set.
             assertEquals(
                 listOf("cloud-keep"),
-                viewModel.uiState.value.modelOverrideSheetProvidedAssets.map { it.modelId },
+                realViewModel.uiState.value.modelOverrideSheetProvidedAssets.map { it.modelId },
             )
-            assertTrue(viewModel.uiState.value.modelOverrideSheetLocalAssets.isEmpty())
+            assertTrue(realViewModel.uiState.value.modelOverrideSheetLocalAssets.isEmpty())
         }
 
     @Test
@@ -204,6 +248,66 @@ class ChatViewModelCouncilSeatTest {
             runCurrent()
 
             assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isEmpty())
+        }
+
+    @Test
+    fun `navigate to different chat clears seat overrides and pending prompt`() =
+        runTest {
+            collectChatUiState(viewModel)
+            viewModel.onNavigationChatIdChanged(ChatId("chat-a"))
+            runCurrent()
+            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            runCurrent()
+            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            runCurrent()
+            assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isNotEmpty())
+
+            viewModel.onNavigationChatIdChanged(ChatId("chat-b"))
+            runCurrent()
+
+            assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isEmpty())
+            assertNull(viewModel.uiState.value.pendingSeatDefaultPrompt)
+            assertNull(viewModel.uiState.value.councilSeatPicker)
+        }
+
+    @Test
+    fun `navigate to same chat keeps seat overrides`() =
+        runTest {
+            collectChatUiState(viewModel)
+            viewModel.onNavigationChatIdChanged(ChatId("chat-a"))
+            runCurrent()
+            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            runCurrent()
+            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            runCurrent()
+
+            viewModel.onNavigationChatIdChanged(ChatId("chat-a"))
+            runCurrent()
+
+            assertEquals(
+                "Cloud Keep",
+                harness.chatInputCoordinator.councilSeatOverrides.value[PipelineStepUi.DRAFT_ONE]
+                    ?.displayName,
+            )
+        }
+
+    @Test
+    fun `leaving council mode clears seat overrides`() =
+        runTest {
+            collectChatUiState(viewModel)
+            viewModel.onModeChange(ChatModeUi.COUNCIL)
+            runCurrent()
+            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            runCurrent()
+            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            runCurrent()
+            assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isNotEmpty())
+
+            viewModel.onModeChange(ChatModeUi.FAST)
+            runCurrent()
+
+            assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isEmpty())
+            assertNull(viewModel.uiState.value.pendingSeatDefaultPrompt)
         }
 
 }

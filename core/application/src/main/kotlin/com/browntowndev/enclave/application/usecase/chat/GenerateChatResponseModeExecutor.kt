@@ -134,7 +134,7 @@ internal class GenerateChatResponseModeExecutor(
             backgroundInferenceEnabled = backgroundInferenceEnabled,
         )
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal fun executeCrewMode(
         prompt: String,

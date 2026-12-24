@@ -14,6 +14,8 @@ import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnap
 import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.chat.dbMessagesFingerprint
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
@@ -21,7 +23,10 @@ import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToo
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -44,6 +49,7 @@ import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ToolExecutionBannerCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
+import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicyResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -168,7 +174,7 @@ class ChatViewModel
         internal val optionalPackCoordinator: InFeatureOptionalPackCoordinator
             get() = toolDeps.optionalPackCoordinator
 
-        internal val setDefaultModel: com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+        internal val setDefaultModel: SetDefaultModelUseCase
             get() = toolDeps.setDefaultModel
 
         internal val vmScope: CoroutineScope
@@ -254,8 +260,7 @@ class ChatViewModel
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                 initialValue =
-                    com.browntowndev.enclave.application.port.repository
-                        .SettingsData(),
+                    SettingsData(),
             )
         internal val dbMessagesFlow = chatSessionFlows.dbMessages
         internal val mergedDbMessagesFlow = chatSessionFlows.mergedDbMessages
@@ -354,7 +359,7 @@ class ChatViewModel
         internal fun settingsDataFlow(): StateFlow<SettingsData> = settingsStateFlow
 
         internal fun studioMediaStateFlow():
-            StateFlow<Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>> =
+            StateFlow<Map<String, StudioMediaAsset>> =
             studioMediaFlow
 
         init {
@@ -388,7 +393,7 @@ internal data class ChatUiCombineInputs(
     val dbMessages: List<Message>,
     val activeTurnSnapshotState: ActiveTurnSnapshotState,
     val ttsPlayback: TtsPlaybackState,
-    val studioMediaMap: Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
+    val studioMediaMap: Map<String, StudioMediaAsset>,
     val shareState: ShareState,
     val isReadOnly: Boolean,
     val sharedMessages: List<Message>,
@@ -450,14 +455,14 @@ internal data class UiInputs(
 )
 
 internal data class ModelOverrideSheetAssets(
-    val localAssets: List<com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi> = emptyList(),
-    val apiAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi> = emptyList(),
-    val providedAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> = emptyList(),
+    val localAssets: List<LocalModelAssetUi> = emptyList(),
+    val apiAssets: List<ApiModelAssetUi> = emptyList(),
+    val providedAssets: List<ProvidedModelAssetUi> = emptyList(),
 )
 
 internal data class UiInputsWithPolicy(
     val inputs: UiInputs,
-    val attachmentPolicy: com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy,
+    val attachmentPolicy: PhotoAttachmentPolicy,
 )
 
 internal data class TtsPlaybackState(

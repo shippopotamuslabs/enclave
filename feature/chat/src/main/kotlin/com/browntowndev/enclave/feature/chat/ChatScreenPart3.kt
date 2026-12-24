@@ -97,7 +97,7 @@ internal fun ChatOverlays(
 }
 
 @Composable
-private fun CouncilSeatOverlays(
+internal fun CouncilSeatOverlays(
     uiState: ChatUiState,
     onDismissCouncilSeatPicker: () -> Unit,
     onCouncilSeatSelected: (
@@ -131,7 +131,7 @@ private fun CouncilSeatOverlays(
 }
 
 @Composable
-private fun CouncilSeatDefaultDialog(
+internal fun CouncilSeatDefaultDialog(
     prompt: CouncilSeatDefaultPromptUi,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,

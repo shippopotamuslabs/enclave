@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -160,8 +161,21 @@ internal fun seatKindExtraKey(slot: ModelType): String =
 internal fun seatNameExtraKey(slot: ModelType): String =
     "seat_name_${slot.apiValue}"
 
+/**
+ * Decodes per-seat model overrides from a start intent (ENC-623).
+ *
+ * Codec asymmetry, kept deliberately: the encoder in [InferenceServiceStarter.createStartIntent]
+ * writes an override for any [ModelType] key it is given, while this decoder reads only the four
+ * council seat slots ([ModelType.DRAFT_ONE], [ModelType.DRAFT_TWO], [ModelType.MAIN],
+ * [ModelType.FINAL_SYNTHESIS]). Non-seat keys therefore never round-trip through the intent.
+ *
+ * Fails closed (ENC-623 R1): a present config id with a missing or unknown kind extra drops that
+ * seat override (logged) instead of misrouting it to the API factory. Only the exact encoder
+ * kinds `local`, `api`, and `provided` decode.
+ */
 internal fun decodeSeatOverrides(
     intent: Intent,
+    logger: LoggingPort? = null,
 ): Map<ModelType, ChatModelOverride> {
     val slots =
         listOf(
@@ -181,17 +195,24 @@ internal fun decodeSeatOverrides(
                         LocalModelConfigurationId(configId),
                         name,
                     )
+                "api" ->
+                    ChatModelOverride.Api(
+                        ApiModelConfigurationId(configId),
+                        name,
+                    )
                 "provided" ->
                     ChatModelOverride.Provided(
                         ProvidedModelConfigurationId(configId),
                         name,
                     )
-                else ->
-                    ChatModelOverride.Api(
-                        ApiModelConfigurationId(configId),
-                        name,
+                else -> {
+                    logger?.warning(
+                        "InferenceServiceStarter",
+                        "Dropping seat override for $slot: missing or unknown kind '$kind'",
                     )
+                    null
+                }
             }
-        slot to override
+        override?.let { slot to it }
     }.toMap()
 }

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
@@ -93,5 +94,5 @@ class ChatToolDeps
         val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase,
         val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase,
         val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
-        val setDefaultModel: com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase,
+        val setDefaultModel: SetDefaultModelUseCase,
     )

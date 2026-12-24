@@ -63,6 +63,11 @@ class ChatInputCoordinator
             if (mode != ChatModeUi.OTHER) {
                 clearModelOverride()
             }
+            // Seat overrides belong to Council mode (ENC-623 R1): leaving
+            // COUNCIL clears them, mirroring the model-override rule above.
+            if (_selectedMode.value == ChatModeUi.COUNCIL && mode != ChatModeUi.COUNCIL) {
+                clearCouncilSeatOverrides()
+            }
             _selectedMode.value = mode
         }
 

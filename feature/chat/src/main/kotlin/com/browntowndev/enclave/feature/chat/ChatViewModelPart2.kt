@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import kotlinx.coroutines.launch
 
 /**
@@ -54,76 +54,13 @@ fun ChatViewModel.onModeChange(mode: ChatModeUi) {
     }
 }
 
-fun ChatViewModel.onModelOverrideSelected(
-    selection: com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
-) {
-    val sheetAssets = modelOverrideSheetAssetsStateFlow().value
-    when (selection) {
-        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Local -> {
-            val localId = selection.id
-            val displayName =
-                sheetAssets.localAssets
-                    .flatMap { it.configurations }
-                    .firstOrNull { it.id == localId }
-                    ?.displayName
-                    ?: sheetAssets.localAssets
-                        .firstOrNull { asset -> asset.configurations.any { it.id == localId } }
-                        ?.friendlyName
-                    ?: "Local model"
-            chatInputCoordinator.onModelOverrideSelected(
-                ChatModelOverride.Local(
-                    configId =
-                        com.browntowndev.enclave.domain.model.config
-                            .LocalModelConfigurationId(localId),
-                    displayName = displayName,
-                ),
-            )
-        }
-        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api -> {
-            val apiId = selection.id
-            val displayName =
-                sheetAssets.apiAssets
-                    .flatMap { it.configurations }
-                    .firstOrNull { it.id == apiId }
-                    ?.let { it.displayName.ifBlank { it.modelId } }
-                    ?: sheetAssets.apiAssets
-                        .firstOrNull { asset -> asset.configurations.any { it.id == apiId } }
-                        ?.displayName
-                    ?: "API model"
-            chatInputCoordinator.onModelOverrideSelected(
-                ChatModelOverride.Api(
-                    configId =
-                        com.browntowndev.enclave.domain.model.config
-                            .ApiModelConfigurationId(apiId),
-                    displayName = displayName,
-                ),
-            )
-        }
-        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Provided -> {
-            applyProvidedOverride(sheetAssets, selection.modelId)
-        }
-        else -> Unit
+fun ChatViewModel.onModelOverrideSelected(selection: AssignmentSelection) {
+    // Shared mapping with the council seat picker (ENC-623 R1): display-name
+    // resolution lives in selectionToOverride (ChatViewModelPart11).
+    selectionToOverride(selection)?.let { override ->
+        chatInputCoordinator.onModelOverrideSelected(override)
     }
     mutableModelOverrideSheetVisibleFlow().value = false
-}
-
-private fun ChatViewModel.applyProvidedOverride(
-    sheetAssets: ModelOverrideSheetAssets,
-    providedModelId: String,
-) {
-    val displayName =
-        sheetAssets.providedAssets
-            .firstOrNull { it.modelId == providedModelId }
-            ?.displayName
-            ?: providedModelId
-    chatInputCoordinator.onModelOverrideSelected(
-        ChatModelOverride.Provided(
-            configId =
-                com.browntowndev.enclave.domain.model.config
-                    .ProvidedModelConfigurationId(providedModelId),
-            displayName = displayName,
-        ),
-    )
 }
 
 fun ChatViewModel.onImagesSelected(uris: List<String>) {

@@ -143,7 +143,7 @@ class InferenceService : Service() {
                 PipelineState.createInitial(chatId, userMessage, nowMs = System.currentTimeMillis())
             }
 
-        val seatOverrides = decodeSeatOverrides(intent)
+        val seatOverrides = decodeSeatOverrides(intent, logger)
         launchPipelineJob(
             chatId = chatId,
             serviceStartId = serviceStartId,

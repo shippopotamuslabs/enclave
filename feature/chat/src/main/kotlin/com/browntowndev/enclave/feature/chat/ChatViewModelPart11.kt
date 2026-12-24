@@ -1,15 +1,20 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
 import kotlinx.coroutines.launch
 
 /**
  * Council seat-swap events (ENC-623): tap a seat, pick a model for that
  * seat in this chat, then optionally make the pick the global default.
- * Seat state lives in [com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator]
+ * Seat state lives in [ChatInputCoordinator]
  * with the same session lifetime as the chat model override; a new chat clears it.
  */
 
@@ -21,9 +26,7 @@ fun ChatViewModel.onDismissCouncilSeatPicker() {
     chatInputCoordinator.dismissCouncilSeatPicker()
 }
 
-fun ChatViewModel.onCouncilSeatSelected(
-    selection: com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
-) {
+fun ChatViewModel.onCouncilSeatSelected(selection: AssignmentSelection) {
     val seat = chatInputCoordinator.councilSeatPickerSeat.value ?: return
     val override = selectionToOverride(selection) ?: return
     chatInputCoordinator.onCouncilSeatSelected(seat, override)
@@ -67,12 +70,15 @@ internal fun ChatModelOverride.toDefaultTarget(): DefaultModelTarget =
         is ChatModelOverride.Provided -> DefaultModelTarget.Provided(configId.value)
     }
 
-private fun ChatViewModel.selectionToOverride(
-    selection: com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
-): ChatModelOverride? {
+/**
+ * Shared selection-to-override mapping (ENC-623 R1): the chat model-override
+ * picker ([onModelOverrideSelected]) and the council seat picker both resolve
+ * display names from the same sheet assets through this one helper.
+ */
+internal fun ChatViewModel.selectionToOverride(selection: AssignmentSelection): ChatModelOverride? {
     val sheetAssets = modelOverrideSheetAssetsStateFlow().value
     return when (selection) {
-        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Local -> {
+        is AssignmentSelection.Local -> {
             val displayName =
                 sheetAssets.localAssets
                     .flatMap { it.configurations }
@@ -83,12 +89,11 @@ private fun ChatViewModel.selectionToOverride(
                         ?.friendlyName
                     ?: "Local model"
             ChatModelOverride.Local(
-                configId =
-                    com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId(selection.id),
+                configId = LocalModelConfigurationId(selection.id),
                 displayName = displayName,
             )
         }
-        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api -> {
+        is AssignmentSelection.Api -> {
             val displayName =
                 sheetAssets.apiAssets
                     .flatMap { it.configurations }
@@ -99,21 +104,18 @@ private fun ChatViewModel.selectionToOverride(
                         ?.displayName
                     ?: "API model"
             ChatModelOverride.Api(
-                configId =
-                    com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId(selection.id),
+                configId = ApiModelConfigurationId(selection.id),
                 displayName = displayName,
             )
         }
-        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Provided -> {
+        is AssignmentSelection.Provided -> {
             val displayName =
                 sheetAssets.providedAssets
                     .firstOrNull { it.modelId == selection.modelId }
                     ?.displayName
                     ?: selection.modelId
             ChatModelOverride.Provided(
-                configId =
-                    com.browntowndev.enclave.domain.model.config
-                        .ProvidedModelConfigurationId(selection.modelId),
+                configId = ProvidedModelConfigurationId(selection.modelId),
                 displayName = displayName,
             )
         }
