@@ -159,10 +159,12 @@ class LiveProvidedCatalogRepositoryImplTest {
             assertEquals(88.0, loaded.models[0].endpoints.single().uptime1d)
             assertEquals(false, loaded.models[1].allProvidersDown)
             assertNull(loaded.models[1].endpoints[1].status)
+            assertTrue(loaded.models[1].endpoints[1].isOperational)
+            assertEquals(false, loaded.models[0].endpoints.single().isOperational)
         }
 
     @Test
-    fun `refresh emits Failed with classified reason when initial load fails`() =
+    fun `refresh emits Failed with HTTP_ERROR when initial load returns 502`() =
         runTest {
             val httpRepo = repoWith(Script().apply { status = 502; body = """{"error":{"code":"upstream_error"}}""" })
             httpRepo.refresh()
@@ -173,7 +175,11 @@ class LiveProvidedCatalogRepositoryImplTest {
                 ),
                 httpRepo.state.value,
             )
+        }
 
+    @Test
+    fun `refresh emits Failed with MALFORMED_PAYLOAD when initial payload lacks models`() =
+        runTest {
             val malformedRepo = repoWith(Script().apply { body = """{"nope":true}""" })
             malformedRepo.refresh()
             assertEquals(
@@ -182,13 +188,96 @@ class LiveProvidedCatalogRepositoryImplTest {
                 ),
                 malformedRepo.state.value,
             )
+        }
 
+    @Test
+    fun `refresh emits SignedOut when no ID token is present`() =
+        runTest {
             val signedOutRepo = repoWith(token = null)
             signedOutRepo.refresh()
             assertEquals(
                 com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.SignedOut,
                 signedOutRepo.state.value,
             )
+        }
+
+    @Test
+    fun `retry from Failed transitions through Loading back to Loaded`() =
+        runTest {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val script = Script().apply { status = 500; body = """{"error":{"code":"boom"}}""" }
+            val repo = repoWith(script)
+
+            repo.refresh()
+            assertTrue(repo.state.value is com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Failed)
+
+            script.status = 200
+            script.body = """{"models":[{"id":"openai/gpt-5"}]}"""
+            script.gateEntered = entered
+            script.gateRelease = release
+
+            val retryJob = async { repo.refresh() }
+            withContext(Dispatchers.IO) { assertTrue(entered.await(10, TimeUnit.SECONDS)) }
+            assertEquals(
+                com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Loading,
+                repo.state.value,
+            )
+            release.countDown()
+            retryJob.await()
+            assertTrue(repo.state.value is com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Loaded)
+        }
+
+    @Test
+    fun `forceRefresh joining an in-flight non-forced fetch triggers a forced follow-up`() =
+        runTest {
+            val entered1 = CountDownLatch(1)
+            val release1 = CountDownLatch(1)
+            val script = Script().apply { gateEntered = entered1; gateRelease = release1 }
+            val repo = repoWith(script)
+            val bodies = mutableListOf<String?>()
+            val endpoints = FakeProvidedEndpointsPort().apply { liveCatalogUrl = "https://example.test/providedLiveCatalog" }
+            val interceptor =
+                Interceptor { chain ->
+                    requestCount.incrementAndGet()
+                    val request = chain.request()
+                    val body =
+                        request.body?.let { rb ->
+                            val buffer = Buffer()
+                            rb.writeTo(buffer)
+                            buffer.readUtf8()
+                        }
+                    synchronized(bodies) { bodies.add(body) }
+                    script.gateEntered?.countDown()
+                    script.gateRelease?.await(10, TimeUnit.SECONDS)
+                    Response
+                        .Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(script.status)
+                        .message("response")
+                        .body(script.body.toResponseBody("application/json".toMediaType()))
+                        .build()
+                }
+            val trackingRepo =
+                LiveProvidedCatalogRepositoryImpl(
+                    tokenPort = FakeProvidedInferenceTokenPort(token),
+                    endpointsPort = endpoints,
+                    loggingPort = FakeLoggingPort(),
+                    okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
+                ).apply { minRefreshIntervalMillis = 0 }
+
+            val first = async { trackingRepo.refresh(forceRefresh = false) }
+            withContext(Dispatchers.IO) { assertTrue(entered1.await(10, TimeUnit.SECONDS)) }
+            script.gateEntered = null
+            script.gateRelease = null
+            val forced = async { trackingRepo.refresh(forceRefresh = true) }
+            testScheduler.runCurrent()
+
+            release1.countDown()
+            awaitAll(first, forced)
+
+            assertEquals(listOf("{}", """{"refresh":true}"""), bodies)
         }
 
     @Test

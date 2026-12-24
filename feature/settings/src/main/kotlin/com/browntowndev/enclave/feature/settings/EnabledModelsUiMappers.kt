@@ -72,7 +72,7 @@ internal data class LocalEnabledModelCatalogEntry(
     val contextLength: Int = 0,
 )
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 /**
  * Builds the Enabled Models section state from the catalog, the persisted
@@ -87,14 +87,6 @@ internal data class LocalEnabledModelCatalogEntry(
  * (unfiltered), so the headline moves with every subsection toggle;
  * per-subsection counts stay separate.
  */
-internal fun ProvidedCatalogLoadState.toUiStatus(): EnabledModelsCatalogStatusUi =
-    when (this) {
-        ProvidedCatalogLoadState.Loading -> EnabledModelsCatalogStatusUi.LOADING
-        ProvidedCatalogLoadState.SignedOut -> EnabledModelsCatalogStatusUi.SIGNED_OUT
-        is ProvidedCatalogLoadState.Loaded -> EnabledModelsCatalogStatusUi.LOADED
-        is ProvidedCatalogLoadState.Failed -> EnabledModelsCatalogStatusUi.FAILED
-    }
-
 internal fun buildEnabledModelsUiState(
     enabledState: EnabledModelsState,
     transient: EnabledModelsTransientState,
@@ -126,7 +118,13 @@ internal fun buildEnabledModelsUiState(
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
     return EnabledModelsUiState(
         tab = transient.tab,
-        catalogStatus = catalogState.toUiStatus(),
+        catalogStatus =
+            when (catalogState) {
+                ProvidedCatalogLoadState.Loading -> EnabledModelsCatalogStatusUi.LOADING
+                ProvidedCatalogLoadState.SignedOut -> EnabledModelsCatalogStatusUi.SIGNED_OUT
+                is ProvidedCatalogLoadState.Loaded -> EnabledModelsCatalogStatusUi.LOADED
+                is ProvidedCatalogLoadState.Failed -> EnabledModelsCatalogStatusUi.FAILED
+            },
         builtAtMillis = (catalogState as? ProvidedCatalogLoadState.Loaded)?.builtAtMillis,
         searchQuery = transient.searchQuery,
         selectedLab = transient.selectedLab,

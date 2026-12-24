@@ -237,7 +237,9 @@ class ModelConfigurationViewModelTest {
                         observeProvidedRoster =
                             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                                 fakeProvidedCatalogPort(),
-                            com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
+                                com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(
+                                    initialCatalog = fakeProvidedCatalogPort().snapshot.value.roster,
+                                ),
                             ),
                     ),
                 deletion =

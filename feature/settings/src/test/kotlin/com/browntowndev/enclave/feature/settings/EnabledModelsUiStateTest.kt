@@ -603,4 +603,62 @@ class EnabledModelsUiStateTest {
     fun `partner line is the verbatim catalog line`() {
         assertEquals("Runs on partner infrastructure via OpenRouter", ENABLED_MODELS_PARTNER_LINE)
     }
+
+    @Test
+    fun `catalogStatus maps each load state and propagates builtAtMillis`() {
+        val loading =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = emptyList(),
+                defaultEnabledIds = emptySet(),
+                catalogState = com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Loading,
+            )
+        assertEquals(EnabledModelsCatalogStatusUi.LOADING, loading.catalogStatus)
+        assertEquals(null, loading.builtAtMillis)
+
+        val signedOut =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = emptyList(),
+                defaultEnabledIds = emptySet(),
+                catalogState = com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.SignedOut,
+            )
+        assertEquals(EnabledModelsCatalogStatusUi.SIGNED_OUT, signedOut.catalogStatus)
+
+        val failed =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = emptyList(),
+                defaultEnabledIds = emptySet(),
+                catalogState =
+                    com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Failed(
+                        reason = com.browntowndev.enclave.domain.model.config.ProvidedCatalogFailureReason.HTTP_ERROR,
+                        httpStatus = 502,
+                    ),
+            )
+        assertEquals(EnabledModelsCatalogStatusUi.FAILED, failed.catalogStatus)
+        assertEquals(null, failed.builtAtMillis)
+
+        val loaded =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                catalogState =
+                    com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Loaded(
+                        models = catalog,
+                        builtAtMillis = 1_700_000_000_000L,
+                    ),
+            )
+        assertEquals(EnabledModelsCatalogStatusUi.LOADED, loaded.catalogStatus)
+        assertEquals(1_700_000_000_000L, loaded.builtAtMillis)
+    }
 }

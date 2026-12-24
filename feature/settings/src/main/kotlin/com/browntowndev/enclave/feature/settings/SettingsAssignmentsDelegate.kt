@@ -81,6 +81,19 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient.update { it.copy(sort = sort, blockedMessage = null) }
         }
 
+        fun onRetryEnabledModelsCatalog(scope: CoroutineScope) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.enabledModels.retryCatalog",
+                    "Failed to load models",
+                    "Couldn't reload the model catalog.",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                assignmentUseCases.observeProvidedRoster.refresh()
+            }
+        }
+
         /**
          * Toggles one catalog model through the allowlist use case (ENC-644).
          * The roster default-enabled ids seed an unseeded store as the

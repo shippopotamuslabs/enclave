@@ -405,7 +405,7 @@ enum class EnabledModelsCatalogStatusUi {
 @Immutable
 data class EnabledModelsUiState(
     val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
-    val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADED,
+    val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val builtAtMillis: Long? = null,
     val searchQuery: String = "",
     val selectedLab: String? = null,

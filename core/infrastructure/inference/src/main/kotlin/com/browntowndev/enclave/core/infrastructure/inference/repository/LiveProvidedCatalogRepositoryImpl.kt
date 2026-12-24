@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.PROVIDED_LIVE_CATALOG
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
+import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpErrorKind
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
@@ -32,6 +33,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -42,17 +44,6 @@ import javax.inject.Singleton
  * POSTs `{}` (or `{"refresh":true}` on explicit user refresh) to
  * `providedLiveCatalog` with the signed-in user's Firebase ID token.
  * Parses `{models, builtAt}` including per-model provider `endpoints`.
- *
- * Explicit state contract (ENC-1081):
- * - Starts in [ProvidedCatalogLoadState.Loading].
- * - Missing/blank ID token emits [ProvidedCatalogLoadState.SignedOut] when
- *   no prior successful load exists.
- * - Any failure before the first successful fetch emits
- *   [ProvidedCatalogLoadState.Failed] with a classified reason; failures
- *   after a successful fetch keep the prior [ProvidedCatalogLoadState.Loaded]
- *   session cache.
- * - [clear] transitions to [ProvidedCatalogLoadState.SignedOut] and bumps
- *   the generation counter so detached in-flight fetches never write back.
  */
 @Singleton
 class LiveProvidedCatalogRepositoryImpl
@@ -71,6 +62,7 @@ class LiveProvidedCatalogRepositoryImpl
 
         private val inFlightLock = Any()
         private var inFlight: CompletableDeferred<Unit>? = null
+        private var inFlightIsForced: Boolean = false
         private var lastSuccessfulFetchMillis: Long? = null
         private var generation: Long = 0
 
@@ -84,6 +76,7 @@ class LiveProvidedCatalogRepositoryImpl
             val deferred: CompletableDeferred<Unit>,
             val owner: Boolean,
             val generation: Long,
+            val needsForcedFollowUp: Boolean = false,
         )
 
         override suspend fun refresh(forceRefresh: Boolean) {
@@ -95,6 +88,10 @@ class LiveProvidedCatalogRepositoryImpl
                     return
                 }
                 val retryAsOwner = awaitClaimedFetch(claim)
+                if (claim.needsForcedFollowUp) {
+                    retried = false
+                    continue
+                }
                 if (!retryAsOwner || retried) return
                 retried = true
             }
@@ -112,12 +109,23 @@ class LiveProvidedCatalogRepositoryImpl
             synchronized(inFlightLock) {
                 val existing = inFlight
                 when {
-                    existing != null -> RefreshClaim(existing, owner = false, generation = generation)
+                    existing != null ->
+                        RefreshClaim(
+                            deferred = existing,
+                            owner = false,
+                            generation = generation,
+                            needsForcedFollowUp = forceRefresh && !inFlightIsForced,
+                        )
                     !forceRefresh && isInCooldownLocked() -> null
-                    else ->
+                    else -> {
+                        if (stateFlow.value !is ProvidedCatalogLoadState.Loaded) {
+                            stateFlow.value = ProvidedCatalogLoadState.Loading
+                        }
+                        inFlightIsForced = forceRefresh
                         CompletableDeferred<Unit>()
                             .also { inFlight = it }
                             .let { RefreshClaim(it, owner = true, generation = generation) }
+                    }
                 }
             }
 
@@ -132,9 +140,13 @@ class LiveProvidedCatalogRepositoryImpl
                 cancellation = error
                 throw error
             } catch (error: Throwable) {
-                logCautionally(
-                    "Live Provided catalog transport failure: ${error::class.simpleName}: ${error.message}",
-                )
+                try {
+                    loggingPort.warning(TAG, "live catalog fetch failed (${error::class.simpleName})")
+                } catch (logCancel: CancellationException) {
+                    throw logCancel
+                } catch (_: Throwable) {
+                    // Logging must never prevent reporting the fetch failure.
+                }
                 recordFailureIfUnloaded(
                     capturedGeneration = claim.generation,
                     failure = ProvidedCatalogLoadState.Failed(ProvidedCatalogFailureReason.TRANSPORT_FAILURE),
@@ -143,6 +155,7 @@ class LiveProvidedCatalogRepositoryImpl
                 synchronized(inFlightLock) {
                     if (inFlight === claim.deferred) {
                         inFlight = null
+                        inFlightIsForced = false
                     }
                 }
                 if (cancellation != null) {
@@ -158,6 +171,7 @@ class LiveProvidedCatalogRepositoryImpl
                 synchronized(inFlightLock) {
                     generation += 1
                     lastSuccessfulFetchMillis = null
+                    inFlightIsForced = false
                     catalogFlow.value = emptyList()
                     stateFlow.value = ProvidedCatalogLoadState.SignedOut
                     inFlight.also { inFlight = null }
@@ -182,67 +196,18 @@ class LiveProvidedCatalogRepositoryImpl
             }
         }
 
-        private fun logCautionally(message: String) {
-            try {
-                loggingPort.warning(TAG, message)
-            } catch (_: Throwable) {
-                // Logging failure must never break refresh completion.
-            }
-        }
-
         private suspend fun fetchCatalog(
             capturedGeneration: Long,
             forceRefresh: Boolean,
         ) {
-            val token = tokenPort.idToken()?.takeIf { it.isNotBlank() }
-            if (token == null) {
-                logCautionally("Live Provided catalog skipped: unauthenticated")
-                recordFailureIfUnloaded(capturedGeneration, ProvidedCatalogLoadState.SignedOut)
-                return
-            }
-            val endpoint = endpointsPort.url(PROVIDED_LIVE_CATALOG_FUNCTION)?.takeIf { it.isNotBlank() }
-            if (endpoint == null) {
-                logCautionally("Live Provided catalog skipped: endpoint unconfigured")
-                recordFailureIfUnloaded(
-                    capturedGeneration,
-                    ProvidedCatalogLoadState.Failed(ProvidedCatalogFailureReason.ENDPOINT_UNCONFIGURED),
-                )
-                return
-            }
-            val bodyJson = if (forceRefresh) REFRESH_BODY else EMPTY_BODY
-            val request =
-                Request
-                    .Builder()
-                    .url(endpoint)
-                    .header("Authorization", "Bearer $token")
-                    .header("Accept", "application/json")
-                    .header("Content-Type", "application/json")
-                    .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
-                    .build()
+            val request = buildAuthorizedRequest(capturedGeneration, forceRefresh) ?: return
             val (status, text) = ProvidedHttpSupport.executeText(okHttpClient, request)
             if (status !in SUCCESS_RANGE) {
-                val info = ProvidedHttpSupport.parseErrorInfo(status, text, loggingPort, TAG)
-                val reason =
-                    if (status == HTTP_UNAUTHORIZED) {
-                        ProvidedCatalogFailureReason.UNAUTHENTICATED
-                    } else {
-                        ProvidedCatalogFailureReason.HTTP_ERROR
-                    }
-                logCautionally(
-                    "Live Provided catalog HTTP $status code=${info.code.ifBlank { "http_$status" }}",
-                )
-                recordFailureIfUnloaded(
-                    capturedGeneration,
-                    ProvidedCatalogLoadState.Failed(reason = reason, httpStatus = status),
-                )
+                handleHttpFailure(capturedGeneration, status, text)
                 return
             }
-            val parsed = parseModels(text)
+            val parsed = parseModels(text, loggingPort, TAG)
             if (parsed == null || parsed.models.isEmpty() || parsed.skippedRows > 0) {
-                logCautionally(
-                    "Live Provided catalog payload rejected (rows=${parsed?.totalRows ?: 0}, " +
-                        "skipped=${parsed?.skippedRows ?: 0})",
-                )
                 recordFailureIfUnloaded(
                     capturedGeneration,
                     ProvidedCatalogLoadState.Failed(ProvidedCatalogFailureReason.MALFORMED_PAYLOAD),
@@ -262,41 +227,49 @@ class LiveProvidedCatalogRepositoryImpl
             }
         }
 
-        private data class ParsedCatalog(
-            val models: List<ProvidedRosterModel>,
-            val builtAtMillis: Long?,
-            val totalRows: Int,
-            val skippedRows: Int,
-        )
-
-        private fun parseModels(text: String): ParsedCatalog? {
-            val root = ProvidedHttpSupport.parseObject(text, loggingPort, TAG) ?: return null
-            val rows =
-                try {
-                    root["models"]?.jsonArray
-                } catch (_: Exception) {
-                    null
-                } ?: return null
-            val builtAtMillis =
-                (root["builtAt"] as? JsonPrimitive)
-                    ?.longOrNull
-                    ?.takeIf { it > 0L }
-            var skipped = 0
-            val models = mutableListOf<ProvidedRosterModel>()
-            val seenIds = mutableSetOf<String>()
-            rows.forEach { element ->
-                val model = parseRow(element, seenIds)
-                if (model == null) {
-                    skipped++
-                } else {
-                    models += model
-                }
+        private suspend fun buildAuthorizedRequest(
+            capturedGeneration: Long,
+            forceRefresh: Boolean,
+        ): Request? {
+            val token = tokenPort.idToken()?.takeIf { it.isNotBlank() }
+            if (token == null) {
+                recordFailureIfUnloaded(capturedGeneration, ProvidedCatalogLoadState.SignedOut)
+                return null
             }
-            return ParsedCatalog(
-                models = models,
-                builtAtMillis = builtAtMillis,
-                totalRows = rows.size,
-                skippedRows = skipped,
+            val endpoint = endpointsPort.url(PROVIDED_LIVE_CATALOG_FUNCTION)?.takeIf { it.isNotBlank() }
+            if (endpoint == null) {
+                recordFailureIfUnloaded(
+                    capturedGeneration,
+                    ProvidedCatalogLoadState.Failed(ProvidedCatalogFailureReason.ENDPOINT_UNCONFIGURED),
+                )
+                return null
+            }
+            val bodyJson = if (forceRefresh) REFRESH_BODY else EMPTY_BODY
+            return Request
+                .Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+        }
+
+        private fun handleHttpFailure(
+            capturedGeneration: Long,
+            status: Int,
+            text: String,
+        ) {
+            val info = ProvidedHttpSupport.parseErrorInfo(status, text, loggingPort, TAG)
+            val reason =
+                if (info.kind == ProvidedHttpErrorKind.UNAUTHENTICATED) {
+                    ProvidedCatalogFailureReason.UNAUTHENTICATED
+                } else {
+                    ProvidedCatalogFailureReason.HTTP_ERROR
+                }
+            recordFailureIfUnloaded(
+                capturedGeneration,
+                ProvidedCatalogLoadState.Failed(reason = reason, httpStatus = status),
             )
         }
 
@@ -304,37 +277,59 @@ class LiveProvidedCatalogRepositoryImpl
             const val TAG = "LiveProvidedCatalog"
             const val EMPTY_BODY = "{}"
             const val REFRESH_BODY = """{"refresh":true}"""
-            const val HTTP_UNAUTHORIZED = 401
             val JSON_MEDIA_TYPE = "application/json".toMediaType()
             val SUCCESS_RANGE = 200..299
             const val MIN_REFRESH_INTERVAL_MILLIS = 60_000L
         }
     }
 
+private data class ParsedCatalog(
+    val models: List<ProvidedRosterModel>,
+    val builtAtMillis: Long?,
+    val totalRows: Int,
+    val skippedRows: Int,
+)
+
+private fun parseModels(
+    text: String,
+    loggingPort: LoggingPort,
+    tag: String,
+): ParsedCatalog? {
+    val root = ProvidedHttpSupport.parseObject(text, loggingPort, tag) ?: return null
+    val rows =
+        try {
+            root["models"]?.jsonArray
+        } catch (_: Exception) {
+            null
+        } ?: return null
+    val builtAtMillis = longOrNullStrict(root, "builtAt")?.takeIf { it > 0L }
+    var skipped = 0
+    val models = mutableListOf<ProvidedRosterModel>()
+    val seenIds = mutableSetOf<String>()
+    rows.forEach { element ->
+        val model = parseRow(element, seenIds)
+        if (model == null) skipped++ else models += model
+    }
+    return ParsedCatalog(
+        models = models,
+        builtAtMillis = builtAtMillis,
+        totalRows = rows.size,
+        skippedRows = skipped,
+    )
+}
+
+private val WHITESPACE_REGEX = Regex("\\s+")
+
 private fun parseRow(
     element: JsonElement,
     seenIds: MutableSet<String>,
 ): ProvidedRosterModel? {
     val row = element as? JsonObject ?: return null
-    val idPrimitive = row["id"] as? JsonPrimitive
-    val id =
-        if (idPrimitive != null && idPrimitive.isString) {
-            idPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-        } else {
-            null
-        } ?: return null
+    val id = stringOrNull(row, "id") ?: return null
     val namePrimitive = row["name"] as? JsonPrimitive
-    if (namePrimitive != null && !namePrimitive.isString) {
-        return null
-    }
-    if (!seenIds.add(id)) {
-        return null
-    }
-    val displayName =
-        namePrimitive
-            ?.contentOrNull
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() } ?: id
+    if (namePrimitive != null && !namePrimitive.isString) return null
+    if (!seenIds.add(id)) return null
+    val displayName = namePrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: id
     val endpoints = parseEndpoints(row["endpoints"])
     val allProvidersDown =
         endpoints.isNotEmpty() &&
@@ -346,7 +341,7 @@ private fun parseRow(
         modelId = id,
         displayName = displayName,
         isMultimodal = (row["isMultimodal"] as? JsonPrimitive)?.booleanOrNull ?: false,
-        contextLength = contextWindowOrZero(row),
+        contextLength = positiveIntOrNull(row, "contextWindowTokens") ?: 0,
         promptUsdPerMillion = priceOrZero(row, "promptUsdPerMillion"),
         completionUsdPerMillion = priceOrZero(row, "completionUsdPerMillion"),
         supportsReasoning = false,
@@ -360,33 +355,25 @@ private fun parseEndpoints(element: JsonElement?): List<OpenRouterModelEndpoint>
     return array.mapNotNull { item ->
         val obj = item as? JsonObject ?: return@mapNotNull null
         val providerName = stringOrNull(obj, "providerName") ?: return@mapNotNull null
-        val slug = stringOrNull(obj, "tag") ?: providerName.lowercase().replace(' ', '-')
-        val status = (obj["status"] as? JsonPrimitive)?.intOrNull
+        val slug =
+            stringOrNull(obj, "tag")
+                ?: providerName.lowercase(Locale.ROOT).replace(WHITESPACE_REGEX, "-")
+        val status = intOrNullStrict(obj, "status")
         val pricingObj = obj["pricing"] as? JsonObject
-        val context =
-            (obj["contextLength"] as? JsonPrimitive)?.doubleOrNull
-                ?.takeIf { it.isFinite() && it > 0 }
-                ?.coerceAtMost(Int.MAX_VALUE.toDouble())
-                ?.toInt() ?: 0
-        val maxCompletion =
-            (obj["maxCompletionTokens"] as? JsonPrimitive)?.doubleOrNull
-                ?.takeIf { it.isFinite() && it > 0 }
-                ?.coerceAtMost(Int.MAX_VALUE.toDouble())
-                ?.toInt()
         OpenRouterModelEndpoint(
             providerName = providerName,
             providerSlug = slug,
-            contextLength = context,
+            contextLength = positiveIntOrNull(obj, "contextLength") ?: 0,
             promptPriceUsdPerMillion = pricingObj?.let { priceOrZero(it, "promptUsdPerMillion") } ?: 0.0,
             completionPriceUsdPerMillion = pricingObj?.let { priceOrZero(it, "completionUsdPerMillion") } ?: 0.0,
             quantization = stringOrNull(obj, "quantization").orEmpty(),
-            isOperational = status != null && status >= 0,
-            uptime1d = (obj["uptimeLast1d"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() },
+            isOperational = status == null || status >= 0,
+            uptime1d = doubleOrNullStrict(obj, "uptimeLast1d")?.takeIf { it.isFinite() },
             latency30m = null,
             throughput30m = null,
             status = status,
-            uptime30m = (obj["uptimeLast30m"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() },
-            maxCompletionTokens = maxCompletion,
+            uptime30m = doubleOrNullStrict(obj, "uptimeLast30m")?.takeIf { it.isFinite() },
+            maxCompletionTokens = positiveIntOrNull(obj, "maxCompletionTokens"),
             name = stringOrNull(obj, "name"),
         )
     }
@@ -402,17 +389,34 @@ private fun stringOrNull(
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
 
-private fun contextWindowOrZero(row: JsonObject): Int {
-    val value = (row["contextWindowTokens"] as? JsonPrimitive)?.doubleOrNull ?: return 0
-    if (!value.isFinite() || value <= 0) return 0
-    if (value >= Int.MAX_VALUE.toDouble()) return Int.MAX_VALUE
-    return value.toInt()
+private fun intOrNullStrict(
+    obj: JsonObject,
+    field: String,
+): Int? = (obj[field] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+
+private fun longOrNullStrict(
+    obj: JsonObject,
+    field: String,
+): Long? = (obj[field] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
+
+private fun doubleOrNullStrict(
+    obj: JsonObject,
+    field: String,
+): Double? = (obj[field] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+
+private fun positiveIntOrNull(
+    obj: JsonObject,
+    field: String,
+): Int? {
+    val value = doubleOrNullStrict(obj, field) ?: return null
+    if (!value.isFinite() || value <= 0) return null
+    return value.coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
 }
 
 private fun priceOrZero(
     row: JsonObject,
     field: String,
 ): Double {
-    val value = (row[field] as? JsonPrimitive)?.doubleOrNull ?: return 0.0
+    val value = doubleOrNullStrict(row, field) ?: return 0.0
     return if (value.isFinite() && value >= 0) value else 0.0
 }

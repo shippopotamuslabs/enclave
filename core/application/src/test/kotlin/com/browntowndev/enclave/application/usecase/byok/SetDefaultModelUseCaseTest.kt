@@ -405,7 +405,10 @@ class SetDefaultModelUseCaseTest {
                                 ),
                             initialDefaultEnabledModelIds = emptySet(),
                         )
-                    liveCatalogPort = FakeLiveProvidedCatalogPort()
+                    liveCatalogPort =
+                        FakeLiveProvidedCatalogPort(
+                            initialCatalog = providedCatalogPort.snapshot.value.roster,
+                        )
                 }.build()
 
             val unseededOutcome = useCase(ModelType.DEFAULT, target = DefaultModelTarget.Provided(modelId))

@@ -89,7 +89,10 @@ class GetChatCapablePresetsUseCaseTest {
                 apiRepo,
                 authManager,
                 enabledModelsPort,
-                ObserveProvidedRosterUseCase(providedCatalogPort, FakeLiveProvidedCatalogPort()),
+                ObserveProvidedRosterUseCase(
+                    providedCatalogPort,
+                    FakeLiveProvidedCatalogPort(initialCatalog = providedCatalogPort.snapshot.value.roster),
+                ),
                 byokEnabledModelsPort,
                 localEnabledModelsPort,
             )
