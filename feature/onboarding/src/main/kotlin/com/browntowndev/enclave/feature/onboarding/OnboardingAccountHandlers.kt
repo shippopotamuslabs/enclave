@@ -125,14 +125,28 @@ internal class OnboardingAccountCoordinator(
  */
 internal const val PLAN_REFRESH_TIMEOUT_MILLIS = 3_000L
 
-/** Manual plan refresh for webhook lag: show Checking until the next entitlement emission (or timeout). */
+/**
+ * Manual plan refresh for webhook lag: show Checking until the next entitlement emission (or timeout).
+ *
+ * Each tap takes a new generation token and cancels the prior tap's timeout
+ * job. An emission clears the spinner without cancelling the pending
+ * timeout, so the token check is what stops that stale timeout from
+ * clearing a later tap's spinner when it fires.
+ */
 fun OnboardingViewModel.onRefreshEntitlement() {
     if (uiState.value.isRefreshingPlan) return
+    planRefreshTimeoutJob?.cancel()
+    val generation = ++planRefreshGeneration
     mutableUiStateFlow().update { it.copy(isRefreshingPlan = true) }
-    vmScope.launch {
-        delay(PLAN_REFRESH_TIMEOUT_MILLIS)
-        mutableUiStateFlow().update { state ->
-            if (state.isRefreshingPlan) state.copy(isRefreshingPlan = false) else state
+    planRefreshTimeoutJob =
+        vmScope.launch {
+            delay(PLAN_REFRESH_TIMEOUT_MILLIS)
+            mutableUiStateFlow().update { state ->
+                if (state.isRefreshingPlan && planRefreshGeneration == generation) {
+                    state.copy(isRefreshingPlan = false)
+                } else {
+                    state
+                }
+            }
         }
-    }
 }

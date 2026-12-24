@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -72,6 +73,8 @@ class OnboardingViewModel
             get() = discoveryDeps.saveMediaProviderUseCase
         private val setDefaultModelUseCase: SetDefaultModelUseCase
             get() = discoveryDeps.setDefaultModelUseCase
+        private val getDefaultModelsUseCase: com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+            get() = discoveryDeps.getDefaultModelsUseCase
         private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase
             get() = discoveryDeps.resolveOnboardingFlowModeUseCase
         private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase
@@ -127,6 +130,7 @@ class OnboardingViewModel
                 bulkAssignApiProviderUseCase = bulkAssignApiProviderUseCase,
                 saveTtsProviderUseCase = saveTtsProviderUseCase,
                 setDefaultModelUseCase = setDefaultModelUseCase,
+                getDefaultModelsUseCase = getDefaultModelsUseCase,
                 resolveOnboardingFlowModeUseCase = resolveOnboardingFlowModeUseCase,
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 mediaCoordinator = mediaCoordinator,
@@ -137,6 +141,12 @@ class OnboardingViewModel
         // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
         // change mid-flight, so stale discovery completions are discarded.
         internal var discoveryGeneration = 0
+
+        // Bumped on every plan-refresh tap, so a timeout scheduled by an
+        // earlier tap cannot clear a later tap's spinner (ENC-588).
+        internal var planRefreshGeneration = 0
+
+        internal var planRefreshTimeoutJob: Job? = null
 
         internal val accountCoordinator =
             OnboardingAccountCoordinator(

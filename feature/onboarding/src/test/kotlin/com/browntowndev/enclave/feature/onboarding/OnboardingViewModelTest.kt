@@ -6,11 +6,14 @@ import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticError
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
@@ -65,7 +68,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -131,6 +136,7 @@ class OnboardingViewModelTest {
     private lateinit var saveTts: SaveTtsProviderUseCase
     private lateinit var saveMedia: SaveMediaProviderUseCase
     private lateinit var fakeSetDefaultModel: FakeSetDefaultModelUseCase
+    private lateinit var fakeDefaultModelPort: FakeDefaultModelPort
     private lateinit var fakeModelConfigFetcher: FakeModelConfigFetcher
     private lateinit var fakeOptionalPackDecisions: FakeOptionalPackDecisionPort
     private lateinit var skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase
@@ -154,6 +160,7 @@ class OnboardingViewModelTest {
         saveTts = SaveTtsProviderUseCase(fakeTtsRepository)
         saveMedia = SaveMediaProviderUseCase(fakeMediaRepository)
         fakeSetDefaultModel = FakeSetDefaultModelUseCase()
+        fakeDefaultModelPort = FakeDefaultModelPort()
         fakeModelConfigFetcher = FakeModelConfigFetcher()
         fakeOptionalPackDecisions = FakeOptionalPackDecisionPort()
         skipOnboardingOptionalSetup =
@@ -172,6 +179,7 @@ class OnboardingViewModelTest {
                 discoverApiModelsUseCase = discoverModels,
                 saveMediaProviderUseCase = saveMedia,
                 setDefaultModelUseCase = fakeSetDefaultModel,
+                getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                 skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 ),
@@ -205,6 +213,7 @@ class OnboardingViewModelTest {
             discoverApiModelsUseCase = discoverModels,
             saveMediaProviderUseCase = saveMedia,
             setDefaultModelUseCase = fakeSetDefaultModel,
+            getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
             skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
             ),
@@ -1347,6 +1356,7 @@ class OnboardingViewModelTest {
                     discoverApiModelsUseCase = DiscoverApiModelsUseCase(gatedFetch, fakeFetchDetail),
                     saveMediaProviderUseCase = saveMedia,
                     setDefaultModelUseCase = fakeSetDefaultModel,
+                    getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                     skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                     ),
@@ -1595,6 +1605,7 @@ class OnboardingViewModelTest {
                     discoverApiModelsUseCase = discoverModels,
                     saveMediaProviderUseCase = saveMedia,
                     setDefaultModelUseCase = fakeSetDefaultModel,
+                    getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                     skipOnboardingOptionalSetup =
                         SkipOnboardingOptionalSetupUseCase(
@@ -1777,6 +1788,13 @@ class OnboardingViewModelTest {
 
             viewModel.events.test {
                 viewModel.onCompleteOnboarding()
+                runCurrent()
+                fakeDefaultModelPort.seed(
+                    DefaultModelAssignment.fromTarget(
+                        ModelType.FAST,
+                        DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                    ),
+                )
                 advanceUntilIdle()
 
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
@@ -1911,6 +1929,83 @@ class OnboardingViewModelTest {
             val state = viewModel.uiState.value
             assertFalse(state.isRefreshingPlan)
             assertEquals(OnboardingPlanUi.NOT_ENTITLED, state.planState)
+        }
+
+    @Test
+    @DisplayName("ENC588-09 — Entitled completion waits for the seeded Provided default before navigating")
+    fun `ENC588-09 completion does not navigate until seeded provided default is visible`() =
+        runTest {
+            fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
+            advanceUntilIdle()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onRefreshEntitlement()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onSkipMedia()
+            advanceUntilIdle()
+            assertEquals(4, viewModel.uiState.value.currentStep)
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                runCurrent()
+
+                // The seed write has returned, but the defaults flow has not
+                // emitted the Provided assignment yet, so no navigation.
+                assertEquals(
+                    listOf(
+                        FakeSetDefaultModelUseCase.Args(
+                            modelType = ModelType.FAST,
+                            target = DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                        ),
+                    ),
+                    fakeSetDefaultModel.calls,
+                )
+                expectNoEvents()
+
+                fakeDefaultModelPort.seed(
+                    DefaultModelAssignment.fromTarget(
+                        ModelType.FAST,
+                        DefaultModelTarget.Provided(ProvidedModelCatalog.models.first().modelId),
+                    ),
+                )
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    @DisplayName("ENC588-10 — First refresh timeout does not clear the second refresh spinner")
+    fun `ENC588-10 second refresh spinner survives first refresh timeout`() =
+        runTest {
+            advanceUntilIdle()
+            viewModel.onRefreshEntitlement()
+            assertTrue(viewModel.uiState.value.isRefreshingPlan)
+
+            advanceTimeBy(1_000)
+            runCurrent()
+            fakeEntitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.isRefreshingPlan)
+
+            viewModel.onRefreshEntitlement()
+            assertTrue(viewModel.uiState.value.isRefreshingPlan)
+
+            // The first tap's timeout fires here; the second spinner belongs
+            // to the second tap and must stay up until its own timeout.
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.isRefreshingPlan)
+
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.isRefreshingPlan)
         }
 
     private fun optionalCatalog(): ParsedModelCatalog =
