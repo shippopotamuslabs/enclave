@@ -429,6 +429,48 @@ class LiveProvidedCatalogRepositoryImplTest {
         }
 
     @Test
+    fun `post-clear fetch retains catalog and cooldown stamp after clear`() =
+        runTest {
+            var now = 1_000L
+            val entered1 = CountDownLatch(1)
+            val release1 = CountDownLatch(1)
+            val script = Script().apply { gateEntered = entered1; gateRelease = release1 }
+            val repo = repoWith(script)
+            repo.minRefreshIntervalMillis = 60_000
+            repo.clockMillis = { now }
+
+            // Pre-clear fetch gated in flight; clear() detaches it.
+            val staleFetch = async { repo.refresh() }
+            withContext(Dispatchers.IO) { assertTrue(entered1.await(10, TimeUnit.SECONDS)) }
+            repo.clear()
+            assertTrue(repo.catalog.value.isEmpty())
+
+            // Post-clear fetch claims the fresh generation and gates.
+            val entered2 = CountDownLatch(1)
+            val release2 = CountDownLatch(1)
+            script.gateEntered = entered2
+            script.gateRelease = release2
+            script.body = """{"models":[{"id":"acme/post-clear"}]}"""
+            val postClearFetch = async { repo.refresh() }
+            withContext(Dispatchers.IO) { assertTrue(entered2.await(10, TimeUnit.SECONDS)) }
+
+            // Both fetches complete: the stale one writes nothing; the
+            // post-clear generation-matched write lands after the
+            // clear's in-lock catalog write, so the catalog retains
+            // the fetched value together with its cooldown stamp.
+            release1.countDown()
+            release2.countDown()
+            staleFetch.await()
+            postClearFetch.await()
+
+            assertEquals(listOf("acme/post-clear"), ids(repo))
+            val before = requestCount.get()
+            repo.refresh()
+            assertEquals(before, requestCount.get())
+            assertEquals(listOf("acme/post-clear"), ids(repo))
+        }
+
+    @Test
     fun `logging failure during failure handling still completes refresh`() =
         runTest {
             val script = Script()

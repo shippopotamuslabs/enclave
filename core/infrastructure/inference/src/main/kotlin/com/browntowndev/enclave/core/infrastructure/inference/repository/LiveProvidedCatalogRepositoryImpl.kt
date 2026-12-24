@@ -183,6 +183,12 @@ class LiveProvidedCatalogRepositoryImpl
                 synchronized(inFlightLock) {
                     generation += 1
                     lastSuccessfulFetchMillis = null
+                    // The catalog write stays inside the same lock
+                    // (ENC-1043 R3): a post-clear owner's
+                    // generation-matched write can only claim after
+                    // this section, so this clear cannot overwrite
+                    // that write while its cooldown stamp survives.
+                    catalogFlow.value = emptyList()
                     inFlight.also { inFlight = null }
                 }
             // Release waiters on the pre-clear fetch without letting
@@ -190,7 +196,6 @@ class LiveProvidedCatalogRepositoryImpl
             // generation no longer matches, and post-clear refreshes
             // claim a fresh fetch instead of joining the stale slot.
             detached?.complete(Unit)
-            catalogFlow.value = emptyList()
         }
 
         private fun isInCooldownLocked(): Boolean {
