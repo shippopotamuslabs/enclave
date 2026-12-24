@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -29,17 +30,45 @@ internal data class GitHubInstallationSummaryDto(
     }
 }
 
-/** Tolerant summary parse: non-object/non-primitive fields degrade to missing; malformed JSON throws. */
+/**
+ * Tolerant summary parse: non-object/non-primitive fields degrade to missing; malformed JSON throws.
+ *
+ * Repository wire shapes (ENC-1038): the dashboard returns either plain strings
+ * (`["owner/repo", ...]`, the shipped shape) or GitHub-API-shaped objects
+ * (`[{"fullName": "owner/repo"}, {"full_name": ...}, {"name": ...}]`). Both
+ * forms — and mixes of them — parse to repository names. Entries that are
+ * neither (numbers, booleans, null, nested arrays, objects without a
+ * recognized name field, blank strings) are dropped, and duplicate names
+ * are kept once in first-occurrence order. Object entries take the first
+ * present non-blank string field in `fullName`, `full_name`, `name` order.
+ */
 internal fun parseGitHubInstallationSummary(body: String): GitHubInstallationSummaryDto {
     val root = Json.parseToJsonElement(body) as? JsonObject ?: throw SerializationException("not an object")
     val repositories =
-        (root["repositories"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+        (root["repositories"] as? JsonArray)?.mapNotNull { repositoryName(it) }?.distinct() ?: emptyList()
     return GitHubInstallationSummaryDto(
-        accountLogin = (root["accountLogin"] as? JsonPrimitive)?.contentOrNull,
+        accountLogin = root["accountLogin"].stringContentOrNull(),
         repositories = repositories,
         connected = (root["connected"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
 }
+
+/** One `repositories` entry: a plain string, or an object carrying its name in a recognized field. */
+private fun repositoryName(entry: JsonElement): String? =
+    when (entry) {
+        is JsonPrimitive -> entry.stringContentOrNull()
+        is JsonObject ->
+            REPOSITORY_NAME_FIELDS.firstNotNullOfOrNull { field -> entry[field].stringContentOrNull() }
+        else -> null
+    }
+
+/** Non-blank string-primitive content only; numbers, booleans, null and blanks never count. */
+private fun JsonElement?.stringContentOrNull(): String? {
+    val primitive = this as? JsonPrimitive ?: return null
+    return if (primitive.isString && primitive.content.isNotBlank()) primitive.content else null
+}
+
+private val REPOSITORY_NAME_FIELDS = listOf("fullName", "full_name", "name")
 
 /** [GitHubConnectionPort] over the CAC dashboard routes (ENC-1024); credential via [CacEndpointResolver]. */
 @Singleton

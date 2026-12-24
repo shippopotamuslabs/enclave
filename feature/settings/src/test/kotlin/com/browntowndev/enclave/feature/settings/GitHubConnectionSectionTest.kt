@@ -38,23 +38,47 @@ class GitHubConnectionSectionTest {
 
     @Test
     fun connected_showsLoginCountAndButtons() {
-        var reconnects = 0
         var disconnects = 0
         var installations = 0
         setSection(
             GitHubSectionUiState.Connected(accountLogin = "octocat", repositories = listOf("a", "b", "c")),
             GitHubSectionActions(
-                onConnect = { reconnects++ },
                 onDisconnect = { disconnects++ },
                 onOpenInstallations = { installations++ },
             ),
         )
         composeExtension.onNodeWithText("GitHub: connected as octocat").assertExists()
         composeExtension.onNodeWithText("3 repositories").assertExists()
-        composeExtension.onNodeWithText("Reconnect").performClick()
+        composeExtension.onNodeWithText("No repositories available yet.").assertDoesNotExist()
+        composeExtension.onNodeWithText("Reconnect").assertDoesNotExist()
         composeExtension.onNodeWithText("Disconnect").performClick()
         composeExtension.onNodeWithText("Manage app on GitHub").performClick()
-        assertEquals(1, reconnects)
+        assertEquals(1, disconnects)
+        assertEquals(1, installations)
+    }
+
+    @Test
+    fun connectedEmpty_showsEmptyStateCopyAndNoReconnect() {
+        var disconnects = 0
+        var installations = 0
+        setSection(
+            GitHubSectionUiState.Connected(accountLogin = "octocat", repositories = emptyList()),
+            GitHubSectionActions(
+                onDisconnect = { disconnects++ },
+                onOpenInstallations = { installations++ },
+            ),
+        )
+        composeExtension.onNodeWithText("GitHub: connected as octocat").assertExists()
+        composeExtension.onNodeWithText("No repositories available yet.").assertExists()
+        composeExtension
+            .onNodeWithText(
+                "Install the Enclave GitHub App on at least one repository, then come back here. " +
+                    "No new sign-in is needed.",
+            ).assertExists()
+        composeExtension.onNodeWithText("0 repositories").assertDoesNotExist()
+        composeExtension.onNodeWithText("Reconnect").assertDoesNotExist()
+        composeExtension.onNodeWithText("Disconnect").performClick()
+        composeExtension.onNodeWithText("Manage app on GitHub").performClick()
         assertEquals(1, disconnects)
         assertEquals(1, installations)
     }

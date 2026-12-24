@@ -72,6 +72,100 @@ class CacGitHubConnectionPortImplTest {
         }
 
     @Test
+    fun objectFormRepositories_mixedShapes_listAllNames() =
+        runTest {
+            enqueueSummary(
+                repos = """[{"fullName":"a/one"},{"full_name":"b/two"},{"name":"c/three"},"d/four"]""",
+            )
+            assertEquals(
+                GitHubConnectionResult.Success(
+                    GitHubConnectionState.Connected("octocat", listOf("a/one", "b/two", "c/three", "d/four")),
+                ),
+                port.getConnectionState(),
+            )
+        }
+
+    @Test
+    fun objectFormRepositories_fieldPriority_fullNameWinsThenFullName() =
+        runTest {
+            enqueueSummary(
+                repos =
+                    """[{"name":"x/name","full_name":"x/full_name","fullName":"x/fullName"},""" +
+                        """{"name":"y/name","full_name":"y/full_name"}]""",
+            )
+            assertEquals(
+                GitHubConnectionResult.Success(
+                    GitHubConnectionState.Connected("octocat", listOf("x/fullName", "y/full_name")),
+                ),
+                port.getConnectionState(),
+            )
+        }
+
+    @Test
+    fun nonStringEntries_areDropped() =
+        runTest {
+            enqueueSummary(repos = """[42,true,null,{"id":1},["nested"],"a/one"]""")
+            assertEquals(
+                GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one"))),
+                port.getConnectionState(),
+            )
+        }
+
+    @Test
+    fun blankStringEntries_areDropped() =
+        runTest {
+            enqueueSummary(repos = """["", "   ", "a/one"]""")
+            assertEquals(
+                GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one"))),
+                port.getConnectionState(),
+            )
+        }
+
+    @Test
+    fun blankOnlyRepositories_isEmptyList() =
+        runTest {
+            enqueueSummary(repos = """["", "   "]""")
+            assertEquals(
+                GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList())),
+                port.getConnectionState(),
+            )
+        }
+
+    @Test
+    fun objectBlankFullName_fallsThroughToFullName() =
+        runTest {
+            enqueueSummary(repos = """[{"fullName":"","full_name":"b/two","name":"b/name"}]""")
+            assertEquals(
+                GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("b/two"))),
+                port.getConnectionState(),
+            )
+        }
+
+    @Test
+    fun numericAccountLogin_isDisconnected() =
+        runTest {
+            server.enqueue(StubResponse(200, """{"accountLogin":42,"repositories":["a/one"],"connected":true}"""))
+            assertEquals(GitHubConnectionResult.Success(GitHubConnectionState.Disconnected), port.getConnectionState())
+        }
+
+    @Test
+    fun booleanAccountLogin_isDisconnected() =
+        runTest {
+            server.enqueue(StubResponse(200, """{"accountLogin":true,"repositories":["a/one"],"connected":true}"""))
+            assertEquals(GitHubConnectionResult.Success(GitHubConnectionState.Disconnected), port.getConnectionState())
+        }
+
+    @Test
+    fun duplicateRepositories_deduplicatedPreservingFirstOrder() =
+        runTest {
+            enqueueSummary(repos = """["a/one","a/one","b/two"]""")
+            assertEquals(
+                GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one", "b/two"))),
+                port.getConnectionState(),
+            )
+        }
+
+    @Test
     fun unauthorizedAndServerError_areFailuresNotDisconnected() =
         runTest {
             server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))

@@ -2,15 +2,17 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.R
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -41,27 +43,49 @@ internal fun GitHubConnectionSection(
                         state.message?.let { GitHubErrorText(it) }
                         EnclaveTextButton(text = "Connect", onClick = actions.onConnect)
                     }
-                    is GitHubSectionUiState.Connected -> {
-                        Text(text = "GitHub: connected as ${state.accountLogin}")
-                        Text(
-                            text = if (state.repositories.size == 1) "1 repository" else "${state.repositories.size} repositories",
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                        state.message?.let { GitHubErrorText(it) }
-                        Text(
-                            text = "Uninstall the GitHub App on GitHub to remove its access.",
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            EnclaveTextButton(text = "Reconnect", onClick = actions.onConnect, enabled = !state.isBusy)
-                            EnclaveTextButton(text = "Disconnect", onClick = actions.onDisconnect, enabled = !state.isBusy)
-                            EnclaveTextButton(text = "Manage app on GitHub", onClick = actions.onOpenInstallations)
-                        }
-                    }
+                    is GitHubSectionUiState.Connected -> GitHubConnectedContent(state = state, actions = actions)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun GitHubConnectedContent(
+    state: GitHubSectionUiState.Connected,
+    actions: GitHubSectionActions,
+) {
+    Text(text = "GitHub: connected as ${state.accountLogin}")
+    if (state.repositories.isEmpty()) {
+        Text(text = "No repositories available yet.")
+        Text(
+            text =
+                "Install the Enclave GitHub App on at least one repository, " +
+                    "then come back here. No new sign-in is needed.",
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+    } else {
+        Text(
+            text =
+                if (state.repositories.size == 1) {
+                    "1 repository"
+                } else {
+                    "${state.repositories.size} repositories"
+                },
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+    }
+    state.message?.let { GitHubErrorText(it) }
+    Text(
+        text = "Uninstall the GitHub App on GitHub to remove its access.",
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+    EnclaveTextButton(text = "Disconnect", onClick = actions.onDisconnect, enabled = !state.isBusy)
+    EnclavePrimaryButton(
+        text = "Manage app on GitHub",
+        onClick = actions.onOpenInstallations,
+        painter = painterResource(R.drawable.ic_github),
+    )
 }
 
 @Composable
