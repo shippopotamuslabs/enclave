@@ -185,6 +185,7 @@ class SetDefaultModelUseCaseImpl
                     providedAllowlistRejection(
                         enabledModelsState = getState(),
                         providedModelId = target.catalogId,
+                        defaultEnabledModelIds = observeProvidedRoster.current().defaultEnabledModelIds,
                     )
                 if (allowlistRejection != SetDefaultModelOutcome.Success) {
                     return@withLock allowlistRejection

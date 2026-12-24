@@ -213,6 +213,7 @@ class ByokConfigureViewModelTest {
                         observeProvidedRoster =
                             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                                 fakeProvidedCatalogPort(),
+                            com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                             ),
                     ),
                 deletion =

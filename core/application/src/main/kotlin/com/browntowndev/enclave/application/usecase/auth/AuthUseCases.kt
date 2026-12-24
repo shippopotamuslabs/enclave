@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
@@ -36,7 +37,7 @@ open class LoginWithGoogleUseCase
     }
 
 open class LogoutUseCase
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -48,6 +49,7 @@ open class LogoutUseCase
         private val biometricPort: BiometricPort,
         private val vaultMetadataPort: VaultMetadataPort,
         private val enabledModelsGuard: EnabledModelsGuard,
+        private val liveCatalogPort: LiveProvidedCatalogPort,
     ) {
         open suspend operator fun invoke(): Result<Unit> {
             val result = authManager.signOut()
@@ -60,6 +62,7 @@ open class LogoutUseCase
                     biometricPort = biometricPort,
                     vaultMetadataPort = vaultMetadataPort,
                     enabledModelsGuard = enabledModelsGuard,
+                    liveCatalogPort = liveCatalogPort,
                 )
             }
             return result

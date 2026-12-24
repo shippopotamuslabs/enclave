@@ -1035,6 +1035,7 @@ class FakeLogoutUseCase :
             FakeLocalImageGenerationCapability(),
             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                 com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
+            com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
             ),
         ),
         FakeCryptoManagerPort(),
@@ -1042,6 +1043,7 @@ class FakeLogoutUseCase :
             .FakeBiometricPort(),
         FakeVaultMetadataPort(),
         EnabledModelsGuard(FakeEnabledModelsPort()),
+        com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
@@ -1253,9 +1255,11 @@ class FakeDeleteAccountUseCase :
             FakeLocalImageGenerationCapability(),
             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                 com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort(),
+            com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
             ),
         ),
         EnabledModelsGuard(FakeEnabledModelsPort()),
+        com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
@@ -1392,7 +1396,7 @@ class FakeSettingsAssignmentUseCases(
         enabledModelsPair.setModelEnabled
 
     override val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase =
-        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort)
+        com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort, com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort())
 }
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases] bundle (ENC-28). */

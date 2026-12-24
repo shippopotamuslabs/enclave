@@ -102,6 +102,7 @@ class AutoAssignLocalModelsUseCaseTest {
                         ),
                     ),
                 ),
+            com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
             ),
         )
     }

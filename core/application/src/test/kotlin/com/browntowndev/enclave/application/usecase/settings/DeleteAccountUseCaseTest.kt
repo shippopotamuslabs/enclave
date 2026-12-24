@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCas
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
@@ -38,7 +39,7 @@ private class FakeAutoAssignLocalModelsUseCase :
         getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderPort()),
         getMediaProvidersUseCase = GetMediaProvidersUseCase(FakeMediaProviderPort()),
         capabilityPort = FakeLocalImageGenerationCapability(),
-        observeProvidedRoster = ObserveProvidedRosterUseCase(FakeProvidedCatalogPort()),
+        observeProvidedRoster = ObserveProvidedRosterUseCase(FakeProvidedCatalogPort(), com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort()),
     ) {
     var invokeCallCount = 0
 
@@ -59,6 +60,7 @@ class DeleteAccountUseCaseTest {
         FakeEnabledModelsPort(
             EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
         )
+    private val liveCatalogPort = FakeLiveProvidedCatalogPort()
     private val useCase =
         DeleteAccountUseCase(
             cloudSyncPort = cloudSyncPort,
@@ -69,6 +71,7 @@ class DeleteAccountUseCaseTest {
             vaultMetadataPort = vaultMetadataPort,
             autoAssignLocalModelsUseCase = autoAssignLocalModelsUseCase,
             enabledModelsGuard = EnabledModelsGuard(enabledModelsPort),
+            liveCatalogPort = liveCatalogPort,
         )
 
     @Test
@@ -87,6 +90,7 @@ class DeleteAccountUseCaseTest {
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
             assertEquals(EnabledModelsState(), enabledModelsPort.getState())
+            assertEquals(1, liveCatalogPort.clearCalls)
         }
 
     @Test
@@ -106,6 +110,7 @@ class DeleteAccountUseCaseTest {
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
             assertEquals(EnabledModelsState(), enabledModelsPort.getState())
+            assertEquals(1, liveCatalogPort.clearCalls)
         }
 
     @Test
@@ -123,6 +128,7 @@ class DeleteAccountUseCaseTest {
             assertEquals(0, vaultMetadataPort.clearCallCount)
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
             assertEquals(0, cloudSyncPort.count("clearLocalPersistence"))
+            assertEquals(0, liveCatalogPort.clearCalls)
             assertEquals(0, autoAssignLocalModelsUseCase.invokeCallCount)
             assertEquals(
                 EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),

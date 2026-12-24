@@ -35,12 +35,25 @@ internal fun providedStaticRejection(
     return SetDefaultModelOutcome.Success
 }
 
-/** Allowlist rejection for a `PROVIDED` assignment against already-read [enabledModelsState]. */
+/**
+ * Allowlist rejection for a `PROVIDED` assignment against already-read
+ * [enabledModelsState]. Seeded states use the allowlist check as
+ * before. Unseeded states admit only ids in [defaultEnabledModelIds]
+ * (the merged snapshot's default-enabled set, ENC-1043 R1), so a
+ * live-only model the catalog grew after seeding cannot be assigned
+ * sight-unseen behind the unseeded pass; the onboarding seed path
+ * targets a default-enabled model and stays admitted.
+ */
 internal fun providedAllowlistRejection(
     enabledModelsState: EnabledModelsState,
     providedModelId: String,
+    defaultEnabledModelIds: Set<String>,
 ): SetDefaultModelOutcome =
-    if (!enabledModelsState.admitsAssignment(providedModelId)) {
+    if (!enabledModelsState.isSeeded && providedModelId !in defaultEnabledModelIds) {
+        SetDefaultModelOutcome.InvalidAssignment(
+            "Model '$providedModelId' is not enabled.",
+        )
+    } else if (!enabledModelsState.admitsAssignment(providedModelId)) {
         SetDefaultModelOutcome.InvalidAssignment(
             "Model '$providedModelId' is not enabled.",
         )

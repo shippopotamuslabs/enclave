@@ -81,7 +81,7 @@ class GetChatCapablePresetsUseCaseTest {
                 apiRepo,
                 authManager,
                 enabledModelsPort,
-                ObserveProvidedRosterUseCase(providedCatalogPort),
+                ObserveProvidedRosterUseCase(providedCatalogPort, FakeLiveProvidedCatalogPort()),
             )
     }
 
@@ -388,6 +388,36 @@ class GetChatCapablePresetsUseCaseTest {
             val presets = liveCatalogUseCase()().first()
 
             assertEquals(listOf("acme/new-model"), presets.providedAssets.map { it.modelId })
+        }
+
+    @Test
+    @DisplayName("ENC-1043 R1 — RC-only model absent from live catalog disappears from presets")
+    fun seededLiveCatalog_rcOnlyModelDisappears() =
+        runTest {
+            signIn()
+            enabledModelsPort.seed(
+                EnabledModelsState(
+                    enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                    isSeeded = true,
+                ),
+            )
+            val livePort =
+                FakeLiveProvidedCatalogPort(
+                    initialCatalog =
+                        listOf(providedCatalogPort.snapshot.value.roster.first()),
+                )
+            val useCase =
+                GetChatCapablePresetsUseCase(
+                    localRepo,
+                    apiRepo,
+                    authManager,
+                    enabledModelsPort,
+                    ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
+                )
+
+            val presets = useCase().first()
+
+            assertEquals(listOf("openai/gpt-5"), presets.providedAssets.map { it.modelId })
         }
 
     private fun localAsset(

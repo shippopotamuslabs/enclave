@@ -200,6 +200,7 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
+                        com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                         ),
                 ),
                 connectionDeps = OnboardingConnectionDeps(
@@ -251,6 +252,7 @@ class OnboardingViewModelTest {
                                 ),
                             ),
                     ),
+                com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                 ),
             ),
             connectionDeps = OnboardingConnectionDeps(
@@ -1411,6 +1413,7 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
+                        com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                         ),
                     ),
                     connectionDeps = OnboardingConnectionDeps(
@@ -1681,6 +1684,7 @@ class OnboardingViewModelTest {
                                         ),
                                     ),
                             ),
+                        com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                         ),
                 ),
                     connectionDeps = OnboardingConnectionDeps(
@@ -1929,6 +1933,7 @@ class OnboardingViewModelTest {
                                             ),
                                         initialDefaultEnabledModelIds = setOf("openai/gpt-5"),
                                     ),
+                                com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
                                 ),
                         ),
                     connectionDeps =

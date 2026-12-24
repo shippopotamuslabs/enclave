@@ -233,6 +233,45 @@ class SetDefaultModelUseCaseTest {
         }
 
     @Test
+    fun `Provided assignment rejects a live-only non-default model while unseeded`() =
+        runTest {
+            val outcome =
+                liveCatalogUseCase()(ModelType.FAST, target = DefaultModelTarget.Provided("acme/new-model"))
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
+    fun `Provided assignment accepts a default-enabled live model while unseeded`() =
+        runTest {
+            val useCase =
+                SetDefaultModelTestFixture(enabledModelsGuard = enabledModelsGuard).apply {
+                    defaultModelRepository = repository
+                    liveCatalogPort =
+                        FakeLiveProvidedCatalogPort(
+                            initialCatalog =
+                                listOf(
+                                    ProvidedRosterModel(
+                                        modelId = "openai/gpt-5",
+                                        displayName = "OpenAI: GPT-5",
+                                        isMultimodal = true,
+                                        contextLength = 400000,
+                                        promptUsdPerMillion = 1.25,
+                                        completionUsdPerMillion = 10.0,
+                                        supportsReasoning = false,
+                                    ),
+                                ),
+                        )
+                }.build()
+
+            val outcome = useCase(ModelType.FAST, target = DefaultModelTarget.Provided("openai/gpt-5"))
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+            assertEquals("openai/gpt-5", repository.getDefault(ModelType.FAST)?.providedModelId)
+        }
+
+    @Test
     fun `Provided assignment rejects a live-only model outside the seeded allowlist`() =
         runTest {
             enabledModelsPort.seedIfUnseeded(setOf("openai/gpt-5"))
