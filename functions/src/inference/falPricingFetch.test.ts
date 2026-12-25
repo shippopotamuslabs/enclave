@@ -8,6 +8,17 @@ import {
     parseUnitPriceMicroUsd,
 } from './falPricingFetch';
 
+// Live Fal payload captured 2026-12-25 from rebuildFalPricing logs (ENC-1101).
+const LIVE_PRICES_PAYLOAD = {
+    prices: [
+        { endpoint_id: 'openai/gpt-image-2.5/sunburst/text-to-image', unit_price: 1, unit: 'units', currency: 'USD' },
+        { endpoint_id: 'fal-ai/esrgan', unit_price: 0.000575, unit: 'compute seconds', currency: 'USD' },
+        { endpoint_id: 'bytedance/seedream/v5/pro/edit', unit_price: 0.0675, unit: 'units', currency: 'USD' },
+        { endpoint_id: 'fal-ai/kling-video/v3/standard/image-to-video', unit_price: 0.14, unit: 'seconds', currency: 'USD' },
+        { endpoint_id: 'fal-ai/flux-pro/v1.1', unit_price: 0.04, unit: 'megapixels', currency: 'USD' },
+    ],
+};
+
 describe('fal pricing parsing (ENC-1101)', () => {
     it('converts unit_price to integer micro-USD with rounding', () => {
         expect(parseUnitPriceMicroUsd(0.04)).to.equal(40_000);
@@ -46,6 +57,41 @@ describe('fal pricing parsing (ENC-1101)', () => {
         });
         expect(parsed?.get('fal-ai/vid-a')?.unitPriceMicroUsd).to.equal(1_200_000);
         expect(parsed?.has('fal-ai/bad')).to.equal(false);
+    });
+
+    it('normalizes the live fal prices array payload (ENC-1101)', () => {
+        const parsed = normalizeFalPricingPayload(LIVE_PRICES_PAYLOAD);
+        expect(parsed?.size).to.equal(5);
+        expect(parsed?.get('openai/gpt-image-2.5/sunburst/text-to-image')).to.deep.equal({
+            endpointId: 'openai/gpt-image-2.5/sunburst/text-to-image',
+            unitPriceMicroUsd: 1_000_000,
+            billingUnit: 'units',
+            currency: 'USD',
+        });
+        expect(parsed?.get('fal-ai/esrgan')).to.deep.equal({
+            endpointId: 'fal-ai/esrgan',
+            unitPriceMicroUsd: 575,
+            billingUnit: 'compute seconds',
+            currency: 'USD',
+        });
+        expect(parsed?.get('bytedance/seedream/v5/pro/edit')).to.deep.equal({
+            endpointId: 'bytedance/seedream/v5/pro/edit',
+            unitPriceMicroUsd: 67_500,
+            billingUnit: 'units',
+            currency: 'USD',
+        });
+        expect(parsed?.get('fal-ai/kling-video/v3/standard/image-to-video')).to.deep.equal({
+            endpointId: 'fal-ai/kling-video/v3/standard/image-to-video',
+            unitPriceMicroUsd: 140_000,
+            billingUnit: 'seconds',
+            currency: 'USD',
+        });
+        expect(parsed?.get('fal-ai/flux-pro/v1.1')).to.deep.equal({
+            endpointId: 'fal-ai/flux-pro/v1.1',
+            unitPriceMicroUsd: 40_000,
+            billingUnit: 'megapixels',
+            currency: 'USD',
+        });
     });
 
     it('normalizes bare-array and endpoint-map payload shapes', () => {
@@ -106,6 +152,31 @@ describe('fetchPricingBatchWithRetry (ENC-1101)', () => {
         expect((seen[0].init.headers as Record<string, string>).Authorization).to.equal(`Key ${API_KEY}`);
         expect(seen[0].init.redirect).to.equal('manual');
         expect(seen[0].init.signal).to.be.an.instanceOf(AbortSignal);
+    });
+
+    it('ok batch parses the live fal prices array payload (ENC-1101)', async () => {
+        const ids = LIVE_PRICES_PAYLOAD.prices.map((row) => row.endpoint_id);
+        const outcome = await fetchPricingBatchWithRetry(
+            ids,
+            {
+                upstreamFetch: (async () => {
+                    return new Response(JSON.stringify(LIVE_PRICES_PAYLOAD), { status: 200 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            2,
+            noSleep,
+        );
+        expect(outcome.kind).to.equal('ok');
+        if (outcome.kind !== 'ok') return;
+        expect(outcome.entries.size).to.equal(ids.length);
+        for (const id of ids) {
+            expect(outcome.entries.has(id), id).to.equal(true);
+        }
+        expect(outcome.entries.get('bytedance/seedream/v5/pro/edit')?.unitPriceMicroUsd).to.equal(67_500);
+        expect(outcome.entries.get('fal-ai/esrgan')?.unitPriceMicroUsd).to.equal(575);
+        expect(outcome.entries.get('fal-ai/esrgan')?.billingUnit).to.equal('compute seconds');
+        expect(outcome.entries.get('fal-ai/flux-pro/v1.1')?.currency).to.equal('USD');
     });
 
     it('retries 429 then 5xx then succeeds', async () => {
