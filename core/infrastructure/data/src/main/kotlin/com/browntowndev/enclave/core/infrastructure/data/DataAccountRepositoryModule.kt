@@ -12,7 +12,11 @@ import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
+import com.browntowndev.enclave.core.infrastructure.data.entitlement.EntitlementGraceStore
 import com.browntowndev.enclave.core.infrastructure.data.entitlement.FirebaseEntitlementPort
+import com.browntowndev.enclave.core.infrastructure.data.entitlement.MonotonicClock
+import com.browntowndev.enclave.core.infrastructure.data.entitlement.SharedPreferencesEntitlementGraceStore
+import com.browntowndev.enclave.core.infrastructure.data.entitlement.SystemMonotonicClock
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreByokEnabledModelsRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreEnabledModelsRepository
@@ -43,6 +47,16 @@ abstract class DataAccountRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindEntitlementPort(impl: FirebaseEntitlementPort): EntitlementPort
+
+    @Binds
+    @Singleton
+    abstract fun bindEntitlementGraceStore(
+        impl: SharedPreferencesEntitlementGraceStore,
+    ): EntitlementGraceStore
+
+    @Binds
+    @Singleton
+    abstract fun bindMonotonicClock(impl: SystemMonotonicClock): MonotonicClock
 
     @Binds
     @Singleton

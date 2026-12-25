@@ -8,6 +8,24 @@ internal const val FIELD_FREE_ACCESS = "freeAccess"
 internal const val FIELD_ACTIVE = "active"
 internal const val FIELD_EXPIRY_TIME_MILLIS = "expiryTimeMillis"
 
+private sealed interface ParsedExpiry {
+    data object Absent : ParsedExpiry
+
+    data object Invalid : ParsedExpiry
+
+    data class Numeric(
+        val value: Long,
+    ) : ParsedExpiry
+}
+
+private fun parseExpiry(stripeData: Map<String, Any?>?): ParsedExpiry {
+    if (stripeData == null || !stripeData.containsKey(FIELD_EXPIRY_TIME_MILLIS)) {
+        return ParsedExpiry.Absent
+    }
+    return (stripeData[FIELD_EXPIRY_TIME_MILLIS] as? Number)?.toLong()?.let { ParsedExpiry.Numeric(it) }
+        ?: ParsedExpiry.Invalid
+}
+
 /**
  * Pure snapshot-to-state mapping for the entitlement gate. Mirrors the server rules
  * (`firestore.rules` `isOverrideEntitled` / `isStripeEntitled`): override `freeAccess`
@@ -22,18 +40,18 @@ internal fun mapEntitlementState(
     nowMillis: Long,
 ): EntitlementState {
     if (overrideData?.get(FIELD_FREE_ACCESS) == true) {
-        return EntitlementState.Entitled(
-            expiryTimeMillis = (stripeData?.get(FIELD_EXPIRY_TIME_MILLIS) as? Number)?.toLong(),
-        )
+        return EntitlementState.Entitled(expiryTimeMillis = null)
     }
     if (stripeData?.get(FIELD_ACTIVE) == true) {
-        val rawExpiry = stripeData[FIELD_EXPIRY_TIME_MILLIS]
-        if (rawExpiry == null) {
-            return EntitlementState.Entitled(expiryTimeMillis = null)
-        }
-        val expiry = (rawExpiry as? Number)?.toLong() ?: return EntitlementState.NotEntitled
-        if (expiry > nowMillis) {
-            return EntitlementState.Entitled(expiryTimeMillis = expiry)
+        return when (val expiry = parseExpiry(stripeData)) {
+            ParsedExpiry.Absent -> EntitlementState.Entitled(expiryTimeMillis = null)
+            ParsedExpiry.Invalid -> EntitlementState.NotEntitled
+            is ParsedExpiry.Numeric ->
+                if (expiry.value > nowMillis) {
+                    EntitlementState.Entitled(expiryTimeMillis = expiry.value)
+                } else {
+                    EntitlementState.NotEntitled
+                }
         }
     }
     return EntitlementState.NotEntitled

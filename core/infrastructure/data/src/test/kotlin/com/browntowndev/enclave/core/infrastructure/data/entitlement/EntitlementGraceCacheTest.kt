@@ -14,7 +14,17 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Config(sdk = [35])
 class EntitlementGraceCacheTest {
     private val now = 1_700_000_000_000L
+    private val monoNow = 500_000_000L
     private lateinit var store: SharedPreferencesEntitlementGraceStore
+
+    private fun cached(
+        ageMillis: Long,
+        expiryTimeMillis: Long? = null,
+    ) = CachedEntitlement(
+        cachedAtMillis = now - ageMillis,
+        expiryTimeMillis = expiryTimeMillis,
+        monotonicMillis = monoNow - ageMillis,
+    )
 
     @BeforeEach
     fun setUp() {
@@ -25,55 +35,91 @@ class EntitlementGraceCacheTest {
 
     @Test
     fun `cache inside grace window stays valid`() {
-        val cached = CachedEntitlement(cachedAtMillis = now - 1_000L, expiryTimeMillis = null)
-        assertEquals(cached, EntitlementGrace.validEntitlement(cached, now))
+        assertEquals(cached(1_000L), EntitlementGrace.validEntitlement(cached(1_000L), now, monoNow))
     }
 
     @Test
     fun `cache at grace boundary stays valid`() {
-        val cached = CachedEntitlement(cachedAtMillis = now - EntitlementGrace.WINDOW_MILLIS, expiryTimeMillis = null)
-        assertEquals(cached, EntitlementGrace.validEntitlement(cached, now))
+        assertEquals(
+            cached(EntitlementGrace.WINDOW_MILLIS),
+            EntitlementGrace.validEntitlement(cached(EntitlementGrace.WINDOW_MILLIS), now, monoNow),
+        )
     }
 
     @Test
     fun `cache past grace window is invalid`() {
-        val cached =
-            CachedEntitlement(cachedAtMillis = now - EntitlementGrace.WINDOW_MILLIS - 1L, expiryTimeMillis = null)
-        assertNull(EntitlementGrace.validEntitlement(cached, now))
+        assertNull(
+            EntitlementGrace.validEntitlement(cached(EntitlementGrace.WINDOW_MILLIS + 1L), now, monoNow),
+        )
     }
 
     @Test
     fun `cache with passed expiry is invalid inside grace window`() {
-        val cached = CachedEntitlement(cachedAtMillis = now - 1_000L, expiryTimeMillis = now - 1L)
-        assertNull(EntitlementGrace.validEntitlement(cached, now))
+        assertNull(EntitlementGrace.validEntitlement(cached(1_000L, expiryTimeMillis = now - 1L), now, monoNow))
     }
 
     @Test
     fun `cache with future expiry stays valid`() {
-        val cached = CachedEntitlement(cachedAtMillis = now - 1_000L, expiryTimeMillis = now + 1_000L)
-        assertEquals(cached, EntitlementGrace.validEntitlement(cached, now))
+        assertEquals(
+            cached(1_000L, expiryTimeMillis = now + 1_000L),
+            EntitlementGrace.validEntitlement(cached(1_000L, expiryTimeMillis = now + 1_000L), now, monoNow),
+        )
     }
 
     @Test
     fun `missing cache is invalid`() {
-        assertNull(EntitlementGrace.validEntitlement(null, now))
+        assertNull(EntitlementGrace.validEntitlement(null, now, monoNow))
+    }
+
+    @Test
+    fun `wall clock rollback into the valid interval is rejected`() {
+        val entry = cached(ageMillis = 3_600_000L)
+        val rolledBackWallNow = entry.cachedAtMillis + 60_000L
+        assertNull(EntitlementGrace.validEntitlement(entry, rolledBackWallNow, monoNow))
+    }
+
+    @Test
+    fun `wall clock jump forward beyond monotonic drift is rejected`() {
+        val entry = cached(ageMillis = 60_000L)
+        assertNull(EntitlementGrace.validEntitlement(entry, now + 3_600_000L, monoNow))
+    }
+
+    @Test
+    fun `reboot reset monotonic anchor is rejected`() {
+        val entry = cached(ageMillis = 60_000L)
+        assertNull(EntitlementGrace.validEntitlement(entry, now, monotonicNowMillis = 1_000L))
+    }
+
+    @Test
+    fun `small clock drift inside tolerance stays valid`() {
+        val entry = cached(ageMillis = 60_000L)
+        assertEquals(entry, EntitlementGrace.validEntitlement(entry, now + 30_000L, monoNow))
     }
 
     @Test
     fun `store round-trips per uid entries`() {
-        store.write("alice", now, now + 5_000L)
-        store.write("bob", now, null)
-        assertEquals(CachedEntitlement(now, now + 5_000L), store.read("alice"))
-        assertEquals(CachedEntitlement(now, null), store.read("bob"))
+        store.write(uid = "alice", cachedAtMillis = now, expiryTimeMillis = now + 5_000L, monotonicMillis = monoNow)
+        store.write(uid = "bob", cachedAtMillis = now, expiryTimeMillis = null, monotonicMillis = monoNow)
+        assertEquals(
+            CachedEntitlement(cachedAtMillis = now, expiryTimeMillis = now + 5_000L, monotonicMillis = monoNow),
+            store.read("alice"),
+        )
+        assertEquals(
+            CachedEntitlement(cachedAtMillis = now, expiryTimeMillis = null, monotonicMillis = monoNow),
+            store.read("bob"),
+        )
         assertNull(store.read("carol"))
     }
 
     @Test
     fun `store clear removes only that uid`() {
-        store.write("alice", now, null)
-        store.write("bob", now, null)
+        store.write(uid = "alice", cachedAtMillis = now, expiryTimeMillis = null, monotonicMillis = monoNow)
+        store.write(uid = "bob", cachedAtMillis = now, expiryTimeMillis = null, monotonicMillis = monoNow)
         store.clear("alice")
         assertNull(store.read("alice"))
-        assertEquals(CachedEntitlement(now, null), store.read("bob"))
+        assertEquals(
+            CachedEntitlement(cachedAtMillis = now, expiryTimeMillis = null, monotonicMillis = monoNow),
+            store.read("bob"),
+        )
     }
 }
