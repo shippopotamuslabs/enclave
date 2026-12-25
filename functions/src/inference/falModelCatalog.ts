@@ -557,7 +557,9 @@ function deriveCapabilitiesAndTasks(
 /**
  * Pure descriptor derivation from one `GET /v1/models?expand=openapi-3.0`
  * model entry. Returns `undefined` when the entry lacks an `endpoint_id`,
- * `openapi` object, or resolvable input schema (callers fail closed).
+ * `openapi` object, or resolvable input schema (the HTTP handler fails
+ * closed on `undefined`; `fetchAllFalModelDescriptors` skips the entry
+ * and fails only when no entry is derivable).
  */
 export function deriveFalModelDescriptor(rawModel: unknown): FalModelDescriptor | undefined {
     if (!isRecord(rawModel)) {
@@ -751,7 +753,7 @@ export interface FalCatalogError {
 }
 
 export type FalCatalogFetchResult =
-    | { kind: 'ok'; descriptors: FalModelDescriptor[] }
+    | { kind: 'ok'; descriptors: FalModelDescriptor[]; skippedCount: number }
     | ({ kind: 'error' } & FalCatalogError);
 
 // Population crawl page size: Fal caps the expanded (openapi-3.0)
@@ -968,9 +970,12 @@ async function fetchFalCatalogPage(
  * ENC-1101: fetches the full active Fal catalog (paginated
  * `GET /v1/models?expand=openapi-3.0&status=active`) and derives
  * one descriptor per model, reusing the exact fetch path of
- * `handleFalModelCatalogRequest`. Fails closed when any entry
- * lacks a usable OpenAPI schema, mirroring the handler's list
- * behavior. Never logs returned errors; callers log once.
+ * `handleFalModelCatalogRequest`. An entry without a derivable
+ * OpenAPI schema is skipped and counted in the returned
+ * `skippedCount`: it stays absent from the pricing blob and
+ * fails closed at media request time. Only a crawl with zero
+ * derivable descriptors total fails closed with
+ * `catalog_missing_schema`. Never logs; callers log once.
  */
 export async function fetchAllFalModelDescriptors(params: {
     upstreamFetch: typeof fetch;
@@ -984,6 +989,7 @@ export async function fetchAllFalModelDescriptors(params: {
     }
     const sleep = params.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     const descriptors: FalModelDescriptor[] = [];
+    let skippedCount = 0;
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
 
@@ -1006,14 +1012,18 @@ export async function fetchAllFalModelDescriptors(params: {
         for (const entry of models) {
             const descriptor = deriveFalModelDescriptor(entry);
             if (!descriptor) {
-                return { kind: 'error', ...falCatalogError(502, 'catalog_missing_schema') };
+                skippedCount += 1;
+                continue;
             }
             descriptors.push(descriptor);
         }
         const nextCursor = nonEmptyString(outcome.payload.next_cursor);
         const hasMore = outcome.payload.has_more === true || nextCursor !== undefined;
         if (!hasMore) {
-            return { kind: 'ok', descriptors };
+            if (descriptors.length === 0) {
+                return { kind: 'error', ...falCatalogError(502, 'catalog_missing_schema') };
+            }
+            return { kind: 'ok', descriptors, skippedCount };
         }
         if (!nextCursor || seenCursors.has(nextCursor)) {
             return { kind: 'error', ...falCatalogError(502, 'catalog_pagination_stalled') };
