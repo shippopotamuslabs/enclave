@@ -903,12 +903,26 @@ data class UsageSpendSheetUiState(
  * exactly its local telemetry content as before. Failure states carry
  * their own message and never zero-filled amounts.
  */
+/** Meter state for the Provided section (ENC-578/ENC-512). */
+@Immutable
+enum class ProvidedUsageMeterStateUi {
+    NORMAL,
+    NEAR_CAP,
+    EXHAUSTED,
+}
+
 @Immutable
 sealed interface ProvidedUsageSectionUi {
     data object Hidden : ProvidedUsageSectionUi
 
     data object Loading : ProvidedUsageSectionUi
 
+    /**
+     * [meterFillFraction] is (settled + reserved) / allowance, clamped
+     * to 0..1 by the mapper; [meterHeadlineLabel] carries that same
+     * settled-plus-reserved numerator. The existing rows stay settled
+     * only, so the held amount never reads as spent.
+     */
     data class Success(
         val planLabel: String,
         val allowanceLabel: String,
@@ -917,6 +931,11 @@ sealed interface ProvidedUsageSectionUi {
         val tokensLabel: String,
         val computeLabel: String,
         val reservedLabel: String?,
+        val meterFillFraction: Float,
+        val meterHeadlineLabel: String,
+        val periodLabel: String?,
+        val meterStatusLabel: String?,
+        val meterState: ProvidedUsageMeterStateUi,
     ) : ProvidedUsageSectionUi
 
     data class Error(

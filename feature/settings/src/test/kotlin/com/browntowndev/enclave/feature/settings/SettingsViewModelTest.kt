@@ -451,6 +451,10 @@ class SettingsViewModelTest {
             assertEquals("$12.5", section.tokensLabel)
             assertEquals("$3.25", section.computeLabel)
             assertEquals("$0.75", section.reservedLabel)
+            assertEquals(0.33f, section.meterFillFraction, 0.0001f)
+            assertEquals("$16.5 of $50 this period", section.meterHeadlineLabel)
+            assertEquals("Resets Jan 1, 2027", section.periodLabel)
+            assertEquals(ProvidedUsageMeterStateUi.NORMAL, section.meterState)
         }
 
     @Test

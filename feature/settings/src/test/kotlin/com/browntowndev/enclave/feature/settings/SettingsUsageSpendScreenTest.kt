@@ -71,6 +71,11 @@ class SettingsUsageSpendScreenTest {
                                     tokensLabel = "$12.5",
                                     computeLabel = "$3.25",
                                     reservedLabel = "$0.75",
+                                    meterFillFraction = 0.33f,
+                                    meterHeadlineLabel = "$16.5 of $50 this period",
+                                    periodLabel = "Resets Jan 1, 2027",
+                                    meterStatusLabel = null,
+                                    meterState = ProvidedUsageMeterStateUi.NORMAL,
                                 ),
                         ),
                     onDismiss = {},
@@ -79,10 +84,52 @@ class SettingsUsageSpendScreenTest {
         }
 
         composeExtension.onNodeWithTag("usage_spend_provided").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_provided_meter").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_provided_headline").assertExists()
         composeExtension.onNodeWithTag("telemetry_metric_provided_tokens").assertExists()
         composeExtension.onNodeWithTag("telemetry_metric_provided_compute").assertExists()
+        composeExtension.onNodeWithTag("telemetry_metric_provided_reserved").assertExists()
         composeExtension.onNodeWithText("Enclave Cloud pool (monthly)").assertExists()
+        composeExtension.onNodeWithText("$16.5 of $50 this period").assertExists()
+        composeExtension.onNodeWithText("Resets Jan 1, 2027").assertExists()
         composeExtension.onNodeWithText("$33.5").assertExists()
+        composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
+    }
+
+    @Test
+    fun `ENC-578 lifetime tab shows provided totals without meter`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                UsageSpendBottomSheet(
+                    state =
+                        UsageSpendSheetUiState(
+                            isVisible = true,
+                            selectedPeriod = UsagePeriodUi.LIFETIME,
+                            totalCostLabel = "$0.006700",
+                            providedUsage =
+                                ProvidedUsageSectionUi.Success(
+                                    planLabel = "freeAccess",
+                                    allowanceLabel = "$50",
+                                    usedLabel = "$15.75",
+                                    remainingLabel = "$33.5",
+                                    tokensLabel = "$12.5",
+                                    computeLabel = "$3.25",
+                                    reservedLabel = "$0.75",
+                                    meterFillFraction = 0.33f,
+                                    meterHeadlineLabel = "$16.5 of $50 this period",
+                                    periodLabel = "Resets Jan 1, 2027",
+                                    meterStatusLabel = null,
+                                    meterState = ProvidedUsageMeterStateUi.NORMAL,
+                                ),
+                        ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithTag("usage_spend_provided").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_provided_meter").assertDoesNotExist()
+        composeExtension.onNodeWithText("$16.5 of $50 this period").assertDoesNotExist()
         composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
     }
 
