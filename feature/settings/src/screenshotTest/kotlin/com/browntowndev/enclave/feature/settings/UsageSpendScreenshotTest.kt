@@ -19,7 +19,71 @@ import com.browntowndev.enclave.feature.settings.usage.UsageSpendSheetContent
  * values mirror `SettingsUsageSpendScreenTest`.
  */
 @Composable
-private fun UsageSpendProvidedSuccessSample() {
+private fun UsageSpendProvidedSuccessSample() =
+    UsageSpendProvidedSample(
+        UsagePeriodUi.CURRENT_MONTH,
+        providedSuccessUi(
+            meter =
+                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                    fillFraction = 0.33f,
+                    headlineLabel = "$16.5 of $50 this period",
+                    periodLabel = "Resets Jan 1, 2027",
+                    statusLabel = null,
+                    state = ProvidedUsageMeterStateUi.NORMAL,
+                ),
+        ),
+    )
+
+// The Error golden carries no provider rows, as before.
+@Composable
+private fun UsageSpendProvidedErrorSample() =
+    UsageSpendProvidedSample(
+        UsagePeriodUi.CURRENT_MONTH,
+        ProvidedUsageSectionUi.Error(message = "Usage unavailable right now"),
+        providerRows = emptyList(),
+    )
+
+@Composable
+private fun UsageSpendLocalOnlySample() =
+    UsageSpendProvidedSample(UsagePeriodUi.LIFETIME, ProvidedUsageSectionUi.Hidden)
+
+private fun providedSuccessUi(
+    planLabel: String = "freeAccess",
+    allowanceLabel: String = "$50",
+    usedLabel: String = "$15.75",
+    remainingLabel: String = "$33.5",
+    tokensLabel: String = "$12.5",
+    computeLabel: String = "$3.25",
+    reservedLabel: String? = "$0.75",
+    meter: ProvidedUsageSectionUi.ProvidedUsageMeterUi? =
+        ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+            fillFraction = 0.33f,
+            headlineLabel = "$16.5 of $50 this period",
+            periodLabel = "Resets Jan 1, 2027",
+            statusLabel = null,
+            state = ProvidedUsageMeterStateUi.NORMAL,
+        ),
+) = ProvidedUsageSectionUi.Success(
+    planLabel = planLabel,
+    allowanceLabel = allowanceLabel,
+    usedLabel = usedLabel,
+    remainingLabel = remainingLabel,
+    tokensLabel = tokensLabel,
+    computeLabel = computeLabel,
+    reservedLabel = reservedLabel,
+    meter = meter,
+)
+
+@Composable
+private fun UsageSpendProvidedSample(
+    selectedPeriod: UsagePeriodUi,
+    providedUsage: ProvidedUsageSectionUi,
+    providerRows: List<UsageSpendProviderRowUi> =
+        listOf(
+            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1),
+            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1),
+        ),
+) {
     EnclaveStagedSheet {
         EnclaveSheetHeader(
             title = "Usage & spend",
@@ -30,73 +94,64 @@ private fun UsageSpendProvidedSuccessSample() {
             state =
                 UsageSpendSheetUiState(
                     isVisible = true,
-                    selectedPeriod = UsagePeriodUi.CURRENT_MONTH,
+                    selectedPeriod = selectedPeriod,
                     totalCostLabel = "$0.006700",
-                    providerRows =
-                        listOf(
-                            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1),
-                            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1),
-                        ),
-                    providedUsage =
-                        ProvidedUsageSectionUi.Success(
-                            planLabel = "freeAccess",
-                            allowanceLabel = "$50",
-                            usedLabel = "$15.75",
-                            remainingLabel = "$33.5",
-                            tokensLabel = "$12.5",
-                            computeLabel = "$3.25",
-                            reservedLabel = "$0.75",
-                        ),
+                    providerRows = providerRows,
+                    providedUsage = providedUsage,
                 ),
         )
     }
 }
 
+// Lifetime carries no meter, mirroring the mapper contract.
 @Composable
-private fun UsageSpendProvidedErrorSample() {
-    EnclaveStagedSheet {
-        EnclaveSheetHeader(
-            title = "Usage & spend",
-            subtitle = "API inference costs across providers",
-            onDismiss = {},
-        )
-        UsageSpendSheetContent(
-            state =
-                UsageSpendSheetUiState(
-                    isVisible = true,
-                    selectedPeriod = UsagePeriodUi.CURRENT_MONTH,
-                    totalCostLabel = "$0.006700",
-                    providedUsage =
-                        ProvidedUsageSectionUi.Error(message = "Usage unavailable right now"),
-                ),
-        )
-    }
-}
+private fun UsageSpendLifetimeProvidedSample() =
+    UsageSpendProvidedSample(UsagePeriodUi.LIFETIME, providedSuccessUi(meter = null))
 
 @Composable
-private fun UsageSpendLocalOnlySample() {
-    EnclaveStagedSheet {
-        EnclaveSheetHeader(
-            title = "Usage & spend",
-            subtitle = "API inference costs across providers",
-            onDismiss = {},
-        )
-        UsageSpendSheetContent(
-            state =
-                UsageSpendSheetUiState(
-                    isVisible = true,
-                    selectedPeriod = UsagePeriodUi.LIFETIME,
-                    totalCostLabel = "$0.006700",
-                    providerRows =
-                        listOf(
-                            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1),
-                            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1),
-                        ),
-                    providedUsage = ProvidedUsageSectionUi.Hidden,
+private fun UsageSpendProvidedNearCapSample() =
+    UsageSpendProvidedSample(
+        UsagePeriodUi.CURRENT_MONTH,
+        providedSuccessUi(
+            planLabel = "standard",
+            allowanceLabel = "$20",
+            usedLabel = "$16.5",
+            remainingLabel = "$3",
+            tokensLabel = "$14",
+            computeLabel = "$2.5",
+            reservedLabel = "$0.5",
+            meter =
+                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                    fillFraction = 0.85f,
+                    headlineLabel = "$17 of $20 this period",
+                    periodLabel = "Renews Jan 15, 2027",
+                    statusLabel = "You're near this period's limit.",
+                    state = ProvidedUsageMeterStateUi.NEAR_CAP,
                 ),
-        )
-    }
-}
+        ),
+    )
+
+@Composable
+private fun UsageSpendProvidedExhaustedSample() =
+    UsageSpendProvidedSample(
+        UsagePeriodUi.CURRENT_MONTH,
+        providedSuccessUi(
+            usedLabel = "$49.25",
+            remainingLabel = "$0",
+            tokensLabel = "$40",
+            computeLabel = "$9.25",
+            meter =
+                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                    fillFraction = 1f,
+                    headlineLabel = "$50 of $50 this period",
+                    periodLabel = "Resets Jan 1, 2027",
+                    statusLabel =
+                        "Monthly inference allowance exhausted. " +
+                            "Provided models and new cloud sessions pause until Jan 1, 2027.",
+                    state = ProvidedUsageMeterStateUi.EXHAUSTED,
+                ),
+        ),
+    )
 
 @PreviewTest
 @Preview(name = "UsageSpendProvidedSuccess Tonal Light", showBackground = true)
@@ -138,5 +193,47 @@ fun UsageSpendLocalOnlyTonalLightPreview() {
 @Composable
 fun UsageSpendLocalOnlyTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) { UsageSpendLocalOnlySample() }
+}
+
+@PreviewTest
+@Preview(name = "UsageSpendLifetimeProvided Tonal Light", showBackground = true)
+@Composable
+fun UsageSpendLifetimeProvidedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { UsageSpendLifetimeProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "UsageSpendLifetimeProvided Tonal Dark", showBackground = true)
+@Composable
+fun UsageSpendLifetimeProvidedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { UsageSpendLifetimeProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "UsageSpendProvidedNearCap Tonal Light", showBackground = true)
+@Composable
+fun UsageSpendProvidedNearCapTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { UsageSpendProvidedNearCapSample() }
+}
+
+@PreviewTest
+@Preview(name = "UsageSpendProvidedNearCap Tonal Dark", showBackground = true)
+@Composable
+fun UsageSpendProvidedNearCapTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { UsageSpendProvidedNearCapSample() }
+}
+
+@PreviewTest
+@Preview(name = "UsageSpendProvidedExhausted Tonal Light", showBackground = true)
+@Composable
+fun UsageSpendProvidedExhaustedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { UsageSpendProvidedExhaustedSample() }
+}
+
+@PreviewTest
+@Preview(name = "UsageSpendProvidedExhausted Tonal Dark", showBackground = true)
+@Composable
+fun UsageSpendProvidedExhaustedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { UsageSpendProvidedExhaustedSample() }
 }
 

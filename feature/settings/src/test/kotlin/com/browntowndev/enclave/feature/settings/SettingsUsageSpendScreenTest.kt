@@ -17,6 +17,30 @@ class SettingsUsageSpendScreenTest {
     @RegisterExtension
     val composeExtension = ComposeRuleExtension()
 
+    // Mirrors the mapper: the meter exists only for the current month.
+    private fun providedSuccess(selectedPeriod: UsagePeriodUi) =
+        ProvidedUsageSectionUi.Success(
+            planLabel = "freeAccess",
+            allowanceLabel = "$50",
+            usedLabel = "$15.75",
+            remainingLabel = "$33.5",
+            tokensLabel = "$12.5",
+            computeLabel = "$3.25",
+            reservedLabel = "$0.75",
+            meter =
+                if (selectedPeriod == UsagePeriodUi.CURRENT_MONTH) {
+                    ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                        fillFraction = 0.33f,
+                        headlineLabel = "$16.5 of $50 this period",
+                        periodLabel = "Resets Jan 1, 2027",
+                        statusLabel = null,
+                        state = ProvidedUsageMeterStateUi.NORMAL,
+                    )
+                } else {
+                    null
+                },
+        )
+
     @Test
     fun `TEL_007 settings lifetime view shows provider spend totals`() {
         composeExtension.setContent {
@@ -62,16 +86,7 @@ class SettingsUsageSpendScreenTest {
                             isVisible = true,
                             selectedPeriod = UsagePeriodUi.CURRENT_MONTH,
                             totalCostLabel = "$0.006700",
-                            providedUsage =
-                                ProvidedUsageSectionUi.Success(
-                                    planLabel = "freeAccess",
-                                    allowanceLabel = "$50",
-                                    usedLabel = "$15.75",
-                                    remainingLabel = "$33.5",
-                                    tokensLabel = "$12.5",
-                                    computeLabel = "$3.25",
-                                    reservedLabel = "$0.75",
-                                ),
+                            providedUsage = providedSuccess(UsagePeriodUi.CURRENT_MONTH),
                         ),
                     onDismiss = {},
                 )
@@ -79,10 +94,38 @@ class SettingsUsageSpendScreenTest {
         }
 
         composeExtension.onNodeWithTag("usage_spend_provided").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_provided_meter").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_provided_headline").assertExists()
         composeExtension.onNodeWithTag("telemetry_metric_provided_tokens").assertExists()
         composeExtension.onNodeWithTag("telemetry_metric_provided_compute").assertExists()
+        composeExtension.onNodeWithTag("telemetry_metric_provided_reserved").assertExists()
         composeExtension.onNodeWithText("Enclave Cloud pool (monthly)").assertExists()
+        composeExtension.onNodeWithText("$16.5 of $50 this period").assertExists()
+        composeExtension.onNodeWithText("Resets Jan 1, 2027").assertExists()
         composeExtension.onNodeWithText("$33.5").assertExists()
+        composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
+    }
+
+    @Test
+    fun `ENC-578 lifetime tab shows provided totals without meter`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                UsageSpendBottomSheet(
+                    state =
+                        UsageSpendSheetUiState(
+                            isVisible = true,
+                            selectedPeriod = UsagePeriodUi.LIFETIME,
+                            totalCostLabel = "$0.006700",
+                            providedUsage = providedSuccess(UsagePeriodUi.LIFETIME),
+                        ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithTag("usage_spend_provided").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_provided_meter").assertDoesNotExist()
+        composeExtension.onNodeWithText("$16.5 of $50 this period").assertDoesNotExist()
         composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
     }
 
