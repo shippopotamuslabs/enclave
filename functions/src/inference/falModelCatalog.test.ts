@@ -8,6 +8,7 @@ import { handleByokCredentialEnroll } from './byokVault';
 import {
     deriveFalModelDescriptor,
     FAL_MODELS_API_URL,
+    FalCatalogUpstreamCause,
     FalModelCatalogDeps,
     fetchAllFalModelDescriptors,
     handleFalModelCatalogRequest,
@@ -930,5 +931,113 @@ describe('fetchAllFalModelDescriptors (ENC-1101)', () => {
         if (result.kind !== 'error') return;
         expect(result.reason).to.equal('catalog_invalid_json');
         expect(calls).to.equal(2);
+    });
+
+    it('attaches a bounded upstream body snippet to the cause on an immediate 400', async () => {
+        const detail = 'cursor=cursor-2 is not valid for this listing';
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(JSON.stringify({ detail }), { status: 400 })) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(400);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        const cause = result.cause as FalCatalogUpstreamCause;
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.be.a('string').and.include(detail);
+    });
+
+    it('attaches the final attempt body snippet after retries are exhausted', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 1,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return new Response(`transient-${calls}`, { status: 503 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(503);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        expect(calls).to.equal(2);
+        const cause = result.cause as FalCatalogUpstreamCause;
+        expect(cause.status).to.equal(503);
+        expect(cause.body).to.equal('transient-2');
+    });
+
+    it('still returns a clean upstream error when the error body cannot be read', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                ({
+                    status: 400,
+                    headers: new Headers(),
+                    body: {
+                        getReader: () => ({
+                            read: async () => {
+                                throw new TypeError('stream exploded');
+                            },
+                            cancel: async () => undefined,
+                            releaseLock: () => undefined,
+                        }),
+                    },
+                }) as unknown as Response) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(400);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        const cause = result.cause as FalCatalogUpstreamCause;
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.equal(undefined);
+    });
+
+    it('bounds the snippet read itself and stops before draining a large error body', async () => {
+        const totalChunks = 100;
+        const chunkChars = 100;
+        let pulls = 0;
+        let cancelled = false;
+        const encoder = new TextEncoder();
+        const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                pulls += 1;
+                if (pulls <= totalChunks) {
+                    controller.enqueue(encoder.encode('a'.repeat(chunkChars)));
+                } else {
+                    controller.close();
+                }
+            },
+            cancel() {
+                cancelled = true;
+            },
+        });
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                ({ status: 400, headers: new Headers(), body }) as unknown as Response) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(400);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        const cause = result.cause as FalCatalogUpstreamCause;
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.be.a('string');
+        expect((cause.body as string).length).to.equal(1_000);
+        expect(cause.body).to.match(/^a{1000}$/);
+        // The cap is 1000 chars at 100 chars per chunk, so at most a
+        // few chunks past 10 may be pulled; the stream must not be
+        // drained (100 chunks available).
+        expect(pulls).to.be.lessThan(totalChunks);
+        expect(pulls).to.be.lessThanOrEqual(12);
+        expect(cancelled).to.equal(true);
     });
 });
