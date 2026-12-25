@@ -160,9 +160,9 @@ function parsePricingEntry(value: unknown): FalPricingEntry | undefined {
     ) {
         return undefined;
     }
-    const billingUnit = nonEmptyString(value.billingUnit);
-    const currency = nonEmptyString(value.currency);
-    if (!billingUnit || !currency) {
+    const billingUnit = nonEmptyString(value.billingUnit)?.toLowerCase();
+    const currency = nonEmptyString(value.currency)?.toUpperCase();
+    if (!billingUnit || !currency || currency !== 'USD') {
         return undefined;
     }
     return { kind: value.kind, unitPriceMicroUsd, billingUnit, currency };
@@ -318,7 +318,7 @@ export function createStoragePricingBlobStore(
                 kind: 'ok',
                 blob: {
                     builtAt: parsed.builtAt,
-                    modelCount: finiteOrUndefined(parsed.modelCount) ?? Object.keys(entries).length,
+                    modelCount: Object.keys(entries).length,
                     entries,
                 },
             };
