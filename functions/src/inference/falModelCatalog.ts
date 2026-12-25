@@ -47,7 +47,9 @@ import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 
 export const FAL_MODELS_API_URL = 'https://api.fal.ai/v1/models';
 const FAL_CATALOG_TIMEOUT_MS = 30_000;
-const DEFAULT_LIST_LIMIT = 50;
+// Fal caps the expanded (openapi-3.0) models query at limit 10.
+// Live 2026-12-25: {"error":{"type":"validation_error","message":"Requested limit 50 exceeds maximum of 10 for this query"}}
+const DEFAULT_LIST_LIMIT = 10;
 const MAX_LIST_LIMIT = 100;
 const MAX_CATEGORY_CHARS = 64;
 const MAX_CURSOR_CHARS = 512;
@@ -749,7 +751,9 @@ export type FalCatalogFetchResult =
     | { kind: 'ok'; descriptors: FalModelDescriptor[] }
     | ({ kind: 'error' } & FalCatalogError);
 
-const FAL_CATALOG_MAX_PAGES = 200;
+// 600 pages at 10 models/page is 6000 models of headroom; the loop
+// still stops at has_more false.
+const FAL_CATALOG_MAX_PAGES = 600;
 const FAL_CATALOG_RETRY_BASE_MS = 250;
 const FAL_CATALOG_RETRY_MAX_MS = 5_000;
 const FAL_CATALOG_DEFAULT_MAX_RETRIES = 2;

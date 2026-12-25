@@ -593,6 +593,21 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         expect(fetch.calls[0].url).to.include('category=text-to-image');
     });
 
+    it('requests limit=10 upstream by default for a list request with an empty body (ENC-1101)', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ models: [kontextFixture()], has_more: false }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: {} }), res, deps);
+
+        expect(res.statusCode).to.equal(200);
+        expect(fetch.calls).to.have.lengthOf(1);
+        expect(fetch.calls[0].url).to.include('expand=openapi-3.0');
+        expect(fetch.calls[0].url).to.include('status=active');
+        expect(fetch.calls[0].url).to.include('limit=10');
+    });
+
     it('does not cache across requests (each call fetches live from fal)', async () => {
         const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
         fetch.responseFactory = () =>
@@ -791,8 +806,8 @@ describe('fetchAllFalModelDescriptors (ENC-1101)', () => {
         expect(urls).to.have.lengthOf(2);
         expect(urls[0]).to.include('expand=openapi-3.0');
         expect(urls[0]).to.include('status=active');
-        expect(urls[0]).to.include('limit=50');
-        expect(urls[1]).to.include('limit=50');
+        expect(urls[0]).to.include('limit=10');
+        expect(urls[1]).to.include('limit=10');
         expect(urls[1]).to.include('cursor=cursor-2');
     });
 
