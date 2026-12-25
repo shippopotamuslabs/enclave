@@ -2,10 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -184,6 +187,78 @@ class SettingsRepositoryImplTest {
             apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
 
             assertTrue(repository.settingsFlow.first().cacPasswordPresent)
+        }
+
+    // ENC-568: enrolled search presence comes from the single vault-marker
+    // derivation over the credential store; a legacy device-key value in a
+    // search alias does not read as present.
+    @Test
+    fun `search presence derives from the vault marker in the credential store`() =
+        runTest {
+            val scope = backgroundScope
+            val dataStore = createDataStore(scope)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val apiKeyManager = testApiKeyManager(context, scope, "settings_impl_search_presence_prefs")
+            val repository =
+                SettingsRepositoryImpl(
+                    dataStore = dataStore,
+                    apiKeyManager = apiKeyManager,
+                )
+
+            val initial = repository.settingsFlow.first()
+            assertFalse(initial.tavilyKeyPresent)
+            assertNull(initial.tavilyVaultCredentialId)
+
+            apiKeyManager.save(
+                ApiKeyManager.TAVILY_SEARCH_ALIAS,
+                ByokVaultCredentialMarker.aliasFor("cred-tavily-9"),
+            )
+            apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, "legacy-exa-key")
+
+            val settings = repository.settingsFlow.first()
+            assertTrue(settings.tavilyKeyPresent)
+            assertEquals("cred-tavily-9", settings.tavilyVaultCredentialId)
+            assertFalse(settings.exaKeyPresent)
+            assertNull(settings.exaVaultCredentialId)
+            assertFalse(settings.xApiKeyPresent)
+            assertNull(settings.xVaultCredentialId)
+        }
+
+    @Test
+    fun `save and clear search keys write no DataStore presence boolean`() =
+        runTest {
+            val scope = backgroundScope
+            val dataStore = createDataStore(scope)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val apiKeyManager = testApiKeyManager(context, scope, "settings_impl_search_write_prefs")
+            val repository =
+                SettingsRepositoryImpl(
+                    dataStore = dataStore,
+                    apiKeyManager = apiKeyManager,
+                )
+
+            repository.saveTavilyApiKey(ByokVaultCredentialMarker.aliasFor("cred-tavily-9"))
+            repository.saveExaApiKey(ByokVaultCredentialMarker.aliasFor("cred-exa-9"))
+            repository.saveXApiKey(ByokVaultCredentialMarker.aliasFor("cred-x-9"))
+
+            val saved = repository.settingsFlow.first()
+            assertTrue(saved.tavilyKeyPresent)
+            assertTrue(saved.exaKeyPresent)
+            assertTrue(saved.xApiKeyPresent)
+
+            val preferences = dataStore.data.first()
+            assertFalse(preferences.contains(booleanPreferencesKey("settings_tavily_key_present")))
+            assertFalse(preferences.contains(booleanPreferencesKey("settings_exa_key_present")))
+            assertFalse(preferences.contains(booleanPreferencesKey("settings_x_api_key_present")))
+
+            repository.clearTavilyApiKey()
+            repository.clearExaApiKey()
+            repository.clearXApiKey()
+
+            val cleared = repository.settingsFlow.first()
+            assertFalse(cleared.tavilyKeyPresent)
+            assertFalse(cleared.exaKeyPresent)
+            assertFalse(cleared.xApiKeyPresent)
         }
 
     private fun createRepository(scope: CoroutineScope): SettingsRepositoryImpl {

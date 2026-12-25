@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.config.byokSearchPresence
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,26 +110,40 @@ class FakeSettingsPort : SettingsPort {
         _settingsFlow.value = _settingsFlow.value.copy(backgroundInferenceEnabled = enabled)
     }
 
+    // ENC-568: presence mirrors the production single derivation — the
+    // stored value counts as present only when it is a vault marker.
     override suspend fun saveTavilyApiKey(apiKey: String) {
         if (shouldThrowOnSaveTavilyApiKey) throw RuntimeException("Simulated error")
         saveTavilyApiKeyCallCount++
         lastSavedTavilyApiKey = apiKey
-        _settingsFlow.value = _settingsFlow.value.copy(tavilyKeyPresent = apiKey.isNotBlank())
+        val presence = byokSearchPresence(apiKey)
+        _settingsFlow.value =
+            _settingsFlow.value.copy(
+                tavilyKeyPresent = presence.isPresent,
+                tavilyVaultCredentialId = presence.vaultCredentialId,
+            )
     }
 
     override suspend fun clearTavilyApiKey() {
         if (shouldThrowOnClearTavilyApiKey) throw RuntimeException("Simulated error")
         clearTavilyApiKeyCallCount++
         lastSavedTavilyApiKey = null
-        _settingsFlow.value = _settingsFlow.value.copy(tavilyKeyPresent = false)
+        _settingsFlow.value =
+            _settingsFlow.value.copy(tavilyKeyPresent = false, tavilyVaultCredentialId = null)
     }
 
     override suspend fun saveExaApiKey(apiKey: String) {
-        _settingsFlow.value = _settingsFlow.value.copy(exaKeyPresent = apiKey.isNotBlank())
+        val presence = byokSearchPresence(apiKey)
+        _settingsFlow.value =
+            _settingsFlow.value.copy(
+                exaKeyPresent = presence.isPresent,
+                exaVaultCredentialId = presence.vaultCredentialId,
+            )
     }
 
     override suspend fun clearExaApiKey() {
-        _settingsFlow.value = _settingsFlow.value.copy(exaKeyPresent = false)
+        _settingsFlow.value =
+            _settingsFlow.value.copy(exaKeyPresent = false, exaVaultCredentialId = null)
     }
 
     override suspend fun updateXSearchEnabled(enabled: Boolean) {
@@ -136,11 +151,17 @@ class FakeSettingsPort : SettingsPort {
     }
 
     override suspend fun saveXApiKey(apiKey: String) {
-        _settingsFlow.value = _settingsFlow.value.copy(xApiKeyPresent = apiKey.isNotBlank())
+        val presence = byokSearchPresence(apiKey)
+        _settingsFlow.value =
+            _settingsFlow.value.copy(
+                xApiKeyPresent = presence.isPresent,
+                xVaultCredentialId = presence.vaultCredentialId,
+            )
     }
 
     override suspend fun clearXApiKey() {
-        _settingsFlow.value = _settingsFlow.value.copy(xApiKeyPresent = false)
+        _settingsFlow.value =
+            _settingsFlow.value.copy(xApiKeyPresent = false, xVaultCredentialId = null)
     }
 
     override suspend fun updateShowSearchProviderSwitchAlert(show: Boolean) {

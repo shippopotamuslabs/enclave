@@ -131,6 +131,26 @@ fun byokSearchVaultProviderForServerId(serverId: String?): ByokSearchVaultProvid
 fun isByokVaultSearchEligible(vaultCredentialId: String?): Boolean = !vaultCredentialId.isNullOrBlank()
 
 /**
+ * The single presence derivation for an enrolled search credential
+ * (ENC-568): presence is read from the stored alias value alone — a
+ * `vaulted:<credentialId>` marker means the provider is enrolled and
+ * present; anything else (absent, blank, or a legacy device-key value
+ * from before enrollment) means not present. Settings storage derives
+ * both its present flag and its vault credential id from this one
+ * result, so no second presence write can drift from it.
+ */
+data class ByokSearchPresence(
+    val vaultCredentialId: String?,
+) {
+    val isPresent: Boolean
+        get() = vaultCredentialId != null
+}
+
+/** Derives [ByokSearchPresence] from one stored search alias value. */
+fun byokSearchPresence(storedAliasValue: String?): ByokSearchPresence =
+    ByokSearchPresence(ByokVaultCredentialMarker.vaultCredentialIdFromAlias(storedAliasValue.orEmpty()))
+
+/**
  * Server vault provider id the speech relay requires for a BYOK STT
  * session (ENC-1166; relay `expectedVaultProvider("stt")` in
  * `relay/src/vault.ts`). A vaulted credential enrolled for any other

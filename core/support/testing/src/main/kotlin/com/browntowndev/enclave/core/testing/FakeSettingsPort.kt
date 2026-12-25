@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.config.byokSearchPresence
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,19 +78,34 @@ class FakeSettingsPort(
 
     override suspend fun updateSearchProvider(provider: SearchProvider) = mutate { it.copy(searchProvider = provider) }
 
-    override suspend fun saveTavilyApiKey(apiKey: String) = mutate { it.copy(tavilyKeyPresent = apiKey.isNotBlank()) }
+    // ENC-568: presence mirrors the production single derivation — the
+    // stored value counts as present only when it is a vault marker.
+    override suspend fun saveTavilyApiKey(apiKey: String) =
+        mutate {
+            val presence = byokSearchPresence(apiKey)
+            it.copy(tavilyKeyPresent = presence.isPresent, tavilyVaultCredentialId = presence.vaultCredentialId)
+        }
 
-    override suspend fun clearTavilyApiKey() = mutate { it.copy(tavilyKeyPresent = false) }
+    override suspend fun clearTavilyApiKey() =
+        mutate { it.copy(tavilyKeyPresent = false, tavilyVaultCredentialId = null) }
 
-    override suspend fun saveExaApiKey(apiKey: String) = mutate { it.copy(exaKeyPresent = apiKey.isNotBlank()) }
+    override suspend fun saveExaApiKey(apiKey: String) =
+        mutate {
+            val presence = byokSearchPresence(apiKey)
+            it.copy(exaKeyPresent = presence.isPresent, exaVaultCredentialId = presence.vaultCredentialId)
+        }
 
-    override suspend fun clearExaApiKey() = mutate { it.copy(exaKeyPresent = false) }
+    override suspend fun clearExaApiKey() = mutate { it.copy(exaKeyPresent = false, exaVaultCredentialId = null) }
 
     override suspend fun updateXSearchEnabled(enabled: Boolean) = mutate { it.copy(xSearchEnabled = enabled) }
 
-    override suspend fun saveXApiKey(apiKey: String) = mutate { it.copy(xApiKeyPresent = apiKey.isNotBlank()) }
+    override suspend fun saveXApiKey(apiKey: String) =
+        mutate {
+            val presence = byokSearchPresence(apiKey)
+            it.copy(xApiKeyPresent = presence.isPresent, xVaultCredentialId = presence.vaultCredentialId)
+        }
 
-    override suspend fun clearXApiKey() = mutate { it.copy(xApiKeyPresent = false) }
+    override suspend fun clearXApiKey() = mutate { it.copy(xApiKeyPresent = false, xVaultCredentialId = null) }
 
     override suspend fun updateShowSearchProviderSwitchAlert(show: Boolean) = mutate { it.copy(showSearchProviderSwitchAlert = show) }
 

@@ -13,7 +13,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncry
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
-import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.config.ByokSearchPresence
+import com.browntowndev.enclave.domain.model.config.byokSearchPresence
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
@@ -59,10 +60,7 @@ class SettingsRepositoryImpl
             private val ALLOW_MEMORIES_KEY = booleanPreferencesKey("settings_allow_memories")
             private val SEARCH_ENABLED_KEY = booleanPreferencesKey("settings_search_enabled")
             private val SEARCH_PROVIDER_KEY = stringPreferencesKey("settings_search_provider")
-            private val TAVILY_KEY_PRESENT_KEY = booleanPreferencesKey("settings_tavily_key_present")
-            private val EXA_KEY_PRESENT_KEY = booleanPreferencesKey("settings_exa_key_present")
             private val X_SEARCH_ENABLED_KEY = booleanPreferencesKey("settings_x_search_enabled")
-            private val X_API_KEY_PRESENT_KEY = booleanPreferencesKey("settings_x_api_key_present")
             private val SHOW_SEARCH_PROVIDER_SWITCH_ALERT_KEY = booleanPreferencesKey("settings_show_search_provider_switch_alert")
             private val BACKGROUND_INFERENCE_ENABLED_KEY = booleanPreferencesKey("settings_background_inference_enabled")
             private val TRANSCRIPTION_MODE_KEY = stringPreferencesKey("settings_transcription_mode")
@@ -79,17 +77,22 @@ class SettingsRepositoryImpl
                 booleanPreferencesKey(SettingsPreferenceKeys.CAC_MCP_PASSWORD_PRESENT)
         }
 
-        // ENC-1162: a search alias holding the vault marker carries no device
-        // key; surface its vault credential id so routing can pick the proxy
-        // BYOK branch. Real keys and missing values both yield null.
-        private fun searchVaultCredentialId(alias: String): String? =
-            apiKeyManager.get(alias)?.let { ByokVaultCredentialMarker.vaultCredentialIdFromAlias(it) }
+        // ENC-568: the one presence derivation for enrolled search
+        // providers. Both the present flag and the vault credential id
+        // (ENC-1162, for the proxy BYOK branch) come from this single
+        // read of the stored alias value; no DataStore presence boolean
+        // is written or read for these providers anymore.
+        private fun searchPresence(alias: String): ByokSearchPresence =
+            byokSearchPresence(apiKeyManager.get(alias))
 
         override val settingsFlow: Flow<SettingsData> =
             dataStore.data
                 .onEach { preferences ->
                     delegate.repairLegacySettings(preferences)
                 }.map { preferences ->
+                    val tavilyPresence = searchPresence(ApiKeyManager.TAVILY_SEARCH_ALIAS)
+                    val exaPresence = searchPresence(ApiKeyManager.EXA_SEARCH_ALIAS)
+                    val xPresence = searchPresence(ApiKeyManager.X_SEARCH_ALIAS)
                     SettingsData(
                         theme =
                             preferences[THEME_KEY]?.let { name ->
@@ -123,19 +126,13 @@ class SettingsRepositoryImpl
                                     SearchProvider.TAVILY
                                 }
                             } ?: SearchProvider.TAVILY,
-                        tavilyKeyPresent =
-                            preferences[TAVILY_KEY_PRESENT_KEY]
-                                ?: apiKeyManager.has(ApiKeyManager.TAVILY_SEARCH_ALIAS),
-                        exaKeyPresent =
-                            preferences[EXA_KEY_PRESENT_KEY]
-                                ?: apiKeyManager.has(ApiKeyManager.EXA_SEARCH_ALIAS),
+                        tavilyKeyPresent = tavilyPresence.isPresent,
+                        exaKeyPresent = exaPresence.isPresent,
                         xSearchEnabled = preferences[X_SEARCH_ENABLED_KEY] ?: false,
-                        xApiKeyPresent =
-                            preferences[X_API_KEY_PRESENT_KEY]
-                                ?: apiKeyManager.has(ApiKeyManager.X_SEARCH_ALIAS),
-                        tavilyVaultCredentialId = searchVaultCredentialId(ApiKeyManager.TAVILY_SEARCH_ALIAS),
-                        exaVaultCredentialId = searchVaultCredentialId(ApiKeyManager.EXA_SEARCH_ALIAS),
-                        xVaultCredentialId = searchVaultCredentialId(ApiKeyManager.X_SEARCH_ALIAS),
+                        xApiKeyPresent = xPresence.isPresent,
+                        tavilyVaultCredentialId = tavilyPresence.vaultCredentialId,
+                        exaVaultCredentialId = exaPresence.vaultCredentialId,
+                        xVaultCredentialId = xPresence.vaultCredentialId,
                         showSearchProviderSwitchAlert = preferences[SHOW_SEARCH_PROVIDER_SWITCH_ALERT_KEY] ?: true,
                         backgroundInferenceEnabled = preferences[BACKGROUND_INFERENCE_ENABLED_KEY] ?: true,
                         onboardingCompleted = preferences[ONBOARDING_COMPLETED_KEY] ?: false,
@@ -225,34 +222,24 @@ class SettingsRepositoryImpl
             searchToolSettingsSyncQueue?.markPendingSync()
         }
 
+        // ENC-568: presence for enrolled search providers is derived on
+        // read from the stored alias value (see `searchPresence`), so the
+        // credential store write below is the only write; there is no
+        // second DataStore presence write to keep in sync.
         override suspend fun saveTavilyApiKey(apiKey: String) {
-            val normalizedKey = apiKey.trim()
-            apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, normalizedKey)
-            dataStore.edit { preferences ->
-                preferences[TAVILY_KEY_PRESENT_KEY] = normalizedKey.isNotBlank()
-            }
+            apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, apiKey.trim())
         }
 
         override suspend fun clearTavilyApiKey() {
             apiKeyManager.delete(ApiKeyManager.TAVILY_SEARCH_ALIAS)
-            dataStore.edit { preferences ->
-                preferences[TAVILY_KEY_PRESENT_KEY] = false
-            }
         }
 
         override suspend fun saveExaApiKey(apiKey: String) {
-            val normalizedKey = apiKey.trim()
-            apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, normalizedKey)
-            dataStore.edit { preferences ->
-                preferences[EXA_KEY_PRESENT_KEY] = normalizedKey.isNotBlank()
-            }
+            apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, apiKey.trim())
         }
 
         override suspend fun clearExaApiKey() {
             apiKeyManager.delete(ApiKeyManager.EXA_SEARCH_ALIAS)
-            dataStore.edit { preferences ->
-                preferences[EXA_KEY_PRESENT_KEY] = false
-            }
         }
 
         override suspend fun updateXSearchEnabled(enabled: Boolean) {
@@ -263,18 +250,11 @@ class SettingsRepositoryImpl
         }
 
         override suspend fun saveXApiKey(apiKey: String) {
-            val normalizedKey = apiKey.trim()
-            apiKeyManager.save(ApiKeyManager.X_SEARCH_ALIAS, normalizedKey)
-            dataStore.edit { preferences ->
-                preferences[X_API_KEY_PRESENT_KEY] = normalizedKey.isNotBlank()
-            }
+            apiKeyManager.save(ApiKeyManager.X_SEARCH_ALIAS, apiKey.trim())
         }
 
         override suspend fun clearXApiKey() {
             apiKeyManager.delete(ApiKeyManager.X_SEARCH_ALIAS)
-            dataStore.edit { preferences ->
-                preferences[X_API_KEY_PRESENT_KEY] = false
-            }
         }
 
         override suspend fun updateShowSearchProviderSwitchAlert(show: Boolean) {

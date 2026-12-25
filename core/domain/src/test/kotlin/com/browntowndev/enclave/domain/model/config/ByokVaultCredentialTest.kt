@@ -45,6 +45,23 @@ class ByokVaultCredentialTest {
         assertFalse(creds.isByokVaulted)
     }
 
+    // ENC-568: the single search-presence derivation.
+    @Test
+    fun `search presence is present exactly when the stored value is a vault marker`() {
+        val enrolled = byokSearchPresence(ByokVaultCredentialMarker.aliasFor("cred-42"))
+        assertTrue(enrolled.isPresent)
+        assertEquals("cred-42", enrolled.vaultCredentialId)
+    }
+
+    @Test
+    fun `search presence is absent for missing blank and legacy device values`() {
+        assertFalse(byokSearchPresence(null).isPresent)
+        assertFalse(byokSearchPresence("").isPresent)
+        assertFalse(byokSearchPresence("vaulted:").isPresent)
+        assertFalse(byokSearchPresence("legacy-device-key").isPresent)
+        assertNull(byokSearchPresence("legacy-device-key").vaultCredentialId)
+    }
+
     @Test
     fun `blank vault id does not read as vaulted`() {
         assertNull(ByokVaultCredentialMarker.vaultCredentialIdFromAlias("vaulted:"))
