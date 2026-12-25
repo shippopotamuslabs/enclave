@@ -8,22 +8,22 @@ import type {
   ByokVaultCredentialRecord,
   ByokVaultStore,
 } from "../../functions/src/inference/byokVaultStore";
-import { createFakeKmsEnvelopeClient } from "../../functions/src/inference/byokTestFakes";
+import {
+  InMemoryByokVaultStore,
+  createFakeKmsEnvelopeClient,
+  delegatingByokVaultStore,
+} from "../../functions/src/inference/byokTestFakes";
 import { createVaultKeyLoader, expectedVaultProvider } from "./vault";
 
 /** Functions' own fake KMS: real AES-GCM roundtrip under a test master key. */
 const fakeKms = createFakeKmsEnvelopeClient(Buffer.alloc(32, 7));
 
 function fakeStore(records: Map<string, ByokVaultCredentialRecord>): ByokVaultStore {
-  return {
-    async put() {},
+  return delegatingByokVaultStore(new InMemoryByokVaultStore(), {
     async get(_uid, id) {
       return records.get(id);
     },
-    async delete() {
-      return false;
-    },
-  };
+  });
 }
 
 async function recordFor(provider: ByokVaultCredentialRecord["provider"], apiKey: string) {
@@ -64,16 +64,15 @@ test("provider mismatch and missing credential both return undefined", async () 
 });
 
 test("a throwing store.get maps to undefined (credential_not_found path), not a throw", async () => {
-  const throwingStore: ByokVaultStore = {
-    async put() {},
-    async get() {
-      // e.g. the Firestore SDK rejecting an odd-segment doc id.
-      throw new Error("Invalid document reference. ...");
+  const throwingStore: ByokVaultStore = delegatingByokVaultStore(
+    new InMemoryByokVaultStore(),
+    {
+      async get() {
+        // e.g. the Firestore SDK rejecting an odd-segment doc id.
+        throw new Error("Invalid document reference. ...");
+      },
     },
-    async delete() {
-      return false;
-    },
-  };
+  );
   const load = createVaultKeyLoader({ store: throwingStore, kms: fakeKms });
   assert.equal(await load("uid-1", "../../x", "stt"), undefined);
 });
