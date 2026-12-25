@@ -61,7 +61,7 @@ class LiveProvidedCatalogRepositoryImpl
         override val catalog: StateFlow<List<ProvidedRosterModel>> = catalogFlow.asStateFlow()
 
         private val inFlightLock = Any()
-        private var inFlight: CompletableDeferred<Unit>? = null
+        private var inFlight: CompletableDeferred<Boolean>? = null
         private var inFlightIsForced: Boolean = false
         private var lastSuccessfulFetchMillis: Long? = null
         private var generation: Long = 0
@@ -73,36 +73,51 @@ class LiveProvidedCatalogRepositoryImpl
         internal var minRefreshIntervalMillis: Long = MIN_REFRESH_INTERVAL_MILLIS
 
         private data class RefreshClaim(
-            val deferred: CompletableDeferred<Unit>,
+            val deferred: CompletableDeferred<Boolean>,
             val owner: Boolean,
             val generation: Long,
             val needsForcedFollowUp: Boolean = false,
         )
 
-        override suspend fun refresh(forceRefresh: Boolean) {
+        /** Outcome of awaiting a coalesced fetch: retry as owner, or the fetch result. */
+        private data class AwaitOutcome(
+            val retryAsOwner: Boolean,
+            val succeeded: Boolean,
+        )
+
+        override suspend fun refresh(forceRefresh: Boolean): Boolean {
             var retried = false
             while (true) {
-                val claim = claimRefreshSlot(forceRefresh) ?: return
+                // Cooldown skip: no fetch ran, so success is just Loaded-ness
+                // (ENC-1075 R2-7).
+                val claim = claimRefreshSlot(forceRefresh) ?: return stateFlow.value is ProvidedCatalogLoadState.Loaded
                 if (claim.owner) {
-                    runOwnedFetch(claim, forceRefresh)
-                    return
+                    return runOwnedFetch(claim, forceRefresh)
                 }
-                val retryAsOwner = awaitClaimedFetch(claim)
-                if (claim.needsForcedFollowUp) {
-                    retried = false
-                    continue
-                }
-                if (!retryAsOwner || retried) return
-                retried = true
+                val awaited = awaitClaimedFetch(claim)
+                val retryLoop =
+                    when {
+                        claim.needsForcedFollowUp -> {
+                            retried = false
+                            true
+                        }
+                        awaited.retryAsOwner && retried -> return stateFlow.value is ProvidedCatalogLoadState.Loaded
+                        awaited.retryAsOwner -> {
+                            retried = true
+                            true
+                        }
+                        // Coalesced callers share the in-flight fetch's outcome.
+                        else -> return awaited.succeeded
+                    }
+                if (retryLoop) continue
             }
         }
 
-        private suspend fun awaitClaimedFetch(claim: RefreshClaim): Boolean =
+        private suspend fun awaitClaimedFetch(claim: RefreshClaim): AwaitOutcome =
             try {
-                claim.deferred.await()
-                false
+                AwaitOutcome(retryAsOwner = false, succeeded = claim.deferred.await())
             } catch (error: CancellationException) {
-                if (currentCoroutineContext().isActive) true else throw error
+                if (currentCoroutineContext().isActive) AwaitOutcome(retryAsOwner = true, succeeded = false) else throw error
             }
 
         private fun claimRefreshSlot(forceRefresh: Boolean): RefreshClaim? =
@@ -122,7 +137,7 @@ class LiveProvidedCatalogRepositoryImpl
                             stateFlow.value = ProvidedCatalogLoadState.Loading
                         }
                         inFlightIsForced = forceRefresh
-                        CompletableDeferred<Unit>()
+                        CompletableDeferred<Boolean>()
                             .also { inFlight = it }
                             .let { RefreshClaim(it, owner = true, generation = generation) }
                     }
@@ -132,10 +147,11 @@ class LiveProvidedCatalogRepositoryImpl
         private suspend fun runOwnedFetch(
             claim: RefreshClaim,
             forceRefresh: Boolean,
-        ) {
+        ): Boolean {
             var cancellation: CancellationException? = null
+            var succeeded = false
             try {
-                fetchCatalog(claim.generation, forceRefresh)
+                succeeded = fetchCatalog(claim.generation, forceRefresh)
             } catch (error: CancellationException) {
                 cancellation = error
                 throw error
@@ -161,9 +177,10 @@ class LiveProvidedCatalogRepositoryImpl
                 if (cancellation != null) {
                     claim.deferred.completeExceptionally(cancellation)
                 } else {
-                    claim.deferred.complete(Unit)
+                    claim.deferred.complete(succeeded)
                 }
             }
+            return succeeded
         }
 
         override suspend fun clear() {
@@ -176,7 +193,7 @@ class LiveProvidedCatalogRepositoryImpl
                     stateFlow.value = ProvidedCatalogLoadState.SignedOut
                     inFlight.also { inFlight = null }
                 }
-            detached?.complete(Unit)
+            detached?.complete(false)
         }
 
         private fun isInCooldownLocked(): Boolean {
@@ -199,12 +216,12 @@ class LiveProvidedCatalogRepositoryImpl
         private suspend fun fetchCatalog(
             capturedGeneration: Long,
             forceRefresh: Boolean,
-        ) {
-            val request = buildAuthorizedRequest(capturedGeneration, forceRefresh) ?: return
+        ): Boolean {
+            val request = buildAuthorizedRequest(capturedGeneration, forceRefresh) ?: return false
             val (status, text) = ProvidedHttpSupport.executeText(okHttpClient, request)
             if (status !in SUCCESS_RANGE) {
                 handleHttpFailure(capturedGeneration, status, text)
-                return
+                return false
             }
             val parsed = parseModels(text, loggingPort, TAG)
             if (parsed == null || parsed.models.isEmpty() || parsed.skippedRows > 0) {
@@ -212,9 +229,9 @@ class LiveProvidedCatalogRepositoryImpl
                     capturedGeneration,
                     ProvidedCatalogLoadState.Failed(ProvidedCatalogFailureReason.MALFORMED_PAYLOAD),
                 )
-                return
+                return false
             }
-            synchronized(inFlightLock) {
+            return synchronized(inFlightLock) {
                 if (generation == capturedGeneration) {
                     catalogFlow.value = parsed.models
                     stateFlow.value =
@@ -223,6 +240,9 @@ class LiveProvidedCatalogRepositoryImpl
                             builtAtMillis = parsed.builtAtMillis,
                         )
                     lastSuccessfulFetchMillis = clockMillis()
+                    true
+                } else {
+                    false
                 }
             }
         }

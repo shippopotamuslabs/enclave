@@ -55,56 +55,68 @@ internal class SettingsAssignmentsDelegate
             }
         }
 
+        /** Applies [transform] and clears any blocked message in one atomic update (ENC-1075 R2-6). */
+        private fun updateEnabledModelsTransient(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            transform: (EnabledModelsTransientState) -> EnabledModelsTransientState,
+        ) {
+            enabledModelsTransient.update { transform(it).copy(blockedMessage = null) }
+        }
+
         fun onModelConfigurationTabChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             tab: ModelConfigurationTabUi,
-        ) {
-            enabledModelsTransient.update { it.copy(tab = tab, blockedMessage = null) }
-        }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(tab = tab) }
 
         fun onEnabledModelsSearchQueryChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             query: String,
-        ) {
-            enabledModelsTransient.update { it.copy(searchQuery = query, blockedMessage = null) }
-        }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(searchQuery = query) }
 
         fun onEnabledModelsLabChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             lab: String?,
-        ) {
-            enabledModelsTransient.update { it.copy(selectedLab = lab, blockedMessage = null) }
-        }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(selectedLab = lab) }
 
         fun onEnabledModelsAvailableOnlyChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             availableOnly: Boolean,
-        ) {
-            enabledModelsTransient.update { it.copy(availableOnly = availableOnly, blockedMessage = null) }
-        }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(availableOnly = availableOnly) }
 
-        /** Sets the Enabled Models sort field and direction from the sort sheet (ENC-1075). */
+        /** Sets the Enabled Models sort option from the sort sheet (ENC-1075). */
         fun onEnabledModelsSortSelection(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-            sort: EnabledModelsSortUi,
-            direction: EnabledModelsSortDirectionUi,
-        ) {
-            enabledModelsTransient.update {
-                it.copy(sort = sort, sortDirection = direction, blockedMessage = null)
-            }
-        }
+            option: EnabledModelsSortOptionUi,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(sortOption = option) }
 
-        fun onRetryEnabledModelsCatalog(scope: CoroutineScope) {
-            refreshEnabledModelsCatalog(scope, forceRefresh = false, handlerTag = "settings.enabledModels.retryCatalog")
+        fun onRetryEnabledModelsCatalog(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+        ) {
+            refreshEnabledModelsCatalog(
+                scope,
+                enabledModelsTransient,
+                forceRefresh = false,
+                handlerTag = "settings.enabledModels.retryCatalog",
+            )
         }
 
         /** Force-refreshes the live catalog behind the Last fetched line (ENC-1075). */
-        fun onRefreshEnabledModelsCatalog(scope: CoroutineScope) {
-            refreshEnabledModelsCatalog(scope, forceRefresh = true, handlerTag = "settings.enabledModels.refreshCatalog")
+        fun onRefreshEnabledModelsCatalog(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+        ) {
+            refreshEnabledModelsCatalog(
+                scope,
+                enabledModelsTransient,
+                forceRefresh = true,
+                handlerTag = "settings.enabledModels.refreshCatalog",
+            )
         }
 
         private fun refreshEnabledModelsCatalog(
             scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             forceRefresh: Boolean,
             handlerTag: String,
         ) {
@@ -116,7 +128,17 @@ internal class SettingsAssignmentsDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
+                val refreshed =
+                    assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
+                // The port never throws on a transport failure and keeps the
+                // Loaded catalog, so a forced refresh must surface its
+                // outcome here (ENC-1075 R2-7). Retry from Failed keeps its
+                // existing behavior: the failed card already explains it.
+                if (forceRefresh && !refreshed) {
+                    enabledModelsTransient.update {
+                        it.copy(blockedMessage = ENABLED_MODELS_REFRESH_FAILED_MESSAGE)
+                    }
+                }
             }
         }
 

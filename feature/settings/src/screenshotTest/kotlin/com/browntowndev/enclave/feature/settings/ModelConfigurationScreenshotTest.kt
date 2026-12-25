@@ -286,9 +286,8 @@ private fun EnabledModelsVariantSample(state: EnabledModelsUiState) {
 private fun EnabledModelsSortSample() {
     EnclaveStagedSheet {
         EnabledModelsSortContent(
-            sort = previewSortNameDescendingState.sort,
-            direction = previewSortNameDescendingState.sortDirection,
-            onSelect = { _, _ -> },
+            sortOption = previewSortNameDescendingState.sortOption,
+            onSelect = {},
             onDismiss = {},
         )
     }

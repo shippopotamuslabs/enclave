@@ -31,7 +31,6 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -491,8 +490,7 @@ class ModelConfigurationViewModelTest {
             seedBlockedGpt5Assignment()
 
             viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
-                sort = EnabledModelsSortUi.PRICE,
-                direction = EnabledModelsSortDirectionUi.ASCENDING,
+                EnabledModelsSortOptionUi.PRICE_ASCENDING,
             )
             advanceUntilIdle()
 
@@ -500,43 +498,36 @@ class ModelConfigurationViewModelTest {
         }
 
     @Test
-    fun `sort selection sets field and direction`() =
+    fun `sort selection sets the option`() =
         runTest {
             viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
-                sort = EnabledModelsSortUi.CONTEXT,
-                direction = EnabledModelsSortDirectionUi.DESCENDING,
+                EnabledModelsSortOptionUi.CONTEXT_DESCENDING,
             )
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
-            assertEquals(EnabledModelsSortUi.CONTEXT, section.sort)
-            assertEquals(EnabledModelsSortDirectionUi.DESCENDING, section.sortDirection)
+            assertEquals(EnabledModelsSortOptionUi.CONTEXT_DESCENDING, section.sortOption)
         }
 
     @Test
-    fun `sort selection replaces both field and direction`() =
+    fun `sort selection replaces the previous option`() =
         runTest {
             viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
-                sort = EnabledModelsSortUi.NAME,
-                direction = EnabledModelsSortDirectionUi.DESCENDING,
+                EnabledModelsSortOptionUi.NAME_DESCENDING,
             )
             advanceUntilIdle()
             assertEquals(
-                EnabledModelsSortDirectionUi.DESCENDING,
-                viewModel.uiState.value.enabledModels.sortDirection,
+                EnabledModelsSortOptionUi.NAME_DESCENDING,
+                viewModel.uiState.value.enabledModels.sortOption,
             )
-            assertEquals(EnabledModelsSortUi.NAME, viewModel.uiState.value.enabledModels.sort)
 
             viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
-                sort = EnabledModelsSortUi.PRICE,
-                direction = EnabledModelsSortDirectionUi.ASCENDING,
+                EnabledModelsSortOptionUi.PRICE_ASCENDING,
             )
             advanceUntilIdle()
-            val section = viewModel.uiState.value.enabledModels
-            assertEquals(EnabledModelsSortUi.PRICE, section.sort)
             assertEquals(
-                EnabledModelsSortDirectionUi.ASCENDING,
-                section.sortDirection,
+                EnabledModelsSortOptionUi.PRICE_ASCENDING,
+                viewModel.uiState.value.enabledModels.sortOption,
             )
         }
 
@@ -582,20 +573,25 @@ class ModelConfigurationViewModelTest {
 
             assertEquals(refreshCallsBefore + 1, liveCatalogPort.refreshCalls)
             assertTrue(liveCatalogPort.lastForceRefresh)
+            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
-    fun `refresh catalog failure surfaces through the error handler`() =
+    fun `failed refresh outcome shows the refresh failure message`() =
         runTest {
-            liveCatalogPort.nextRefreshFailure = RuntimeException("refresh boom")
+            // Production never throws on a transport failure; it returns a
+            // failure outcome and keeps the Loaded catalog (ENC-1075 R2-7).
+            liveCatalogPort.nextRefreshSucceeds = false
 
             viewModel.enabledModelsHandlers.onRefreshEnabledModelsCatalog()
             advanceUntilIdle()
 
-            val request = errorHandler.handledRequests.single()
-            assertEquals("settings.enabledModels.refreshCatalog", request.operationName)
-            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(
+                "Could not refresh models. Check your connection and try again.",
+                viewModel.uiState.value.enabledModels.blockedMessage,
+            )
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     private fun liteRtAsset(): LocalModelAsset =

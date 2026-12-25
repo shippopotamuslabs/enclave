@@ -126,9 +126,14 @@ internal fun buildEnabledModelsUiState(
     // from the live catalog endpoints, which only Provided rows carry, so
     // BYOK/Local rows stay visible under it. Search and sort apply to all
     // three subsections (ENC-1045 R1).
+    // A selected lab absent from the current roster no longer filters
+    // anything (ENC-1075 R2-11): the transient preference is kept, so it
+    // applies again if the lab reappears in a later catalog.
+    val labs = rows.map { it.ui.lab }.distinct().sorted()
+    val effectiveLab = transient.selectedLab?.takeIf { it in labs }
     val filtered =
         rows.filter { row ->
-            (transient.selectedLab == null || row.ui.lab == transient.selectedLab) &&
+            (effectiveLab == null || row.ui.lab == effectiveLab) &&
                 (!transient.availableOnly || row.hasUsableProvider) &&
                 rowMatchesQuery(row.ui, query)
         }
@@ -147,12 +152,11 @@ internal fun buildEnabledModelsUiState(
             },
         builtAtMillis = (catalogState as? ProvidedCatalogLoadState.Loaded)?.builtAtMillis,
         searchQuery = transient.searchQuery,
-        selectedLab = transient.selectedLab,
-        labs = rows.map { it.ui.lab }.distinct().sorted(),
+        selectedLab = effectiveLab,
+        labs = labs,
         availableOnly = transient.availableOnly,
-        sort = transient.sort,
-        sortDirection = transient.sortDirection,
-        models = filtered.sortedByEnabledModelsSort(transient.sort, transient.sortDirection).map { it.ui },
+        sortOption = transient.sortOption,
+        models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
         // Headline counts span all three subsections (unfiltered), so the
         // headline moves with BYOK/Local toggles as well as Provided ones.
         enabledCount = rows.count { it.ui.isEnabled } + byokEnabledCount + localEnabledCount,
@@ -161,12 +165,12 @@ internal fun buildEnabledModelsUiState(
         byokModels =
             byokSortableRows
                 .filter { rowMatchesQuery(it.ui, query) }
-                .sortedByEnabledModelsSort(transient.sort, transient.sortDirection)
+                .sortedByEnabledModelsSort(transient.sortOption)
                 .map { it.ui },
         localModels =
             localSortableRows
                 .filter { rowMatchesQuery(it.ui, query) }
-                .sortedByEnabledModelsSort(transient.sort, transient.sortDirection)
+                .sortedByEnabledModelsSort(transient.sortOption)
                 .map { it.ui },
         byokEnabledCount = byokEnabledCount,
         byokTotalCount = byokSortableRows.size,
@@ -298,18 +302,15 @@ private fun rowMatchesQuery(
         row.id.lowercase(Locale.US).contains(query) ||
         row.lab.lowercase(Locale.US).contains(query)
 
-/** Applies the transient sort and direction to any subsection's rows (ENC-1045 R1, ENC-1075). */
-private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(
-    sort: EnabledModelsSortUi,
-    direction: EnabledModelsSortDirectionUi,
-): List<SortableEnabledModelRow> {
+/** Applies the transient sort option to any subsection's rows (ENC-1045 R1, ENC-1075). */
+private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(option: EnabledModelsSortOptionUi): List<SortableEnabledModelRow> {
     val comparator: Comparator<SortableEnabledModelRow> =
-        when (sort) {
+        when (option.sort) {
             EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
             EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
             EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
         }
-    return if (direction == EnabledModelsSortDirectionUi.ASCENDING) {
+    return if (option.direction == EnabledModelsSortDirectionUi.ASCENDING) {
         sortedWith(comparator)
     } else {
         sortedWith(comparator.reversed())

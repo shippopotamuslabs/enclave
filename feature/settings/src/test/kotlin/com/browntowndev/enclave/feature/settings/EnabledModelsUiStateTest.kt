@@ -108,7 +108,7 @@ class EnabledModelsUiStateTest {
         val state =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.PRICE),
+                transient = EnabledModelsTransientState(sortOption = EnabledModelsSortOptionUi.PRICE_ASCENDING),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -124,10 +124,7 @@ class EnabledModelsUiStateTest {
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
                 transient =
-                    EnabledModelsTransientState(
-                        sort = EnabledModelsSortUi.CONTEXT,
-                        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
-                    ),
+                    EnabledModelsTransientState(sortOption = EnabledModelsSortOptionUi.CONTEXT_DESCENDING),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -423,7 +420,7 @@ class EnabledModelsUiStateTest {
         val state =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.NAME),
+                transient = EnabledModelsTransientState(sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -440,7 +437,7 @@ class EnabledModelsUiStateTest {
         val byPrice =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(sort = EnabledModelsSortUi.PRICE),
+                transient = EnabledModelsTransientState(sortOption = EnabledModelsSortOptionUi.PRICE_ASCENDING),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -452,10 +449,7 @@ class EnabledModelsUiStateTest {
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
                 transient =
-                    EnabledModelsTransientState(
-                        sort = EnabledModelsSortUi.CONTEXT,
-                        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
-                    ),
+                    EnabledModelsTransientState(sortOption = EnabledModelsSortOptionUi.CONTEXT_DESCENDING),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -787,26 +781,70 @@ class EnabledModelsUiStateTest {
 
     @Test
     fun `sort directions apply per field`() {
-        fun sortedIds(
-            sort: EnabledModelsSortUi,
-            direction: EnabledModelsSortDirectionUi,
-        ): List<String> =
+        fun sortedIds(option: EnabledModelsSortOptionUi): List<String> =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(sort = sort, sortDirection = direction),
+                transient = EnabledModelsTransientState(sortOption = option),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
             ).models.map { it.id }
 
         // NAME descending reverses alphabetical order.
-        assertEquals("openai/gpt-5", sortedIds(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.DESCENDING).first())
+        assertEquals("openai/gpt-5", sortedIds(EnabledModelsSortOptionUi.NAME_DESCENDING).first())
         // PRICE descending puts the priciest first.
-        assertEquals("openai/gpt-5", sortedIds(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.DESCENDING).first())
-        assertEquals("deepseek/deepseek-chat-v3.1", sortedIds(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.ASCENDING).first())
+        assertEquals("openai/gpt-5", sortedIds(EnabledModelsSortOptionUi.PRICE_DESCENDING).first())
+        assertEquals("deepseek/deepseek-chat-v3.1", sortedIds(EnabledModelsSortOptionUi.PRICE_ASCENDING).first())
         // CONTEXT ascending puts the smallest first; descending the largest.
-        assertEquals("deepseek/deepseek-chat-v3.1", sortedIds(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.ASCENDING).first())
-        assertEquals("google/gemini-3-flash-preview", sortedIds(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.DESCENDING).first())
+        assertEquals("deepseek/deepseek-chat-v3.1", sortedIds(EnabledModelsSortOptionUi.CONTEXT_ASCENDING).first())
+        assertEquals("google/gemini-3-flash-preview", sortedIds(EnabledModelsSortOptionUi.CONTEXT_DESCENDING).first())
+    }
+
+    @Test
+    fun `stale selected lab absent from roster does not filter provided rows`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(selectedLab = "acme-gone"),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertEquals(null, state.selectedLab)
+        assertEquals(3, state.models.size)
+    }
+
+    @Test
+    fun `empty text counts active filters`() {
+        assertEquals(
+            "No models available.",
+            enabledModelsEmptyText(EnabledModelsUiState()),
+        )
+        assertEquals(
+            "No models match your search.",
+            enabledModelsEmptyText(EnabledModelsUiState(searchQuery = "gpt")),
+        )
+        assertEquals(
+            "No available models. Turn off Available only to see every model.",
+            enabledModelsEmptyText(EnabledModelsUiState(availableOnly = true)),
+        )
+        assertEquals(
+            "No models from openai.",
+            enabledModelsEmptyText(EnabledModelsUiState(selectedLab = "openai")),
+        )
+        assertEquals(
+            "No models match your filters.",
+            enabledModelsEmptyText(
+                EnabledModelsUiState(searchQuery = "gpt", availableOnly = true),
+            ),
+        )
+        assertEquals(
+            "No models match your filters.",
+            enabledModelsEmptyText(
+                EnabledModelsUiState(searchQuery = "gpt", availableOnly = true, selectedLab = "openai"),
+            ),
+        )
     }
 
     @Test

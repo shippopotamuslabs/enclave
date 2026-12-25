@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogFailureReason
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,13 +40,28 @@ class FakeLiveProvidedCatalogPort(
     /** When set, the next [refresh] throws it (consumed once). */
     var nextRefreshFailure: Throwable? = null
 
-    override suspend fun refresh(forceRefresh: Boolean) {
+    /**
+     * When set, the next [refresh] returns it as its outcome without
+     * throwing (consumed once), mirroring production: a false outcome
+     * keeps a Loaded state Loaded and otherwise records a transport
+     * failure (ENC-1075 R2-7).
+     */
+    var nextRefreshSucceeds: Boolean? = null
+
+    override suspend fun refresh(forceRefresh: Boolean): Boolean {
         refreshCalls += 1
         lastForceRefresh = forceRefresh
         nextRefreshFailure?.let { failure ->
             nextRefreshFailure = null
             throw failure
         }
+        val outcome = nextRefreshSucceeds ?: true
+        nextRefreshSucceeds = null
+        if (!outcome && stateFlow.value !is ProvidedCatalogLoadState.Loaded) {
+            stateFlow.value =
+                ProvidedCatalogLoadState.Failed(ProvidedCatalogFailureReason.TRANSPORT_FAILURE)
+        }
+        return outcome
     }
 
     /** Number of [clear] calls observed. */

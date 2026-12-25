@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import java.util.Locale
 
 private const val PREVIEW_EXTRA_MODEL_COUNT = 240
 private const val PREVIEW_PRICE_MOD = 15
@@ -50,70 +51,121 @@ private val previewExtraLabs =
         "allenai",
     )
 
-internal val previewEnabledModelRows: List<EnabledModelUi> =
+private val previewExtraContexts = listOf(32_768, 65_536, 128_000, 200_000, 1_000_000)
+
+/**
+ * One preview row plus the numeric sort keys production carries on its
+ * sortable rows (ENC-1075 R2-12), so preview states sort with the same
+ * keys and tie behavior instead of copying sort fields onto an
+ * unsorted list.
+ */
+private data class PreviewEnabledModelSource(
+    val ui: EnabledModelUi,
+    val priceSortKey: Double,
+    val contextSortKey: Int,
+)
+
+private val previewEnabledModelSources: List<PreviewEnabledModelSource> =
     listOf(
-        EnabledModelUi(
-            id = "anthropic/claude-sonnet-4.5",
-            displayName = "Anthropic: Claude Sonnet 4.5",
-            lab = "anthropic",
-            priceLabel = "$3.00 in / $15.00 out per 1M tokens",
-            contextLabel = "1,000,000 context",
-            capabilityLabel = "Vision · Reasoning",
-            isEnabled = true,
+        PreviewEnabledModelSource(
+            ui =
+                EnabledModelUi(
+                    id = "anthropic/claude-sonnet-4.5",
+                    displayName = "Anthropic: Claude Sonnet 4.5",
+                    lab = "anthropic",
+                    priceLabel = "$3.00 in / $15.00 out per 1M tokens",
+                    contextLabel = "1,000,000 context",
+                    capabilityLabel = "Vision · Reasoning",
+                    isEnabled = true,
+                ),
+            priceSortKey = 3.0 + 15.0,
+            contextSortKey = 1_000_000,
         ),
-        EnabledModelUi(
-            id = "openai/gpt-5",
-            displayName = "OpenAI: GPT-5",
-            lab = "openai",
-            priceLabel = "$1.25 in / $10.00 out per 1M tokens",
-            contextLabel = "400,000 context",
-            capabilityLabel = "Vision · Reasoning",
-            isEnabled = true,
+        PreviewEnabledModelSource(
+            ui =
+                EnabledModelUi(
+                    id = "openai/gpt-5",
+                    displayName = "OpenAI: GPT-5",
+                    lab = "openai",
+                    priceLabel = "$1.25 in / $10.00 out per 1M tokens",
+                    contextLabel = "400,000 context",
+                    capabilityLabel = "Vision · Reasoning",
+                    isEnabled = true,
+                ),
+            priceSortKey = 1.25 + 10.0,
+            contextSortKey = 400_000,
         ),
-        EnabledModelUi(
-            id = "google/gemini-2.5-pro-experimental-long-context",
-            displayName = "Google: Gemini 2.5 Pro Experimental Long Context",
-            lab = "google",
-            priceLabel = "$1.25 in / $10.00 out per 1M tokens",
-            contextLabel = "2,000,000 context",
-            capabilityLabel = "Vision · Reasoning",
-            isEnabled = false,
+        PreviewEnabledModelSource(
+            ui =
+                EnabledModelUi(
+                    id = "google/gemini-2.5-pro-experimental-long-context",
+                    displayName = "Google: Gemini 2.5 Pro Experimental Long Context",
+                    lab = "google",
+                    priceLabel = "$1.25 in / $10.00 out per 1M tokens",
+                    contextLabel = "2,000,000 context",
+                    capabilityLabel = "Vision · Reasoning",
+                    isEnabled = false,
+                ),
+            priceSortKey = 1.25 + 10.0,
+            contextSortKey = 2_000_000,
         ),
-        EnabledModelUi(
-            id = "nvidia/nemotron-3.5-super-vl:free",
-            displayName = "NVIDIA: Nemotron 3.5 Super VL (free)",
-            lab = "nvidia",
-            priceLabel = "",
-            contextLabel = "1,000,000 context",
-            capabilityLabel = "Vision · Reasoning",
-            isEnabled = false,
+        PreviewEnabledModelSource(
+            ui =
+                EnabledModelUi(
+                    id = "nvidia/nemotron-3.5-super-vl:free",
+                    displayName = "NVIDIA: Nemotron 3.5 Super VL (free)",
+                    lab = "nvidia",
+                    priceLabel = "",
+                    contextLabel = "1,000,000 context",
+                    capabilityLabel = "Vision · Reasoning",
+                    isEnabled = false,
+                ),
+            priceSortKey = 0.0,
+            contextSortKey = 1_000_000,
         ),
     ) +
         (1..PREVIEW_EXTRA_MODEL_COUNT).map { index ->
             val lab = previewExtraLabs[index % previewExtraLabs.size]
-            val prompt =
-                String.format(
-                    java.util.Locale.US,
-                    "%.2f",
-                    (index % PREVIEW_PRICE_MOD) * PREVIEW_PROMPT_STEP + PREVIEW_PROMPT_BASE,
-                )
-            val completion =
-                String.format(
-                    java.util.Locale.US,
-                    "%.2f",
-                    (index % PREVIEW_PRICE_MOD) * PREVIEW_COMPLETION_STEP + PREVIEW_COMPLETION_BASE,
-                )
-            val context = listOf("32,768", "65,536", "128,000", "200,000", "1,000,000")[index % 5]
-            EnabledModelUi(
-                id = "$lab/foundation-model-v${index % 5 + 1}-$index",
-                displayName = "$lab: Foundation Model v${index % 5 + 1}.${index % 9} Instruct",
-                lab = lab,
-                priceLabel = "$$prompt in / $$completion out per 1M tokens",
-                contextLabel = "$context context",
-                capabilityLabel = if (index % 3 == 0) "Vision" else "",
-                isEnabled = false,
+            val promptValue = (index % PREVIEW_PRICE_MOD) * PREVIEW_PROMPT_STEP + PREVIEW_PROMPT_BASE
+            val completionValue = (index % PREVIEW_PRICE_MOD) * PREVIEW_COMPLETION_STEP + PREVIEW_COMPLETION_BASE
+            val prompt = String.format(Locale.US, "%.2f", promptValue)
+            val completion = String.format(Locale.US, "%.2f", completionValue)
+            val contextValue = previewExtraContexts[index % 5]
+            val context = String.format(Locale.US, "%,d", contextValue)
+            PreviewEnabledModelSource(
+                ui =
+                    EnabledModelUi(
+                        id = "$lab/foundation-model-v${index % 5 + 1}-$index",
+                        displayName = "$lab: Foundation Model v${index % 5 + 1}.${index % 9} Instruct",
+                        lab = lab,
+                        priceLabel = "$$prompt in / $$completion out per 1M tokens",
+                        contextLabel = "$context context",
+                        capabilityLabel = if (index % 3 == 0) "Vision" else "",
+                        isEnabled = false,
+                    ),
+                priceSortKey = promptValue + completionValue,
+                contextSortKey = contextValue,
             )
         }
+
+internal val previewEnabledModelRows: List<EnabledModelUi> = previewEnabledModelSources.map { it.ui }
+
+/** Preview rows sorted exactly as production sorts them for [option] (ENC-1075 R2-12). */
+private fun sortedPreviewModels(option: EnabledModelsSortOptionUi): List<EnabledModelUi> {
+    val comparator: Comparator<PreviewEnabledModelSource> =
+        when (option.sort) {
+            EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
+            EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
+            EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
+        }
+    val sorted =
+        if (option.direction == EnabledModelsSortDirectionUi.ASCENDING) {
+            previewEnabledModelSources.sortedWith(comparator)
+        } else {
+            previewEnabledModelSources.sortedWith(comparator.reversed())
+        }
+    return sorted.map { it.ui }
+}
 
 internal val previewEnabledModelsState =
     EnabledModelsUiState(
@@ -121,7 +173,7 @@ internal val previewEnabledModelsState =
         catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
         builtAtMillis = 1_700_000_000_000L,
         labs = previewEnabledModelRows.map { it.lab }.distinct().sorted(),
-        models = previewEnabledModelRows,
+        models = sortedPreviewModels(EnabledModelsSortOptionUi.NAME_ASCENDING),
         enabledCount = 2,
         totalCount = previewEnabledModelRows.size,
     )
@@ -151,41 +203,23 @@ internal val previewAvailableOnlyModelsState =
         models = previewProvidersDownModelsState.models.drop(1),
     )
 
-internal val previewSortNameAscendingState =
+private fun previewSortState(option: EnabledModelsSortOptionUi): EnabledModelsUiState =
     previewEnabledModelsState.copy(
-        sort = EnabledModelsSortUi.NAME,
-        sortDirection = EnabledModelsSortDirectionUi.ASCENDING,
+        sortOption = option,
+        models = sortedPreviewModels(option),
     )
 
-internal val previewSortNameDescendingState =
-    previewEnabledModelsState.copy(
-        sort = EnabledModelsSortUi.NAME,
-        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
-    )
+internal val previewSortNameAscendingState = previewSortState(EnabledModelsSortOptionUi.NAME_ASCENDING)
 
-internal val previewSortPriceDescendingState =
-    previewEnabledModelsState.copy(
-        sort = EnabledModelsSortUi.PRICE,
-        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
-    )
+internal val previewSortNameDescendingState = previewSortState(EnabledModelsSortOptionUi.NAME_DESCENDING)
 
-internal val previewSortPriceAscendingState =
-    previewEnabledModelsState.copy(
-        sort = EnabledModelsSortUi.PRICE,
-        sortDirection = EnabledModelsSortDirectionUi.ASCENDING,
-    )
+internal val previewSortPriceDescendingState = previewSortState(EnabledModelsSortOptionUi.PRICE_DESCENDING)
 
-internal val previewSortContextAscendingState =
-    previewEnabledModelsState.copy(
-        sort = EnabledModelsSortUi.CONTEXT,
-        sortDirection = EnabledModelsSortDirectionUi.ASCENDING,
-    )
+internal val previewSortPriceAscendingState = previewSortState(EnabledModelsSortOptionUi.PRICE_ASCENDING)
 
-internal val previewSortContextDescendingState =
-    previewEnabledModelsState.copy(
-        sort = EnabledModelsSortUi.CONTEXT,
-        sortDirection = EnabledModelsSortDirectionUi.DESCENDING,
-    )
+internal val previewSortContextAscendingState = previewSortState(EnabledModelsSortOptionUi.CONTEXT_ASCENDING)
+
+internal val previewSortContextDescendingState = previewSortState(EnabledModelsSortOptionUi.CONTEXT_DESCENDING)
 
 internal val previewFailedModelsState =
     EnabledModelsUiState(
@@ -205,8 +239,17 @@ internal val previewSignedOutModelsState =
         catalogStatus = EnabledModelsCatalogStatusUi.SIGNED_OUT,
     )
 
+/**
+ * Preview scaffold for the Enabled Models section (ENC-1075 R2-4).
+ * [overlay] stages sheet body content over the full page, as the
+ * picker and sort hosts do: a live modal sheet records blank in the
+ * preview harness.
+ */
 @Composable
-internal fun PreviewEnabledModelsHost(state: EnabledModelsUiState) {
+internal fun PreviewEnabledModelsHost(
+    state: EnabledModelsUiState,
+    overlay: (@Composable () -> Unit)? = null,
+) {
     Box(
         modifier =
             Modifier
@@ -220,10 +263,22 @@ internal fun PreviewEnabledModelsHost(state: EnabledModelsUiState) {
                 state = state,
                 onSearchQueryChange = {},
                 onLabChange = {},
-                onSortSelection = { _, _ -> },
+                onSortSelection = {},
                 onToggleEnabledModel = { _, _ -> },
                 modifier = Modifier.weight(1f),
             )
+        }
+        if (overlay != null) {
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(EnclaveThemeAccessor.colors.surfaceRaised)
+                        .padding(horizontal = 16.dp, vertical = ShippopotamusSpacing.s16),
+            ) {
+                overlay()
+            }
         }
     }
 }

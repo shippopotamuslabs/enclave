@@ -130,10 +130,8 @@ internal class EnabledModelsHandlers(
     fun onEnabledModelsLabChange(lab: String?) =
         assignmentsDelegate.onEnabledModelsLabChange(enabledModelsTransient, lab)
 
-    fun onEnabledModelsSortSelection(
-        sort: EnabledModelsSortUi,
-        direction: EnabledModelsSortDirectionUi,
-    ) = assignmentsDelegate.onEnabledModelsSortSelection(enabledModelsTransient, sort, direction)
+    fun onEnabledModelsSortSelection(option: EnabledModelsSortOptionUi) =
+        assignmentsDelegate.onEnabledModelsSortSelection(enabledModelsTransient, option)
 
     fun onEnabledModelsAvailableOnlyChange(availableOnly: Boolean) =
         assignmentsDelegate.onEnabledModelsAvailableOnlyChange(enabledModelsTransient, availableOnly)
@@ -169,8 +167,8 @@ internal class EnabledModelsHandlers(
     )
 
     fun onRetryEnabledModelsCatalog() =
-        assignmentsDelegate.onRetryEnabledModelsCatalog(scope)
+        assignmentsDelegate.onRetryEnabledModelsCatalog(scope, enabledModelsTransient)
 
     fun onRefreshEnabledModelsCatalog() =
-        assignmentsDelegate.onRefreshEnabledModelsCatalog(scope)
+        assignmentsDelegate.onRefreshEnabledModelsCatalog(scope, enabledModelsTransient)
 }

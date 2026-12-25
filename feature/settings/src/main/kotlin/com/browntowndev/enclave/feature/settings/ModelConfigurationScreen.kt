@@ -73,7 +73,7 @@ fun ModelConfigurationScreen(
     onModelConfigurationTabChange: (ModelConfigurationTabUi) -> Unit = {},
     onEnabledModelsSearchQueryChange: (String) -> Unit = {},
     onEnabledModelsLabChange: (String?) -> Unit = {},
-    onEnabledModelsSortSelection: (EnabledModelsSortUi, EnabledModelsSortDirectionUi) -> Unit = { _, _ -> },
+    onEnabledModelsSortSelection: (EnabledModelsSortOptionUi) -> Unit = {},
     onEnabledModelsAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
     onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },

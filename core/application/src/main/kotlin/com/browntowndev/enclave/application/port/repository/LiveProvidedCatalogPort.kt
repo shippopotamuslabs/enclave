@@ -27,8 +27,16 @@ interface LiveProvidedCatalogPort {
      * [catalog] on success. When [forceRefresh] is true, sends
      * `{"refresh":true}` so the server checks its freshness floor before
      * triggering a single-flight rebuild.
+     *
+     * Returns whether the fetch succeeded (ENC-1075 R2-7). A failed fetch
+     * after a successful one keeps the prior [ProvidedCatalogLoadState.Loaded]
+     * state but returns false, so a caller that forced the refresh can
+     * surface the failure while background callers stay silent. A call
+     * coalesced onto an in-flight fetch returns that fetch's outcome; a
+     * non-forced call skipped by the cooldown returns whether the current
+     * state is Loaded. Cancellation still throws.
      */
-    suspend fun refresh(forceRefresh: Boolean = false)
+    suspend fun refresh(forceRefresh: Boolean = false): Boolean
 
     /**
      * Drops the fetched catalog on sign-out or account deletion and

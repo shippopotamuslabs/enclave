@@ -386,6 +386,34 @@ enum class EnabledModelsSortDirectionUi {
     DESCENDING,
 }
 
+/**
+ * One sort choice for the Enabled Models list (ENC-1075): field and
+ * direction travel together, modeled on `ProviderSortOption`. [label] is
+ * the sort-sheet row text; [fieldLabel] is the chip text ("Sort: Name").
+ */
+@Immutable
+enum class EnabledModelsSortOptionUi(
+    val sort: EnabledModelsSortUi,
+    val direction: EnabledModelsSortDirectionUi,
+    val label: String,
+) {
+    NAME_ASCENDING(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.ASCENDING, "Name ascending"),
+    NAME_DESCENDING(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.DESCENDING, "Name descending"),
+    PRICE_ASCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.ASCENDING, "Price ascending"),
+    PRICE_DESCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.DESCENDING, "Price descending"),
+    CONTEXT_ASCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.ASCENDING, "Context ascending"),
+    CONTEXT_DESCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.DESCENDING, "Context descending"),
+    ;
+
+    val fieldLabel: String
+        get() =
+            when (sort) {
+                EnabledModelsSortUi.NAME -> "Name"
+                EnabledModelsSortUi.PRICE -> "Price"
+                EnabledModelsSortUi.CONTEXT -> "Context"
+            }
+}
+
 /** One row in the Enabled Models section. Presentation strings only (ENC-644). */
 @Immutable
 data class EnabledModelUi(
@@ -421,8 +449,7 @@ data class EnabledModelsUiState(
     val labs: List<String> = emptyList(),
     /** True hides Provided models with no usable provider (ENC-1075). */
     val availableOnly: Boolean = false,
-    val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
-    val sortDirection: EnabledModelsSortDirectionUi = EnabledModelsSortDirectionUi.ASCENDING,
+    val sortOption: EnabledModelsSortOptionUi = EnabledModelsSortOptionUi.NAME_ASCENDING,
     val models: List<EnabledModelUi> = emptyList(),
     val enabledCount: Int = 0,
     val totalCount: Int = 0,

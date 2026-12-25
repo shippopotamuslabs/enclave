@@ -164,6 +164,28 @@ class LiveProvidedCatalogRepositoryImplTest {
         }
 
     @Test
+    fun `forced fetch failure after Loaded reports failure and keeps prior models`() =
+        runTest {
+            val script = Script()
+            val repo = repoWith(script)
+
+            assertTrue(repo.refresh(forceRefresh = true))
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
+
+            script.failure = IOException("transport boom")
+            assertEquals(false, repo.refresh(forceRefresh = true))
+            val loaded =
+                repo.state.value as com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Loaded
+            assertEquals(listOf("openai/gpt-5"), loaded.models.map { it.modelId })
+            assertEquals(listOf("openai/gpt-5"), ids(repo))
+
+            script.failure = null
+            script.body = """{"models":[{"id":"acme/new-model"}]}"""
+            assertTrue(repo.refresh(forceRefresh = true))
+            assertEquals(listOf("acme/new-model"), ids(repo))
+        }
+
+    @Test
     fun `refresh emits Failed with HTTP_ERROR when initial load returns 502`() =
         runTest {
             val httpRepo = repoWith(Script().apply { status = 502; body = """{"error":{"code":"upstream_error"}}""" })
