@@ -145,27 +145,16 @@ function parsePricingRow(
 const PRICING_ARRAY_KEYS = ['pricing', 'models', 'data', 'items', 'results'] as const;
 
 /**
- * Normalizes one Fal pricing response payload into per-endpoint
- * entries. Returns undefined when the payload shape is not
- * recognizable at all (callers fail the batch, hence the build);
- * unparseable individual rows are skipped and their models stay
- * unpriced. Accepted shapes: a bare array; an object holding an
- * array under `pricing`/`models`/`data`/`items`/`results`; or an
- * object mapping endpoint IDs to row objects.
+ * Locates the pricing rows in one Fal response payload. Accepted
+ * shapes: a bare array; an object holding an array under
+ * `pricing`/`models`/`data`/`items`/`results`; or an object
+ * mapping endpoint IDs to row objects (`keyed` rows carry their
+ * endpoint ID as the fallback). Returns undefined when the
+ * payload shape is not recognizable at all.
  */
-export function normalizeFalPricingPayload(payload: unknown): Map<string, ParsedFalPricingEntry> | undefined {
-    const byEndpoint = new Map<string, ParsedFalPricingEntry>();
-    const addRow = (row: unknown, fallbackEndpointId?: string): void => {
-        const parsed = parsePricingRow(row, fallbackEndpointId);
-        if (parsed && !byEndpoint.has(parsed.endpointId)) {
-            byEndpoint.set(parsed.endpointId, parsed);
-        }
-    };
+function locatePricingRows(payload: unknown): { rows: unknown[]; keyed: boolean } | undefined {
     if (Array.isArray(payload)) {
-        for (const row of payload) {
-            addRow(row);
-        }
-        return byEndpoint;
+        return { rows: payload, keyed: false };
     }
     if (!isRecord(payload)) {
         return undefined;
@@ -173,20 +162,56 @@ export function normalizeFalPricingPayload(payload: unknown): Map<string, Parsed
     for (const key of PRICING_ARRAY_KEYS) {
         const rows = payload[key];
         if (Array.isArray(rows)) {
-            for (const row of rows) {
-                addRow(row);
-            }
-            return byEndpoint;
+            return { rows, keyed: false };
         }
     }
-    const values = Object.values(payload);
-    if (values.length > 0 && values.every((value) => isRecord(value))) {
-        for (const [endpointId, row] of Object.entries(payload)) {
-            addRow(row, endpointId);
-        }
-        return byEndpoint;
+    const entries = Object.entries(payload);
+    if (entries.length > 0 && entries.every(([, value]) => isRecord(value))) {
+        return { rows: entries, keyed: true };
     }
     return undefined;
+}
+
+/**
+ * Number of pricing rows the payload carried, by the same shape
+ * walk as `normalizeFalPricingPayload` (0 for unrecognizable
+ * shapes). Lets batch handling tell "Fal returned no rows"
+ * (unpriced endpoints omitted; the batch stays ok) apart from
+ * "Fal returned rows the parser cannot read" (a parser-shape
+ * mismatch worth failing loudly with a payload snippet).
+ */
+function pricingPayloadRowCount(payload: unknown): number {
+    return locatePricingRows(payload)?.rows.length ?? 0;
+}
+
+/**
+ * Normalizes one Fal pricing response payload into per-endpoint
+ * entries. Returns undefined when the payload shape is not
+ * recognizable at all (callers fail the batch, hence the build);
+ * unparseable individual rows are skipped and their models stay
+ * unpriced.
+ */
+export function normalizeFalPricingPayload(payload: unknown): Map<string, ParsedFalPricingEntry> | undefined {
+    const located = locatePricingRows(payload);
+    if (!located) {
+        return undefined;
+    }
+    const byEndpoint = new Map<string, ParsedFalPricingEntry>();
+    const addRow = (row: unknown, fallbackEndpointId?: string): void => {
+        const parsed = parsePricingRow(row, fallbackEndpointId);
+        if (parsed && !byEndpoint.has(parsed.endpointId)) {
+            byEndpoint.set(parsed.endpointId, parsed);
+        }
+    };
+    for (const row of located.rows) {
+        if (located.keyed) {
+            const [endpointId, keyedRow] = row as [string, unknown];
+            addRow(keyedRow, endpointId);
+        } else {
+            addRow(row);
+        }
+    }
+    return byEndpoint;
 }
 
 /** Typed upstream-error cause carried on terminal pricing batch errors (ENC-1101). */
@@ -199,6 +224,24 @@ export interface FalPricingUpstreamCause {
 export type FalPricingBatchOutcome =
     | { kind: 'ok'; entries: Map<string, ParsedFalPricingEntry> }
     | { kind: 'error'; status: number; cause?: unknown };
+
+/**
+ * Bounded snippet of a 200 pricing payload for terminal-error
+ * causes (ENC-1101 diagnostics): stringifies the payload and
+ * slices to the shared error-snippet cap. Stringify failures
+ * (circular references, BigInt) and non-string results yield
+ * undefined so the cause still carries status and count.
+ */
+function pricingPayloadSnippet(payload: unknown): string | undefined {
+    try {
+        const serialized = JSON.stringify(payload);
+        return typeof serialized === 'string'
+            ? serialized.slice(0, PRICING_ERROR_BODY_SNIPPET_MAX_CHARS)
+            : undefined;
+    } catch {
+        return undefined;
+    }
+}
 
 function pricingBatchUrl(endpointIds: string[]): string {
     const params = new URLSearchParams();
@@ -271,8 +314,22 @@ export async function fetchPricingBatchWithRetry(
             return { kind: 'error', status: 502, cause: error };
         }
         const entries = normalizeFalPricingPayload(payload);
-        if (entries === undefined) {
-            return { kind: 'error', status: 502 };
+        if (entries === undefined || (entries.size === 0 && pricingPayloadRowCount(payload) > 0)) {
+            // Unrecognizable shape, or a batch whose rows all fail
+            // parsing (e.g. the parser's field assumptions miss
+            // Fal's actual payload): fail the batch with a cause
+            // carrying a bounded payload snippet so the live shape
+            // reaches the logs instead of surfacing later as a
+            // cause-less empty build. A batch carrying no rows at
+            // all stays ok below: those endpoints remain unpriced
+            // per-model, and an all-empty build still fails in the
+            // builder via priced === 0.
+            const cause: FalPricingUpstreamCause = {
+                status: upstream.status,
+                body: pricingPayloadSnippet(payload),
+                endpointIdCount: endpointIds.length,
+            };
+            return { kind: 'error', status: 502, cause };
         }
         return { kind: 'ok', entries };
     }

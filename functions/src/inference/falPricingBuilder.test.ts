@@ -8,7 +8,7 @@ import {
     PricingBuildResult,
     unitPriceMicroUsdForEntry,
 } from './falPricingBuilder';
-import { FAL_PRICING_BATCH_SIZE } from './falPricingFetch';
+import { FAL_PRICING_BATCH_SIZE, FalPricingUpstreamCause } from './falPricingFetch';
 import {
     FalPricingBlob,
     PricingBlobReadResult,
@@ -345,7 +345,7 @@ describe('buildMergedFalPricing (ENC-1101)', () => {
         expect(result.stats?.priced).to.equal(0);
     });
 
-    it('fails with empty_pricing when no endpoint is priced in the responses', async () => {
+    it('fails with partial_fanout_failure and the payload cause when a 200 batch yields no priced entries', async () => {
         const result = await buildMergedFalPricing({
             nowMs: () => NOW,
             sleep: async () => undefined,
@@ -358,13 +358,66 @@ describe('buildMergedFalPricing (ENC-1101)', () => {
                 ],
             }),
             upstreamFetch: (async () =>
-                new Response(JSON.stringify({ pricing: [] }), { status: 200 })) as typeof fetch,
+                // Rows present, but none carry price fields the
+                // parser understands: the batch fails with the
+                // payload snippet as its cause.
+                new Response(
+                    JSON.stringify({
+                        pricing: [
+                            { endpoint_id: 'fal-ai/img-a', unit: 'image', currency: 'USD' },
+                            { endpoint_id: 'fal-ai/img-b', unit: 'image', currency: 'USD' },
+                        ],
+                    }),
+                    { status: 200 },
+                )) as typeof fetch,
         });
         expect(result.kind).to.equal('error');
         if (result.kind !== 'error') return;
-        expect(result.reason).to.equal('empty_pricing');
+        expect(result.status).to.equal(502);
+        expect(result.reason).to.equal('partial_fanout_failure');
         expect(result.stats?.priced).to.equal(0);
         expect(result.stats?.skippedUnpriced).to.equal(2);
+        expect(result.stats?.failedBatches).to.equal(1);
+        const cause = result.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(200);
+        expect(cause.body).to.be.a('string').and.include('fal-ai/img-a');
+        expect(cause.endpointIdCount).to.equal(2);
+    });
+
+    it('builds ok when one batch returns no rows and another prices normally', async () => {
+        const population: FalPricingPopulationEntry[] = Array.from({ length: 51 }, (_, i) => ({
+            endpointId: `vendor/model-${i}`,
+            kind: 'image',
+        }));
+        const result = await buildMergedFalPricing({
+            nowMs: () => NOW,
+            sleep: async () => undefined,
+            getApiKey: () => API_KEY,
+            listPopulation: async () => ({ kind: 'ok', population }),
+            upstreamFetch: (async (url: string | URL | Request) => {
+                const params = new URL(String(url)).searchParams.getAll('endpoint_id');
+                if (params.includes('vendor/model-50')) {
+                    return new Response(
+                        JSON.stringify({
+                            pricing: [
+                                { endpoint_id: 'vendor/model-50', unit_price: 0.04, unit: 'image', currency: 'USD' },
+                            ],
+                        }),
+                        { status: 200 },
+                    );
+                }
+                // Fal omitted every endpoint in this batch: the
+                // batch stays ok and its models remain unpriced.
+                return new Response(JSON.stringify({ pricing: [] }), { status: 200 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.stats.totalPopulation).to.equal(51);
+        expect(result.stats.priced).to.equal(1);
+        expect(result.stats.skippedUnpriced).to.equal(50);
+        expect(result.stats.failedBatches).to.equal(0);
+        expect(result.blob.entries['vendor/model-50'].unitPriceMicroUsd).to.equal(40_000);
     });
 
     it('still runs batches and prices with NaN concurrency', async () => {
