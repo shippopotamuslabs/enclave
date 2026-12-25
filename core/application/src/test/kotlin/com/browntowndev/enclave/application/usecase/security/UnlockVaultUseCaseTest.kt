@@ -291,9 +291,8 @@ class UnlockVaultUseCaseTest {
         override suspend fun findMatchingCredentials(
             provider: ApiProvider,
             baseUrl: String?,
-            credentialAlias: String?,
-            sourceCredentialAlias: String?,
-        ) = null
+            identityAlias: String?,
+            ) = null
 
         override suspend fun deleteCredentials(id: ApiCredentialsId) = Unit
 

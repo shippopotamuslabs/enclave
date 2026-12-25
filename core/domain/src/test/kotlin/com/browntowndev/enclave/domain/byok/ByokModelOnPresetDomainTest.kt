@@ -104,9 +104,10 @@ class ByokModelOnPresetDomainTest {
         val paramNames = function.parameters.mapNotNull { it.name }
         assertTrue("provider" in paramNames)
         assertTrue("baseUrl" in paramNames)
-        assertTrue("credentialAlias" in paramNames)
+        assertTrue("identityAlias" in paramNames)
         assertFalse("apiKey" in paramNames)
-        assertTrue("sourceCredentialAlias" in paramNames)
+        assertFalse("credentialAlias" in paramNames)
+        assertFalse("sourceCredentialAlias" in paramNames)
         assertFalse("modelId" in paramNames)
     }
 }

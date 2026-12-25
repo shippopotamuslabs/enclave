@@ -114,7 +114,7 @@ class ApiModelRepositoryImplTest {
                 repo.findMatchingCredentials(
                     provider = ApiProvider.OPENAI,
                     baseUrl = baseUrl,
-                    credentialAlias = "deepseek-main",
+                    identityAlias = "deepseek-main",
                 )
             assertEquals(credId, matched?.id)
 
@@ -340,7 +340,7 @@ class ApiModelRepositoryImplTest {
                 repo.findMatchingCredentials(
                     provider = ApiProvider.XAI,
                     baseUrl = null,
-                    credentialAlias = "existing-xai",
+                    identityAlias = "existing-xai",
                 )
 
             assertEquals(credId, result?.id)
@@ -366,7 +366,7 @@ class ApiModelRepositoryImplTest {
                 repo.findMatchingCredentials(
                     provider = provider,
                     baseUrl = "  ",
-                    credentialAlias = "existing-xai-blank",
+                    identityAlias = "existing-xai-blank",
                 )
 
             assertEquals(credId, result?.id)
@@ -374,14 +374,14 @@ class ApiModelRepositoryImplTest {
                 repo.findMatchingCredentials(
                     provider = provider,
                     baseUrl = null,
-                    credentialAlias = "different-alias",
+                    identityAlias = "different-alias",
                 ),
             )
             assertNull(
                 repo.findMatchingCredentials(
                     provider = ApiProvider.OPENAI,
                     baseUrl = null,
-                    credentialAlias = "existing-xai-blank",
+                    identityAlias = "existing-xai-blank",
                 ),
             )
         }
@@ -604,7 +604,7 @@ class ApiModelRepositoryImplTest {
                 repo.findMatchingCredentials(
                     provider = ApiProvider.OPENAI,
                     baseUrl = "https://api.openai.com/v1",
-                    credentialAlias = "my_key",
+                    identityAlias = "my_key",
                 )?.id,
             )
         }

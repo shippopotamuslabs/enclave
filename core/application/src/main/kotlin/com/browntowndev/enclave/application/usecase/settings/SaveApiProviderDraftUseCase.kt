@@ -87,12 +87,17 @@ open class SaveApiProviderDraftUseCase
             // for enrolled rows it encodes the vault credential id, so a
             // marker draft links to the row already carrying that id.
             if (isNewAsset) {
+                // ENC-557/Chomp: the draft resolves its one identity alias
+                // here — its own trimmed alias, else the source alias it
+                // clones — so the port takes a single resolved identity.
+                val identityAlias =
+                    draft.credentialAlias.trim().takeIf { it.isNotEmpty() }
+                        ?: draft.sourceCredentialAlias?.trim()?.takeIf { it.isNotEmpty() }
                 apiModelRepository
                     .findMatchingCredentials(
                         provider = draft.provider,
                         baseUrl = draft.baseUrl,
-                        credentialAlias = draft.credentialAlias,
-                        sourceCredentialAlias = draft.sourceCredentialAlias,
+                        identityAlias = identityAlias,
                     )?.let { matchedCredentials ->
                         existingAssets.firstOrNull { it.credentials.id == matchedCredentials.id }
                             ?: getApiModelAssetsUseCase()

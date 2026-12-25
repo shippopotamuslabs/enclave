@@ -18,6 +18,8 @@ package com.browntowndev.enclave.testing
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.credentialIdentity
+import com.browntowndev.enclave.domain.model.config.matchesIdentity
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -324,24 +326,12 @@ class FakeApiModelPort : ApiModelPort {
     override suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        credentialAlias: String?,
-        sourceCredentialAlias: String?,
+        identityAlias: String?,
     ): ApiCredentials? {
-        // ENC-557: alias identity only; stored keys never match.
-        val identityAlias =
-            credentialAlias?.trim()?.takeIf { it.isNotEmpty() }
-                ?: sourceCredentialAlias?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return null
-        val normalizedBaseUrl = baseUrl.normalizedBaseUrl().takeIf { it.isNotEmpty() }
-            ?: provider.defaultBaseUrl()?.normalizedBaseUrl().orEmpty()
-        return _credentials.value.firstOrNull { credential ->
-            credential.provider == provider &&
-                credential.credentialAlias == identityAlias &&
-                (
-                    credential.baseUrl.normalizedBaseUrl().takeIf { it.isNotEmpty() }
-                        ?: provider.defaultBaseUrl().normalizedBaseUrl().orEmpty()
-                ) == normalizedBaseUrl
-        }
+        // ENC-557/Chomp: same domain identity helper as production; only
+        // the storage differs. Stored keys never match.
+        val identity = credentialIdentity(provider, baseUrl, identityAlias) ?: return null
+        return _credentials.value.firstOrNull { it.matchesIdentity(identity) }
     }
 
     override suspend fun saveCredentials(
@@ -403,7 +393,6 @@ class FakeApiModelPort : ApiModelPort {
         _configs.value = _configs.value.filter { it.id != id }
     }
 
-    private fun String?.normalizedBaseUrl(): String = this?.trim().orEmpty()
 }
 
 /**

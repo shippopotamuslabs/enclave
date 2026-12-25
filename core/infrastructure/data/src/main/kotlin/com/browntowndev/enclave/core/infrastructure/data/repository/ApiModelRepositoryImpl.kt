@@ -14,6 +14,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.credentialIdentity
+import com.browntowndev.enclave.domain.model.config.matchesIdentity
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -142,23 +144,15 @@ class ApiModelRepositoryImpl
         override suspend fun findMatchingCredentials(
             provider: ApiProvider,
             baseUrl: String?,
-            credentialAlias: String?,
-            sourceCredentialAlias: String?,
+            identityAlias: String?,
         ): ApiCredentials? {
-            // ENC-557: identity is provider + normalized base URL + credential
-            // alias only. For enrolled marker rows the alias is
-            // `vaulted:<vaultCredentialId>`, so the vault credential id is the
-            // identity. Key material never participates in matching.
-            val identityAlias =
-                credentialAlias?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: sourceCredentialAlias?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: return null
-            val entity = apiCredentialsDao.getByCredentialAlias(identityAlias) ?: return null
+            // ENC-557/Chomp: one domain identity helper owns matching; this
+            // class only fetches by alias and converts to domain. Key
+            // material never participates.
+            val identity = credentialIdentity(provider, baseUrl, identityAlias) ?: return null
+            val entity = apiCredentialsDao.getByCredentialAlias(identity.alias) ?: return null
             val domain = domainDelegate.toDomain(entity, null)
-            val normalizedBaseUrl =
-                baseUrl?.trim()?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl()
-            val entityBaseUrl = domain.baseUrl?.trim()?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl()
-            return if (domain.provider == provider && entityBaseUrl == normalizedBaseUrl) domain else null
+            return domain.takeIf { it.matchesIdentity(identity) }
         }
 
         override suspend fun deleteCredentials(id: ApiCredentialsId) {

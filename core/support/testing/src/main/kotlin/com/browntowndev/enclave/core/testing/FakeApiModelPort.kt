@@ -2,6 +2,8 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.credentialIdentity
+import com.browntowndev.enclave.domain.model.config.matchesIdentity
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -85,22 +87,12 @@ class FakeApiModelPort : ApiModelPort {
     override suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        credentialAlias: String?,
-        sourceCredentialAlias: String?,
+        identityAlias: String?,
     ): ApiCredentials? {
-        // ENC-557: identity is provider + base URL + credential alias only;
-        // key material never matches. A blank alias input falls back to the
-        // source alias, mirroring the real repository.
-        val identityAlias =
-            credentialAlias?.trim()?.takeIf { it.isNotEmpty() }
-                ?: sourceCredentialAlias?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return null
-        val normalizedBaseUrl = baseUrl?.trim()?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl()
-        return credentialsFlow.value.firstOrNull {
-            it.provider == provider &&
-                it.credentialAlias == identityAlias &&
-                (it.baseUrl?.trim()?.takeIf { b -> b.isNotBlank() } ?: provider.defaultBaseUrl()) == normalizedBaseUrl
-        }
+        // ENC-557/Chomp: same domain identity helper as the real repository;
+        // only the storage differs. Key material never matches.
+        val identity = credentialIdentity(provider, baseUrl, identityAlias) ?: return null
+        return credentialsFlow.value.firstOrNull { it.matchesIdentity(identity) }
     }
 
     override suspend fun deleteCredentials(id: ApiCredentialsId) {
