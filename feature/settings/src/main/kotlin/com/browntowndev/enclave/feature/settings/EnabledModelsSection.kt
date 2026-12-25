@@ -207,6 +207,8 @@ private fun EnabledModelsSheets(
             onSortSelection(option)
             onDismiss()
         },
+        // A flip updates the sort but keeps the sheet open (ENC-1075).
+        onFlipDirection = onSortSelection,
         onDismiss = onDismiss,
     )
 }

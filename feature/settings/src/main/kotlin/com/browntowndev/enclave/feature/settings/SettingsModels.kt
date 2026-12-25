@@ -373,10 +373,21 @@ enum class ModelConfigurationTabUi {
 
 /** Sort choices for the Enabled Models list (ENC-644). */
 @Immutable
-enum class EnabledModelsSortUi {
-    NAME,
-    PRICE,
-    CONTEXT,
+enum class EnabledModelsSortUi(
+    /** Direction a field starts in when newly picked from the sort sheet (ENC-1075). */
+    val defaultDirection: EnabledModelsSortDirectionUi,
+) {
+    NAME(EnabledModelsSortDirectionUi.ASCENDING),
+    PRICE(EnabledModelsSortDirectionUi.ASCENDING),
+    CONTEXT(EnabledModelsSortDirectionUi.DESCENDING),
+    ;
+
+    /** The option this field selects at its [defaultDirection]. */
+    val defaultOption: EnabledModelsSortOptionUi
+        get() =
+            EnabledModelsSortOptionUi.entries.first { option ->
+                option.sort == this && option.direction == defaultDirection
+            }
 }
 
 /** Sort direction for the Enabled Models list (ENC-1075). */
@@ -412,6 +423,10 @@ enum class EnabledModelsSortOptionUi(
                 EnabledModelsSortUi.PRICE -> "Price"
                 EnabledModelsSortUi.CONTEXT -> "Context"
             }
+
+    /** Same field, opposite direction (the sort sheet's tap-to-flip, ENC-1075). */
+    val flipped: EnabledModelsSortOptionUi
+        get() = entries.first { it.sort == sort && it.direction != direction }
 }
 
 /** One row in the Enabled Models section. Presentation strings only (ENC-644). */
