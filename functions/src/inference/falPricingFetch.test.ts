@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import 'mocha';
 import {
     FAL_PRICING_BATCH_SIZE,
+    FalPricingUpstreamCause,
     fetchPricingBatchWithRetry,
     normalizeFalPricingPayload,
     parseUnitPriceMicroUsd,
@@ -169,6 +170,91 @@ describe('fetchPricingBatchWithRetry (ENC-1101)', () => {
         if (outcome.kind !== 'error') return;
         expect(outcome.status).to.equal(403);
         expect(calls).to.equal(1);
+    });
+
+    it('attaches a bounded upstream body snippet and endpoint count to the cause on an immediate 400', async () => {
+        const detail = 'endpoint_id batch is not valid';
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a', 'fal-ai/img-b'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    return new Response(JSON.stringify({ detail }), { status: 400 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            2,
+            noSleep,
+        );
+        expect(outcome.kind).to.equal('error');
+        if (outcome.kind !== 'error') return;
+        expect(outcome.status).to.equal(400);
+        expect(calls).to.equal(1);
+        const cause = outcome.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.be.a('string').and.include(detail);
+        expect(cause.endpointIdCount).to.equal(2);
+    });
+
+    it('attaches the final attempt body snippet after retries are exhausted', async () => {
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a', 'fal-ai/img-b'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    return new Response(`transient-${calls}`, { status: 503 });
+                }) as typeof fetch,
+            },
+            API_KEY,
+            1,
+            noSleep,
+        );
+        expect(outcome.kind).to.equal('error');
+        if (outcome.kind !== 'error') return;
+        expect(outcome.status).to.equal(503);
+        expect(calls).to.equal(2);
+        const cause = outcome.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(503);
+        expect(cause.body).to.equal('transient-2');
+        expect(cause.endpointIdCount).to.equal(2);
+    });
+
+    it('still returns a clean upstream error when the pricing error body cannot be read', async () => {
+        let calls = 0;
+        const outcome = await fetchPricingBatchWithRetry(
+            ['fal-ai/img-a', 'fal-ai/img-b'],
+            {
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    return {
+                        status: 400,
+                        headers: new Headers(),
+                        body: {
+                            getReader: () => ({
+                                read: async () => {
+                                    throw new TypeError('stream exploded');
+                                },
+                                cancel: async () => undefined,
+                                releaseLock: () => undefined,
+                            }),
+                        },
+                    } as unknown as Response;
+                }) as typeof fetch,
+            },
+            API_KEY,
+            2,
+            noSleep,
+        );
+        expect(outcome.kind).to.equal('error');
+        if (outcome.kind !== 'error') return;
+        expect(outcome.status).to.equal(400);
+        expect(calls).to.equal(1);
+        const cause = outcome.cause as FalPricingUpstreamCause;
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.equal(undefined);
+        expect(cause.endpointIdCount).to.equal(2);
     });
 
     it('retries any json() rejection then succeeds', async () => {
