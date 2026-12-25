@@ -112,8 +112,6 @@ internal class ApiKeySyncHandler(
                     AadContext("ApiKeyManager", "api_key_value", alias).toBytes(),
                 ).getOrNull()
                 ?: return null
-        // ENC-557: never resurrect an enrolled value from a legacy remote doc.
-        if (isEnrolledApiKeySyncExempt(alias, decrypted)) return null
         return alias to decrypted
     }
 
@@ -122,6 +120,15 @@ internal class ApiKeySyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
+        // ENC-557/Chomp: enrolled docs decode normally (returning null here
+        // made the production store throw and wedged the applier sequence),
+        // but they are never written locally. A typed Skipped lets the
+        // applier advance past the legacy doc and keeps sync flowing.
+        if (isEnrolledApiKeySyncExempt(entity.first, entity.second)) {
+            return UpsertLocalOutcome.Skipped(
+                "enrolled api_keys doc ${entity.first} ignored (ENC-557)",
+            )
+        }
         ctx.apiKeyManager.saveFromRemote(entity.first, entity.second)
         return UpsertLocalOutcome.Applied
     }

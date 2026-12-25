@@ -4,6 +4,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
@@ -14,6 +15,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -68,23 +70,32 @@ class ApiKeySyncHandlerTest {
         }
 
     @Test
-    fun `ENC-557 fromFirestore drops enrolled search doc`() {
-        val cryptoManager =
-            FakeCryptoManagerPort().apply {
-                decryptResult = Result.success("vaulted:cred-tavily-1")
-            }
-        val handler =
-            ApiKeySyncHandler(
-                testSyncContext(
-                    apiKeyManager = testApiKeyManager(),
-                    cryptoManager = cryptoManager,
-                ),
-            )
+    fun `ENC-557 enrolled search doc decodes but upsertLocal skips without saving`() =
+        runTest {
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    decryptResult = Result.success("vaulted:cred-tavily-1")
+                }
+            val apiKeyManager = testApiKeyManager(scope = this)
+            val handler =
+                ApiKeySyncHandler(
+                    testSyncContext(
+                        apiKeyManager = apiKeyManager,
+                        cryptoManager = cryptoManager,
+                    ),
+                )
+            val doc = mockApiKeyDocument(ApiKeyManager.TAVILY_SEARCH_ALIAS)
 
-        val result = handler.fromFirestore(mockApiKeyDocument(ApiKeyManager.TAVILY_SEARCH_ALIAS))
+            // Chomp fix: decode must succeed (a null here wedges the store
+            // applier); the skip happens in upsertLocal as a typed outcome.
+            val decoded = handler.fromFirestore(doc)
+            assertEquals(ApiKeyManager.TAVILY_SEARCH_ALIAS to "vaulted:cred-tavily-1", decoded)
 
-        assertEquals(null, result)
-    }
+            val outcome = handler.upsertLocal(decoded!!, doc, overwrite = false)
+
+            assertTrue(outcome is UpsertLocalOutcome.Skipped)
+            assertEquals(null, apiKeyManager.get(ApiKeyManager.TAVILY_SEARCH_ALIAS))
+        }
 
     @Test
     fun `fromFirestore returns device key for non-enrolled alias`() {
