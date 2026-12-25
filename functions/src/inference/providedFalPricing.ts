@@ -33,7 +33,7 @@ import {
 } from './falPricingStore';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
 import { createRemoteConfigFreshnessFloorReader } from './openRouterCatalogStore';
-import { FAL_API_KEY_SECRET } from './providedMedia';
+import { FAL_API_KEY_SECRET } from './falMediaShared';
 import { secretValue } from './providedPipeline';
 
 /**
@@ -48,13 +48,11 @@ import { secretValue } from './providedPipeline';
  * `provided_catalog_freshness_floor_minutes`, default 30 minutes,
  * clamped to 15..30 (`createRemoteConfigFreshnessFloorReader`).
  *
- * This module imports `providedMedia.ts` (for the shared
+ * This module imports the `falMediaShared` leaf (for the shared
  * `FAL_API_KEY` secret) and `falModelCatalog.ts` (for the catalog
- * fetch path). Because `falModelCatalog.ts` already imports
- * `providedMedia.ts`, the media endpoint (wired by the media
- * slice of this stack) loads the default resolver from here
- * lazily instead of importing this module at module init, which
- * would cycle.
+ * fetch path). The leaf keeps the module graph acyclic, so
+ * `providedMedia.ts` statically imports the default resolver
+ * from here.
  */
 
 export const PRICING_REFRESH_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
