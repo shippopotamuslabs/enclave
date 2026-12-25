@@ -15,7 +15,7 @@ import {
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
-import { runByokGate } from './byokShared';
+import { isRecord, runByokGate } from './byokShared';
 import { fetchAllFalModelDescriptors, FalModelDescriptor } from './falModelCatalog';
 import {
     buildMergedFalPricing,
@@ -92,6 +92,24 @@ export function pricingPopulationFromDescriptors(descriptors: FalModelDescriptor
     return population;
 }
 
+const PRICING_FAILURE_SNIPPET_MAX_CHARS = 1_000;
+
+/**
+ * Bounded string form of a pricing-build failure cause for logs
+ * (ENC-1101): catalog upstream errors carry `{ status, body }`
+ * (see `readCatalogErrorSnippet`); other failures may be plain
+ * errors. Anything else yields no snippet.
+ */
+function pricingFailureCauseSnippet(cause: unknown): string | undefined {
+    if (isRecord(cause) && typeof cause.body === 'string' && cause.body.length > 0) {
+        return cause.body.slice(0, PRICING_FAILURE_SNIPPET_MAX_CHARS);
+    }
+    if (cause instanceof Error && cause.message.length > 0) {
+        return cause.message.slice(0, PRICING_FAILURE_SNIPPET_MAX_CHARS);
+    }
+    return undefined;
+}
+
 function mapPricingErrorCode(reason: string): string {
     switch (reason) {
         case 'build_in_progress':
@@ -156,10 +174,12 @@ export async function handleProvidedFalPricingRefreshRequest(
     try {
         const result = await deps.pricingService.getPricing({ refresh: true });
         if (result.kind === 'error') {
+            const causeSnippet = pricingFailureCauseSnippet(result.cause);
             logger.warn('fal pricing refresh: failed', {
                 uid,
                 status: result.status,
                 reason: result.reason,
+                ...(causeSnippet !== undefined ? { causeSnippet } : {}),
             });
             const code = mapPricingErrorCode(result.reason);
             if (result.retryAfter !== undefined) {
@@ -196,7 +216,10 @@ export async function handleRebuildFalPricing(
             logger.info('fal pricing scheduled build: skipped (already in progress)');
             return;
         }
-        const message = `Fal pricing rebuild failed (${result.reason}, status=${result.status}).`;
+        const causeSnippet = pricingFailureCauseSnippet(result.cause);
+        const message =
+            `Fal pricing rebuild failed (${result.reason}, status=${result.status}).` +
+            (causeSnippet !== undefined ? ` Cause: ${causeSnippet}` : '');
         throw result.cause !== undefined
             ? Object.assign(new Error(message), { cause: result.cause })
             : new Error(message);

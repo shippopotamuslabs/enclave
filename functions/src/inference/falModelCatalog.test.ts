@@ -931,4 +931,65 @@ describe('fetchAllFalModelDescriptors (ENC-1101)', () => {
         expect(result.reason).to.equal('catalog_invalid_json');
         expect(calls).to.equal(2);
     });
+
+    it('attaches a bounded upstream body snippet to the cause on an immediate 400', async () => {
+        const detail = 'cursor=cursor-2 is not valid for this listing';
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(JSON.stringify({ detail }), { status: 400 })) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(400);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        const cause = result.cause as { status?: unknown; body?: unknown };
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.be.a('string').and.include(detail);
+    });
+
+    it('attaches the final attempt body snippet after retries are exhausted', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 1,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return new Response(`transient-${calls}`, { status: 503 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(503);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        expect(calls).to.equal(2);
+        const cause = result.cause as { status?: unknown; body?: unknown };
+        expect(cause.status).to.equal(503);
+        expect(cause.body).to.equal('transient-2');
+    });
+
+    it('still returns a clean upstream error when the error body cannot be read', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                ({
+                    status: 400,
+                    headers: new Headers(),
+                    body: null,
+                    text: async () => {
+                        throw new TypeError('stream exploded');
+                    },
+                }) as unknown as Response) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(400);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        const cause = result.cause as { status?: unknown; body?: unknown };
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.equal(undefined);
+    });
 });

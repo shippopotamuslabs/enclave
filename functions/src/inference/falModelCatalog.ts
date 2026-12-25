@@ -798,6 +798,27 @@ async function cancelCatalogBodySafely(response: Response): Promise<void> {
     }
 }
 
+const FAL_CATALOG_ERROR_BODY_SNIPPET_MAX_CHARS = 1_000;
+
+/**
+ * Best-effort bounded read of a final upstream-error body for
+ * diagnostics (ENC-1101): the first-page request works in
+ * production, so a later-page or Fal-side rejection is otherwise
+ * invisible in logs. Any read failure yields `undefined` and the
+ * caller still returns the clean `catalog_upstream_error` outcome.
+ */
+async function readCatalogErrorSnippet(response: Response): Promise<string | undefined> {
+    try {
+        const text = await response.text();
+        if (typeof text !== 'string' || text.length === 0) {
+            return undefined;
+        }
+        return text.slice(0, FAL_CATALOG_ERROR_BODY_SNIPPET_MAX_CHARS);
+    } catch {
+        return undefined;
+    }
+}
+
 type FalCatalogPageOutcome =
     | { kind: 'ok'; payload: JsonObject & { models: unknown[] } }
     | ({ kind: 'error' } & FalCatalogError);
@@ -837,19 +858,28 @@ async function fetchFalCatalogPage(
         }
         if (upstream.status === 429 || upstream.status >= 500) {
             const retryAfter = upstream.headers.get('retry-after');
-            await cancelCatalogBodySafely(upstream);
             if (attempt < retries) {
+                await cancelCatalogBodySafely(upstream);
                 await sleep(falCatalogRetryDelayMs(attempt, retryAfter));
                 continue;
             }
+            const snippet = await readCatalogErrorSnippet(upstream);
             return {
                 kind: 'error',
-                ...falCatalogError(upstream.status, 'catalog_upstream_error', retryAfter ? { retryAfter } : undefined),
+                ...falCatalogError(upstream.status, 'catalog_upstream_error', {
+                    ...(retryAfter ? { retryAfter } : {}),
+                    cause: { status: upstream.status, body: snippet },
+                }),
             };
         }
         if (upstream.status < 200 || upstream.status >= 300) {
-            await cancelCatalogBodySafely(upstream);
-            return { kind: 'error', ...falCatalogError(upstream.status, 'catalog_upstream_error') };
+            const snippet = await readCatalogErrorSnippet(upstream);
+            return {
+                kind: 'error',
+                ...falCatalogError(upstream.status, 'catalog_upstream_error', {
+                    cause: { status: upstream.status, body: snippet },
+                }),
+            };
         }
         let payload: unknown;
         try {
