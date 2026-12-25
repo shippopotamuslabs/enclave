@@ -3,11 +3,17 @@ package com.browntowndev.enclave.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.app.theme.toUi
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
+import com.browntowndev.enclave.application.usecase.auth.ObserveOnboardingCompletedUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
+import com.browntowndev.enclave.domain.model.entitlement.entitlementGateDisposition
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -21,6 +27,12 @@ data class ThemeUiState(
     val dynamicColor: Boolean = false,
 )
 
+data class EnclaveAppUiState(
+    val theme: ThemeUiState = ThemeUiState(),
+    val entitlementGate: EntitlementGateDisposition = EntitlementGateDisposition.Bypass,
+    val onboardingCompleted: Boolean = false,
+)
+
 /**
  * ViewModel that observes persisted theme preferences via a use case (ENC-7)
  * and provides theme configuration to the EnclaveApp composable.
@@ -30,13 +42,16 @@ class EnclaveAppViewModel
     @Inject
     constructor(
         observeThemePreferences: ObserveThemePreferencesUseCase,
+        observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
+        observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
+        observeOnboardingCompletedUseCase: ObserveOnboardingCompletedUseCase,
         val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         companion object {
             private const val SUBSCRIBE_TIMEOUT_MS = 5000L
         }
 
-        val themeUiState: StateFlow<ThemeUiState> =
+        private val themeUiState: StateFlow<ThemeUiState> =
             observeThemePreferences()
                 .map { prefs ->
                     val ui = prefs.toUi()
@@ -54,4 +69,22 @@ class EnclaveAppViewModel
                     started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                     initialValue = ThemeUiState(),
                 )
+
+        val uiState: StateFlow<EnclaveAppUiState> =
+            combine(
+                themeUiState,
+                observeAccountPresenceUseCase(),
+                observeEntitlementStateUseCase(),
+                observeOnboardingCompletedUseCase(),
+            ) { theme, presence, entitlement, completed ->
+                EnclaveAppUiState(
+                    theme = theme,
+                    entitlementGate = entitlementGateDisposition(presence, entitlement, completed),
+                    onboardingCompleted = completed,
+                )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
+                initialValue = EnclaveAppUiState(),
+            )
     }

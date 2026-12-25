@@ -4,16 +4,13 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.domain.exception.SubscriptionRequiredException
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.domain.model.share.SharedFileAttachment
 import com.browntowndev.enclave.domain.model.share.SharedMedia
@@ -78,7 +75,6 @@ class FirestoreShareRepositoryTest {
                 storage,
                 studioRepository,
                 loggingPort,
-                FakeEntitlementPort(EntitlementState.Entitled()),
             )
     }
 
@@ -167,40 +163,6 @@ class FirestoreShareRepositoryTest {
                     .generatedMediaIds
                     .isEmpty(),
             )
-        }
-
-    @Test
-    fun `shareChat with NotEntitled throws before any storage upload`() =
-        runTest {
-            val blockedRepository =
-                FirestoreShareRepository(
-                    firestore,
-                    functions,
-                    storage,
-                    studioRepository,
-                    loggingPort,
-                    FakeEntitlementPort(EntitlementState.NotEntitled),
-                )
-            val messages =
-                listOf(
-                    Message(
-                        id = MessageId("msg1"),
-                        chatId = ChatId("chat1"),
-                        content = Content(text = "Hello", imageUris = listOf("file://image.jpg")),
-                        role = Role.USER,
-                        createdAt = 1000L,
-                    ),
-                )
-            studioRepository.mediaBytes["file://image.jpg"] = ByteArray(100)
-
-            var thrown: SubscriptionRequiredException? = null
-            try {
-                blockedRepository.shareChat(messages)
-            } catch (e: SubscriptionRequiredException) {
-                thrown = e
-            }
-            assertNotNull(thrown)
-            io.mockk.verify(exactly = 0) { storage.getReference(any<String>()) }
         }
 
     @Test

@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SharePort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.exception.SubscriptionRequiredException
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
@@ -24,7 +22,6 @@ class FirestoreShareRepository
         private val storage: FirebaseStorage,
         private val studioRepository: StudioPort,
         private val loggingPort: LoggingPort,
-        private val entitlementPort: EntitlementPort,
     ) : SharePort {
         private val delegate =
             FirestoreShareRepositoryDelegate(
@@ -32,7 +29,6 @@ class FirestoreShareRepository
                 storage = storage,
                 studioRepository = studioRepository,
                 loggingPort = loggingPort,
-                entitlementPort = entitlementPort,
                 firestore = firestore,
             )
 
@@ -43,14 +39,12 @@ class FirestoreShareRepository
             storage: FirebaseStorage,
             studioRepository: StudioPort,
             loggingPort: LoggingPort,
-            entitlementPort: EntitlementPort,
         ) : this(
             firestoreProvider = { firestoreProvider.get() },
             functions = functions,
             storage = storage,
             studioRepository = studioRepository,
             loggingPort = loggingPort,
-            entitlementPort = entitlementPort,
         )
 
         constructor(
@@ -59,14 +53,12 @@ class FirestoreShareRepository
             storage: FirebaseStorage,
             studioRepository: StudioPort,
             loggingPort: LoggingPort,
-            entitlementPort: EntitlementPort,
         ) : this(
             firestoreProvider = { firestore },
             functions = functions,
             storage = storage,
             studioRepository = studioRepository,
             loggingPort = loggingPort,
-            entitlementPort = entitlementPort,
         )
 
         private val firestore: FirebaseFirestore
@@ -86,8 +78,6 @@ class FirestoreShareRepository
             try {
                 delegate.shareChatInternal(messages, chatId)
             } catch (e: CancellationException) {
-                throw e
-            } catch (e: SubscriptionRequiredException) {
                 throw e
             } catch (e: Exception) {
                 throw UpstreamProviderException(e.message, e)
