@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.byok
 
+import com.browntowndev.enclave.application.port.inference.BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_DELETE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ByokVaultPort
+import com.browntowndev.enclave.application.port.inference.CacBackupCredential
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -79,6 +81,27 @@ class ByokVaultPortImpl
                     ?.contentOrNull
                     ?.takeIf { it.isNotBlank() }
             return id ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+        }
+
+        override suspend fun fetchCacBackup(): CacBackupCredential? {
+            val text =
+                try {
+                    delegate.executeAuthorized(
+                        BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION,
+                        buildJsonObject {}.toString(),
+                    )
+                } catch (e: ProvidedInferenceException.Upstream) {
+                    // No CAC backup server-side is an authoritative
+                    // absence, not an error (ENC-1100).
+                    if (e.status != HTTP_NOT_FOUND || e.code != CREDENTIAL_NOT_FOUND_CODE) throw e
+                    return null
+                }
+            val root = delegate.parseObject(text)
+            val password =
+                (root["password"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+            val id = (root["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            return CacBackupCredential(id = id, password = password)
         }
 
         override suspend fun delete(vaultCredentialId: String) {

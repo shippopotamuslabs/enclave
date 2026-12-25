@@ -124,14 +124,32 @@ class ApiKeyManagerTest {
         }
 
     @Test
-    fun `ENC-557 CAC password save still queues sync`() =
+    fun `ENC-1100 CAC password save does not queue sync but stays stored locally`() =
         runTest {
             apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
             apiKeyManager.claimPending()
 
-            assertTrue(
-                apiKeyManager.getClaimedSyncAliases().contains(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS),
+            assertEquals("cac-secret", apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+            assertTrue(apiKeyManager.getClaimedDeleteAliases().isEmpty())
+        }
+
+    @Test
+    fun `ENC-1100 CAC delete then re-save leaves no claimed delete`() =
+        runTest {
+            // Clear-then-save (new password, or vault restore into the
+            // local store) must cancel the pending delete in the same
+            // edit, or the stale delete later claims and wipes the
+            // restored local copy on remote echo.
+            apiKeyManager.delete(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
+            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-restored")
+            apiKeyManager.claimPending()
+
+            assertEquals("cac-restored", apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+            assertFalse(
+                apiKeyManager.getClaimedDeleteAliases().contains(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS),
             )
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
         }
 
     @Test

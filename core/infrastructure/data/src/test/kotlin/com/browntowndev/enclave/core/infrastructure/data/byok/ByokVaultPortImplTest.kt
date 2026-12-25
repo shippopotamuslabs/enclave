@@ -103,6 +103,40 @@ class ByokVaultPortImplTest {
         }
 
     @Test
+    fun `fetchCacBackup parses the restored CAC backup`() =
+        runTest {
+            val body = """{"id":"cred-cac-1","provider":"cac","createdAtMs":7,"password":"cac-secret"}"""
+            val backup = portWith(200, body).fetchCacBackup()
+            assertEquals("cred-cac-1", backup?.id)
+            assertEquals("cac-secret", backup?.password)
+        }
+
+    @Test
+    fun `fetchCacBackup returns null on a server 404 credential_not_found`() =
+        runTest {
+            assertEquals(null, portWith(404, errorBody("credential_not_found")).fetchCacBackup())
+        }
+
+    @Test
+    fun `fetchCacBackup surfaces a server 500 as Upstream`() {
+        val error =
+            assertThrows(ProvidedInferenceException.Upstream::class.java) {
+                runTest { portWith(500, errorBody("upstream_error")).fetchCacBackup() }
+            }
+        assertEquals(500, error.status)
+    }
+
+    @Test
+    fun `fetchCacBackup drops a 200 response without a password as malformed`() {
+        val body = """{"id":"cred-cac-1","provider":"cac","createdAtMs":7}"""
+        val error =
+            assertThrows(ProvidedInferenceException.Upstream::class.java) {
+                runTest { portWith(200, body).fetchCacBackup() }
+            }
+        assertEquals("malformed_response", error.code)
+    }
+
+    @Test
     fun `enroll drops metadata with an unknown server provider as malformed`() {
         val body = """{"id":"cred-9","provider":"no-such-provider","label":"Main","createdAtMs":7}"""
         val error =
