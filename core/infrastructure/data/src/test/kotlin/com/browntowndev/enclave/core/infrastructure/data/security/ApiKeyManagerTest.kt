@@ -137,10 +137,7 @@ class ApiKeyManagerTest {
     @Test
     fun `ENC-1100 CAC delete then re-save leaves no claimed delete`() =
         runTest {
-            // Clear-then-save (new password, or vault restore into the
-            // local store) must cancel the pending delete in the same
-            // edit, or the stale delete later claims and wipes the
-            // restored local copy on remote echo.
+            // A stale pending delete would claim later and wipe the restored copy.
             apiKeyManager.delete(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
             apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-restored")
             apiKeyManager.claimPending()

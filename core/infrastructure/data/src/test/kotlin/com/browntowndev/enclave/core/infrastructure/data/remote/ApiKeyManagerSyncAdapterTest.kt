@@ -83,10 +83,7 @@ class ApiKeyManagerSyncAdapterTest {
     @Test
     fun `ENC-1100 syncPendingChanges drops the CAC alias without a Firestore write`() =
         runTest {
-            // A CAC alias claimed by the pre-ENC-1100 app version is
-            // dropped and unclaimed by the handler backstop; the CAC
-            // password (vault-backed since ENC-1100) never reaches
-            // Firestore through api_keys sync in any form.
+            // Seed mimics a claimed CAC entry the handler must drop unclaimed.
             apiKeyManager.claimedSyncAliases = setOf(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
             apiKeyManager.claimedDeleteAliases = emptySet()
             apiKeyManager.storedValues[ApiKeyManager.CAC_MCP_PASSWORD_ALIAS] = "cac-secret-123"
