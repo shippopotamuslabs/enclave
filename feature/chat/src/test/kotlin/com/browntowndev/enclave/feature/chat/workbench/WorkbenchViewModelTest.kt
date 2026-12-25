@@ -22,6 +22,7 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
+import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
@@ -649,6 +650,45 @@ class WorkbenchViewModelTest {
             assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
             assertEquals("octocat/enclave", review()?.repoSlug)
             assertEquals("./scripts/setup.sh", review()?.setupScript)
+        }
+
+    @Test
+    fun `onBrowserOpenFailed surfaces error when picker is disconnected and reports expected failure`() =
+        runTest {
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+            viewModel.loadRepositories()
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onBrowserOpenFailed(IllegalStateException("no browser"))
+            runCurrent()
+
+            val setup = viewModel.uiState.value.step as WorkbenchStepUi.Setup
+            assertEquals(
+                GitHubRepoPickerUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY),
+                setup.repoPicker,
+            )
+            val request = errorHandler.handledRequests.single()
+            assertEquals(WORKBENCH_GITHUB_CONNECT_OPERATION, request.operationName)
+            assertEquals(GITHUB_CONNECT_FAILED_COPY, request.userMessage)
+            assertTrue(request.devMessage?.contains("IllegalStateException") == true)
+        }
+
+    @Test
+    fun `onBrowserOpenFailed does not clobber Ready picker state`() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onBrowserOpenFailed(IllegalStateException("stale"))
+            runCurrent()
+
+            val setup = viewModel.uiState.value.step as WorkbenchStepUi.Setup
+            assertEquals(
+                GitHubRepoPickerUiState.Ready(listOf("octocat/enclave", "octocat/other")),
+                setup.repoPicker,
+            )
+            assertEquals(1, errorHandler.handledRequests.size)
         }
 }
 

@@ -9,4 +9,5 @@ internal object ChatOperationNames {
     const val IMAGE_PREPARE = "chat.images.prepare"
     const val CAC_SESSION_START = "chat.cac.session.start"
     const val CAC_ENVIRONMENT_BIND = "chat.cac.environment.bind"
+    const val CAC_REPOSITORIES_LOAD = "chat.cac.repositories.load"
 }

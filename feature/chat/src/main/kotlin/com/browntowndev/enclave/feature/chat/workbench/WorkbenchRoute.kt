@@ -156,7 +156,7 @@ fun WorkbenchScreen(
                     )
                 is WorkbenchStepUi.ReviewFailed -> {
                     Text(
-                        text = resources.WorkbenchMessageText(step.message),
+                        text = resources.workbenchMessageText(step.message),
                         style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                         color = EnclaveThemeAccessor.colors.error,
                     )
@@ -218,7 +218,7 @@ private fun workbenchRepoPickerActions(
         onRetry = viewModel::loadRepositories,
         onConnect = {
             viewModel.onConnectGitHub { url ->
-                openGitHubUrl(context, url) { }
+                openGitHubUrl(context = context, url = url, onFail = viewModel::onBrowserOpenFailed)
             }
         },
         onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
@@ -233,7 +233,7 @@ private fun WorkbenchManualFormStep(
     CacEnvironmentSetupForm(
         state =
             step.form.copy(
-                saveErrorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
+                saveErrorMessage = step.message?.let { resources.workbenchMessageText(it) },
             ),
         copy = WorkbenchFormCopy(),
         actions = formActions,

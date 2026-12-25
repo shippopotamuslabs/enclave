@@ -3,6 +3,7 @@ import { defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { GoogleAuth, OAuth2Client } from 'google-auth-library';
 import { ACCOUNT_DELETION_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
+import { parseBearerToken } from '../security/httpProxyGuard';
 import {
     CLAIM_TTL_MS,
     handleRevokeInferenceKey,
@@ -137,11 +138,11 @@ export async function handleRevokeKeyForAccountDeletion(
     deps: RevokeKeyForAccountDeletionDeps,
 ): Promise<RevokeKeyResponse> {
     if (req.method !== 'POST') return { status: 405, body: { error: 'method-not-allowed' } };
-    const match = /^Bearer (.+)$/.exec(req.authorization ?? '');
-    if (!match || !req.audience) return { status: 401, body: { error: 'unauthenticated' } }; // fail closed: no pinned audience (F2)
+    const token = parseBearerToken(req.authorization);
+    if (!token || !req.audience) return { status: 401, body: { error: 'unauthenticated' } }; // fail closed: no pinned audience (F2)
     let email: string | undefined;
     try {
-        email = (await deps.verifyCallerIdToken(match[1], req.audience)).email;
+        email = (await deps.verifyCallerIdToken(token, req.audience)).email;
     } catch {
         return { status: 401, body: { error: 'unauthenticated' } };
     }
@@ -169,10 +170,19 @@ export const revokeKeyForAccountDeletionOptions = {
     invoker: ACCOUNT_DELETION_SERVICE_ACCOUNT,
 };
 
+export function verifiedEmailFromPayload(
+    payload: { email?: string; email_verified?: boolean } | undefined,
+): { email?: string } {
+    if (payload?.email_verified !== true) {
+        throw new Error('Google ID token email is not verified.');
+    }
+    return { email: payload.email };
+}
+
 const oauth2Client = new OAuth2Client();
 async function verifyGoogleIdToken(idToken: string, audience: string): Promise<{ email?: string }> {
     const ticket = await oauth2Client.verifyIdToken({ idToken, audience });
-    return { email: ticket.getPayload()?.email };
+    return verifiedEmailFromPayload(ticket.getPayload());
 }
 
 /** Non-200 from this endpoint (409 = provisioning in flight); the caller's tombstone stays for the reconciler drain. */
@@ -189,12 +199,17 @@ export interface RevocationRequestDeps {
     fetchFn: typeof fetch;
 }
 
+export function bearerTokenFromHeaders(headers: { Authorization?: string; authorization?: string }): string {
+    const token = parseBearerToken(headers.Authorization ?? headers.authorization);
+    if (!token) throw new Error('GoogleAuth ID token client returned no bearer token.');
+    return token;
+}
+
 const googleAuth = new GoogleAuth();
 async function fetchGoogleIdToken(audience: string): Promise<string> {
-    const client = await googleAuth.getIdTokenClient(audience); const headers = await client.getRequestHeaders();
-    const match = /^Bearer (.+)$/.exec(headers.Authorization ?? '');
-    if (!match) throw new Error('GoogleAuth ID token client returned no bearer token.');
-    return match[1];
+    const client = await googleAuth.getIdTokenClient(audience);
+    const headers = await client.getRequestHeaders();
+    return bearerTokenFromHeaders(headers);
 }
 
 /** POST {uid} with an ID token whose audience is exactly `deps.url`; 10s deadline so a hang stays catchable. */
@@ -202,8 +217,11 @@ export async function requestRevocationForAccountDeletion(uid: string, deps: Rev
     const token = await deps.fetchIdToken(deps.url);
     const res = await deps.fetchFn(deps.url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ uid }), signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new RevocationEndpointError(res.status);
-    const body = (await res.json()) as { status?: unknown };
-    return body.status === 'revoked' ? 'revoked' : 'not-provisioned';
+    const body = (await res.json()) as { status?: unknown } | null;
+    if (body?.status === 'revoked' || body?.status === 'not-provisioned') {
+        return body.status;
+    }
+    throw new RevocationEndpointError(res.status);
 }
 
 /** Production client deps for a revocation URL, mirroring createDefaultKeyProvisioningDeps. */

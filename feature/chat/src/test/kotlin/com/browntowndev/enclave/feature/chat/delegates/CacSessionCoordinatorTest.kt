@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
@@ -16,7 +17,10 @@ import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
+import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
+import com.browntowndev.enclave.feature.chat.ChatOperationNames
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -812,7 +816,7 @@ class CacSessionCoordinatorTest {
             assertEquals(null, openedUrl)
             val picker = coordinator.uiState.value.chooser?.repoPicker
             assertTrue(picker is GitHubRepoPickerUiState.Disconnected)
-            assertEquals(CAC_GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
+            assertEquals(GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
         }
 
     @Test
@@ -829,7 +833,96 @@ class CacSessionCoordinatorTest {
 
             val picker = coordinator.uiState.value.chooser?.repoPicker
             assertTrue(picker is GitHubRepoPickerUiState.Disconnected)
-            assertEquals(CAC_GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
+            assertEquals(GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
+        }
+
+    @Test
+    fun `rapid double tap on repo connect click launches only one browser request`() =
+        runTest {
+            val connectGate = CompletableDeferred<GitHubConnectionResult<String>>()
+            var connectCalls = 0
+            val gatedGitHubPort = gatedGitHubPort {
+                connectCalls++
+                connectGate.await()
+            }
+            val localCoordinator = fixture.coordinatorWithGitHubPort(gatedGitHubPort)
+            sessionPort.environments = listOf(env("stratum"))
+            localCoordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            localCoordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            val openedUrls = mutableListOf<String>()
+            localCoordinator.onRepoConnectClick(backgroundScope) { openedUrls += it }
+            localCoordinator.onRepoConnectClick(backgroundScope) { openedUrls += it }
+            runCurrent()
+
+            connectGate.complete(GitHubConnectionResult.Success("https://github.com/apps/enclave/installations/new"))
+            runCurrent()
+
+            assertEquals(1, connectCalls)
+            assertEquals(listOf("https://github.com/apps/enclave/installations/new"), openedUrls)
+        }
+
+    @Test
+    fun `dismissing chooser cancels an in-flight repo connect click`() =
+        runTest {
+            val connectGate = CompletableDeferred<GitHubConnectionResult<String>>()
+            val localCoordinator = fixture.coordinatorWithGitHubPort(gatedGitHubPort { connectGate.await() })
+            sessionPort.environments = listOf(env("stratum"))
+            localCoordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            localCoordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            val openedUrls = mutableListOf<String>()
+            localCoordinator.onRepoConnectClick(backgroundScope) { openedUrls += it }
+            runCurrent()
+            val inFlightJob = checkNotNull(localCoordinator.repoConnectJob)
+            localCoordinator.dismissChooser()
+            assertTrue(inFlightJob.isCancelled)
+            assertEquals(null, localCoordinator.repoConnectJob)
+            connectGate.complete(GitHubConnectionResult.Success("https://github.com/apps/enclave/installations/new"))
+            runCurrent()
+
+            assertEquals(emptyList<String>(), openedUrls)
+        }
+
+    @Test
+    fun `repository load exception routes through error handler and sets Failed picker`() =
+        runTest {
+            val throwingGitHubPort =
+                object : GitHubConnectionPort {
+                    override suspend fun getConnectionState(): GitHubConnectionResult<GitHubConnectionState> {
+                        throw IllegalStateException("boom")
+                    }
+
+                    override suspend fun getConnectUrl() = GitHubConnectionResult.Success("")
+
+                    override suspend fun disconnect() = GitHubConnectionResult.Success(Unit)
+                }
+            val localCoordinator = fixture.coordinatorWithGitHubPort(throwingGitHubPort)
+            sessionPort.environments = listOf(env("stratum"))
+            localCoordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            localCoordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            assertEquals(GitHubRepoPickerUiState.Failed(), localCoordinator.uiState.value.chooser?.repoPicker)
+            val request = errorHandler.handledRequests.single()
+            assertEquals(ChatOperationNames.CAC_REPOSITORIES_LOAD, request.operationName)
+            assertTrue(request.cause is IllegalStateException)
+            assertTrue(request.devMessage?.contains("IllegalStateException") == true)
+        }
+
+    private fun gatedGitHubPort(onConnect: suspend () -> GitHubConnectionResult<String>): GitHubConnectionPort =
+        object : GitHubConnectionPort {
+            override suspend fun getConnectionState() =
+                GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+
+            override suspend fun getConnectUrl(): GitHubConnectionResult<String> = onConnect()
+
+            override suspend fun disconnect() = GitHubConnectionResult.Success(Unit)
         }
 
     @Test

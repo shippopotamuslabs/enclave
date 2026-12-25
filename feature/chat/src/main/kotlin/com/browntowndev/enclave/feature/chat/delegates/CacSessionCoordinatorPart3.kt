@@ -95,6 +95,8 @@ internal fun CacSessionCoordinator.cancelChooserJobs() {
     envLoadJob = null
     repoLoadJob?.cancel()
     repoLoadJob = null
+    repoConnectJob?.cancel()
+    repoConnectJob = null
 }
 
 internal fun CacSessionCoordinator.observeChatBindings(

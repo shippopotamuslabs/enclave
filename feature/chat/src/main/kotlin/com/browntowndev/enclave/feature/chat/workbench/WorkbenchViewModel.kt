@@ -58,6 +58,7 @@ internal const val WORKBENCH_PUBLISH_OPERATION = "chat.workbench.publish"
 internal const val WORKBENCH_REVIEW_LOAD_OPERATION = "chat.workbench.review.load"
 internal const val WORKBENCH_ENVIRONMENTS_LOAD_OPERATION = "chat.workbench.environments.load"
 internal const val WORKBENCH_POLL_OPERATION = "chat.workbench.poll"
+internal const val WORKBENCH_GITHUB_CONNECT_OPERATION = "chat.workbench.github.connect"
 
 /** User-facing workbench messages (ENC-814): the route resolves these to string resources. */
 enum class WorkbenchMessageUi {

@@ -18,11 +18,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewActions
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewCard
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewUiState
-import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
@@ -47,7 +45,7 @@ internal fun WorkbenchReviewStep(
                 name = review.name,
                 repoSlug = review.repoSlug,
                 computeLabel =
-                    review.computeOption?.let { resources.WorkbenchComputeLabel(it) }.orEmpty(),
+                    review.computeOption?.let { resources.workbenchComputeLabel(it) }.orEmpty(),
                 computeDetail =
                     if (review.vcpu != null && review.ramGb != null) {
                         resources.getString(
@@ -62,7 +60,7 @@ internal fun WorkbenchReviewStep(
                 scriptHash = review.scriptHash,
                 status = review.status,
                 isApproving = review.isApproving,
-                errorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
+                errorMessage = step.message?.let { resources.workbenchMessageText(it) },
                 scriptRevision = review.scriptRevision,
                 version = review.version,
                 checkpointRef = review.checkpointRef,
@@ -133,7 +131,7 @@ internal fun WorkbenchEnvironmentListSection(
                         state.rows.forEach { row ->
                             WorkbenchEnvironmentRow(
                                 row = row,
-                                statusText = resources.WorkbenchStatusText(row.status),
+                                statusText = resources.workbenchStatusText(row.status),
                                 onClick = { onEnvironmentSelected(row.name) },
                             )
                         }
@@ -214,43 +212,6 @@ internal fun Resources.environmentVersionCheckpointSegments(
             add(if (checkpointRef.length > 12) "${checkpointRef.take(12)}…" else checkpointRef)
         }
     }
-
-/** Resolves a [WorkbenchMessageUi] to its string resource (ENC-814). */
-fun Resources.WorkbenchMessageText(message: WorkbenchMessageUi): String =
-    getString(
-        when (message) {
-            WorkbenchMessageUi.SaveFailed -> R.string.workbench_save_failed
-            WorkbenchMessageUi.ReviewLoadFailed -> R.string.workbench_review_load_failed
-            WorkbenchMessageUi.ReviewNotFound -> R.string.workbench_review_not_found
-            WorkbenchMessageUi.ApproveFailed -> R.string.workbench_approve_failed
-            WorkbenchMessageUi.PublishFailed -> R.string.workbench_publish_failed
-            WorkbenchMessageUi.RevisionChanged -> R.string.workbench_revision_changed
-        },
-    )
-
-/** Resolves a review status to its label resource (ENC-814, ENC-1132). */
-fun Resources.WorkbenchStatusText(status: CacEnvironmentReviewStatusUi): String =
-    getString(
-        when (status) {
-            CacEnvironmentReviewStatusUi.Draft -> R.string.workbench_status_draft
-            CacEnvironmentReviewStatusUi.PendingApproval -> R.string.workbench_status_pending
-            CacEnvironmentReviewStatusUi.Approved -> R.string.workbench_review_approved
-            CacEnvironmentReviewStatusUi.Publishing -> R.string.workbench_status_publishing
-            CacEnvironmentReviewStatusUi.Published -> R.string.workbench_status_published
-            CacEnvironmentReviewStatusUi.Unknown -> R.string.workbench_status_unknown
-        },
-    )
-
-/** Resolves a compute option to its label resource (ENC-814). */
-fun Resources.WorkbenchComputeLabel(option: CacComputeOptionUi): String =
-    getString(
-        when (option) {
-            CacComputeOptionUi.Small -> R.string.workbench_compute_small
-            CacComputeOptionUi.Medium -> R.string.workbench_compute_medium
-            CacComputeOptionUi.Large -> R.string.workbench_compute_large
-            CacComputeOptionUi.Custom -> R.string.workbench_compute_custom
-        },
-    )
 
 @Composable
 internal fun WorkbenchRepoPickerCopy(): GitHubRepoPickerCopy =
