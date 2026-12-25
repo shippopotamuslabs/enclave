@@ -1,10 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.buildApiCredentialsIdentityHmacSignature
-import com.browntowndev.enclave.core.infrastructure.data.local.isLegacyApiCredentialsSignature
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
@@ -12,7 +9,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 internal class ApiModelRepositoryImplDelegate(
     private val syncTrigger: CloudSyncTrigger,
@@ -48,36 +44,6 @@ internal class ApiModelRepositoryImplDelegate(
             existingEntity?.encryptedApiKey
         }
 
-    fun resolveApiKeySignature(
-        sourceApiKey: String?,
-        existingEntity: ApiCredentialsEntity?,
-        provider: ApiProvider,
-        storedBaseUrl: String,
-    ): String? =
-        when {
-            sourceApiKey != null -> {
-                // DEK-keyed HMAC; the check above guarantees an unlocked vault, and
-                // a locked save with a fresh key fails closed with no row written.
-                val dek = checkNotNull(cryptoManager.getCachedDek()) { "Encryption session locked" }
-                buildApiCredentialsIdentityHmacSignature(
-                    provider = provider,
-                    baseUrl = storedBaseUrl,
-                    apiKey = sourceApiKey,
-                    dek = dek,
-                )
-            }
-            isLegacyApiCredentialsSignature(existingEntity?.apiKeySignature) -> {
-                // Opportunistic migration: a legacy unsalted signature on an existing
-                // row is recomputed as HMAC whenever the key is readable under the
-                // unlocked DEK, and persisted with pendingSync so the HMAC value also
-                // replaces the unsalted one remotely. No plaintext key available
-                // (locked or corrupt blob) keeps the existing value untouched.
-                migrateLegacySignature(existingEntity, provider, storedBaseUrl)
-                    ?: existingEntity?.apiKeySignature
-            }
-            else -> existingEntity?.apiKeySignature
-        }
-
     // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun persistCredentialEntity(
@@ -87,14 +53,10 @@ internal class ApiModelRepositoryImplDelegate(
         storedBaseUrl: String,
         credentialAlias: String,
         encryptedKeyPayload: ByteArray?,
-        apiKeySignature: String?,
         now: Long,
     ) {
         if (credentials.id.value.isEmpty()) {
-            apiCredentialsDao.releaseDeletedIdentityLocks(
-                credentialAlias = credentialAlias,
-                apiKeySignature = apiKeySignature,
-            )
+            apiCredentialsDao.releaseDeletedIdentityLocks(credentialAlias = credentialAlias)
             val entity =
                 buildCredentialEntity(
                     credentials = credentials,
@@ -102,7 +64,6 @@ internal class ApiModelRepositoryImplDelegate(
                     storedBaseUrl = storedBaseUrl,
                     credentialAlias = credentialAlias,
                     encryptedKeyPayload = encryptedKeyPayload,
-                    apiKeySignature = apiKeySignature,
                     createdAt = now,
                     now = now,
                 )
@@ -115,7 +76,6 @@ internal class ApiModelRepositoryImplDelegate(
                     storedBaseUrl = storedBaseUrl,
                     credentialAlias = credentialAlias,
                     encryptedKeyPayload = encryptedKeyPayload,
-                    apiKeySignature = apiKeySignature,
                     createdAt = existingEntity?.createdAt ?: now,
                     now = now,
                 )
@@ -131,7 +91,6 @@ internal class ApiModelRepositoryImplDelegate(
         storedBaseUrl: String,
         credentialAlias: String,
         encryptedKeyPayload: ByteArray?,
-        apiKeySignature: String?,
         createdAt: Long,
         now: Long,
     ): ApiCredentialsEntity =
@@ -143,7 +102,6 @@ internal class ApiModelRepositoryImplDelegate(
                 baseUrl = storedBaseUrl,
                 credentialAlias = credentialAlias,
                 encryptedApiKey = encryptedKeyPayload,
-                apiKeySignature = apiKeySignature,
                 createdAt = createdAt,
                 updatedAt = now,
                 pendingSync = 1,
@@ -164,28 +122,5 @@ internal class ApiModelRepositoryImplDelegate(
                 apiKeyManager.save(credentialAlias, sourceApiKey)
             }
         }
-    }
-
-    fun migrateLegacySignature(
-        existingEntity: ApiCredentialsEntity?,
-        provider: ApiProvider,
-        baseUrl: String,
-    ): String? {
-        val entity = existingEntity ?: return null
-        val dek = cryptoManager.getCachedDek() ?: return null
-        val encryptedKey = entity.encryptedApiKey ?: return null
-        val plaintext =
-            cryptoManager
-                .decryptLegacyFallback(
-                    encryptedKey,
-                    AadContext("ApiCredentialsEntity", "encryptedApiKey", entity.id.value).toBytes(),
-                ).getOrNull()
-                ?: return null
-        return buildApiCredentialsIdentityHmacSignature(
-            provider = provider,
-            baseUrl = baseUrl,
-            apiKey = plaintext,
-            dek = dek,
-        )
     }
 }

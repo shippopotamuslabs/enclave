@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
     tableName = "api_credentials",
     indices = [
         Index(value = ["credential_alias"], unique = true),
-        Index(value = ["api_key_signature"], unique = true),
     ],
 )
 data class ApiCredentialsEntity(
@@ -27,8 +26,6 @@ data class ApiCredentialsEntity(
     val credentialAlias: String,
     @ColumnInfo(name = "encrypted_api_key", typeAffinity = ColumnInfo.BLOB)
     val encryptedApiKey: ByteArray? = null,
-    @ColumnInfo(name = "api_key_signature")
-    val apiKeySignature: String? = null,
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "updated_at")

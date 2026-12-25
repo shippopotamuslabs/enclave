@@ -26,8 +26,10 @@ open class SaveApiProviderDraftUseCase
                 val existingAssets = getApiModelAssetsUseCase().first()
                 val isNewAsset = draft.id.value.isEmpty()
                 // F3: a vault-marker alias is final — the key lives in the
-                // server vault, so signature matching (which needs key
-                // material) must not discard it for a generated slug.
+                // server vault, so alias generation must never discard it
+                // for a generated slug. Matching itself is alias-based
+                // (ENC-557), so a marker draft can link to the existing
+                // row for the same vault credential id.
                 val hasVaultMarkerAlias =
                     ByokVaultCredentialMarker.vaultCredentialIdFromAlias(draft.credentialAlias) != null
                 val linkedExistingAsset =
@@ -35,7 +37,6 @@ open class SaveApiProviderDraftUseCase
                         draft = draft,
                         existingAssets = existingAssets,
                         isNewAsset = isNewAsset,
-                        hasVaultMarkerAlias = hasVaultMarkerAlias,
                     )
                 val finalAlias =
                     if (isNewAsset && linkedExistingAsset == null && !hasVaultMarkerAlias) {
@@ -81,14 +82,16 @@ open class SaveApiProviderDraftUseCase
             draft: ApiProviderDraft,
             existingAssets: List<ApiModelAsset>,
             isNewAsset: Boolean,
-            hasVaultMarkerAlias: Boolean,
         ): ApiModelAsset? =
-            if (isNewAsset && !hasVaultMarkerAlias) {
+            // ENC-557: the credential alias itself is the matching identity;
+            // for enrolled rows it encodes the vault credential id, so a
+            // marker draft links to the row already carrying that id.
+            if (isNewAsset) {
                 apiModelRepository
                     .findMatchingCredentials(
                         provider = draft.provider,
                         baseUrl = draft.baseUrl,
-                        apiKey = draft.apiKey,
+                        credentialAlias = draft.credentialAlias,
                         sourceCredentialAlias = draft.sourceCredentialAlias,
                     )?.let { matchedCredentials ->
                         existingAssets.firstOrNull { it.credentials.id == matchedCredentials.id }

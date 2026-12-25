@@ -324,23 +324,23 @@ class FakeApiModelPort : ApiModelPort {
     override suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        apiKey: String,
+        credentialAlias: String?,
         sourceCredentialAlias: String?,
     ): ApiCredentials? {
-        val resolvedApiKey =
-            when {
-                apiKey.isNotBlank() -> apiKey
-                !sourceCredentialAlias.isNullOrBlank() ->
-                    _credentials.value
-                        .firstOrNull { it.credentialAlias == sourceCredentialAlias }
-                        ?.let { savedKeys[it.id] }
-                else -> null
-            } ?: return null
-
+        // ENC-557: alias identity only; stored keys never match.
+        val identityAlias =
+            credentialAlias?.trim()?.takeIf { it.isNotEmpty() }
+                ?: sourceCredentialAlias?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return null
+        val normalizedBaseUrl = baseUrl.normalizedBaseUrl().takeIf { it.isNotEmpty() }
+            ?: provider.defaultBaseUrl()?.normalizedBaseUrl().orEmpty()
         return _credentials.value.firstOrNull { credential ->
             credential.provider == provider &&
-                credential.baseUrl.normalizedBaseUrl() == baseUrl.normalizedBaseUrl() &&
-                savedKeys[credential.id] == resolvedApiKey
+                credential.credentialAlias == identityAlias &&
+                (
+                    credential.baseUrl.normalizedBaseUrl().takeIf { it.isNotEmpty() }
+                        ?: provider.defaultBaseUrl().normalizedBaseUrl().orEmpty()
+                ) == normalizedBaseUrl
         }
     }
 

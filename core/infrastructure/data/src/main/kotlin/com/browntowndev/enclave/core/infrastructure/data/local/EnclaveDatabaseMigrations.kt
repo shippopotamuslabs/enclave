@@ -192,6 +192,45 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-557 (schema v12): retire the key-derived api_key_signature column
+    // and its unique index. Credential identity is now the credential_alias
+    // alone (which encodes the vault credential id for enrolled marker
+    // rows); no component may derive identity from key material anymore.
+    // The table is rebuilt without the column: api_credentials is the
+    // parent of api_model_configurations credentials-id foreign keys, so
+    // the old table is renamed aside under legacy_alter_table (child FK
+    // references keep naming api_credentials) before the replacement
+    // table is created and populated, instead of dropping the live parent.
+    val MIGRATION_11_12 =
+        object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("PRAGMA legacy_alter_table = ON")
+                db.execSQL("ALTER TABLE `api_credentials` RENAME TO `api_credentials_old`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `api_credentials` (`id` TEXT NOT NULL, " +
+                        "`display_name` TEXT NOT NULL, `provider` TEXT NOT NULL, `base_url` TEXT, " +
+                        "`credential_alias` TEXT NOT NULL, `encrypted_api_key` BLOB, " +
+                        "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                        "`pending_sync` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "INSERT INTO `api_credentials` (`id`, `display_name`, `provider`, `base_url`, " +
+                        "`credential_alias`, `encrypted_api_key`, `created_at`, `updated_at`, " +
+                        "`pending_sync`, `deleted`) " +
+                        "SELECT `id`, `display_name`, `provider`, `base_url`, `credential_alias`, " +
+                        "`encrypted_api_key`, `created_at`, `updated_at`, `pending_sync`, `deleted` " +
+                        "FROM `api_credentials_old`",
+                )
+                db.execSQL("DROP TABLE `api_credentials_old`")
+                db.execSQL("PRAGMA legacy_alter_table = OFF")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_api_credentials_credential_alias` " +
+                        "ON `api_credentials` (`credential_alias`)",
+                )
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -205,6 +244,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_8_9,
             MIGRATION_9_10,
             MIGRATION_10_11,
+            MIGRATION_11_12,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
