@@ -1,11 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
-import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.exception.SubscriptionRequiredException
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.domain.model.share.SharedMessage
 import com.google.firebase.firestore.FirebaseFirestore
@@ -31,7 +28,6 @@ internal class FirestoreShareRepositoryDelegate(
     private val storage: FirebaseStorage,
     private val studioRepository: StudioPort,
     private val loggingPort: LoggingPort,
-    private val entitlementPort: EntitlementPort,
     private val firestore: FirebaseFirestore,
 ) {
     internal class EncryptedSharePayload(
@@ -45,9 +41,6 @@ internal class FirestoreShareRepositoryDelegate(
         messages: List<Message>,
         chatId: ChatId?,
     ): SharedChat {
-        if (entitlementPort.entitlementState.value is EntitlementState.NotEntitled) {
-            throw SubscriptionRequiredException()
-        }
         val initResult =
             functions
                 .getHttpsCallable("initSharedChatUpload")

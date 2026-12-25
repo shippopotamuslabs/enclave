@@ -24,9 +24,5 @@ class ShareErrorCopyMapperTest {
             "That message couldn't be found. Try again from the latest reply.",
             ShareErrorCopyMapper.userMessageFor(ShareFailureKind.MESSAGE_NOT_FOUND),
         )
-        assertEquals(
-            "Sharing needs an Enclave subscription.",
-            ShareErrorCopyMapper.userMessageFor(ShareFailureKind.SUBSCRIPTION_REQUIRED),
-        )
     }
 }

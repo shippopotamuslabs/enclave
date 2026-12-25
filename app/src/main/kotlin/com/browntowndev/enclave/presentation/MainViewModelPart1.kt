@@ -62,6 +62,15 @@ internal fun MainViewModel.initializeApp() {
     }
 }
 
+private fun MainViewModel.collectOnboardingCompleted() {
+    vaultSession.onboardingCompletedFlow.onEach { completed ->
+        pendingOnboardingCompleted = completed
+        mutableStartupStateFlow().update {
+            if (it is AppStartupState.Ready) it.copy(onboardingCompleted = completed) else it
+        }
+    }.launchIn(vmScope)
+}
+
 private suspend fun MainViewModel.collectStartupState(
     modelsResult: DownloadModelsResult?,
     initializationError: String?,
@@ -82,6 +91,7 @@ private suspend fun MainViewModel.collectStartupState(
             if (it is AppStartupState.Ready) it.copy(hasProvidedDefault = hasProvided) else it
         }
     }.launchIn(vmScope)
+    collectOnboardingCompleted()
     val onboardingCompleted = vaultSession.onboardingCompleted()
     getAuthStateUseCase().onEach { authState ->
         if (authState is AuthState.Authenticated) {
@@ -117,7 +127,7 @@ private suspend fun MainViewModel.collectStartupState(
                     initializationError = initializationError,
                     isVaultLocked = isVaultLocked,
                     isBiometricUnlockPossible = isBiometricUnlockPossible,
-                    onboardingCompleted = onboardingCompleted,
+                    onboardingCompleted = pendingOnboardingCompleted ?: onboardingCompleted,
                     availableVersionName = pendingUpdate?.versionName,
                     updateDownloadUrl = pendingUpdate?.downloadUrl,
                     hasProvidedDefault = pendingProvided ?: false,

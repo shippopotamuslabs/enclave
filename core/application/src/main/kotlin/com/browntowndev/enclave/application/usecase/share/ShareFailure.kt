@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.share
 
-import com.browntowndev.enclave.domain.exception.SubscriptionRequiredException
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 
 /**
@@ -9,7 +8,6 @@ import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
  * copy and reports it through the app-shell error handler.
  */
 enum class ShareFailureKind {
-    SUBSCRIPTION_REQUIRED,
     SIGN_IN_REQUIRED,
     MESSAGE_NOT_FOUND,
     NETWORK,
@@ -34,10 +32,6 @@ class ShareFailureException(
 internal object ShareFailureClassifier {
     fun kindFor(throwable: Throwable): ShareFailureKind {
         val errors = generateSequence(throwable) { it.cause }.toList()
-
-        if (errors.any { it is SubscriptionRequiredException }) {
-            return ShareFailureKind.SUBSCRIPTION_REQUIRED
-        }
 
         val messages = errors.mapNotNull { it.message?.lowercase() }
 
