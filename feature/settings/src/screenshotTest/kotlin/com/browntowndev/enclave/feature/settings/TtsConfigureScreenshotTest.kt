@@ -5,13 +5,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionTab
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 /**
@@ -85,6 +86,42 @@ fun TtsSheetTonalDarkPreview() {
     }
 }
 
+@PreviewTest
+@Preview(name = "TtsPickerCloudVisible Tonal Light", showBackground = true)
+@Composable
+fun TtsPickerCloudVisibleTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        TtsPickerSample(signedIn = true)
+    }
+}
+
+@PreviewTest
+@Preview(name = "TtsPickerCloudVisible Tonal Dark", showBackground = true)
+@Composable
+fun TtsPickerCloudVisibleTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        TtsPickerSample(signedIn = true)
+    }
+}
+
+@PreviewTest
+@Preview(name = "TtsPickerLocalOnly Tonal Light", showBackground = true)
+@Composable
+fun TtsPickerLocalOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        TtsPickerSample(signedIn = false)
+    }
+}
+
+@PreviewTest
+@Preview(name = "TtsPickerLocalOnly Tonal Dark", showBackground = true)
+@Composable
+fun TtsPickerLocalOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        TtsPickerSample(signedIn = false)
+    }
+}
+
 @Composable
 private fun TtsConfigureSample() {
     // LocalContentColor mirrors the app root the other settings samples
@@ -117,6 +154,34 @@ private fun TtsConfigureSample() {
             onToggleModelProviderFilter = {},
             onClearModelProviderFilters = {},
             onUpdateModelSortOption = {},
+        )
+    }
+}
+
+@Composable
+private fun TtsPickerSample(signedIn: Boolean) {
+    val assets =
+        MockSettingsData.baseUiState.ttsProvidersSheet.assets.map { it.copy(useAsDefault = true) }
+    val pickerAssets =
+        assets +
+            listOfNotNull(
+                providedTtsAssetUi(
+                    ttsProviderAssetUiMapper = TtsProviderAssetUiMapper(),
+                    isSignedIn = signedIn,
+                    isDefault = false,
+                ),
+            )
+    EnclaveStagedSheet {
+        AssignmentSelectionContent(
+            slotLabel = "Text-to-Speech",
+            localAssets = emptyList(),
+            apiAssets = emptyList(),
+            ttsAssets = pickerAssets,
+            liveVoiceAssets = emptyList(),
+            mediaAssets = emptyList(),
+            initialTab = AssignmentSelectionTab.Tts,
+            onDismiss = {},
+            onSelect = {},
         )
     }
 }
