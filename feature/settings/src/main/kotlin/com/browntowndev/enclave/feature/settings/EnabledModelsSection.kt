@@ -63,30 +63,6 @@ internal const val ENABLED_MODELS_SIGNED_OUT_BODY =
 internal const val ENABLED_MODELS_REFRESH_FAILED_MESSAGE =
     "Could not refresh models. Check your connection and try again."
 
-internal fun enabledModelsShowsCatalogStatusOnly(
-    state: EnabledModelsUiState,
-    showCloudSections: Boolean,
-    hasIndependentSubsections: Boolean,
-): Boolean =
-    showCloudSections &&
-        state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED &&
-        !hasIndependentSubsections
-
-private fun LazyListScope.enabledModelsNoAccountEmptyItem(
-    state: EnabledModelsUiState,
-    showCloudSections: Boolean,
-) {
-    if (!showCloudSections && state.localModels.isEmpty()) {
-        item(key = "enabled-models-empty") {
-            Text(
-                text = enabledModelsEmptyText(state),
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
-    }
-}
-
 /** The one Enabled Models sheet on screen at a time (ENC-1075 R2-5). */
 private enum class EnabledModelsActiveSheet {
     PROVIDER,
@@ -138,6 +114,14 @@ internal fun EnabledModelsList(
     onRefreshCatalog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    if (state.accountPresence == AccountPresenceUi.NO_ACCOUNT) {
+        EnabledModelsLocalOnlyList(
+            state = state,
+            onToggleLocalModelEnabled = onToggleLocalModelEnabled,
+            modifier = modifier,
+        )
+        return
+    }
     var activeSheet by remember { mutableStateOf<EnabledModelsActiveSheet?>(null) }
     EnabledModelsSheets(
         state = state,
@@ -147,9 +131,8 @@ internal fun EnabledModelsList(
         onSortSelection = onSortSelection,
         onDismiss = { activeSheet = null },
     )
-    val showCloudSections = state.accountPresence == AccountPresenceUi.SIGNED_IN
     val hasIndependentSubsections = state.byokTotalCount > 0 || state.localTotalCount > 0
-    if (enabledModelsShowsCatalogStatusOnly(state, showCloudSections, hasIndependentSubsections)) {
+    if (state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED && !hasIndependentSubsections) {
         EnabledModelsCatalogStatusContent(
             status = state.catalogStatus,
             onRetry = onRetryCatalog,
@@ -163,8 +146,7 @@ internal fun EnabledModelsList(
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
-        enabledModelsNoAccountEmptyItem(state = state, showCloudSections = showCloudSections)
-        if (showCloudSections && state.catalogStatus == EnabledModelsCatalogStatusUi.LOADED) {
+        if (state.catalogStatus == EnabledModelsCatalogStatusUi.LOADED) {
             enabledModelsHeaderItems(
                 state = state,
                 onSearchQueryChange = onSearchQueryChange,
@@ -190,7 +172,7 @@ internal fun EnabledModelsList(
                     )
                 }
             }
-        } else if (showCloudSections) {
+        } else {
             item(key = "enabled-models-catalog-status") {
                 EnabledModelsCatalogStatusContent(
                     status = state.catalogStatus,
@@ -198,15 +180,44 @@ internal fun EnabledModelsList(
                 )
             }
         }
-        if (showCloudSections) {
-            enabledModelsSubsectionItems(
-                models = state.byokModels,
-                totalCount = state.byokTotalCount,
-                headerKey = "enabled-byok-header",
-                keyPrefix = "byok-",
-                header = { EnabledModelsSubsectionHeader("OpenRouter BYOK", state.byokEnabledCount, state.byokTotalCount) },
-                onToggle = onToggleByokModelEnabled,
-            )
+        enabledModelsSubsectionItems(
+            models = state.byokModels,
+            totalCount = state.byokTotalCount,
+            headerKey = "enabled-byok-header",
+            keyPrefix = "byok-",
+            header = { EnabledModelsSubsectionHeader("OpenRouter BYOK", state.byokEnabledCount, state.byokTotalCount) },
+            onToggle = onToggleByokModelEnabled,
+        )
+        enabledModelsSubsectionItems(
+            models = state.localModels,
+            totalCount = state.localTotalCount,
+            headerKey = "enabled-local-header",
+            keyPrefix = "local-",
+            header = { EnabledModelsSubsectionHeader("Local", state.localEnabledCount, state.localTotalCount) },
+            onToggle = onToggleLocalModelEnabled,
+        )
+    }
+}
+
+@Composable
+private fun EnabledModelsLocalOnlyList(
+    state: EnabledModelsUiState,
+    onToggleLocalModelEnabled: (String, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+    ) {
+        if (state.localModels.isEmpty()) {
+            item(key = "enabled-models-empty") {
+                Text(
+                    text = enabledModelsEmptyText(state),
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
         }
         enabledModelsSubsectionItems(
             models = state.localModels,

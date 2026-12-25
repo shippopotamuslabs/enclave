@@ -114,7 +114,7 @@ internal fun buildEnabledModelsUiState(
     localState: LocalEnabledModelsState = LocalEnabledModelsState(),
     localCatalog: List<LocalEnabledModelCatalogEntry> = emptyList(),
     catalogState: ProvidedCatalogLoadState = ProvidedCatalogLoadState.Loaded(catalog),
-    accountPresence: AccountPresenceUi = AccountPresenceUi.SIGNED_IN,
+    accountPresence: AccountPresenceUi = AccountPresenceUi.NO_ACCOUNT,
 ): EnabledModelsUiState {
     val rows = providedSortableRows(catalog, enabledState, defaultEnabledIds, defaultModels)
     val query = transient.searchQuery.trim().lowercase(Locale.US)

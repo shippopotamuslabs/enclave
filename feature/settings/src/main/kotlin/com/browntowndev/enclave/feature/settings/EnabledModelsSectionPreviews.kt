@@ -172,6 +172,7 @@ private fun sortedPreviewModels(option: EnabledModelsSortOptionUi): List<Enabled
 
 internal val previewEnabledModelsState =
     EnabledModelsUiState(
+        accountPresence = AccountPresenceUi.SIGNED_IN,
         tab = ModelConfigurationTabUi.ENABLED_MODELS,
         catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
         builtAtMillis = 1_700_000_000_000L,

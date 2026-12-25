@@ -36,7 +36,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 @Composable
 fun AccountSection(
     authState: AuthStateUi,
-    accountPresence: AccountPresenceUi = AccountPresenceUi.SIGNED_IN,
+    accountPresence: AccountPresenceUi = AccountPresenceUi.NO_ACCOUNT,
     subscription: SubscriptionUiState = SubscriptionUiState.Hidden,
     syncIndexingStatus: SyncIndexingStatusUi = SyncIndexingStatusUi.Idle,
     onLoginClick: () -> Unit,

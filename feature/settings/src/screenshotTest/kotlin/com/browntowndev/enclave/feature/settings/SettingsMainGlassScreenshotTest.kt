@@ -147,6 +147,7 @@ private fun SettingsAccountSample() {
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             AccountSection(
+                accountPresence = AccountPresenceUi.SIGNED_IN,
                 authState =
                     AuthStateUi.Authenticated(
                         UserProfileUi(

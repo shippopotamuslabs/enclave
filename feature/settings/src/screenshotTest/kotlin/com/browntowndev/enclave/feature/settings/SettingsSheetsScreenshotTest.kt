@@ -28,7 +28,7 @@ private fun DataControlsSheetSample() {
             uiState =
                 MockSettingsData.baseUiState.copy(
                     home = MockSettingsData.baseUiState.home.copy(isDataControlsSheetOpen = true),
-                    dataControls = DataControlsUiState(isSheetOpen = true),
+                    dataControls = DataControlsUiState(isSheetOpen = true, canDeleteAccount = true),
                 ),
             actions =
                 DataControlsActions(

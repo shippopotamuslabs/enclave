@@ -232,8 +232,8 @@ private fun DataControlsConfirmDialog(
     actions: DataControlsActions,
 ) {
     val pending = dc.pendingAction
-    if (pending != null) {
-        val activeRow = allRows.first { it.pending == pending }
+    val activeRow = pending?.let { pendingAction -> allRows.firstOrNull { it.pending == pendingAction } }
+    if (pending != null && activeRow != null) {
         EnclaveAlertDialog(
             onDismissRequest = { if (!dc.isDeleting) actions.onDismissConfirmation() },
             properties =

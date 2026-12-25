@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.auth.isNoAccount
+import com.browntowndev.enclave.application.port.auth.toAccountPresence
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow
@@ -17,7 +19,6 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
-import com.browntowndev.enclave.domain.model.auth.AccountPresence
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -168,8 +169,7 @@ class SettingsUiStateAssembler
             val syncIndexingStatus = args.syncIndexingStatus
             val localModelPresence = args.localModelPresence
             val providedMonthlyUsageResult = args.providedMonthlyUsageResult
-            val accountPresence = accountPresenceFor(authState, persistedSettings.accountPresenceChoice)
-            val isNoAccount = accountPresence == AccountPresence.NoAccount
+            val accountPresence = authState.toAccountPresence(persistedSettings.accountPresenceChoice)
 
             val resolvedPackRows = modelPackRows
             val sd15CpuFallbackActive = resolvedPackRows.any { it.sd15CpuFallbackActive }
@@ -181,13 +181,13 @@ class SettingsUiStateAssembler
             val refreshedSelectedLocalAsset =
                 refreshedSelectedLocalAsset(localModelsState.selectedAsset, localModels)
 
-            val apiModels = cloudAssetsOrEmpty(isNoAccount) { apiAssets.map(apiModelAssetUiMapper::map) }
+            val apiModels = cloudAssetsOrEmpty(accountPresence) { apiAssets.map(apiModelAssetUiMapper::map) }
             val refreshedSelectedApiAsset =
                 refreshedSelectedApiAsset(apiState.selectedAsset, apiModels)
 
             val defaultTtsProviderId = defaultModels.find { it.modelType == ModelType.TTS }?.ttsProviderId
             val ttsModels =
-                cloudAssetsOrEmpty(isNoAccount) {
+                cloudAssetsOrEmpty(accountPresence) {
                     ttsAssets.map { asset ->
                         ttsProviderAssetUiMapper.map(asset, isDefault = asset.id == defaultTtsProviderId)
                     }
@@ -197,7 +197,7 @@ class SettingsUiStateAssembler
 
             val defaultLiveVoiceProviderId = defaultModels.find { it.modelType == ModelType.LIVE_VOICE }?.liveVoiceProviderId
             val liveVoiceModels =
-                cloudAssetsOrEmpty(isNoAccount) {
+                cloudAssetsOrEmpty(accountPresence) {
                     liveVoiceAssets.map { asset ->
                         liveVoiceProviderAssetUiMapper.map(asset, isDefault = asset.id == defaultLiveVoiceProviderId)
                     }
@@ -208,7 +208,7 @@ class SettingsUiStateAssembler
             val defaultMediaProviderIds = defaultMediaProviderIds(defaultModels)
 
             val mediaModels =
-                cloudAssetsOrEmpty(isNoAccount) {
+                cloudAssetsOrEmpty(accountPresence) {
                     mediaAssets.map { asset ->
                         mediaProviderAssetUiMapper.map(
                             asset,
@@ -336,8 +336,15 @@ class SettingsUiStateAssembler
                     defaultModels = defaultModels,
                     localModels = localModels,
                     apiModels = apiModels,
-                    providedRoster = cloudAssetsOrEmpty(isNoAccount) { args.providedRoster },
+                    providedRoster = cloudAssetsOrEmpty(accountPresence) { args.providedRoster },
                 ).map { row -> row.withSd15DeviceAwareLabels(sd15CpuFallbackActive) }
+
+            val isApiProvidersSheetOpen = accountPresence.cloudEnabled(apiState.isSheetOpen)
+            val isTtsProvidersSheetOpen = accountPresence.cloudEnabled(ttsState.isSheetOpen)
+            val isLiveVoiceProvidersSheetOpen = accountPresence.cloudEnabled(liveVoiceState.isSheetOpen)
+            val isMediaProvidersSheetOpen = accountPresence.cloudEnabled(mediaState.isSheetOpen)
+            val isUsageSpendSheetOpen = accountPresence.cloudEnabled(sheetVisibility.usageSpend)
+            val isSearchSkillSheetOpen = accountPresence.cloudEnabled(sheetVisibility.searchSkill)
 
             return SettingsUiState(
                 home =
@@ -345,22 +352,22 @@ class SettingsUiStateAssembler
                         theme = persistedSettings.theme.toUi(),
                         hapticResponse = persistedSettings.hapticResponse,
                         backgroundInferenceEnabled = persistedSettings.backgroundInferenceEnabled,
-                        transcriptionMode = transcriptionModeFor(isNoAccount, persistedSettings.transcriptionMode),
+                        transcriptionMode = transcriptionModeFor(accountPresence, persistedSettings.transcriptionMode),
                         dictationStyle = persistedSettings.dictationStyle.toUi(),
                         auth = authState.toUi(),
                         accountPresence = accountPresence.toUi(),
                         subscription = entitlementState.toSubscriptionUiState(),
                         isLocalModelsSheetOpen = localModelsState.isSheetOpen,
-                        isApiProvidersSheetOpen = cloudFlagOrFalse(isNoAccount, apiState.isSheetOpen),
+                        isApiProvidersSheetOpen = isApiProvidersSheetOpen,
                         isDataControlsSheetOpen = sheetVisibility.dataControls,
                         isMemoriesSheetOpen = sheetVisibility.memories,
                         isFeedbackSheetOpen = sheetVisibility.feedback,
-                        isUsageSpendSheetOpen = cloudFlagOrFalse(isNoAccount, sheetVisibility.usageSpend),
+                        isUsageSpendSheetOpen = isUsageSpendSheetOpen,
                         isVisionSettingsSheetOpen = sheetVisibility.visionSettings,
-                        isTtsProvidersSheetOpen = cloudFlagOrFalse(isNoAccount, ttsState.isSheetOpen),
-                        isLiveVoiceProvidersSheetOpen = cloudFlagOrFalse(isNoAccount, liveVoiceState.isSheetOpen),
-                        isMediaProvidersSheetOpen = cloudFlagOrFalse(isNoAccount, mediaState.isSheetOpen),
-                        isSearchSkillSheetOpen = cloudFlagOrFalse(isNoAccount, sheetVisibility.searchSkill),
+                        isTtsProvidersSheetOpen = isTtsProvidersSheetOpen,
+                        isLiveVoiceProvidersSheetOpen = isLiveVoiceProvidersSheetOpen,
+                        isMediaProvidersSheetOpen = isMediaProvidersSheetOpen,
+                        isSearchSkillSheetOpen = isSearchSkillSheetOpen,
                         isOssLicensesSheetOpen = sheetVisibility.ossLicenses,
                         isTosSheetOpen = sheetVisibility.tos,
                         searchSkillTabIndex = sheetVisibility.searchSkillTabIndex,
@@ -376,10 +383,11 @@ class SettingsUiStateAssembler
                 dataControls =
                     DataControlsUiState(
                         isSheetOpen = sheetVisibility.dataControls,
-                        canDeleteAccount = !isNoAccount,
+                        canDeleteAccount = !accountPresence.isNoAccount,
                         allowMemories = persistedSettings.allowMemories,
                         automaticErrorTrackingEnabled = persistedSettings.automaticErrorTrackingEnabled,
-                        pendingAction = dataControlsState.pendingAction,
+                        pendingAction =
+                            if (accountPresence.isNoAccount) null else dataControlsState.pendingAction,
                         isDeleting = dataControlsState.isDeleting,
                         deleteError = dataControlsState.deleteError,
                     ),
@@ -398,7 +406,7 @@ class SettingsUiStateAssembler
                 usageSpend =
                     usageSpendUiMapper.mapUsageSpend(
                         summary = usageSpendSummary,
-                        isVisible = sheetVisibility.usageSpend,
+                        isVisible = isUsageSpendSheetOpen,
                         providedResult = providedMonthlyUsageResult,
                     ),
                 localModelsSheet =
@@ -421,7 +429,7 @@ class SettingsUiStateAssembler
                     ),
                 apiProvidersSheet =
                     ApiProvidersSheetUiState(
-                        isVisible = apiState.isSheetOpen,
+                        isVisible = isApiProvidersSheetOpen,
                         assets = apiModels,
                         selectedAsset = refreshedSelectedApiAsset,
                     ),
@@ -453,7 +461,7 @@ class SettingsUiStateAssembler
                     ),
                 ttsProvidersSheet =
                     TtsProvidersSheetUiState(
-                        isVisible = ttsState.isSheetOpen,
+                        isVisible = isTtsProvidersSheetOpen,
                         assets = ttsModels,
                         selectedAsset = refreshedSelectedTtsAsset,
                         // Provided TTS (ENC-1158): signed-in only, mirroring
@@ -482,7 +490,7 @@ class SettingsUiStateAssembler
                     ),
                 liveVoiceProvidersSheet =
                     LiveVoiceProvidersSheetUiState(
-                        isVisible = liveVoiceState.isSheetOpen,
+                        isVisible = isLiveVoiceProvidersSheetOpen,
                         assets = liveVoiceModels,
                         selectedAsset = refreshedSelectedLiveVoiceAsset,
                     ),
@@ -495,7 +503,7 @@ class SettingsUiStateAssembler
                     ),
                 mediaProvidersSheet =
                     MediaProvidersSheetUiState(
-                        isVisible = mediaState.isSheetOpen,
+                        isVisible = isMediaProvidersSheetOpen,
                         assets = mediaModels,
                         selectedAsset = refreshedSelectedMediaAsset,
                     ),
@@ -509,7 +517,7 @@ class SettingsUiStateAssembler
                 searchSkillEditor =
                     SearchSkillEditorUiState(
                         isEditing = searchSkillState.isEditing,
-                        enabled = cloudFlagOrFalse(isNoAccount, searchSkillState.enabled ?: persistedSettings.searchEnabled),
+                        enabled = accountPresence.cloudEnabled(searchSkillState.enabled ?: persistedSettings.searchEnabled),
                         selectedProvider = searchSkillState.selectedProvider ?: persistedSettings.searchProvider.toUi(),
                         tavilyKeyPresent = persistedSettings.tavilyKeyPresent,
                         exaKeyPresent = persistedSettings.exaKeyPresent,
@@ -519,7 +527,7 @@ class SettingsUiStateAssembler
                     ),
                 xSearchEditor =
                     XSearchEditorUiState(
-                        enabled = cloudFlagOrFalse(isNoAccount, xSearchState.enabled ?: persistedSettings.xSearchEnabled),
+                        enabled = accountPresence.cloudEnabled(xSearchState.enabled ?: persistedSettings.xSearchEnabled),
                         apiKeyPresent = persistedSettings.xApiKeyPresent,
                         currentApiKey = currentXApiKey,
                     ),
@@ -536,12 +544,12 @@ class SettingsUiStateAssembler
                         enabledState = args.enabledModelsState,
                         transient = args.enabledModelsTransient,
                         defaultModels = defaultModels,
-                        catalog = cloudAssetsOrEmpty(isNoAccount) { args.providedRoster },
+                        catalog = cloudAssetsOrEmpty(accountPresence) { args.providedRoster },
                         defaultEnabledIds = args.providedDefaultEnabledIds,
                         catalogState = args.providedCatalogState,
                         byokState = args.byokEnabledModelsState,
                         accountPresence = accountPresence.toUi(),
-                        byokCatalog = byokCatalogEntries(isNoAccount, apiAssets),
+                        byokCatalog = byokCatalogEntries(accountPresence, apiAssets),
                         localState = args.localEnabledModelsState,
                         localCatalog =
                             localAssets.flatMap { asset ->

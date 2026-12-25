@@ -1,43 +1,30 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.isNoAccount
 import com.browntowndev.enclave.domain.model.auth.AccountPresence
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
-import com.browntowndev.enclave.domain.model.auth.deriveAccountPresence
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 
-internal fun accountPresenceFor(
-    authState: AuthState,
-    choice: AccountPresenceChoice?,
-): AccountPresence =
-    deriveAccountPresence(
-        authenticated =
-            when (authState) {
-                is AuthState.Authenticated -> true
-                AuthState.Unauthenticated -> false
-                else -> null
-            },
-        choice = choice,
-    )
-
 internal fun <T> cloudAssetsOrEmpty(
-    isNoAccount: Boolean,
+    presence: AccountPresence,
     assets: () -> List<T>,
-): List<T> = if (isNoAccount) emptyList() else assets()
+): List<T> = if (presence.isNoAccount) emptyList() else assets()
+
+internal fun AccountPresence.cloudEnabled(flag: Boolean): Boolean = !isNoAccount && flag
 
 internal fun transcriptionModeFor(
-    isNoAccount: Boolean,
+    presence: AccountPresence,
     persisted: TranscriptionMode,
 ): TranscriptionModeUi =
-    if (isNoAccount) TranscriptionModeUi.LOCAL else persisted.toUi()
+    if (presence.isNoAccount) TranscriptionModeUi.LOCAL else persisted.toUi()
 
 internal fun byokCatalogEntries(
-    isNoAccount: Boolean,
+    presence: AccountPresence,
     apiAssets: List<ApiModelAsset>,
 ): List<ByokEnabledModelCatalogEntry> =
-    cloudAssetsOrEmpty(isNoAccount) {
+    cloudAssetsOrEmpty(presence) {
         apiAssets
             .filter { it.credentials.provider == ApiProvider.OPENROUTER }
             .flatMap { asset ->
@@ -54,11 +41,6 @@ internal fun byokCatalogEntries(
                 }
             }
     }
-
-internal fun cloudFlagOrFalse(
-    isNoAccount: Boolean,
-    flag: Boolean,
-): Boolean = !isNoAccount && flag
 
 internal fun AccountPresence.toUi(): AccountPresenceUi =
     when (this) {

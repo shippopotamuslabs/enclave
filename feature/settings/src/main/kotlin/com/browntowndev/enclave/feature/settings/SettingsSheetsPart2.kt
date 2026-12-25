@@ -72,33 +72,38 @@ private fun AuthStateUi.toVaultAuthUiState(): VaultAuthUiState =
 
 @Composable
 internal fun SettingsToolsSection(
-    searchSkillsSubtitle: String,
-    showSearchSkills: Boolean = true,
-    onShowSearchSkillSheet: (Boolean) -> Unit,
-    onShowVisionSettingsSheet: (Boolean) -> Unit,
-    onNavigateToProfileBuilder: () -> Unit,
+    accountPresence: AccountPresenceUi,
+    searchSkillEnabled: Boolean,
+    xSearchEnabled: Boolean,
+    callbacks: SettingsToolsCallbacks,
 ) {
     EnclaveSectionHeader(text = "Tools")
     EnclaveSettingsSection {
-        if (showSearchSkills) {
+        if (accountPresence == AccountPresenceUi.SIGNED_IN) {
             EnclaveNavRow(
                 title = "Search Skills",
-            subtitle = searchSkillsSubtitle,
-            icon = Icons.Default.Public,
-            onClick = { onShowSearchSkillSheet(true) },
+                subtitle =
+                    when {
+                        searchSkillEnabled && xSearchEnabled -> "Web & X Enabled"
+                        searchSkillEnabled -> "Web Enabled"
+                        xSearchEnabled -> "X Enabled"
+                        else -> "Disabled"
+                    },
+                icon = Icons.Default.Public,
+                onClick = { callbacks.onShowSearchSkillSheet(true) },
             )
         }
         EnclaveNavRow(
             title = "Vision",
             subtitle = ModelTypeUi.VISION.toDomain().description,
             icon = Icons.Default.Visibility,
-            onClick = { onShowVisionSettingsSheet(true) },
+            onClick = { callbacks.onShowVisionSettingsSheet(true) },
         )
         EnclaveNavRow(
             title = "Psychological Profile",
             subtitle = "Build a profile from your AI conversation exports",
             icon = Icons.Default.Psychology,
-            onClick = onNavigateToProfileBuilder,
+            onClick = callbacks.onNavigateToProfileBuilder,
         )
     }
 }
