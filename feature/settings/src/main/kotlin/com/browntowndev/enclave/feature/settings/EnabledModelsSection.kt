@@ -63,6 +63,30 @@ internal const val ENABLED_MODELS_SIGNED_OUT_BODY =
 internal const val ENABLED_MODELS_REFRESH_FAILED_MESSAGE =
     "Could not refresh models. Check your connection and try again."
 
+internal fun enabledModelsShowsCatalogStatusOnly(
+    state: EnabledModelsUiState,
+    showCloudSections: Boolean,
+    hasIndependentSubsections: Boolean,
+): Boolean =
+    showCloudSections &&
+        state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED &&
+        !hasIndependentSubsections
+
+private fun LazyListScope.enabledModelsNoAccountEmptyItem(
+    state: EnabledModelsUiState,
+    showCloudSections: Boolean,
+) {
+    if (!showCloudSections && state.localModels.isEmpty()) {
+        item(key = "enabled-models-empty") {
+            Text(
+                text = enabledModelsEmptyText(state),
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+    }
+}
+
 /** The one Enabled Models sheet on screen at a time (ENC-1075 R2-5). */
 private enum class EnabledModelsActiveSheet {
     PROVIDER,
@@ -125,7 +149,7 @@ internal fun EnabledModelsList(
     )
     val showCloudSections = state.accountPresence == AccountPresenceUi.SIGNED_IN
     val hasIndependentSubsections = state.byokTotalCount > 0 || state.localTotalCount > 0
-    if (showCloudSections && state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED && !hasIndependentSubsections) {
+    if (enabledModelsShowsCatalogStatusOnly(state, showCloudSections, hasIndependentSubsections)) {
         EnabledModelsCatalogStatusContent(
             status = state.catalogStatus,
             onRetry = onRetryCatalog,
@@ -139,15 +163,7 @@ internal fun EnabledModelsList(
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
-        if (!showCloudSections && state.localModels.isEmpty()) {
-            item(key = "enabled-models-empty") {
-                Text(
-                    text = emptyText,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
-        }
+        enabledModelsNoAccountEmptyItem(state = state, showCloudSections = showCloudSections)
         if (showCloudSections && state.catalogStatus == EnabledModelsCatalogStatusUi.LOADED) {
             enabledModelsHeaderItems(
                 state = state,

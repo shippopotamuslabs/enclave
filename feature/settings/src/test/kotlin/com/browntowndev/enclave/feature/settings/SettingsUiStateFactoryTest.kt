@@ -480,7 +480,7 @@ class SettingsUiStateFactoryTest {
     }
 
     @Test
-    fun `signed out tts picker excludes Enclave Cloud`() {
+    fun `no account tts picker hides BYOK and Enclave Cloud entries`() {
         val state =
             factory.create(
                 localAssets = emptyList(),
@@ -489,8 +489,8 @@ class SettingsUiStateFactoryTest {
                 ttsAssets = listOf(byokTtsAsset()),
             )
 
-        assertEquals(listOf("tts-1"), state.ttsProvidersSheet.pickerAssets.map { it.id })
-        assertEquals(listOf("tts-1"), state.ttsProvidersSheet.assets.map { it.id })
+        assertEquals(emptyList<String>(), state.ttsProvidersSheet.pickerAssets.map { it.id })
+        assertEquals(emptyList<String>(), state.ttsProvidersSheet.assets.map { it.id })
     }
 
     private fun byokTtsAsset() =
