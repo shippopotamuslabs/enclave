@@ -19,89 +19,33 @@ import com.browntowndev.enclave.feature.settings.usage.UsageSpendSheetContent
  * values mirror `SettingsUsageSpendScreenTest`.
  */
 @Composable
-private fun UsageSpendProvidedSuccessSample() {
-    EnclaveStagedSheet {
-        EnclaveSheetHeader(
-            title = "Usage & spend",
-            subtitle = "API inference costs across providers",
-            onDismiss = {},
-        )
-        UsageSpendSheetContent(
-            state =
-                UsageSpendSheetUiState(
-                    isVisible = true,
-                    selectedPeriod = UsagePeriodUi.CURRENT_MONTH,
-                    totalCostLabel = "$0.006700",
-                    providerRows =
-                        listOf(
-                            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1),
-                            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1),
-                        ),
-                    providedUsage =
-                        ProvidedUsageSectionUi.Success(
-                            planLabel = "freeAccess",
-                            allowanceLabel = "$50",
-                            usedLabel = "$15.75",
-                            remainingLabel = "$33.5",
-                            tokensLabel = "$12.5",
-                            computeLabel = "$3.25",
-                            reservedLabel = "$0.75",
-                            meterFillFraction = 0.33f,
-                            meterHeadlineLabel = "$16.5 of $50 this period",
-                            periodLabel = "Resets Jan 1, 2027",
-                            meterStatusLabel = null,
-                            meterState = ProvidedUsageMeterStateUi.NORMAL,
-                        ),
+private fun UsageSpendProvidedSuccessSample() =
+    UsageSpendProvidedSample(
+        UsagePeriodUi.CURRENT_MONTH,
+        providedSuccessUi(
+            meter =
+                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                    fillFraction = 0.33f,
+                    headlineLabel = "$16.5 of $50 this period",
+                    periodLabel = "Resets Jan 1, 2027",
+                    statusLabel = null,
+                    state = ProvidedUsageMeterStateUi.NORMAL,
                 ),
-        )
-    }
-}
+        ),
+    )
+
+// The Error golden carries no provider rows, as before.
+@Composable
+private fun UsageSpendProvidedErrorSample() =
+    UsageSpendProvidedSample(
+        UsagePeriodUi.CURRENT_MONTH,
+        ProvidedUsageSectionUi.Error(message = "Usage unavailable right now"),
+        providerRows = emptyList(),
+    )
 
 @Composable
-private fun UsageSpendProvidedErrorSample() {
-    EnclaveStagedSheet {
-        EnclaveSheetHeader(
-            title = "Usage & spend",
-            subtitle = "API inference costs across providers",
-            onDismiss = {},
-        )
-        UsageSpendSheetContent(
-            state =
-                UsageSpendSheetUiState(
-                    isVisible = true,
-                    selectedPeriod = UsagePeriodUi.CURRENT_MONTH,
-                    totalCostLabel = "$0.006700",
-                    providedUsage =
-                        ProvidedUsageSectionUi.Error(message = "Usage unavailable right now"),
-                ),
-        )
-    }
-}
-
-@Composable
-private fun UsageSpendLocalOnlySample() {
-    EnclaveStagedSheet {
-        EnclaveSheetHeader(
-            title = "Usage & spend",
-            subtitle = "API inference costs across providers",
-            onDismiss = {},
-        )
-        UsageSpendSheetContent(
-            state =
-                UsageSpendSheetUiState(
-                    isVisible = true,
-                    selectedPeriod = UsagePeriodUi.LIFETIME,
-                    totalCostLabel = "$0.006700",
-                    providerRows =
-                        listOf(
-                            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1),
-                            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1),
-                        ),
-                    providedUsage = ProvidedUsageSectionUi.Hidden,
-                ),
-        )
-    }
-}
+private fun UsageSpendLocalOnlySample() =
+    UsageSpendProvidedSample(UsagePeriodUi.LIFETIME, ProvidedUsageSectionUi.Hidden)
 
 private fun providedSuccessUi(
     planLabel: String = "freeAccess",
@@ -111,11 +55,14 @@ private fun providedSuccessUi(
     tokensLabel: String = "$12.5",
     computeLabel: String = "$3.25",
     reservedLabel: String? = "$0.75",
-    meterFillFraction: Float = 0.33f,
-    meterHeadlineLabel: String = "$16.5 of $50 this period",
-    periodLabel: String? = "Resets Jan 1, 2027",
-    meterStatusLabel: String? = null,
-    meterState: ProvidedUsageMeterStateUi = ProvidedUsageMeterStateUi.NORMAL,
+    meter: ProvidedUsageSectionUi.ProvidedUsageMeterUi? =
+        ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+            fillFraction = 0.33f,
+            headlineLabel = "$16.5 of $50 this period",
+            periodLabel = "Resets Jan 1, 2027",
+            statusLabel = null,
+            state = ProvidedUsageMeterStateUi.NORMAL,
+        ),
 ) = ProvidedUsageSectionUi.Success(
     planLabel = planLabel,
     allowanceLabel = allowanceLabel,
@@ -124,17 +71,18 @@ private fun providedSuccessUi(
     tokensLabel = tokensLabel,
     computeLabel = computeLabel,
     reservedLabel = reservedLabel,
-    meterFillFraction = meterFillFraction,
-    meterHeadlineLabel = meterHeadlineLabel,
-    periodLabel = periodLabel,
-    meterStatusLabel = meterStatusLabel,
-    meterState = meterState,
+    meter = meter,
 )
 
 @Composable
 private fun UsageSpendProvidedSample(
     selectedPeriod: UsagePeriodUi,
     providedUsage: ProvidedUsageSectionUi,
+    providerRows: List<UsageSpendProviderRowUi> =
+        listOf(
+            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1),
+            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1),
+        ),
 ) {
     EnclaveStagedSheet {
         EnclaveSheetHeader(
@@ -148,20 +96,17 @@ private fun UsageSpendProvidedSample(
                     isVisible = true,
                     selectedPeriod = selectedPeriod,
                     totalCostLabel = "$0.006700",
-                    providerRows =
-                        listOf(
-                            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1),
-                            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1),
-                        ),
+                    providerRows = providerRows,
                     providedUsage = providedUsage,
                 ),
         )
     }
 }
 
+// Lifetime carries no meter, mirroring the mapper contract.
 @Composable
 private fun UsageSpendLifetimeProvidedSample() =
-    UsageSpendProvidedSample(UsagePeriodUi.LIFETIME, providedSuccessUi())
+    UsageSpendProvidedSample(UsagePeriodUi.LIFETIME, providedSuccessUi(meter = null))
 
 @Composable
 private fun UsageSpendProvidedNearCapSample() =
@@ -175,11 +120,14 @@ private fun UsageSpendProvidedNearCapSample() =
             tokensLabel = "$14",
             computeLabel = "$2.5",
             reservedLabel = "$0.5",
-            meterFillFraction = 0.85f,
-            meterHeadlineLabel = "$17 of $20 this period",
-            periodLabel = "Renews Jan 15, 2027",
-            meterStatusLabel = "You're near this period's limit.",
-            meterState = ProvidedUsageMeterStateUi.NEAR_CAP,
+            meter =
+                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                    fillFraction = 0.85f,
+                    headlineLabel = "$17 of $20 this period",
+                    periodLabel = "Renews Jan 15, 2027",
+                    statusLabel = "You're near this period's limit.",
+                    state = ProvidedUsageMeterStateUi.NEAR_CAP,
+                ),
         ),
     )
 
@@ -192,12 +140,16 @@ private fun UsageSpendProvidedExhaustedSample() =
             remainingLabel = "$0",
             tokensLabel = "$40",
             computeLabel = "$9.25",
-            meterFillFraction = 1f,
-            meterHeadlineLabel = "$50 of $50 this period",
-            meterStatusLabel =
-                "Monthly inference allowance exhausted. " +
-                    "Provided models and new cloud sessions pause until Jan 1, 2027.",
-            meterState = ProvidedUsageMeterStateUi.EXHAUSTED,
+            meter =
+                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                    fillFraction = 1f,
+                    headlineLabel = "$50 of $50 this period",
+                    periodLabel = "Resets Jan 1, 2027",
+                    statusLabel =
+                        "Monthly inference allowance exhausted. " +
+                            "Provided models and new cloud sessions pause until Jan 1, 2027.",
+                    state = ProvidedUsageMeterStateUi.EXHAUSTED,
+                ),
         ),
     )
 

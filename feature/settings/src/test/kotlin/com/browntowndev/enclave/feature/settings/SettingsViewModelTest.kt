@@ -438,6 +438,8 @@ class SettingsViewModelTest {
                     ),
                 )
 
+            // The meter exists only on the current-month mapping.
+            viewModel.onUsageSpendPeriodChange(UsagePeriodUi.CURRENT_MONTH)
             viewModel.onShowUsageSpendSheet(true)
             advanceUntilIdle()
 
@@ -451,10 +453,11 @@ class SettingsViewModelTest {
             assertEquals("$12.5", section.tokensLabel)
             assertEquals("$3.25", section.computeLabel)
             assertEquals("$0.75", section.reservedLabel)
-            assertEquals(0.33f, section.meterFillFraction, 0.0001f)
-            assertEquals("$16.5 of $50 this period", section.meterHeadlineLabel)
-            assertEquals("Resets Jan 1, 2027", section.periodLabel)
-            assertEquals(ProvidedUsageMeterStateUi.NORMAL, section.meterState)
+            val meter = requireNotNull(section.meter)
+            assertEquals(0.33f, meter.fillFraction, 0.0001f)
+            assertEquals("$16.5 of $50 this period", meter.headlineLabel)
+            assertEquals("Resets Jan 1, 2027", meter.periodLabel)
+            assertEquals(ProvidedUsageMeterStateUi.NORMAL, meter.state)
         }
 
     @Test

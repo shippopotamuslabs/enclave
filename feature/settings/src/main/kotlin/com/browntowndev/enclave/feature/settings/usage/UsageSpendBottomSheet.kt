@@ -54,7 +54,7 @@ internal fun ColumnScope.UsageSpendSheetContent(
     onPeriodChange: (UsagePeriodUi) -> Unit = {},
 ) {
     UsagePeriodSection(selectedPeriod = state.selectedPeriod, onPeriodChange = onPeriodChange)
-    ProvidedUsageSection(section = state.providedUsage, selectedPeriod = state.selectedPeriod)
+    ProvidedUsageSection(section = state.providedUsage)
     UsageSpendTotalsSection(state = state)
     UsageProviderRows(rows = state.providerRows)
     UsageMissingCostPanel(state = state)
@@ -160,20 +160,13 @@ private fun UsageProviderRows(rows: List<com.browntowndev.enclave.feature.settin
 }
 
 @Composable
-private fun ProvidedUsageSection(
-    section: ProvidedUsageSectionUi,
-    selectedPeriod: UsagePeriodUi,
-) {
+private fun ProvidedUsageSection(section: ProvidedUsageSectionUi) {
     when (section) {
         ProvidedUsageSectionUi.Hidden -> Unit
         ProvidedUsageSectionUi.Loading ->
             ProvidedSimplePanel(label = "Enclave Cloud pool", value = "Loading…", testTagSuffix = "provided_loading")
 
-        is ProvidedUsageSectionUi.Success ->
-            ProvidedSuccessPanel(
-                section = section,
-                showMeter = selectedPeriod == UsagePeriodUi.CURRENT_MONTH,
-            )
+        is ProvidedUsageSectionUi.Success -> ProvidedSuccessPanel(section = section)
 
         is ProvidedUsageSectionUi.Error ->
             ProvidedSimplePanel(label = "Enclave Cloud pool", value = section.message, testTagSuffix = "provided_error")
@@ -197,15 +190,10 @@ private fun ProvidedSimplePanel(
 }
 
 @Composable
-private fun ProvidedSuccessPanel(
-    section: ProvidedUsageSectionUi.Success,
-    showMeter: Boolean,
-) {
+private fun ProvidedSuccessPanel(section: ProvidedUsageSectionUi.Success) {
     EnclaveTelemetrySectionTitle(title = "Enclave Cloud pool (monthly)")
     EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
-        if (showMeter) {
-            ProvidedUsageMeter(section = section)
-        }
+        section.meter?.let { ProvidedUsageMeter(it) }
         EnclaveTelemetryMetricRow(
             label = "Plan",
             value = section.planLabel,
@@ -246,14 +234,15 @@ private fun ProvidedSuccessPanel(
     }
 }
 
-// Current-month only (ENC-578): the Lifetime tab keeps the totals
-// rows above with no meter. Headline and fill share the mapper's
+// Present only on current-month Success values (the mapper sets
+// meter only for CURRENT_MONTH; Lifetime keeps the totals rows with
+// no meter). Headline and fill share the mapper's
 // settled-plus-reserved numerator; the rows below stay settled only.
 @Composable
-private fun ProvidedUsageMeter(section: ProvidedUsageSectionUi.Success) {
+private fun ProvidedUsageMeter(meter: ProvidedUsageSectionUi.ProvidedUsageMeterUi) {
     val colors = EnclaveThemeAccessor.colors
     Text(
-        text = section.meterHeadlineLabel,
+        text = meter.headlineLabel,
         style = EnclaveThemeAccessor.spec.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = colors.textPrimary,
@@ -263,7 +252,7 @@ private fun ProvidedUsageMeter(section: ProvidedUsageSectionUi.Success) {
                 .testTag("usage_spend_provided_headline"),
     )
     LinearProgressIndicator(
-        progress = { section.meterFillFraction },
+        progress = { meter.fillFraction },
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -271,30 +260,28 @@ private fun ProvidedUsageMeter(section: ProvidedUsageSectionUi.Success) {
                 .height(ShippopotamusSpacing.s8)
                 .testTag("usage_spend_provided_meter"),
         color =
-            when (section.meterState) {
+            when (meter.state) {
                 ProvidedUsageMeterStateUi.NORMAL -> colors.accent
                 ProvidedUsageMeterStateUi.NEAR_CAP -> colors.warning
                 ProvidedUsageMeterStateUi.EXHAUSTED -> colors.error
             },
         trackColor = colors.surfaceSunken,
     )
-    section.periodLabel?.let { label ->
-        Text(
-            text = label,
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color = colors.textMuted,
-            modifier =
-                Modifier
-                    .padding(horizontal = ShippopotamusSpacing.s16, vertical = ShippopotamusSpacing.s4)
-                    .testTag("usage_spend_provided_period"),
-        )
-    }
-    section.meterStatusLabel?.let { label ->
+    Text(
+        text = meter.periodLabel,
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = colors.textMuted,
+        modifier =
+            Modifier
+                .padding(horizontal = ShippopotamusSpacing.s16, vertical = ShippopotamusSpacing.s4)
+                .testTag("usage_spend_provided_period"),
+    )
+    meter.statusLabel?.let { label ->
         Text(
             text = label,
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             color =
-                when (section.meterState) {
+                when (meter.state) {
                     ProvidedUsageMeterStateUi.EXHAUSTED -> colors.error
                     else -> colors.warning
                 },

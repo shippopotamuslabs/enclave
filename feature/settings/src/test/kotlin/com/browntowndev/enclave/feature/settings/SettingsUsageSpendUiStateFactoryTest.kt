@@ -92,6 +92,7 @@ class SettingsUsageSpendUiStateFactoryTest {
         reservedTokensMicroUsd: Long = 0,
         reservedComputeMicroUsd: Long = 750_000,
         periodEndMillis: Long = freeAccessPeriodEndMillis,
+        period: UsagePeriod = UsagePeriod.CURRENT_MONTH,
     ): ProvidedUsageSectionUi.Success {
         val section =
             mapper.mapProvidedUsage(
@@ -108,6 +109,7 @@ class SettingsUsageSpendUiStateFactoryTest {
                     ),
                 ),
                 isVisible = true,
+                period = period,
             )
         assertTrue(section is ProvidedUsageSectionUi.Success, "was $section")
         return section as ProvidedUsageSectionUi.Success
@@ -119,12 +121,13 @@ class SettingsUsageSpendUiStateFactoryTest {
 
         // ($12.5 + $3.25 settled + $0.75 reserved) / $50 = 0.33. The
         // settled-only rows stay unchanged.
-        assertEquals(0.33f, section.meterFillFraction, 0.0001f)
-        assertEquals("$16.5 of $50 this period", section.meterHeadlineLabel)
+        val meter = requireNotNull(section.meter)
+        assertEquals(0.33f, meter.fillFraction, 0.0001f)
+        assertEquals("$16.5 of $50 this period", meter.headlineLabel)
         assertEquals("$15.75", section.usedLabel)
         assertEquals("$0.75", section.reservedLabel)
-        assertEquals(ProvidedUsageMeterStateUi.NORMAL, section.meterState)
-        assertNull(section.meterStatusLabel)
+        assertEquals(ProvidedUsageMeterStateUi.NORMAL, meter.state)
+        assertNull(meter.statusLabel)
 
         val overAllowance =
             providedSuccess(
@@ -132,16 +135,22 @@ class SettingsUsageSpendUiStateFactoryTest {
                 settledComputeMicroUsd = 0,
                 reservedComputeMicroUsd = 0,
             )
-        assertEquals(1f, overAllowance.meterFillFraction, 0.0001f)
-        assertEquals("$55 of $50 this period", overAllowance.meterHeadlineLabel)
+        val overMeter = requireNotNull(overAllowance.meter)
+        assertEquals(1f, overMeter.fillFraction, 0.0001f)
+        assertEquals("$55 of $50 this period", overMeter.headlineLabel)
     }
 
     @Test
     fun `ENC-578 freeAccess labels calendar reset and Stripe labels renewal`() {
-        assertEquals("Resets Jan 1, 2027", providedSuccess().periodLabel)
+        assertEquals("Resets Jan 1, 2027", requireNotNull(providedSuccess().meter).periodLabel)
         assertEquals(
             "Renews Jan 15, 2027",
-            providedSuccess(planKey = "standard", periodEndMillis = stripePeriodEndMillis).periodLabel,
+            requireNotNull(
+                providedSuccess(
+                    planKey = "standard",
+                    periodEndMillis = stripePeriodEndMillis,
+                ).meter,
+            ).periodLabel,
         )
     }
 
@@ -155,9 +164,10 @@ class SettingsUsageSpendUiStateFactoryTest {
                 reservedComputeMicroUsd = 500_000,
             )
 
-        assertEquals(0.85f, section.meterFillFraction, 0.0001f)
-        assertEquals(ProvidedUsageMeterStateUi.NEAR_CAP, section.meterState)
-        assertEquals("You're near this period's limit.", section.meterStatusLabel)
+        val meter = requireNotNull(section.meter)
+        assertEquals(0.85f, meter.fillFraction, 0.0001f)
+        assertEquals(ProvidedUsageMeterStateUi.NEAR_CAP, meter.state)
+        assertEquals("You're near this period's limit.", meter.statusLabel)
     }
 
     @Test
@@ -169,12 +179,13 @@ class SettingsUsageSpendUiStateFactoryTest {
                 reservedComputeMicroUsd = 750_000,
             )
 
-        assertEquals(1f, section.meterFillFraction, 0.0001f)
-        assertEquals(ProvidedUsageMeterStateUi.EXHAUSTED, section.meterState)
+        val meter = requireNotNull(section.meter)
+        assertEquals(1f, meter.fillFraction, 0.0001f)
+        assertEquals(ProvidedUsageMeterStateUi.EXHAUSTED, meter.state)
         assertEquals(
             "Monthly inference allowance exhausted. " +
                 "Provided models and new cloud sessions pause until Jan 1, 2027.",
-            section.meterStatusLabel,
+            meter.statusLabel,
         )
     }
 
@@ -188,8 +199,57 @@ class SettingsUsageSpendUiStateFactoryTest {
                 reservedComputeMicroUsd = 0,
             )
 
-        assertEquals(0f, section.meterFillFraction, 0.0001f)
-        assertEquals(ProvidedUsageMeterStateUi.NORMAL, section.meterState)
-        assertEquals("$0 of $0 this period", section.meterHeadlineLabel)
+        val meter = requireNotNull(section.meter)
+        assertEquals(0f, meter.fillFraction, 0.0001f)
+        assertEquals(ProvidedUsageMeterStateUi.NORMAL, meter.state)
+        assertEquals("$0 of $0 this period", meter.headlineLabel)
+    }
+
+    @Test
+    fun `ENC-578 non-positive allowance with spend is exhausted with a full meter`() {
+        val withSpend =
+            requireNotNull(
+                providedSuccess(
+                    allowanceMicroUsd = 0,
+                    settledTokensMicroUsd = 1_000_000,
+                    settledComputeMicroUsd = 0,
+                    reservedComputeMicroUsd = 0,
+                ).meter,
+            )
+        assertEquals(1f, withSpend.fillFraction, 0.0001f)
+        assertEquals(ProvidedUsageMeterStateUi.EXHAUSTED, withSpend.state)
+        assertEquals("$1 of $0 this period", withSpend.headlineLabel)
+
+        val negativeAllowance =
+            requireNotNull(
+                providedSuccess(
+                    allowanceMicroUsd = -50_000_000,
+                    settledTokensMicroUsd = 1_000_000,
+                    settledComputeMicroUsd = 0,
+                    reservedComputeMicroUsd = 0,
+                ).meter,
+            )
+        assertEquals(1f, negativeAllowance.fillFraction, 0.0001f)
+        assertEquals(ProvidedUsageMeterStateUi.EXHAUSTED, negativeAllowance.state)
+
+        // The zero-spend sub-case stays empty and normal.
+        val zeroSpend =
+            requireNotNull(
+                providedSuccess(
+                    allowanceMicroUsd = 0,
+                    settledTokensMicroUsd = 0,
+                    settledComputeMicroUsd = 0,
+                    reservedComputeMicroUsd = 0,
+                ).meter,
+            )
+        assertEquals(0f, zeroSpend.fillFraction, 0.0001f)
+        assertEquals(ProvidedUsageMeterStateUi.NORMAL, zeroSpend.state)
+        assertNull(zeroSpend.statusLabel)
+    }
+
+    @Test
+    fun `ENC-578 lifetime mapping carries no meter`() {
+        assertNull(providedSuccess(period = UsagePeriod.LIFETIME).meter)
+        assertTrue(providedSuccess(period = UsagePeriod.CURRENT_MONTH).meter != null)
     }
 }

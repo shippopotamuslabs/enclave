@@ -17,6 +17,30 @@ class SettingsUsageSpendScreenTest {
     @RegisterExtension
     val composeExtension = ComposeRuleExtension()
 
+    // Mirrors the mapper: the meter exists only for the current month.
+    private fun providedSuccess(selectedPeriod: UsagePeriodUi) =
+        ProvidedUsageSectionUi.Success(
+            planLabel = "freeAccess",
+            allowanceLabel = "$50",
+            usedLabel = "$15.75",
+            remainingLabel = "$33.5",
+            tokensLabel = "$12.5",
+            computeLabel = "$3.25",
+            reservedLabel = "$0.75",
+            meter =
+                if (selectedPeriod == UsagePeriodUi.CURRENT_MONTH) {
+                    ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                        fillFraction = 0.33f,
+                        headlineLabel = "$16.5 of $50 this period",
+                        periodLabel = "Resets Jan 1, 2027",
+                        statusLabel = null,
+                        state = ProvidedUsageMeterStateUi.NORMAL,
+                    )
+                } else {
+                    null
+                },
+        )
+
     @Test
     fun `TEL_007 settings lifetime view shows provider spend totals`() {
         composeExtension.setContent {
@@ -62,21 +86,7 @@ class SettingsUsageSpendScreenTest {
                             isVisible = true,
                             selectedPeriod = UsagePeriodUi.CURRENT_MONTH,
                             totalCostLabel = "$0.006700",
-                            providedUsage =
-                                ProvidedUsageSectionUi.Success(
-                                    planLabel = "freeAccess",
-                                    allowanceLabel = "$50",
-                                    usedLabel = "$15.75",
-                                    remainingLabel = "$33.5",
-                                    tokensLabel = "$12.5",
-                                    computeLabel = "$3.25",
-                                    reservedLabel = "$0.75",
-                                    meterFillFraction = 0.33f,
-                                    meterHeadlineLabel = "$16.5 of $50 this period",
-                                    periodLabel = "Resets Jan 1, 2027",
-                                    meterStatusLabel = null,
-                                    meterState = ProvidedUsageMeterStateUi.NORMAL,
-                                ),
+                            providedUsage = providedSuccess(UsagePeriodUi.CURRENT_MONTH),
                         ),
                     onDismiss = {},
                 )
@@ -106,21 +116,7 @@ class SettingsUsageSpendScreenTest {
                             isVisible = true,
                             selectedPeriod = UsagePeriodUi.LIFETIME,
                             totalCostLabel = "$0.006700",
-                            providedUsage =
-                                ProvidedUsageSectionUi.Success(
-                                    planLabel = "freeAccess",
-                                    allowanceLabel = "$50",
-                                    usedLabel = "$15.75",
-                                    remainingLabel = "$33.5",
-                                    tokensLabel = "$12.5",
-                                    computeLabel = "$3.25",
-                                    reservedLabel = "$0.75",
-                                    meterFillFraction = 0.33f,
-                                    meterHeadlineLabel = "$16.5 of $50 this period",
-                                    periodLabel = "Resets Jan 1, 2027",
-                                    meterStatusLabel = null,
-                                    meterState = ProvidedUsageMeterStateUi.NORMAL,
-                                ),
+                            providedUsage = providedSuccess(UsagePeriodUi.LIFETIME),
                         ),
                     onDismiss = {},
                 )

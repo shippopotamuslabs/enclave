@@ -897,12 +897,6 @@ data class UsageSpendSheetUiState(
     val providedUsage: ProvidedUsageSectionUi = ProvidedUsageSectionUi.Hidden,
 )
 
-/**
- * Provided-pool section of the usage sheet (ENC-1155). `Hidden` is the
- * signed-out / not-loaded-offscreen state: the sheet then renders
- * exactly its local telemetry content as before. Failure states carry
- * their own message and never zero-filled amounts.
- */
 /** Meter state for the Provided section (ENC-578/ENC-512). */
 @Immutable
 enum class ProvidedUsageMeterStateUi {
@@ -911,6 +905,12 @@ enum class ProvidedUsageMeterStateUi {
     EXHAUSTED,
 }
 
+/**
+ * Provided-pool section of the usage sheet (ENC-1155). `Hidden` is the
+ * signed-out / not-loaded-offscreen state: the sheet then renders
+ * exactly its local telemetry content as before. Failure states carry
+ * their own message and never zero-filled amounts.
+ */
 @Immutable
 sealed interface ProvidedUsageSectionUi {
     data object Hidden : ProvidedUsageSectionUi
@@ -918,11 +918,21 @@ sealed interface ProvidedUsageSectionUi {
     data object Loading : ProvidedUsageSectionUi
 
     /**
-     * [meterFillFraction] is (settled + reserved) / allowance, clamped
-     * to 0..1 by the mapper; [meterHeadlineLabel] carries that same
-     * settled-plus-reserved numerator. The existing rows stay settled
-     * only, so the held amount never reads as spent.
+     * Current-month allowance meter (ENC-578). [fillFraction] is
+     * (settled + reserved) / allowance, clamped to 0..1 by the mapper
+     * (a zero-or-negative allowance with any spend reads full); the
+     * [headlineLabel] carries that same settled-plus-reserved
+     * numerator. The Success rows stay settled only, so the held
+     * amount never reads as spent.
      */
+    data class ProvidedUsageMeterUi(
+        val fillFraction: Float,
+        val headlineLabel: String,
+        val periodLabel: String,
+        val statusLabel: String?,
+        val state: ProvidedUsageMeterStateUi,
+    )
+
     data class Success(
         val planLabel: String,
         val allowanceLabel: String,
@@ -931,11 +941,7 @@ sealed interface ProvidedUsageSectionUi {
         val tokensLabel: String,
         val computeLabel: String,
         val reservedLabel: String?,
-        val meterFillFraction: Float,
-        val meterHeadlineLabel: String,
-        val periodLabel: String?,
-        val meterStatusLabel: String?,
-        val meterState: ProvidedUsageMeterStateUi,
+        val meter: ProvidedUsageMeterUi?,
     ) : ProvidedUsageSectionUi
 
     data class Error(

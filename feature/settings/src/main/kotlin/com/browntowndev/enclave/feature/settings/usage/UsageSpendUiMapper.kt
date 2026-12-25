@@ -23,10 +23,11 @@ class UsageSpendUiMapper
         fun mapProvidedUsage(
             result: ProvidedMonthlyUsageResult?,
             isVisible: Boolean,
+            period: UsagePeriod,
         ): ProvidedUsageSectionUi =
             when (result) {
                 null -> if (isVisible) ProvidedUsageSectionUi.Loading else ProvidedUsageSectionUi.Hidden
-                is ProvidedMonthlyUsageResult.Success -> successSection(result.usage)
+                is ProvidedMonthlyUsageResult.Success -> successSection(usage = result.usage, period = period)
 
                 ProvidedMonthlyUsageResult.SignedOut -> ProvidedUsageSectionUi.Hidden
                 ProvidedMonthlyUsageResult.Unauthenticated ->
@@ -42,16 +43,20 @@ class UsageSpendUiMapper
                     ProvidedUsageSectionUi.Error("Usage unavailable right now")
             }
 
-        private fun successSection(usage: ProvidedMonthlyUsage): ProvidedUsageSectionUi.Success {
-            // ENC-578: the meter counts settled plus reserved
-            // (held) amounts against the server allowance. The
-            // rows below stay settled-only, so a held amount
-            // never reads as spend. In-flight streams count
-            // only once the server settles them.
+        private fun successSection(
+            usage: ProvidedMonthlyUsage,
+            period: UsagePeriod,
+        ): ProvidedUsageSectionUi.Success {
+            // ENC-578: the meter counts settled plus reserved (held)
+            // amounts against the server allowance; the rows below
+            // stay settled-only. The meter exists only for the
+            // current month; Lifetime keeps the totals rows alone.
             val meterUsedMicroUsd = usage.usedMicroUsd + usage.reservedMicroUsd
             val meterFillFraction =
                 if (usage.allowanceMicroUsd > 0) {
                     (meterUsedMicroUsd.toFloat() / usage.allowanceMicroUsd.toFloat()).coerceIn(0f, 1f)
+                } else if (meterUsedMicroUsd > 0) {
+                    1f
                 } else {
                     0f
                 }
@@ -60,11 +65,33 @@ class UsageSpendUiMapper
                     usage.allowanceMicroUsd > 0 && meterUsedMicroUsd >= usage.allowanceMicroUsd ->
                         ProvidedUsageMeterStateUi.EXHAUSTED
 
+                    usage.allowanceMicroUsd <= 0 && meterUsedMicroUsd > 0 ->
+                        ProvidedUsageMeterStateUi.EXHAUSTED
+
                     meterFillFraction >= NEAR_CAP_FRACTION -> ProvidedUsageMeterStateUi.NEAR_CAP
                     else -> ProvidedUsageMeterStateUi.NORMAL
                 }
-            val periodDateLabel = formatPeriodDate(usage.periodEndMillis)
-            val (periodLabel, meterStatusLabel) = periodAndStatus(usage, periodDateLabel, meterState)
+            val meter =
+                if (period == UsagePeriod.CURRENT_MONTH) {
+                    val periodDateLabel = formatPeriodDate(usage.periodEndMillis)
+                    val (periodLabel, statusLabel) =
+                        periodAndStatus(
+                            usage = usage,
+                            periodDateLabel = periodDateLabel,
+                            meterState = meterState,
+                        )
+                    ProvidedUsageSectionUi.ProvidedUsageMeterUi(
+                        fillFraction = meterFillFraction,
+                        headlineLabel =
+                            "${formatMicroUsd(meterUsedMicroUsd)} of " +
+                                "${formatMicroUsd(usage.allowanceMicroUsd)} this period",
+                        periodLabel = periodLabel,
+                        statusLabel = statusLabel,
+                        state = meterState,
+                    )
+                } else {
+                    null
+                }
             return ProvidedUsageSectionUi.Success(
                 planLabel = usage.planKey,
                 allowanceLabel = formatMicroUsd(usage.allowanceMicroUsd),
@@ -78,13 +105,7 @@ class UsageSpendUiMapper
                     } else {
                         null
                     },
-                meterFillFraction = meterFillFraction,
-                meterHeadlineLabel =
-                    "${formatMicroUsd(meterUsedMicroUsd)} of " +
-                        "${formatMicroUsd(usage.allowanceMicroUsd)} this period",
-                periodLabel = periodLabel,
-                meterStatusLabel = meterStatusLabel,
-                meterState = meterState,
+                meter = meter,
             )
         }
 
@@ -134,7 +155,12 @@ class UsageSpendUiMapper
                     } else {
                         null
                     },
-                providedUsage = mapProvidedUsage(providedResult, isVisible),
+                providedUsage =
+                    mapProvidedUsage(
+                        result = providedResult,
+                        isVisible = isVisible,
+                        period = summary.period,
+                    ),
             )
         }
 
