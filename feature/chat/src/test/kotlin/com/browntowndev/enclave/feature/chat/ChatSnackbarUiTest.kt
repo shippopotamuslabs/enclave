@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -85,10 +86,72 @@ class ChatSnackbarUiTest {
             onNodeWithText("Please summarize this document").assertIsDisplayed()
             onAllNodesWithText("This model's providers are unavailable right now.").assertCountEquals(1)
             onNodeWithText("This model's providers are unavailable right now.").assertIsDisplayed()
+            // Muted subtitle line under the title, plus the top-right X.
+            onNodeWithText(
+                "Check your API key, base URL, and account credits in Settings, then try again.",
+            ).assertIsDisplayed()
+            onNodeWithContentDescription("Dismiss").assertIsDisplayed()
 
             onNodeWithText("Retry").performClick()
             waitForIdle()
             assertEquals(1L, retriedNoticeId)
             assertTrue(dismissedNoticeId == 1L || dismissedNoticeId == null)
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun closeButton_dismissesLikeOk(): TestResult =
+        runComposeUiTest {
+            var dismissedNoticeId: Long? = null
+            val notice =
+                ChatNoticeMapper.noticeFor(
+                    id = 1L,
+                    kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
+                    retryText = "Please summarize this document",
+                )
+            val uiState =
+                ChatUiState(
+                    messages =
+                        listOf(
+                            ChatMessage(
+                                id = "user-1",
+                                chatId = "chat-1",
+                                role = MessageRole.User,
+                                content = ContentUi(text = "Please summarize this document"),
+                                formattedTimestamp = "10:30 AM",
+                            ),
+                        ),
+                    isChatModelConfigured = true,
+                    pendingNotices = listOf(notice),
+                )
+
+            setContent {
+                EnclaveTheme(darkTheme = true) {
+                    ChatScreen(
+                        uiState = uiState,
+                        onNavigateToHistory = {},
+                        onNewChat = {},
+                        onSendMessage = {},
+                        onStopGenerating = {},
+                        onModeChange = {},
+                        onInputChange = {},
+                        onEditMessage = {},
+                        onPlayAudio = {},
+                        onPauseAudio = {},
+                        onImagesSelected = {},
+                        onRemoveImage = {},
+                        onFileSelected = {},
+                        onClearFile = {},
+                        onShieldTap = {},
+                        onMicClick = {},
+                        onNoticeDismiss = { dismissedNoticeId = it },
+                    )
+                }
+            }
+
+            onNodeWithText("Try again in a few moments.").assertIsDisplayed()
+            onNodeWithContentDescription("Dismiss").performClick()
+            waitForIdle()
+            assertEquals(1L, dismissedNoticeId)
         }
 }

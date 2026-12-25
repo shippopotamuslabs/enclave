@@ -12,6 +12,7 @@ import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMappe
 data class ChatNotice(
     val id: Long,
     val message: String,
+    val subtitle: String? = null,
     val action: ChatNoticeAction? = null,
     val retryText: String? = null,
 )
@@ -27,11 +28,15 @@ enum class ChatNoticeAction {
  * Provider detail is deliberately not passed in: it stays in logs only.
  */
 object ChatNoticeMapper {
+    /** Title line: the provider-down snackbar override, else the copy title. */
     fun messageFor(kind: ChatInferenceFailureKind): String {
         val copy = ChatInferenceErrorCopyMapper.copyFor(kind)
-        return copy.snackbarMessage
-            ?: listOfNotNull(copy.title, copy.hint).joinToString(separator = " ")
+        return copy.snackbarMessage ?: copy.title
     }
+
+    /** Muted subtitle line: the copy hint, shown under the title (ENC-1073). */
+    fun subtitleFor(kind: ChatInferenceFailureKind): String? =
+        ChatInferenceErrorCopyMapper.copyFor(kind).hint?.takeIf { it.isNotBlank() }
 
     fun actionFor(kind: ChatInferenceFailureKind): ChatNoticeAction? =
         ChatInferenceErrorCopyMapper.copyFor(kind).noticeAction
@@ -46,6 +51,7 @@ object ChatNoticeMapper {
         return ChatNotice(
             id = id,
             message = messageFor(kind),
+            subtitle = subtitleFor(kind),
             // A Retry with nothing to resend is a dead action: offer Ok only.
             action = if (mappedAction == ChatNoticeAction.RETRY && normalizedRetryText == null) null else mappedAction,
             retryText = normalizedRetryText,

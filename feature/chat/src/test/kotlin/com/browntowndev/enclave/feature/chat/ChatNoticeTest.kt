@@ -22,6 +22,36 @@ class ChatNoticeTest {
     }
 
     @Test
+    fun `subtitle carries the copy hint under the snackbar title`() {
+        // Provider kinds: snackbar title plus their existing hint as subtitle.
+        val providerHint = "Check your API key, base URL, and account credits in Settings, then try again."
+        listOf(
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+        ).forEach { kind ->
+            val notice = ChatNoticeMapper.noticeFor(1L, kind, "hi")
+            assertEquals("This model's providers are unavailable right now.", notice.message, kind.name)
+            assertEquals(providerHint, notice.subtitle, kind.name)
+        }
+        assertEquals(
+            "Try again in a few moments.",
+            ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.TRANSPORT_FAILURE),
+        )
+        assertEquals(
+            "Please try again. If you use a cloud provider, check your API key and settings.",
+            ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.GENERIC),
+        )
+        assertEquals("Something went wrong.", ChatNoticeMapper.messageFor(ChatInferenceFailureKind.GENERIC))
+        assertEquals(
+            "Check your Enclave Cloud plan in Settings, or wait for your monthly allowance to reset, then try again.",
+            ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED),
+        )
+        // Kinds without a hint show the title line only.
+        assertNull(ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.BUSY))
+        assertNull(ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.DECRYPT_FAILURE))
+    }
+
+    @Test
     fun `allowance exhausted maps to Upgrade with existing usage copy`() {
         assertEquals(ChatNoticeAction.UPGRADE, ChatNoticeMapper.actionFor(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED))
         val message = ChatNoticeMapper.messageFor(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED)
