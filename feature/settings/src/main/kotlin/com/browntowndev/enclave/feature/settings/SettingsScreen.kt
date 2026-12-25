@@ -398,7 +398,7 @@ private class SettingsDictationCallbacks(
 
 // ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
-private class SettingsModelsCallbacks(
+internal class SettingsModelsCallbacks(
     val onNavigateToModelConfigure: (ModelTypeUi) -> Unit,
     val onShowLocalModelsSheet: (Boolean) -> Unit,
     val onShowByokSheet: (Boolean) -> Unit,
@@ -516,6 +516,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.SettingsContentList(
         settingsDictationItem(uiState = uiState, dictation = holders.dictation)
         settingsConnectorsItem(models = holders.models)
         settingsModelsItem(models = holders.models)
+        settingsAdvancedItem(models = holders.models)
         settingsToolsItem(uiState = uiState, tools = holders.tools)
         settingsPrivacyItem(privacy = holders.privacy)
         settingsAboutItem(about = holders.about)
@@ -622,30 +623,6 @@ private fun LazyListScope.settingsModelsItem(models: SettingsModelsCallbacks) {
                 subtitle = "Manage on-device models",
                 icon = Icons.Default.Memory,
                 onClick = { models.onShowLocalModelsSheet(true) },
-            )
-            EnclaveNavRow(
-                title = "BYOK",
-                subtitle = "Manage API keys and presets",
-                icon = Icons.Default.Cloud,
-                onClick = { models.onShowByokSheet(true) },
-            )
-            EnclaveNavRow(
-                title = "Text to Speech Models",
-                subtitle = "Manage TTS voices and API keys",
-                icon = Icons.Default.Vibration,
-                onClick = { models.onShowTtsProvidersSheet(true) },
-            )
-            EnclaveNavRow(
-                title = "Live Voice",
-                subtitle = "Manage realtime speech-to-speech providers",
-                icon = Icons.Default.GraphicEq,
-                onClick = { models.onShowLiveVoiceProvidersSheet(true) },
-            )
-            EnclaveNavRow(
-                title = "Media Generation Models",
-                subtitle = "Manage Image and Video generation APIs",
-                icon = Icons.Default.Palette,
-                onClick = { models.onShowMediaProvidersSheet(true) },
             )
         }
     }
