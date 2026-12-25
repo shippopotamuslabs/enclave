@@ -510,6 +510,7 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
                 return inner.get(uid, id);
             },
             delete: (uid, id) => inner.delete(uid, id),
+            getByProvider: (uid, provider) => inner.getByProvider(uid, provider),
         };
         const res = await run(
             byokRequest({
@@ -541,6 +542,7 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
                 return inner.get(uid, id);
             },
             delete: (uid, id) => inner.delete(uid, id),
+            getByProvider: (uid, provider) => inner.getByProvider(uid, provider),
         };
         for (const credentialId of ['a/b', '..', '', '__x__']) {
             const res = await run(
@@ -573,6 +575,7 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
                 return inner.get(uid, id);
             },
             delete: (uid, id) => inner.delete(uid, id),
+            getByProvider: (uid, provider) => inner.getByProvider(uid, provider),
         };
         const innerMeter = harness.deps.usageMeter;
         let meterCalls = 0;
@@ -624,6 +627,7 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
                 return inner.get(uid, id);
             },
             delete: (uid, id) => inner.delete(uid, id),
+            getByProvider: (uid, provider) => inner.getByProvider(uid, provider),
         };
         const innerMeter = harness.deps.usageMeter;
         let meterCalls = 0;
@@ -711,6 +715,7 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
                 return inner.get(uid, id);
             },
             delete: (uid, id) => inner.delete(uid, id),
+            getByProvider: (uid, provider) => inner.getByProvider(uid, provider),
         };
         const upstreamBody = {
             id: 'chatcmpl-1',

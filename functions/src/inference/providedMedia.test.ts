@@ -1141,6 +1141,7 @@ describe('providedMedia BYOK branch', () => {
                 return inner.get(uid, id);
             },
             delete: (uid, id) => inner.delete(uid, id),
+            getByProvider: (uid, provider) => inner.getByProvider(uid, provider),
         };
         for (const credentialId of ['a/b', '..', '__x__']) {
             const res = await run(

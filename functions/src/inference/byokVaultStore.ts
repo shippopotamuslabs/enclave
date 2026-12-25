@@ -51,6 +51,16 @@ export function toByokVaultMetadata(
 export interface ByokVaultStore {
     put(uid: string, record: ByokVaultCredentialRecord): Promise<void>;
     get(uid: string, id: string): Promise<ByokVaultCredentialRecord | undefined>;
+    /**
+     * The newest credential enrolled under `provider` (ENC-1100):
+     * used only by the CAC backup restore, which addresses the backup
+     * by kind rather than by the credential id the enrolling device
+     * generated. Undefined when the user has no such credential.
+     */
+    getByProvider(
+        uid: string,
+        provider: ByokVaultProviderId,
+    ): Promise<ByokVaultCredentialRecord | undefined>;
     delete(uid: string, id: string): Promise<boolean>;
 }
 
@@ -99,6 +109,18 @@ export function createFirestoreByokVaultStore(
             }
             const snap = await credentialDoc(uid, id).get();
             return snap.exists ? toRecord(id, snap.data() ?? {}) : undefined;
+        },
+        async getByProvider(uid, provider) {
+            const snap = await firestore
+                .collection('users')
+                .doc(uid)
+                .collection(BYOK_VAULT_COLLECTION)
+                .where('provider', '==', provider)
+                .orderBy('createdAtMs', 'desc')
+                .limit(1)
+                .get();
+            const doc = snap.docs[0];
+            return doc ? toRecord(doc.id, doc.data() ?? {}) : undefined;
         },
         async delete(uid, id) {
             if (!isValidCredentialId(id)) {

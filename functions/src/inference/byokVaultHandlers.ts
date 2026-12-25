@@ -12,8 +12,9 @@ import {
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
-import { KmsEnvelopeClient, sealByokApiKey } from './byokKms';
+import { KmsEnvelopeClient, openByokApiKey, sealByokApiKey } from './byokKms';
 import {
+    BYOK_CAC_BACKUP_PROVIDER_ID,
     ByokVaultProviderId,
     isByokVaultProviderId,
 } from './byokProviderMatrix';
@@ -135,6 +136,49 @@ export async function handleByokCredentialDelete(
     }
 }
 
+/**
+ * POST {} → the caller's newest CAC backup password (ENC-1100).
+ *
+ * This is the one vault read that returns secret material, and it is
+ * fenced to the CAC backup kind: the lookup is by provider, the
+ * record's provider is re-checked after decryption, and any other
+ * kind (chat/search/media) can never be read back through this
+ * endpoint. The client calls it once on a fresh install to restore
+ * the device-local CAC copy; it is never a per-session fetch. The
+ * password is never logged.
+ */
+export async function handleByokCacCredentialRestore(
+    req: HttpProxyRequestLike,
+    res: HttpProxyResponseLike,
+    deps: ByokVaultDeps,
+): Promise<void> {
+    if (req.method !== 'POST') {
+        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+        return;
+    }
+    const uid = await runByokGate(req, res, deps, VAULT_GATE_MESSAGES);
+    if (uid === undefined) {
+        return;
+    }
+    try {
+        const record = await deps.store.getByProvider(uid, BYOK_CAC_BACKUP_PROVIDER_ID);
+        if (!record || record.provider !== BYOK_CAC_BACKUP_PROVIDER_ID) {
+            sendError(res, 404, 'credential_not_found', 'CAC backup credential not found.');
+            return;
+        }
+        const password = await openByokApiKey(deps.kms, record);
+        res.status(200).json({
+            id: record.id,
+            provider: record.provider,
+            createdAtMs: record.createdAtMs,
+            password,
+        });
+    } catch {
+        logger.error('byok vault: cac restore failed', { uid });
+        sendError(res, 500, 'internal', 'Internal error.');
+    }
+}
+
 function defaultByokVaultDeps(): ByokVaultDeps {
     return {
         verifyIdToken: verifyIdTokenRevocationChecked,
@@ -177,6 +221,17 @@ export const byokCredentialDelete = onRequest(
     VAULT_FUNCTION_OPTIONS,
     async (req, res) => {
         await handleByokCredentialDelete(
+            req as unknown as HttpProxyRequestLike,
+            res as unknown as HttpProxyResponseLike,
+            defaultByokVaultDeps(),
+        );
+    },
+);
+
+export const byokCacCredentialRestore = onRequest(
+    VAULT_FUNCTION_OPTIONS,
+    async (req, res) => {
+        await handleByokCacCredentialRestore(
             req as unknown as HttpProxyRequestLike,
             res as unknown as HttpProxyResponseLike,
             defaultByokVaultDeps(),

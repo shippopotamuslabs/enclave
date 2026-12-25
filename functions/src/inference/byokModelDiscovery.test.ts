@@ -358,6 +358,7 @@ describe('byokModelDiscovery (ENC-1035)', () => {
                 return inner.get(uid, id);
             },
             delete: (uid, id) => inner.delete(uid, id),
+            getByProvider: (uid, provider) => inner.getByProvider(uid, provider),
         };
         for (const body of [
             { provider: 'openai', credentialId: 'a/b', apiKey: 'sk-typed' },

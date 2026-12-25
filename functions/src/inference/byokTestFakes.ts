@@ -25,6 +25,24 @@ export class InMemoryByokVaultStore implements ByokVaultStore {
         return found ? { ...found } : undefined;
     }
 
+    async getByProvider(
+        uid: string,
+        provider: ByokVaultCredentialRecord['provider'],
+    ): Promise<ByokVaultCredentialRecord | undefined> {
+        let newest: ByokVaultCredentialRecord | undefined;
+        for (const record of this.byTenant.get(uid)?.values() ?? []) {
+            if (record.provider !== provider) {
+                continue;
+            }
+            // `>=` so a later enrollment wins an equal-timestamp tie,
+            // mirroring "newest backup" for same-millisecond saves.
+            if (!newest || record.createdAtMs >= newest.createdAtMs) {
+                newest = record;
+            }
+        }
+        return newest ? { ...newest } : undefined;
+    }
+
     async delete(uid: string, id: string): Promise<boolean> {
         return this.byTenant.get(uid)?.delete(id) ?? false;
     }
