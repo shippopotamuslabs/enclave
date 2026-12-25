@@ -218,7 +218,7 @@ private fun workbenchRepoPickerActions(
         onRetry = viewModel::loadRepositories,
         onConnect = {
             viewModel.onConnectGitHub { url ->
-                openGitHubUrl(context, url, viewModel::onBrowserOpenFailed)
+                openGitHubUrl(context = context, url = url, onFail = viewModel::onBrowserOpenFailed)
             }
         },
         onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },

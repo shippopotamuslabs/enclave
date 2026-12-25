@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import java.net.URI
 
 const val GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations"
+const val GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
 
 /** Accepts only https URLs on github.com; the server-supplied URL never reaches the browser unchecked. */
 fun isValidGitHubConnectUrl(url: String): Boolean {

@@ -3,6 +3,7 @@ import { defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { GoogleAuth, OAuth2Client } from 'google-auth-library';
 import { ACCOUNT_DELETION_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
+import { parseBearerToken } from '../security/httpProxyGuard';
 import {
     CLAIM_TTL_MS,
     handleRevokeInferenceKey,
@@ -137,11 +138,11 @@ export async function handleRevokeKeyForAccountDeletion(
     deps: RevokeKeyForAccountDeletionDeps,
 ): Promise<RevokeKeyResponse> {
     if (req.method !== 'POST') return { status: 405, body: { error: 'method-not-allowed' } };
-    const match = /^Bearer (.+)$/.exec(req.authorization ?? '');
-    if (!match || !req.audience) return { status: 401, body: { error: 'unauthenticated' } }; // fail closed: no pinned audience (F2)
+    const token = parseBearerToken(req.authorization);
+    if (!token || !req.audience) return { status: 401, body: { error: 'unauthenticated' } }; // fail closed: no pinned audience (F2)
     let email: string | undefined;
     try {
-        email = (await deps.verifyCallerIdToken(match[1], req.audience)).email;
+        email = (await deps.verifyCallerIdToken(token, req.audience)).email;
     } catch {
         return { status: 401, body: { error: 'unauthenticated' } };
     }
@@ -199,9 +200,9 @@ export interface RevocationRequestDeps {
 }
 
 export function bearerTokenFromHeaders(headers: { Authorization?: string; authorization?: string }): string {
-    const match = /^Bearer (.+)$/.exec(headers.Authorization ?? headers.authorization ?? '');
-    if (!match) throw new Error('GoogleAuth ID token client returned no bearer token.');
-    return match[1];
+    const token = parseBearerToken(headers.Authorization ?? headers.authorization);
+    if (!token) throw new Error('GoogleAuth ID token client returned no bearer token.');
+    return token;
 }
 
 const googleAuth = new GoogleAuth();

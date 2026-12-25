@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.DisconnectGitHubUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
+import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
 import com.browntowndev.enclave.core.ui.cac.reportCacFailure
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -23,7 +24,6 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 internal const val GITHUB_LOAD_FAILED_COPY = "Could not load your GitHub connection. Try again."
-internal const val GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
 internal const val GITHUB_DISCONNECT_FAILED_COPY = "Disconnect failed. Your connection is still active. Try again."
 internal const val GITHUB_CONNECTION_LOAD_OPERATION = "settings.github.connection.load"
 

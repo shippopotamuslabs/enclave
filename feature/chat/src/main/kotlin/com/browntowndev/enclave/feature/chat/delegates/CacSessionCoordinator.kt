@@ -16,6 +16,7 @@ import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCa
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
+import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
@@ -51,9 +52,6 @@ private data class LaunchCacActionArgs(
     val onError: () -> Unit = {},
 )
 
-
-/** Connect-failure copy for the chooser's connect view, mirroring settings' GITHUB_CONNECT_FAILED_COPY (ENC-1024). */
-internal const val CAC_GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
 
 /**
  * Owns CAC remote-session UI state for chat (ENC-384/ENC-1032):
@@ -155,14 +153,7 @@ class CacSessionCoordinator
                     ?.cacConfig
                     ?.defaultProject
                     .orEmpty()
-            envLoadJob?.cancel()
-            envLoadJob = null
-            repoLoadJob?.cancel()
-            repoLoadJob = null
-            repoConnectJob?.cancel()
-            repoConnectJob = null
-            bindJob?.cancel()
-            bindJob = null
+            cancelChooserJobs()
             _uiState.update { state ->
                 state.copy(
                     chooser =
@@ -258,7 +249,11 @@ class CacSessionCoordinator
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
-                        loggingPort.debug(TAG, "CAC repo picker load failed (" + error.javaClass.simpleName + ")")
+                        errorHandler.handleExceptional(
+                            operationName = ChatOperationNames.CAC_REPOSITORIES_LOAD,
+                            cause = error,
+                            devMessage = "CAC repo picker load failed (" + error.javaClass.simpleName + ")",
+                        )
                         GitHubRepoPickerUiState.Failed()
                     }
                 _uiState.update { state ->
@@ -287,7 +282,7 @@ class CacSessionCoordinator
         }
         fun onBrowserOpenFailed(error: Exception) {
             loggingPort.debug(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
-            updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(CAC_GITHUB_CONNECT_FAILED_COPY)) }
+            updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY)) }
         }
         internal fun updateChooser(transform: (CacSessionChooserUiState) -> CacSessionChooserUiState) {
             _uiState.update { state -> state.chooser?.let { state.copy(chooser = transform(it)) } ?: state }
@@ -346,14 +341,7 @@ class CacSessionCoordinator
 
 
         fun dismissChooser() {
-            repoLoadJob?.cancel()
-            repoLoadJob = null
-            repoConnectJob?.cancel()
-            repoConnectJob = null
-            envLoadJob?.cancel()
-            envLoadJob = null
-            bindJob?.cancel()
-            bindJob = null
+            cancelChooserJobs()
             _uiState.update { it.copy(chooser = null) }
         }
 

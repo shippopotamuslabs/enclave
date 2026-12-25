@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.workbench
 
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
+import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
@@ -31,20 +32,18 @@ internal fun WorkbenchViewModel.setupStepForConnection(
             )
     }
 
-internal const val WORKBENCH_GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
-internal const val WORKBENCH_GITHUB_CONNECT_OPERATION = "chat.workbench.github.connect"
-
 fun WorkbenchViewModel.onBrowserOpenFailed(error: Exception) {
     errorHandler.handleExpected(
         operationName = WORKBENCH_GITHUB_CONNECT_OPERATION,
-        userMessage = WORKBENCH_GITHUB_CONNECT_FAILED_COPY,
+        userMessage = GITHUB_CONNECT_FAILED_COPY,
         cause = error,
         devMessage = "Workbench GitHub browser open failed (${error.javaClass.simpleName})",
     )
     mutableUiStateFlow().update { state ->
         val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+        if (setup.repoPicker !is GitHubRepoPickerUiState.Disconnected) return@update state
         state.copy(
-            step = setup.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(WORKBENCH_GITHUB_CONNECT_FAILED_COPY)),
+            step = setup.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY)),
         )
     }
 }

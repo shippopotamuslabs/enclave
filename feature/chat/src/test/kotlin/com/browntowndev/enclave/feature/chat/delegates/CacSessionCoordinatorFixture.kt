@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
@@ -68,15 +69,15 @@ class CacSessionCoordinatorFixture {
         override suspend fun ensurePersistedChatId(): com.browntowndev.enclave.domain.model.chat.ChatId = ensureHandler()
     }
 
-    val coordinator =
+    fun coordinatorWithGitHubPort(port: GitHubConnectionPort): CacSessionCoordinator =
         CacSessionCoordinator(
             observeCacBindingUseCase = ObserveCacBindingUseCase(lifecyclePort),
             startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort, entitlementPort),
             stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
             listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(sessionPort),
-            getGitHubConnectionUseCase = GetGitHubConnectionUseCase(gitHubPort),
+            getGitHubConnectionUseCase = GetGitHubConnectionUseCase(port),
             getCacEnvironmentForApprovalUseCase = GetCacEnvironmentForApprovalUseCase(environmentPort),
-            getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(gitHubPort),
+            getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(port),
             bindCacEnvironmentRepoUseCase = BindCacEnvironmentRepoUseCase(environmentPort),
             stopIdleCacSessionsUseCase =
                 StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
@@ -87,6 +88,8 @@ class CacSessionCoordinatorFixture {
             errorHandler = errorHandler,
             loggingPort = loggingPort,
         )
+
+    val coordinator: CacSessionCoordinator = coordinatorWithGitHubPort(gitHubPort)
 
     val configuredSettings =
         SettingsData(
