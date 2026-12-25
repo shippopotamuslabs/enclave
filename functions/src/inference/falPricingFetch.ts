@@ -1,4 +1,4 @@
-import { isRecord } from './byokShared';
+import { isRecord, nonNegativeFiniteNumber } from './byokShared';
 import { byokMediaAuthHeader } from './byokProviderMatrix';
 
 /**
@@ -19,6 +19,20 @@ export const PRICING_DEFAULT_MAX_RETRIES = 2;
 const PRICING_UPSTREAM_TIMEOUT_MS = 30_000;
 const PRICING_RETRY_BASE_MS = 250;
 const PRICING_RETRY_MAX_MS = 5_000;
+const PRICING_MAX_RETRIES_CAP = 5;
+
+/**
+ * Sanitizes a retry count so the retry loop always terminates:
+ * NaN, non-finite, and negative values take the default (2);
+ * fractional values floor; large finite values cap at 5 (mirrors
+ * the slice-2 catalog cap). The result is always >= 0, so the
+ * loop attempts at least once.
+ */
+function sanitizePricingMaxRetries(value: unknown): number {
+    const parsed = nonNegativeFiniteNumber(value);
+    const retries = parsed === undefined ? PRICING_DEFAULT_MAX_RETRIES : Math.floor(parsed);
+    return Math.min(retries, PRICING_MAX_RETRIES_CAP);
+}
 export function defaultSleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -51,7 +65,8 @@ const NUMERIC_STRING_PATTERN = /^[0-9]*(\.[0-9]+)?([eE][+-]?[0-9]+)?$/;
  * Converts a Fal `unit_price` (USD per billing unit) to integer
  * micro-USD with `Math.round(price * 1_000_000)`. Accepts a finite
  * positive number, or a plain decimal numeric string. Anything else
- * (non-positive, non-finite, unparseable) fails closed as undefined.
+ * (non-positive, non-finite, unparseable, or a conversion that is
+ * not a safe positive integer) fails closed as undefined.
  */
 export function parseUnitPriceMicroUsd(value: unknown): number | undefined {
     let price: number;
@@ -70,7 +85,7 @@ export function parseUnitPriceMicroUsd(value: unknown): number | undefined {
         return undefined;
     }
     const microUsd = Math.round(price * 1_000_000);
-    return microUsd > 0 ? microUsd : undefined;
+    return Number.isSafeInteger(microUsd) && microUsd > 0 ? microUsd : undefined;
 }
 
 export interface ParsedFalPricingEntry {
@@ -191,10 +206,11 @@ export async function fetchPricingBatchWithRetry(
     maxRetries: number,
     sleep: (ms: number) => Promise<void>,
 ): Promise<FalPricingBatchOutcome> {
+    const retries = sanitizePricingMaxRetries(maxRetries);
     const url = pricingBatchUrl(endpointIds);
     const headers = { Accept: 'application/json', ...byokMediaAuthHeader('fal', apiKey) };
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    for (let attempt = 0; attempt <= retries; attempt++) {
         let upstream: Response;
         try {
             upstream = await deps.upstreamFetch(url, {
@@ -204,7 +220,9 @@ export async function fetchPricingBatchWithRetry(
                 signal: AbortSignal.timeout(PRICING_UPSTREAM_TIMEOUT_MS),
             });
         } catch (error) {
-            if (error instanceof Error && attempt < maxRetries) {
+            // Retry any rejection (including DOMException timeouts
+            // from AbortSignal.timeout) while attempts remain.
+            if (attempt < retries) {
                 await sleep(retryDelayMs(attempt, null));
                 continue;
             }
@@ -214,7 +232,7 @@ export async function fetchPricingBatchWithRetry(
         if (upstream.status === 429 || upstream.status >= 500) {
             const retryAfter = upstream.headers.get('retry-after');
             await cancelBodySafely(upstream);
-            if (attempt < maxRetries) {
+            if (attempt < retries) {
                 await sleep(retryDelayMs(attempt, retryAfter));
                 continue;
             }
@@ -230,7 +248,8 @@ export async function fetchPricingBatchWithRetry(
         try {
             payload = await upstream.json();
         } catch (error) {
-            if (error instanceof SyntaxError && attempt < maxRetries) {
+            // Retry any json() rejection while attempts remain.
+            if (attempt < retries) {
                 await sleep(retryDelayMs(attempt, null));
                 continue;
             }
