@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
+import com.browntowndev.enclave.application.port.inference.BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_DELETE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROLL_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_MODEL_DISCOVERY_FUNCTION
@@ -37,26 +38,27 @@ class FakeProvidedEndpointsPort(
     var xSearchUrl: String? = "https://example.test/providedXSearch",
     var byokEnrollUrl: String? = "https://example.test/byokCredentialEnroll",
     var byokDeleteUrl: String? = "https://example.test/byokCredentialDelete",
+    var byokCacRestoreUrl: String? = "https://example.test/byokCacCredentialRestore",
     var byokDiscoveryUrl: String? = "https://example.test/byokModelDiscovery",
     var liveCatalogUrl: String? = "https://example.test/providedLiveCatalog",
     var falModelCatalogUrl: String? = "https://example.test/providedFalModelCatalog",
 ) : ProvidedEndpointsPort {
     override fun url(functionName: String): String? =
-        when (functionName) {
-            PROVIDED_INFERENCE_PROXY_FUNCTION -> inferenceUrl
-            PROVIDED_USAGE_FUNCTION -> usageUrl
-            PROVIDED_WEB_SEARCH_FUNCTION -> webSearchUrl
-            PROVIDED_WEB_EXTRACT_FUNCTION -> webExtractUrl
-            PROVIDED_EXA_SEARCH_FUNCTION -> exaSearchUrl
-            PROVIDED_EXA_CONTENTS_FUNCTION -> exaContentsUrl
-            PROVIDED_X_SEARCH_FUNCTION -> xSearchUrl
-            BYOK_CREDENTIAL_ENROLL_FUNCTION -> byokEnrollUrl
-            BYOK_CREDENTIAL_DELETE_FUNCTION -> byokDeleteUrl
-            BYOK_MODEL_DISCOVERY_FUNCTION -> byokDiscoveryUrl
-            PROVIDED_LIVE_CATALOG_FUNCTION -> liveCatalogUrl
-            PROVIDED_FAL_MODEL_CATALOG_FUNCTION -> falModelCatalogUrl
-            else -> null
-        }
+        mapOf(
+            PROVIDED_INFERENCE_PROXY_FUNCTION to inferenceUrl,
+            PROVIDED_USAGE_FUNCTION to usageUrl,
+            PROVIDED_WEB_SEARCH_FUNCTION to webSearchUrl,
+            PROVIDED_WEB_EXTRACT_FUNCTION to webExtractUrl,
+            PROVIDED_EXA_SEARCH_FUNCTION to exaSearchUrl,
+            PROVIDED_EXA_CONTENTS_FUNCTION to exaContentsUrl,
+            PROVIDED_X_SEARCH_FUNCTION to xSearchUrl,
+            BYOK_CREDENTIAL_ENROLL_FUNCTION to byokEnrollUrl,
+            BYOK_CREDENTIAL_DELETE_FUNCTION to byokDeleteUrl,
+            BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION to byokCacRestoreUrl,
+            BYOK_MODEL_DISCOVERY_FUNCTION to byokDiscoveryUrl,
+            PROVIDED_LIVE_CATALOG_FUNCTION to liveCatalogUrl,
+            PROVIDED_FAL_MODEL_CATALOG_FUNCTION to falModelCatalogUrl,
+        )[functionName]
 }
 
 /** Fake for the Provided monthly-usage port (ENC-1155). */

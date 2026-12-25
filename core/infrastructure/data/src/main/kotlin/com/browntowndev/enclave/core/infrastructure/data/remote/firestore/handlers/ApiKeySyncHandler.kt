@@ -50,10 +50,11 @@ internal class ApiKeySyncHandler(
                         ?.takeIf(String::isNotBlank)
                         ?.let { key -> alias to key }
                 }
-        // ENC-557: backstop for aliases claimed before enrolled sync stopped.
-        // Enrolled search/marker entries are dropped and unclaimed here so no
-        // enrolled value is ever uploaded; delete propagation below is kept so
-        // clearing an enrolled slot still removes its legacy remote doc.
+        // ENC-557/ENC-1100: backstop for aliases claimed before sync-exempt
+        // handling stopped. Sync-exempt entries (search markers and the CAC
+        // password alias) are dropped and unclaimed here so no exempt value
+        // is ever uploaded; delete propagation below is kept so clearing an
+        // exempt slot still removes its legacy remote doc.
         val (enrolledPairs, syncList) =
             claimedPairs.partition { (alias, key) -> isEnrolledApiKeySyncExempt(alias, key) }
         if (enrolledPairs.isNotEmpty()) {
@@ -120,13 +121,14 @@ internal class ApiKeySyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        // ENC-557/Chomp: enrolled docs decode normally (returning null here
-        // made the production store throw and wedged the applier sequence),
-        // but they are never written locally. A typed Skipped lets the
-        // applier advance past the legacy doc and keeps sync flowing.
+        // ENC-557/Chomp/ENC-1100: sync-exempt docs decode normally
+        // (returning null here made the production store throw and wedged
+        // the applier sequence), but they are never written locally. A
+        // typed Skipped lets the applier advance past the legacy doc and
+        // keeps sync flowing.
         if (isEnrolledApiKeySyncExempt(entity.first, entity.second)) {
             return UpsertLocalOutcome.Skipped(
-                "enrolled api_keys doc ${entity.first} ignored (ENC-557)",
+                "sync-exempt api_keys doc ${entity.first} ignored (ENC-557/ENC-1100)",
             )
         }
         ctx.apiKeyManager.saveFromRemote(entity.first, entity.second)
@@ -134,6 +136,13 @@ internal class ApiKeySyncHandler(
     }
 
     override suspend fun deleteLocal(id: String) {
+        // ENC-1100: sync-exempt aliases never write local state in either
+        // direction. A remote delete echo (including the post-merge purge
+        // of the legacy api_keys/cac_mcp_password doc) must not wipe the
+        // device-local CAC copy, which CacCredentialPort alone owns.
+        if (isEnrolledApiKeySyncExempt(id, null)) {
+            return
+        }
         ctx.apiKeyManager.deleteFromRemote(id)
     }
 
