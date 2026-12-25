@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.usecase.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import kotlinx.coroutines.flow.first
@@ -172,23 +173,38 @@ class SettingsRepositoryTest {
             assertTrue(settings.searchEnabled)
         }
 
+    // ENC-568: presence is the single vault-marker derivation — a stored
+    // marker means present and surfaces its credential id; any other
+    // stored value (e.g. a legacy device key) does not.
     @Test
     fun `saveTavilyApiKey marks key as present in settingsFlow`() =
+        runTest {
+            repository.saveTavilyApiKey(ByokVaultCredentialMarker.aliasFor("cred-tavily-1"))
+
+            val settings = repository.settingsFlow.first()
+            assertTrue(settings.tavilyKeyPresent)
+            assertEquals("cred-tavily-1", settings.tavilyVaultCredentialId)
+        }
+
+    @Test
+    fun `saveTavilyApiKey with a non-marker value does not mark present`() =
         runTest {
             repository.saveTavilyApiKey("tavily-secret")
 
             val settings = repository.settingsFlow.first()
-            assertTrue(settings.tavilyKeyPresent)
+            assertFalse(settings.tavilyKeyPresent)
+            assertNull(settings.tavilyVaultCredentialId)
         }
 
     @Test
     fun `clearTavilyApiKey clears key presence in settingsFlow`() =
         runTest {
-            repository.saveTavilyApiKey("tavily-secret")
+            repository.saveTavilyApiKey(ByokVaultCredentialMarker.aliasFor("cred-tavily-1"))
             repository.clearTavilyApiKey()
 
             val settings = repository.settingsFlow.first()
             assertFalse(settings.tavilyKeyPresent)
+            assertNull(settings.tavilyVaultCredentialId)
         }
 
     // Test multiple settings updates
@@ -204,7 +220,7 @@ class SettingsRepositoryTest {
             repository.updateCustomPromptText("Test prompt")
             repository.updateAllowMemories(false)
             repository.updateSearchEnabled(true)
-            repository.saveTavilyApiKey("tavily-secret")
+            repository.saveTavilyApiKey(ByokVaultCredentialMarker.aliasFor("cred-tavily-1"))
 
             // Then
             val settings = repository.settingsFlow.first()

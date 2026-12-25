@@ -708,7 +708,7 @@ fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.application.u
 
 /** Flow-backed [GetSettingsUseCase] fake for chat tests (ENC-28). */
 class FakeChatGetSettingsUseCase :
-    GetSettingsUseCase(com.browntowndev.enclave.application.usecase.FakeSettingsPort()) {
+    GetSettingsUseCase(com.browntowndev.enclave.core.testing.FakeSettingsPort()) {
     var flow: Flow<SettingsData> = MutableStateFlow(SettingsData())
 
     override fun invoke(): Flow<SettingsData> = flow

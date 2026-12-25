@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.testing
 
-import com.browntowndev.enclave.application.usecase.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
