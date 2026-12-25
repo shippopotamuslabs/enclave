@@ -27,28 +27,18 @@ interface ApiCredentialsDao {
     @Query("SELECT * FROM api_credentials WHERE credential_alias = :credentialAlias AND deleted = 0 LIMIT 1")
     suspend fun getByCredentialAlias(credentialAlias: String): ApiCredentialsEntity?
 
-    @Query("SELECT * FROM api_credentials WHERE api_key_signature = :signature AND deleted = 0 LIMIT 1")
-    suspend fun getByApiKeySignature(signature: String): ApiCredentialsEntity?
-
     @Query("SELECT credential_alias FROM api_credentials")
     suspend fun getAllCredentialAliases(): List<String>
 
     @Query(
         """
         UPDATE api_credentials
-        SET credential_alias = 'deleted-' || id || '-' || credential_alias,
-            api_key_signature = NULL
+        SET credential_alias = 'deleted-' || id || '-' || credential_alias
         WHERE deleted = 1
-          AND (
-            credential_alias = :credentialAlias
-            OR (:apiKeySignature IS NOT NULL AND api_key_signature = :apiKeySignature)
-          )
+          AND credential_alias = :credentialAlias
         """,
     )
-    suspend fun releaseDeletedIdentityLocks(
-        credentialAlias: String,
-        apiKeySignature: String?,
-    )
+    suspend fun releaseDeletedIdentityLocks(credentialAlias: String)
 
     @Insert
     suspend fun insert(entity: ApiCredentialsEntity): Long
@@ -65,8 +55,7 @@ interface ApiCredentialsDao {
         SET deleted = 1,
             pending_sync = 1,
             updated_at = :timestamp,
-            credential_alias = 'deleted-' || id || '-' || credential_alias,
-            api_key_signature = NULL
+            credential_alias = 'deleted-' || id || '-' || credential_alias
         WHERE id = :id
         """,
     )

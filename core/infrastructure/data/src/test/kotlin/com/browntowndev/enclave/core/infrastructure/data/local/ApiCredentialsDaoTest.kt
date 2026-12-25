@@ -107,17 +107,15 @@ class ApiCredentialsDaoTest : InMemoryEnclaveDatabaseTest() {
         }
 
     @Test
-    fun `soft delete tombstones alias and clears signature so identity can be reused`() =
+    fun `soft delete tombstones alias so identity can be reused`() =
         runTest {
             val entityId = nextId()
-            val signature = "openai-signature"
             val entity =
                 ApiCredentialsEntity(
                     id = entityId,
                     provider = ApiProvider.OPENAI,
                     credentialAlias = "openai",
                     displayName = "PCENC:v1:…",
-                    apiKeySignature = signature,
                 )
             dao.upsert(entity)
             dao.softDeleteById(entityId)
@@ -132,20 +130,17 @@ class ApiCredentialsDaoTest : InMemoryEnclaveDatabaseTest() {
                     provider = ApiProvider.OPENAI,
                     credentialAlias = "openai",
                     displayName = "PCENC:v1:new",
-                    apiKeySignature = signature,
                 )
             dao.insert(replacement)
 
             val active = dao.getAll()
             assertEquals(1, active.size)
             assertEquals("openai", active.single().credentialAlias)
-            assertEquals(signature, active.single().apiKeySignature)
         }
 
     @Test
-    fun `duplicate API key signature is rejected`() =
+    fun `duplicate credential alias is rejected`() =
         runTest {
-            val signature = "duplicate-signature"
             val entity1 =
                 ApiCredentialsEntity(
                     id = nextId(),
@@ -153,12 +148,10 @@ class ApiCredentialsDaoTest : InMemoryEnclaveDatabaseTest() {
                     credentialAlias = "key1",
                     displayName = "GPT-4o",
                     baseUrl = "https://api.openai.com/v1",
-                    apiKeySignature = signature,
                 )
             val entity2 =
                 entity1.copy(
                     id = nextId(),
-                    credentialAlias = "key2",
                     displayName = "GPT-4o Duplicate",
                 )
             dao.insert(entity1)

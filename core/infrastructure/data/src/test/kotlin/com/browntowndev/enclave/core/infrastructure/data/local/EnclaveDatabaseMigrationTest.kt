@@ -69,7 +69,7 @@ class EnclaveDatabaseMigrationTest {
                     }
                 }
             }
-        assertTrue(credentialColumnNames.contains("api_key_signature"))
+        assertFalse(credentialColumnNames.contains("api_key_signature"))
 
         val indexCursor = sqliteDb.query("PRAGMA index_list('api_credentials')")
         val indexNames =
@@ -80,7 +80,8 @@ class EnclaveDatabaseMigrationTest {
                     }
                 }
             }
-        assertTrue(indexNames.contains("index_api_credentials_api_key_signature"))
+        assertFalse(indexNames.contains("index_api_credentials_api_key_signature"))
+        assertTrue(indexNames.contains("index_api_credentials_credential_alias"))
 
         val localModelsColumns = sqliteDb.query("PRAGMA table_info('local_models')")
         val localModelColumnNames =
@@ -438,7 +439,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(11, db.openHelper.writableDatabase.version)
+            assertEquals(12, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -845,6 +846,85 @@ class EnclaveDatabaseMigrationTest {
         // row is created from it.
         assertEquals(1 to 1, fastRow)
         assertFalse(defaultExists)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-11-12-001")
+    fun scnMigration11To12001_databaseMigration11To12DropsSignatureAndPreservesRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-11-12",
+                11,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_11_12),
+                targetVersion = 12,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO api_credentials (id, display_name, provider, base_url, " +
+                            "credential_alias, encrypted_api_key, api_key_signature, created_at, " +
+                            "updated_at, pending_sync, deleted) VALUES ('cred-1', 'Vaulted', 'OPENAI', " +
+                            "NULL, 'vaulted:cred-9', NULL, 'hmacv1:deadbeef', 1, 2, 0, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO api_model_configurations (id, api_credentials_id, display_name, " +
+                            "model_id, is_multimodal, custom_headers, max_tokens, context_window, " +
+                            "temperature, top_p, min_p, frequency_penalty, presence_penalty, " +
+                            "system_prompt, max_tokens_disabled, temperature_disabled, " +
+                            "top_p_disabled, top_k_disabled, min_p_disabled, " +
+                            "frequency_penalty_disabled, presence_penalty_disabled, " +
+                            "include_reasoning_content_on_request, updated_at, pending_sync, deleted) " +
+                            "VALUES ('cfg-1', 'cred-1', 'Preset', '', 0, '', 4096, 128000, 0.7, 1.0, " +
+                            "0.0, 0.0, 0.0, '', 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0)",
+                    )
+                },
+            )
+
+        assertEquals(12, migratedDb.version)
+
+        val columnNames =
+            buildList {
+                val cursor = migratedDb.query("PRAGMA table_info('api_credentials')")
+                cursor.use {
+                    while (it.moveToNext()) {
+                        add(it.getString(it.getColumnIndexOrThrow("name")))
+                    }
+                }
+            }
+        assertFalse(columnNames.contains("api_key_signature"))
+        assertTrue(columnNames.contains("credential_alias"))
+        assertTrue(columnNames.contains("encrypted_api_key"))
+
+        val indexNames =
+            buildList {
+                val cursor = migratedDb.query("PRAGMA index_list('api_credentials')")
+                cursor.use {
+                    while (it.moveToNext()) {
+                        add(it.getString(it.getColumnIndexOrThrow("name")))
+                    }
+                }
+            }
+        assertFalse(indexNames.contains("index_api_credentials_api_key_signature"))
+        assertTrue(indexNames.contains("index_api_credentials_credential_alias"))
+
+        var alias: String? = null
+        val credCursor = migratedDb.query("SELECT credential_alias FROM api_credentials WHERE id='cred-1'")
+        credCursor.use {
+            if (it.moveToFirst()) {
+                alias = it.getString(0)
+            }
+        }
+        assertEquals("vaulted:cred-9", alias)
+
+        var configCount = -1
+        val configCursor =
+            migratedDb.query(
+                "SELECT COUNT(*) FROM api_model_configurations WHERE id='cfg-1'",
+            )
+        configCursor.use {
+            if (it.moveToFirst()) {
+                configCount = it.getInt(0)
+            }
+        }
+        assertEquals(1, configCount)
     }
 
     @Test

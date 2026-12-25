@@ -26,10 +26,18 @@ interface ApiModelPort {
         sourceCredentialAlias: String? = null,
     ): ApiCredentialsId
 
+    /**
+     * ENC-557: matches an existing credential by non-key-derived identity
+     * only — provider, normalized base URL, and credential alias (the
+     * alias encodes the vault credential id for enrolled marker rows).
+     * [credentialAlias] is the draft's alias; [sourceCredentialAlias] is
+     * the fallback identity when a draft clones another row's alias.
+     * Key material is never an input.
+     */
     suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        apiKey: String,
+        credentialAlias: String? = null,
         sourceCredentialAlias: String? = null,
     ): ApiCredentials?
 

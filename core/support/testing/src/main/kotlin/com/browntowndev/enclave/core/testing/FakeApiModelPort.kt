@@ -85,16 +85,23 @@ class FakeApiModelPort : ApiModelPort {
     override suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        apiKey: String,
+        credentialAlias: String?,
         sourceCredentialAlias: String?,
-    ): ApiCredentials? =
-        credentialsFlow.value.firstOrNull {
-            it.provider == provider && it.baseUrl == baseUrl &&
-                (sourceCredentialAlias == null || it.credentialAlias == sourceCredentialAlias) &&
-                // The real repository matches on a (provider, baseUrl, apiKey) signature; when a
-                // key is recorded for a credential, a different key must not match (ENC-28).
-                (apiKeysByCredentialsId[it.id] == null || apiKeysByCredentialsId[it.id] == apiKey)
+    ): ApiCredentials? {
+        // ENC-557: identity is provider + base URL + credential alias only;
+        // key material never matches. A blank alias input falls back to the
+        // source alias, mirroring the real repository.
+        val identityAlias =
+            credentialAlias?.trim()?.takeIf { it.isNotEmpty() }
+                ?: sourceCredentialAlias?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return null
+        val normalizedBaseUrl = baseUrl?.trim()?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl()
+        return credentialsFlow.value.firstOrNull {
+            it.provider == provider &&
+                it.credentialAlias == identityAlias &&
+                (it.baseUrl?.trim()?.takeIf { b -> b.isNotBlank() } ?: provider.defaultBaseUrl()) == normalizedBaseUrl
         }
+    }
 
     override suspend fun deleteCredentials(id: ApiCredentialsId) {
         deleteCredentialsCalls += id
