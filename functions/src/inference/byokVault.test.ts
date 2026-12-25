@@ -5,6 +5,7 @@ import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import {
     createFakeKmsEnvelopeClient,
+    delegatingByokVaultStore,
     InMemoryByokVaultStore,
 } from './byokTestFakes';
 import {
@@ -128,10 +129,10 @@ function makeDeps(overrides: Partial<ByokVaultDeps> = {}): {
 
 function countingStore(inner: InMemoryByokVaultStore): {
     store: ByokVaultStore;
-    calls: { put: number; get: number; getByProvider: number; delete: number };
+    calls: { put: number; get: number; delete: number };
 } {
-    const calls = { put: 0, get: 0, getByProvider: 0, delete: 0 };
-    const store: ByokVaultStore = {
+    const calls = { put: 0, get: 0, delete: 0 };
+    const store = delegatingByokVaultStore(inner, {
         put: async (uid, record) => {
             calls.put += 1;
             return inner.put(uid, record);
@@ -140,15 +141,11 @@ function countingStore(inner: InMemoryByokVaultStore): {
             calls.get += 1;
             return inner.get(uid, id);
         },
-        getByProvider: async (uid, provider) => {
-            calls.getByProvider += 1;
-            return inner.getByProvider(uid, provider);
-        },
         delete: async (uid, id) => {
             calls.delete += 1;
             return inner.delete(uid, id);
         },
-    };
+    });
     return { store, calls };
 }
 
@@ -368,8 +365,12 @@ describe('byokCacCredentialRestore / cac backup kind (ENC-1100)', () => {
     });
 
     it('restores the newest cac backup when several exist', async () => {
-        const { deps } = makeDeps();
+        // Distinct per-enrollment timestamps: this asserts newest
+        // (maximum createdAtMs) selection, not a tie accident.
+        let nowMs = 1_700_000_000_000;
+        const { deps } = makeDeps({ nowMs: () => nowMs });
         await enrollCac(deps, 'cac-old-password');
+        nowMs += 1_000;
         await enrollCac(deps, 'cac-new-password');
 
         const restoreRes = new FakeResponse();

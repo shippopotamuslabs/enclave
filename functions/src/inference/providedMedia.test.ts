@@ -16,6 +16,7 @@ import {
 } from './byokProviderMatrix';
 import {
     createFakeKmsEnvelopeClient,
+    delegatingByokVaultStore,
     InMemoryByokVaultStore,
 } from './byokTestFakes';
 import {
@@ -1134,15 +1135,12 @@ describe('providedMedia BYOK branch', () => {
         const deps = await makeDeps();
         const inner = deps.byokStore!;
         let getCalls = 0;
-        deps.byokStore = {
-            put: (uid, record) => inner.put(uid, record),
+        deps.byokStore = delegatingByokVaultStore(inner, {
             get: async (uid, id) => {
                 getCalls += 1;
                 return inner.get(uid, id);
             },
-            delete: (uid, id) => inner.delete(uid, id),
-            getByProvider: (uid, provider) => inner.getByProvider(uid, provider),
-        };
+        });
         for (const credentialId of ['a/b', '..', '__x__']) {
             const res = await run(
                 deps,

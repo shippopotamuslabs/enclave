@@ -34,7 +34,7 @@ import { isValidCredentialId } from './credentialId';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 
 /**
- * ENC-1159: BYOK vault HTTP handlers (enroll/delete) + function wiring.
+ * ENC-1159: BYOK vault HTTP handlers (enroll/delete/restore) + wiring.
  * See byokVaultStore.ts / byokKms.ts for storage and envelope encryption.
  */
 
@@ -56,6 +56,34 @@ const VAULT_GATE_MESSAGES = {
 };
 
 /**
+ * Shared vault handler skeleton (ENC-1100): POST check, then the
+ * 401/403/429 gate, then the handler body. A failure inside the body
+ * logs with the handler's label and answers 500 internal.
+ */
+async function runByokVaultHandler(
+    req: HttpProxyRequestLike,
+    res: HttpProxyResponseLike,
+    deps: ByokVaultDeps,
+    logLabel: string,
+    handler: (uid: string) => Promise<void>,
+): Promise<void> {
+    if (req.method !== 'POST') {
+        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+        return;
+    }
+    const uid = await runByokGate(req, res, deps, VAULT_GATE_MESSAGES);
+    if (uid === undefined) {
+        return;
+    }
+    try {
+        await handler(uid);
+    } catch {
+        logger.error(logLabel, { uid });
+        sendError(res, 500, 'internal', 'Internal error.');
+    }
+}
+
+/**
  * POST {provider, label?, apiKey} → enrolls the (trimmed) key under a
  * fresh DEK. Response is metadata only; the plaintext key never appears
  * in any response, log line, or stored document.
@@ -65,43 +93,38 @@ export async function handleByokCredentialEnroll(
     res: HttpProxyResponseLike,
     deps: ByokVaultDeps,
 ): Promise<void> {
-    if (req.method !== 'POST') {
-        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
-        return;
-    }
-    const uid = await runByokGate(req, res, deps, VAULT_GATE_MESSAGES);
-    if (uid === undefined) {
-        return;
-    }
-    const body = parseRequestJson(req);
-    const provider = body?.provider;
-    const apiKey = body?.apiKey;
-    const label = typeof body?.label === 'string' ? body.label : '';
-    const trimmedApiKey = trimmedValidByokApiKey(apiKey);
-    if (
-        typeof provider !== 'string' ||
-        !isByokVaultProviderId(provider) ||
-        trimmedApiKey === undefined ||
-        label.length > MAX_LABEL_CHARS
-    ) {
-        sendError(res, 400, 'invalid_request', 'Invalid BYOK credential enrollment request.');
-        return;
-    }
-    try {
-        const sealed = await sealByokApiKey(deps.kms, trimmedApiKey);
-        const record: ByokVaultCredentialRecord = {
-            id: deps.newId(),
-            provider: provider as ByokVaultProviderId,
-            label,
-            ...sealed,
-            createdAtMs: deps.nowMs(),
-        };
-        await deps.store.put(uid, record);
-        res.status(200).json(toByokVaultMetadata(record));
-    } catch {
-        logger.error('byok vault: enrollment failed', { uid });
-        sendError(res, 500, 'internal', 'Internal error.');
-    }
+    await runByokVaultHandler(
+        req,
+        res,
+        deps,
+        'byok vault: enrollment failed',
+        async (uid) => {
+            const body = parseRequestJson(req);
+            const provider = body?.provider;
+            const apiKey = body?.apiKey;
+            const label = typeof body?.label === 'string' ? body.label : '';
+            const trimmedApiKey = trimmedValidByokApiKey(apiKey);
+            if (
+                typeof provider !== 'string' ||
+                !isByokVaultProviderId(provider) ||
+                trimmedApiKey === undefined ||
+                label.length > MAX_LABEL_CHARS
+            ) {
+                sendError(res, 400, 'invalid_request', 'Invalid BYOK credential enrollment request.');
+                return;
+            }
+            const sealed = await sealByokApiKey(deps.kms, trimmedApiKey);
+            const record: ByokVaultCredentialRecord = {
+                id: deps.newId(),
+                provider: provider as ByokVaultProviderId,
+                label,
+                ...sealed,
+                createdAtMs: deps.nowMs(),
+            };
+            await deps.store.put(uid, record);
+            res.status(200).json(toByokVaultMetadata(record));
+        },
+    );
 }
 
 /** POST {credentialId} → deletes the caller's own credential; 404 when absent. */
@@ -110,39 +133,34 @@ export async function handleByokCredentialDelete(
     res: HttpProxyResponseLike,
     deps: ByokVaultDeps,
 ): Promise<void> {
-    if (req.method !== 'POST') {
-        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
-        return;
-    }
-    const uid = await runByokGate(req, res, deps, VAULT_GATE_MESSAGES);
-    if (uid === undefined) {
-        return;
-    }
-    const credentialId = parseRequestJson(req)?.credentialId;
-    if (!isValidCredentialId(credentialId)) {
-        sendError(res, 400, 'invalid_request', 'Invalid BYOK credential delete request.');
-        return;
-    }
-    try {
-        const deleted = await deps.store.delete(uid, credentialId);
-        if (!deleted) {
-            sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
-            return;
-        }
-        res.status(200).json({ deleted: true, id: credentialId });
-    } catch {
-        logger.error('byok vault: delete failed', { uid });
-        sendError(res, 500, 'internal', 'Internal error.');
-    }
+    await runByokVaultHandler(
+        req,
+        res,
+        deps,
+        'byok vault: delete failed',
+        async (uid) => {
+            const credentialId = parseRequestJson(req)?.credentialId;
+            if (!isValidCredentialId(credentialId)) {
+                sendError(res, 400, 'invalid_request', 'Invalid BYOK credential delete request.');
+                return;
+            }
+            const deleted = await deps.store.delete(uid, credentialId);
+            if (!deleted) {
+                sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
+                return;
+            }
+            res.status(200).json({ deleted: true, id: credentialId });
+        },
+    );
 }
 
 /**
  * POST {} → the caller's newest CAC backup password (ENC-1100).
  *
  * This is the one vault read that returns secret material, and it is
- * fenced to the CAC backup kind: the lookup is by provider, the
- * record's provider is re-checked after decryption, and any other
- * kind (chat/search/media) can never be read back through this
+ * fenced to the CAC backup kind: the lookup is scoped to that kind,
+ * the record's provider is re-checked before decryption, and any
+ * other kind (chat/search/media) can never be read back through this
  * endpoint. The client calls it once on a fresh install to restore
  * the device-local CAC copy; it is never a per-session fetch. The
  * password is never logged.
@@ -152,31 +170,26 @@ export async function handleByokCacCredentialRestore(
     res: HttpProxyResponseLike,
     deps: ByokVaultDeps,
 ): Promise<void> {
-    if (req.method !== 'POST') {
-        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
-        return;
-    }
-    const uid = await runByokGate(req, res, deps, VAULT_GATE_MESSAGES);
-    if (uid === undefined) {
-        return;
-    }
-    try {
-        const record = await deps.store.getByProvider(uid, BYOK_CAC_BACKUP_PROVIDER_ID);
-        if (!record || record.provider !== BYOK_CAC_BACKUP_PROVIDER_ID) {
-            sendError(res, 404, 'credential_not_found', 'CAC backup credential not found.');
-            return;
-        }
-        const password = await openByokApiKey(deps.kms, record);
-        res.status(200).json({
-            id: record.id,
-            provider: record.provider,
-            createdAtMs: record.createdAtMs,
-            password,
-        });
-    } catch {
-        logger.error('byok vault: cac restore failed', { uid });
-        sendError(res, 500, 'internal', 'Internal error.');
-    }
+    await runByokVaultHandler(
+        req,
+        res,
+        deps,
+        'byok vault: cac restore failed',
+        async (uid) => {
+            const record = await deps.store.getNewestCacBackup(uid);
+            if (!record || record.provider !== BYOK_CAC_BACKUP_PROVIDER_ID) {
+                sendError(res, 404, 'credential_not_found', 'CAC backup credential not found.');
+                return;
+            }
+            const password = await openByokApiKey(deps.kms, record);
+            res.status(200).json({
+                id: record.id,
+                provider: record.provider,
+                createdAtMs: record.createdAtMs,
+                password,
+            });
+        },
+    );
 }
 
 function defaultByokVaultDeps(): ByokVaultDeps {
@@ -206,35 +219,28 @@ const VAULT_FUNCTION_OPTIONS = {
     serviceAccount: LEDGER_API_SERVICE_ACCOUNT,
 };
 
-export const byokCredentialEnroll = onRequest(
-    VAULT_FUNCTION_OPTIONS,
-    async (req, res) => {
-        await handleByokCredentialEnroll(
+/**
+ * Wiring shared by all vault functions (ENC-1100): fixed options and
+ * fresh default deps constructed per request.
+ */
+function byokVaultFunction(
+    handler: (
+        req: HttpProxyRequestLike,
+        res: HttpProxyResponseLike,
+        deps: ByokVaultDeps,
+    ) => Promise<void>,
+) {
+    return onRequest(VAULT_FUNCTION_OPTIONS, async (req, res) => {
+        await handler(
             req as unknown as HttpProxyRequestLike,
             res as unknown as HttpProxyResponseLike,
             defaultByokVaultDeps(),
         );
-    },
-);
+    });
+}
 
-export const byokCredentialDelete = onRequest(
-    VAULT_FUNCTION_OPTIONS,
-    async (req, res) => {
-        await handleByokCredentialDelete(
-            req as unknown as HttpProxyRequestLike,
-            res as unknown as HttpProxyResponseLike,
-            defaultByokVaultDeps(),
-        );
-    },
-);
+export const byokCredentialEnroll = byokVaultFunction(handleByokCredentialEnroll);
 
-export const byokCacCredentialRestore = onRequest(
-    VAULT_FUNCTION_OPTIONS,
-    async (req, res) => {
-        await handleByokCacCredentialRestore(
-            req as unknown as HttpProxyRequestLike,
-            res as unknown as HttpProxyResponseLike,
-            defaultByokVaultDeps(),
-        );
-    },
-);
+export const byokCredentialDelete = byokVaultFunction(handleByokCredentialDelete);
+
+export const byokCacCredentialRestore = byokVaultFunction(handleByokCacCredentialRestore);
