@@ -10,7 +10,10 @@ import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 // ENC-943 (TooManyFunctions, 18 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
@@ -101,9 +104,33 @@ open class ApiKeyManager
 
         private fun normalizedAlias(alias: String): String? = alias.trim().takeIf { it.isNotEmpty() }
 
+        // ENC-557/Chomp: pending-state edits launch fire-and-forget; on a
+        // multi-thread dispatcher two launches can reach the DataStore out
+        // of save() order and resurrect a stale queue entry (e.g. an exempt
+        // save followed by a device-key save ending un-pending). Each edit
+        // joins its predecessor job (captured synchronously at save() time,
+        // so chain order is call order on any dispatcher) and holds the
+        // mutex while editing, making the edits run sequentially in save
+        // order. A confined-dispatcher view was rejected: test dispatchers
+        // throw on limitedParallelism dispatch.
+        private val pendingEditMutex = Mutex()
+        private val pendingEditChainLock = Any()
+        private var lastPendingEditJob: Job? = null
+
+        private fun launchPendingEdit(block: suspend () -> Unit) {
+            synchronized(pendingEditChainLock) {
+                val predecessor = lastPendingEditJob
+                lastPendingEditJob =
+                    syncScope.launch {
+                        predecessor?.join()
+                        pendingEditMutex.withLock { block() }
+                    }
+            }
+        }
+
         private fun markPendingSync(alias: String) {
             val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
-            syncScope.launch {
+            launchPendingEdit {
                 dataStore.edit { preferences ->
                     val current = preferences[PENDING_SYNC_KEY] ?: emptySet()
                     preferences[PENDING_SYNC_KEY] = current + alias
@@ -123,12 +150,20 @@ open class ApiKeyManager
         }
 
         private fun clearPendingSync(alias: String) {
-            syncScope.launch {
+            // ENC-557/Chomp: mirror markPendingSync — an exempt save after a
+            // clear (delete-then-re-enroll) must also drop the alias from
+            // the delete queues in the same edit, or the stale pending
+            // delete later claims and wipes the re-enrolled marker on echo.
+            launchPendingEdit {
                 dataStore.edit { preferences ->
                     val pendingSync = preferences[PENDING_SYNC_KEY] ?: emptySet()
                     preferences[PENDING_SYNC_KEY] = pendingSync - alias
+                    val currentDelete = preferences[PENDING_DELETE_KEY] ?: emptySet()
+                    preferences[PENDING_DELETE_KEY] = currentDelete - alias
                     val claimedSync = preferences[CLAIMED_SYNC_KEY] ?: emptySet()
                     preferences[CLAIMED_SYNC_KEY] = claimedSync - alias
+                    val claimedDelete = preferences[CLAIMED_DELETE_KEY] ?: emptySet()
+                    preferences[CLAIMED_DELETE_KEY] = claimedDelete - alias
                     clearOriginUidIfEmpty(preferences)
                 }
             }
@@ -136,7 +171,7 @@ open class ApiKeyManager
 
         private fun markPendingDelete(alias: String) {
             val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
-            syncScope.launch {
+            launchPendingEdit {
                 dataStore.edit { preferences ->
                     val current = preferences[PENDING_DELETE_KEY] ?: emptySet()
                     preferences[PENDING_DELETE_KEY] = current + alias
@@ -268,3 +303,4 @@ internal fun isEnrolledApiKeySyncExempt(
     return normalizedValue.isNotEmpty() &&
         ByokVaultCredentialMarker.vaultCredentialIdFromAlias(normalizedValue) != null
 }
+
