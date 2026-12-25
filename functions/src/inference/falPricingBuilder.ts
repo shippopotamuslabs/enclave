@@ -1,3 +1,4 @@
+import { nonNegativeFiniteNumber } from './byokShared';
 import {
     FalPricingBlob,
     FalPricingEntry,
@@ -133,8 +134,12 @@ function dedupePopulation(population: FalPricingPopulationEntry[]): FalPricingPo
  */
 export async function buildMergedFalPricing(deps: FalPricingBuilderDeps): Promise<PricingBuildResult> {
     const startMs = deps.nowMs();
-    const concurrency = Math.max(1, Math.floor(deps.concurrency ?? PRICING_DEFAULT_CONCURRENCY));
-    const maxRetries = Math.max(0, Math.floor(deps.maxRetries ?? PRICING_DEFAULT_MAX_RETRIES));
+    const concurrency = Math.max(
+        1,
+        Math.floor(nonNegativeFiniteNumber(deps.concurrency) ?? PRICING_DEFAULT_CONCURRENCY),
+    );
+    // Retry sanitization has one owner (falPricingFetch); pass through.
+    const maxRetries = deps.maxRetries ?? PRICING_DEFAULT_MAX_RETRIES;
     const sleep = deps.sleep ?? defaultSleep;
 
     const populationResult = await deps.listPopulation();
@@ -229,6 +234,19 @@ export async function buildMergedFalPricing(deps: FalPricingBuilderDeps): Promis
         };
     }
 
+    // An empty merge (empty population, or no endpoint priced) must
+    // never replace a good blob: fail the build so the lock releases
+    // with backoff and callers keep serving the previous blob.
+    if (priced === 0) {
+        return {
+            kind: 'error',
+            status: 502,
+            message: PRICING_ERROR_MESSAGE,
+            reason: 'empty_pricing',
+            stats,
+        };
+    }
+
     return {
         kind: 'ok',
         blob: { builtAt: stats.builtAt, modelCount: priced, entries },
@@ -241,6 +259,11 @@ export async function buildMergedFalPricing(deps: FalPricingBuilderDeps): Promis
  * lock, instance-local memory cache (keyed to `meta.builtAt`), and
  * freshness floor. Mirrors `createOpenRouterCatalogService`.
  */
+/** Shallow copy handed to callers so the private memory cache cannot be mutated through a served blob. */
+function copyPricingBlob(blob: FalPricingBlob): FalPricingBlob {
+    return { ...blob, entries: { ...blob.entries } };
+}
+
 export function createFalPricingService(deps: FalPricingServiceDeps): FalPricingService {
     let memoryEntry: FalPricingBlob | undefined;
 
@@ -283,7 +306,7 @@ export function createFalPricingService(deps: FalPricingServiceDeps): FalPricing
         }
         return {
             kind: 'ok',
-            pricing: loaded.blob,
+            pricing: copyPricingBlob(loaded.blob),
             builtAt: loaded.blob.builtAt,
             rebuilt: false,
             fromMemory: loaded.fromMemory,
@@ -316,10 +339,20 @@ export function createFalPricingService(deps: FalPricingServiceDeps): FalPricing
                 };
             }
             memoryEntry = result.blob;
+            // Post-commit isolation: the build is already committed, so
+            // cleanup or notification failures must never reclassify it.
             if (commitResult.previousBlobPath && commitResult.previousBlobPath !== nextBlobPath) {
-                await deps.blobStore.delete?.(commitResult.previousBlobPath);
+                try {
+                    await deps.blobStore.delete?.(commitResult.previousBlobPath);
+                } catch {
+                    // Superseded-blob cleanup is best-effort.
+                }
             }
-            deps.onBuildCommitted?.({ stats: result.stats, blobBytes, blobPath: nextBlobPath });
+            try {
+                deps.onBuildCommitted?.({ stats: result.stats, blobBytes, blobPath: nextBlobPath });
+            } catch {
+                // Notification failure must not mask the committed build.
+            }
             return result;
         } catch (error) {
             try {
@@ -411,7 +444,7 @@ export function createFalPricingService(deps: FalPricingServiceDeps): FalPricing
             if (buildResult.kind === 'ok') {
                 return {
                     kind: 'ok',
-                    pricing: buildResult.blob,
+                    pricing: copyPricingBlob(buildResult.blob),
                     builtAt: buildResult.blob.builtAt,
                     rebuilt: true,
                     fromMemory: false,
