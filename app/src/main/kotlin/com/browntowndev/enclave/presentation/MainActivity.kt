@@ -64,12 +64,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
 
         setContent {
-            val themeState by appViewModel.themeUiState.collectAsStateWithLifecycle()
+            val themeState by appViewModel.uiState.collectAsStateWithLifecycle()
+            val theme = themeState.theme
             val state by viewModel.startupState.collectAsStateWithLifecycle()
 
             EnclaveTheme(
-                darkTheme = themeState.darkTheme,
-                dynamicColor = themeState.dynamicColor,
+                darkTheme = theme.darkTheme,
+                dynamicColor = theme.dynamicColor,
             ) {
                 Box(
                     modifier =

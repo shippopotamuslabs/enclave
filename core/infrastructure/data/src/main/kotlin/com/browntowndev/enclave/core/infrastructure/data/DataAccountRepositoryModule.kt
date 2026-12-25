@@ -12,6 +12,8 @@ import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
+import com.browntowndev.enclave.application.port.billing.CheckoutSessionPort
+import com.browntowndev.enclave.core.infrastructure.data.entitlement.FirebaseCheckoutSessionPort
 import com.browntowndev.enclave.core.infrastructure.data.entitlement.FirebaseEntitlementPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreByokEnabledModelsRepository
@@ -43,6 +45,10 @@ abstract class DataAccountRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindEntitlementPort(impl: FirebaseEntitlementPort): EntitlementPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCheckoutSessionPort(impl: FirebaseCheckoutSessionPort): CheckoutSessionPort
 
     @Binds
     @Singleton

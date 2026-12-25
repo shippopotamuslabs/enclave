@@ -19,9 +19,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraph
 import com.browntowndev.enclave.presentation.navigation.Routes
+import com.browntowndev.enclave.presentation.navigation.postOnboardingTargetRoute
 import kotlinx.coroutines.launch
 
 @Composable
@@ -88,16 +90,11 @@ fun EnclaveApp(
     onUpdateDismissed: (() -> Unit)? = null,
     hasProvidedDefault: Boolean = false,
 ) {
-    val themeUiState by viewModel.themeUiState.collectAsStateWithLifecycle()
+    val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val themeUiState = appUiState.theme
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(viewModel.errorHandler) {
-        viewModel.errorHandler.errorEvents.collect { message ->
-            launch {
-                snackbarHostState.showSnackbar(message)
-            }
-        }
-    }
+    ErrorSnackbarEffect(errorHandler = viewModel.errorHandler, snackbarHostState = snackbarHostState)
 
     UpdateAvailableSnackbarEffect(
         updateAvailableVersionName = updateAvailableVersionName,
@@ -114,29 +111,34 @@ fun EnclaveApp(
         val navController = rememberNavController()
         val scope = rememberCoroutineScope()
 
-        LaunchedEffect(navController, navigationIntent, initialRoute) {
-            val intentData = navigationIntent?.data
-            if (navigationIntent?.action == Intent.ACTION_VIEW && intentData != null) {
-                val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
-                if (sharedRoute != null) {
-                    if (Routes.isSharedChatDeepLinkAllowed(initialRoute)) {
-                        navController.navigate(sharedRoute)
-                    }
-                } else {
-                    navController.handleDeepLink(navigationIntent)
-                }
-            }
-        }
+        SharedChatDeepLinkEffect(
+            navController = navController,
+            navigationIntent = navigationIntent,
+            initialRoute = initialRoute,
+        )
 
-        Box(Modifier.fillMaxSize()) {
-            EnclaveNavGraph(
-                navController = navController,
-                startDestination = initialRoute,
-                isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(initialRoute),
+        val effectiveInitialRoute =
+            effectiveInitialRoute(
+                onboardingCompleted = appUiState.onboardingCompleted,
+                initialRoute = initialRoute,
                 modelsResult = modelsResult,
                 errorMessage = errorMessage,
                 hasProvidedDefault = hasProvidedDefault,
-                refreshDownloadPlan = refreshDownloadPlan,
+            )
+
+        Box(Modifier.fillMaxSize()) {
+            EntitlementGateContent(
+                gate = appUiState.entitlementGate,
+                navController = navController,
+                args =
+                    GateNavArgs(
+                        startDestination = effectiveInitialRoute,
+                        isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(effectiveInitialRoute),
+                        modelsResult = modelsResult,
+                        errorMessage = errorMessage,
+                        hasProvidedDefault = hasProvidedDefault,
+                        refreshDownloadPlan = refreshDownloadPlan,
+                    ),
                 onShowSnackbar = { message, actionLabel, onActionClick ->
                     showEnclaveSnackbar(scope, snackbarHostState, message, actionLabel, onActionClick)
                 },
@@ -150,5 +152,89 @@ fun EnclaveApp(
                         .navigationBarsPadding(),
             )
         }
+    }
+}
+
+@Composable
+private fun SharedChatDeepLinkEffect(
+    navController: androidx.navigation.NavHostController,
+    navigationIntent: Intent?,
+    initialRoute: String,
+) {
+    LaunchedEffect(navController, navigationIntent, initialRoute) {
+        val intentData = navigationIntent?.data
+        if (navigationIntent?.action == Intent.ACTION_VIEW && intentData != null) {
+            val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
+            if (sharedRoute != null) {
+                if (Routes.isSharedChatDeepLinkAllowed(initialRoute)) {
+                    navController.navigate(sharedRoute)
+                }
+            } else {
+                navController.handleDeepLink(navigationIntent)
+            }
+        }
+    }
+}
+
+private fun effectiveInitialRoute(
+    onboardingCompleted: Boolean,
+    initialRoute: String,
+    modelsResult: DownloadModelsResult?,
+    errorMessage: String?,
+    hasProvidedDefault: Boolean,
+): String =
+    if (onboardingCompleted && initialRoute == Routes.ONBOARDING) {
+        postOnboardingTargetRoute(
+            modelsResult = modelsResult,
+            errorMessage = errorMessage,
+            hasProvidedDefaultProvider = { hasProvidedDefault },
+        )
+    } else {
+        initialRoute
+    }
+
+@Composable
+private fun ErrorSnackbarEffect(
+    errorHandler: com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler,
+    snackbarHostState: SnackbarHostState,
+) {
+    LaunchedEffect(errorHandler) {
+        errorHandler.errorEvents.collect { message ->
+            launch { snackbarHostState.showSnackbar(message) }
+        }
+    }
+}
+
+private class GateNavArgs(
+    val startDestination: String,
+    val isSharedChatImportAllowed: Boolean,
+    val modelsResult: DownloadModelsResult?,
+    val errorMessage: String?,
+    val hasProvidedDefault: Boolean,
+    val refreshDownloadPlan: DownloadPlanRefresher?,
+)
+
+@Composable
+private fun EntitlementGateContent(
+    gate: EntitlementGateDisposition,
+    navController: androidx.navigation.NavHostController,
+    args: GateNavArgs,
+    onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
+) {
+    when (gate) {
+        EntitlementGateDisposition.Loading -> EntitlementLoadingScreen()
+        EntitlementGateDisposition.Paywall -> PaywallRoute()
+        EntitlementGateDisposition.Bypass,
+        EntitlementGateDisposition.Admit,
+        -> EnclaveNavGraph(
+            navController = navController,
+            startDestination = args.startDestination,
+            isSharedChatImportAllowed = args.isSharedChatImportAllowed,
+            modelsResult = args.modelsResult,
+            errorMessage = args.errorMessage,
+            hasProvidedDefault = args.hasProvidedDefault,
+            refreshDownloadPlan = args.refreshDownloadPlan,
+            onShowSnackbar = onShowSnackbar,
+        )
     }
 }
