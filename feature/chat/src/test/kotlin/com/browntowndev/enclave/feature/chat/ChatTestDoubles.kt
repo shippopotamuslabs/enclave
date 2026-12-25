@@ -453,6 +453,7 @@ class FakeGetChatCapablePresetsUseCase(
         ObserveProvidedRosterUseCase(providedCatalogPort, liveCatalogPort),
         FakeByokEnabledModelsPort(),
         FakeLocalEnabledModelsPort(),
+        FakeSettingsPort(),
     ) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))

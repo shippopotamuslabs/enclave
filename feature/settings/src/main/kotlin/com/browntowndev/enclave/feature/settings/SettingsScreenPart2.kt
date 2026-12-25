@@ -27,6 +27,7 @@ internal fun LazyListScope.settingsToolsItem(
         SettingsToolsSection(
             searchSkillEnabled = uiState.searchSkillEditor.enabled,
             xSearchEnabled = uiState.xSearchEditor.enabled,
+            showSearchSkills = uiState.home.accountPresence == AccountPresenceUi.SIGNED_IN,
             onShowSearchSkillSheet = tools.onShowSearchSkillSheet,
             onShowVisionSettingsSheet = tools.onShowVisionSettingsSheet,
             onNavigateToProfileBuilder = tools.onNavigateToProfileBuilder,
@@ -34,16 +35,21 @@ internal fun LazyListScope.settingsToolsItem(
     }
 }
 
-internal fun LazyListScope.settingsPrivacyItem(privacy: SettingsPrivacyCallbacks) {
+internal fun LazyListScope.settingsPrivacyItem(
+    uiState: SettingsUiState,
+    privacy: SettingsPrivacyCallbacks,
+) {
     item {
         EnclaveSectionHeader(text = "Data & Privacy")
         EnclaveSettingsSection {
-            EnclaveNavRow(
-                title = "Usage & Spend",
-                icon = Icons.Default.BarChart,
-                onClick = { privacy.onShowUsageSpendSheet(true) },
-                modifier = Modifier.testTag("usage_spend_row"),
-            )
+            if (uiState.home.accountPresence == AccountPresenceUi.SIGNED_IN) {
+                EnclaveNavRow(
+                    title = "Usage & Spend",
+                    icon = Icons.Default.BarChart,
+                    onClick = { privacy.onShowUsageSpendSheet(true) },
+                    modifier = Modifier.testTag("usage_spend_row"),
+                )
+            }
             EnclaveNavRow(
                 title = "Memories",
                 icon = Icons.Default.SmartToy,

@@ -14,14 +14,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedContro
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-/**
- * Dictation mode/style pickers (ENC-1157), following the Appearance
- * segmented-control pattern. Cloud transcription is offered only while
- * signed in (Provided picker precedent); signed out, the Local segment
- * is the only option and dictation stays on-device.
- */
-internal fun transcriptionModeOptions(isSignedIn: Boolean): List<TranscriptionModeUi> =
-    if (isSignedIn) {
+internal fun transcriptionModeOptions(accountPresence: AccountPresenceUi): List<TranscriptionModeUi> =
+    if (accountPresence == AccountPresenceUi.SIGNED_IN) {
         listOf(TranscriptionModeUi.LOCAL, TranscriptionModeUi.CLOUD)
     } else {
         listOf(TranscriptionModeUi.LOCAL)
@@ -31,7 +25,7 @@ internal fun transcriptionModeOptions(isSignedIn: Boolean): List<TranscriptionMo
 internal fun DictationSettingsSection(
     transcriptionMode: TranscriptionModeUi,
     dictationStyle: DictationStyleUi,
-    isSignedIn: Boolean,
+    accountPresence: AccountPresenceUi,
     onTranscriptionModeChange: (TranscriptionModeUi) -> Unit,
     onDictationStyleChange: (DictationStyleUi) -> Unit,
 ) {
@@ -44,17 +38,17 @@ internal fun DictationSettingsSection(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text =
-                if (isSignedIn) {
+                if (accountPresence == AccountPresenceUi.SIGNED_IN) {
                     "Local keeps dictation on this device. Cloud sends each utterance to Enclave " +
                         "transcription and falls back to Local if it fails."
                 } else {
-                    "Local keeps dictation on this device. Sign in to use cloud transcription."
+                    "Local keeps dictation on this device."
                 },
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
             color = EnclaveThemeAccessor.colors.textMuted,
         )
         Spacer(modifier = Modifier.height(8.dp))
-        val modeOptions = transcriptionModeOptions(isSignedIn)
+        val modeOptions = transcriptionModeOptions(accountPresence)
         EnclaveSegmentedControl(
             options = modeOptions.map { it.displayName },
             selectedIndex = modeOptions.indexOf(transcriptionMode).coerceAtLeast(0),
@@ -93,21 +87,21 @@ private fun PreviewDictationSettingsSignedIn() {
         DictationSettingsSection(
             transcriptionMode = TranscriptionModeUi.LOCAL,
             dictationStyle = DictationStyleUi.RAW,
-            isSignedIn = true,
+            accountPresence = AccountPresenceUi.SIGNED_IN,
             onTranscriptionModeChange = {},
             onDictationStyleChange = {},
         )
     }
 }
 
-@Preview(showBackground = true, name = "Dictation Settings - Signed Out")
+@Preview(showBackground = true, name = "Dictation Settings - No Account")
 @Composable
 private fun PreviewDictationSettingsSignedOut() {
     EnclaveTheme(darkTheme = true) {
         DictationSettingsSection(
             transcriptionMode = TranscriptionModeUi.LOCAL,
             dictationStyle = DictationStyleUi.POLISHED,
-            isSignedIn = false,
+            accountPresence = AccountPresenceUi.NO_ACCOUNT,
             onTranscriptionModeChange = {},
             onDictationStyleChange = {},
         )

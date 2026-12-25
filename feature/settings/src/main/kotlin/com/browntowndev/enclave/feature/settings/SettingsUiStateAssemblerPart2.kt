@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
+import com.browntowndev.enclave.domain.model.auth.AccountPresence
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -39,6 +40,12 @@ internal fun emptyAssignment(modelType: ModelType): DefaultModelAssignmentUi =
         currentModelName = "None Assigned",
         displayLabel = modelType.displayLabel,
     )
+
+internal fun AccountPresence.toUi(): AccountPresenceUi =
+    when (this) {
+        AccountPresence.NoAccount -> AccountPresenceUi.NO_ACCOUNT
+        AccountPresence.SignedIn -> AccountPresenceUi.SIGNED_IN
+    }
 
 internal fun AuthState.toUi(): AuthStateUi =
     when (this) {

@@ -135,6 +135,12 @@ sealed interface SyncIndexingStatusUi {
 }
 
 @Immutable
+enum class AccountPresenceUi {
+    NO_ACCOUNT,
+    SIGNED_IN,
+}
+
+@Immutable
 data class SettingsHomeUiState(
     val theme: AppThemeUi = AppThemeUi.SYSTEM,
     val hapticResponse: Boolean = true,
@@ -142,6 +148,7 @@ data class SettingsHomeUiState(
     val transcriptionMode: TranscriptionModeUi = TranscriptionModeUi.LOCAL,
     val dictationStyle: DictationStyleUi = DictationStyleUi.RAW,
     val auth: AuthStateUi = AuthStateUi.Loading,
+    val accountPresence: AccountPresenceUi = AccountPresenceUi.SIGNED_IN,
     val subscription: SubscriptionUiState = SubscriptionUiState.Hidden,
     val isLocalModelsSheetOpen: Boolean = false,
     val isApiProvidersSheetOpen: Boolean = false,
@@ -184,6 +191,7 @@ sealed interface DataControlsPendingAction {
 @Immutable
 data class DataControlsUiState(
     val isSheetOpen: Boolean = false,
+    val canDeleteAccount: Boolean = true,
     val allowMemories: Boolean = true,
     val automaticErrorTrackingEnabled: Boolean = false,
     val pendingAction: DataControlsPendingAction? = null,
@@ -456,6 +464,7 @@ enum class EnabledModelsCatalogStatusUi {
 /** Enabled Models section state (ENC-644, ENC-1081). [models] is already filtered and sorted. */
 @Immutable
 data class EnabledModelsUiState(
+    val accountPresence: AccountPresenceUi = AccountPresenceUi.SIGNED_IN,
     val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val builtAtMillis: Long? = null,

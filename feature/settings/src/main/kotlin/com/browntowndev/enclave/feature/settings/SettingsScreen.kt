@@ -518,11 +518,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.SettingsContentList(
         settingsAppearanceItem(uiState = uiState, appearance = holders.appearance)
         settingsExperienceItem(uiState = uiState, experience = holders.experience)
         settingsDictationItem(uiState = uiState, dictation = holders.dictation)
-        settingsConnectorsItem(models = holders.models)
+        if (uiState.home.accountPresence == AccountPresenceUi.SIGNED_IN) {
+            settingsConnectorsItem(models = holders.models)
+        }
         settingsModelsItem(models = holders.models)
-        settingsAdvancedItem(advanced = holders.advanced)
+        if (uiState.home.accountPresence == AccountPresenceUi.SIGNED_IN) {
+            settingsAdvancedItem(advanced = holders.advanced)
+        }
         settingsToolsItem(uiState = uiState, tools = holders.tools)
-        settingsPrivacyItem(privacy = holders.privacy)
+        settingsPrivacyItem(uiState = uiState, privacy = holders.privacy)
         settingsAboutItem(about = holders.about)
     }
 }
@@ -534,6 +538,7 @@ private fun LazyListScope.settingsAccountItem(
     item {
         AccountSection(
             authState = uiState.home.auth,
+            accountPresence = uiState.home.accountPresence,
             subscription = uiState.home.subscription,
             syncIndexingStatus = uiState.home.syncIndexingStatus,
             onLoginClick = account.onLoginClick,
@@ -590,7 +595,7 @@ private fun LazyListScope.settingsDictationItem(
         DictationSettingsSection(
             transcriptionMode = uiState.home.transcriptionMode,
             dictationStyle = uiState.home.dictationStyle,
-            isSignedIn = uiState.home.auth is AuthStateUi.Authenticated,
+            accountPresence = uiState.home.accountPresence,
             onTranscriptionModeChange = dictation.onTranscriptionModeChange,
             onDictationStyleChange = dictation.onDictationStyleChange,
         )

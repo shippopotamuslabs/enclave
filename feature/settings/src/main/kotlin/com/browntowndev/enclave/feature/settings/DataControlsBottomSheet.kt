@@ -82,7 +82,7 @@ internal fun DataControlsContent(
     val dc = uiState.dataControls
     val dataRows = dataControlRows(actions)
     val accountRow = accountControlRow(actions)
-    val allRows = dataRows + accountRow
+    val allRows = if (dc.canDeleteAccount) dataRows + accountRow else dataRows
     val rowAlphaModifier =
         Modifier.alpha(if (dc.isDeleting) DELETING_ROW_ALPHA else 1f)
 
@@ -99,11 +99,13 @@ internal fun DataControlsContent(
         )
         DataControlsPrivacySection(dc = dc, actions = actions)
         DataControlsDataSection(dataRows = dataRows, isDeleting = dc.isDeleting, rowAlphaModifier = rowAlphaModifier)
-        DataControlsAccountSection(
-            accountRow = accountRow,
-            isDeleting = dc.isDeleting,
-            rowAlphaModifier = rowAlphaModifier,
-        )
+        if (dc.canDeleteAccount) {
+            DataControlsAccountSection(
+                accountRow = accountRow,
+                isDeleting = dc.isDeleting,
+                rowAlphaModifier = rowAlphaModifier,
+            )
+        }
         DataControlsError(error = dc.deleteError)
         Spacer(modifier = Modifier.height(28.dp))
     }
