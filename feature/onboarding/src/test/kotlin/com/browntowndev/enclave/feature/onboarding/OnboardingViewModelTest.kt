@@ -79,7 +79,7 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
-import com.browntowndev.enclave.application.usecase.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId

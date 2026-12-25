@@ -14,7 +14,10 @@ import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -259,6 +262,41 @@ class SettingsRepositoryImplTest {
             assertFalse(cleared.tavilyKeyPresent)
             assertFalse(cleared.exaKeyPresent)
             assertFalse(cleared.xApiKeyPresent)
+        }
+
+    // ENC-568 (PR #830 MUST-FIX): an already-subscribed collector must see
+    // presence change when save/clear write only the credential store. The
+    // test ApiKeyManager marks pending sync into its own separate
+    // in-memory DataStore, so no edit to the settings DataStore can rescue
+    // a stale flow; the repository revision bump is the only trigger.
+    @Test
+    fun `subscribed collector sees search presence change on save and clear`() =
+        runTest {
+            val scope = backgroundScope
+            val dataStore = createDataStore(scope)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val apiKeyManager = testApiKeyManager(context, scope, "settings_impl_search_subscription_prefs")
+            val repository =
+                SettingsRepositoryImpl(
+                    dataStore = dataStore,
+                    apiKeyManager = apiKeyManager,
+                )
+
+            val emissions = async { repository.settingsFlow.take(3).toList() }
+            testScheduler.advanceUntilIdle()
+
+            repository.saveTavilyApiKey(ByokVaultCredentialMarker.aliasFor("cred-tavily-9"))
+            testScheduler.advanceUntilIdle()
+
+            repository.clearTavilyApiKey()
+            val list = emissions.await()
+
+            assertEquals(3, list.size)
+            assertFalse(list[0].tavilyKeyPresent)
+            assertTrue(list[1].tavilyKeyPresent)
+            assertEquals("cred-tavily-9", list[1].tavilyVaultCredentialId)
+            assertFalse(list[2].tavilyKeyPresent)
+            assertNull(list[2].tavilyVaultCredentialId)
         }
 
     private fun createRepository(scope: CoroutineScope): SettingsRepositoryImpl {

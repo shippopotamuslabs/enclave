@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest

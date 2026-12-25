@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase
 
 import com.browntowndev.enclave.application.usecase.settings.UpdateCustomizationEnabledUseCase
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach

@@ -23,8 +23,11 @@ import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 
 /**
@@ -85,11 +88,23 @@ class SettingsRepositoryImpl
         private fun searchPresence(alias: String): ByokSearchPresence =
             byokSearchPresence(apiKeyManager.get(alias))
 
+        // ENC-568 (PR #830 MUST-FIX): search save/clear write only the
+        // credential store, so DataStore alone would never re-emit and
+        // already-subscribed collectors would keep stale presence and
+        // vault credential ids. Bumping this revision re-runs the
+        // derivation for active collectors.
+        private val searchPresenceRevision = MutableStateFlow(0)
+
+        private fun bumpSearchPresenceRevision() {
+            searchPresenceRevision.update { it + 1 }
+        }
+
         override val settingsFlow: Flow<SettingsData> =
             dataStore.data
                 .onEach { preferences ->
                     delegate.repairLegacySettings(preferences)
-                }.map { preferences ->
+                }.combine(searchPresenceRevision) { preferences, _ -> preferences }
+                .map { preferences ->
                     val tavilyPresence = searchPresence(ApiKeyManager.TAVILY_SEARCH_ALIAS)
                     val exaPresence = searchPresence(ApiKeyManager.EXA_SEARCH_ALIAS)
                     val xPresence = searchPresence(ApiKeyManager.X_SEARCH_ALIAS)
@@ -225,21 +240,28 @@ class SettingsRepositoryImpl
         // ENC-568: presence for enrolled search providers is derived on
         // read from the stored alias value (see `searchPresence`), so the
         // credential store write below is the only write; there is no
-        // second DataStore presence write to keep in sync.
+        // second DataStore presence write to keep in sync. Trimming is
+        // owned by ApiKeyManager.save (it trims and deletes on empty).
+        // Each mutator bumps `searchPresenceRevision` after the store
+        // write so subscribed collectors re-derive presence at once.
         override suspend fun saveTavilyApiKey(apiKey: String) {
-            apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, apiKey.trim())
+            apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, apiKey)
+            bumpSearchPresenceRevision()
         }
 
         override suspend fun clearTavilyApiKey() {
             apiKeyManager.delete(ApiKeyManager.TAVILY_SEARCH_ALIAS)
+            bumpSearchPresenceRevision()
         }
 
         override suspend fun saveExaApiKey(apiKey: String) {
-            apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, apiKey.trim())
+            apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, apiKey)
+            bumpSearchPresenceRevision()
         }
 
         override suspend fun clearExaApiKey() {
             apiKeyManager.delete(ApiKeyManager.EXA_SEARCH_ALIAS)
+            bumpSearchPresenceRevision()
         }
 
         override suspend fun updateXSearchEnabled(enabled: Boolean) {
@@ -250,11 +272,13 @@ class SettingsRepositoryImpl
         }
 
         override suspend fun saveXApiKey(apiKey: String) {
-            apiKeyManager.save(ApiKeyManager.X_SEARCH_ALIAS, apiKey.trim())
+            apiKeyManager.save(ApiKeyManager.X_SEARCH_ALIAS, apiKey)
+            bumpSearchPresenceRevision()
         }
 
         override suspend fun clearXApiKey() {
             apiKeyManager.delete(ApiKeyManager.X_SEARCH_ALIAS)
+            bumpSearchPresenceRevision()
         }
 
         override suspend fun updateShowSearchProviderSwitchAlert(show: Boolean) {
