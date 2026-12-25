@@ -74,14 +74,16 @@ private fun AuthStateUi.toVaultAuthUiState(): VaultAuthUiState =
 internal fun SettingsToolsSection(
     searchSkillEnabled: Boolean,
     xSearchEnabled: Boolean,
+    showSearchSkills: Boolean = true,
     onShowSearchSkillSheet: (Boolean) -> Unit,
     onShowVisionSettingsSheet: (Boolean) -> Unit,
     onNavigateToProfileBuilder: () -> Unit,
 ) {
     EnclaveSectionHeader(text = "Tools")
     EnclaveSettingsSection {
-        EnclaveNavRow(
-            title = "Search Skills",
+        if (showSearchSkills) {
+            EnclaveNavRow(
+                title = "Search Skills",
             subtitle =
                 buildString {
                     when {
@@ -93,7 +95,8 @@ internal fun SettingsToolsSection(
                 },
             icon = Icons.Default.Public,
             onClick = { onShowSearchSkillSheet(true) },
-        )
+            )
+        }
         EnclaveNavRow(
             title = "Vision",
             subtitle = ModelTypeUi.VISION.toDomain().description,

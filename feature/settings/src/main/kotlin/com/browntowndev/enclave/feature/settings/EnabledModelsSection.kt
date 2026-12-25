@@ -123,8 +123,9 @@ internal fun EnabledModelsList(
         onSortSelection = onSortSelection,
         onDismiss = { activeSheet = null },
     )
+    val showCloudSections = state.accountPresence == AccountPresenceUi.SIGNED_IN
     val hasIndependentSubsections = state.byokTotalCount > 0 || state.localTotalCount > 0
-    if (state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED && !hasIndependentSubsections) {
+    if (showCloudSections && state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED && !hasIndependentSubsections) {
         EnabledModelsCatalogStatusContent(
             status = state.catalogStatus,
             onRetry = onRetryCatalog,
@@ -138,7 +139,16 @@ internal fun EnabledModelsList(
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
-        if (state.catalogStatus == EnabledModelsCatalogStatusUi.LOADED) {
+        if (!showCloudSections && state.localModels.isEmpty()) {
+            item(key = "enabled-models-empty") {
+                Text(
+                    text = emptyText,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+        }
+        if (showCloudSections && state.catalogStatus == EnabledModelsCatalogStatusUi.LOADED) {
             enabledModelsHeaderItems(
                 state = state,
                 onSearchQueryChange = onSearchQueryChange,
@@ -164,7 +174,7 @@ internal fun EnabledModelsList(
                     )
                 }
             }
-        } else {
+        } else if (showCloudSections) {
             item(key = "enabled-models-catalog-status") {
                 EnabledModelsCatalogStatusContent(
                     status = state.catalogStatus,
@@ -172,14 +182,16 @@ internal fun EnabledModelsList(
                 )
             }
         }
-        enabledModelsSubsectionItems(
-            models = state.byokModels,
-            totalCount = state.byokTotalCount,
-            headerKey = "enabled-byok-header",
-            keyPrefix = "byok-",
-            header = { EnabledModelsSubsectionHeader("OpenRouter BYOK", state.byokEnabledCount, state.byokTotalCount) },
-            onToggle = onToggleByokModelEnabled,
-        )
+        if (showCloudSections) {
+            enabledModelsSubsectionItems(
+                models = state.byokModels,
+                totalCount = state.byokTotalCount,
+                headerKey = "enabled-byok-header",
+                keyPrefix = "byok-",
+                header = { EnabledModelsSubsectionHeader("OpenRouter BYOK", state.byokEnabledCount, state.byokTotalCount) },
+                onToggle = onToggleByokModelEnabled,
+            )
+        }
         enabledModelsSubsectionItems(
             models = state.localModels,
             totalCount = state.localTotalCount,

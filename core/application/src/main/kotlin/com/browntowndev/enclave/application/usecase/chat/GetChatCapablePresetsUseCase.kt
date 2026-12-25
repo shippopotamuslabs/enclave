@@ -7,6 +7,9 @@ import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPor
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.auth.AccountPresence
+import com.browntowndev.enclave.domain.model.auth.deriveAccountPresence
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
@@ -27,7 +30,7 @@ data class ChatCapablePresets(
 )
 
 open class GetChatCapablePresetsUseCase
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -38,6 +41,7 @@ open class GetChatCapablePresetsUseCase
         private val observeProvidedRoster: ObserveProvidedRosterUseCase,
         private val byokEnabledModelsPort: ByokEnabledModelsPort,
         private val localEnabledModelsPort: LocalEnabledModelsPort,
+        private val settingsPort: SettingsPort,
     ) {
         /** Emits whenever local or API model catalogs change. */
         open operator fun invoke(): Flow<ChatCapablePresets> =
@@ -60,14 +64,29 @@ open class GetChatCapablePresetsUseCase
                     },
                     byokEnabledModelsPort.observeState(),
                     localEnabledModelsPort.observeState(),
-                ) { inputs, byokState, localState ->
+                    settingsPort.settingsFlow,
+                ) { inputs, byokState, localState, settings ->
+                    val presence =
+                        deriveAccountPresence(
+                            authenticated =
+                                when (inputs.authState) {
+                                    is AuthState.Authenticated -> true
+                                    AuthState.Unauthenticated -> false
+                                    else -> null
+                                },
+                            choice = settings.accountPresenceChoice,
+                        )
                     inputs.copy(
                         localAssets =
                             filterLocalAssets(inputs.localAssets)
                                 .mapNotNull { asset -> asset.withEnabledLocalConfigs(localState) },
                         apiAssets =
-                            groupApiAssets(inputs.credentials, inputs.apiConfigs)
-                                .mapNotNull { asset -> asset.withEnabledApiConfigs(byokState) },
+                            if (presence == AccountPresence.NoAccount) {
+                                emptyList()
+                            } else {
+                                groupApiAssets(inputs.credentials, inputs.apiConfigs)
+                                    .mapNotNull { asset -> asset.withEnabledApiConfigs(byokState) }
+                            },
                     )
                 },
                 observeProvidedRoster(),

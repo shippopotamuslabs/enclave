@@ -21,6 +21,7 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
@@ -95,6 +96,7 @@ class GetChatCapablePresetsUseCaseTest {
                 ),
                 byokEnabledModelsPort,
                 localEnabledModelsPort,
+                FakeSettingsPort(),
             )
     }
 
@@ -433,6 +435,7 @@ class GetChatCapablePresetsUseCaseTest {
             ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
             byokEnabledModelsPort,
             localEnabledModelsPort,
+            FakeSettingsPort(),
         )
     }
 
@@ -509,6 +512,7 @@ class GetChatCapablePresetsUseCaseTest {
                     ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
                     byokEnabledModelsPort,
                     localEnabledModelsPort,
+                    FakeSettingsPort(),
                 )
 
             val presets = useCase().first()
