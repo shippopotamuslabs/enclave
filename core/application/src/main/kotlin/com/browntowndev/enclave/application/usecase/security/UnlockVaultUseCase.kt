@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.security
 
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
@@ -48,6 +49,13 @@ open class UnlockVaultUseCase
             return try {
                 val credentials = apiModelRepository.getAllCredentials()
                 credentials.forEach { cred ->
+                    // ENC-557: enrolled (vault-marker) rows carry no device key, so
+                    // unlock never decrypts or re-populates the API key cache for
+                    // them. The marker alias is the identity; the key lives only
+                    // in the server vault.
+                    if (ByokVaultCredentialMarker.vaultCredentialIdFromAlias(cred.credentialAlias) != null) {
+                        return@forEach
+                    }
                     val encryptedKey = cred.encryptedApiKey ?: return@forEach
                     restoreApiKey(
                         credentialAlias = cred.credentialAlias,
