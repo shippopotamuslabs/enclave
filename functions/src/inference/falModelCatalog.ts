@@ -800,22 +800,76 @@ async function cancelCatalogBodySafely(response: Response): Promise<void> {
 
 const FAL_CATALOG_ERROR_BODY_SNIPPET_MAX_CHARS = 1_000;
 
+/** Typed upstream-error cause carried on `catalog_upstream_error` outcomes (ENC-1101). */
+export interface FalCatalogUpstreamCause {
+    status: number;
+    body: string | undefined;
+}
+
+/**
+ * Extracts the bounded body snippet from an unknown cause. The
+ * producer (`readCatalogErrorSnippet`) already bounds the read, so
+ * no second bound applies here.
+ */
+export function falCatalogUpstreamCauseSnippet(cause: unknown): string | undefined {
+    if (isRecord(cause) && typeof cause.body === 'string' && cause.body.length > 0) {
+        return cause.body;
+    }
+    return undefined;
+}
+
 /**
  * Best-effort bounded read of a final upstream-error body for
  * diagnostics (ENC-1101): the first-page request works in
  * production, so a later-page or Fal-side rejection is otherwise
- * invisible in logs. Any read failure yields `undefined` and the
- * caller still returns the clean `catalog_upstream_error` outcome.
+ * invisible in logs. The read itself is bounded: chunks decode
+ * incrementally only up to the cap, then reading stops and the
+ * reader is cancelled. Any failure (including an unavailable
+ * reader) yields `undefined` and the caller still returns the
+ * clean `catalog_upstream_error` outcome.
  */
 async function readCatalogErrorSnippet(response: Response): Promise<string | undefined> {
+    const body = response.body;
+    if (!body || typeof body.getReader !== 'function') {
+        return undefined;
+    }
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
-        const text = await response.text();
-        if (typeof text !== 'string' || text.length === 0) {
-            return undefined;
+        reader = body.getReader();
+        const decoder = new TextDecoder();
+        let snippet = '';
+        let exhausted = false;
+        while (snippet.length < FAL_CATALOG_ERROR_BODY_SNIPPET_MAX_CHARS) {
+            const { done, value } = await reader.read();
+            if (done) {
+                exhausted = true;
+                break;
+            }
+            if (value && value.byteLength > 0) {
+                snippet += decoder.decode(value, { stream: true });
+                if (snippet.length >= FAL_CATALOG_ERROR_BODY_SNIPPET_MAX_CHARS) {
+                    snippet = snippet.slice(0, FAL_CATALOG_ERROR_BODY_SNIPPET_MAX_CHARS);
+                    break;
+                }
+            }
         }
-        return text.slice(0, FAL_CATALOG_ERROR_BODY_SNIPPET_MAX_CHARS);
+        if (exhausted) {
+            snippet += decoder.decode();
+        }
+        return snippet.length > 0 ? snippet.slice(0, FAL_CATALOG_ERROR_BODY_SNIPPET_MAX_CHARS) : undefined;
     } catch {
         return undefined;
+    } finally {
+        try {
+            await reader?.cancel();
+        } catch {
+            // Reader cancellation is best-effort connection cleanup.
+        }
+        try {
+            reader?.releaseLock();
+        } catch {
+            // Lock release is best-effort connection cleanup.
+        }
     }
 }
 
@@ -856,28 +910,25 @@ async function fetchFalCatalogPage(
             }
             return { kind: 'error', ...falCatalogError(502, 'catalog_fetch_failed', { cause: error }) };
         }
+        let retryAfter: string | null = null;
         if (upstream.status === 429 || upstream.status >= 500) {
-            const retryAfter = upstream.headers.get('retry-after');
+            retryAfter = upstream.headers.get('retry-after');
             if (attempt < retries) {
                 await cancelCatalogBodySafely(upstream);
                 await sleep(falCatalogRetryDelayMs(attempt, retryAfter));
                 continue;
             }
+            // Retries exhausted: fall through to the shared terminal
+            // upstream-error return below (429/5xx are also >= 300).
+        }
+        if (upstream.status < 200 || upstream.status >= 300) {
             const snippet = await readCatalogErrorSnippet(upstream);
+            const cause: FalCatalogUpstreamCause = { status: upstream.status, body: snippet };
             return {
                 kind: 'error',
                 ...falCatalogError(upstream.status, 'catalog_upstream_error', {
                     ...(retryAfter ? { retryAfter } : {}),
-                    cause: { status: upstream.status, body: snippet },
-                }),
-            };
-        }
-        if (upstream.status < 200 || upstream.status >= 300) {
-            const snippet = await readCatalogErrorSnippet(upstream);
-            return {
-                kind: 'error',
-                ...falCatalogError(upstream.status, 'catalog_upstream_error', {
-                    cause: { status: upstream.status, body: snippet },
+                    cause,
                 }),
             };
         }

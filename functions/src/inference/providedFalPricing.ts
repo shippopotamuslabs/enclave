@@ -15,8 +15,12 @@ import {
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
-import { isRecord, runByokGate } from './byokShared';
-import { fetchAllFalModelDescriptors, FalModelDescriptor } from './falModelCatalog';
+import { runByokGate } from './byokShared';
+import {
+    falCatalogUpstreamCauseSnippet,
+    fetchAllFalModelDescriptors,
+    FalModelDescriptor,
+} from './falModelCatalog';
 import {
     buildMergedFalPricing,
     createFalPricingResolver,
@@ -92,20 +96,20 @@ export function pricingPopulationFromDescriptors(descriptors: FalModelDescriptor
     return population;
 }
 
-const PRICING_FAILURE_SNIPPET_MAX_CHARS = 1_000;
-
 /**
  * Bounded string form of a pricing-build failure cause for logs
- * (ENC-1101): catalog upstream errors carry `{ status, body }`
- * (see `readCatalogErrorSnippet`); other failures may be plain
- * errors. Anything else yields no snippet.
+ * (ENC-1101): catalog upstream errors carry a typed
+ * `{ status, body }` cause whose snippet the producer already
+ * bounded (see `falCatalogUpstreamCauseSnippet`); other failures
+ * may be plain errors. Anything else yields no snippet.
  */
 function pricingFailureCauseSnippet(cause: unknown): string | undefined {
-    if (isRecord(cause) && typeof cause.body === 'string' && cause.body.length > 0) {
-        return cause.body.slice(0, PRICING_FAILURE_SNIPPET_MAX_CHARS);
+    const upstreamSnippet = falCatalogUpstreamCauseSnippet(cause);
+    if (upstreamSnippet !== undefined) {
+        return upstreamSnippet;
     }
     if (cause instanceof Error && cause.message.length > 0) {
-        return cause.message.slice(0, PRICING_FAILURE_SNIPPET_MAX_CHARS);
+        return cause.message.slice(0, 1_000);
     }
     return undefined;
 }
