@@ -19,6 +19,7 @@ import com.browntowndev.enclave.core.ui.component.UniversalVoiceTrailingAction
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.delegates.SpeechNoticeState
 import com.browntowndev.enclave.feature.chat.ChatSpeechStateUi
 import com.browntowndev.enclave.feature.chat.isActiveVoiceInput
 import com.browntowndev.enclave.feature.chat.toSpeechState
@@ -31,8 +32,7 @@ import com.browntowndev.enclave.feature.chat.toSpeechState
 fun InputBar(
     inputText: String,
     speechState: ChatSpeechStateUi,
-    showUndoDictationCleanup: Boolean = false,
-    showCloudFallbackNotice: Boolean = false,
+    dictationNotices: SpeechNoticeState = SpeechNoticeState(),
     onUndoDictationCleanup: () -> Unit = {},
     selectedImageUris: List<String>,
     selectedFileName: String?,
@@ -90,8 +90,7 @@ fun InputBar(
             fieldState = InputBarFieldState(
                 inputText = inputText, speechState = speechState,
                 selectedImageUris = selectedImageUris, selectedFileName = selectedFileName,
-                showUndoDictationCleanup = showUndoDictationCleanup,
-                showCloudFallbackNotice = showCloudFallbackNotice, isSpeechIdle = isSpeechIdle,
+                dictationNotices = dictationNotices, isSpeechIdle = isSpeechIdle,
             ),
             controlState = InputBarControlState(
                 isExpanded = isExpanded, isGenerating = isGenerating,
@@ -117,8 +116,7 @@ private data class InputBarFieldState(
     val speechState: ChatSpeechStateUi,
     val selectedImageUris: List<String>,
     val selectedFileName: String?,
-    val showUndoDictationCleanup: Boolean,
-    val showCloudFallbackNotice: Boolean,
+    val dictationNotices: SpeechNoticeState,
     val isSpeechIdle: Boolean,
 )
 
@@ -171,8 +169,7 @@ private fun InputBarUniversal(
             InputBarAttachmentContent(
                 inputBarAttachmentContentArgs = InputBarAttachmentContentArgs(
                     isSpeechIdle = inputBarUniversalArgs.fieldState.isSpeechIdle,
-                    showUndoDictationCleanup = inputBarUniversalArgs.fieldState.showUndoDictationCleanup,
-                    showCloudFallbackNotice = inputBarUniversalArgs.fieldState.showCloudFallbackNotice,
+                    dictationNotices = inputBarUniversalArgs.fieldState.dictationNotices,
                     selectedImageUris = inputBarUniversalArgs.fieldState.selectedImageUris,
                     selectedFileName = inputBarUniversalArgs.fieldState.selectedFileName,
                     onUndoDictationCleanup = inputBarUniversalArgs.callbacks.onUndoDictationCleanup,

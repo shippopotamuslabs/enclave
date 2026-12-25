@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.components
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.browntowndev.enclave.core.ui.component.UniversalImageAttachment
@@ -33,6 +35,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.feature.chat.delegates.SpeechNoticeState
 
 @Composable
 internal fun rememberMicPermissionActions(
@@ -146,8 +149,7 @@ internal fun AttachmentSheetContent(
 
 internal data class InputBarAttachmentContentArgs(
     val isSpeechIdle: Boolean,
-    val showUndoDictationCleanup: Boolean,
-    val showCloudFallbackNotice: Boolean = false,
+    val dictationNotices: SpeechNoticeState,
     val selectedImageUris: List<String>,
     val selectedFileName: String?,
     val onUndoDictationCleanup: () -> Unit,
@@ -159,12 +161,19 @@ internal data class InputBarAttachmentContentArgs(
 internal fun InputBarAttachmentContent(
     inputBarAttachmentContentArgs: InputBarAttachmentContentArgs,
 ) {
-    UndoDictationChip(
-        visible = inputBarAttachmentContentArgs.showUndoDictationCleanup && inputBarAttachmentContentArgs.isSpeechIdle,
-        onUndoDictationCleanup = inputBarAttachmentContentArgs.onUndoDictationCleanup,
+    // ENC-1157: one-tap undo back to the raw transcript after a
+    // dictation cleanup changed the inserted text.
+    DictationNoticeChip(
+        visible = inputBarAttachmentContentArgs.dictationNotices.canUndoCleanup && inputBarAttachmentContentArgs.isSpeechIdle,
+        text = "Dictation cleaned up",
+        testTag = "undo_dictation_cleanup",
+        actionLabel = "Undo",
+        onAction = inputBarAttachmentContentArgs.onUndoDictationCleanup,
     )
-    CloudFallbackNoticeChip(
-        visible = inputBarAttachmentContentArgs.showCloudFallbackNotice && inputBarAttachmentContentArgs.isSpeechIdle,
+    DictationNoticeChip(
+        visible = inputBarAttachmentContentArgs.dictationNotices.cloudFallbackUsed && inputBarAttachmentContentArgs.isSpeechIdle,
+        text = "Cloud unavailable. Transcribed on device.",
+        testTag = "cloud_fallback_notice",
     )
     SelectedImagesRow(
         visible = inputBarAttachmentContentArgs.selectedImageUris.isNotEmpty() && inputBarAttachmentContentArgs.isSpeechIdle,
@@ -179,17 +188,19 @@ internal fun InputBarAttachmentContent(
 }
 
 @Composable
-internal fun UndoDictationChip(
+private fun DictationNoticeChip(
     visible: Boolean,
-    onUndoDictationCleanup: () -> Unit,
+    text: String,
+    testTag: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
-    // ENC-1157: one-tap undo back to the raw transcript after a
-    // dictation cleanup changed the inserted text.
     AnimatedVisibility(visible = visible) {
         Row(
             modifier =
                 Modifier
                     .padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
+                    .then(if (actionLabel == null) Modifier.testTag(testTag) else Modifier)
                     .enclaveSurface(
                         backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
                         borderColor = enclaveBorderColor(),
@@ -199,50 +210,39 @@ internal fun UndoDictationChip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Dictation cleaned up",
+                text = text,
                 style = EnclaveThemeAccessor.spec.typography.labelMedium,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Undo",
-                style = EnclaveThemeAccessor.spec.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                modifier =
-                    Modifier
-                        .testTag("undo_dictation_cleanup")
-                        .clickable { onUndoDictationCleanup() },
-            )
+            if (actionLabel != null && onAction != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = actionLabel,
+                    style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                    modifier =
+                        Modifier
+                            .testTag(testTag)
+                            .clickable { onAction() },
+                )
+            }
         }
     }
 }
 
+@Preview(showBackground = true)
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-internal fun CloudFallbackNoticeChip(
-    visible: Boolean,
-) {
-    AnimatedVisibility(visible = visible) {
-        Row(
-            modifier =
-                Modifier
-                    .padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
-                    .testTag("cloud_fallback_notice")
-                    .enclaveSurface(
-                        backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                        borderColor = enclaveBorderColor(),
-                        withShadow = false,
-                        shape = EnclaveThemeAccessor.shapes.panel,
-                    ).padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Cloud unavailable — transcribed on device",
-                style = EnclaveThemeAccessor.spec.typography.labelMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
-    }
+internal fun PreviewCloudFallbackChipVisible() {
+    DictationNoticeChip(visible = true, text = "Cloud unavailable. Transcribed on device.", testTag = "cloud_fallback_notice")
+}
+
+@Preview(showBackground = true)
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+internal fun PreviewCloudFallbackChipHidden() {
+    DictationNoticeChip(visible = false, text = "Cloud unavailable. Transcribed on device.", testTag = "cloud_fallback_notice")
 }
 
 @Composable

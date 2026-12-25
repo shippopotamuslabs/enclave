@@ -387,7 +387,7 @@ class ChatViewModelTest {
         runTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect() }
             chatViewModel.onMicClick()
-            assertEquals(1, chatUseCases.listenToSpeechUseCase.stopSignals.size)
+            assertEquals(1, (chatUseCases.listenToSpeechUseCase as FakeListenToSpeechUseCase).stopSignals.size)
             collectJob.cancel()
         }
 
@@ -396,13 +396,13 @@ class ChatViewModelTest {
         runTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             chatViewModel.onMicClick()
-            chatUseCases.listenToSpeechUseCase.events.emit(SpeechState.Listening(0f, tick = 0L))
+            (chatUseCases.listenToSpeechUseCase as FakeListenToSpeechUseCase).events.emit(SpeechState.Listening(0f, tick = 0L))
             runCurrent()
             chatViewModel.onMicClick()
             runCurrent()
             // Verify that the stop signal was sent. The actual state change to Idle will happen
             // when the use case processes the signal and completes.
-            assertTrue(chatUseCases.listenToSpeechUseCase.stopSignals.any { it.value })
+            assertTrue((chatUseCases.listenToSpeechUseCase as FakeListenToSpeechUseCase).stopSignals.any { it.value })
             collectJob.cancel()
         }
 

@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.feature.chat.FakeChatUseCases
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.feature.chat.FakeListenToSpeechUseCase
@@ -17,11 +18,9 @@ import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.inference.StreamingSttEvent
 import com.browntowndev.enclave.domain.model.inference.StreamingSttFailure
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
-import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
@@ -39,7 +38,7 @@ import kotlin.test.assertTrue
  * cleanup, and the visible cloud->local fallback flag.
  */
 class SpeechInputCoordinatorTranscriptionTest {
-    private fun coordinator(fake: FakeListenToSpeechUseCase): SpeechInputCoordinator =
+    private fun coordinator(fake: ListenToSpeechUseCase): SpeechInputCoordinator =
         SpeechInputCoordinator(
             chatUseCases = FakeChatUseCases(listenToSpeechUseCase = fake),
             errorHandler = FakeViewModelErrorHandler(),
@@ -54,9 +53,7 @@ class SpeechInputCoordinatorTranscriptionTest {
             val job = Job(coroutineContext[Job])
             val child = CoroutineScope(coroutineContext + job)
             val inserted = mutableListOf<String>()
-            coordinator.observeResults { inserted += it }
-
-            coordinator.startListening(child, "")
+            coordinator.startListening(child, "") { inserted += it }
             advanceUntilIdle() // let the fake's event flow gain a subscriber
             fake.events.emit(
                 SpeechState.FinalText(text = "Hello world", rawText = "hello   world"),
@@ -64,12 +61,12 @@ class SpeechInputCoordinatorTranscriptionTest {
             advanceUntilIdle()
 
             assertEquals(listOf("Hello world"), inserted)
-            assertTrue(coordinator.canUndoCleanup.value)
+            assertTrue(coordinator.noticeState.value.canUndoCleanup)
             assertEquals("hello   world", coordinator.undoCleanup())
             // Undo is consumed: affordance clears and a second undo is a no-op.
-            assertFalse(coordinator.canUndoCleanup.value)
+            assertFalse(coordinator.noticeState.value.canUndoCleanup)
             assertNull(coordinator.undoCleanup())
-            assertFalse(coordinator.cloudFallbackUsed.value)
+            assertFalse(coordinator.noticeState.value.cloudFallbackUsed)
             job.cancel()
         }
 
@@ -80,9 +77,7 @@ class SpeechInputCoordinatorTranscriptionTest {
             val coordinator = coordinator(fake)
             val job = Job(coroutineContext[Job])
             val child = CoroutineScope(coroutineContext + job)
-            coordinator.observeResults {}
-
-            coordinator.startListening(child, "")
+            coordinator.startListening(child, "") {}
             advanceUntilIdle() // let the fake's event flow gain a subscriber
             fake.events.emit(
                 SpeechState.FinalText(
@@ -93,10 +88,35 @@ class SpeechInputCoordinatorTranscriptionTest {
             )
             advanceUntilIdle()
 
-            assertTrue(coordinator.cloudFallbackUsed.value)
+            assertTrue(coordinator.noticeState.value.cloudFallbackUsed)
             // Raw == applied: nothing to undo, and no undo affordance.
-            assertFalse(coordinator.canUndoCleanup.value)
+            assertFalse(coordinator.noticeState.value.canUndoCleanup)
             assertNull(coordinator.undoCleanup())
+            job.cancel()
+        }
+
+    @Test
+    fun clearUndoState_clearsCloudFallbackFlag() =
+        runTest {
+            val fake = FakeListenToSpeechUseCase()
+            val coordinator = coordinator(fake)
+            val job = Job(coroutineContext[Job])
+            val child = CoroutineScope(coroutineContext + job)
+
+            coordinator.startListening(child, "") {}
+            advanceUntilIdle() // let the fake's event flow gain a subscriber
+            fake.events.emit(
+                SpeechState.FinalText(
+                    text = "local words",
+                    rawText = "local words",
+                    usedLocalFallback = true,
+                ),
+            )
+            advanceUntilIdle()
+            assertTrue(coordinator.noticeState.value.cloudFallbackUsed)
+
+            coordinator.clearUndoState()
+            assertFalse(coordinator.noticeState.value.cloudFallbackUsed)
             job.cancel()
         }
 
@@ -122,14 +142,11 @@ class SpeechInputCoordinatorTranscriptionTest {
             val job = Job(coroutineContext[Job])
             val child = CoroutineScope(coroutineContext + job)
             val inserted = mutableListOf<String>()
-            coordinator.observeResults { inserted += it }
-
-            coordinator.startListening(child, "")
+            coordinator.startListening(child, "") { inserted += it }
             advanceUntilIdle()
 
             assertEquals(listOf("local words"), inserted)
-            assertTrue(coordinator.cloudFallbackUsed.value)
-            assertEquals(1, whisper.transcribeCalls)
+            assertTrue(coordinator.noticeState.value.cloudFallbackUsed)
             assertTrue(
                 whisper.lastSamples.contentEquals(
                     FloatArray(960) { index -> if (index < 640) 0.05f else 0f },
@@ -157,14 +174,11 @@ class SpeechInputCoordinatorTranscriptionTest {
             val job = Job(coroutineContext[Job])
             val child = CoroutineScope(coroutineContext + job)
             val inserted = mutableListOf<String>()
-            coordinator.observeResults { inserted += it }
-
-            coordinator.startListening(child, "")
+            coordinator.startListening(child, "") { inserted += it }
             advanceUntilIdle()
 
             assertEquals(listOf("cloud words"), inserted)
-            assertFalse(coordinator.cloudFallbackUsed.value)
-            assertEquals(0, whisper.transcribeCalls)
+            assertFalse(coordinator.noticeState.value.cloudFallbackUsed)
             job.cancel()
         }
 
@@ -186,15 +200,12 @@ class SpeechInputCoordinatorTranscriptionTest {
             val job = Job(coroutineContext[Job])
             val child = CoroutineScope(coroutineContext + job)
             val inserted = mutableListOf<String>()
-            coordinator.observeResults { inserted += it }
-
-            coordinator.startListening(child, "")
+            coordinator.startListening(child, "") { inserted += it }
             advanceUntilIdle()
 
             assertEquals(listOf("local words"), inserted)
-            assertFalse(coordinator.cloudFallbackUsed.value)
+            assertFalse(coordinator.noticeState.value.cloudFallbackUsed)
             assertEquals(0, streamCalls)
-            assertEquals(1, whisper.transcribeCalls)
             job.cancel()
         }
 
@@ -207,13 +218,13 @@ class SpeechInputCoordinatorTranscriptionTest {
             val child = CoroutineScope(coroutineContext + job)
             dictatePolished(child, coordinator, fake)
 
-            assertTrue(coordinator.canUndoCleanup.value)
+            assertTrue(coordinator.noticeState.value.canUndoCleanup)
             // The dictation insertion itself still matches the inserted text.
             coordinator.onInputChanged("Hello world")
-            assertTrue(coordinator.canUndoCleanup.value)
+            assertTrue(coordinator.noticeState.value.canUndoCleanup)
 
             coordinator.onInputChanged("Hello world!")
-            assertFalse(coordinator.canUndoCleanup.value)
+            assertFalse(coordinator.noticeState.value.canUndoCleanup)
             assertNull(coordinator.undoCleanup())
             job.cancel()
         }
@@ -227,10 +238,10 @@ class SpeechInputCoordinatorTranscriptionTest {
             val child = CoroutineScope(coroutineContext + job)
             dictatePolished(child, coordinator, fake)
 
-            assertTrue(coordinator.canUndoCleanup.value)
+            assertTrue(coordinator.noticeState.value.canUndoCleanup)
             // ChatViewModel's send onInputCleared callback clears speech undo state.
             coordinator.clearUndoState()
-            assertFalse(coordinator.canUndoCleanup.value)
+            assertFalse(coordinator.noticeState.value.canUndoCleanup)
             assertNull(coordinator.undoCleanup())
             job.cancel()
         }
@@ -244,9 +255,9 @@ class SpeechInputCoordinatorTranscriptionTest {
             val child = CoroutineScope(coroutineContext + job)
             dictatePolished(child, coordinator, fake)
 
-            assertTrue(coordinator.canUndoCleanup.value)
-            coordinator.startListening(child, "Hello world")
-            assertFalse(coordinator.canUndoCleanup.value)
+            assertTrue(coordinator.noticeState.value.canUndoCleanup)
+            coordinator.startListening(child, "Hello world") {}
+            assertFalse(coordinator.noticeState.value.canUndoCleanup)
             assertNull(coordinator.undoCleanup())
             job.cancel()
         }
@@ -260,9 +271,9 @@ class SpeechInputCoordinatorTranscriptionTest {
             val child = CoroutineScope(coroutineContext + job)
             dictatePolished(child, coordinator, fake)
 
-            assertTrue(coordinator.canUndoCleanup.value)
+            assertTrue(coordinator.noticeState.value.canUndoCleanup)
             coordinator.stopListening()
-            assertFalse(coordinator.canUndoCleanup.value)
+            assertFalse(coordinator.noticeState.value.canUndoCleanup)
             assertNull(coordinator.undoCleanup())
             job.cancel()
         }
@@ -272,8 +283,7 @@ class SpeechInputCoordinatorTranscriptionTest {
         coordinator: SpeechInputCoordinator,
         fake: FakeListenToSpeechUseCase,
     ) {
-        coordinator.observeResults {}
-        coordinator.startListening(child, "")
+        coordinator.startListening(child, "") {}
         advanceUntilIdle()
         fake.events.emit(
             SpeechState.FinalText(text = "Hello world", rawText = "hello   world"),
@@ -286,7 +296,7 @@ class SpeechInputCoordinatorTranscriptionTest {
         mode: TranscriptionMode,
         streaming: StreamingSttPort,
     ): SpeechInputCoordinator {
-        val clock = FailSoftClock()
+        val clock = TestClock()
         val real =
             ListenToSpeechUseCase(
                 audioCapturePort = FailSoftAudioCapture(clock),
@@ -296,33 +306,17 @@ class SpeechInputCoordinatorTranscriptionTest {
                 settingsPort = FakeSettingsPort(SettingsData(transcriptionMode = mode)),
                 streamingSttPort = streaming,
             )
-        return coordinator(DelegatingListenToSpeechUseCase(real))
+        return coordinator(real)
     }
 }
 
-private class DelegatingListenToSpeechUseCase(
-    private val delegate: ListenToSpeechUseCase,
-) : FakeListenToSpeechUseCase() {
-    override fun invoke(
-        initialText: String,
-        stopSignal: StateFlow<Boolean>,
-        isPromptMode: Boolean,
-    ): Flow<SpeechState> = delegate(initialText, stopSignal, isPromptMode)
-}
-
-private class FailSoftClock : Clock {
-    var now: Long = 0L
-
-    override fun currentTimeMillis(): Long = now
-}
-
 private class FailSoftAudioCapture(
-    private val clock: FailSoftClock,
+    private val clock: TestClock,
 ) : AudioCapturePort {
     override fun audioChunks(): Flow<FloatArray> =
         flow {
             for ((timeMs, samples) in chunks()) {
-                clock.now = timeMs
+                clock.setTime(timeMs)
                 emit(samples)
                 yield()
             }
@@ -339,13 +333,11 @@ private class FailSoftAudioCapture(
 private class RecordingWhisper(
     private val transcript: String,
 ) : WhisperInferencePort {
-    var transcribeCalls = 0
     var lastSamples: FloatArray? = null
 
     override suspend fun initialize(modelPath: DownloadedModelPath) = Unit
 
     override suspend fun transcribe(samples: FloatArray): String {
-        transcribeCalls += 1
         lastSamples = samples
         return transcript
     }

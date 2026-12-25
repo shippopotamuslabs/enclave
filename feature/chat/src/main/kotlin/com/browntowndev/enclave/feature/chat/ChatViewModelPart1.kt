@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer
 import com.browntowndev.enclave.feature.chat.delegates.PendingChatSwapDefault
 import com.browntowndev.enclave.feature.chat.delegates.PendingCouncilSeatDefault
+import com.browntowndev.enclave.feature.chat.delegates.SpeechNoticeState
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,13 @@ import kotlinx.coroutines.launch
  */
 
 internal fun ChatViewModel.buildUiInputsFlow(): Flow<UiInputs> {
+    val speechInputs =
+        combine(
+            speechInputCoordinator.speechState,
+            speechInputCoordinator.noticeState,
+        ) { speechState, dictationNotices ->
+            SpeechInputs(speechState = speechState, dictationNotices = dictationNotices)
+        }
     return combine(
         chatSessionFlows.settings,
         chatInputCoordinator.inputText,
@@ -36,10 +44,9 @@ internal fun ChatViewModel.buildUiInputsFlow(): Flow<UiInputs> {
         chatInputCoordinator.selectedModelOverride,
         chatInputCoordinator.selectedImageUris,
         chatInputCoordinator.selectedFileName,
-        speechInputCoordinator.speechState,
-        speechInputCoordinator.canUndoCleanup,
-        speechInputCoordinator.cloudFallbackUsed,
+        speechInputs,
     ) { args: Array<Any?> ->
+        val speech = args[6] as SpeechInputs
         UiInputs(
             settings = args[0] as SettingsData,
             inputText = args[1] as String,
@@ -47,12 +54,16 @@ internal fun ChatViewModel.buildUiInputsFlow(): Flow<UiInputs> {
             selectedModelOverride = args[3] as ChatModelOverride?,
             selectedImageUris = args[4] as List<String>,
             selectedFileName = args[5] as String?,
-            speechState = args[6] as SpeechState,
-            canUndoDictationCleanup = args[7] as Boolean,
-            cloudFallbackUsed = args[8] as Boolean,
+            speechState = speech.speechState,
+            dictationNotices = speech.dictationNotices,
         )
     }
 }
+
+private data class SpeechInputs(
+    val speechState: SpeechState,
+    val dictationNotices: SpeechNoticeState,
+)
 
 internal fun ChatViewModel.buildChatUiCombineInputsFlow(): Flow<ChatUiCombineInputs> {
     return combine(
@@ -270,10 +281,6 @@ internal fun ChatViewModel.observeTurnAndToolEvents() {
             )
         }
     }.launchIn(vmScope)
-
-    speechInputCoordinator.observeResults { text ->
-        chatInputCoordinator.onInputChange(text)
-    }
 
     toolExecutionBannerCoordinator.start(
         scope = vmScope,

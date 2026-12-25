@@ -46,6 +46,7 @@ import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.feature.chat.delegates.LiveVoiceCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ProviderAuthCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
+import com.browntowndev.enclave.feature.chat.delegates.SpeechNoticeState
 import com.browntowndev.enclave.feature.chat.delegates.ToolExecutionBannerCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
@@ -452,8 +453,7 @@ private fun buildReduceParams(
         modelDisplayNames = inputs.modelDisplayNames,
         hasConfiguredChatModel = inputs.hasConfiguredChatModel,
         liveVoiceState = inputs.liveVoiceState,
-        canUndoDictationCleanup = uiInputs.canUndoDictationCleanup,
-        cloudFallbackUsed = uiInputs.cloudFallbackUsed,
+        dictationNotices = uiInputs.dictationNotices,
         hasLiveVoiceProviderAssigned = inputs.hasLiveVoiceProviderAssigned,
         hapticState = hapticState,
     )
@@ -467,8 +467,7 @@ internal data class UiInputs(
     val selectedImageUris: List<String>,
     val selectedFileName: String?,
     val speechState: SpeechState,
-    val canUndoDictationCleanup: Boolean = false,
-    val cloudFallbackUsed: Boolean = false,
+    val dictationNotices: SpeechNoticeState = SpeechNoticeState(),
 )
 
 internal data class ModelOverrideSheetAssets(

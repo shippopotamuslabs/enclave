@@ -488,7 +488,7 @@ class FakeProcessFileAttachmentUseCase :
 }
 
 /** Recording [ListenToSpeechUseCase] fake (ENC-28), mirroring the studio fake. */
-open class FakeListenToSpeechUseCase :
+class FakeListenToSpeechUseCase :
     ListenToSpeechUseCase(
         FakeAudioCapture(),
         FakeWhisperInference(),
@@ -933,7 +933,7 @@ class FakeChatUseCases(
     override val getChatCapablePresetsUseCase: FakeGetChatCapablePresetsUseCase = FakeGetChatCapablePresetsUseCase(),
     override val generateChatTitleUseCase: FakeGenerateChatTitleUseCase = FakeGenerateChatTitleUseCase(),
     override val getChatUseCase: FakeGetChatUseCase = FakeGetChatUseCase(),
-    override val listenToSpeechUseCase: FakeListenToSpeechUseCase = FakeListenToSpeechUseCase(),
+    override val listenToSpeechUseCase: ListenToSpeechUseCase = FakeListenToSpeechUseCase(),
     override val mergeMessagesUseCase: MergeMessagesUseCase = MergeMessagesUseCase(),
     override val processFileAttachmentUseCase: FakeProcessFileAttachmentUseCase = FakeProcessFileAttachmentUseCase(),
 ) : ChatUseCases
