@@ -93,7 +93,7 @@ fun PaywallScreen(
 }
 
 @Composable
-fun EntitlementLoadingScreen() {
+fun EntitlementLoadingScreen(onSignOutClick: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             EnclaveCircularProgressIndicator()
@@ -103,6 +103,8 @@ fun EntitlementLoadingScreen() {
                 style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
+            Spacer(modifier = Modifier.height(20.dp))
+            EnclaveTextButton(text = "Sign out", onClick = onSignOutClick)
         }
     }
 }

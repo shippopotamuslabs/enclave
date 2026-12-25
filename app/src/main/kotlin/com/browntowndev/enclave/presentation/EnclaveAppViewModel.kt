@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.presentation
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.app.theme.toUi
@@ -29,8 +30,7 @@ data class ThemeUiState(
 
 data class EnclaveAppUiState(
     val theme: ThemeUiState = ThemeUiState(),
-    val entitlementGate: EntitlementGateDisposition = EntitlementGateDisposition.Bypass,
-    val onboardingCompleted: Boolean = false,
+    val entitlementGate: EntitlementGateDisposition = EntitlementGateDisposition.Loading,
 )
 
 /**
@@ -80,11 +80,19 @@ class EnclaveAppViewModel
                 EnclaveAppUiState(
                     theme = theme,
                     entitlementGate = entitlementGateDisposition(presence, entitlement, completed),
-                    onboardingCompleted = completed,
                 )
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                 initialValue = EnclaveAppUiState(),
             )
+
+        internal var handledDeepLinkIntent: Intent? = null
+            private set
+
+        internal fun isDeepLinkHandled(intent: Intent): Boolean = handledDeepLinkIntent === intent
+
+        internal fun markDeepLinkHandled(intent: Intent) {
+            handledDeepLinkIntent = intent
+        }
     }

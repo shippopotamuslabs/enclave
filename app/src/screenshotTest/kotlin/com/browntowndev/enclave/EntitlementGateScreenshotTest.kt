@@ -31,7 +31,7 @@ fun PaywallTonalDarkPreview() {
 @Composable
 fun EntitlementLoadingTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
-        EntitlementLoadingScreen()
+        EntitlementLoadingScreen(onSignOutClick = {})
     }
 }
 
@@ -40,6 +40,6 @@ fun EntitlementLoadingTonalLightPreview() {
 @Composable
 fun EntitlementLoadingTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
-        EntitlementLoadingScreen()
+        EntitlementLoadingScreen(onSignOutClick = {})
     }
 }

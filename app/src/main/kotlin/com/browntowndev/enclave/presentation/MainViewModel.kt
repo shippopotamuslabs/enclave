@@ -141,6 +141,7 @@ class MainViewModel
         internal var pendingVaultReconciliationPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
         internal var pendingUpdateRelease: LatestRelease? = null
         internal var pendingHasProvidedDefault: Boolean? = null
+        internal var pendingOnboardingCompleted: Boolean? = null
         internal var lastAuthenticatedUid: String? = null
         private val _startupState = MutableStateFlow<AppStartupState>(AppStartupState.Loading)
         val startupState: StateFlow<AppStartupState> = _startupState.asStateFlow()

@@ -23,7 +23,6 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposit
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraph
 import com.browntowndev.enclave.presentation.navigation.Routes
-import com.browntowndev.enclave.presentation.navigation.postOnboardingTargetRoute
 import kotlinx.coroutines.launch
 
 @Composable
@@ -111,29 +110,17 @@ fun EnclaveApp(
         val navController = rememberNavController()
         val scope = rememberCoroutineScope()
 
-        SharedChatDeepLinkEffect(
-            navController = navController,
-            navigationIntent = navigationIntent,
-            initialRoute = initialRoute,
-        )
-
-        val effectiveInitialRoute =
-            effectiveInitialRoute(
-                onboardingCompleted = appUiState.onboardingCompleted,
-                initialRoute = initialRoute,
-                modelsResult = modelsResult,
-                errorMessage = errorMessage,
-                hasProvidedDefault = hasProvidedDefault,
-            )
-
         Box(Modifier.fillMaxSize()) {
             EntitlementGateContent(
                 gate = appUiState.entitlementGate,
                 navController = navController,
+                navigationIntent = navigationIntent,
+                isDeepLinkHandled = viewModel::isDeepLinkHandled,
+                markDeepLinkHandled = viewModel::markDeepLinkHandled,
                 args =
                     GateNavArgs(
-                        startDestination = effectiveInitialRoute,
-                        isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(effectiveInitialRoute),
+                        startDestination = initialRoute,
+                        isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(initialRoute),
                         modelsResult = modelsResult,
                         errorMessage = errorMessage,
                         hasProvidedDefault = hasProvidedDefault,
@@ -159,39 +146,27 @@ fun EnclaveApp(
 private fun SharedChatDeepLinkEffect(
     navController: androidx.navigation.NavHostController,
     navigationIntent: Intent?,
-    initialRoute: String,
+    route: String,
+    isDeepLinkHandled: (Intent) -> Boolean,
+    markDeepLinkHandled: (Intent) -> Unit,
 ) {
-    LaunchedEffect(navController, navigationIntent, initialRoute) {
-        val intentData = navigationIntent?.data
-        if (navigationIntent?.action == Intent.ACTION_VIEW && intentData != null) {
-            val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
-            if (sharedRoute != null) {
-                if (Routes.isSharedChatDeepLinkAllowed(initialRoute)) {
-                    navController.navigate(sharedRoute)
-                }
-            } else {
-                navController.handleDeepLink(navigationIntent)
+    LaunchedEffect(navController, navigationIntent, route) {
+        val intent = navigationIntent ?: return@LaunchedEffect
+        if (intent.action != Intent.ACTION_VIEW) return@LaunchedEffect
+        val intentData = intent.data ?: return@LaunchedEffect
+        if (isDeepLinkHandled(intent)) return@LaunchedEffect
+        val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
+        if (sharedRoute != null) {
+            if (Routes.isSharedChatDeepLinkAllowed(route)) {
+                markDeepLinkHandled(intent)
+                navController.navigate(sharedRoute)
             }
+        } else {
+            markDeepLinkHandled(intent)
+            navController.handleDeepLink(intent)
         }
     }
 }
-
-private fun effectiveInitialRoute(
-    onboardingCompleted: Boolean,
-    initialRoute: String,
-    modelsResult: DownloadModelsResult?,
-    errorMessage: String?,
-    hasProvidedDefault: Boolean,
-): String =
-    if (onboardingCompleted && initialRoute == Routes.ONBOARDING) {
-        postOnboardingTargetRoute(
-            modelsResult = modelsResult,
-            errorMessage = errorMessage,
-            hasProvidedDefaultProvider = { hasProvidedDefault },
-        )
-    } else {
-        initialRoute
-    }
 
 @Composable
 private fun ErrorSnackbarEffect(
@@ -214,27 +189,44 @@ private class GateNavArgs(
     val refreshDownloadPlan: DownloadPlanRefresher?,
 )
 
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 private fun EntitlementGateContent(
     gate: EntitlementGateDisposition,
     navController: androidx.navigation.NavHostController,
+    navigationIntent: Intent?,
+    isDeepLinkHandled: (Intent) -> Boolean,
+    markDeepLinkHandled: (Intent) -> Unit,
     args: GateNavArgs,
     onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
 ) {
     when (gate) {
-        EntitlementGateDisposition.Loading -> EntitlementLoadingScreen()
+        EntitlementGateDisposition.Loading -> {
+            val paywallViewModel: PaywallViewModel = hiltViewModel()
+            EntitlementLoadingScreen(onSignOutClick = paywallViewModel::onSignOutClick)
+        }
         EntitlementGateDisposition.Paywall -> PaywallRoute()
         EntitlementGateDisposition.Bypass,
         EntitlementGateDisposition.Admit,
-        -> EnclaveNavGraph(
-            navController = navController,
-            startDestination = args.startDestination,
-            isSharedChatImportAllowed = args.isSharedChatImportAllowed,
-            modelsResult = args.modelsResult,
-            errorMessage = args.errorMessage,
-            hasProvidedDefault = args.hasProvidedDefault,
-            refreshDownloadPlan = args.refreshDownloadPlan,
-            onShowSnackbar = onShowSnackbar,
-        )
+        -> Box(Modifier.fillMaxSize()) {
+            EnclaveNavGraph(
+                navController = navController,
+                startDestination = args.startDestination,
+                isSharedChatImportAllowed = args.isSharedChatImportAllowed,
+                modelsResult = args.modelsResult,
+                errorMessage = args.errorMessage,
+                hasProvidedDefault = args.hasProvidedDefault,
+                refreshDownloadPlan = args.refreshDownloadPlan,
+                onShowSnackbar = onShowSnackbar,
+            )
+            SharedChatDeepLinkEffect(
+                navController = navController,
+                navigationIntent = navigationIntent,
+                route = args.startDestination,
+                isDeepLinkHandled = isDeepLinkHandled,
+                markDeepLinkHandled = markDeepLinkHandled,
+            )
+        }
     }
 }

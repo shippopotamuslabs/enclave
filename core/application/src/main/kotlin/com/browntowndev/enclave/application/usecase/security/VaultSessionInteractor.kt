@@ -16,7 +16,9 @@ import com.browntowndev.enclave.application.port.security.parseSalt
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /**
@@ -80,6 +82,12 @@ class VaultSessionInteractor
                 .settingsFlow
                 .first()
                 .onboardingCompleted
+
+        val onboardingCompletedFlow: Flow<Boolean>
+            get() =
+                settingsRepository.settingsFlow
+                    .map { it.onboardingCompleted }
+                    .distinctUntilChanged()
 
         val syncProgress: Flow<SyncProgress?>
             get() = syncOrchestrator.syncProgress
