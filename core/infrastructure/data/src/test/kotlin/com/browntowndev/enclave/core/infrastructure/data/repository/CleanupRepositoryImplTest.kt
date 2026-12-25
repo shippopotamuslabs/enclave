@@ -128,7 +128,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         )
     }
 
-    /** Saves the three search keys and claims their pending-sync state. */
+    /** Saves the three enrolled search values (ENC-557: stored locally, never queued for sync). */
     private suspend fun seedSearchKeys() {
         apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, "tavily-key")
         apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, "exa-key")
@@ -253,7 +253,8 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             val syncStateStore = FirestoreSyncStateStore(preferencesDataStore)
             syncStateStore.setActiveOwnerUid("user-1")
             syncStateStore.setLastAppliedSequence("user-1", 42L)
-            assertEquals(3, apiKeyManager.getClaimedSyncAliases().size)
+            // ENC-557: enrolled search saves never enter the sync queue.
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
 
             cleanupRepository.clearAllData()
 
@@ -297,7 +298,8 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             seedSearchKeys()
             seedExtendedTables()
             val mediaFiles = seedLocalMediaFiles()
-            assertEquals(3, apiKeyManager.getClaimedSyncAliases().size)
+            // ENC-557: enrolled search saves never enter the sync queue.
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
 
             cleanupRepository.clearUserContent()
 
