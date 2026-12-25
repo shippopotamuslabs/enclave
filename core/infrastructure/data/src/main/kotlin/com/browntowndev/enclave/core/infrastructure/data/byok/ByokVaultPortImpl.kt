@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.byok
 
+import com.browntowndev.enclave.application.port.inference.BYOK_CAC_BACKUP_PROVIDER_ID
 import com.browntowndev.enclave.application.port.inference.BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_DELETE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ByokVaultPort
@@ -12,6 +13,7 @@ import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -22,20 +24,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * HTTP client for the BYOK vault functions (ENC-1159): `byokCredentialEnroll`
- * and `byokCredentialDelete`. Mirrors the Provided clients' discipline —
- * Firebase ID token as bearer (signed-out throws
- * [ProvidedInferenceException.Unauthenticated], never an invented
- * request), endpoint derived from the shipped project id, HTTP failures
- * mapped onto the typed Provided exception vocabulary. The enrolled API
- * key is sent once over the bearer-authed TLS channel and never logged.
- *
- * HTTP classification deliberately mirrors `ProvidedHttpSupport` /
- * `ProvidedHttpErrorKind` in `:core:infrastructure:inference` rather
+ * HTTP client for the vault functions. HTTP classification mirrors
+ * `ProvidedHttpSupport` in `:core:infrastructure:inference` rather
  * than consuming it: this module must not depend on the inference
- * module (sibling infrastructure modules compose in `:app`, and the
- * inference module drags in the native engines). The mapping semantics
- * stay in lockstep — see [mapHttpError].
+ * module (sibling modules compose in `:app`). Keys are sent once
+ * over the bearer-authed channel and never logged.
  */
 @Singleton
 class ByokVaultPortImpl
@@ -91,27 +84,49 @@ class ByokVaultPortImpl
                         buildJsonObject {}.toString(),
                     )
                 } catch (e: ProvidedInferenceException.Upstream) {
-                    // No CAC backup server-side is an authoritative
-                    // absence, not an error (ENC-1100).
-                    if (e.status != HTTP_NOT_FOUND || e.code != CREDENTIAL_NOT_FOUND_CODE) throw e
+                    if (!isCredentialNotFound(e)) throw e
                     return null
                 }
-            val root = delegate.parseObject(text)
-            val password =
-                (root["password"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-                    ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
-            val id = (root["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            return CacBackupCredential(id = id, password = password)
+            return parseCacBackup(delegate.parseObject(text))
+                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
         }
 
         override suspend fun delete(vaultCredentialId: String) {
             val body = buildJsonObject { put("credentialId", vaultCredentialId) }
+            executeDelete(body.toString())
+        }
+
+        override suspend fun deleteAllCacBackups(exceptCredentialId: String?) {
+            val body =
+                buildJsonObject {
+                    put("provider", BYOK_CAC_BACKUP_PROVIDER_ID)
+                    exceptCredentialId
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { put("exceptCredentialId", it) }
+                }
+            executeDelete(body.toString())
+        }
+
+        // Already-gone is success for every delete shape.
+        private suspend fun executeDelete(bodyText: String) {
             try {
-                delegate.executeAuthorized(BYOK_CREDENTIAL_DELETE_FUNCTION, body.toString())
+                delegate.executeAuthorized(BYOK_CREDENTIAL_DELETE_FUNCTION, bodyText)
             } catch (e: ProvidedInferenceException.Upstream) {
-                // Idempotent delete: already gone server-side is success.
-                if (e.status != HTTP_NOT_FOUND || e.code != CREDENTIAL_NOT_FOUND_CODE) throw e
+                if (!isCredentialNotFound(e)) throw e
             }
+        }
+
+        private fun isCredentialNotFound(error: ProvidedInferenceException.Upstream): Boolean =
+            error.status == HTTP_NOT_FOUND && error.code == CREDENTIAL_NOT_FOUND_CODE
+
+        private fun parseCacBackup(root: JsonObject): CacBackupCredential? {
+            val password =
+                (root["password"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return null
+            val id =
+                (root["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return null
+            return CacBackupCredential(id = id, password = password)
         }
 
         internal companion object {

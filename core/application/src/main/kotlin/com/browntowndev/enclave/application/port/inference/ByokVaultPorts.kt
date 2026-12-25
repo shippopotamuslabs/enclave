@@ -9,22 +9,13 @@ const val BYOK_CREDENTIAL_ENROLL_FUNCTION = "byokCredentialEnroll"
 /** Gen 2 function name for BYOK vault delete (ENC-1159). */
 const val BYOK_CREDENTIAL_DELETE_FUNCTION = "byokCredentialDelete"
 
-/** Gen 2 function name for the CAC backup restore read (ENC-1100). */
+/** Gen 2 function name for the CAC backup restore read. */
 const val BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION = "byokCacCredentialRestore"
 
-/**
- * Server vault provider id of the CAC MCP password backup row
- * (ENC-1100): a backup-only kind with no upstream API. Enrollment
- * uses [ByokVaultPort.enrollWithServerProviderId] with this id; the
- * restore read is [ByokVaultPort.fetchCacBackup].
- */
+/** Backup-only vault kind for the CAC password; no upstream API. */
 const val BYOK_CAC_BACKUP_PROVIDER_ID = "cac"
 
-/**
- * The CAC backup fetched by a one-time restore (ENC-1100): the vault
- * credential id (for later delete-on-clear) plus the restored
- * password. Exists only for the CAC backup kind.
- */
+/** A fetched CAC backup: vault credential id plus restored password. */
 data class CacBackupCredential(
     val id: String,
     val password: String,
@@ -64,12 +55,14 @@ interface ByokVaultPort {
     suspend fun delete(vaultCredentialId: String)
 
     /**
-     * One-time CAC backup restore read (ENC-1100): returns the
-     * caller's newest CAC backup, or null when no backup exists
-     * server-side (404). This is the only vault read that returns
-     * secret material, and it is fenced to the CAC backup kind
-     * server-side; provider credentials can never be fetched this
-     * way. Other HTTP failures throw the typed Provided exceptions.
+     * Caller's newest CAC backup, or null when none exists (404).
+     * The only vault read returning secret material; CAC kind only.
      */
     suspend fun fetchCacBackup(): CacBackupCredential?
+
+    /**
+     * Deletes every CAC backup of the caller except
+     * [exceptCredentialId] when given. Absence is success.
+     */
+    suspend fun deleteAllCacBackups(exceptCredentialId: String? = null)
 }

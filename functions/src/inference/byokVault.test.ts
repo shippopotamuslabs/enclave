@@ -441,6 +441,121 @@ describe('byokCacCredentialRestore / cac backup kind (ENC-1100)', () => {
         expect(restoreRes.statusCode).to.equal(404);
         expect(JSON.stringify(restoreRes.jsonBody)).to.not.include(CAC_PASSWORD);
     });
+
+    it('delete by cac kind removes every caller cac row and keeps other kinds', async () => {
+        const { deps, store } = makeDeps();
+        const first = await enrollCac(deps, 'cac-one-password');
+        const second = await enrollCac(deps, 'cac-two-password');
+        const openaiRes = new FakeResponse();
+        await handleByokCredentialEnroll(
+            enrollRequest({ provider: 'openai', apiKey: API_KEY }),
+            openaiRes,
+            deps,
+        );
+        const openaiId = (openaiRes.jsonBody as { id: string }).id;
+        const asB = { authorization: 'Bearer ' + 'token' + '-b' };
+        const bEnrollRes = new FakeResponse();
+        await handleByokCredentialEnroll(
+            enrollRequest(
+                { provider: BYOK_CAC_BACKUP_PROVIDER_ID, apiKey: 'cac-b-password' },
+                asB,
+            ),
+            bEnrollRes,
+            deps,
+        );
+        const bId = (bEnrollRes.jsonBody as { id: string }).id;
+
+        const deleteRes = new FakeResponse();
+        await handleByokCredentialDelete(
+            enrollRequest({ provider: BYOK_CAC_BACKUP_PROVIDER_ID }),
+            deleteRes,
+            deps,
+        );
+
+        expect(deleteRes.statusCode).to.equal(200);
+        expect(deleteRes.jsonBody).to.deep.equal({
+            deleted: true,
+            provider: 'cac',
+            deletedCount: 2,
+        });
+        expect(await store.get('user-a', (first.jsonBody as { id: string }).id)).to.equal(undefined);
+        expect(await store.get('user-a', (second.jsonBody as { id: string }).id)).to.equal(undefined);
+        expect(await store.get('user-a', openaiId)).to.not.equal(undefined);
+        expect(await store.get('user-b', bId)).to.not.equal(undefined);
+    });
+
+    it('delete by cac kind with exceptCredentialId keeps only the named row', async () => {
+        const { deps, store } = makeDeps();
+        const oldRes = await enrollCac(deps, 'cac-old-password');
+        const newRes = await enrollCac(deps, 'cac-new-password');
+        const newId = (newRes.jsonBody as { id: string }).id;
+
+        const deleteRes = new FakeResponse();
+        await handleByokCredentialDelete(
+            enrollRequest({
+                provider: BYOK_CAC_BACKUP_PROVIDER_ID,
+                exceptCredentialId: newId,
+            }),
+            deleteRes,
+            deps,
+        );
+
+        expect(deleteRes.statusCode).to.equal(200);
+        expect((deleteRes.jsonBody as { deletedCount: number }).deletedCount).to.equal(1);
+        expect(
+            await store.get('user-a', (oldRes.jsonBody as { id: string }).id),
+        ).to.equal(undefined);
+        expect(await store.get('user-a', newId)).to.not.equal(undefined);
+    });
+
+    it('delete by cac kind with no caller cac rows is 404', async () => {
+        const { deps } = makeDeps();
+        const deleteRes = new FakeResponse();
+        await handleByokCredentialDelete(
+            enrollRequest({ provider: BYOK_CAC_BACKUP_PROVIDER_ID }),
+            deleteRes,
+            deps,
+        );
+        expect(deleteRes.statusCode).to.equal(404);
+        expect(deleteRes.errorBody().error.code).to.equal('credential_not_found');
+    });
+
+    it('delete by a non-cac provider kind is 400 and deletes nothing', async () => {
+        const { deps, store } = makeDeps();
+        const cacRes = await enrollCac(deps);
+        const cacId = (cacRes.jsonBody as { id: string }).id;
+
+        const deleteRes = new FakeResponse();
+        await handleByokCredentialDelete(
+            enrollRequest({ provider: 'openai' }),
+            deleteRes,
+            deps,
+        );
+
+        expect(deleteRes.statusCode).to.equal(400);
+        expect(deleteRes.errorBody().error.code).to.equal('invalid_request');
+        expect(await store.get('user-a', cacId)).to.not.equal(undefined);
+    });
+
+    it('delete by cac kind with a malformed exceptCredentialId is 400', async () => {
+        const { deps, store } = makeDeps();
+        const cacRes = await enrollCac(deps);
+        const cacId = (cacRes.jsonBody as { id: string }).id;
+
+        const deleteRes = new FakeResponse();
+        await handleByokCredentialDelete(
+            enrollRequest({
+                provider: BYOK_CAC_BACKUP_PROVIDER_ID,
+                exceptCredentialId: 'a/b',
+            }),
+            deleteRes,
+            deps,
+        );
+
+        expect(deleteRes.statusCode).to.equal(400);
+        expect(deleteRes.errorBody().error.code).to.equal('invalid_request');
+        expect(await store.get('user-a', cacId)).to.not.equal(undefined);
+    });
 });
 
 describe('byokCredentialDelete tenant isolation', () => {

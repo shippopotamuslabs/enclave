@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
 import java.io.File
+import java.io.IOException
 
 @ExtendWith(RobolectricExtension::class)
 @Tag("slow")
@@ -82,10 +85,11 @@ class CacCredentialPortImplTest {
                 vaultPort.enrollByServerIdCalls,
             )
             assertEquals("cred-server-1", dataStore.data.first()[vaultIdKey])
+            assertEquals(listOf("cred-server-1"), vaultPort.deleteAllCacCalls)
         }
 
     @Test
-    fun `ENC-1100 save does not queue api_keys sync`() =
+    fun `save does not queue api_keys sync`() =
         runTest {
             port.saveCacMcpPassword("cac-secret")
             apiKeyManager.claimPending()
@@ -114,7 +118,8 @@ class CacCredentialPortImplTest {
 
             port.saveCacMcpPassword("cac-secret-two")
 
-            assertEquals(listOf("cred-server-1"), vaultPort.deleteCalls)
+            assertEquals(listOf("cred-server-1", "cred-server-2"), vaultPort.deleteAllCacCalls)
+            assertEquals(emptyList<String>(), vaultPort.deleteCalls)
             assertEquals("cred-server-2", dataStore.data.first()[vaultIdKey])
             assertEquals("cac-secret-two", port.getCacMcpPassword())
         }
@@ -130,22 +135,30 @@ class CacCredentialPortImplTest {
 
             assertNull(apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
             assertTrue(apiKeyManager.getClaimedDeleteAliases().contains(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
-            assertEquals(listOf("cred-server-1"), vaultPort.deleteCalls)
+            assertEquals(listOf("cred-server-1", null), vaultPort.deleteAllCacCalls)
+            assertEquals(emptyList<String>(), vaultPort.deleteCalls)
             assertEquals(false, dataStore.data.first()[passwordPresentKey])
             assertEquals(true, dataStore.data.first()[vaultClearedKey])
             assertNull(dataStore.data.first()[vaultIdKey])
         }
 
     @Test
-    fun `vault delete failure does not fail clear`() =
+    fun `vault delete failure does not fail clear and keeps the id for retry`() =
         runTest {
             port.saveCacMcpPassword("cac-secret")
-            vaultPort.deleteFailure = RuntimeException("vault down")
+            vaultPort.deleteAllCacFailure = RuntimeException("vault down")
 
             port.clearCacMcpPassword()
 
             assertNull(apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
             assertEquals(true, dataStore.data.first()[vaultClearedKey])
+            assertEquals("cred-server-1", dataStore.data.first()[vaultIdKey])
+
+            vaultPort.deleteAllCacFailure = null
+            port.clearCacMcpPassword()
+
+            assertNull(dataStore.data.first()[vaultIdKey])
+            assertEquals(listOf("cred-server-1", null, null), vaultPort.deleteAllCacCalls)
         }
 
     @Test
@@ -157,11 +170,11 @@ class CacCredentialPortImplTest {
 
             assertNull(apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
             assertEquals(false, dataStore.data.first()[passwordPresentKey])
-            assertEquals(listOf("cred-server-1"), vaultPort.deleteCalls)
+            assertEquals(listOf("cred-server-1", null), vaultPort.deleteAllCacCalls)
         }
 
     @Test
-    fun `ENC-1100 restore fetches the vault backup once into the local store`() =
+    fun `restore fetches the vault backup once into the local store`() =
         runTest {
             vaultPort.cacBackup = CacBackupCredential(id = "cred-restored", password = "cac-secret")
 
@@ -172,13 +185,12 @@ class CacCredentialPortImplTest {
             assertEquals("cred-restored", dataStore.data.first()[vaultIdKey])
             assertEquals(1, vaultPort.fetchCacBackupCallCount)
 
-            // Local hit from here on: no per-session vault fetch.
             assertEquals("cac-secret", port.getCacMcpPassword())
             assertEquals(1, vaultPort.fetchCacBackupCallCount)
         }
 
     @Test
-    fun `ENC-1100 restore with no server backup returns null and fetches once per process`() =
+    fun `restore with no server backup returns null and fetches once per process`() =
         runTest {
             assertNull(port.getCacMcpPassword())
             assertNull(port.getCacMcpPassword())
@@ -188,7 +200,7 @@ class CacCredentialPortImplTest {
         }
 
     @Test
-    fun `ENC-1100 failed restore consumes nothing and the next read retries`() =
+    fun `failed restore consumes nothing and the next read retries`() =
         runTest {
             vaultPort.fetchCacBackupFailure = RuntimeException("offline")
             assertNull(port.getCacMcpPassword())
@@ -202,7 +214,7 @@ class CacCredentialPortImplTest {
         }
 
     @Test
-    fun `ENC-1100 clear suppresses restore in this and later processes over the same store`() =
+    fun `clear suppresses restore in this and later processes over the same store`() =
         runTest {
             vaultPort.cacBackup = CacBackupCredential(id = "cred-server-1", password = "cac-secret")
             port.saveCacMcpPassword("cac-secret")
@@ -216,4 +228,71 @@ class CacCredentialPortImplTest {
             assertNull(laterProcess.getCacMcpPassword())
             assertEquals(0, vaultPort.fetchCacBackupCallCount)
         }
+
+    @Test
+    fun `vault id store failure deletes the just-enrolled backup and keeps the local save`() =
+        runTest {
+            val failingStore = FailingVaultIdDataStore(dataStore)
+            val failingPort =
+                CacCredentialPortImpl(apiKeyManager, failingStore, vaultPort, FakeLoggingPort())
+            failingStore.failVaultIdEdits = true
+
+            failingPort.saveCacMcpPassword("cac-secret")
+
+            assertEquals("cac-secret", apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+            assertEquals(listOf("cred-server-1"), vaultPort.deleteCalls)
+            assertNull(dataStore.data.first()[vaultIdKey])
+        }
+
+    @Test
+    fun `restore re-check returns a password stored directly during the fetch`() =
+        runTest {
+            vaultPort.cacBackup = CacBackupCredential(id = "cred-restored", password = "backup-secret")
+            vaultPort.fetchCacBackupHook = {
+                apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "direct-secret")
+            }
+
+            assertEquals("direct-secret", port.getCacMcpPassword())
+            assertEquals("direct-secret", apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+        }
+
+    @Test
+    fun `wipe clears local and vault state without queueing a sync delete`() =
+        runTest {
+            port.saveCacMcpPassword("cac-secret")
+
+            port.wipeCacMcpPassword()
+            apiKeyManager.claimPending()
+
+            assertNull(apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+            assertFalse(
+                apiKeyManager.getClaimedDeleteAliases().contains(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS),
+            )
+            assertEquals(false, dataStore.data.first()[passwordPresentKey])
+            assertEquals(true, dataStore.data.first()[vaultClearedKey])
+            assertNull(dataStore.data.first()[vaultIdKey])
+            assertTrue(vaultPort.deleteAllCacCalls.contains(null))
+        }
+
+    private class FailingVaultIdDataStore(
+        private val inner: DataStore<Preferences>,
+    ) : DataStore<Preferences> {
+        var failVaultIdEdits: Boolean = false
+
+        override val data: kotlinx.coroutines.flow.Flow<Preferences> = inner.data
+
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+            inner.updateData { preferences ->
+                val result = transform(preferences)
+                if (failVaultIdEdits && result[vaultIdKey] != null) {
+                    throw IOException("disk full")
+                }
+                result
+            }
+
+        private companion object {
+            val vaultIdKey =
+                stringPreferencesKey(SettingsPreferenceKeys.CAC_MCP_PASSWORD_VAULT_CREDENTIAL_ID)
+        }
+    }
 }

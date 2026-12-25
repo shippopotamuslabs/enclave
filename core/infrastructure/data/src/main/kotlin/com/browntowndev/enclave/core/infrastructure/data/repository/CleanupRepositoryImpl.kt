@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncStateStore
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
@@ -18,7 +19,7 @@ import java.io.File
 import javax.inject.Inject
 
 class CleanupRepositoryImpl
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943: Hilt DI constructor; grouping would hide the injected graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -30,17 +31,15 @@ class CleanupRepositoryImpl
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
         private val studioRepository: StudioPort,
         private val embeddingRegenerationCoordinator: EmbeddingRegenerationCoordinator,
+        // Optional only for unit tests; production wiring supplies it.
+        private val cacCredentialPort: CacCredentialPort? = null,
     ) : CleanupPort {
         override suspend fun clearAllData() {
-            // cancelAllSyncWork is thread-safe WorkManager API (async internally);
-            // clearPending is in-memory state plus a suspending DataStore edit
-            // (DataStore owns its IO). Neither blocks the caller on disk IO.
             syncTrigger.cancelAllSyncWork()
             embeddingRegenerationCoordinator.clearPending()
-            // Room owns its dispatcher: the DAO call stays outside IO, in its
-            // original position between the surrounding statements.
             database.cleanupDao().clearUserData()
             withContext(Dispatchers.IO) {
+                cacCredentialPort?.wipeCacMcpPassword()
                 apiKeyManager.clearAll()
                 searchToolSettingsSyncQueue.clearAll()
                 deleteLocalMediaFiles()

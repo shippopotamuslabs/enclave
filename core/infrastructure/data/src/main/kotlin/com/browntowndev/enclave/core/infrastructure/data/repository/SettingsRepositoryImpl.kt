@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
@@ -47,6 +48,8 @@ class SettingsRepositoryImpl
         // settings route through `markPendingSync` so the next pending-sync cycle picks
         // up the change.
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
+        // Optional only for unit tests; production wiring supplies it.
+        private val cacCredentialPort: CacCredentialPort? = null,
     ) : SettingsPort {
         private val delegate =
             SettingsRepositoryImplDelegate(
@@ -87,6 +90,15 @@ class SettingsRepositoryImpl
         // is written or read for these providers anymore.
         private fun searchPresence(alias: String): ByokSearchPresence =
             byokSearchPresence(apiKeyManager.get(alias))
+
+        // settingsFlow runs on fresh install; delegate absent-local reads to the port so its restore runs.
+        private suspend fun deriveCacPasswordPresent(preferences: Preferences): Boolean {
+            if (apiKeyManager.has(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)) {
+                return preferences[CAC_MCP_PASSWORD_PRESENT_KEY] ?: true
+            }
+            val port = cacCredentialPort ?: return preferences[CAC_MCP_PASSWORD_PRESENT_KEY] ?: false
+            return port.getCacMcpPassword() != null
+        }
 
         // ENC-568 (PR #830 MUST-FIX): search save/clear write only the
         // credential store, so DataStore alone would never re-emit and
@@ -162,9 +174,7 @@ class SettingsRepositoryImpl
                                     preferences[CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY]
                                         ?: CacConfig.DEFAULT_IDLE_STOP_THRESHOLD_MINUTES,
                             ),
-                        cacPasswordPresent =
-                            preferences[CAC_MCP_PASSWORD_PRESENT_KEY]
-                                ?: apiKeyManager.has(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS),
+                        cacPasswordPresent = deriveCacPasswordPresent(preferences),
                         transcriptionMode =
                             preferences[TRANSCRIPTION_MODE_KEY]?.let { name ->
                                 try {

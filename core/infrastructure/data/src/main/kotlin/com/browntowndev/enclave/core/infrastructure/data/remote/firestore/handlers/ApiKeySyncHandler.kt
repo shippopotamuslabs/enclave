@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
+import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.isEnrolledApiKeySyncExempt
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
@@ -50,11 +51,8 @@ internal class ApiKeySyncHandler(
                         ?.takeIf(String::isNotBlank)
                         ?.let { key -> alias to key }
                 }
-        // ENC-557/ENC-1100: backstop for aliases claimed before sync-exempt
-        // handling stopped. Sync-exempt entries (search markers and the CAC
-        // password alias) are dropped and unclaimed here so no exempt value
-        // is ever uploaded; delete propagation below is kept so clearing an
-        // exempt slot still removes its legacy remote doc.
+        // Backstop for aliases claimed before exemption applied; pending
+        // deletes still propagate so clears remove legacy remote docs.
         val (enrolledPairs, syncList) =
             claimedPairs.partition { (alias, key) -> isEnrolledApiKeySyncExempt(alias, key) }
         if (enrolledPairs.isNotEmpty()) {
@@ -121,11 +119,7 @@ internal class ApiKeySyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        // ENC-557/Chomp/ENC-1100: sync-exempt docs decode normally
-        // (returning null here made the production store throw and wedged
-        // the applier sequence), but they are never written locally. A
-        // typed Skipped lets the applier advance past the legacy doc and
-        // keeps sync flowing.
+        // Decode-then-skip: a null decode wedges the applier sequence.
         if (isEnrolledApiKeySyncExempt(entity.first, entity.second)) {
             return UpsertLocalOutcome.Skipped(
                 "sync-exempt api_keys doc ${entity.first} ignored (ENC-557/ENC-1100)",
@@ -136,11 +130,8 @@ internal class ApiKeySyncHandler(
     }
 
     override suspend fun deleteLocal(id: String) {
-        // ENC-1100: sync-exempt aliases never write local state in either
-        // direction. A remote delete echo (including the post-merge purge
-        // of the legacy api_keys/cac_mcp_password doc) must not wipe the
-        // device-local CAC copy, which CacCredentialPort alone owns.
-        if (isEnrolledApiKeySyncExempt(id, null)) {
+        // CAC only: a remote delete echo must not wipe the local copy.
+        if (id.trim() == ApiKeyManager.CAC_MCP_PASSWORD_ALIAS) {
             return
         }
         ctx.apiKeyManager.deleteFromRemote(id)

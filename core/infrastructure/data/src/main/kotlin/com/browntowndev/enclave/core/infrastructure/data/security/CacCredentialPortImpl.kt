@@ -12,21 +12,15 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Local CAC password owner (ENC-1100): the device-local copy used at
- * connect time. Save also enrolls the server-side backup copy in the
- * BYOK vault (kind `cac`); a backup failure never fails the local
- * save. Clear removes the local copy and deletes the vault backup
- * when its credential id is known locally. The first read with no
- * local copy performs the one-time vault restore into the local
- * store, unless the user cleared the credential on this device
- * (persisted suppression); a failed restore consumes nothing, so a
- * later read may retry. The password is never logged.
- */
+/** CAC password owner: local copy, vault backup, restore, and wipe. */
+// ENC-943: cohesive port surface; delegates would scatter it.
+@Suppress("TooManyFunctions")
 @Singleton
 class CacCredentialPortImpl
     @Inject
@@ -36,73 +30,55 @@ class CacCredentialPortImpl
         private val byokVaultPort: ByokVaultPort,
         private val loggingPort: LoggingPort,
     ) : CacCredentialPort {
+        private val mutex = Mutex()
         private val restoreAttempted = AtomicBoolean(false)
 
-        override suspend fun getCacMcpPassword(): String? = localPassword() ?: restoreFromVaultBackup()
+        override suspend fun getCacMcpPassword(): String? = mutex.withLock { getLocked() }
 
         override suspend fun saveCacMcpPassword(password: String) {
-            val normalizedPassword = password.trim()
-            if (normalizedPassword.isBlank()) {
-                clearCacMcpPassword()
-                return
-            }
-            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, normalizedPassword)
-            dataStore.edit { preferences ->
-                preferences[CAC_MCP_PASSWORD_PRESENT_KEY] = true
-                preferences[CAC_MCP_PASSWORD_VAULT_CLEARED_KEY] = false
-            }
-            backupToVault(normalizedPassword)
+            mutex.withLock { saveLocked(password) }
         }
 
         override suspend fun clearCacMcpPassword() {
-            val vaultCredentialId = dataStore.data.first()[CAC_MCP_PASSWORD_VAULT_ID_KEY]
-            apiKeyManager.delete(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
-            dataStore.edit { preferences ->
-                preferences[CAC_MCP_PASSWORD_PRESENT_KEY] = false
-                preferences[CAC_MCP_PASSWORD_VAULT_CLEARED_KEY] = true
-                preferences.remove(CAC_MCP_PASSWORD_VAULT_ID_KEY)
+            mutex.withLock { clearLocked() }
+        }
+
+        override suspend fun wipeCacMcpPassword() {
+            mutex.withLock { wipeLocked() }
+        }
+
+        private suspend fun getLocked(): String? {
+            localPassword()?.let { return it }
+            if (dataStore.data.first()[CAC_MCP_PASSWORD_VAULT_CLEARED_KEY] == true) {
+                return null
             }
-            if (!vaultCredentialId.isNullOrBlank()) {
-                deleteVaultCopy(vaultCredentialId)
+            if (!restoreAttempted.compareAndSet(false, true)) {
+                return localPassword()
+            }
+            return guardedVaultCall(
+                "CAC password vault restore failed",
+                onFailure = {
+                    restoreAttempted.set(false)
+                    null
+                },
+            ) {
+                fetchAndStoreBackupLocked()
             }
         }
 
-        private fun localPassword(): String? =
-            apiKeyManager
-                .get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
-
-        private suspend fun restoreFromVaultBackup(): String? =
-            if (
-                dataStore.data.first()[CAC_MCP_PASSWORD_VAULT_CLEARED_KEY] == true ||
-                !restoreAttempted.compareAndSet(false, true)
-            ) {
-                null
-            } else {
-                fetchAndStoreBackup()
+        private suspend fun fetchAndStoreBackupLocked(): String? {
+            val backup = byokVaultPort.fetchCacBackup() ?: return null
+            val password = backup.password.trim().takeIf { it.isNotBlank() } ?: return null
+            // Direct store writes bypass this port; re-check before storing.
+            localPassword()?.let { return it }
+            if (dataStore.data.first()[CAC_MCP_PASSWORD_VAULT_CLEARED_KEY] == true) {
+                return null
             }
+            storeRestoredBackupLocked(backup.id, password)
+            return password
+        }
 
-        private suspend fun fetchAndStoreBackup(): String? =
-            try {
-                byokVaultPort.fetchCacBackup()?.let { backup ->
-                    backup.password
-                        .trim()
-                        .takeIf { it.isNotBlank() }
-                        ?.also { password -> storeRestoredBackup(backup.id, password) }
-                }
-            } catch (error: CancellationException) {
-                restoreAttempted.set(false)
-                throw error
-            } catch (error: Exception) {
-                // A failed fetch (offline, signed out, server error)
-                // consumes nothing: the next read retries the restore.
-                restoreAttempted.set(false)
-                loggingPort.warning(TAG, "CAC password vault restore failed", error)
-                null
-            }
-
-        private suspend fun storeRestoredBackup(
+        private suspend fun storeRestoredBackupLocked(
             vaultCredentialId: String,
             password: String,
         ) {
@@ -115,39 +91,113 @@ class CacCredentialPortImpl
             }
         }
 
-        private suspend fun backupToVault(password: String) {
-            val previousCredentialId = dataStore.data.first()[CAC_MCP_PASSWORD_VAULT_ID_KEY]
+        private suspend fun saveLocked(password: String) {
+            val normalizedPassword = password.trim()
+            if (normalizedPassword.isBlank()) {
+                clearLocked()
+                return
+            }
+            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, normalizedPassword)
+            dataStore.edit { preferences ->
+                preferences[CAC_MCP_PASSWORD_PRESENT_KEY] = true
+                preferences[CAC_MCP_PASSWORD_VAULT_CLEARED_KEY] = false
+            }
+            backupToVaultLocked(normalizedPassword)
+        }
+
+        private suspend fun clearLocked() {
+            apiKeyManager.delete(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
+            dataStore.edit { preferences ->
+                preferences[CAC_MCP_PASSWORD_PRESENT_KEY] = false
+                preferences[CAC_MCP_PASSWORD_VAULT_CLEARED_KEY] = true
+            }
+            removeVaultIdIfDeletedLocked()
+        }
+
+        private suspend fun wipeLocked() {
+            apiKeyManager.deleteFromRemote(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
+            dataStore.edit { preferences ->
+                preferences[CAC_MCP_PASSWORD_PRESENT_KEY] = false
+                preferences[CAC_MCP_PASSWORD_VAULT_CLEARED_KEY] = true
+            }
+            removeVaultIdIfDeletedLocked()
+        }
+
+        // Keep the known id until the server delete succeeds so a later clear retries it;
+        // an offline failure can still leave a copy a fresh device would restore.
+        private suspend fun removeVaultIdIfDeletedLocked() {
+            if (deleteAllCacBackupsLocked(exceptCredentialId = null)) {
+                dataStore.edit { preferences -> preferences.remove(CAC_MCP_PASSWORD_VAULT_ID_KEY) }
+            }
+        }
+
+        private suspend fun backupToVaultLocked(password: String) {
             val newCredentialId =
-                try {
+                guardedVaultCall(
+                    "CAC password vault backup failed",
+                    onFailure = { null },
+                ) {
                     byokVaultPort.enrollWithServerProviderId(
                         BYOK_CAC_BACKUP_PROVIDER_ID,
                         CAC_BACKUP_LABEL,
                         password,
                     )
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    loggingPort.warning(TAG, "CAC password vault backup failed", error)
-                    return
+                } ?: return
+            val idStored =
+                guardedVaultCall(
+                    "CAC password vault backup id store failed",
+                    onFailure = { false },
+                ) {
+                    dataStore.edit { preferences ->
+                        preferences[CAC_MCP_PASSWORD_VAULT_ID_KEY] = newCredentialId
+                    }
+                    true
                 }
-            dataStore.edit { preferences ->
-                preferences[CAC_MCP_PASSWORD_VAULT_ID_KEY] = newCredentialId
+            if (!idStored) {
+                deleteVaultCopyLocked(newCredentialId)
+                return
             }
-            // Keep exactly one server copy: drop the superseded backup.
-            if (!previousCredentialId.isNullOrBlank() && previousCredentialId != newCredentialId) {
-                deleteVaultCopy(previousCredentialId)
+            // Exactly one server copy: drop every other `cac` row.
+            deleteAllCacBackupsLocked(exceptCredentialId = newCredentialId)
+        }
+
+        private suspend fun deleteAllCacBackupsLocked(exceptCredentialId: String?): Boolean =
+            guardedVaultCall(
+                "CAC password vault backup delete failed",
+                onFailure = { false },
+            ) {
+                byokVaultPort.deleteAllCacBackups(exceptCredentialId)
+                true
+            }
+
+        private suspend fun deleteVaultCopyLocked(vaultCredentialId: String) {
+            guardedVaultCall(
+                "CAC password vault backup delete failed",
+                onFailure = {},
+            ) {
+                byokVaultPort.delete(vaultCredentialId)
             }
         }
 
-        private suspend fun deleteVaultCopy(vaultCredentialId: String) {
+        private suspend fun <T> guardedVaultCall(
+            logMessage: String,
+            onFailure: () -> T,
+            call: suspend () -> T,
+        ): T =
             try {
-                byokVaultPort.delete(vaultCredentialId)
+                call()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                loggingPort.warning(TAG, "CAC password vault backup delete failed", error)
+                loggingPort.warning(TAG, logMessage, error)
+                onFailure()
             }
-        }
+
+        private fun localPassword(): String? =
+            apiKeyManager
+                .get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
 
         private companion object {
             const val TAG = "CacCredential"

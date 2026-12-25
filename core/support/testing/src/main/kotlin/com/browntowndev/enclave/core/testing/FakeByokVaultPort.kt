@@ -25,6 +25,9 @@ class FakeByokVaultPort(
     var fetchCacBackupFailure: Throwable? = null
     var fetchCacBackupCallCount: Int = 0
         private set
+    val deleteAllCacCalls = mutableListOf<String?>()
+    var deleteAllCacFailure: Throwable? = null
+    var fetchCacBackupHook: (suspend () -> Unit)? = null
 
     override suspend fun enroll(
         provider: ApiProvider,
@@ -53,7 +56,13 @@ class FakeByokVaultPort(
 
     override suspend fun fetchCacBackup(): CacBackupCredential? {
         fetchCacBackupCallCount++
+        fetchCacBackupHook?.invoke()
         fetchCacBackupFailure?.let { throw it }
         return cacBackup
+    }
+
+    override suspend fun deleteAllCacBackups(exceptCredentialId: String?) {
+        deleteAllCacCalls += exceptCredentialId
+        deleteAllCacFailure?.let { throw it }
     }
 }

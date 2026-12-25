@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
@@ -190,6 +191,33 @@ class SettingsRepositoryImplTest {
             apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
 
             assertTrue(repository.settingsFlow.first().cacPasswordPresent)
+        }
+
+    @Test
+    fun `cacPasswordPresent delegates to the credential port when the local copy is absent`() =
+        runTest {
+            val scope = backgroundScope
+            val dataStore = createDataStore(scope)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val apiKeyManager = testApiKeyManager(context, scope, "settings_impl_cac_port_prefs")
+            val cacPort =
+                FakeCacCredentialPort().apply { saveCacMcpPassword("cac-secret") }
+            val repository =
+                SettingsRepositoryImpl(
+                    dataStore = dataStore,
+                    apiKeyManager = apiKeyManager,
+                    cacCredentialPort = cacPort,
+                )
+
+            assertTrue(repository.settingsFlow.first().cacPasswordPresent)
+            assertTrue(cacPort.getCallCount >= 1)
+            assertNull(apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+
+            val callsAfterAbsentRead = cacPort.getCallCount
+            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "local-secret")
+
+            assertTrue(repository.settingsFlow.first().cacPasswordPresent)
+            assertEquals(callsAfterAbsentRead, cacPort.getCallCount)
         }
 
     // ENC-568: enrolled search presence comes from the single vault-marker
