@@ -192,6 +192,68 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-557 (schema v12): retire the key-derived api_key_signature column
+    // and its unique index. Credential identity is now the credential_alias
+    // alone (which encodes the vault credential id for enrolled marker
+    // rows); no component may derive identity from key material anymore.
+    // Primary path (Chomp): drop the unique index, then DROP COLUMN — the
+    // bundled Requery SQLite 3.49 supports it and no foreign-key definition
+    // is touched, so api_model_configurations children cannot be disturbed.
+    // SQLite < 3.35 has no DROP COLUMN (the Robolectric test runtime
+    // bundles 3.32.2; production is always the bundled 3.49), so the
+    // version check there rebuilds the table via rename-aside under
+    // legacy_alter_table, which keeps child FK references naming
+    // api_credentials. Either way every row is marked pending_sync so
+    // already-synced credentials docs re-push once and shed the legacy
+    // remote api_key_signature field via the delete sentinel in
+    // ApiCredentialsSyncHandler.toFirestore.
+    val MIGRATION_11_12 =
+        object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS `index_api_credentials_api_key_signature`")
+                if (supportsDropColumn(db)) {
+                    db.execSQL("ALTER TABLE `api_credentials` DROP COLUMN `api_key_signature`")
+                } else {
+                    db.execSQL("PRAGMA legacy_alter_table = ON")
+                    db.execSQL("ALTER TABLE `api_credentials` RENAME TO `api_credentials_old`")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `api_credentials` (`id` TEXT NOT NULL, " +
+                            "`display_name` TEXT NOT NULL, `provider` TEXT NOT NULL, `base_url` TEXT, " +
+                            "`credential_alias` TEXT NOT NULL, `encrypted_api_key` BLOB, " +
+                            "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                            "`pending_sync` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, " +
+                            "PRIMARY KEY(`id`))",
+                    )
+                    db.execSQL(
+                        "INSERT INTO `api_credentials` (`id`, `display_name`, `provider`, `base_url`, " +
+                            "`credential_alias`, `encrypted_api_key`, `created_at`, `updated_at`, " +
+                            "`pending_sync`, `deleted`) " +
+                            "SELECT `id`, `display_name`, `provider`, `base_url`, `credential_alias`, " +
+                            "`encrypted_api_key`, `created_at`, `updated_at`, `pending_sync`, `deleted` " +
+                            "FROM `api_credentials_old`",
+                    )
+                    db.execSQL("DROP TABLE `api_credentials_old`")
+                    db.execSQL("PRAGMA legacy_alter_table = OFF")
+                    db.execSQL(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS `index_api_credentials_credential_alias` " +
+                            "ON `api_credentials` (`credential_alias`)",
+                    )
+                }
+                db.execSQL("UPDATE `api_credentials` SET `pending_sync` = 1")
+            }
+
+            private fun supportsDropColumn(db: SupportSQLiteDatabase): Boolean {
+                val cursor = db.query("SELECT sqlite_version()")
+                cursor.use {
+                    if (!it.moveToFirst()) return false
+                    val parts = it.getString(0).split(".").mapNotNull { part -> part.toIntOrNull() }
+                    val major = parts.getOrNull(0) ?: return false
+                    val minor = parts.getOrNull(1) ?: 0
+                    return major > 3 || (major == 3 && minor >= 35)
+                }
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -205,6 +267,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_8_9,
             MIGRATION_9_10,
             MIGRATION_10_11,
+            MIGRATION_11_12,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

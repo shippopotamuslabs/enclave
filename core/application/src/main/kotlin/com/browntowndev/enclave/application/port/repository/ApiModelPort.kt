@@ -26,11 +26,17 @@ interface ApiModelPort {
         sourceCredentialAlias: String? = null,
     ): ApiCredentialsId
 
+    /**
+     * ENC-557/Chomp: matches an existing credential by non-key-derived
+     * identity only — provider, effective base URL, and the one resolved
+     * [identityAlias] (the alias encodes the vault credential id for
+     * enrolled marker rows). Callers resolve the alias before calling;
+     * key material is never an input.
+     */
     suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        apiKey: String,
-        sourceCredentialAlias: String? = null,
+        identityAlias: String? = null,
     ): ApiCredentials?
 
     suspend fun deleteCredentials(id: ApiCredentialsId)

@@ -60,37 +60,14 @@ class EnclaveDatabaseMigrationTest {
         assertEquals(0, cursor.getInt(0))
         cursor.close()
 
-        val credentialsColumns = sqliteDb.query("PRAGMA table_info('api_credentials')")
-        val credentialColumnNames =
-            buildList {
-                credentialsColumns.use {
-                    while (it.moveToNext()) {
-                        add(it.getString(it.getColumnIndexOrThrow("name")))
-                    }
-                }
-            }
-        assertTrue(credentialColumnNames.contains("api_key_signature"))
+        val credentialColumnNames = columnNames(sqliteDb, "api_credentials")
+        assertFalse(credentialColumnNames.contains("api_key_signature"))
 
-        val indexCursor = sqliteDb.query("PRAGMA index_list('api_credentials')")
-        val indexNames =
-            buildList {
-                indexCursor.use {
-                    while (it.moveToNext()) {
-                        add(it.getString(it.getColumnIndexOrThrow("name")))
-                    }
-                }
-            }
-        assertTrue(indexNames.contains("index_api_credentials_api_key_signature"))
+        val indexNames = indexNames(sqliteDb, "api_credentials")
+        assertFalse(indexNames.contains("index_api_credentials_api_key_signature"))
+        assertTrue(indexNames.contains("index_api_credentials_credential_alias"))
 
-        val localModelsColumns = sqliteDb.query("PRAGMA table_info('local_models')")
-        val localModelColumnNames =
-            buildList {
-                localModelsColumns.use {
-                    while (it.moveToNext()) {
-                        add(it.getString(it.getColumnIndexOrThrow("name")))
-                    }
-                }
-            }
+        val localModelColumnNames = columnNames(sqliteDb, "local_models")
         assertTrue(localModelColumnNames.contains("display_name"))
 
         val localConfigColumns = sqliteDb.query("PRAGMA table_info('local_model_configurations')")
@@ -438,7 +415,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(11, db.openHelper.writableDatabase.version)
+            assertEquals(12, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -848,6 +825,77 @@ class EnclaveDatabaseMigrationTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-11-12-001")
+    fun scnMigration11To12001_databaseMigration11To12DropsSignatureAndPreservesRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-11-12",
+                11,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_11_12),
+                targetVersion = 12,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO api_credentials (id, display_name, provider, base_url, " +
+                            "credential_alias, encrypted_api_key, api_key_signature, created_at, " +
+                            "updated_at, pending_sync, deleted) VALUES ('cred-1', 'Vaulted', 'OPENAI', " +
+                            "NULL, 'vaulted:cred-9', NULL, 'hmacv1:deadbeef', 1, 2, 0, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO api_model_configurations (id, api_credentials_id, display_name, " +
+                            "model_id, is_multimodal, custom_headers, max_tokens, context_window, " +
+                            "temperature, top_p, min_p, frequency_penalty, presence_penalty, " +
+                            "system_prompt, max_tokens_disabled, temperature_disabled, " +
+                            "top_p_disabled, top_k_disabled, min_p_disabled, " +
+                            "frequency_penalty_disabled, presence_penalty_disabled, " +
+                            "include_reasoning_content_on_request, updated_at, pending_sync, deleted) " +
+                            "VALUES ('cfg-1', 'cred-1', 'Preset', '', 0, '', 4096, 128000, 0.7, 1.0, " +
+                            "0.0, 0.0, 0.0, '', 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0)",
+                    )
+                },
+            )
+
+        assertEquals(12, migratedDb.version)
+
+        val migratedColumnNames = columnNames(migratedDb, "api_credentials")
+        assertFalse(migratedColumnNames.contains("api_key_signature"))
+        assertTrue(migratedColumnNames.contains("credential_alias"))
+        assertTrue(migratedColumnNames.contains("encrypted_api_key"))
+
+        val migratedIndexNames = indexNames(migratedDb, "api_credentials")
+        assertFalse(migratedIndexNames.contains("index_api_credentials_api_key_signature"))
+        assertTrue(migratedIndexNames.contains("index_api_credentials_credential_alias"))
+
+        var alias: String? = null
+        var pendingSync = -1
+        val credCursor =
+            migratedDb.query(
+                "SELECT credential_alias, pending_sync FROM api_credentials WHERE id='cred-1'",
+            )
+        credCursor.use {
+            if (it.moveToFirst()) {
+                alias = it.getString(0)
+                pendingSync = it.getInt(1)
+            }
+        }
+        assertEquals("vaulted:cred-9", alias)
+        // Seeded pending_sync=0; the migration marks every row pending so
+        // already-synced docs re-push once and shed the retired field.
+        assertEquals(1, pendingSync)
+
+        var configCount = -1
+        val configCursor =
+            migratedDb.query(
+                "SELECT COUNT(*) FROM api_model_configurations WHERE id='cfg-1'",
+            )
+        configCursor.use {
+            if (it.moveToFirst()) {
+                configCount = it.getInt(0)
+            }
+        }
+        assertEquals(1, configCount)
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-1-2-001")
     fun scnMigration1To2001_databaseMigration1To2AddsLiveVoiceProviderAndPreservesRow() {
         val migratedDb =
@@ -907,6 +955,33 @@ class EnclaveDatabaseMigrationTest {
     // upgrades cleanly to current (5). Version 1 is exercised since
     // ENC-649 added MIGRATION_1_2 and removed the production destructive
     // fallback, so v1 now has a preserved-data path like the rest.
+    // ENC-557/Chomp: shared PRAGMA readers so schema asserts stay one-liners.
+    private fun columnNames(
+        db: androidx.sqlite.db.SupportSQLiteDatabase,
+        table: String,
+    ): List<String> =
+        buildList {
+            val cursor = db.query("PRAGMA table_info('$table')")
+            cursor.use {
+                while (it.moveToNext()) {
+                    add(it.getString(it.getColumnIndexOrThrow("name")))
+                }
+            }
+        }
+
+    private fun indexNames(
+        db: androidx.sqlite.db.SupportSQLiteDatabase,
+        table: String,
+    ): List<String> =
+        buildList {
+            val cursor = db.query("PRAGMA index_list('$table')")
+            cursor.use {
+                while (it.moveToNext()) {
+                    add(it.getString(it.getColumnIndexOrThrow("name")))
+                }
+            }
+        }
+
     private fun runMigrationPath(
         dbName: String,
         startVersion: Int,

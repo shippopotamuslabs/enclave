@@ -10,8 +10,6 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.buildApiCredentialsIdentityHmacSignature
-import com.browntowndev.enclave.core.infrastructure.data.local.buildApiCredentialsIdentitySignature
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
@@ -45,7 +43,6 @@ class ApiModelRepositoryImplTest {
     private val apiKeyManager = FakeApiKeyManager()
     private val cryptoManager = FakeCryptoManagerPort()
 
-    // ENC-356 slice D: signatures are DEK-keyed HMACs computed over this DEK.
     private val testDek = ByteArray(32) { 0x5A }
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private val localEncryption = FakeLocalDataEncryptionService()
@@ -89,16 +86,9 @@ class ApiModelRepositoryImplTest {
     }
 
     @Test
-    fun `SCN-REPO-003 Two Presets One Credential Same Key`() =
+    fun `SCN-REPO-003 Two Presets One Credential By Alias Identity`() =
         runTest {
             val baseUrl = "https://api.deepseek.com"
-            val sharedSignature =
-                buildApiCredentialsIdentityHmacSignature(
-                    provider = ApiProvider.OPENAI,
-                    baseUrl = baseUrl,
-                    apiKey = "shared",
-                    dek = testDek,
-                )
 
             val credId =
                 repo.saveCredentials(
@@ -124,7 +114,7 @@ class ApiModelRepositoryImplTest {
                 repo.findMatchingCredentials(
                     provider = ApiProvider.OPENAI,
                     baseUrl = baseUrl,
-                    apiKey = "shared",
+                    identityAlias = "deepseek-main",
                 )
             assertEquals(credId, matched?.id)
 
@@ -138,7 +128,6 @@ class ApiModelRepositoryImplTest {
 
             val storedCredentials = credentialsDao.getAll()
             assertEquals(1, storedCredentials.size)
-            assertEquals(sharedSignature, storedCredentials.single().apiKeySignature)
             val storedConfigs = configurationsDao.getAllForCredentials(credId)
             assertEquals(2, storedConfigs.size)
             assertTrue(storedConfigs.all { it.apiCredentialsId == credId })
@@ -160,19 +149,11 @@ class ApiModelRepositoryImplTest {
             val id = repo.saveCredentials(creds, "sk-test")
 
             assertTrue(id.value.isNotEmpty())
-            val expectedSignature =
-                buildApiCredentialsIdentityHmacSignature(
-                    provider = ApiProvider.OPENAI,
-                    baseUrl = "https://api.openai.com/v1",
-                    apiKey = "sk-test",
-                    dek = testDek,
-                )
             val stored = credentialsDao.getById(id)!!
             assertEquals("my_key", stored.credentialAlias)
             assertEquals("PCENC:v1:aes-gcm:Test", stored.displayName)
             assertEquals(ApiProvider.OPENAI, stored.provider)
             assertEquals("PCENC:v1:aes-gcm:https://api.openai.com/v1", stored.baseUrl)
-            assertEquals(expectedSignature, stored.apiKeySignature)
             assertEquals("sk-test", apiKeyManager.get("my_key"))
         }
 
@@ -290,15 +271,9 @@ class ApiModelRepositoryImplTest {
         }
 
     @Test
-    fun `ENC-356 save without a source key migrates a legacy signature to HMAC`() =
+    fun `ENC-557 save without a source key preserves the stored key blob`() =
         runTest {
             val credId = ApiCredentialsId("legacy-1")
-            val legacySignature =
-                buildApiCredentialsIdentitySignature(
-                    provider = ApiProvider.OPENAI,
-                    baseUrl = "https://api.openai.com/v1",
-                    apiKey = "sk-migrated",
-                )
             credentialsDao.insert(
                 ApiCredentialsEntity(
                     id = credId,
@@ -307,11 +282,8 @@ class ApiModelRepositoryImplTest {
                     baseUrl = "https://api.openai.com/v1",
                     credentialAlias = "legacy-alias",
                     encryptedApiKey = byteArrayOf(9, 9, 9),
-                    apiKeySignature = legacySignature,
                 ),
             )
-            // The fake decrypts the stored blob to the known plaintext key.
-            cryptoManager.decryptResult = Result.success("sk-migrated")
 
             repo.saveCredentials(
                 ApiCredentials(
@@ -325,15 +297,7 @@ class ApiModelRepositoryImplTest {
             )
 
             val stored = credentialsDao.getById(credId)!!
-            assertEquals(
-                buildApiCredentialsIdentityHmacSignature(
-                    provider = ApiProvider.OPENAI,
-                    baseUrl = "https://api.openai.com/v1",
-                    apiKey = "sk-migrated",
-                    dek = testDek,
-                ),
-                stored.apiKeySignature,
-            )
+            assertEquals("legacy-alias", stored.credentialAlias)
             assertEquals(1, stored.pendingSync)
         }
 
@@ -359,15 +323,9 @@ class ApiModelRepositoryImplTest {
         }
 
     @Test
-    fun `find matching credentials resolves stored duplicate signature`() =
+    fun `ENC-557 find matching credentials resolves identity alias`() =
         runTest {
             val credId = ApiCredentialsId("11")
-            val expectedSignature =
-                buildApiCredentialsIdentitySignature(
-                    provider = ApiProvider.XAI,
-                    baseUrl = ApiProvider.XAI.defaultBaseUrl(),
-                    apiKey = "xai-key",
-                )
             credentialsDao.insert(
                 ApiCredentialsEntity(
                     id = credId,
@@ -375,7 +333,6 @@ class ApiModelRepositoryImplTest {
                     provider = ApiProvider.XAI,
                     baseUrl = ApiProvider.XAI.defaultBaseUrl(),
                     credentialAlias = "existing-xai",
-                    apiKeySignature = expectedSignature,
                 ),
             )
 
@@ -383,7 +340,7 @@ class ApiModelRepositoryImplTest {
                 repo.findMatchingCredentials(
                     provider = ApiProvider.XAI,
                     baseUrl = null,
-                    apiKey = "xai-key",
+                    identityAlias = "existing-xai",
                 )
 
             assertEquals(credId, result?.id)
@@ -391,25 +348,17 @@ class ApiModelRepositoryImplTest {
         }
 
     @Test
-    fun `find matching credentials normalizes blank baseUrl to provider default`() =
+    fun `ENC-557 find matching credentials normalizes blank baseUrl and rejects mismatches`() =
         runTest {
             val credId = ApiCredentialsId("22")
             val provider = ApiProvider.XAI
-            val defaultBaseUrl = provider.defaultBaseUrl()
-            val expectedSignature =
-                buildApiCredentialsIdentitySignature(
-                    provider = provider,
-                    baseUrl = defaultBaseUrl,
-                    apiKey = "xai-key",
-                )
             credentialsDao.insert(
                 ApiCredentialsEntity(
                     id = credId,
                     displayName = "Existing xAI blank baseUrl",
                     provider = provider,
-                    baseUrl = defaultBaseUrl,
+                    baseUrl = provider.defaultBaseUrl(),
                     credentialAlias = "existing-xai-blank",
-                    apiKeySignature = expectedSignature,
                 ),
             )
 
@@ -417,10 +366,24 @@ class ApiModelRepositoryImplTest {
                 repo.findMatchingCredentials(
                     provider = provider,
                     baseUrl = "  ",
-                    apiKey = "xai-key",
+                    identityAlias = "existing-xai-blank",
                 )
 
             assertEquals(credId, result?.id)
+            assertNull(
+                repo.findMatchingCredentials(
+                    provider = provider,
+                    baseUrl = null,
+                    identityAlias = "different-alias",
+                ),
+            )
+            assertNull(
+                repo.findMatchingCredentials(
+                    provider = ApiProvider.OPENAI,
+                    baseUrl = null,
+                    identityAlias = "existing-xai-blank",
+                ),
+            )
         }
 
     @Test
@@ -547,22 +510,15 @@ class ApiModelRepositoryImplTest {
     @Test
     fun `saveCredentials releases deleted identity locks before insert`() =
         runTest {
-            // A soft-deleted row still holds the unique credential_alias / api_key_signature
-            // indexes; saving a fresh row with the same alias must release that lock first.
+            // A soft-deleted row still holds the unique credential_alias index;
+            // saving a fresh row with the same alias must release that lock first.
             val deletedId = ApiCredentialsId("old-1")
-            val signature =
-                buildApiCredentialsIdentitySignature(
-                    provider = ApiProvider.OPENAI,
-                    baseUrl = ApiProvider.OPENAI.defaultBaseUrl(),
-                    apiKey = "sk-openai",
-                )
             credentialsDao.insert(
                 ApiCredentialsEntity(
                     id = deletedId,
                     displayName = "Old",
                     provider = ApiProvider.OPENAI,
                     credentialAlias = "openai",
-                    apiKeySignature = signature,
                 ),
             )
             credentialsDao.softDeleteById(deletedId)
@@ -626,8 +582,12 @@ class ApiModelRepositoryImplTest {
         }
 
     @Test
-    fun `SCN-REPO-004 apiKeySignature Excludes ModelId`() =
+    fun `SCN-REPO-004 credential entity carries no key-derived signature`() =
         runTest {
+            assertTrue(
+                ApiCredentialsEntity::class.members.none { it.name == "apiKeySignature" },
+            )
+
             val creds =
                 ApiCredentials(
                     id = ApiCredentialsId(""),
@@ -639,14 +599,14 @@ class ApiModelRepositoryImplTest {
 
             val id = repo.saveCredentials(creds, "sk-test")
 
-            val expectedSignature =
-                buildApiCredentialsIdentityHmacSignature(
+            assertEquals(
+                id,
+                repo.findMatchingCredentials(
                     provider = ApiProvider.OPENAI,
                     baseUrl = "https://api.openai.com/v1",
-                    apiKey = "sk-test",
-                    dek = testDek,
-                )
-            assertEquals(expectedSignature, credentialsDao.getById(id)?.apiKeySignature)
+                    identityAlias = "my_key",
+                )?.id,
+            )
         }
 
     @Test

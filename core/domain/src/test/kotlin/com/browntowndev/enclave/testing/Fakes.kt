@@ -18,6 +18,8 @@ package com.browntowndev.enclave.testing
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.credentialIdentity
+import com.browntowndev.enclave.domain.model.config.matchesIdentity
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -324,24 +326,12 @@ class FakeApiModelPort : ApiModelPort {
     override suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        apiKey: String,
-        sourceCredentialAlias: String?,
+        identityAlias: String?,
     ): ApiCredentials? {
-        val resolvedApiKey =
-            when {
-                apiKey.isNotBlank() -> apiKey
-                !sourceCredentialAlias.isNullOrBlank() ->
-                    _credentials.value
-                        .firstOrNull { it.credentialAlias == sourceCredentialAlias }
-                        ?.let { savedKeys[it.id] }
-                else -> null
-            } ?: return null
-
-        return _credentials.value.firstOrNull { credential ->
-            credential.provider == provider &&
-                credential.baseUrl.normalizedBaseUrl() == baseUrl.normalizedBaseUrl() &&
-                savedKeys[credential.id] == resolvedApiKey
-        }
+        // ENC-557/Chomp: same domain identity helper as production; only
+        // the storage differs. Stored keys never match.
+        val identity = credentialIdentity(provider, baseUrl, identityAlias) ?: return null
+        return _credentials.value.firstOrNull { it.matchesIdentity(identity) }
     }
 
     override suspend fun saveCredentials(
@@ -403,7 +393,6 @@ class FakeApiModelPort : ApiModelPort {
         _configs.value = _configs.value.filter { it.id != id }
     }
 
-    private fun String?.normalizedBaseUrl(): String = this?.trim().orEmpty()
 }
 
 /**

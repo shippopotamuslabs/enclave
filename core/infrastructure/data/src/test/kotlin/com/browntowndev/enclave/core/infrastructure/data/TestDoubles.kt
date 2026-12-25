@@ -1883,29 +1883,15 @@ class FakeApiCredentialsDao : ApiCredentialsDao {
     ): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
         credentialsById.values.firstOrNull { it.credentialAlias == credentialAlias && !it.deleted }
 
-    override suspend fun getByApiKeySignature(
-        signature: String,
-    ): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
-        credentialsById.values.firstOrNull { it.apiKeySignature == signature && !it.deleted }
-
     override suspend fun getAllCredentialAliases(): List<String> = credentialsById.values.map { it.credentialAlias }
 
-    override suspend fun releaseDeletedIdentityLocks(
-        credentialAlias: String,
-        apiKeySignature: String?,
-    ) {
+    override suspend fun releaseDeletedIdentityLocks(credentialAlias: String) {
         credentialsById.values
-            .filter { entity ->
-                entity.deleted &&
-                    (
-                        entity.credentialAlias == credentialAlias ||
-                            (apiKeySignature != null && entity.apiKeySignature == apiKeySignature)
-                    )
-            }.forEach { entity ->
+            .filter { entity -> entity.deleted && entity.credentialAlias == credentialAlias }
+            .forEach { entity ->
                 put(
                     entity.copy(
                         credentialAlias = "deleted-${entity.id.value}-${entity.credentialAlias}",
-                        apiKeySignature = null,
                     ),
                 )
             }
@@ -1936,7 +1922,6 @@ class FakeApiCredentialsDao : ApiCredentialsDao {
                     pendingSync = 1,
                     updatedAt = timestamp,
                     credentialAlias = "deleted-${entity.id.value}-${entity.credentialAlias}",
-                    apiKeySignature = null,
                 ),
             )
         }

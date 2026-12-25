@@ -2,6 +2,8 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.credentialIdentity
+import com.browntowndev.enclave.domain.model.config.matchesIdentity
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -85,16 +87,13 @@ class FakeApiModelPort : ApiModelPort {
     override suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        apiKey: String,
-        sourceCredentialAlias: String?,
-    ): ApiCredentials? =
-        credentialsFlow.value.firstOrNull {
-            it.provider == provider && it.baseUrl == baseUrl &&
-                (sourceCredentialAlias == null || it.credentialAlias == sourceCredentialAlias) &&
-                // The real repository matches on a (provider, baseUrl, apiKey) signature; when a
-                // key is recorded for a credential, a different key must not match (ENC-28).
-                (apiKeysByCredentialsId[it.id] == null || apiKeysByCredentialsId[it.id] == apiKey)
-        }
+        identityAlias: String?,
+    ): ApiCredentials? {
+        // ENC-557/Chomp: same domain identity helper as the real repository;
+        // only the storage differs. Key material never matches.
+        val identity = credentialIdentity(provider, baseUrl, identityAlias) ?: return null
+        return credentialsFlow.value.firstOrNull { it.matchesIdentity(identity) }
+    }
 
     override suspend fun deleteCredentials(id: ApiCredentialsId) {
         deleteCredentialsCalls += id

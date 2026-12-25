@@ -47,6 +47,29 @@ class ApiCredentialsSyncHandlerTest {
 
             assertFalse(payload.containsKey("model_id"))
             assertFalse(payload.containsKey("is_multimodal"))
+            // ENC-557/Chomp: retired field rides the merge-set payload as a
+            // delete sentinel so legacy remote values are shed on push.
+            assertTrue(payload["api_key_signature"] is com.google.firebase.firestore.FieldValue)
+        }
+
+    @Test
+    fun `ENC-557 enrolled marker payload carries no signature and no key blob`() =
+        runTest {
+            val handler = ApiCredentialsSyncHandler(createContext())
+            val entity =
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-vaulted"),
+                    displayName = "Vaulted",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "vaulted:cred-9",
+                    encryptedApiKey = null,
+                )
+
+            val payload = handler.toFirestore(entity)
+
+            assertTrue(payload["api_key_signature"] is com.google.firebase.firestore.FieldValue)
+            assertEquals(null, payload["encrypted_api_key"])
+            assertEquals("vaulted:cred-9", payload["credential_alias"])
         }
 
     @Test
@@ -318,7 +341,6 @@ class ApiCredentialsSyncHandlerTest {
             }
         }
         every { doc.getBlob("encrypted_api_key") } returns null
-        every { doc.getString("api_key_signature") } returns null
         every { doc.getString("base_url") } returns null
         return doc
     }

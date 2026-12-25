@@ -317,8 +317,7 @@ private class FakeApiModelPort : ApiModelPort {
     override suspend fun findMatchingCredentials(
         provider: ApiProvider,
         baseUrl: String?,
-        apiKey: String,
-        sourceCredentialAlias: String?,
+        identityAlias: String?,
     ): ApiCredentials? = null
 
     override suspend fun deleteCredentials(id: ApiCredentialsId) = Unit

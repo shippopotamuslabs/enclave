@@ -5,8 +5,6 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.buildApiCredentialsIdentityHmacSignature
-import com.browntowndev.enclave.core.infrastructure.data.local.buildApiCredentialsIdentitySignature
 import com.browntowndev.enclave.core.infrastructure.data.mapper.ApiModelMapper
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
@@ -16,6 +14,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.credentialIdentity
+import com.browntowndev.enclave.domain.model.config.matchesIdentity
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -99,8 +99,8 @@ class ApiModelRepositoryImpl
                     sourceCredentialAlias = sourceCredentialAlias,
                     fallbackAlias = existingEntity?.credentialAlias,
                 )
-            // ENC-356 slice D: the persisted id is resolved first so both the encrypted key
-            // blob and the identity signature can bind to this credential.
+            // ENC-356 slice D: the persisted id is resolved first so the encrypted key
+            // blob can bind to this credential.
             val now = System.currentTimeMillis()
             val persistedId =
                 if (credentials.id.value.isEmpty()) {
@@ -116,13 +116,6 @@ class ApiModelRepositoryImpl
                     existingEntity = existingEntity,
                 )
 
-            val apiKeySignature =
-                delegate.resolveApiKeySignature(
-                    sourceApiKey = sourceApiKey,
-                    existingEntity = existingEntity,
-                    provider = credentials.provider,
-                    storedBaseUrl = storedBaseUrl,
-                )
             val credentialAlias = credentials.credentialAlias.trim().ifBlank { "api-${persistedId.value}" }
             delegate.persistCredentialEntity(
                 credentials = credentials,
@@ -131,7 +124,6 @@ class ApiModelRepositoryImpl
                 storedBaseUrl = storedBaseUrl,
                 credentialAlias = credentialAlias,
                 encryptedKeyPayload = encryptedKeyPayload,
-                apiKeySignature = apiKeySignature,
                 now = now,
             )
             val persistedCredentials =
@@ -152,38 +144,15 @@ class ApiModelRepositoryImpl
         override suspend fun findMatchingCredentials(
             provider: ApiProvider,
             baseUrl: String?,
-            apiKey: String,
-            sourceCredentialAlias: String?,
+            identityAlias: String?,
         ): ApiCredentials? {
-            val resolvedApiKey =
-                domainDelegate.resolveApiKey(
-                    apiKey = apiKey,
-                    sourceCredentialAlias = sourceCredentialAlias,
-                    fallbackAlias = null,
-                ) ?: return null
-            val normalizedBaseUrl = baseUrl?.trim()?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl()
-            // ENC-356 slice D: HMAC form first when the vault is unlocked (the only form new
-            // rows carry); legacy unsalted form second so pre-upgrade rows still match and
-            // locked matching keeps its old behavior. Lookup only: this never persists the
-            // unsalted value, and migration happens on the next saveCredentials.
-            val dek = cryptoManager.getCachedDek()
-            if (dek != null) {
-                val hmacSignature =
-                    buildApiCredentialsIdentityHmacSignature(
-                        provider = provider,
-                        baseUrl = normalizedBaseUrl,
-                        apiKey = resolvedApiKey,
-                        dek = dek,
-                    )
-                apiCredentialsDao.getByApiKeySignature(hmacSignature)?.let { return domainDelegate.toDomain(it, null) }
-            }
-            val legacySignature =
-                buildApiCredentialsIdentitySignature(
-                    provider = provider,
-                    baseUrl = normalizedBaseUrl,
-                    apiKey = resolvedApiKey,
-                )
-            return apiCredentialsDao.getByApiKeySignature(legacySignature)?.let { domainDelegate.toDomain(it, null) }
+            // ENC-557/Chomp: one domain identity helper owns matching; this
+            // class only fetches by alias and converts to domain. Key
+            // material never participates.
+            val identity = credentialIdentity(provider, baseUrl, identityAlias) ?: return null
+            val entity = apiCredentialsDao.getByCredentialAlias(identity.alias) ?: return null
+            val domain = domainDelegate.toDomain(entity, null)
+            return domain.takeIf { it.matchesIdentity(identity) }
         }
 
         override suspend fun deleteCredentials(id: ApiCredentialsId) {

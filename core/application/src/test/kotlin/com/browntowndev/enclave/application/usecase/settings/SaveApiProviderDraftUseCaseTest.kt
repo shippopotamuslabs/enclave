@@ -57,8 +57,9 @@ class SaveApiProviderDraftUseCaseTest {
         runTest {
             val credId1 = ApiCredentialsId("1")
             val credId99 = ApiCredentialsId("99")
-            // An existing xAI asset whose stored key differs from the draft's key, so
-            // findMatchingCredentials must not link the draft to it.
+            // An existing xAI asset under a different credential alias, so
+            // findMatchingCredentials must not link the draft to it (ENC-557:
+            // alias identity only; the draft's stored key no longer matters).
             apiModelRepository.seedCredentials(
                 listOf(
                     ApiCredentials(
@@ -93,8 +94,8 @@ class SaveApiProviderDraftUseCaseTest {
     fun `SCN-USECASE-SAVE-ASSET-002 Link Existing Credential Without Model Match`() =
         runTest {
             val credId42 = ApiCredentialsId("42")
-            // The existing credential's stored key matches the draft's key, so the draft
-            // links to it instead of saving new credentials.
+            // The draft carries the existing credential's alias, so it links to
+            // that credential instead of saving new credentials (ENC-557).
             apiModelRepository.seedCredentials(
                 listOf(
                     ApiCredentials(
@@ -124,7 +125,7 @@ class SaveApiProviderDraftUseCaseTest {
                         displayName = "New xAI",
                         provider = ApiProvider.XAI,
                         baseUrl = ApiProvider.XAI.defaultBaseUrl(),
-                        credentialAlias = "",
+                        credentialAlias = "existing-xai",
                         apiKey = "xai-key",
                     ),
                 ).getOrThrow()
