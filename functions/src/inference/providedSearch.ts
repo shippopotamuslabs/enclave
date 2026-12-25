@@ -386,8 +386,8 @@ export async function handleProvidedSearchRequest(
         notConfiguredCode: 'search_not_configured',
         notConfiguredMessage: 'Search is not configured.',
         getSecret: (d) => d.secrets[operation.secretKind](),
-        validateProvided: (body) => operation.validate(body),
-        validateByok: (body) => operation.validate(body),
+        validateProvided: async (body) => operation.validate(body),
+        validateByok: async (body) => operation.validate(body),
         chargeMicroUsd: () => operation.costMicroUsd,
         byokProviderIdFor: () => operation.byokProviderId,
         runProvided: (d, uid, validated, secret) =>

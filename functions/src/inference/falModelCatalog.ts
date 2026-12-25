@@ -21,7 +21,7 @@ import {
 } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
 import { isValidCredentialId } from './credentialId';
-import { FAL_API_KEY_SECRET, isValidFalModelId } from './providedMedia';
+import { FAL_API_KEY_SECRET, isValidFalModelId } from './falMediaShared';
 import { secretValue } from './providedPipeline';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 

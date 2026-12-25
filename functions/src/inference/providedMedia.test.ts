@@ -300,6 +300,14 @@ async function expectNoLedger(deps: TestDeps): Promise<void> {
     expect(await deps.repo.getSummary('alice', PERIOD_KEY)).to.equal(undefined);
 }
 
+/** ENC-1101 slice 6: shared 400/no-meter shape for Provided pricing rejections. */
+async function expectInvalidRequestNoMeter(deps: TestDeps, res: FakeResponse): Promise<void> {
+    expect(res.statusCode).to.equal(400);
+    expect(res.errorBody().error.code).to.equal('invalid_request');
+    expect(deps.upstreamCalls).to.have.length(0);
+    await expectNoLedger(deps);
+}
+
 /** ENC-1101: expected charge comes from the mock pricing blob, never a flat constant. */
 function pricedUnitCostMicroUsd(model: string, kind: FalPricingKind): number {
     const unitCostMicroUsd = unitPriceMicroUsdForEntry(DEFAULT_PRICING_ENTRIES[model], kind);
@@ -489,6 +497,8 @@ describe('providedMedia Provided gates', () => {
         }
         expect(deps.upstreamCalls).to.have.length(0);
         await expectNoLedger(deps);
+        // Count/duration validation runs before price resolution.
+        expect(deps.resolverCalls).to.have.length(0);
     });
 
     it('503 media_not_configured when the fal secret is unset or empty', async () => {
@@ -555,10 +565,7 @@ describe('providedMedia per-model pricing (ENC-1101)', () => {
                 testCase.operationId,
                 request({ model: testCase.model, prompt: 'a test prompt' }),
             );
-            expect(res.statusCode, testCase.label).to.equal(400);
-            expect(res.errorBody().error.code, testCase.label).to.equal('invalid_request');
-            expect(deps.upstreamCalls, testCase.label).to.have.length(0);
-            await expectNoLedger(deps);
+            await expectInvalidRequestNoMeter(deps, res);
         }
     });
 
@@ -620,10 +627,7 @@ describe('providedMedia per-model pricing (ENC-1101)', () => {
                 testCase.operationId,
                 request({ model: testCase.model, prompt: 'a test prompt' }),
             );
-            expect(res.statusCode, testCase.model).to.equal(400);
-            expect(res.errorBody().error.code, testCase.model).to.equal('invalid_request');
-            expect(deps.upstreamCalls, testCase.model).to.have.length(0);
-            await expectNoLedger(deps);
+            await expectInvalidRequestNoMeter(deps, res);
         }
     });
 
@@ -634,10 +638,7 @@ describe('providedMedia per-model pricing (ENC-1101)', () => {
             'fal_image',
             request({ model: 'fal-ai/img-eur', prompt: 'a red square' }),
         );
-        expect(res.statusCode).to.equal(400);
-        expect(res.errorBody().error.code).to.equal('invalid_request');
-        expect(deps.upstreamCalls).to.have.length(0);
-        await expectNoLedger(deps);
+        await expectInvalidRequestNoMeter(deps, res);
     });
 
     it('400 before reserve or upstream when no pricing blob exists (cold start)', async () => {
@@ -650,10 +651,7 @@ describe('providedMedia per-model pricing (ENC-1101)', () => {
             'fal_image',
             request({ model: 'fal-ai/flux-pro/kontext', prompt: 'a red square' }),
         );
-        expect(res.statusCode).to.equal(400);
-        expect(res.errorBody().error.code).to.equal('invalid_request');
-        expect(deps.upstreamCalls).to.have.length(0);
-        await expectNoLedger(deps);
+        await expectInvalidRequestNoMeter(deps, res);
     });
 
     it('BYOK branch never consults the pricing resolver', async () => {

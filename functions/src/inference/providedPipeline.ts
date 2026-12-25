@@ -69,10 +69,11 @@ export interface ProvidedPipelineConfig<D extends ProvidedPipelineDeps, V> {
     notConfiguredCode: string;
     notConfiguredMessage: string;
     getSecret: (deps: D) => string | undefined;
-    // Validators may be async (ENC-1101 media pricing resolves
-    // against the cached pricing blob); sync validators stay valid.
-    validateProvided: (body: Record<string, unknown> | undefined) => V | undefined | Promise<V | undefined>;
-    validateByok: (body: Record<string, unknown> | undefined) => V | undefined | Promise<V | undefined>;
+    // Validators are async (ENC-1101 media pricing resolves
+    // against the cached pricing blob); sync validators wrap in
+    // async arrows at the config sites.
+    validateProvided: (body: Record<string, unknown> | undefined) => Promise<V | undefined>;
+    validateByok: (body: Record<string, unknown> | undefined) => Promise<V | undefined>;
     chargeMicroUsd: (validated: V) => number;
     /** Vault provider id the BYOK branch must match for this request. */
     byokProviderIdFor: (validated: V) => string;

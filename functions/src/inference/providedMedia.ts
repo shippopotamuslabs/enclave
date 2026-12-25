@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
-import { defineSecret } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import {
     assertUserEntitled,
@@ -26,8 +25,10 @@ import {
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore, isRecord } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
+import { FAL_API_KEY_SECRET, isValidFalModelId } from './falMediaShared';
 import type { FalMediaPricingResolver } from './falPricingBuilder';
 import type { FalPricingKind } from './falPricingStore';
+import { getDefaultFalPricingResolver } from './providedFalPricing';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 import { UsageLedgerRepository } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
@@ -89,11 +90,6 @@ import {
  * The secret value is a placeholder until it is created and filled
  * in GCP Secret Manager (Sean, 2026-12-22 direction).
  */
-const falApiKey = defineSecret('FAL_API_KEY');
-
-export const FAL_API_KEY_SECRET = falApiKey;
-
-const MAX_MODEL_CHARS = 256;
 const MAX_PROMPT_CHARS = 10_000;
 // Mirrors Android `ImageGenerationSettings.MAX_GENERATION_COUNT`.
 const MAX_IMAGES_PER_CALL = 10;
@@ -101,11 +97,6 @@ const MAX_IMAGES_PER_CALL = 10;
 // tokens (`"auto"`, `"8s"`) are forwarded after a shape check.
 const MAX_VIDEO_DURATION_SECONDS = 60;
 const MAX_DURATION_TOKEN_CHARS = 32;
-// fal model ids are slash-separated paths (`fal-ai/flux-pro/kontext`,
-// `bytedance/seedance-2.0`). The server builds the queue-submit URL
-// from the model id, so the shape is validated strictly: no scheme,
-// query, traversal, or empty segments can reach the URL join.
-const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~/-]*$/;
 
 interface ProvidedMediaOperation {
     kind: FalPricingKind;
@@ -163,18 +154,6 @@ interface MediaProviderRunner {
         logCtx: { uid: string; operationId: string },
         params: MediaGenerationParams,
     ): Promise<MediaGenerationOutcome>;
-}
-
-export function isValidFalModelId(model: string): boolean {
-    if (model.length === 0 || model.length > MAX_MODEL_CHARS) {
-        return false;
-    }
-    if (!MODEL_ID_PATTERN.test(model)) {
-        return false;
-    }
-    return model
-        .split('/')
-        .every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
 interface ValidatedMediaParams {
@@ -237,7 +216,12 @@ function isValidDuration(value: unknown): boolean {
 interface MediaParamsShape {
     provider: ByokMediaProviderId;
     model: string;
+    kind: FalPricingKind;
     forwardBody: Record<string, unknown>;
+    /** Raw caller `num_images` (image operations), validated in phase 2. */
+    numImages: unknown;
+    /** Raw caller `duration` (video operations), validated in phase 2. */
+    duration: unknown;
 }
 
 function validateMediaShape(
@@ -271,38 +255,49 @@ function validateMediaShape(
         model: _modelField,
         ...forwardBody
     } = body;
-    return { provider: operation.providerId, model, forwardBody };
+    return {
+        provider: operation.providerId,
+        model,
+        kind: operation.kind,
+        forwardBody,
+        numImages: body.num_images,
+        duration: body.duration,
+    };
 }
 
-function applyValidatedCountAndDuration(
-    body: Record<string, unknown> | undefined,
-    operationId: ProvidedMediaOperationId,
-    shape: MediaParamsShape,
-    unitCostMicroUsd: number | undefined,
-): ValidatedMediaParams | undefined {
-    const operation: ProvidedMediaOperation = PROVIDED_MEDIA_OPERATIONS[operationId];
-    if (!body) {
+type MediaCountValidation =
+    | { kind: 'image'; count: number }
+    | { kind: 'video' };
+
+/** Pure phase-2a check: count/duration validity from the shape alone. Runs before any price resolution. */
+function validateCountAndDuration(shape: MediaParamsShape): MediaCountValidation | undefined {
+    if (shape.kind === 'image') {
+        const count = validatedImageCount(shape.numImages);
+        return count === undefined ? undefined : { kind: 'image', count };
+    }
+    if (shape.duration !== undefined && !isValidDuration(shape.duration)) {
         return undefined;
     }
+    return { kind: 'video' };
+}
+
+/** Phase 2b: build the validated params with a fresh forward body; never mutates the shape. */
+function finishMediaParams(
+    shape: MediaParamsShape,
+    validation: MediaCountValidation,
+    unitCostMicroUsd: number | undefined,
+): ValidatedMediaParams {
+    const forwardBody = { ...shape.forwardBody };
     let costMicroUsd = 0;
-    if (operation.kind === 'image') {
-        const count = validatedImageCount(body.num_images);
-        if (count === undefined) {
-            return undefined;
-        }
-        shape.forwardBody.num_images = count;
+    if (validation.kind === 'image') {
+        forwardBody.num_images = validation.count;
         if (unitCostMicroUsd !== undefined) {
-            costMicroUsd = unitCostMicroUsd * count;
+            costMicroUsd = unitCostMicroUsd * validation.count;
         }
-    } else {
-        if (body.duration !== undefined && !isValidDuration(body.duration)) {
-            return undefined;
-        }
-        if (unitCostMicroUsd !== undefined) {
-            costMicroUsd = unitCostMicroUsd;
-        }
+    } else if (unitCostMicroUsd !== undefined) {
+        costMicroUsd = unitCostMicroUsd;
     }
-    return { provider: shape.provider, model: shape.model, forwardBody: shape.forwardBody, costMicroUsd };
+    return { provider: shape.provider, model: shape.model, forwardBody, costMicroUsd };
 }
 
 /** BYOK branch: free-form models, unmetered — the pricing resolver is never consulted. */
@@ -314,13 +309,15 @@ function validateByokMediaParams(
     if (!shape) {
         return undefined;
     }
-    return applyValidatedCountAndDuration(body, operationId, shape, undefined);
+    const validation = validateCountAndDuration(shape);
+    return validation === undefined ? undefined : finishMediaParams(shape, validation, undefined);
 }
 
 /**
  * ENC-1101 Provided branch: the unit price comes from the live
  * Fal pricing cache via the resolver, never a stored or flat
- * rate. An unpriced model, a cross-operation mismatch, a
+ * rate. Count/duration validation runs before the resolver is
+ * consulted. An unpriced model, a cross-operation mismatch, a
  * non-USD price, an unmappable billing unit, or a missing cache
  * blob all resolve to undefined and fail closed here, so the
  * pipeline answers 400 before any reserve or upstream call.
@@ -334,12 +331,15 @@ async function validateProvidedMediaParams(
     if (!shape) {
         return undefined;
     }
-    const operation: ProvidedMediaOperation = PROVIDED_MEDIA_OPERATIONS[operationId];
-    const unitCostMicroUsd = await pricingResolver.resolveUnitPriceMicroUsd(shape.model, operation.kind);
+    const validation = validateCountAndDuration(shape);
+    if (validation === undefined) {
+        return undefined;
+    }
+    const unitCostMicroUsd = await pricingResolver.resolveUnitPriceMicroUsd(shape.model, shape.kind);
     if (unitCostMicroUsd === undefined) {
         return undefined;
     }
-    return applyValidatedCountAndDuration(body, operationId, shape, unitCostMicroUsd);
+    return finishMediaParams(shape, validation, unitCostMicroUsd);
 }
 
 // ---------------------------------------------------------------------------
@@ -875,7 +875,7 @@ export async function handleProvidedMediaRequest(
         notConfiguredMessage: 'Media generation is not configured.',
         getSecret: (d) => d.getProviderApiKey(),
         validateProvided: (body) => validateProvidedMediaParams(body, operationId, deps.pricingResolver),
-        validateByok: (body) => validateByokMediaParams(body, operationId),
+        validateByok: async (body) => validateByokMediaParams(body, operationId),
         chargeMicroUsd: (validated) => validated.costMicroUsd,
         byokProviderIdFor: (validated) => validated.provider,
         runProvided: async (d, uid, validated, secret) => {
@@ -895,10 +895,11 @@ export async function handleProvidedMediaRequest(
     });
 }
 
-function defaultProvidedMediaDeps(): Omit<ProvidedMediaDeps, 'pricingResolver'> {
+function defaultProvidedMediaDeps(): ProvidedMediaDeps {
     return {
         verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: (uid) => assertUserEntitled(uid),
+        pricingResolver: getDefaultFalPricingResolver(),
         rateLimiter: {
             assertAndRecord: (uid, nowMs) =>
                 enforceCallableRateLimit(uid, INFERENCE_PROXY_RATE_LIMIT, nowMs),
@@ -906,7 +907,7 @@ function defaultProvidedMediaDeps(): Omit<ProvidedMediaDeps, 'pricingResolver'> 
         repo: createFirestoreUsageLedgerRepository(admin.firestore()),
         getEntitlementDocs,
         upstreamFetch: fetch,
-        getProviderApiKey: () => secretValue(falApiKey),
+        getProviderApiKey: () => secretValue(FAL_API_KEY_SECRET),
         nowMs: () => Date.now(),
         newReservationId: () => randomUUID(),
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -937,21 +938,14 @@ function makeProvidedMediaFunction(operationId: ProvidedMediaOperationId) {
             region: 'us-central1',
             invoker: 'public',
             serviceAccount: LEDGER_API_SERVICE_ACCOUNT,
-            secrets: [falApiKey],
+            secrets: [FAL_API_KEY_SECRET],
             timeoutSeconds: 900,
         },
         async (req, res) => {
-            // Lazy load (ENC-1101): `providedFalPricing.ts` imports
-            // `falModelCatalog.ts`, which imports this module for
-            // the shared secret and model-id validator. A static
-            // import would cycle at module init; by request time
-            // this module is fully initialized and the pricing
-            // wiring module is memoized by the loader.
-            const { getDefaultFalPricingResolver } = await import('./providedFalPricing.js');
             await handleProvidedMediaRequest(
                 req as unknown as HttpProxyRequestLike,
                 res as unknown as HttpProxyResponseLike,
-                { ...defaultProvidedMediaDeps(), pricingResolver: getDefaultFalPricingResolver() },
+                defaultProvidedMediaDeps(),
                 operationId,
             );
         },
