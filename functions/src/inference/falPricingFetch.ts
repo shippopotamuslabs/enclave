@@ -1,5 +1,6 @@
 import { isRecord, nonNegativeFiniteNumber } from './byokShared';
 import { byokMediaAuthHeader } from './byokProviderMatrix';
+import { readBoundedErrorSnippet } from './falMediaShared';
 
 /**
  * ENC-1101: Fal pricing API fetch and payload parsing.
@@ -20,6 +21,7 @@ const PRICING_UPSTREAM_TIMEOUT_MS = 30_000;
 const PRICING_RETRY_BASE_MS = 250;
 const PRICING_RETRY_MAX_MS = 5_000;
 const PRICING_MAX_RETRIES_CAP = 5;
+const PRICING_ERROR_BODY_SNIPPET_MAX_CHARS = 1_000;
 
 /**
  * Sanitizes a retry count so the retry loop always terminates:
@@ -187,6 +189,13 @@ export function normalizeFalPricingPayload(payload: unknown): Map<string, Parsed
     return undefined;
 }
 
+/** Typed upstream-error cause carried on terminal pricing batch errors (ENC-1101). */
+export interface FalPricingUpstreamCause {
+    status: number;
+    body: string | undefined;
+    endpointIdCount: number;
+}
+
 export type FalPricingBatchOutcome =
     | { kind: 'ok'; entries: Map<string, ParsedFalPricingEntry> }
     | { kind: 'error'; status: number; cause?: unknown };
@@ -231,17 +240,28 @@ export async function fetchPricingBatchWithRetry(
 
         if (upstream.status === 429 || upstream.status >= 500) {
             const retryAfter = upstream.headers.get('retry-after');
-            await cancelBodySafely(upstream);
             if (attempt < retries) {
+                await cancelBodySafely(upstream);
                 await sleep(retryDelayMs(attempt, retryAfter));
                 continue;
             }
-            return { kind: 'error', status: upstream.status };
+            const snippet = await readBoundedErrorSnippet(upstream, PRICING_ERROR_BODY_SNIPPET_MAX_CHARS);
+            const cause: FalPricingUpstreamCause = {
+                status: upstream.status,
+                body: snippet,
+                endpointIdCount: endpointIds.length,
+            };
+            return { kind: 'error', status: upstream.status, cause };
         }
 
         if (upstream.status < 200 || upstream.status >= 300) {
-            await cancelBodySafely(upstream);
-            return { kind: 'error', status: upstream.status };
+            const snippet = await readBoundedErrorSnippet(upstream, PRICING_ERROR_BODY_SNIPPET_MAX_CHARS);
+            const cause: FalPricingUpstreamCause = {
+                status: upstream.status,
+                body: snippet,
+                endpointIdCount: endpointIds.length,
+            };
+            return { kind: 'error', status: upstream.status, cause };
         }
 
         let payload: unknown;
