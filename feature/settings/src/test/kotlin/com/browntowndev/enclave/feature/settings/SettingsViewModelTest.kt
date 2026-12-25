@@ -337,6 +337,7 @@ class SettingsViewModelTest {
                     adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                     startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                 ),
+                recordAccountPresenceChoiceUseCase = com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase(com.browntowndev.enclave.core.testing.FakeSettingsPort()),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)

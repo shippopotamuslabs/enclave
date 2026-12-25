@@ -27,6 +27,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
@@ -91,6 +92,7 @@ class LogoutUseCaseTest {
             liveCatalogPort,
             ByokEnabledModelsGuard(byokEnabledModelsPort),
             LocalEnabledModelsGuard(localEnabledModelsPort),
+            FakeSettingsPort(),
         )
 
     @Test
@@ -187,6 +189,7 @@ class LogoutUseCaseTest {
                     liveCatalogPort,
                     ByokEnabledModelsGuard(byokEnabledModelsPort),
                     LocalEnabledModelsGuard(localEnabledModelsPort),
+                    FakeSettingsPort(),
                 )
 
             val result = useCase()

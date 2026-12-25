@@ -89,6 +89,8 @@ class OnboardingViewModel
             get() = connectionDeps.fetchApiProviderModelDetailUseCase
         internal val loginWithGoogleUseCase: com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
             get() = accountDeps.loginWithGoogleUseCase
+        internal val recordAccountPresenceChoiceUseCase: com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase
+            get() = accountDeps.recordAccountPresenceChoiceUseCase
         internal val observeEntitlementStateUseCase: com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
             get() = accountDeps.observeEntitlementStateUseCase
         internal val vmScope: CoroutineScope

@@ -59,6 +59,7 @@ class SettingsVaultReauthCharacterizationTest {
                         adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                         startInitialSyncUseCase = startInitialSyncUseCase,
                     ),
+                recordAccountPresenceChoiceUseCase = com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase(com.browntowndev.enclave.core.testing.FakeSettingsPort()),
             )
     }
 

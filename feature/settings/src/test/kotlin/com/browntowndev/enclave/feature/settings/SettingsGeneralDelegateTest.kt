@@ -55,6 +55,7 @@ class SettingsGeneralDelegateTest {
                         adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                         startInitialSyncUseCase = startInitialSyncUseCase,
                     ),
+                recordAccountPresenceChoiceUseCase = com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase(com.browntowndev.enclave.core.testing.FakeSettingsPort()),
             )
     }
 
@@ -305,6 +306,7 @@ class SettingsGeneralDelegateTest {
                             adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                             startInitialSyncUseCase = realStartUseCase,
                         ),
+                    recordAccountPresenceChoiceUseCase = com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase(com.browntowndev.enclave.core.testing.FakeSettingsPort()),
                 )
 
             detectVaultReconciliationStateUseCase.result =

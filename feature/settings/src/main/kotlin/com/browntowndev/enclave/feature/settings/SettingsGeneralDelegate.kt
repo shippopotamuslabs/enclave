@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
@@ -8,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
@@ -39,6 +41,7 @@ internal class SettingsGeneralDelegate
         private val authUseCases: SettingsAuthUseCases,
         private val errorHandler: ViewModelErrorHandler,
         private val vaultReconciler: VaultReconciler,
+        private val recordAccountPresenceChoiceUseCase: RecordAccountPresenceChoiceUseCase,
     ) {
         internal var pendingCloudClobberPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
 
@@ -143,6 +146,7 @@ internal class SettingsGeneralDelegate
                 ),
             ) {
                 authUseCases.loginWithGoogle().getOrThrow()
+                recordAccountPresenceChoiceUseCase(AccountPresenceChoice.SignedIn)
                 pendingCloudClobberPayload = null
                 // Drop any in-memory DEK and stop listening before the re-auth sheet opens,
                 // so Application-level auth listeners cannot sync with a stale local key

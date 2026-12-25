@@ -58,6 +58,7 @@ class OssLicensesBottomSheetTest {
                             adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(),
                             startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                         ),
+                    recordAccountPresenceChoiceUseCase = com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase(com.browntowndev.enclave.core.testing.FakeSettingsPort()),
                 )
             sheetVisibility = MutableStateFlow(SheetVisibilityState())
         }
@@ -537,6 +538,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                 startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
             ),
+            recordAccountPresenceChoiceUseCase = com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase(com.browntowndev.enclave.core.testing.FakeSettingsPort()),
         )
 
     val localModelAssetUiMapper = LocalModelAssetUiMapper()

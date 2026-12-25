@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.model.config.byokSearchPresence
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
@@ -28,7 +29,7 @@ import org.junit.jupiter.api.Assertions
  * the readable `onboardingCompleted`/`ageConfirmed` vars). The
  * testFixtures copy was deleted so the two cannot drift apart again.
  */
-// ENC-943 (TooManyFunctions, 26 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 27 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 class FakeSettingsPort(
     initial: SettingsData = SettingsData(),
@@ -214,6 +215,10 @@ class FakeSettingsPort(
     override suspend fun updateOnboardingCompleted(completed: Boolean) {
         onboardingCompleted = completed
         mutate { it.copy(onboardingCompleted = completed) }
+    }
+
+    override suspend fun updateAccountPresenceChoice(choice: AccountPresenceChoice) {
+        mutate { it.copy(accountPresenceChoice = choice) }
     }
 
     override suspend fun updateAgeConfirmed(confirmed: Boolean) {

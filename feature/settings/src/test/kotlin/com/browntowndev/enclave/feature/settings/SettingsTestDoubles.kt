@@ -1066,6 +1066,7 @@ class FakeLogoutUseCase :
         com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
         ByokEnabledModelsGuard(FakeByokEnabledModelsPort()),
         LocalEnabledModelsGuard(FakeLocalEnabledModelsPort()),
+        FakeSettingsPort(),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)

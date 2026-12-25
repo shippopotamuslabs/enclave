@@ -43,6 +43,7 @@ private fun OnboardingScreenPreview(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onSignInWithGoogle = {},
+            onContinueWithoutAccount = {},
             onSubscribeClick = {},
             onRefreshEntitlement = {},
             onCompleteOnboarding = {},

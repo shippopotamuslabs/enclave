@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardin
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -437,6 +438,7 @@ class OnboardingViewModelTest {
         OnboardingAccountDeps(
             loginWithGoogleUseCase = LoginWithGoogleUseCase(fakeAuthManager),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(fakeEntitlementPort),
+            recordAccountPresenceChoiceUseCase = RecordAccountPresenceChoiceUseCase(fakeSettingsRepository),
         )
 
     private fun createViewModelWithFlowMode(flowMode: OnboardingFlowMode): OnboardingViewModel {

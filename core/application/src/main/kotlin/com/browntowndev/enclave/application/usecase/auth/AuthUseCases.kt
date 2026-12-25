@@ -10,6 +10,8 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
@@ -54,10 +56,12 @@ open class LogoutUseCase
         private val liveCatalogPort: LiveProvidedCatalogPort,
         private val byokEnabledModelsGuard: ByokEnabledModelsGuard,
         private val localEnabledModelsGuard: LocalEnabledModelsGuard,
+        private val settingsPort: SettingsPort,
     ) {
         open suspend operator fun invoke(): Result<Unit> {
             val result = authManager.signOut()
             if (result.isSuccess) {
+                settingsPort.updateAccountPresenceChoice(AccountPresenceChoice.NoAccount)
                 clearLocalAccountState(
                     cleanupRepository = cleanupRepository,
                     cloudSyncPort = cloudSyncPort,
