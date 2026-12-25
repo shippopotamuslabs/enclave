@@ -31,6 +31,7 @@ fun OnboardingScreen(
     ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
     onSignInWithGoogle: () -> Unit,
+    onContinueWithoutAccount: () -> Unit,
     onSubscribeClick: () -> Unit,
     onRefreshEntitlement: () -> Unit,
     onCompleteOnboarding: () -> Unit,
@@ -53,7 +54,8 @@ fun OnboardingScreen(
             onTosReviewedChange = onTosReviewedChange, onTosAcceptedChange = onTosAcceptedChange,
             onNextStep = onNextStep, onPreviousStep = onPreviousStep,
             onCompleteOnboarding = onCompleteOnboarding,
-            onSignInWithGoogle = onSignInWithGoogle, onSubscribeClick = onSubscribeClick,
+            onSignInWithGoogle = onSignInWithGoogle, onContinueWithoutAccount = onContinueWithoutAccount,
+            onSubscribeClick = onSubscribeClick,
             onRefreshEntitlement = onRefreshEntitlement,
         )
     // Sync pager to ViewModel currentStep
@@ -97,6 +99,7 @@ private class OnboardingWelcomeCallbacks(
     val onPreviousStep: () -> Unit,
     val onCompleteOnboarding: () -> Unit,
     val onSignInWithGoogle: () -> Unit,
+    val onContinueWithoutAccount: () -> Unit,
     val onSubscribeClick: () -> Unit,
     val onRefreshEntitlement: () -> Unit,
 )
@@ -203,7 +206,8 @@ private fun OnboardingSignInPage(
         signInState = uiState.signInState,
         signInError = uiState.signInError,
         onSignInClick = callbacks.onSignInWithGoogle,
-        onSkip = callbacks.onNextStep,
+        onContinueWithoutAccount = callbacks.onContinueWithoutAccount,
+        onNext = callbacks.onNextStep,
         onPrevious = callbacks.onPreviousStep,
         modifier = Modifier.fillMaxSize(),
     )

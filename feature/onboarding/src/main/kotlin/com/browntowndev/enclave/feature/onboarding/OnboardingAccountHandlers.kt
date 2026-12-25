@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.onboarding
 
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +94,34 @@ fun OnboardingViewModel.onSignInWithGoogle() {
                     signInState = OnboardingSignInUi.SIGNED_OUT,
                     signInError = "Sign-in failed. Please try again.",
                 )
+            }
+        }
+    }
+}
+
+fun OnboardingViewModel.onContinueWithoutAccount() {
+    if (uiState.value.signInState == OnboardingSignInUi.SIGNING_IN) return
+    vmScope.launch {
+        try {
+            recordAccountPresenceChoiceUseCase(AccountPresenceChoice.NoAccount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorHandler.handleExpected(
+                operationName = "onboarding.continueWithoutAccount",
+                userMessage = "",
+                cause = e,
+            )
+            mutableUiStateFlow().update { state ->
+                state.copy(signInError = "Could not save your choice. Please try again.")
+            }
+            return@launch
+        }
+        mutableUiStateFlow().update { state ->
+            if (state.currentStep == OnboardingViewModel.SIGN_IN_STEP) {
+                state.copy(currentStep = OnboardingViewModel.COMPLETION_STEP)
+            } else {
+                state
             }
         }
     }

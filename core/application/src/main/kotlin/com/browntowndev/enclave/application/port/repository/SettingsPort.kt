@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.port.repository
 
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
@@ -27,6 +28,7 @@ data class SettingsData(
     val showSearchProviderSwitchAlert: Boolean = true,
     val backgroundInferenceEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
+    val accountPresenceChoice: AccountPresenceChoice? = null,
     val ageConfirmed: Boolean = false,
     val automaticErrorTrackingEnabled: Boolean = false,
     val cacConfig: CacConfig = CacConfig(),
@@ -103,6 +105,8 @@ interface SettingsPort {
     suspend fun updateBackgroundInferenceEnabled(enabled: Boolean)
 
     suspend fun updateOnboardingCompleted(completed: Boolean)
+
+    suspend fun updateAccountPresenceChoice(choice: AccountPresenceChoice)
 
     suspend fun updateAgeConfirmed(confirmed: Boolean)
 

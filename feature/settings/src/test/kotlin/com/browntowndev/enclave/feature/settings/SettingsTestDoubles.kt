@@ -1025,7 +1025,11 @@ class FakeDeleteMediaProviderUseCase : DeleteMediaProviderUseCase(FakeMediaProvi
 }
 
 /** Recording [LoginWithGoogleUseCase] fake (ENC-28). */
-class FakeLoginWithGoogleUseCase : LoginWithGoogleUseCase(FakeAuthManager()) {
+class FakeLoginWithGoogleUseCase :
+    LoginWithGoogleUseCase(
+        FakeAuthManager(),
+        com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase(FakeSettingsPort()),
+    ) {
     var callCount = 0
     var result: Result<UserProfile> =
         Result.failure(IllegalStateException("FakeLoginWithGoogleUseCase.result not set"))
@@ -1066,6 +1070,7 @@ class FakeLogoutUseCase :
         com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
         ByokEnabledModelsGuard(FakeByokEnabledModelsPort()),
         LocalEnabledModelsGuard(FakeLocalEnabledModelsPort()),
+        FakeSettingsPort(),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)

@@ -10,6 +10,9 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
@@ -27,6 +30,7 @@ open class LoginWithGoogleUseCase
     @Inject
     constructor(
         private val authManager: AuthManagerPort,
+        private val recordAccountPresenceChoiceUseCase: RecordAccountPresenceChoiceUseCase,
     ) {
         companion object {
             const val VAULT_VERIFICATION_MAGIC_STRING = "VERIFY_ZK_VAULT_v1"
@@ -34,6 +38,10 @@ open class LoginWithGoogleUseCase
 
         open suspend operator fun invoke(): Result<UserProfile> {
             val authResult = authManager.signInWithGoogle()
+            if (authResult.isSuccess) {
+                // Best-effort: settled authenticated auth derives SignedIn without the choice.
+                suspendRunCatching { recordAccountPresenceChoiceUseCase(AccountPresenceChoice.SignedIn) }
+            }
             return authResult
         }
     }
@@ -54,6 +62,7 @@ open class LogoutUseCase
         private val liveCatalogPort: LiveProvidedCatalogPort,
         private val byokEnabledModelsGuard: ByokEnabledModelsGuard,
         private val localEnabledModelsGuard: LocalEnabledModelsGuard,
+        private val settingsPort: SettingsPort,
     ) {
         open suspend operator fun invoke(): Result<Unit> {
             val result = authManager.signOut()
@@ -70,6 +79,8 @@ open class LogoutUseCase
                     byokEnabledModelsGuard = byokEnabledModelsGuard,
                     localEnabledModelsGuard = localEnabledModelsGuard,
                 )
+                // Best-effort after teardown: settled unauthenticated auth derives NoAccount without the choice.
+                suspendRunCatching { settingsPort.updateAccountPresenceChoice(AccountPresenceChoice.NoAccount) }
             }
             return result
         }

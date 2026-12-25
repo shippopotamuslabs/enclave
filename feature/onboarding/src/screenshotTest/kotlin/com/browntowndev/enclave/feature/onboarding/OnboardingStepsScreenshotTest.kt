@@ -289,7 +289,8 @@ private fun OnboardingSignInSample() {
             signInState = OnboardingSignInUi.SIGNED_OUT,
             signInError = null,
             onSignInClick = {},
-            onSkip = {},
+            onContinueWithoutAccount = {},
+            onNext = {},
             onPrevious = {},
         )
     }

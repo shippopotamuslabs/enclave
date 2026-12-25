@@ -27,13 +27,17 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -78,6 +82,7 @@ class LogoutUseCaseTest {
             LocalEnabledModelsState(enabledConfigIds = setOf("cfg-loc-1"), isSeeded = true),
         )
     private val liveCatalogPort = FakeLiveProvidedCatalogPort()
+    private val settingsPort = FakeSettingsPort()
     private val logoutUseCase =
         LogoutUseCase(
             authManager,
@@ -91,6 +96,7 @@ class LogoutUseCaseTest {
             liveCatalogPort,
             ByokEnabledModelsGuard(byokEnabledModelsPort),
             LocalEnabledModelsGuard(localEnabledModelsPort),
+            settingsPort,
         )
 
     @Test
@@ -117,6 +123,24 @@ class LogoutUseCaseTest {
             assertEquals(ByokEnabledModelsState(), byokEnabledModelsPort.getState())
             assertEquals(LocalEnabledModelsState(), localEnabledModelsPort.getState())
             assertEquals(1, liveCatalogPort.clearCalls)
+            assertEquals(
+                AccountPresenceChoice.NoAccount,
+                settingsPort.settingsFlow.first().accountPresenceChoice,
+            )
+        }
+
+    @Test
+    fun `invoke still completes teardown when presence recording throws`() =
+        runTest {
+            authManager.signOutResult = Result.success(Unit)
+            settingsPort.shouldThrowOnUpdateAccountPresenceChoice = true
+
+            val result = logoutUseCase()
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, cryptoManager.clearKeyCallCount)
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
+            assertNull(settingsPort.settingsFlow.first().accountPresenceChoice)
         }
 
     @Test
@@ -155,6 +179,7 @@ class LogoutUseCaseTest {
                 EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
                 enabledModelsPort.getState(),
             )
+            assertNull(settingsPort.settingsFlow.first().accountPresenceChoice)
         }
 
     @Test
@@ -187,6 +212,7 @@ class LogoutUseCaseTest {
                     liveCatalogPort,
                     ByokEnabledModelsGuard(byokEnabledModelsPort),
                     LocalEnabledModelsGuard(localEnabledModelsPort),
+                    settingsPort,
                 )
 
             val result = useCase()

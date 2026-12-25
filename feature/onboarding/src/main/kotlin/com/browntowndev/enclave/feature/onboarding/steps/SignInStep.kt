@@ -33,7 +33,8 @@ fun SignInStep(
     signInState: OnboardingSignInUi,
     signInError: String?,
     onSignInClick: () -> Unit,
-    onSkip: () -> Unit,
+    onContinueWithoutAccount: () -> Unit,
+    onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -54,7 +55,8 @@ fun SignInStep(
         }
         SignInBottomBar(
             signInState = signInState,
-            onSkip = onSkip,
+            onContinueWithoutAccount = onContinueWithoutAccount,
+            onNext = onNext,
             onPrevious = onPrevious,
         )
     }
@@ -138,7 +140,8 @@ private fun SignInBody(
 @Composable
 private fun SignInBottomBar(
     signInState: OnboardingSignInUi,
-    onSkip: () -> Unit,
+    onContinueWithoutAccount: () -> Unit,
+    onNext: () -> Unit,
     onPrevious: () -> Unit,
 ) {
     Row(
@@ -158,13 +161,13 @@ private fun SignInBottomBar(
         if (signInState == OnboardingSignInUi.SIGNED_IN) {
             EnclavePrimaryButton(
                 text = "CONTINUE",
-                onClick = onSkip,
+                onClick = onNext,
                 modifier = Modifier.weight(1.5f),
             )
         } else {
             EnclaveSecondaryButton(
-                text = "SKIP FOR NOW",
-                onClick = onSkip,
+                text = "Continue without an account",
+                onClick = onContinueWithoutAccount,
                 modifier = Modifier.weight(1.5f),
                 enabled = !isSigningIn,
             )
@@ -180,7 +183,8 @@ internal fun SignInStepLightPreview() {
             signInState = OnboardingSignInUi.SIGNED_OUT,
             signInError = null,
             onSignInClick = {},
-            onSkip = {},
+            onContinueWithoutAccount = {},
+            onNext = {},
             onPrevious = {},
         )
     }
@@ -194,7 +198,8 @@ internal fun SignInStepDarkPreview() {
             signInState = OnboardingSignInUi.SIGNED_IN,
             signInError = null,
             onSignInClick = {},
-            onSkip = {},
+            onContinueWithoutAccount = {},
+            onNext = {},
             onPrevious = {},
         )
     }

@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.config.ByokSearchPresence
 import com.browntowndev.enclave.domain.model.config.byokSearchPresence
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
@@ -72,6 +73,7 @@ class SettingsRepositoryImpl
             private val TRANSCRIPTION_MODE_KEY = stringPreferencesKey("settings_transcription_mode")
             private val DICTATION_STYLE_KEY = stringPreferencesKey("settings_dictation_style")
             private val ONBOARDING_COMPLETED_KEY = booleanPreferencesKey("settings_onboarding_completed")
+            private val ACCOUNT_PRESENCE_CHOICE_KEY = stringPreferencesKey("settings_account_presence_choice")
             private val AGE_CONFIRMED_KEY = booleanPreferencesKey("settings_age_confirmed")
             private val AUTOMATIC_ERROR_TRACKING_ENABLED_KEY =
                 booleanPreferencesKey(SettingsPreferenceKeys.AUTOMATIC_ERROR_TRACKING_ENABLED)
@@ -163,6 +165,14 @@ class SettingsRepositoryImpl
                         showSearchProviderSwitchAlert = preferences[SHOW_SEARCH_PROVIDER_SWITCH_ALERT_KEY] ?: true,
                         backgroundInferenceEnabled = preferences[BACKGROUND_INFERENCE_ENABLED_KEY] ?: true,
                         onboardingCompleted = preferences[ONBOARDING_COMPLETED_KEY] ?: false,
+                        accountPresenceChoice =
+                            preferences[ACCOUNT_PRESENCE_CHOICE_KEY]?.let { name ->
+                                try {
+                                    AccountPresenceChoice.valueOf(name)
+                                } catch (_: IllegalArgumentException) {
+                                    null
+                                }
+                            },
                         ageConfirmed = preferences[AGE_CONFIRMED_KEY] ?: false,
                         automaticErrorTrackingEnabled =
                             preferences[AUTOMATIC_ERROR_TRACKING_ENABLED_KEY] ?: false,
@@ -306,6 +316,12 @@ class SettingsRepositoryImpl
         override suspend fun updateOnboardingCompleted(completed: Boolean) {
             dataStore.edit { preferences ->
                 preferences[ONBOARDING_COMPLETED_KEY] = completed
+            }
+        }
+
+        override suspend fun updateAccountPresenceChoice(choice: AccountPresenceChoice) {
+            dataStore.edit { preferences ->
+                preferences[ACCOUNT_PRESENCE_CHOICE_KEY] = choice.name
             }
         }
 

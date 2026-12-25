@@ -105,7 +105,12 @@ class MainViewModelTestFixture {
             startupDeps =
                 MainStartupDeps(
                     getAuthStateUseCase = GetAuthStateUseCase(authManager),
-                    loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager),
+                    loginWithGoogleUseCase =
+                        LoginWithGoogleUseCase(
+                            authManager,
+                            com.browntowndev.enclave.application.usecase.auth
+                                .RecordAccountPresenceChoiceUseCase(settingsPort),
+                        ),
                     initializeModelsUseCase = initializeModelsUseCase,
                     resumePendingIndexingUseCase = ResumePendingIndexingUseCase(embeddingRegenerationEnqueuePort),
                     checkForAppUpdateUseCase =

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.onboarding
 
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
@@ -60,6 +61,7 @@ class OnboardingAccountDeps
     constructor(
         val loginWithGoogleUseCase: LoginWithGoogleUseCase,
         val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
+        val recordAccountPresenceChoiceUseCase: RecordAccountPresenceChoiceUseCase,
     )
 
 /** Connection-test use cases for [OnboardingViewModel] (ENC-943 grouping). */
