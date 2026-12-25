@@ -13,8 +13,9 @@ internal fun PreviewEnabledModelsPickerHost(state: EnabledModelsUiState) {
     PreviewEnabledModelsHost(state = state, overlay = {
         EnabledProviderPickerContent(
             labs = state.labs,
-            selectedLab = state.selectedLab,
-            onSelect = {},
+            selectedLabs = state.selectedLabs,
+            onToggleLab = {},
+            onSelectAllLabs = {},
             onDismiss = {},
         )
     })

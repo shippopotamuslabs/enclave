@@ -93,7 +93,7 @@ class EnabledModelsUiStateTest {
         val state =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(selectedLab = "openai"),
+                transient = EnabledModelsTransientState(selectedLabs = setOf("openai")),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -101,6 +101,58 @@ class EnabledModelsUiStateTest {
 
         assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
         assertEquals(listOf("deepseek", "google", "openai"), state.labs)
+        assertEquals(setOf("openai"), state.selectedLabs)
+    }
+
+    @Test
+    fun `lab filter keeps rows from multiple selected labs`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(selectedLabs = setOf("openai", "google")),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertEquals(
+            setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
+            state.models.map { it.id }.toSet(),
+        )
+        assertEquals(setOf("openai", "google"), state.selectedLabs)
+        // Headline counts stay unfiltered.
+        assertEquals(3, state.totalCount)
+    }
+
+    @Test
+    fun `explicit empty lab set hides all provided rows`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(selectedLabs = emptySet()),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertTrue(state.models.isEmpty())
+        assertEquals(emptySet<String>(), state.selectedLabs)
+        assertEquals(3, state.totalCount)
+    }
+
+    @Test
+    fun `null lab selection means all providers`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(selectedLabs = null),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertEquals(3, state.models.size)
+        assertEquals(setOf("deepseek", "google", "openai"), state.selectedLabs)
     }
 
     @Test
@@ -506,7 +558,7 @@ class EnabledModelsUiStateTest {
         val state =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(selectedLab = "openai"),
+                transient = EnabledModelsTransientState(selectedLabs = setOf("openai")),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -738,7 +790,7 @@ class EnabledModelsUiStateTest {
         val byLab =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(selectedLab = "deepseek", availableOnly = true),
+                transient = EnabledModelsTransientState(selectedLabs = setOf("deepseek"), availableOnly = true),
                 defaultModels = emptyList(),
                 catalog = availabilityCatalog,
                 defaultEnabledIds = defaultEnabledIds,
@@ -801,18 +853,33 @@ class EnabledModelsUiStateTest {
     }
 
     @Test
-    fun `stale selected lab absent from roster does not filter provided rows`() {
+    fun `stale labs are pruned from the effective set`() {
         val state =
             buildEnabledModelsUiState(
                 enabledState = EnabledModelsState(),
-                transient = EnabledModelsTransientState(selectedLab = "acme-gone"),
+                transient = EnabledModelsTransientState(selectedLabs = setOf("acme-gone", "openai")),
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals(null, state.selectedLab)
-        assertEquals(3, state.models.size)
+        assertEquals(setOf("openai"), state.selectedLabs)
+        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+    }
+
+    @Test
+    fun `only stale labs yield an empty effective set`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(selectedLabs = setOf("acme-gone")),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertEquals(emptySet<String>(), state.selectedLabs)
+        assertTrue(state.models.isEmpty())
     }
 
     @Test
@@ -831,7 +898,7 @@ class EnabledModelsUiStateTest {
         )
         assertEquals(
             "No models from openai.",
-            enabledModelsEmptyText(EnabledModelsUiState(selectedLab = "openai")),
+            enabledModelsEmptyText(EnabledModelsUiState(selectedLabs = setOf("openai"))),
         )
         assertEquals(
             "No models match your filters.",
@@ -842,7 +909,7 @@ class EnabledModelsUiStateTest {
         assertEquals(
             "No models match your filters.",
             enabledModelsEmptyText(
-                EnabledModelsUiState(searchQuery = "gpt", availableOnly = true, selectedLab = "openai"),
+                EnabledModelsUiState(searchQuery = "gpt", availableOnly = true, selectedLabs = setOf("openai")),
             ),
         )
     }

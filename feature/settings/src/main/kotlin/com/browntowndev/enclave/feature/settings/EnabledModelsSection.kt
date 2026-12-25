@@ -77,13 +77,20 @@ private enum class EnabledModelsActiveSheet {
 internal fun enabledModelsEmptyText(state: EnabledModelsUiState): String {
     val hasSearch = state.searchQuery.isNotBlank()
     val hasAvailableOnly = state.availableOnly
-    val hasLab = state.selectedLab != null
+    val hasLab =
+        if (state.labs.isEmpty()) {
+            state.selectedLabs.isNotEmpty()
+        } else {
+            state.selectedLabs.size != state.labs.size
+        }
     val activeFilterCount = listOf(hasSearch, hasAvailableOnly, hasLab).count { it }
     return when {
         activeFilterCount >= 2 -> "No models match your filters."
         hasSearch -> "No models match your search."
         hasAvailableOnly -> "No available models. Turn off Available only to see every model."
-        hasLab -> "No models from ${state.selectedLab}."
+        hasLab && state.selectedLabs.isEmpty() -> "No providers selected."
+        hasLab && state.selectedLabs.size == 1 -> "No models from ${state.selectedLabs.single()}."
+        hasLab -> "No models from selected providers."
         else -> "No models available."
     }
 }
@@ -95,7 +102,8 @@ internal fun enabledModelsEmptyText(state: EnabledModelsUiState): String {
 internal fun EnabledModelsList(
     state: EnabledModelsUiState,
     onSearchQueryChange: (String) -> Unit,
-    onLabChange: (String?) -> Unit,
+    onLabToggle: (String) -> Unit,
+    onSelectAllLabs: (Boolean) -> Unit,
     onSortSelection: (EnabledModelsSortOptionUi) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
@@ -110,7 +118,8 @@ internal fun EnabledModelsList(
     EnabledModelsSheets(
         state = state,
         activeSheet = activeSheet,
-        onLabChange = onLabChange,
+        onLabToggle = onLabToggle,
+        onSelectAllLabs = onSelectAllLabs,
         onSortSelection = onSortSelection,
         onDismiss = { activeSheet = null },
     )
@@ -182,22 +191,23 @@ internal fun EnabledModelsList(
     }
 }
 
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 private fun EnabledModelsSheets(
     state: EnabledModelsUiState,
     activeSheet: EnabledModelsActiveSheet?,
-    onLabChange: (String?) -> Unit,
+    onLabToggle: (String) -> Unit,
+    onSelectAllLabs: (Boolean) -> Unit,
     onSortSelection: (EnabledModelsSortOptionUi) -> Unit,
     onDismiss: () -> Unit,
 ) {
     EnabledProviderPickerIfVisible(
         show = activeSheet == EnabledModelsActiveSheet.PROVIDER,
         labs = state.labs,
-        selectedLab = state.selectedLab,
-        onSelect = { lab ->
-            onLabChange(lab)
-            onDismiss()
-        },
+        selectedLabs = state.selectedLabs,
+        onToggleLab = onLabToggle,
+        onSelectAllLabs = onSelectAllLabs,
         onDismiss = onDismiss,
     )
     EnabledModelsSortIfVisible(
@@ -249,6 +259,17 @@ private fun EnabledModelsSubsectionHeader(
     }
 }
 
+/** Provider chip label from the effective lab set (ENC-1075). */
+internal fun providerChipLabel(state: EnabledModelsUiState): String {
+    val effective = state.selectedLabs
+    return when {
+        effective.size == state.labs.size -> "All providers"
+        effective.isEmpty() -> "No providers"
+        effective.size == 1 -> effective.single()
+        else -> "${effective.size} providers"
+    }
+}
+
 // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: a holder would scatter the header controls the caller must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalLayoutApi::class)
@@ -277,8 +298,8 @@ private fun LazyListScope.enabledModelsHeaderItems(
     if (state.labs.isNotEmpty()) {
         item(key = "enabled-models-provider") {
             EnclaveFilterChip(
-                label = state.selectedLab ?: "All providers",
-                selected = state.selectedLab != null,
+                label = providerChipLabel(state),
+                selected = state.selectedLabs != state.labs.toSet(),
                 onClick = onProviderChipClick,
                 trailingIcon = {
                     Icon(

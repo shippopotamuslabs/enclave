@@ -460,7 +460,7 @@ data class EnabledModelsUiState(
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val builtAtMillis: Long? = null,
     val searchQuery: String = "",
-    val selectedLab: String? = null,
+    val selectedLabs: Set<String> = emptySet(),
     val labs: List<String> = emptyList(),
     /** True hides Provided models with no usable provider (ENC-1075). */
     val availableOnly: Boolean = false,

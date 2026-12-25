@@ -478,10 +478,39 @@ class ModelConfigurationViewModelTest {
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.enabledModelsHandlers.onEnabledModelsLabChange(lab = "openai")
+            val labs = viewModel.uiState.value.enabledModels.labs
+            viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(labs = labs, lab = "openai")
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
+        }
+
+    @Test
+    fun `lab toggle from null selects all except the toggled lab`() =
+        runTest {
+            val labs = viewModel.uiState.value.enabledModels.labs
+            assertTrue(labs.isNotEmpty())
+            assertEquals(labs.toSet(), viewModel.uiState.value.enabledModels.selectedLabs)
+
+            viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(labs = labs, lab = labs.first())
+            advanceUntilIdle()
+
+            assertEquals(labs.toSet() - labs.first(), viewModel.uiState.value.enabledModels.selectedLabs)
+        }
+
+    @Test
+    fun `select all labs sets full set and clears to empty`() =
+        runTest {
+            val labs = viewModel.uiState.value.enabledModels.labs
+
+            viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(labs = labs, selectAll = false)
+            advanceUntilIdle()
+            assertEquals(emptySet<String>(), viewModel.uiState.value.enabledModels.selectedLabs)
+            assertTrue(viewModel.uiState.value.enabledModels.models.isEmpty())
+
+            viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(labs = labs, selectAll = true)
+            advanceUntilIdle()
+            assertEquals(labs.toSet(), viewModel.uiState.value.enabledModels.selectedLabs)
         }
 
     @Test

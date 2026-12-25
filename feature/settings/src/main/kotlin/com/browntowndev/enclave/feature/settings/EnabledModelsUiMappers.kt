@@ -126,14 +126,14 @@ internal fun buildEnabledModelsUiState(
     // from the live catalog endpoints, which only Provided rows carry, so
     // BYOK/Local rows stay visible under it. Search and sort apply to all
     // three subsections (ENC-1045 R1).
-    // A selected lab absent from the current roster no longer filters
-    // anything (ENC-1075 R2-11): the transient preference is kept, so it
-    // applies again if the lab reappears in a later catalog.
+    // Effective labs (ENC-1075): null transient means all providers;
+    // a non-null set intersects the current roster, pruning stale labs.
+    // An explicit empty set hides every Provided row.
     val labs = rows.map { it.ui.lab }.distinct().sorted()
-    val effectiveLab = transient.selectedLab?.takeIf { it in labs }
+    val effectiveLabs = transient.selectedLabs?.intersect(labs.toSet()) ?: labs.toSet()
     val filtered =
         rows.filter { row ->
-            (effectiveLab == null || row.ui.lab == effectiveLab) &&
+            row.ui.lab in effectiveLabs &&
                 (!transient.availableOnly || row.hasUsableProvider) &&
                 rowMatchesQuery(row.ui, query)
         }
@@ -152,7 +152,7 @@ internal fun buildEnabledModelsUiState(
             },
         builtAtMillis = (catalogState as? ProvidedCatalogLoadState.Loaded)?.builtAtMillis,
         searchQuery = transient.searchQuery,
-        selectedLab = effectiveLab,
+        selectedLabs = effectiveLabs,
         labs = labs,
         availableOnly = transient.availableOnly,
         sortOption = transient.sortOption,

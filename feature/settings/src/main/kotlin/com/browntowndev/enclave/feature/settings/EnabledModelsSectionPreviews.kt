@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -173,6 +176,7 @@ internal val previewEnabledModelsState =
         catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
         builtAtMillis = 1_700_000_000_000L,
         labs = previewEnabledModelRows.map { it.lab }.distinct().sorted(),
+        selectedLabs = previewEnabledModelRows.map { it.lab }.distinct().toSet(),
         models = sortedPreviewModels(EnabledModelsSortOptionUi.NAME_ASCENDING),
         enabledCount = 2,
         totalCount = previewEnabledModelRows.size,
@@ -194,7 +198,7 @@ internal val previewProvidersDownModelsState =
     )
 
 internal val previewPickerModelsState =
-    previewEnabledModelsState.copy(selectedLab = "anthropic")
+    previewEnabledModelsState.copy(selectedLabs = setOf("anthropic", "deepseek", "google"))
 
 internal val previewAvailableOnlyModelsState =
     previewProvidersDownModelsState.copy(
@@ -245,6 +249,7 @@ internal val previewSignedOutModelsState =
  * picker and sort hosts do: a live modal sheet records blank in the
  * preview harness.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PreviewEnabledModelsHost(
     state: EnabledModelsUiState,
@@ -262,22 +267,43 @@ internal fun PreviewEnabledModelsHost(
             EnabledModelsList(
                 state = state,
                 onSearchQueryChange = {},
-                onLabChange = {},
+                onLabToggle = {},
+                onSelectAllLabs = {},
                 onSortSelection = {},
                 onToggleEnabledModel = { _, _ -> },
                 modifier = Modifier.weight(1f),
             )
         }
         if (overlay != null) {
-            Column(
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(EnclaveThemeAccessor.colors.surfaceRaised)
-                        .padding(horizontal = 16.dp, vertical = ShippopotamusSpacing.s16),
+            // Sheet chrome mirroring EnclaveStagedSheet / the live
+            // EnclaveModalBottomSheet: sheetShape surface, spec drag
+            // handle, screen horizontal padding, 24.dp bottom padding.
+            val spec = EnclaveThemeAccessor.spec
+            EnclaveSurface(
+                shape = spec.shapes.sheetShape,
+                color = spec.colors.surfaceRaised,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             ) {
-                overlay()
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+                            .padding(bottom = 24.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BottomSheetDefaults.DragHandle(
+                            width = 32.dp,
+                            height = 4.dp,
+                            shape = spec.shapes.sheetHandleShape,
+                            color = spec.colors.textMuted,
+                        )
+                    }
+                    overlay()
+                }
             }
         }
     }

@@ -300,8 +300,9 @@ private fun EnabledModelsPickerSample() {
     EnclaveStagedSheet {
         EnabledProviderPickerContent(
             labs = previewPickerModelsState.labs,
-            selectedLab = previewPickerModelsState.selectedLab,
-            onSelect = {},
+            selectedLabs = previewPickerModelsState.selectedLabs,
+            onToggleLab = {},
+            onSelectAllLabs = {},
             onDismiss = {},
         )
     }

@@ -46,7 +46,12 @@ internal fun ModelConfigurationRoute(
         onShowAssignmentDialog = { show, slot -> viewModel.onShowAssignmentDialog(show, slot?.toDomain()) },
         onModelConfigurationTabChange = viewModel.enabledModelsHandlers::onModelConfigurationTabChange,
         onEnabledModelsSearchQueryChange = viewModel.enabledModelsHandlers::onEnabledModelsSearchQueryChange,
-        onEnabledModelsLabChange = viewModel.enabledModelsHandlers::onEnabledModelsLabChange,
+        onEnabledModelsLabToggle = { lab ->
+            viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(uiState.enabledModels.labs, lab)
+        },
+        onEnabledModelsSelectAllLabs = { selectAll ->
+            viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(uiState.enabledModels.labs, selectAll)
+        },
         onEnabledModelsSortSelection = viewModel.enabledModelsHandlers::onEnabledModelsSortSelection,
         onEnabledModelsAvailableOnlyChange = viewModel.enabledModelsHandlers::onEnabledModelsAvailableOnlyChange,
         onToggleEnabledModel = viewModel.enabledModelsHandlers::onToggleEnabledModel,
@@ -59,7 +64,8 @@ internal fun ModelConfigurationRoute(
 }
 
 // ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// ENC-943 (LongMethod, 60+ lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+@Suppress("LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelConfigurationScreen(
@@ -72,7 +78,8 @@ fun ModelConfigurationScreen(
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
     onModelConfigurationTabChange: (ModelConfigurationTabUi) -> Unit = {},
     onEnabledModelsSearchQueryChange: (String) -> Unit = {},
-    onEnabledModelsLabChange: (String?) -> Unit = {},
+    onEnabledModelsLabToggle: (String) -> Unit = {},
+    onEnabledModelsSelectAllLabs: (Boolean) -> Unit = {},
     onEnabledModelsSortSelection: (EnabledModelsSortOptionUi) -> Unit = {},
     onEnabledModelsAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
     onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
@@ -125,7 +132,8 @@ fun ModelConfigurationScreen(
             EnabledModelsList(
                 state = enabledState,
                 onSearchQueryChange = onEnabledModelsSearchQueryChange,
-                onLabChange = onEnabledModelsLabChange,
+                onLabToggle = onEnabledModelsLabToggle,
+                onSelectAllLabs = onEnabledModelsSelectAllLabs,
                 onSortSelection = onEnabledModelsSortSelection,
                 onAvailableOnlyChange = onEnabledModelsAvailableOnlyChange,
                 onToggleEnabledModel = onToggleEnabledModel,

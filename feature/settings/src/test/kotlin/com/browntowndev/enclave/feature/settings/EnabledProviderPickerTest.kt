@@ -23,14 +23,15 @@ class EnabledProviderPickerTest {
     private val labs = listOf("anthropic", "openai", "google")
 
     @Test
-    fun searchFiltersLabsAndTapSelectsLab() {
-        val selectedLabs = mutableListOf<String?>()
+    fun searchFiltersLabsAndTapTogglesLab() {
+        val toggled = mutableListOf<String>()
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledProviderPickerContent(
                     labs = labs,
-                    selectedLab = null,
-                    onSelect = { selectedLabs.add(it) },
+                    selectedLabs = labs.toSet(),
+                    onToggleLab = { toggled.add(it) },
+                    onSelectAllLabs = {},
                     onDismiss = {},
                 )
             }
@@ -43,25 +44,46 @@ class EnabledProviderPickerTest {
 
         composeExtension.onNodeWithText("anthropic").performClick()
 
-        assertEquals(listOf("anthropic"), selectedLabs)
+        assertEquals(listOf("anthropic"), toggled)
     }
 
     @Test
-    fun tapAllProvidersSelectsNull() {
-        val selectedLabs = mutableListOf<String?>()
+    fun tapSelectAllFromPartialSelectsAll() {
+        val selectAllCalls = mutableListOf<Boolean>()
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledProviderPickerContent(
                     labs = labs,
-                    selectedLab = null,
-                    onSelect = { selectedLabs.add(it) },
+                    selectedLabs = setOf("anthropic"),
+                    onToggleLab = {},
+                    onSelectAllLabs = { selectAllCalls.add(it) },
                     onDismiss = {},
                 )
             }
         }
 
-        composeExtension.onNodeWithText("All providers").assertIsDisplayed().performClick()
+        composeExtension.onNodeWithText("Select all").assertIsDisplayed().performClick()
 
-        assertEquals(listOf<String?>(null), selectedLabs)
+        assertEquals(listOf(true), selectAllCalls)
+    }
+
+    @Test
+    fun tapSelectAllFromAllSelectedClearsAll() {
+        val selectAllCalls = mutableListOf<Boolean>()
+        composeExtension.setContent {
+            EnclaveTheme {
+                EnabledProviderPickerContent(
+                    labs = labs,
+                    selectedLabs = labs.toSet(),
+                    onToggleLab = {},
+                    onSelectAllLabs = { selectAllCalls.add(it) },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithText("Select all").assertIsDisplayed().performClick()
+
+        assertEquals(listOf(false), selectAllCalls)
     }
 }

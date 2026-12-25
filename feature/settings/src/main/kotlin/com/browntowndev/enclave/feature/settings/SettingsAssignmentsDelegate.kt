@@ -73,10 +73,23 @@ internal class SettingsAssignmentsDelegate
             query: String,
         ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(searchQuery = query) }
 
-        fun onEnabledModelsLabChange(
+        fun onEnabledModelsLabToggle(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-            lab: String?,
-        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(selectedLab = lab) }
+            labs: List<String>,
+            lab: String,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { transient ->
+            val base = (transient.selectedLabs ?: labs.toSet()).intersect(labs.toSet())
+            val toggled = if (lab in base) base - lab else base + lab
+            transient.copy(selectedLabs = toggled)
+        }
+
+        fun onEnabledModelsSelectAllLabs(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            labs: List<String>,
+            selectAll: Boolean,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { transient ->
+            transient.copy(selectedLabs = if (selectAll) labs.toSet() else emptySet())
+        }
 
         fun onEnabledModelsAvailableOnlyChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
