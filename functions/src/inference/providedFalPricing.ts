@@ -238,6 +238,11 @@ async function listLiveFalPopulation(): Promise<FalPopulationResult> {
     if (fetched.kind === 'error') {
         return fetched;
     }
+    if (fetched.skippedCount > 0) {
+        logger.warn('fal catalog population: skipped entries without derivable descriptors', {
+            skippedCount: fetched.skippedCount,
+        });
+    }
     const population = pricingPopulationFromDescriptors(fetched.descriptors);
     return { kind: 'ok', population };
 }
