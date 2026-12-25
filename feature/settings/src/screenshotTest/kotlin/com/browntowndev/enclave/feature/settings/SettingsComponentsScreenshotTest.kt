@@ -239,7 +239,7 @@ private fun DictationSettingsSample() {
             DictationSettingsSection(
                 transcriptionMode = TranscriptionModeUi.CLOUD,
                 dictationStyle = DictationStyleUi.POLISHED,
-                isSignedIn = true,
+                accountPresence = AccountPresenceUi.SIGNED_IN,
                 onTranscriptionModeChange = {},
                 onDictationStyleChange = {},
             )

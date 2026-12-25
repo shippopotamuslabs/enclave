@@ -166,6 +166,7 @@ class SettingsViewModelTest {
     @BeforeEach
     fun setup() {
         enabledModelsPort.seed(EnabledModelsState())
+        getAuthStateUseCase.authState.value = AuthState.Authenticated(UserProfile("uid", null, null, null))
         getSettingsUseCase.flow = settingsFlow
         getLocalModelAssetsUseCase.flow = localModelAssetsStateFlow
         val apiAssets =

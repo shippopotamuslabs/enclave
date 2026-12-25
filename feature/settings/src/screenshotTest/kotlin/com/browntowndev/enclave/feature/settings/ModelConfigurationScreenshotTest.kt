@@ -331,6 +331,7 @@ private fun EnabledModelsSample() {
     ) {
         val enabled =
             buildEnabledModelsUiState(
+                accountPresence = AccountPresenceUi.SIGNED_IN,
                 enabledState =
                     EnabledModelsState(
                         enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -21,6 +22,7 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
@@ -95,6 +97,7 @@ class GetChatCapablePresetsUseCaseTest {
                 ),
                 byokEnabledModelsPort,
                 localEnabledModelsPort,
+                ObserveAccountPresenceUseCase(authManager, FakeSettingsPort()),
             )
     }
 
@@ -108,6 +111,7 @@ class GetChatCapablePresetsUseCaseTest {
     @DisplayName("S03 — Returns chat-capable local and API assets; excludes image-gen local")
     fun s03_returnsChatCapableAssets() =
         runTest {
+            signIn()
             localRepo.assets =
                 listOf(
                     localAsset(
@@ -311,6 +315,7 @@ class GetChatCapablePresetsUseCaseTest {
     @DisplayName("ENC-1045 — seeded BYOK set filters disabled OpenRouter configs only")
     fun seededByok_filtersDisabledOpenRouterConfigs() =
         runTest {
+            signIn()
             byokEnabledModelsPort.seed(
                 ByokEnabledModelsState(enabledConfigIds = setOf("cfg-or-keep"), isSeeded = true),
             )
@@ -396,6 +401,42 @@ class GetChatCapablePresetsUseCaseTest {
         }
 
     @Test
+    @DisplayName("ENC-507 — no account emits local presets only")
+    fun noAccount_emitsLocalOnly() =
+        runTest {
+            localRepo.assets =
+                listOf(
+                    localAsset(
+                        displayName = "Qwen 3 8B",
+                        configId = "preset-A",
+                    ),
+                )
+            apiRepo.credentials =
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("cred-1"),
+                        displayName = "OpenRouter",
+                        provider = ApiProvider.OPENROUTER,
+                        credentialAlias = "openrouter",
+                    ),
+                )
+            apiRepo.configurations =
+                listOf(
+                    ApiModelConfiguration(
+                        apiCredentialsId = ApiCredentialsId("cred-1"),
+                        modelId = "anthropic/claude-3.5-sonnet",
+                        displayName = "Claude 3.5 Sonnet",
+                    ),
+                )
+
+            val presets = useCase().first()
+
+            assertEquals(listOf("Qwen 3 8B"), presets.localAssets.map { it.metadata.displayName })
+            assertEquals(emptyList<ApiModelAsset>(), presets.apiAssets)
+            assertEquals(emptyList<ProvidedRosterModel>(), presets.providedAssets)
+        }
+
+    @Test
     @DisplayName("ENC-1034 — unseeded allowlist passes the full catalog when signed in")
     fun unseeded_passesCatalog() =
         runTest {
@@ -433,6 +474,7 @@ class GetChatCapablePresetsUseCaseTest {
             ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
             byokEnabledModelsPort,
             localEnabledModelsPort,
+            ObserveAccountPresenceUseCase(authManager, FakeSettingsPort()),
         )
     }
 
@@ -509,6 +551,7 @@ class GetChatCapablePresetsUseCaseTest {
                     ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
                     byokEnabledModelsPort,
                     localEnabledModelsPort,
+                    ObserveAccountPresenceUseCase(authManager, FakeSettingsPort()),
                 )
 
             val presets = useCase().first()

@@ -72,39 +72,38 @@ private fun AuthStateUi.toVaultAuthUiState(): VaultAuthUiState =
 
 @Composable
 internal fun SettingsToolsSection(
+    accountPresence: AccountPresenceUi,
     searchSkillEnabled: Boolean,
     xSearchEnabled: Boolean,
-    onShowSearchSkillSheet: (Boolean) -> Unit,
-    onShowVisionSettingsSheet: (Boolean) -> Unit,
-    onNavigateToProfileBuilder: () -> Unit,
+    callbacks: SettingsToolsCallbacks,
 ) {
     EnclaveSectionHeader(text = "Tools")
     EnclaveSettingsSection {
-        EnclaveNavRow(
-            title = "Search Skills",
-            subtitle =
-                buildString {
+        if (accountPresence == AccountPresenceUi.SIGNED_IN) {
+            EnclaveNavRow(
+                title = "Search Skills",
+                subtitle =
                     when {
-                        searchSkillEnabled && xSearchEnabled -> append("Web & X Enabled")
-                        searchSkillEnabled -> append("Web Enabled")
-                        xSearchEnabled -> append("X Enabled")
-                        else -> append("Disabled")
-                    }
-                },
-            icon = Icons.Default.Public,
-            onClick = { onShowSearchSkillSheet(true) },
-        )
+                        searchSkillEnabled && xSearchEnabled -> "Web & X Enabled"
+                        searchSkillEnabled -> "Web Enabled"
+                        xSearchEnabled -> "X Enabled"
+                        else -> "Disabled"
+                    },
+                icon = Icons.Default.Public,
+                onClick = { callbacks.onShowSearchSkillSheet(true) },
+            )
+        }
         EnclaveNavRow(
             title = "Vision",
             subtitle = ModelTypeUi.VISION.toDomain().description,
             icon = Icons.Default.Visibility,
-            onClick = { onShowVisionSettingsSheet(true) },
+            onClick = { callbacks.onShowVisionSettingsSheet(true) },
         )
         EnclaveNavRow(
             title = "Psychological Profile",
             subtitle = "Build a profile from your AI conversation exports",
             icon = Icons.Default.Psychology,
-            onClick = onNavigateToProfileBuilder,
+            onClick = callbacks.onNavigateToProfileBuilder,
         )
     }
 }

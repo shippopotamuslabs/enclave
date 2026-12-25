@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import kotlinx.coroutines.Dispatchers
 
@@ -453,6 +454,7 @@ class FakeGetChatCapablePresetsUseCase(
         ObserveProvidedRosterUseCase(providedCatalogPort, liveCatalogPort),
         FakeByokEnabledModelsPort(),
         FakeLocalEnabledModelsPort(),
+        ObserveAccountPresenceUseCase(authManager, FakeSettingsPort()),
     ) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))

@@ -3,6 +3,8 @@ package com.browntowndev.enclave.application.usecase.studio
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
+import com.browntowndev.enclave.application.port.auth.isNoAccount
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
@@ -111,8 +113,15 @@ class GetMediaProvidersUseCase
     @Inject
     constructor(
         private val repository: MediaProviderPort,
+        private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
     ) {
-        operator fun invoke(): Flow<List<MediaProviderAsset>> = repository.getMediaProviders()
+        operator fun invoke(): Flow<List<MediaProviderAsset>> =
+            kotlinx.coroutines.flow.combine(
+                repository.getMediaProviders(),
+                observeAccountPresenceUseCase(),
+            ) { providers, presence ->
+                if (presence.isNoAccount) emptyList() else providers
+            }
     }
 
 class GetSelectedStudioMediaTypeUseCase

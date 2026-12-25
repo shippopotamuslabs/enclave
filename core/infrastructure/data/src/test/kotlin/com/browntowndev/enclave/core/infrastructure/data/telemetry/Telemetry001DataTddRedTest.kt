@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthState
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -816,6 +819,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     settingsRepository = settingsRepository,
                     telemetryEventPort = telemetryPort,
                     providedSearchRepository = provided,
+                    authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 )
             executor.execute(
                 ToolCallRequest(
@@ -849,6 +853,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     settingsRepository = settingsRepository,
                     telemetryEventPort = telemetryPort,
                     providedSearchRepository = provided,
+                    authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 )
             executor.execute(
                 ToolCallRequest(
@@ -1051,6 +1056,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     settingsRepository = deps.settingsRepository,
                     telemetryEventPort = null,
                     providedSearchRepository = FakeProvidedSearchRepository(),
+                    authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 ),
             imageInspectToolExecutor =
                 ImageInspectToolExecutor(
@@ -1103,6 +1109,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     settingsRepository = deps.settingsRepository,
                     buildXQueryUseCase = BuildXQueryUseCase(),
                     providedSearchRepository = FakeProvidedSearchRepository(),
+                    authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 ),
             mediaToolExecutor =
                 MediaToolExecutor(
@@ -1149,6 +1156,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             eventBus,
             extractedUrlTracker,
             providedSearchRepository = providedSearchRepository,
+            authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
         ) {
         var nextResult: com.browntowndev.enclave.domain.model.inference.ToolExecutionResult? = null
         var nextFailure: Throwable? = null

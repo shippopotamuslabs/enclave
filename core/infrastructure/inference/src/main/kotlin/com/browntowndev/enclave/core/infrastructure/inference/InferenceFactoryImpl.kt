@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
+import com.browntowndev.enclave.application.port.auth.isNoAccount
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
@@ -43,6 +46,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,6 +98,7 @@ class InferenceFactoryImpl
         private val providedEndpointPort: ProvidedEndpointsPort,
         private val providedHttpClient: okhttp3.OkHttpClient,
         private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
+        private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
     ) : InferenceFactoryPort {
         // The cache creates and owns its maps and the mutex guarding them;
         // the factory holds only the cache instance.
@@ -178,6 +183,7 @@ class InferenceFactoryImpl
                 cache = activeCache,
                 localLlamaServiceFactory = localLlamaServiceFactory,
                 resolveOrCreateVaultedService = apiResolver::resolveOrCreateVaultedService,
+                observeAccountPresenceUseCase = observeAccountPresenceUseCase,
             )
 
         private val localRunner =
@@ -203,6 +209,7 @@ class InferenceFactoryImpl
             configId: ApiModelConfigurationId,
             block: suspend (LlmInferencePort) -> T,
         ): T {
+            requireCloudExecutionAllowed()
             val service = withContext(Dispatchers.IO) { apiResolver.resolveRawServiceForApiConfig(configId) }
             return try {
                 block(service)
@@ -215,6 +222,7 @@ class InferenceFactoryImpl
             configId: ApiModelConfigurationId,
             block: suspend (LlmInferencePort) -> T,
         ): T {
+            requireCloudExecutionAllowed()
             val service = withContext(Dispatchers.IO) { apiResolver.resolveWrappedApiServiceForConfig(configId) }
             return try {
                 block(service)
@@ -226,7 +234,18 @@ class InferenceFactoryImpl
         override suspend fun <T> withProvidedServiceForModel(
             configId: com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId,
             block: suspend (LlmInferencePort) -> T,
-        ): T = runTranslatingIoExceptions { localRunner.withProvidedServiceForModelImpl(configId, block) }
+        ): T {
+            requireCloudExecutionAllowed()
+            return runTranslatingIoExceptions { localRunner.withProvidedServiceForModelImpl(configId, block) }
+        }
+
+        private suspend fun requireCloudExecutionAllowed() {
+            if (observeAccountPresenceUseCase().first().isNoAccount) {
+                throw InferenceModelNotConfiguredException(
+                    "Cloud models are unavailable without an account.",
+                )
+            }
+        }
 
         // Single IOException ladder for the delegating factory methods:
         // cancellation and InferenceIOException pass through unchanged, a

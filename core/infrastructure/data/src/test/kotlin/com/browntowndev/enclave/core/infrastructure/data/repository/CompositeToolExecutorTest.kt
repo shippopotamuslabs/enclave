@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
@@ -793,6 +796,7 @@ class CompositeToolExecutorTest {
             loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             telemetryEventPort = null,
+            authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
         ) {
         val script = ExecutorScript()
 
@@ -807,6 +811,7 @@ class CompositeToolExecutorTest {
             webSearchSourceDao = deps.webSearchSourceDao,
             eventBus = deps.toolExecutionEventBus,
             extractedUrlTracker = FakeExtractedUrlTracker(),
+            authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
         ) {
         val script = ExecutorScript()
 
@@ -905,6 +910,7 @@ class CompositeToolExecutorTest {
             loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             buildXQueryUseCase = BuildXQueryUseCase(),
+            authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
         ) {
         val script = ExecutorScript()
 

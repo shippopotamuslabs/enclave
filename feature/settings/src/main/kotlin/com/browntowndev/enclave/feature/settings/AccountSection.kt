@@ -36,6 +36,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 @Composable
 fun AccountSection(
     authState: AuthStateUi,
+    accountPresence: AccountPresenceUi = AccountPresenceUi.NO_ACCOUNT,
     subscription: SubscriptionUiState = SubscriptionUiState.Hidden,
     syncIndexingStatus: SyncIndexingStatusUi = SyncIndexingStatusUi.Idle,
     onLoginClick: () -> Unit,
@@ -44,10 +45,11 @@ fun AccountSection(
     onOpenSubscription: () -> Unit = {},
 ) {
     EnclaveSectionHeader(text = "Account")
-    // Same stacking as the other Settings sections: subscription panel and
-    // account/sign-in panel keep the shared row gap instead of sitting flush.
-    // SubscriptionRow renders nothing when Hidden, so no gap appears then.
     EnclaveSettingsSection {
+        if (accountPresence == AccountPresenceUi.NO_ACCOUNT) {
+            GoogleSignInButton(onClick = onLoginClick)
+            return@EnclaveSettingsSection
+        }
         SubscriptionRow(
             subscription = subscription,
             onOpenSubscription = onOpenSubscription,

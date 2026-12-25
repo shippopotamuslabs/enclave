@@ -1,12 +1,15 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.auth.isNoAccount
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 /**
  * Local (on-device) service resolution for [InferenceFactoryImpl]: slot
@@ -16,6 +19,8 @@ import kotlinx.coroutines.CancellationException
  * owned by [ActiveServiceCache]; the factory passes the cache itself plus
  * its API registry and its local llama factory (ENC-917 slice 2).
  */
+// ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+@Suppress("LongParameterList")
 internal class LocalInferenceServiceResolver(
     private val localModelRepository: LocalModelPort,
     private val defaultModelRepository: DefaultModelPort,
@@ -23,6 +28,7 @@ internal class LocalInferenceServiceResolver(
     private val cache: ActiveServiceCache,
     private val localLlamaServiceFactory: LocalLlamaInferenceServiceFactory,
     private val resolveOrCreateVaultedService: suspend (ModelType, ApiAssignmentResolution.Vaulted) -> LlmInferencePort,
+    private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
 ) {
     /**
      * Resolves a local inference service for an explicit override config id,
@@ -72,38 +78,8 @@ internal class LocalInferenceServiceResolver(
         if (assignment == null) {
             throw InferenceModelNotConfiguredException("No default assignment for $modelType")
         }
-
-        if (modelType == ModelType.VISION) {
-            val apiConfigId =
-                assignment.apiConfigId
-                    ?: throw InferenceModelNotConfiguredException("Vision slot is API-only and requires an API configuration.")
-            when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
-                is ApiAssignmentResolution.Mismatch -> {
-                    apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = true)
-                    throw InferenceModelNotConfiguredException(resolution.userMessage)
-                }
-                is ApiAssignmentResolution.Vaulted -> {
-                    return resolveOrCreateVaultedService(modelType, resolution)
-                }
-            }
-        }
-
-        val apiConfigId = assignment.apiConfigId
-        if (apiConfigId != null) {
-            when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
-                is ApiAssignmentResolution.Mismatch -> {
-                    val isTerminalFailure = assignment.localConfigId == null
-                    apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = isTerminalFailure)
-                    if (isTerminalFailure) {
-                        throw InferenceModelNotConfiguredException(resolution.userMessage)
-                    }
-                    // Fallback to on-device logic below only when a local config is also assigned.
-                }
-                is ApiAssignmentResolution.Vaulted -> {
-                    return resolveOrCreateVaultedService(modelType, resolution)
-                }
-            }
-        }
+        val isNoAccount = observeAccountPresenceUseCase().first().isNoAccount
+        resolveCloudAssignment(modelType, assignment, isNoAccount)?.let { return it }
 
         val localConfigId = assignment.localConfigId
         if (localConfigId == null) {
@@ -132,6 +108,52 @@ internal class LocalInferenceServiceResolver(
             )
 
         return getOrCreateLocalService(modelType, requestedIdentity, extension)
+    }
+
+    // ENC-943 (ThrowsCount): resolution failure paths rethrow after releasing the inference lock; grouping rejected: extraction would scatter this cohesive declaration.
+    @Suppress("ThrowsCount")
+    private suspend fun resolveCloudAssignment(
+        modelType: ModelType,
+        assignment: DefaultModelAssignment,
+        isNoAccount: Boolean,
+    ): LlmInferencePort? {
+        if (modelType == ModelType.VISION) {
+            if (isNoAccount) {
+                throw InferenceModelNotConfiguredException(
+                    "Cloud models are unavailable without an account.",
+                )
+            }
+            val apiConfigId =
+                assignment.apiConfigId
+                    ?: throw InferenceModelNotConfiguredException("Vision slot is API-only and requires an API configuration.")
+            return when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
+                is ApiAssignmentResolution.Mismatch -> {
+                    apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = true)
+                    throw InferenceModelNotConfiguredException(resolution.userMessage)
+                }
+                is ApiAssignmentResolution.Vaulted -> {
+                    resolveOrCreateVaultedService(modelType, resolution)
+                }
+            }
+        }
+
+        val apiConfigId = assignment.apiConfigId
+        if (!isNoAccount && apiConfigId != null) {
+            when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
+                is ApiAssignmentResolution.Mismatch -> {
+                    val isTerminalFailure = assignment.localConfigId == null
+                    apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = isTerminalFailure)
+                    if (isTerminalFailure) {
+                        throw InferenceModelNotConfiguredException(resolution.userMessage)
+                    }
+                    // Fallback to on-device logic below only when a local config is also assigned.
+                }
+                is ApiAssignmentResolution.Vaulted -> {
+                    return resolveOrCreateVaultedService(modelType, resolution)
+                }
+            }
+        }
+        return null
     }
 
     /**

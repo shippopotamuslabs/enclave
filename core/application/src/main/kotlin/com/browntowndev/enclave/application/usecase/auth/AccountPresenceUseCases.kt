@@ -1,11 +1,10 @@
 package com.browntowndev.enclave.application.usecase.auth
 
 import com.browntowndev.enclave.application.port.auth.AuthManagerPort
-import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.toAccountPresence
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.model.auth.AccountPresence
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
-import com.browntowndev.enclave.domain.model.auth.deriveAccountPresence
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,15 +18,7 @@ open class ObserveAccountPresenceUseCase
     ) {
         open operator fun invoke(): Flow<AccountPresence> =
             combine(authManager.authState, settingsPort.settingsFlow) { authState, settings ->
-                deriveAccountPresence(
-                    authenticated =
-                        when (authState) {
-                            is AuthState.Authenticated -> true
-                            AuthState.Unauthenticated -> false
-                            else -> null
-                        },
-                    choice = settings.accountPresenceChoice,
-                )
+                authState.toAccountPresence(settings.accountPresenceChoice)
             }.distinctUntilChanged()
     }
 

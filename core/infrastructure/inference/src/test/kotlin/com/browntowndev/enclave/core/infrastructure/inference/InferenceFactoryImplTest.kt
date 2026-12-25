@@ -1,5 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
@@ -65,6 +70,8 @@ class InferenceFactoryImplTest {
     private val toolExecutor = FakeToolExecutor()
     private val embeddingEnginePort: EmbeddingEnginePort = FakeEmbeddingEngine()
     private val telemetryEventPort = FakeTelemetryEventPort()
+    private val authManager =
+        FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null)))
 
     private lateinit var factory: InferenceFactoryImpl
 
@@ -101,6 +108,8 @@ class InferenceFactoryImplTest {
                 providedTokenPort = FakeProvidedInferenceTokenPort(),
                 providedEndpointPort = FakeProvidedEndpointsPort(),
                 providedHttpClient = okhttp3.OkHttpClient(),
+                observeAccountPresenceUseCase =
+                    ObserveAccountPresenceUseCase(authManager, FakeSettingsPort()),
             )
     }
 
@@ -1209,6 +1218,85 @@ class InferenceFactoryImplTest {
             val next = factory.withProvidedServiceForModel(configId) { it }
             assertTrue(next is RustLoopInferenceService)
             assertEquals(listOf(InferenceType.BYOK, InferenceType.BYOK), inferenceLockManager.releasedTypes)
+        }
+
+    @Test
+    fun `withInferenceService refuses cloud-only default assignment without an account`() =
+        runTest {
+            authManager.setAuthState(AuthState.Unauthenticated)
+            val assignment =
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    apiConfigId = ApiModelConfigurationId("cfg-api-1"),
+                )
+            defaultModelRepository.seed(assignment)
+
+            val thrown =
+                runCatching { factory.withInferenceService(ModelType.MAIN) { it } }
+                    .exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException)
+        }
+
+    @Test
+    fun `withInferenceService falls back to local config without an account`() =
+        runTest {
+            authManager.setAuthState(AuthState.Unauthenticated)
+            val assignment =
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    localConfigId = LocalModelConfigurationId("config-local"),
+                    apiConfigId = ApiModelConfigurationId("cfg-api-1"),
+                )
+            val asset =
+                com.browntowndev.enclave.domain.model.config.LocalModelAsset(
+                    metadata =
+                        com.browntowndev.enclave.domain.model.config.LocalModelMetadata(
+                            id = LocalModelId("1"),
+                            huggingFaceModelName = "test/model",
+                            remoteFileName = "model.gguf",
+                            localFileName = "model.gguf",
+                            sha256 = "12345",
+                            sizeInBytes = 1000L,
+                            modelFileFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.GGUF,
+                        ),
+                    configurations = emptyList(),
+                )
+            defaultModelRepository.seed(assignment)
+            localModelRepository.seedAssetForConfig(LocalModelConfigurationId("config-local"), asset)
+
+            val service = factory.withInferenceService(ModelType.MAIN) { it }
+
+            assertTrue(service != null)
+        }
+
+    @Test
+    fun `withApiServiceForConfig refuses cloud override without an account`() =
+        runTest {
+            authManager.setAuthState(AuthState.Unauthenticated)
+
+            val thrown =
+                runCatching {
+                    factory.withApiServiceForConfig(ApiModelConfigurationId("cfg-api-1")) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException)
+            assertEquals("Cloud models are unavailable without an account.", thrown?.message)
+        }
+
+    @Test
+    fun `withProvidedServiceForModel refuses cloud execution without an account`() =
+        runTest {
+            authManager.setAuthState(AuthState.Unauthenticated)
+            val configId =
+                com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId("openai/gpt-5")
+
+            val thrown =
+                runCatching { factory.withProvidedServiceForModel(configId) { it } }
+                    .exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException)
+            assertEquals("Cloud models are unavailable without an account.", thrown?.message)
         }
 
     // closeSession must clear the wrapped service history, so a closed

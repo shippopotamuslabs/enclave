@@ -147,6 +147,7 @@ private fun SettingsAccountSample() {
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             AccountSection(
+                accountPresence = AccountPresenceUi.SIGNED_IN,
                 authState =
                     AuthStateUi.Authenticated(
                         UserProfileUi(
@@ -179,10 +180,41 @@ private fun SettingsAppearanceSample() {
     }
 }
 
+@PreviewTest
+@Preview(name = "SettingsMain NoAccount Tonal Light", showBackground = true)
 @Composable
-private fun SettingsMainSample(listState: LazyListState = rememberLazyListState()) {
+fun SettingsMainNoAccountTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { SettingsMainSample(uiState = noAccountUiState()) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsMain NoAccount Tonal Dark", showBackground = true)
+@Composable
+fun SettingsMainNoAccountTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { SettingsMainSample(uiState = noAccountUiState()) }
+    }
+}
+
+private fun noAccountUiState(): SettingsUiState =
+    MockSettingsData.baseUiState.copy(
+        home =
+            MockSettingsData.baseUiState.home.copy(
+                auth = AuthStateUi.Unauthenticated,
+                accountPresence = AccountPresenceUi.NO_ACCOUNT,
+                transcriptionMode = TranscriptionModeUi.LOCAL,
+            ),
+    )
+
+@Composable
+private fun SettingsMainSample(
+    listState: LazyListState = rememberLazyListState(),
+    uiState: SettingsUiState = MockSettingsData.baseUiState,
+) {
     SettingsScreen(
-        uiState = MockSettingsData.baseUiState,
+        uiState = uiState,
         listState = listState,
         onCloseClick = {},
         onLoginClick = {},

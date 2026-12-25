@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
@@ -20,10 +21,14 @@ import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaU
 import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
@@ -72,7 +77,14 @@ object MultimodalViewModelTestSupport {
             FakeResolveMediaProviderCapabilitiesUseCase(DEFAULT_STUDIO_CAPABILITIES),
         observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase =
             ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-        getMediaProviders: GetMediaProvidersUseCase = GetMediaProvidersUseCase(mediaProviderRepository),
+        getMediaProviders: GetMediaProvidersUseCase =
+            GetMediaProvidersUseCase(
+                mediaProviderRepository,
+                ObserveAccountPresenceUseCase(
+                    FakeAuthManager(AuthState.Authenticated(UserProfile("uid", "User", "u@example.com", null))),
+                    FakeSettingsPort(),
+                ),
+            ),
         getImageGenerationCapabilitiesUseCase: GetImageGenerationCapabilitiesUseCase =
             GetImageGenerationCapabilitiesUseCase(localModelRepository),
         generationCoordinator: StudioGenerationCoordinator =

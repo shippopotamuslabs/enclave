@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -9,6 +12,7 @@ import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,7 +36,24 @@ class SearchToolExecutorImplTest {
             settingsRepository = FakeSettingsPort(settings),
             allowedExtractUrlStore = allowedStore,
             providedSearchRepository = provided,
+            authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
         ) to provided
+
+    @Test
+    fun `no account refuses search even when enabled in settings`() =
+        runTest {
+            val settingsPort =
+                FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
+            val executor =
+                SearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsPort,
+                    authManager = FakeAuthManager(),
+                )
+
+            assertFailsWith<IllegalStateException> { executor.execute(webSearchRequest()) }
+            assertTrue(settingsPort.settingsFlow.first().searchEnabled)
+        }
 
     private fun webSearchRequest(argumentsJson: String = """{"query":"enclave"}""") =
         ToolCallRequest(

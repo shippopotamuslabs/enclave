@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.auth.AuthManagerPort
+import com.browntowndev.enclave.application.port.auth.isNoAccount
+import com.browntowndev.enclave.application.port.auth.toAccountPresence
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
@@ -32,6 +35,7 @@ open class SearchToolExecutorImpl
         private val telemetryEventPort: TelemetryEventPort? = null,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
         private val providedSearchRepository: ProvidedSearchRepository? = null,
+        private val authManager: AuthManagerPort,
     ) : ToolExecutorPort {
         companion object {
             private const val TAG = "SearchToolExecutor"
@@ -148,7 +152,11 @@ open class SearchToolExecutorImpl
         }
 
         private fun requireSearchEnabled(settings: SettingsData) {
-            if (!settings.searchEnabled) {
+            val isNoAccount =
+                authManager.authState.value
+                    .toAccountPresence(settings.accountPresenceChoice)
+                    .isNoAccount
+            if (!settings.searchEnabled || isNoAccount) {
                 loggingPort.warning(TAG, "Search tool invoked but search is disabled in settings")
                 throw IllegalStateException("Search is disabled in settings")
             }

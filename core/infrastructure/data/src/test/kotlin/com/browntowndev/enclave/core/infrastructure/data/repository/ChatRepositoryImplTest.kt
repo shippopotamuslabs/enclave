@@ -191,4 +191,24 @@ class ChatRepositoryImplTest {
 
             assertEquals("Private title", result.single().name)
         }
+
+    @Test
+    fun `chats created without an account remain readable after sign in`() =
+        runTest {
+            val chat =
+                Chat(
+                    id = ChatId("local-1"),
+                    name = "Local chat",
+                    created = testDate,
+                    lastModified = testDate,
+                    pinned = false,
+                )
+
+            repository.createChat(chat)
+
+            val stored = repository.getAllChats().first()
+
+            assertEquals(listOf(ChatId("local-1")), stored.map { it.id })
+            assertEquals("Local chat", stored.single().name)
+        }
 }
