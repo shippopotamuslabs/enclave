@@ -26,7 +26,8 @@ import {
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore, isRecord } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
-import { FalMediaPricingKind, resolveFalMediaPricing } from './falMediaPricing';
+import type { FalMediaPricingResolver } from './falPricingBuilder';
+import type { FalPricingKind } from './falPricingStore';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 import { UsageLedgerRepository } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
@@ -50,16 +51,19 @@ import {
  *   fully entitlement + rate-limit gated.
  * - Provided branch (absent `credentialId`): the generation runs on
  *   the server-held `FAL_API_KEY` Gen 2 secret and is metered per
- *   unit. The caller picks the model, but ENC-1063 gates it: only
- *   models with a per-model price row of the operation's kind in
- *   the curated pricing source (`falMediaPricing.ts`) are accepted.
- *   Unpriced models and cross-operation mismatches (a video model
- *   submitted to `fal_image`, an image model submitted to
- *   `fal_video`) are rejected with 400 before any reserve or
- *   upstream call — never charged at a flat fallback rate. Image
- *   calls validate `num_images` to the Android client's 1..10 clamp
- *   and charge unitCost x count; video calls charge the model's
- *   per-call unit cost.
+ *   unit. The caller picks the model, but ENC-1101 gates it: only
+ *   models with a live unit price of the operation's kind in the
+ *   cached Fal pricing blob (built from Fal's pricing API by
+ *   `falPricingBuilder.ts`) are accepted. Models absent from the
+ *   cache, cross-operation mismatches (a video model submitted to
+ *   `fal_image`, an image model submitted to `fal_video`),
+ *   non-USD prices, billing units that cannot map to the request
+ *   (per-second, per-megapixel, GPU/compute-time), and a missing
+ *   cache blob (cold start) are all rejected with 400 before any
+ *   reserve or upstream call — never estimated, never charged at
+ *   a fallback rate. Image calls validate `num_images` to the
+ *   Android client's 1..10 clamp and charge unit price x count;
+ *   video calls charge the per-video unit price.
  *
  * Upstream shape mirrors the Android fal clients (`FalService` queue
  * flow + `FalQueuePoller` completion rules): POST
@@ -104,7 +108,7 @@ const MAX_DURATION_TOKEN_CHARS = 32;
 const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~/-]*$/;
 
 interface ProvidedMediaOperation {
-    kind: FalMediaPricingKind;
+    kind: FalPricingKind;
     /** Vault/matrix provider this operation dispatches to. */
     providerId: ByokMediaProviderId;
 }
@@ -129,6 +133,11 @@ export interface MediaProviderRunnerDeps {
 }
 
 export interface ProvidedMediaDeps extends ProvidedPipelineDeps, MediaProviderRunnerDeps {
+    /**
+     * ENC-1101 live pricing resolver (cache-only). Consulted only
+     * on the Provided branch; the BYOK branch never calls it.
+     */
+    pricingResolver: FalMediaPricingResolver;
     repo: Pick<UsageLedgerRepository, 'reserve' | 'settle' | 'release'>;
     getEntitlementDocs: (uid: string) => Promise<EntitlementDocs>;
     /** Generic provider-secret accessor (the operation's pinned provider). */
@@ -225,11 +234,16 @@ function isValidDuration(value: unknown): boolean {
     return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(token);
 }
 
-function validateMediaParams(
+interface MediaParamsShape {
+    provider: ByokMediaProviderId;
+    model: string;
+    forwardBody: Record<string, unknown>;
+}
+
+function validateMediaShape(
     body: Record<string, unknown> | undefined,
     operationId: ProvidedMediaOperationId,
-    branch: 'provided' | 'byok',
-): ValidatedMediaParams | undefined {
+): MediaParamsShape | undefined {
     if (!body) {
         return undefined;
     }
@@ -257,20 +271,18 @@ function validateMediaParams(
         model: _modelField,
         ...forwardBody
     } = body;
+    return { provider: operation.providerId, model, forwardBody };
+}
 
-    // ENC-1063: on the Provided branch the unit cost comes from the
-    // curated per-model pricing table (`falMediaPricing.ts`), never
-    // a flat rate. One lookup by the operation's kind covers both
-    // operations: an unpriced model or a cross-operation mismatch
-    // (pricing row kind != operation kind) fails closed here, so the
-    // pipeline answers 400 before any reserve or upstream call. The
-    // BYOK branch stays free-form and unmetered: no pricing lookup.
-    let unitCostMicroUsd: number | undefined;
-    if (branch === 'provided') {
-        unitCostMicroUsd = resolveFalMediaPricing(model, operation.kind);
-        if (unitCostMicroUsd === undefined) {
-            return undefined;
-        }
+function applyValidatedCountAndDuration(
+    body: Record<string, unknown> | undefined,
+    operationId: ProvidedMediaOperationId,
+    shape: MediaParamsShape,
+    unitCostMicroUsd: number | undefined,
+): ValidatedMediaParams | undefined {
+    const operation: ProvidedMediaOperation = PROVIDED_MEDIA_OPERATIONS[operationId];
+    if (!body) {
+        return undefined;
     }
     let costMicroUsd = 0;
     if (operation.kind === 'image') {
@@ -278,7 +290,7 @@ function validateMediaParams(
         if (count === undefined) {
             return undefined;
         }
-        forwardBody.num_images = count;
+        shape.forwardBody.num_images = count;
         if (unitCostMicroUsd !== undefined) {
             costMicroUsd = unitCostMicroUsd * count;
         }
@@ -290,7 +302,44 @@ function validateMediaParams(
             costMicroUsd = unitCostMicroUsd;
         }
     }
-    return { provider: operation.providerId, model, forwardBody, costMicroUsd };
+    return { provider: shape.provider, model: shape.model, forwardBody: shape.forwardBody, costMicroUsd };
+}
+
+/** BYOK branch: free-form models, unmetered — the pricing resolver is never consulted. */
+function validateByokMediaParams(
+    body: Record<string, unknown> | undefined,
+    operationId: ProvidedMediaOperationId,
+): ValidatedMediaParams | undefined {
+    const shape = validateMediaShape(body, operationId);
+    if (!shape) {
+        return undefined;
+    }
+    return applyValidatedCountAndDuration(body, operationId, shape, undefined);
+}
+
+/**
+ * ENC-1101 Provided branch: the unit price comes from the live
+ * Fal pricing cache via the resolver, never a stored or flat
+ * rate. An unpriced model, a cross-operation mismatch, a
+ * non-USD price, an unmappable billing unit, or a missing cache
+ * blob all resolve to undefined and fail closed here, so the
+ * pipeline answers 400 before any reserve or upstream call.
+ */
+async function validateProvidedMediaParams(
+    body: Record<string, unknown> | undefined,
+    operationId: ProvidedMediaOperationId,
+    pricingResolver: FalMediaPricingResolver,
+): Promise<ValidatedMediaParams | undefined> {
+    const shape = validateMediaShape(body, operationId);
+    if (!shape) {
+        return undefined;
+    }
+    const operation: ProvidedMediaOperation = PROVIDED_MEDIA_OPERATIONS[operationId];
+    const unitCostMicroUsd = await pricingResolver.resolveUnitPriceMicroUsd(shape.model, operation.kind);
+    if (unitCostMicroUsd === undefined) {
+        return undefined;
+    }
+    return applyValidatedCountAndDuration(body, operationId, shape, unitCostMicroUsd);
 }
 
 // ---------------------------------------------------------------------------
@@ -825,8 +874,8 @@ export async function handleProvidedMediaRequest(
         notConfiguredCode: 'media_not_configured',
         notConfiguredMessage: 'Media generation is not configured.',
         getSecret: (d) => d.getProviderApiKey(),
-        validateProvided: (body) => validateMediaParams(body, operationId, 'provided'),
-        validateByok: (body) => validateMediaParams(body, operationId, 'byok'),
+        validateProvided: (body) => validateProvidedMediaParams(body, operationId, deps.pricingResolver),
+        validateByok: (body) => validateByokMediaParams(body, operationId),
         chargeMicroUsd: (validated) => validated.costMicroUsd,
         byokProviderIdFor: (validated) => validated.provider,
         runProvided: async (d, uid, validated, secret) => {
@@ -846,7 +895,7 @@ export async function handleProvidedMediaRequest(
     });
 }
 
-function defaultProvidedMediaDeps(): ProvidedMediaDeps {
+function defaultProvidedMediaDeps(): Omit<ProvidedMediaDeps, 'pricingResolver'> {
     return {
         verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: (uid) => assertUserEntitled(uid),
@@ -892,10 +941,17 @@ function makeProvidedMediaFunction(operationId: ProvidedMediaOperationId) {
             timeoutSeconds: 900,
         },
         async (req, res) => {
+            // Lazy load (ENC-1101): `providedFalPricing.ts` imports
+            // `falModelCatalog.ts`, which imports this module for
+            // the shared secret and model-id validator. A static
+            // import would cycle at module init; by request time
+            // this module is fully initialized and the pricing
+            // wiring module is memoized by the loader.
+            const { getDefaultFalPricingResolver } = await import('./providedFalPricing.js');
             await handleProvidedMediaRequest(
                 req as unknown as HttpProxyRequestLike,
                 res as unknown as HttpProxyResponseLike,
-                defaultProvidedMediaDeps(),
+                { ...defaultProvidedMediaDeps(), pricingResolver: getDefaultFalPricingResolver() },
                 operationId,
             );
         },
