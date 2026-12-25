@@ -47,8 +47,13 @@ import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 
 export const FAL_MODELS_API_URL = 'https://api.fal.ai/v1/models';
 const FAL_CATALOG_TIMEOUT_MS = 30_000;
-const DEFAULT_LIST_LIMIT = 50;
-const MAX_LIST_LIMIT = 100;
+// Fal caps the expanded (openapi-3.0) models query at limit 10.
+// Live 2026-12-25: {"error":{"type":"validation_error","message":"Requested limit 50 exceeds maximum of 10 for this query"}}
+// Default and maximum are both 10 (default=max=10) because of that
+// cap: a client limit above the maximum fails validation locally
+// instead of forwarding to Fal and surfacing an upstream error.
+const DEFAULT_LIST_LIMIT = 10;
+const MAX_LIST_LIMIT = 10;
 const MAX_CATEGORY_CHARS = 64;
 const MAX_CURSOR_CHARS = 512;
 const MAX_QUERY_CHARS = 256;
@@ -749,7 +754,16 @@ export type FalCatalogFetchResult =
     | { kind: 'ok'; descriptors: FalModelDescriptor[] }
     | ({ kind: 'error' } & FalCatalogError);
 
-const FAL_CATALOG_MAX_PAGES = 200;
+// Population crawl page size: Fal caps the expanded (openapi-3.0)
+// models query at limit 10 (live validation_error, 2026-12-25:
+// "Requested limit 50 exceeds maximum of 10 for this query").
+const FAL_CATALOG_POPULATION_PAGE_SIZE = 10;
+const FAL_CATALOG_POPULATION_MAX_MODELS = 6000;
+// Derived page bound for the headroom above; the crawl loop still
+// stops at has_more false.
+const FAL_CATALOG_MAX_PAGES = Math.ceil(
+    FAL_CATALOG_POPULATION_MAX_MODELS / FAL_CATALOG_POPULATION_PAGE_SIZE,
+);
 const FAL_CATALOG_RETRY_BASE_MS = 250;
 const FAL_CATALOG_RETRY_MAX_MS = 5_000;
 const FAL_CATALOG_DEFAULT_MAX_RETRIES = 2;
@@ -977,7 +991,7 @@ export async function fetchAllFalModelDescriptors(params: {
         const url = new URL(FAL_MODELS_API_URL);
         url.searchParams.set('expand', 'openapi-3.0');
         url.searchParams.set('status', 'active');
-        url.searchParams.set('limit', String(DEFAULT_LIST_LIMIT));
+        url.searchParams.set('limit', String(FAL_CATALOG_POPULATION_PAGE_SIZE));
         if (cursor !== undefined) {
             url.searchParams.set('cursor', cursor);
         }
