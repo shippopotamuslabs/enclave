@@ -940,6 +940,27 @@ class SettingsViewModelTest {
             assertTrue(viewModel.uiState.value.apiProvidersSheet.isVisible)
         }
 
+    // ENC-583: the Advanced regrouping moves placement only; the provider
+    // sheet show/hide behaviour behind the Advanced rows is unchanged.
+    @Test
+    fun `advanced provider sheet toggles flip visibility`() =
+        runTest {
+            assertFalse(viewModel.uiState.value.home.isTtsProvidersSheetOpen)
+            assertFalse(viewModel.uiState.value.home.isLiveVoiceProvidersSheetOpen)
+            assertFalse(viewModel.uiState.value.home.isMediaProvidersSheetOpen)
+
+            viewModel.onShowTtsProvidersSheet(show = true)
+            viewModel.onShowLiveVoiceProvidersSheet(show = true)
+            viewModel.onShowMediaProvidersSheet(show = true)
+
+            assertTrue(viewModel.uiState.value.home.isTtsProvidersSheetOpen)
+            assertTrue(viewModel.uiState.value.home.isLiveVoiceProvidersSheetOpen)
+            assertTrue(viewModel.uiState.value.home.isMediaProvidersSheetOpen)
+            assertTrue(viewModel.uiState.value.ttsProvidersSheet.isVisible)
+            assertTrue(viewModel.uiState.value.liveVoiceProvidersSheet.isVisible)
+            assertTrue(viewModel.uiState.value.mediaProvidersSheet.isVisible)
+        }
+
     @Test
     @DisplayName("SET-007 Gen2 hides Juggernaut from assignment and shows disabled reason")
     fun set007_disabledJuggernautHiddenFromAssignment() =

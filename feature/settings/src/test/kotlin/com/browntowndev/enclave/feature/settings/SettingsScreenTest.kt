@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -126,6 +128,114 @@ class SettingsScreenTest {
         composeExtension.onAllNodesWithText("Connect your GitHub account.").assertCountEquals(0)
         composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Connectors"))
         composeExtension.onAllNodesWithText("Connectors")[0].assertExists()
+    }
+
+    // ENC-583: Advanced is the single home of every provider-key (BYOK)
+    // row; Models keeps only the default path (assignments, local models).
+    @Test
+    fun advancedSection_collectsProviderKeyRowsExactlyOnce() {
+        var byokShows = 0
+        var ttsShows = 0
+        composeExtension.setContent {
+            EnclaveTheme {
+                SettingsScreen(
+                    uiState = MockSettingsData.baseUiState,
+                    onCloseClick = {},
+                    onLoginClick = {},
+                    onLogoutClick = {},
+                    onThemeChange = {},
+                    onHapticResponseChange = {},
+                    onBackgroundInferenceChange = {},
+                    onShowDataControlsSheet = {},
+                    onAutomaticErrorTrackingChange = {},
+                    onRequestDeleteAllChats = {},
+                    onConfirmDeleteAllChats = {},
+                    onRequestDeleteAllMedia = {},
+                    onConfirmDeleteAllMedia = {},
+                    onRequestDeleteAllMemories = {},
+                    onConfirmDeleteAllMemories = {},
+                    onRequestDeleteAllArtifacts = {},
+                    onConfirmDeleteAllArtifacts = {},
+                    onRequestDeleteAccount = {},
+                    onConfirmDeleteAccount = {},
+                    onDismissDataControlsConfirmation = {},
+                    onShowMemoriesSheet = {},
+                    onAddMemory = {},
+                    onEditMemory = {},
+                    onUpdateMemoryDraft = { _, _ -> },
+                    onSaveMemory = {},
+                    onCancelMemoryEdit = {},
+                    onDeleteMemory = {},
+                    onShowTosSheet = {},
+                    onShowFeedbackSheet = {},
+                    onShowUsageSpendSheet = {},
+                    onUsageSpendPeriodChange = {},
+                    onShowOssLicensesSheet = {},
+                    onShowVisionSettingsSheet = {},
+                    onNavigateToModelConfigure = {},
+                    onSetDefaultModel = { _, _ -> },
+                    onShowLocalModelsSheet = {},
+                    onShowByokSheet = { show -> if (show) byokShows++ },
+                    onNavigateToByokConfigure = {},
+                    onStartCreateApiModelAsset = {},
+                    onShowSearchSkillSheet = {},
+                    onSearchSkillTabChange = {},
+                    onSearchEnabledChange = {},
+                    onSearchProviderChange = {},
+                    onTavilyApiKeyChange = {},
+                    onClearTavilyApiKey = {},
+                    onExaApiKeyChange = {},
+                    onClearExaApiKey = {},
+                    onUpdateShowSearchProviderSwitchAlert = {},
+                    onSaveSearchSkillSettings = { onSuccess -> onSuccess() },
+                    onXSearchEnabledChange = {},
+                    onXApiKeyChange = {},
+                    onClearXApiKey = {},
+                    onSaveXSearchSettings = { onSuccess -> onSuccess() },
+                    onSelectApiModelAsset = {},
+                    onSelectApiModelConfig = {},
+                    onDeleteApiModelAsset = { _, _ -> },
+                    onDeleteApiModelConfig = { _, _ -> },
+                    onShowTtsProvidersSheet = { show -> if (show) ttsShows++ },
+                    onNavigateToTtsConfigure = {},
+                    onStartCreateTtsProviderAsset = {},
+                    onSelectTtsProviderAsset = {},
+                    onDeleteTtsProviderAsset = {},
+                    onShowMediaProvidersSheet = {},
+                    onNavigateToMediaConfigure = {},
+                    onStartCreateMediaProviderAsset = {},
+                    onSelectMediaProviderAsset = {},
+                    onDeleteMediaProviderAsset = {},
+                    onNavigateToLocalModelConfigure = {},
+                    onSelectLocalModelAsset = {},
+                    onSelectLocalModelConfig = {},
+                    onDeleteLocalModelAsset = {},
+                    onDeleteLocalModelConfig = {},
+                    onConfirmDeletionWithReassignment = { _ -> },
+                    onDismissDeletionSafety = {},
+                )
+            }
+        }
+
+        // Default path (Models) still owns its rows, exactly once.
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Local Models"))
+        composeExtension.onAllNodesWithText("Local Models", substring = false).assertCountEquals(1)
+        composeExtension.onAllNodesWithText("Model Role Assignments", substring = false).assertCountEquals(1)
+
+        // Advanced collects each provider-key row exactly once, in one place.
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("BYOK", substring = false))
+        composeExtension.onNodeWithTag("advanced_section_header").assertIsDisplayed()
+        composeExtension.onAllNodesWithTag("advanced_section_header").assertCountEquals(1)
+        composeExtension.onAllNodesWithTag("byok_row").assertCountEquals(1)
+        composeExtension.onAllNodesWithTag("tts_providers_row").assertCountEquals(1)
+        composeExtension.onAllNodesWithTag("live_voice_row").assertCountEquals(1)
+        composeExtension.onAllNodesWithTag("media_providers_row").assertCountEquals(1)
+        composeExtension.onAllNodesWithText("BYOK", substring = false).assertCountEquals(1)
+
+        composeExtension.onNodeWithTag("byok_row").performClick()
+        assertEquals(1, byokShows)
+        composeExtension.onNodeWithTag("tts_providers_row").performClick()
+        assertEquals(1, ttsShows)
     }
 
     @Test
