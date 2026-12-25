@@ -14,6 +14,7 @@ import {
     getDefaultByokKms,
     getDefaultByokStore,
     isRecord,
+    nonNegativeFiniteNumber,
     parseRequestJson,
     runByokGate,
     trimmedValidByokApiKey,
@@ -735,6 +736,199 @@ function buildFalModelsUrl(parsed: ParsedCatalogRequest): string {
     return url.toString();
 }
 
+/** Shared error shape for every Fal catalog fetch failure (ENC-1101 consolidation). */
+export interface FalCatalogError {
+    status: number;
+    message: string;
+    reason: string;
+    retryAfter?: string;
+    cause?: unknown;
+}
+
+export type FalCatalogFetchResult =
+    | { kind: 'ok'; descriptors: FalModelDescriptor[] }
+    | ({ kind: 'error' } & FalCatalogError);
+
+const FAL_CATALOG_MAX_PAGES = 200;
+const FAL_CATALOG_RETRY_BASE_MS = 250;
+const FAL_CATALOG_RETRY_MAX_MS = 5_000;
+const FAL_CATALOG_DEFAULT_MAX_RETRIES = 2;
+const FAL_CATALOG_MAX_RETRIES_CAP = 5;
+
+function falCatalogError(
+    status: number,
+    reason: string,
+    extra?: { retryAfter?: string; cause?: unknown },
+): FalCatalogError {
+    return {
+        status,
+        message: 'Upstream provider error.',
+        reason,
+        ...(extra?.retryAfter !== undefined ? { retryAfter: extra.retryAfter } : {}),
+        ...(extra?.cause !== undefined ? { cause: extra.cause } : {}),
+    };
+}
+
+/**
+ * Sanitizes a retry count so the retry loop always terminates:
+ * NaN, non-finite, and negative values take the default (2);
+ * large finite values cap at 5.
+ */
+function sanitizeFalCatalogMaxRetries(value: unknown): number {
+    const parsed = nonNegativeFiniteNumber(value);
+    const retries = parsed === undefined ? FAL_CATALOG_DEFAULT_MAX_RETRIES : Math.floor(parsed);
+    return Math.min(retries, FAL_CATALOG_MAX_RETRIES_CAP);
+}
+
+function falCatalogRetryDelayMs(attempt: number, retryAfterHeader: string | null): number {
+    if (retryAfterHeader) {
+        const seconds = Number.parseFloat(retryAfterHeader);
+        if (Number.isFinite(seconds) && seconds > 0) {
+            return Math.min(Math.round(seconds * 1000), FAL_CATALOG_RETRY_MAX_MS);
+        }
+    }
+    return Math.min(FAL_CATALOG_RETRY_BASE_MS * Math.pow(2, attempt), FAL_CATALOG_RETRY_MAX_MS);
+}
+
+async function cancelCatalogBodySafely(response: Response): Promise<void> {
+    try {
+        await response.body?.cancel();
+    } catch {
+        // Response body cancellation is best-effort connection cleanup.
+    }
+}
+
+type FalCatalogPageOutcome =
+    | { kind: 'ok'; payload: JsonObject & { models: unknown[] } }
+    | ({ kind: 'error' } & FalCatalogError);
+
+/**
+ * The one Fal catalog page fetch, shared by the HTTP handler
+ * (`maxRetries: 0`) and the paginated fetcher: GET with the fal
+ * key auth header, manual redirect, timeout, JSON parse, and
+ * models-array validation, with bounded retry on transient
+ * failures (network, 429/5xx, and any JSON parse rejection).
+ * Errors ride in the outcome; this helper never logs.
+ */
+async function fetchFalCatalogPage(
+    url: string,
+    apiKey: string,
+    upstreamFetch: typeof fetch,
+    maxRetries: unknown,
+    sleep: (ms: number) => Promise<void>,
+): Promise<FalCatalogPageOutcome> {
+    const retries = sanitizeFalCatalogMaxRetries(maxRetries);
+    const headers = { Accept: 'application/json', ...byokMediaAuthHeader('fal', apiKey) };
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        let upstream: Response;
+        try {
+            upstream = await upstreamFetch(url, {
+                method: 'GET',
+                headers,
+                redirect: 'manual',
+                signal: AbortSignal.timeout(FAL_CATALOG_TIMEOUT_MS),
+            });
+        } catch (error) {
+            if (error instanceof Error && attempt < retries) {
+                await sleep(falCatalogRetryDelayMs(attempt, null));
+                continue;
+            }
+            return { kind: 'error', ...falCatalogError(502, 'catalog_fetch_failed', { cause: error }) };
+        }
+        if (upstream.status === 429 || upstream.status >= 500) {
+            const retryAfter = upstream.headers.get('retry-after');
+            await cancelCatalogBodySafely(upstream);
+            if (attempt < retries) {
+                await sleep(falCatalogRetryDelayMs(attempt, retryAfter));
+                continue;
+            }
+            return {
+                kind: 'error',
+                ...falCatalogError(upstream.status, 'catalog_upstream_error', retryAfter ? { retryAfter } : undefined),
+            };
+        }
+        if (upstream.status < 200 || upstream.status >= 300) {
+            await cancelCatalogBodySafely(upstream);
+            return { kind: 'error', ...falCatalogError(upstream.status, 'catalog_upstream_error') };
+        }
+        let payload: unknown;
+        try {
+            payload = await upstream.json();
+        } catch (error) {
+            if (attempt < retries) {
+                await sleep(falCatalogRetryDelayMs(attempt, null));
+                continue;
+            }
+            return { kind: 'error', ...falCatalogError(502, 'catalog_invalid_json', { cause: error }) };
+        }
+        if (!isRecord(payload) || !Array.isArray(payload.models)) {
+            return { kind: 'error', ...falCatalogError(502, 'catalog_malformed_payload') };
+        }
+        return { kind: 'ok', payload: payload as JsonObject & { models: unknown[] } };
+    }
+    return { kind: 'error', ...falCatalogError(502, 'catalog_fetch_failed') };
+}
+
+/**
+ * ENC-1101: fetches the full active Fal catalog (paginated
+ * `GET /v1/models?expand=openapi-3.0&status=active`) and derives
+ * one descriptor per model, reusing the exact fetch path of
+ * `handleFalModelCatalogRequest`. Fails closed when any entry
+ * lacks a usable OpenAPI schema, mirroring the handler's list
+ * behavior. Never logs returned errors; callers log once.
+ */
+export async function fetchAllFalModelDescriptors(params: {
+    upstreamFetch: typeof fetch;
+    apiKey?: string;
+    sleep?: (ms: number) => Promise<void>;
+    maxRetries?: number;
+}): Promise<FalCatalogFetchResult> {
+    const apiKey = params.apiKey?.trim();
+    if (!apiKey) {
+        return { kind: 'error', ...falCatalogError(503, 'catalog_not_configured') };
+    }
+    const sleep = params.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const descriptors: FalModelDescriptor[] = [];
+    const seenCursors = new Set<string>();
+    let cursor: string | undefined;
+
+    for (let page = 0; page < FAL_CATALOG_MAX_PAGES; page++) {
+        const url = new URL(FAL_MODELS_API_URL);
+        url.searchParams.set('expand', 'openapi-3.0');
+        url.searchParams.set('status', 'active');
+        url.searchParams.set('limit', String(MAX_LIST_LIMIT));
+        if (cursor !== undefined) {
+            url.searchParams.set('cursor', cursor);
+        }
+        const outcome = await fetchFalCatalogPage(url.toString(), apiKey, params.upstreamFetch, params.maxRetries, sleep);
+        if (outcome.kind === 'error') {
+            return outcome;
+        }
+        const models = outcome.payload.models as unknown[];
+        if (models.length === 0 && page === 0) {
+            return { kind: 'error', ...falCatalogError(502, 'catalog_malformed_payload') };
+        }
+        for (const entry of models) {
+            const descriptor = deriveFalModelDescriptor(entry);
+            if (!descriptor) {
+                return { kind: 'error', ...falCatalogError(502, 'catalog_missing_schema') };
+            }
+            descriptors.push(descriptor);
+        }
+        const nextCursor = nonEmptyString(outcome.payload.next_cursor);
+        const hasMore = outcome.payload.has_more === true || nextCursor !== undefined;
+        if (!hasMore) {
+            return { kind: 'ok', descriptors };
+        }
+        if (!nextCursor || seenCursors.has(nextCursor)) {
+            return { kind: 'error', ...falCatalogError(502, 'catalog_pagination_stalled') };
+        }
+        seenCursors.add(nextCursor);
+        cursor = nextCursor;
+    }
+    return { kind: 'error', ...falCatalogError(502, 'catalog_pagination_limit') };
+}
+
 export async function handleFalModelCatalogRequest(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
@@ -781,26 +975,32 @@ export async function handleFalModelCatalogRequest(
             }
         }
 
-        const upstream = await deps.upstreamFetch(buildFalModelsUrl(parsed), {
-            method: 'GET',
-            headers: {
-                Accept: 'application/json',
-                ...byokMediaAuthHeader('fal', apiKey),
-            },
-            redirect: 'manual',
-            signal: AbortSignal.timeout(FAL_CATALOG_TIMEOUT_MS),
-        });
-        if (upstream.status < 200 || upstream.status >= 300) {
-            logger.warn('fal model catalog: upstream error', { uid, status: upstream.status });
-            sendError(res, upstream.status, 'upstream_error', 'Upstream provider error.');
-            return;
+        // One shared page fetch (ENC-1101 consolidation): the handler
+        // stays single-attempt and keeps its exact log/sendError
+        // mapping — upstream-status and malformed outcomes answer
+        // here; network/JSON failures throw into the outer catch,
+        // exactly as the inline fetch threw before.
+        const pageOutcome = await fetchFalCatalogPage(
+            buildFalModelsUrl(parsed),
+            apiKey,
+            deps.upstreamFetch,
+            0,
+            async () => undefined,
+        );
+        if (pageOutcome.kind === 'error') {
+            if (pageOutcome.reason === 'catalog_upstream_error') {
+                logger.warn('fal model catalog: upstream error', { uid, status: pageOutcome.status });
+                sendError(res, pageOutcome.status, 'upstream_error', 'Upstream provider error.');
+                return;
+            }
+            if (pageOutcome.reason === 'catalog_malformed_payload') {
+                logger.warn('fal model catalog: malformed upstream payload', { uid });
+                sendError(res, 502, 'upstream_error', 'fal model catalog returned an invalid payload.');
+                return;
+            }
+            throw pageOutcome.cause;
         }
-        const payload: unknown = await upstream.json();
-        if (!isRecord(payload) || !Array.isArray(payload.models)) {
-            logger.warn('fal model catalog: malformed upstream payload', { uid });
-            sendError(res, 502, 'upstream_error', 'fal model catalog returned an invalid payload.');
-            return;
-        }
+        const payload = pageOutcome.payload;
 
         if (parsed.modelId !== undefined) {
             const match = payload.models.find(
