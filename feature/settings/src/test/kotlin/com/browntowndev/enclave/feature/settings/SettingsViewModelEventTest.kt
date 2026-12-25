@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.usecase.byok.*
 import com.browntowndev.enclave.application.usecase.media.*
 import com.browntowndev.enclave.application.usecase.modelconfig.*
@@ -71,7 +73,10 @@ class SettingsViewModelEventTest {
                     ),
                 auth =
                     FakeSettingsAuthUseCases(
-                        getAuthState = FakeGetAuthStateUseCase(),
+                        getAuthState =
+                            FakeGetAuthStateUseCase().apply {
+                                authState.value = AuthState.Authenticated(UserProfile("uid", null, null, null))
+                            },
                     ),
                 memories = FakeSettingsMemoriesUseCases(memoriesRepository),
             )

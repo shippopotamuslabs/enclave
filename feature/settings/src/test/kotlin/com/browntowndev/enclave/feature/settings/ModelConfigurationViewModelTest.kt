@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
@@ -132,6 +134,7 @@ class ModelConfigurationViewModelTest {
     @BeforeEach
     fun setup() {
         enabledModelsPort.seed(EnabledModelsState())
+        getAuthStateUseCase.authState.value = AuthState.Authenticated(UserProfile("uid", null, null, null))
         enabledModelsDefaultPort.emitDefaults(emptyList())
         getSettingsUseCase.flow = settingsFlow
         getLocalModelAssetsUseCase.flow = localModelAssetsStateFlow
