@@ -10,6 +10,7 @@ import {
 } from './byokProviderMatrix';
 import {
     createFakeKmsEnvelopeClient,
+    delegatingByokVaultStore,
     InMemoryByokVaultStore,
 } from './byokTestFakes';
 import {
@@ -503,14 +504,12 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         const harness = await makeHarness();
         const inner = harness.deps.byokStore!;
         let getCalls = 0;
-        harness.deps.byokStore = {
-            put: (uid, record) => inner.put(uid, record),
+        harness.deps.byokStore = delegatingByokVaultStore(inner, {
             get: async (uid, id) => {
                 getCalls += 1;
                 return inner.get(uid, id);
             },
-            delete: (uid, id) => inner.delete(uid, id),
-        };
+        });
         const res = await run(
             byokRequest({
                 credentialId: 42,
@@ -534,14 +533,12 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         const harness = await makeHarness();
         const inner = harness.deps.byokStore!;
         let getCalls = 0;
-        harness.deps.byokStore = {
-            put: (uid, record) => inner.put(uid, record),
+        harness.deps.byokStore = delegatingByokVaultStore(inner, {
             get: async (uid, id) => {
                 getCalls += 1;
                 return inner.get(uid, id);
             },
-            delete: (uid, id) => inner.delete(uid, id),
-        };
+        });
         for (const credentialId of ['a/b', '..', '', '__x__']) {
             const res = await run(
                 byokRequest({
@@ -566,14 +563,12 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         const harness = await makeHarness();
         const inner = harness.deps.byokStore!;
         let getCalls = 0;
-        harness.deps.byokStore = {
-            put: (uid, record) => inner.put(uid, record),
+        harness.deps.byokStore = delegatingByokVaultStore(inner, {
             get: async (uid, id) => {
                 getCalls += 1;
                 return inner.get(uid, id);
             },
-            delete: (uid, id) => inner.delete(uid, id),
-        };
+        });
         const innerMeter = harness.deps.usageMeter;
         let meterCalls = 0;
         harness.deps.usageMeter = {
@@ -617,14 +612,12 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         const harness = await makeHarness();
         const inner = harness.deps.byokStore!;
         let getCalls = 0;
-        harness.deps.byokStore = {
-            put: (uid, record) => inner.put(uid, record),
+        harness.deps.byokStore = delegatingByokVaultStore(inner, {
             get: async (uid, id) => {
                 getCalls += 1;
                 return inner.get(uid, id);
             },
-            delete: (uid, id) => inner.delete(uid, id),
-        };
+        });
         const innerMeter = harness.deps.usageMeter;
         let meterCalls = 0;
         harness.deps.usageMeter = {
@@ -704,14 +697,12 @@ describe('inferenceProxy BYOK branch access and discrimination', () => {
         const harness = await makeHarness();
         const inner = harness.deps.byokStore!;
         let getCalls = 0;
-        harness.deps.byokStore = {
-            put: (uid, record) => inner.put(uid, record),
+        harness.deps.byokStore = delegatingByokVaultStore(inner, {
             get: async (uid, id) => {
                 getCalls += 1;
                 return inner.get(uid, id);
             },
-            delete: (uid, id) => inner.delete(uid, id),
-        };
+        });
         const upstreamBody = {
             id: 'chatcmpl-1',
             choices: [{ message: { role: 'assistant', content: 'hello' } }],

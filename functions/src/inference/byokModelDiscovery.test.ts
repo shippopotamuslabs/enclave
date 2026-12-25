@@ -3,7 +3,11 @@ import { expect } from 'chai';
 import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
-import { createFakeKmsEnvelopeClient, InMemoryByokVaultStore } from './byokTestFakes';
+import {
+    createFakeKmsEnvelopeClient,
+    delegatingByokVaultStore,
+    InMemoryByokVaultStore,
+} from './byokTestFakes';
 import {
     ByokModelDiscoveryDeps,
     handleByokModelDiscoveryRequest,
@@ -351,14 +355,12 @@ describe('byokModelDiscovery (ENC-1035)', () => {
         const { deps, fetch } = await makeHarness();
         const inner = deps.byokStore;
         let getCalls = 0;
-        deps.byokStore = {
-            put: (uid, record) => inner.put(uid, record),
+        deps.byokStore = delegatingByokVaultStore(inner, {
             get: async (uid, id) => {
                 getCalls += 1;
                 return inner.get(uid, id);
             },
-            delete: (uid, id) => inner.delete(uid, id),
-        };
+        });
         for (const body of [
             { provider: 'openai', credentialId: 'a/b', apiKey: 'sk-typed' },
             { provider: 'openai', credentialId: '..', apiKey: 'sk-typed' },

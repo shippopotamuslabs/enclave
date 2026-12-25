@@ -5,22 +5,30 @@ import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import {
     createFakeKmsEnvelopeClient,
+    delegatingByokVaultStore,
     InMemoryByokVaultStore,
 } from './byokTestFakes';
 import {
     ByokVaultDeps,
     createFirestoreByokVaultStore,
+    handleByokCacCredentialRestore,
     handleByokCredentialDelete,
     handleByokCredentialEnroll,
     openByokApiKey,
     sealByokApiKey,
 } from './byokVault';
 import {
+    BYOK_CAC_BACKUP_PROVIDER_ID,
+    isByokProviderId,
+    isByokVaultProviderId,
+} from './byokProviderMatrix';
+import {
     ByokVaultCredentialRecord,
     ByokVaultStore,
 } from './byokVaultStore';
 
 const API_KEY = 'sk-' + 'test-byok-key-do-not-log';
+const CAC_PASSWORD = 'cac-mcp-test-password-do-not-log';
 const VALID_TOKEN = 'valid-' + 'token';
 const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
 
@@ -124,7 +132,7 @@ function countingStore(inner: InMemoryByokVaultStore): {
     calls: { put: number; get: number; delete: number };
 } {
     const calls = { put: 0, get: 0, delete: 0 };
-    const store: ByokVaultStore = {
+    const store = delegatingByokVaultStore(inner, {
         put: async (uid, record) => {
             calls.put += 1;
             return inner.put(uid, record);
@@ -137,7 +145,7 @@ function countingStore(inner: InMemoryByokVaultStore): {
             calls.delete += 1;
             return inner.delete(uid, id);
         },
-    };
+    });
     return { store, calls };
 }
 
@@ -307,6 +315,131 @@ describe('byokCredentialEnroll', () => {
         );
         expect(res.statusCode).to.equal(429);
         expect(res.errorBody().error.code).to.equal('rate_limited');
+    });
+});
+
+describe('byokCacCredentialRestore / cac backup kind (ENC-1100)', () => {
+    async function enrollCac(
+        deps: ByokVaultDeps,
+        password: string = CAC_PASSWORD,
+    ): Promise<FakeResponse> {
+        const res = new FakeResponse();
+        await handleByokCredentialEnroll(
+            enrollRequest({ provider: BYOK_CAC_BACKUP_PROVIDER_ID, label: 'CAC', apiKey: password }),
+            res,
+            deps,
+        );
+        return res;
+    }
+
+    it('cac is a vault kind but never a chat provider', () => {
+        expect(BYOK_CAC_BACKUP_PROVIDER_ID).to.equal('cac');
+        expect(isByokVaultProviderId('cac')).to.equal(true);
+        expect(isByokProviderId('cac')).to.equal(false);
+    });
+
+    it('enrolls a cac backup with no plaintext at rest and restores it to its owner', async () => {
+        const { deps, store } = makeDeps();
+        const enrollRes = await enrollCac(deps);
+        expect(enrollRes.statusCode).to.equal(200);
+        const body = enrollRes.jsonBody as { id: string; provider: string };
+        expect(body.provider).to.equal('cac');
+        expect(JSON.stringify(enrollRes.jsonBody)).to.not.include(CAC_PASSWORD);
+
+        const stored = await store.get('user-a', body.id);
+        expect(stored?.provider).to.equal('cac');
+        expect(JSON.stringify(stored)).to.not.include(CAC_PASSWORD);
+        expect(await openByokApiKey(deps.kms, stored!)).to.equal(CAC_PASSWORD);
+
+        const restoreRes = new FakeResponse();
+        await handleByokCacCredentialRestore(enrollRequest({}), restoreRes, deps);
+        expect(restoreRes.statusCode).to.equal(200);
+        const restored = restoreRes.jsonBody as {
+            id: string;
+            provider: string;
+            password: string;
+        };
+        expect(restored.id).to.equal(body.id);
+        expect(restored.provider).to.equal('cac');
+        expect(restored.password).to.equal(CAC_PASSWORD);
+    });
+
+    it('restores the newest cac backup when several exist', async () => {
+        // Distinct per-enrollment timestamps: this asserts newest
+        // (maximum createdAtMs) selection, not a tie accident.
+        let nowMs = 1_700_000_000_000;
+        const { deps } = makeDeps({ nowMs: () => nowMs });
+        await enrollCac(deps, 'cac-old-password');
+        nowMs += 1_000;
+        await enrollCac(deps, 'cac-new-password');
+
+        const restoreRes = new FakeResponse();
+        await handleByokCacCredentialRestore(enrollRequest({}), restoreRes, deps);
+
+        expect(restoreRes.statusCode).to.equal(200);
+        expect((restoreRes.jsonBody as { password: string }).password).to.equal(
+            'cac-new-password',
+        );
+    });
+
+    it('wrong kind: an openai-only vault answers 404 and never returns the provider key', async () => {
+        const { deps } = makeDeps();
+        const enrollRes = new FakeResponse();
+        await handleByokCredentialEnroll(
+            enrollRequest({ provider: 'openai', apiKey: API_KEY }),
+            enrollRes,
+            deps,
+        );
+        expect(enrollRes.statusCode).to.equal(200);
+
+        const restoreRes = new FakeResponse();
+        await handleByokCacCredentialRestore(enrollRequest({}), restoreRes, deps);
+
+        expect(restoreRes.statusCode).to.equal(404);
+        expect(restoreRes.errorBody().error.code).to.equal('credential_not_found');
+        expect(JSON.stringify(restoreRes.jsonBody)).to.not.include(API_KEY);
+    });
+
+    it('deleted cac backup restores as 404', async () => {
+        const { deps, store } = makeDeps();
+        const enrollRes = await enrollCac(deps);
+        const id = (enrollRes.jsonBody as { id: string }).id;
+        const deleteRes = new FakeResponse();
+        await handleByokCredentialDelete(enrollRequest({ credentialId: id }), deleteRes, deps);
+        expect(deleteRes.statusCode).to.equal(200);
+        expect(await store.get('user-a', id)).to.equal(undefined);
+
+        const restoreRes = new FakeResponse();
+        await handleByokCacCredentialRestore(enrollRequest({}), restoreRes, deps);
+        expect(restoreRes.statusCode).to.equal(404);
+        expect(restoreRes.errorBody().error.code).to.equal('credential_not_found');
+    });
+
+    it('gate order: unauthenticated restore is 401 before any lookup', async () => {
+        const { deps } = makeDeps();
+        await enrollCac(deps);
+
+        const restoreRes = new FakeResponse();
+        await handleByokCacCredentialRestore(enrollRequest({}, {}), restoreRes, deps);
+
+        expect(restoreRes.statusCode).to.equal(401);
+        expect(restoreRes.errorBody().error.code).to.equal('unauthenticated');
+        expect(JSON.stringify(restoreRes.jsonBody)).to.not.include(CAC_PASSWORD);
+    });
+
+    it('another user gets 404 for the cac backup (tenant isolation by path)', async () => {
+        const { deps } = makeDeps();
+        await enrollCac(deps);
+
+        const restoreRes = new FakeResponse();
+        await handleByokCacCredentialRestore(
+            enrollRequest({}, { authorization: 'Bearer ' + 'token' + '-b' }),
+            restoreRes,
+            deps,
+        );
+
+        expect(restoreRes.statusCode).to.equal(404);
+        expect(JSON.stringify(restoreRes.jsonBody)).to.not.include(CAC_PASSWORD);
     });
 });
 

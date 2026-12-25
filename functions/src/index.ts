@@ -27,7 +27,7 @@ export {
 } from './inference/providedSearch';
 export { providedImageGeneration, providedVideoGeneration } from './inference/providedMedia';
 export { providedFalModelCatalog } from './inference/falModelCatalog';
-export { byokCredentialEnroll, byokCredentialDelete } from './inference/byokVault';
+export { byokCredentialEnroll, byokCredentialDelete, byokCacCredentialRestore } from './inference/byokVault';
 export { byokModelDiscovery } from './inference/byokModelDiscovery';
 export { providedLiveCatalog, rebuildOpenRouterCatalog } from './inference/providedLiveCatalog';
 export { refreshFalPricing, rebuildFalPricing } from './inference/providedFalPricing';

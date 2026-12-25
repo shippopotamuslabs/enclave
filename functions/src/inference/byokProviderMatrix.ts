@@ -179,11 +179,12 @@ function authHeaderForKind(kind: ByokAuthHeaderKind, apiKey: string): Record<str
 export const BYOK_SEARCH_PROVIDER_IDS = ['tavily', 'exa', 'xai-x'] as const;
 export type ByokSearchProviderId = (typeof BYOK_SEARCH_PROVIDER_IDS)[number];
 
-/** Every provider id the vault will enroll (chat + search + media). */
+/** Every provider id the vault will enroll (chat + search + media + backup). */
 export type ByokVaultProviderId =
     | ByokProviderId
     | ByokSearchProviderId
-    | ByokMediaProviderId;
+    | ByokMediaProviderId
+    | ByokBackupProviderId;
 
 export const BYOK_SEARCH_PROVIDER_MATRIX: Record<ByokSearchProviderId, ByokProviderSpec> = {
     tavily: {
@@ -217,7 +218,8 @@ export function isByokVaultProviderId(value: unknown): value is ByokVaultProvide
     return (
         isByokProviderId(value) ||
         isByokSearchProviderId(value) ||
-        isByokMediaProviderId(value)
+        isByokMediaProviderId(value) ||
+        isByokBackupProviderId(value)
     );
 }
 
@@ -273,4 +275,28 @@ export function byokMediaAuthHeader(
     apiKey: string,
 ): Record<string, string> {
     return authHeaderForKind(BYOK_MEDIA_PROVIDER_MATRIX[provider].authHeader, apiKey);
+}
+
+/**
+ * ENC-1100: backup-only rows. These join the vault (enrollment) but
+ * have no upstream API: no base URL, no auth header, and no proxy
+ * path. `cac` holds the user's CAC MCP password as a backup copy so
+ * a fresh install can restore it into the device-local store exactly
+ * once (see `byokCacCredentialRestore`); the CAC daemon itself is
+ * reached through the gateway with the Firebase ID token, never with
+ * this credential. Chat/search/media semantics are unchanged: the
+ * chat proxy still rejects a backup id because `BYOK_PROVIDER_MATRIX`
+ * has no row for it.
+ */
+export const BYOK_BACKUP_PROVIDER_IDS = ['cac'] as const;
+export type ByokBackupProviderId = (typeof BYOK_BACKUP_PROVIDER_IDS)[number];
+
+/** The CAC MCP password backup row (ENC-1100). */
+export const BYOK_CAC_BACKUP_PROVIDER_ID: ByokBackupProviderId = 'cac';
+
+export function isByokBackupProviderId(value: unknown): value is ByokBackupProviderId {
+    return (
+        typeof value === 'string' &&
+        (BYOK_BACKUP_PROVIDER_IDS as readonly string[]).includes(value)
+    );
 }

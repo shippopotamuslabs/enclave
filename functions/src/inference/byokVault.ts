@@ -14,7 +14,11 @@
  * so one user can never name another user's credential document. Responses
  * carry metadata only (id/provider/label/createdAt); key material never
  * leaves the function except as the upstream Authorization header inside
- * the `inferenceProxy` BYOK branch, and is never logged.
+ * the `inferenceProxy` BYOK branch, and is never logged. The single
+ * exception is ENC-1100: `byokCacCredentialRestore` returns the caller's
+ * own CAC backup password (backup kind `cac` only) so a fresh install
+ * can restore the device-local copy once; no provider credential can
+ * be read back that way.
  *
  * This module deliberately has NO usage-meter dependency: BYOK spend hits
  * the user's own provider quota, not the Provided allowance pool. Proxy

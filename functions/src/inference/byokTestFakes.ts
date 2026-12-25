@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { GCM_NONCE_BYTES, GCM_TAG_BYTES, KmsEnvelopeClient } from './byokKms';
+import { BYOK_CAC_BACKUP_PROVIDER_ID } from './byokProviderMatrix';
 import { ByokVaultCredentialRecord, ByokVaultStore } from './byokVaultStore';
 
 /** Test-only BYOK fakes (ENC-1159): in-memory store + fake KMS envelope. */
@@ -25,9 +26,47 @@ export class InMemoryByokVaultStore implements ByokVaultStore {
         return found ? { ...found } : undefined;
     }
 
+    async getNewestCacBackup(
+        uid: string,
+    ): Promise<ByokVaultCredentialRecord | undefined> {
+        // Deleted entries are removed from the tenant map, so they
+        // are never considered here. Strict `>` keeps the first
+        // record at the maximum timestamp; per the port tie contract,
+        // any record at the maximum satisfies the read.
+        let newest: ByokVaultCredentialRecord | undefined;
+        for (const record of this.byTenant.get(uid)?.values() ?? []) {
+            if (record.provider !== BYOK_CAC_BACKUP_PROVIDER_ID) {
+                continue;
+            }
+            if (!newest || record.createdAtMs > newest.createdAtMs) {
+                newest = record;
+            }
+        }
+        return newest ? { ...newest } : undefined;
+    }
+
     async delete(uid: string, id: string): Promise<boolean> {
         return this.byTenant.get(uid)?.delete(id) ?? false;
     }
+}
+
+/**
+ * Delegating partial store (ENC-1100): forwards every
+ * [ByokVaultStore] method to `inner` unless the caller overrides it
+ * (for example a counting `get`). Test wrappers use this one helper
+ * instead of hand-writing a full object literal per site.
+ */
+export function delegatingByokVaultStore(
+    inner: ByokVaultStore,
+    overrides: Partial<ByokVaultStore> = {},
+): ByokVaultStore {
+    return {
+        put: overrides.put ?? ((uid, record) => inner.put(uid, record)),
+        get: overrides.get ?? ((uid, id) => inner.get(uid, id)),
+        getNewestCacBackup:
+            overrides.getNewestCacBackup ?? ((uid) => inner.getNewestCacBackup(uid)),
+        delete: overrides.delete ?? ((uid, id) => inner.delete(uid, id)),
+    };
 }
 
 /** Test fake: AES-256-GCM wrap under a caller-held master key. */

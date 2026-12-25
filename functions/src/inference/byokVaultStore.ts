@@ -1,5 +1,5 @@
 import * as admin from 'firebase-admin';
-import { ByokVaultProviderId } from './byokProviderMatrix';
+import { BYOK_CAC_BACKUP_PROVIDER_ID, ByokVaultProviderId } from './byokProviderMatrix';
 import { isValidCredentialId } from './credentialId';
 
 /** BYOK vault credential store (ENC-1159): record types + Firestore impl. */
@@ -51,19 +51,35 @@ export function toByokVaultMetadata(
 export interface ByokVaultStore {
     put(uid: string, record: ByokVaultCredentialRecord): Promise<void>;
     get(uid: string, id: string): Promise<ByokVaultCredentialRecord | undefined>;
+    /**
+     * The newest CAC backup credential for the user (ENC-1100): the
+     * only kind-scoped read in this port, used solely by the CAC
+     * backup restore, which addresses the backup by kind rather than
+     * by the credential id the enrolling device generated. Selection
+     * picks the maximum `createdAtMs` among `cac` records in code.
+     * Tie contract: when several records share the maximum
+     * `createdAtMs`, any one of them satisfies this read. Deleted
+     * credentials are excluded: `delete` removes the record, so
+     * selection only ever considers records still present. Undefined
+     * when the user has no CAC backup.
+     */
+    getNewestCacBackup(uid: string): Promise<ByokVaultCredentialRecord | undefined>;
     delete(uid: string, id: string): Promise<boolean>;
 }
 
 export function createFirestoreByokVaultStore(
     firestore: admin.firestore.Firestore,
 ): ByokVaultStore {
-    // Funnel guard (ENC-1020): credentialDoc is the only `.doc(id)`
-    // site for vault credentials. Every method below validates the id
-    // with isValidCredentialId before calling it, so `.doc()` never
-    // receives an invalid id — even from a future caller that skips
-    // the handler-level validator.
-    const credentialDoc = (uid: string, id: string) =>
-        firestore.collection('users').doc(uid).collection(BYOK_VAULT_COLLECTION).doc(id);
+    // Funnel guard (ENC-1020): credentialCollection is the only
+    // vault-collection path site, and credentialDoc (built on it) is
+    // the only `.doc(id)` site for vault credentials. Every id-taking
+    // method below validates the id with isValidCredentialId before
+    // calling credentialDoc, so `.doc()` never receives an invalid
+    // id — even from a future caller that skips the handler-level
+    // validator.
+    const credentialCollection = (uid: string) =>
+        firestore.collection('users').doc(uid).collection(BYOK_VAULT_COLLECTION);
+    const credentialDoc = (uid: string, id: string) => credentialCollection(uid).doc(id);
 
     const toRecord = (id: string, data: admin.firestore.DocumentData): ByokVaultCredentialRecord => ({
         id,
@@ -99,6 +115,27 @@ export function createFirestoreByokVaultStore(
             }
             const snap = await credentialDoc(uid, id).get();
             return snap.exists ? toRecord(id, snap.data() ?? {}) : undefined;
+        },
+        async getNewestCacBackup(uid) {
+            // Single-field equality only: no orderBy/limit, so no
+            // composite index is required. The newest `cac` record
+            // (maximum createdAtMs) is picked in code below; deleted
+            // credentials are already absent documents and can never
+            // be picked.
+            const snap = await credentialCollection(uid)
+                .where('provider', '==', BYOK_CAC_BACKUP_PROVIDER_ID)
+                .get();
+            let newest: ByokVaultCredentialRecord | undefined;
+            for (const doc of snap.docs) {
+                const record = toRecord(doc.id, doc.data() ?? {});
+                if (record.provider !== BYOK_CAC_BACKUP_PROVIDER_ID) {
+                    continue;
+                }
+                if (!newest || record.createdAtMs > newest.createdAtMs) {
+                    newest = record;
+                }
+            }
+            return newest;
         },
         async delete(uid, id) {
             if (!isValidCredentialId(id)) {
