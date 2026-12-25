@@ -26,6 +26,7 @@ import {
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore, isRecord } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
+import { resolveFalMediaPricing } from './falMediaPricing';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 import { UsageLedgerRepository } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
@@ -49,11 +50,16 @@ import {
  *   fully entitlement + rate-limit gated.
  * - Provided branch (absent `credentialId`): the generation runs on
  *   the server-held `FAL_API_KEY` Gen 2 secret and is metered per
- *   unit. The caller picks the model: any shape-valid model id is
- *   accepted on either branch (see `MODEL_ID_PATTERN` below). Image
+ *   unit. The caller picks the model, but ENC-1063 gates it: only
+ *   models with a per-model price row of the operation's kind in
+ *   the curated pricing source (`falMediaPricing.ts`) are accepted.
+ *   Unpriced models and cross-operation mismatches (a video model
+ *   submitted to `fal_image`, an image model submitted to
+ *   `fal_video`) are rejected with 400 before any reserve or
+ *   upstream call — never charged at a flat fallback rate. Image
  *   calls validate `num_images` to the Android client's 1..10 clamp
- *   and charge unitCost x count; video calls charge the fixed
- *   per-call cost.
+ *   and charge unitCost x count; video calls charge the model's
+ *   per-call unit cost.
  *
  * Upstream shape mirrors the Android fal clients (`FalService` queue
  * flow + `FalQueuePoller` completion rules): POST
@@ -82,16 +88,6 @@ import {
 const falApiKey = defineSecret('FAL_API_KEY');
 
 export const FAL_API_KEY_SECRET = falApiKey;
-
-// Per-unit charges against the shared allowance pool, in micro-USD
-// (1 USD = 1_000_000), kind `compute`. Placeholder values near
-// current list pricing; retune when real provider pricing is
-// confirmed. `FAL_IMAGE_COST_MICRO_USD` is per generated image
-// (charged x validated `num_images`); `FAL_VIDEO_COST_MICRO_USD` is
-// per video call. A $20 monthly allowance therefore covers roughly
-// 800 single-image generations (80 video generations).
-export const FAL_IMAGE_COST_MICRO_USD = 25_000;
-export const FAL_VIDEO_COST_MICRO_USD = 250_000;
 
 const MAX_MODEL_CHARS = 256;
 const MAX_PROMPT_CHARS = 10_000;
@@ -262,6 +258,12 @@ function validateMediaParams(
         ...forwardBody
     } = body;
 
+    // ENC-1063: on the Provided branch the unit cost comes from the
+    // curated per-model pricing table (`falMediaPricing.ts`), never
+    // a flat rate. An unpriced model or a cross-operation mismatch
+    // (pricing row kind != operation kind) fails closed here, so the
+    // pipeline answers 400 before any reserve or upstream call. The
+    // BYOK branch stays free-form and unmetered: no pricing lookup.
     let costMicroUsd = 0;
     if (operation.kind === 'image') {
         const count = validatedImageCount(body.num_images);
@@ -269,15 +271,24 @@ function validateMediaParams(
             return undefined;
         }
         forwardBody.num_images = count;
-        costMicroUsd = count * FAL_IMAGE_COST_MICRO_USD;
+        if (branch === 'provided') {
+            const pricing = resolveFalMediaPricing(model, 'image');
+            if (pricing === undefined) {
+                return undefined;
+            }
+            costMicroUsd = pricing.unitCostMicroUsd * count;
+        }
     } else {
         if (body.duration !== undefined && !isValidDuration(body.duration)) {
             return undefined;
         }
-        costMicroUsd = FAL_VIDEO_COST_MICRO_USD;
-    }
-    if (branch === 'byok') {
-        costMicroUsd = 0;
+        if (branch === 'provided') {
+            const pricing = resolveFalMediaPricing(model, 'video');
+            if (pricing === undefined) {
+                return undefined;
+            }
+            costMicroUsd = pricing.unitCostMicroUsd;
+        }
     }
     return { provider: operation.providerId, model, forwardBody, costMicroUsd };
 }

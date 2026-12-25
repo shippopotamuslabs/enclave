@@ -18,9 +18,8 @@ import {
     createFakeKmsEnvelopeClient,
     InMemoryByokVaultStore,
 } from './byokTestFakes';
+import { resolveFalMediaPricing } from './falMediaPricing';
 import {
-    FAL_IMAGE_COST_MICRO_USD,
-    FAL_VIDEO_COST_MICRO_USD,
     handleProvidedMediaRequest,
     MEDIA_PROVIDER_RUNNERS,
     ProvidedMediaDeps,
@@ -247,6 +246,15 @@ async function expectNoLedger(deps: TestDeps): Promise<void> {
     expect(await deps.repo.getSummary('alice', PERIOD_KEY)).to.equal(undefined);
 }
 
+/** ENC-1063: expected charge comes from the pricing table, never a flat constant. */
+function pricedUnitCostMicroUsd(model: string, kind: 'image' | 'video'): number {
+    const pricing = resolveFalMediaPricing(model, kind);
+    if (pricing === undefined) {
+        throw new Error(`expected a pricing row for ${model} (${kind})`);
+    }
+    return pricing.unitCostMicroUsd;
+}
+
 async function seedSettledCompute(
     repo: UsageLedgerRepository,
     microUsd: number,
@@ -367,32 +375,36 @@ describe('providedMedia Provided gates', () => {
         await expectNoLedger(deps);
     });
 
-    it('Provided branch accepts any shape-valid model and meters it', async () => {
-        const customImage = await makeDeps();
-        const unknown = await run(
-            customImage,
+    it('Provided branch accepts priced models and meters each at its per-model cost', async () => {
+        const pricedImage = await makeDeps();
+        const image = await run(
+            pricedImage,
             'fal_image',
-            request({ model: 'fal-ai/custom-model', prompt: 'a red square' }),
+            request({ model: 'fal-ai/flux-pro/kontext', prompt: 'a red square' }),
         );
-        expect(unknown.statusCode).to.equal(200);
-        expect(customImage.upstreamCalls[0].url).to.equal(
-            'https://queue.fal.run/fal-ai/custom-model',
-        );
-        const imageSummary = await customImage.repo.getSummary('alice', PERIOD_KEY);
-        expect(imageSummary?.settledComputeMicroUsd).to.equal(FAL_IMAGE_COST_MICRO_USD);
-
-        const customVideo = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
-        const mismatchedVideo = await run(
-            customVideo,
-            'fal_video',
-            request({ model: 'fal-ai/flux-pro/kontext', prompt: 'waves' }),
-        );
-        expect(mismatchedVideo.statusCode).to.equal(200);
-        expect(customVideo.upstreamCalls[0].url).to.equal(
+        expect(image.statusCode).to.equal(200);
+        expect(pricedImage.upstreamCalls[0].url).to.equal(
             'https://queue.fal.run/fal-ai/flux-pro/kontext',
         );
-        const videoSummary = await customVideo.repo.getSummary('alice', PERIOD_KEY);
-        expect(videoSummary?.settledComputeMicroUsd).to.equal(FAL_VIDEO_COST_MICRO_USD);
+        const imageSummary = await pricedImage.repo.getSummary('alice', PERIOD_KEY);
+        expect(imageSummary?.settledComputeMicroUsd).to.equal(
+            pricedUnitCostMicroUsd('fal-ai/flux-pro/kontext', 'image'),
+        );
+
+        const pricedVideo = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
+        const video = await run(
+            pricedVideo,
+            'fal_video',
+            request({ model: 'fal-ai/minimax/video-01', prompt: 'waves' }),
+        );
+        expect(video.statusCode).to.equal(200);
+        expect(pricedVideo.upstreamCalls[0].url).to.equal(
+            'https://queue.fal.run/fal-ai/minimax/video-01',
+        );
+        const videoSummary = await pricedVideo.repo.getSummary('alice', PERIOD_KEY);
+        expect(videoSummary?.settledComputeMicroUsd).to.equal(
+            pricedUnitCostMicroUsd('fal-ai/minimax/video-01', 'video'),
+        );
     });
 
     it('400 for out-of-range num_images and absurd video durations', async () => {
@@ -449,6 +461,99 @@ describe('providedMedia Provided gates', () => {
     });
 });
 
+describe('providedMedia per-model pricing (ENC-1063)', () => {
+    it('rejects an unpriced model on the Provided branch with 400 before reserve or upstream', async () => {
+        const imageDeps = await makeDeps();
+        const image = await run(
+            imageDeps,
+            'fal_image',
+            request({ model: 'fal-ai/custom-model', prompt: 'a red square' }),
+        );
+        expect(image.statusCode).to.equal(400);
+        expect(image.errorBody().error.code).to.equal('invalid_request');
+        expect(imageDeps.upstreamCalls).to.have.length(0);
+        await expectNoLedger(imageDeps);
+
+        const videoDeps = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
+        const video = await run(
+            videoDeps,
+            'fal_video',
+            request({ model: 'fal-ai/custom-video-model', prompt: 'waves' }),
+        );
+        expect(video.statusCode).to.equal(400);
+        expect(video.errorBody().error.code).to.equal('invalid_request');
+        expect(videoDeps.upstreamCalls).to.have.length(0);
+        await expectNoLedger(videoDeps);
+    });
+
+    it('rejects a video model submitted to fal_image with 400 before reserve or upstream', async () => {
+        const deps = await makeDeps();
+        const res = await run(
+            deps,
+            'fal_image',
+            request({ model: 'fal-ai/minimax/video-01', prompt: 'a red square' }),
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(deps.upstreamCalls).to.have.length(0);
+        await expectNoLedger(deps);
+    });
+
+    it('rejects an image model submitted to fal_video with 400 before reserve or upstream', async () => {
+        const deps = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
+        const res = await run(
+            deps,
+            'fal_video',
+            request({ model: 'fal-ai/flux-pro/kontext', prompt: 'waves' }),
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(deps.upstreamCalls).to.have.length(0);
+        await expectNoLedger(deps);
+    });
+
+    it('priced model reserves and settles its per-model unit cost x validated num_images', async () => {
+        const deps = await makeDeps();
+        const res = await run(
+            deps,
+            'fal_image',
+            request({
+                model: 'fal-ai/flux-pro/kontext',
+                prompt: 'two red squares',
+                num_images: 2,
+            }),
+        );
+        expect(res.statusCode).to.equal(200);
+        expect(deps.upstreamCalls[0].url).to.equal(
+            'https://queue.fal.run/fal-ai/flux-pro/kontext',
+        );
+        const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            2 * pricedUnitCostMicroUsd('fal-ai/flux-pro/kontext', 'image'),
+        );
+        expect(summary?.reservedComputeMicroUsd).to.equal(0);
+    });
+
+    it('BYOK branch still accepts a free-form unpriced model unmetered', async () => {
+        const deps = await makeDeps();
+        const res = await run(
+            deps,
+            'fal_image',
+            request({
+                model: 'fal-ai/custom-model',
+                prompt: 'a red square',
+                credentialId: 'cred-1',
+            }),
+        );
+        expect(res.statusCode).to.equal(200);
+        expect(deps.upstreamCalls[0].url).to.equal(
+            'https://queue.fal.run/fal-ai/custom-model',
+        );
+        expect(deps.upstreamCalls[0].headers.Authorization).to.equal(`Key ${VAULT_KEY}`);
+        await expectNoLedger(deps);
+    });
+});
+
 describe('providedMedia Provided success', () => {
     it('fal_image submits, polls, fetches the result, and settles the image charge', async () => {
         const deps = await makeDeps();
@@ -487,7 +592,9 @@ describe('providedMedia Provided success', () => {
         }
 
         const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
-        expect(summary?.settledComputeMicroUsd).to.equal(FAL_IMAGE_COST_MICRO_USD);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            pricedUnitCostMicroUsd('fal-ai/flux-pro/kontext', 'image'),
+        );
         expect(summary?.settledTokensMicroUsd).to.equal(0);
         expect(summary?.reservedComputeMicroUsd).to.equal(0);
     });
@@ -523,7 +630,9 @@ describe('providedMedia Provided success', () => {
             duration: '5',
         });
         const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
-        expect(summary?.settledComputeMicroUsd).to.equal(FAL_VIDEO_COST_MICRO_USD);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            pricedUnitCostMicroUsd('fal-ai/minimax/video-01', 'video'),
+        );
         expect(summary?.reservedComputeMicroUsd).to.equal(0);
     });
 
@@ -544,7 +653,9 @@ describe('providedMedia Provided success', () => {
             num_images: 3,
         });
         const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
-        expect(summary?.settledComputeMicroUsd).to.equal(3 * FAL_IMAGE_COST_MICRO_USD);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            3 * pricedUnitCostMicroUsd('fal-ai/flux-pro/kontext', 'image'),
+        );
         expect(summary?.reservedComputeMicroUsd).to.equal(0);
     });
 
@@ -561,7 +672,9 @@ describe('providedMedia Provided success', () => {
             num_images: 1,
         });
         const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
-        expect(summary?.settledComputeMicroUsd).to.equal(FAL_IMAGE_COST_MICRO_USD);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            pricedUnitCostMicroUsd('fal-ai/recraft/v3', 'image'),
+        );
     });
 });
 
@@ -673,7 +786,9 @@ describe('providedMedia completion rules', () => {
         expect(res.statusCode).to.equal(200);
         expect(res.body).to.deep.equal(statusPayload);
         const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
-        expect(summary?.settledComputeMicroUsd).to.equal(FAL_IMAGE_COST_MICRO_USD);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            pricedUnitCostMicroUsd('fal-ai/flux-pro/kontext', 'image'),
+        );
         expect(summary?.reservedComputeMicroUsd).to.equal(0);
     });
 });
