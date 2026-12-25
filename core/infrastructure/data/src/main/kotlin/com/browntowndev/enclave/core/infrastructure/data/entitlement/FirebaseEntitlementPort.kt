@@ -13,6 +13,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,11 +27,17 @@ import javax.inject.Singleton
  * `users/{uid}/entitlement/stripe` and `users/{uid}/entitlement/override` whenever the
  * FirebaseAuth user changes, and combines the latest snapshots into [EntitlementState].
  *
- * Listener or read errors surface as [EntitlementState.Unknown] (never
- * [EntitlementState.NotEntitled]) and the listeners stay attached, so the next good
- * snapshot recovers. Dark builds (no config-backed Firebase app) stay
- * [EntitlementState.SignedOut] without touching Firestore.
+ * Listener errors surface as [EntitlementState.Unknown] only until the first
+ * resolved reading; after that the last resolved state stands and listeners
+ * stay attached so the next good snapshot recovers. A positive
+ * [EntitlementState.Entitled] reading seeds the per-uid grace cache, so an
+ * offline launch inside the grace window enters as entitled; a positive
+ * [EntitlementState.NotEntitled] reading clears it. Dark builds (no
+ * config-backed Firebase app) stay [EntitlementState.SignedOut] without
+ * touching Firestore.
  */
+// ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+@Suppress("LongParameterList")
 @Singleton
 class FirebaseEntitlementPort
     private constructor(
@@ -39,6 +47,8 @@ class FirebaseEntitlementPort
         @ApplicationScope private val externalScope: CoroutineScope,
         private val clock: Clock,
         @param:InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
+        private val graceStore: EntitlementGraceStore,
+        private val monotonicClock: MonotonicClock,
     ) : EntitlementPort {
         @Inject
         constructor(
@@ -48,6 +58,8 @@ class FirebaseEntitlementPort
             @ApplicationScope externalScope: CoroutineScope,
             clock: Clock,
             @InternalTelemetryLogging loggingPort: LocalLoggingPort,
+            graceStore: EntitlementGraceStore,
+            monotonicClock: MonotonicClock,
         ) : this(
             firebaseAuth = firebaseAuth,
             firestoreProvider = { firestoreProvider.get() },
@@ -55,6 +67,8 @@ class FirebaseEntitlementPort
             externalScope = externalScope,
             clock = clock,
             loggingPort = loggingPort,
+            graceStore = graceStore,
+            monotonicClock = monotonicClock,
         )
 
         constructor(
@@ -64,6 +78,8 @@ class FirebaseEntitlementPort
             externalScope: CoroutineScope,
             clock: Clock,
             loggingPort: LocalLoggingPort,
+            graceStore: EntitlementGraceStore,
+            monotonicClock: MonotonicClock,
         ) : this(
             firebaseAuth = firebaseAuth,
             firestoreProvider = { firestore },
@@ -71,6 +87,8 @@ class FirebaseEntitlementPort
             externalScope = externalScope,
             clock = clock,
             loggingPort = loggingPort,
+            graceStore = graceStore,
+            monotonicClock = monotonicClock,
         )
 
         private val firestore: FirebaseFirestore
@@ -89,6 +107,10 @@ class FirebaseEntitlementPort
         private var overrideLoaded = false
         private var stripeData: Map<String, Any?>? = null
         private var overrideData: Map<String, Any?>? = null
+        private var currentUid: String? = null
+        private var resolved = false
+        private var revalidationJob: Job? = null
+        private var revalidationGeneration = 0L
 
         init {
             if (!FirebaseAvailability.isConfigBacked(context)) {
@@ -102,6 +124,25 @@ class FirebaseEntitlementPort
             }
         }
 
+        private fun publish(
+            state: EntitlementState,
+            resolvedValue: Boolean,
+        ) {
+            resolved = resolvedValue
+            _entitlementState.value = state
+        }
+
+        private fun onListenerError(message: String) {
+            loggingPort.warning(TAG, message)
+            if (!resolved) publish(EntitlementState.Unknown, resolvedValue = false)
+        }
+
+        private fun cancelRevalidation() {
+            revalidationGeneration++
+            revalidationJob?.cancel()
+            revalidationJob = null
+        }
+
         private fun onAuthChanged(uid: String?) {
             stripeRegistration?.remove()
             overrideRegistration?.remove()
@@ -111,18 +152,21 @@ class FirebaseEntitlementPort
             overrideLoaded = false
             stripeData = null
             overrideData = null
+            currentUid = uid
+            cancelRevalidation()
             if (uid == null) {
-                _entitlementState.value = EntitlementState.SignedOut
+                publish(EntitlementState.SignedOut, resolvedValue = false)
                 return
             }
+            seedFromGraceCache(uid)
             val entitlement = firestore.collection("users").document(uid).collection("entitlement")
             stripeRegistration =
                 entitlement.document(STRIPE_DOC_ID).addSnapshotListener { snapshot, error ->
                     if (error != null) {
-                        loggingPort.warning(TAG, "Stripe entitlement listener error; staying recoverable")
-                        _entitlementState.value = EntitlementState.Unknown
+                        onListenerError("Stripe entitlement listener error; staying recoverable")
                         return@addSnapshotListener
                     }
+                    if (snapshot?.metadata?.isFromCache == true) return@addSnapshotListener
                     stripeData = snapshot?.data
                     stripeLoaded = true
                     recompute()
@@ -130,23 +174,78 @@ class FirebaseEntitlementPort
             overrideRegistration =
                 entitlement.document(OVERRIDE_DOC_ID).addSnapshotListener { snapshot, error ->
                     if (error != null) {
-                        loggingPort.warning(TAG, "Override entitlement listener error; staying recoverable")
-                        _entitlementState.value = EntitlementState.Unknown
+                        onListenerError("Override entitlement listener error; staying recoverable")
                         return@addSnapshotListener
                     }
+                    if (snapshot?.metadata?.isFromCache == true) return@addSnapshotListener
                     overrideData = snapshot?.data
                     overrideLoaded = true
                     recompute()
                 }
         }
 
+        private fun seedFromGraceCache(uid: String) {
+            val now = clock.currentTimeMillis()
+            val cached =
+                EntitlementGrace.validEntitlement(
+                    cached = graceStore.read(uid),
+                    nowMillis = now,
+                    monotonicNowMillis = monotonicClock.elapsedRealtimeMillis(),
+                )
+            if (cached != null) {
+                publish(EntitlementState.Entitled(expiryTimeMillis = cached.expiryTimeMillis), resolvedValue = true)
+                scheduleRevalidation(uid = uid, cached = cached, nowMillis = now)
+            } else {
+                publish(EntitlementState.Unknown, resolvedValue = false)
+            }
+        }
+
+        private fun scheduleRevalidation(
+            uid: String,
+            cached: CachedEntitlement,
+            nowMillis: Long,
+        ) {
+            val generation = ++revalidationGeneration
+            val windowEnd = cached.cachedAtMillis + EntitlementGrace.WINDOW_MILLIS
+            val deadline = minOf(windowEnd, cached.expiryTimeMillis ?: windowEnd)
+            val waitMillis = (deadline - nowMillis).coerceAtLeast(0L)
+            revalidationJob =
+                externalScope.launch {
+                    delay(waitMillis)
+                    if (generation != revalidationGeneration) return@launch
+                    val stillValid =
+                        EntitlementGrace.validEntitlement(
+                            cached = graceStore.read(uid),
+                            nowMillis = clock.currentTimeMillis(),
+                            monotonicNowMillis = monotonicClock.elapsedRealtimeMillis(),
+                        )
+                    if (stillValid == null && currentUid == uid) {
+                        publish(EntitlementState.Unknown, resolvedValue = false)
+                    }
+                }
+        }
+
         private fun recompute() {
             if (!stripeLoaded || !overrideLoaded) return
-            _entitlementState.value =
+            val now = clock.currentTimeMillis()
+            val state =
                 mapEntitlementState(
                     stripeData = stripeData,
                     overrideData = overrideData,
-                    nowMillis = clock.currentTimeMillis(),
+                    nowMillis = now,
                 )
+            cancelRevalidation()
+            publish(state, resolvedValue = true)
+            val uid = currentUid ?: return
+            if (state is EntitlementState.Entitled) {
+                graceStore.write(
+                    uid = uid,
+                    cachedAtMillis = now,
+                    expiryTimeMillis = state.expiryTimeMillis,
+                    monotonicMillis = monotonicClock.elapsedRealtimeMillis(),
+                )
+            } else if (state is EntitlementState.NotEntitled) {
+                graceStore.clear(uid)
+            }
         }
     }

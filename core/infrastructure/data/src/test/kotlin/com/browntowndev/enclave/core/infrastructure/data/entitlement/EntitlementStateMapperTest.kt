@@ -10,9 +10,9 @@ class EntitlementStateMapperTest {
     private val past = 1_600_000_000_000L
 
     @Test
-    fun `override freeAccess grants entitlement with stripe expiry`() {
+    fun `override freeAccess grants entitlement without stripe expiry`() {
         assertEquals(
-            EntitlementState.Entitled(expiryTimeMillis = future),
+            EntitlementState.Entitled(expiryTimeMillis = null),
             mapEntitlementState(
                 stripeData = mapOf("active" to false, "expiryTimeMillis" to future),
                 overrideData = mapOf("freeAccess" to true),
@@ -142,11 +142,47 @@ class EntitlementStateMapperTest {
     }
 
     @Test
-    fun `non numeric expiry counts as absent`() {
+    fun `non numeric expiry denies entitlement`() {
+        assertEquals(
+            EntitlementState.NotEntitled,
+            mapEntitlementState(
+                stripeData = mapOf("active" to true, "expiryTimeMillis" to "tomorrow"),
+                overrideData = null,
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `non numeric expiry still grants on override freeAccess`() {
         assertEquals(
             EntitlementState.Entitled(expiryTimeMillis = null),
             mapEntitlementState(
                 stripeData = mapOf("active" to true, "expiryTimeMillis" to "tomorrow"),
+                overrideData = mapOf("freeAccess" to true),
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `null expiry field denies entitlement`() {
+        assertEquals(
+            EntitlementState.NotEntitled,
+            mapEntitlementState(
+                stripeData = mapOf<String, Any?>("active" to true, "expiryTimeMillis" to null),
+                overrideData = null,
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `non boolean active denies entitlement`() {
+        assertEquals(
+            EntitlementState.NotEntitled,
+            mapEntitlementState(
+                stripeData = mapOf("active" to "true"),
                 overrideData = null,
                 nowMillis = now,
             ),
