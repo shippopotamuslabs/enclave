@@ -840,4 +840,94 @@ describe('fetchAllFalModelDescriptors (ENC-1101)', () => {
         expect(result.reason).to.equal('catalog_not_configured');
         expect(calls).to.equal(0);
     });
+
+    it('sanitizes NaN and Infinity maxRetries to the finite default so the retry loop terminates', async () => {
+        for (const maxRetries of [NaN, Infinity]) {
+            let calls = 0;
+            const result = await fetchAllFalModelDescriptors({
+                apiKey: FAL_SERVER_KEY,
+                maxRetries,
+                sleep: async () => undefined,
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    return new Response('boom', { status: 503 });
+                }) as typeof fetch,
+            });
+            expect(result.kind, String(maxRetries)).to.equal('error');
+            if (result.kind !== 'error') return;
+            expect(result.reason, String(maxRetries)).to.equal('catalog_upstream_error');
+            // Default is 2 retries: 1 initial attempt + 2 retries.
+            expect(calls, String(maxRetries)).to.equal(3);
+        }
+    });
+
+    it('caps large maxRetries at a small finite maximum', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 999,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return new Response('boom', { status: 503 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        // Capped at 5 retries: 1 initial attempt + 5 retries.
+        expect(calls).to.equal(6);
+    });
+
+    it('retries any upstream.json() rejection, not only SyntaxError', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 2,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                if (calls === 1) {
+                    return {
+                        status: 200,
+                        headers: new Headers(),
+                        body: null,
+                        json: async () => {
+                            throw new TypeError('stream exploded');
+                        },
+                    } as unknown as Response;
+                }
+                return new Response(
+                    JSON.stringify({ models: [kontextFixture()], has_more: false }),
+                    { status: 200 },
+                );
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.descriptors.map((d) => d.id)).to.deep.equal(['fal-ai/flux-pro/kontext']);
+        expect(calls).to.equal(2);
+    });
+
+    it('maps persistent json() rejections to catalog_invalid_json after retries', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 1,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return {
+                    status: 200,
+                    headers: new Headers(),
+                    body: null,
+                    json: async () => {
+                        throw new TypeError('stream exploded');
+                    },
+                } as unknown as Response;
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('catalog_invalid_json');
+        expect(calls).to.equal(2);
+    });
 });
