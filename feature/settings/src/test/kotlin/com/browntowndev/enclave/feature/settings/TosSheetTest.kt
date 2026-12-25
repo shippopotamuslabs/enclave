@@ -47,7 +47,6 @@ class TosSheetTest {
                         adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                         startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                     ),
-                recordAccountPresenceChoiceUseCase = com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase(com.browntowndev.enclave.core.testing.FakeSettingsPort()),
             )
         sheetVisibility = MutableStateFlow(SheetVisibilityState())
     }

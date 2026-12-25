@@ -94,7 +94,9 @@ import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseC
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -436,7 +438,11 @@ class OnboardingViewModelTest {
 
     private fun accountDeps(): OnboardingAccountDeps =
         OnboardingAccountDeps(
-            loginWithGoogleUseCase = LoginWithGoogleUseCase(fakeAuthManager),
+            loginWithGoogleUseCase =
+                LoginWithGoogleUseCase(
+                    fakeAuthManager,
+                    RecordAccountPresenceChoiceUseCase(fakeSettingsRepository),
+                ),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(fakeEntitlementPort),
             recordAccountPresenceChoiceUseCase = RecordAccountPresenceChoiceUseCase(fakeSettingsRepository),
         )
@@ -2088,6 +2094,55 @@ class OnboardingViewModelTest {
             assertNull(state.signInError)
             assertEquals(2, state.currentStep)
             assertEquals(1, fakeAuthManager.signInCallCount)
+            assertEquals(
+                AccountPresenceChoice.SignedIn,
+                fakeSettingsRepository.settingsFlow.first().accountPresenceChoice,
+            )
+        }
+
+    @Test
+    @DisplayName("ENC507-01 — Continue without an account records the choice and lands on completion")
+    fun `ENC507-01 continue without account records choice and skips plan and media`() =
+        runTest {
+            advanceUntilIdle()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.currentStep)
+
+            viewModel.onContinueWithoutAccount()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(OnboardingViewModel.COMPLETION_STEP, state.currentStep)
+            assertEquals(OnboardingSignInUi.SIGNED_OUT, state.signInState)
+            assertNull(state.signInError)
+            assertEquals(
+                AccountPresenceChoice.NoAccount,
+                fakeSettingsRepository.settingsFlow.first().accountPresenceChoice,
+            )
+        }
+
+    @Test
+    @DisplayName("ENC507-02 — Failed no-account recording surfaces an error and stays on the sign-in step")
+    fun `ENC507-02 recording failure keeps user on sign-in step with error`() =
+        runTest {
+            fakeSettingsRepository.shouldThrowOnUpdateAccountPresenceChoice = true
+            advanceUntilIdle()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.currentStep)
+
+            viewModel.onContinueWithoutAccount()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(1, state.currentStep)
+            assertEquals("Could not save your choice. Please try again.", state.signInError)
+            assertNull(fakeSettingsRepository.settingsFlow.first().accountPresenceChoice)
         }
 
     @Test

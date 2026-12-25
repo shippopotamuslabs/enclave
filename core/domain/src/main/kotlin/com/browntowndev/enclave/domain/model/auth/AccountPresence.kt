@@ -10,7 +10,7 @@ enum class AccountPresenceChoice {
     SignedIn,
 }
 
-/** Settled auth wins; [choice] only breaks the loading/error window ([authenticated] null). */
+/** Settled auth wins; otherwise [choice] decides, and no choice fails closed to local-only. */
 fun deriveAccountPresence(
     authenticated: Boolean?,
     choice: AccountPresenceChoice?,
@@ -19,9 +19,9 @@ fun deriveAccountPresence(
         true -> AccountPresence.SignedIn
         false -> AccountPresence.NoAccount
         null ->
-            if (choice == AccountPresenceChoice.NoAccount) {
-                AccountPresence.NoAccount
-            } else {
+            if (choice == AccountPresenceChoice.SignedIn) {
                 AccountPresence.SignedIn
+            } else {
+                AccountPresence.NoAccount
             }
     }

@@ -166,7 +166,7 @@ private fun SignInBottomBar(
             )
         } else {
             EnclaveSecondaryButton(
-                text = "CONTINUE WITHOUT AN ACCOUNT",
+                text = "Continue without an account",
                 onClick = onContinueWithoutAccount,
                 modifier = Modifier.weight(1.5f),
                 enabled = !isSigningIn,

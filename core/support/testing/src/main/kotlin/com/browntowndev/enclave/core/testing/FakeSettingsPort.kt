@@ -63,6 +63,7 @@ class FakeSettingsPort(
     var shouldThrowOnUpdateBackgroundInferenceEnabled = false
     var shouldThrowOnSaveTavilyApiKey = false
     var shouldThrowOnClearTavilyApiKey = false
+    var shouldThrowOnUpdateAccountPresenceChoice = false
 
     private var updateThemeCallCount = 0
     private var lastThemeValue: AppTheme? = null
@@ -218,6 +219,7 @@ class FakeSettingsPort(
     }
 
     override suspend fun updateAccountPresenceChoice(choice: AccountPresenceChoice) {
+        if (shouldThrowOnUpdateAccountPresenceChoice) throw RuntimeException("Simulated error")
         mutate { it.copy(accountPresenceChoice = choice) }
     }
 

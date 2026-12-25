@@ -59,7 +59,6 @@ fun OnboardingViewModel.onSignInWithGoogle() {
         try {
             val result = loginWithGoogleUseCase()
             if (result.isSuccess) {
-                recordAccountPresenceChoiceUseCase(AccountPresenceChoice.SignedIn)
                 mutableUiStateFlow().update { state ->
                     val signedIn =
                         state.copy(
@@ -103,7 +102,21 @@ fun OnboardingViewModel.onSignInWithGoogle() {
 fun OnboardingViewModel.onContinueWithoutAccount() {
     if (uiState.value.signInState == OnboardingSignInUi.SIGNING_IN) return
     vmScope.launch {
-        recordAccountPresenceChoiceUseCase(AccountPresenceChoice.NoAccount)
+        try {
+            recordAccountPresenceChoiceUseCase(AccountPresenceChoice.NoAccount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorHandler.handleExpected(
+                operationName = "onboarding.continueWithoutAccount",
+                userMessage = "",
+                cause = e,
+            )
+            mutableUiStateFlow().update { state ->
+                state.copy(signInError = "Could not save your choice. Please try again.")
+            }
+            return@launch
+        }
         mutableUiStateFlow().update { state ->
             if (state.currentStep == OnboardingViewModel.SIGN_IN_STEP) {
                 state.copy(currentStep = OnboardingViewModel.COMPLETION_STEP)
