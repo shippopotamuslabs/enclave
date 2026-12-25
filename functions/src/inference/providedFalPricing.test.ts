@@ -250,19 +250,19 @@ describe('pricingPopulationFromDescriptors (ENC-1101)', () => {
     }
 
     it('classifies image-only, video-only, both-capable, and neither descriptors', () => {
-        const { population, nonMediaCount, bothCapableCount } = pricingPopulationFromDescriptors([
+        const population = pricingPopulationFromDescriptors([
             descriptor('fal-ai/img', true, false),
             descriptor('fal-ai/vid', false, true),
             descriptor('fal-ai/both', true, true),
             descriptor('fal-ai/audio', false, false),
         ]);
+        // Neither-image-nor-video descriptors are absent; the
+        // both-capable descriptor appears once, as video.
         expect(population).to.deep.equal([
             { endpointId: 'fal-ai/img', kind: 'image' },
             { endpointId: 'fal-ai/vid', kind: 'video' },
             { endpointId: 'fal-ai/both', kind: 'video' },
         ]);
-        expect(nonMediaCount).to.equal(1);
-        expect(bothCapableCount).to.equal(1);
     });
 });
 
