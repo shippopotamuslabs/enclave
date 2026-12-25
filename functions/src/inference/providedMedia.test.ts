@@ -797,8 +797,9 @@ describe('providedMedia Provided success', () => {
             num_images: 2,
         });
         const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
-        // $0.15 per image x validated num_images 2.
-        expect(summary?.settledComputeMicroUsd).to.equal(300_000);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            2 * pricedUnitCostMicroUsd('fal-ai/nano-banana-pro/edit', 'image'),
+        );
         expect(summary?.reservedComputeMicroUsd).to.equal(0);
     });
 

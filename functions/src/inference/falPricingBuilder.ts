@@ -498,13 +498,20 @@ export function createFalPricingService(deps: FalPricingServiceDeps): FalPricing
     };
 }
 
+/** Chargeable billing units by entry kind (lowercase spellings). */
+const CHARGEABLE_BILLING_UNITS: Record<FalPricingKind, ReadonlySet<string>> = {
+    image: new Set(['image', 'images', 'units']),
+    video: new Set(['video', 'videos', 'units']),
+};
+
 /**
  * Pure charging rule over one cached entry: the entry kind must
  * match the operation, the currency must be USD (no conversion
  * rates are held, so anything else fails closed), the billing
- * unit must be a mappable unit for that kind, and the stored
- * price must be a positive integer. Any miss returns undefined;
- * callers must reject with 400 before reserve/upstream.
+ * unit must be chargeable for that kind (see
+ * CHARGEABLE_BILLING_UNITS), and the stored price must be a
+ * positive integer. Any miss returns undefined; callers must
+ * reject with 400 before reserve/upstream.
  *
  * Mappable units (case-insensitive) are the per-output spellings
  * Fal actually returns: `image`, `images`, and `units` for image
@@ -531,10 +538,8 @@ export function unitPriceMicroUsdForEntry(
     if (entry.currency.toUpperCase() !== 'USD') {
         return undefined;
     }
-    const billingUnit = entry.billingUnit.toLowerCase();
-    const chargeableUnits =
-        kind === 'image' ? ['image', 'images', 'units'] : ['video', 'videos', 'units'];
-    if (!chargeableUnits.includes(billingUnit)) {
+    const normalizedUnit = entry.billingUnit.toLowerCase();
+    if (!CHARGEABLE_BILLING_UNITS[kind].has(normalizedUnit)) {
         return undefined;
     }
     if (!Number.isInteger(entry.unitPriceMicroUsd) || entry.unitPriceMicroUsd <= 0) {
