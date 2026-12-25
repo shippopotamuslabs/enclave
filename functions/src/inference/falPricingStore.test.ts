@@ -117,5 +117,33 @@ describe('falPricingStore (ENC-1101)', () => {
         expect(result.kind).to.equal('ok');
         if (result.kind !== 'ok') return;
         expect(Object.keys(result.blob.entries)).to.deep.equal(['fal-ai/good']);
+        // Stored modelCount (3) is ignored; the count tracks surviving entries.
+        expect(result.blob.modelCount).to.equal(1);
+    });
+
+    it('normalizes billingUnit and currency case on read and drops non-USD entries', async () => {
+        const body = {
+            builtAt: 99,
+            modelCount: 99,
+            entries: {
+                'fal-ai/mixed-case': { kind: 'image', unitPriceMicroUsd: 40_000, billingUnit: 'IMAGE', currency: 'usd' },
+                'fal-ai/mixed-video': { kind: 'video', unitPriceMicroUsd: 900_000, billingUnit: 'Video', currency: 'Usd' },
+                'fal-ai/eur': { kind: 'image', unitPriceMicroUsd: 44_000, billingUnit: 'image', currency: 'EUR' },
+                'fal-ai/lower-eur': { kind: 'image', unitPriceMicroUsd: 44_000, billingUnit: 'image', currency: 'eur' },
+            },
+        };
+        const store = createStoragePricingBlobStore(
+            fakeBucket({
+                download: async () => [Buffer.from(JSON.stringify(body), 'utf8')],
+            }),
+        );
+        const result = await store.read('server_cache/case.json');
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.blob.entries).to.deep.equal({
+            'fal-ai/mixed-case': { kind: 'image', unitPriceMicroUsd: 40_000, billingUnit: 'image', currency: 'USD' },
+            'fal-ai/mixed-video': { kind: 'video', unitPriceMicroUsd: 900_000, billingUnit: 'video', currency: 'USD' },
+        });
+        expect(result.blob.modelCount).to.equal(2);
     });
 });
