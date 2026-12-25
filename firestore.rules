@@ -138,6 +138,12 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      // BYOK vault credentials (ENC-1099): ciphertext envelopes only,
+      // server-only via the Admin SDK — clients may neither read nor write.
+      match /byokCredentials/{docId} {
+        allow read, write: if false;
+      }
+
       // Usage ledger (ENC-741): owners may read their own period summary;
       // all writes are server-only via the Admin SDK, and holds/ledger
       // entries are never client-readable.
