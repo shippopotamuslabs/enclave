@@ -87,6 +87,94 @@ class ApiKeyManagerTest {
     }
 
     @Test
+    fun `ENC-557 enrolled search marker save does not queue api_keys sync`() =
+        runTest {
+            apiKeyManager.save(
+                ApiKeyManager.TAVILY_SEARCH_ALIAS,
+                com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor("cred-tavily-1"),
+            )
+            apiKeyManager.claimPending()
+
+            assertEquals(
+                "vaulted:cred-tavily-1",
+                apiKeyManager.get(ApiKeyManager.TAVILY_SEARCH_ALIAS),
+            )
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+        }
+
+    @Test
+    fun `ENC-557 legacy raw search key save does not queue api_keys sync`() =
+        runTest {
+            apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, "exa-legacy-raw")
+            apiKeyManager.save(ApiKeyManager.X_SEARCH_ALIAS, "x-legacy-raw")
+            apiKeyManager.claimPending()
+
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+            assertEquals("exa-legacy-raw", apiKeyManager.get(ApiKeyManager.EXA_SEARCH_ALIAS))
+        }
+
+    @Test
+    fun `ENC-557 vault marker alias and marker value saves do not queue sync`() =
+        runTest {
+            apiKeyManager.save("vaulted:cred-media-1", "any-value")
+            apiKeyManager.save("media-main", "vaulted:cred-media-2")
+            apiKeyManager.claimPending()
+
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+        }
+
+    @Test
+    fun `ENC-557 CAC password save still queues sync`() =
+        runTest {
+            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
+            apiKeyManager.claimPending()
+
+            assertTrue(
+                apiKeyManager.getClaimedSyncAliases().contains(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS),
+            )
+        }
+
+    @Test
+    fun `ENC-557 delete then exempt re-enroll leaves no claimed delete`() =
+        runTest {
+            // SettingsRepositoryImpl clear-then-enroll sequence: the clear
+            // queues a pending delete; the exempt (marker) save that follows
+            // must cancel that delete in the same edit, or the stale delete
+            // later claims and wipes the marker on remote echo.
+            apiKeyManager.delete(ApiKeyManager.TAVILY_SEARCH_ALIAS)
+            apiKeyManager.save(
+                ApiKeyManager.TAVILY_SEARCH_ALIAS,
+                com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor("cred-tavily-7"),
+            )
+            apiKeyManager.claimPending()
+
+            assertEquals(
+                "vaulted:cred-tavily-7",
+                apiKeyManager.get(ApiKeyManager.TAVILY_SEARCH_ALIAS),
+            )
+            assertFalse(
+                apiKeyManager.getClaimedDeleteAliases().contains(ApiKeyManager.TAVILY_SEARCH_ALIAS),
+            )
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+        }
+
+    @Test
+    fun `ENC-557-Chomp exempt save then device-key save same alias ends pending`() =
+        runTest {
+            // Pending edits are serialized in launch order: the exempt
+            // (marker-value) save clears sync state, then the device-key
+            // save re-queues it. The alias must end pending, never lost to
+            // an out-of-order clear.
+            apiKeyManager.save("media-main", "vaulted:cred-media-1")
+            apiKeyManager.save("media-main", "real-device-key")
+            apiKeyManager.claimPending()
+
+            assertEquals("real-device-key", apiKeyManager.get("media-main"))
+            assertTrue(apiKeyManager.getClaimedSyncAliases().contains("media-main"))
+            assertFalse(apiKeyManager.getClaimedDeleteAliases().contains("media-main"))
+        }
+
+    @Test
     fun `save blank key clears stored alias`() {
         apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, "tavily-secret")
         apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, "   ")

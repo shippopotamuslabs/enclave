@@ -105,6 +105,25 @@ class UnlockVaultUseCaseTest {
         }
 
     @Test
+    fun `ENC-557 skips enrolled vault-marker credential without touching decrypt or key provider`() =
+        runTest {
+            cryptoManager.decryptResult = { Result.success("must-not-be-used") }
+            apiModelRepository.credentials =
+                listOf(
+                    credential(
+                        alias = com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor("cred-enrolled-1"),
+                        encryptedKey = byteArrayOf(7, 7, 7),
+                    ),
+                )
+
+            val result = useCase("password", ByteArray(16), wrappedDekStub())
+
+            assertTrue(result.isSuccess)
+            assertFalse(cryptoManager.decryptCalled)
+            assertTrue(apiKeyProvider.savedKeys.isEmpty())
+        }
+
+    @Test
     fun `handles mix of null, success, and failing decryptions across multiple credentials`() =
         runTest {
             val successCiphertext = byteArrayOf(1)

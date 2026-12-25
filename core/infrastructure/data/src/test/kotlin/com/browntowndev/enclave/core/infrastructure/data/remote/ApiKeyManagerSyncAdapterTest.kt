@@ -60,9 +60,9 @@ class ApiKeyManagerSyncAdapterTest {
     @Test
     fun `syncPendingChanges pushes dirty aliases to Firestore`() =
         runTest {
-            apiKeyManager.claimedSyncAliases = setOf("tavily_web_search")
+            apiKeyManager.claimedSyncAliases = setOf("media-main")
             apiKeyManager.claimedDeleteAliases = emptySet()
-            apiKeyManager.storedValues["tavily_web_search"] = "sk-tavily-123"
+            apiKeyManager.storedValues["media-main"] = "sk-tavily-123"
 
             val batch = mockk<WriteBatch>()
             val batchFunctionSlot = slot<WriteBatch.Function>()
@@ -77,8 +77,8 @@ class ApiKeyManagerSyncAdapterTest {
             // Execute the captured batch function
             batchFunctionSlot.captured.apply(batch)
 
-            verify { batch.set(docRef, match<Map<String, Any>> { it["alias"] == "tavily_web_search" }, any()) }
-            assertEquals(listOf(listOf("tavily_web_search")), apiKeyManager.clearClaimedSyncCalls)
+            verify { batch.set(docRef, match<Map<String, Any>> { it["alias"] == "media-main" }, any()) }
+            assertEquals(listOf(listOf("media-main")), apiKeyManager.clearClaimedSyncCalls)
         }
 
     @Test

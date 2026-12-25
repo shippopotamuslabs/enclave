@@ -8,8 +8,12 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ApiKeySyncHandler
+import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -17,6 +21,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -196,6 +201,111 @@ class FirestoreSyncProductionWiringTest {
 
             assertEquals(UpsertLocalOutcome.Skipped("parent row missing"), outcome)
             assertEquals(false, triggered)
+        }
+
+    @Test
+    fun `ENC-557 legacy enrolled api_keys event is skipped and the sequence advances past it`() =
+        runTest {
+            val stateStore = TrackingSyncStateStore(initialSequence = 4)
+            val cryptoManager = FakeCryptoManagerPort()
+            val apiKeyManager = testApiKeyManager(scope = this)
+            val handler =
+                ApiKeySyncHandler(
+                    testSyncContext(
+                        apiKeyManager = apiKeyManager,
+                        cryptoManager = cryptoManager,
+                    ),
+                )
+
+            fun apiKeySnapshot(
+                alias: String,
+                ciphertext: ByteArray,
+            ): DocumentSnapshot {
+                val snapshot = mockk<DocumentSnapshot>()
+                every { snapshot.exists() } returns true
+                every { snapshot.id } returns alias
+                every { snapshot.data } returns mapOf("alias" to alias)
+                every { snapshot.getString("_sync_device_id") } returns null
+                every { snapshot.getBlob("encrypted_key") } returns Blob.fromBytes(ciphertext)
+                return snapshot
+            }
+
+            fun docRefFor(
+                alias: String,
+                ciphertext: ByteArray,
+            ): DocumentReference {
+                val docRef = mockk<DocumentReference>()
+                every { docRef.get() } returns Tasks.forResult(apiKeySnapshot(alias, ciphertext))
+                return docRef
+            }
+
+            val firestore = mockk<FirebaseFirestore>()
+            every { firestore.document("users/alice/api_keys/tavily_web_search") } returns
+                docRefFor(ApiKeyManager.TAVILY_SEARCH_ALIAS, "enrolled-bytes".toByteArray())
+            every { firestore.document("users/alice/api_keys/media-main") } returns
+                docRefFor("media-main", "device-bytes".toByteArray())
+
+            val localStore =
+                RoomFirestoreSyncLocalStore(
+                    database = database,
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    adapterLookup = mapOf("api_keys" to handler),
+                    repairer = FakeFirestoreSensitiveFieldRepairer(),
+                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                    loggingPort = FakeLoggingPort(),
+                    syncStateStore = stateStore,
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                )
+            val applier =
+                FirestoreSyncEventApplier(
+                    sourceDocuments =
+                        object : FirestoreSyncSourceDocumentStore {
+                            override suspend fun getDocument(path: String): Map<String, Any?>? =
+                                mapOf("alias" to path.substringAfterLast('/'))
+                        },
+                    localStore = localStore,
+                    stateStore = stateStore,
+                )
+
+            fun apiKeyEvent(
+                sequence: Long,
+                entityId: String,
+            ) = FirestoreSyncEvent(
+                sequence = sequence,
+                schemaVersion = 1,
+                operation = "upsert",
+                collectionPath = "api_keys",
+                entityType = "api_keys",
+                entityId = entityId,
+                entityPath = "users/alice/api_keys/$entityId",
+                sourceExists = true,
+                sourceUpdatedAt = 1700000001000L + sequence,
+                sourceDeleted = false,
+                deviceId = null,
+                clientMutationId = null,
+                triggerEventId = "event-$sequence",
+                emittedAtMillis = 1700000001001L + sequence,
+            )
+
+            // Legacy enrolled doc: decodes to a vault marker (Chomp fix: must
+            // not throw), is skipped locally, and the sequence advances.
+            cryptoManager.decryptResult = Result.success("vaulted:cred-tavily-1")
+            val enrolledResult =
+                applier.apply(userId = "alice", event = apiKeyEvent(5, ApiKeyManager.TAVILY_SEARCH_ALIAS))
+
+            assertEquals(5L, enrolledResult.lastAppliedSequence)
+            assertEquals(5L, stateStore.sequence)
+            assertNull(apiKeyManager.get(ApiKeyManager.TAVILY_SEARCH_ALIAS))
+
+            // The next event still applies normally after the skipped doc.
+            cryptoManager.decryptResult = Result.success("media-secret")
+            val deviceResult =
+                applier.apply(userId = "alice", event = apiKeyEvent(6, "media-main"))
+
+            assertEquals(6L, deviceResult.lastAppliedSequence)
+            assertEquals(6L, stateStore.sequence)
+            assertEquals("media-secret", apiKeyManager.get("media-main"))
         }
 }
 
