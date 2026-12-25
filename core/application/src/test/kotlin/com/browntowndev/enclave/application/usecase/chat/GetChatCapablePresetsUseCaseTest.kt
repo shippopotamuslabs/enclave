@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -96,7 +97,7 @@ class GetChatCapablePresetsUseCaseTest {
                 ),
                 byokEnabledModelsPort,
                 localEnabledModelsPort,
-                FakeSettingsPort(),
+                ObserveAccountPresenceUseCase(authManager, FakeSettingsPort()),
             )
     }
 
@@ -473,7 +474,7 @@ class GetChatCapablePresetsUseCaseTest {
             ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
             byokEnabledModelsPort,
             localEnabledModelsPort,
-            FakeSettingsPort(),
+            ObserveAccountPresenceUseCase(authManager, FakeSettingsPort()),
         )
     }
 
@@ -550,7 +551,7 @@ class GetChatCapablePresetsUseCaseTest {
                     ObserveProvidedRosterUseCase(providedCatalogPort, livePort),
                     byokEnabledModelsPort,
                     localEnabledModelsPort,
-                    FakeSettingsPort(),
+                    ObserveAccountPresenceUseCase(authManager, FakeSettingsPort()),
                 )
 
             val presets = useCase().first()

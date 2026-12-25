@@ -1,13 +1,10 @@
 package com.browntowndev.enclave.application.usecase.studio
 
-import com.browntowndev.enclave.application.port.auth.AuthManagerPort
-import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.domain.model.auth.AccountPresence
-import com.browntowndev.enclave.domain.model.auth.deriveAccountPresence
+import com.browntowndev.enclave.application.port.auth.isNoAccount
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
@@ -116,26 +113,14 @@ class GetMediaProvidersUseCase
     @Inject
     constructor(
         private val repository: MediaProviderPort,
-        private val authManager: AuthManagerPort,
-        private val settingsPort: SettingsPort,
+        private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
     ) {
         operator fun invoke(): Flow<List<MediaProviderAsset>> =
             kotlinx.coroutines.flow.combine(
                 repository.getMediaProviders(),
-                authManager.authState,
-                settingsPort.settingsFlow,
-            ) { providers, authState, settings ->
-                val presence =
-                    deriveAccountPresence(
-                        authenticated =
-                            when (authState) {
-                                is AuthState.Authenticated -> true
-                                AuthState.Unauthenticated -> false
-                                else -> null
-                            },
-                        choice = settings.accountPresenceChoice,
-                    )
-                if (presence == AccountPresence.NoAccount) emptyList() else providers
+                observeAccountPresenceUseCase(),
+            ) { providers, presence ->
+                if (presence.isNoAccount) emptyList() else providers
             }
     }
 

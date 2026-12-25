@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
@@ -79,8 +80,10 @@ object MultimodalViewModelTestSupport {
         getMediaProviders: GetMediaProvidersUseCase =
             GetMediaProvidersUseCase(
                 mediaProviderRepository,
-                FakeAuthManager(AuthState.Authenticated(UserProfile("uid", "User", "u@example.com", null))),
-                FakeSettingsPort(),
+                ObserveAccountPresenceUseCase(
+                    FakeAuthManager(AuthState.Authenticated(UserProfile("uid", "User", "u@example.com", null))),
+                    FakeSettingsPort(),
+                ),
             ),
         getImageGenerationCapabilitiesUseCase: GetImageGenerationCapabilitiesUseCase =
             GetImageGenerationCapabilitiesUseCase(localModelRepository),

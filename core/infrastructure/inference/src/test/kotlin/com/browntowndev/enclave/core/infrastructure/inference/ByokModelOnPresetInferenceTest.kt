@@ -1,5 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -74,6 +79,11 @@ class ByokModelOnPresetInferenceTest {
                 providedTokenPort = FakeProvidedInferenceTokenPort(),
                 providedEndpointPort = FakeProvidedEndpointsPort(),
                 providedHttpClient = okhttp3.OkHttpClient(),
+                observeAccountPresenceUseCase =
+                    ObserveAccountPresenceUseCase(
+                        FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
+                        FakeSettingsPort(),
+                    ),
             )
     }
 

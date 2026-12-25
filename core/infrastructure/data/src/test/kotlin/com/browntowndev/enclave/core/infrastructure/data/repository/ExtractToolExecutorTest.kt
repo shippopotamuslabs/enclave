@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.infrastructure.data.FakeChatDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeMessageDaos
@@ -20,6 +23,7 @@ import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -55,6 +59,7 @@ class ExtractToolExecutorTest {
         extractedUrlTracker = FakeExtractedUrlTracker(),
         allowedExtractUrlStore = allowedExtractUrlStore,
         providedSearchRepository = providedSearchRepository,
+        authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
     )
 
     private suspend fun seedSource(url: String) {
@@ -85,6 +90,35 @@ class ExtractToolExecutorTest {
             ),
         )
     }
+
+    @Test
+    fun `no account refuses extract even when search is enabled in settings`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
+            val executor =
+                ExtractToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    webSearchSourceDao = webSearchSourceDao,
+                    eventBus = ToolExecutionEventBus(),
+                    extractedUrlTracker = FakeExtractedUrlTracker(),
+                    allowedExtractUrlStore = allowedExtractUrlStore,
+                    authManager = FakeAuthManager(),
+                )
+
+            assertFailsWith<IllegalStateException> {
+                executor.execute(
+                    ToolCallRequest(
+                        toolName = "web_extract",
+                        argumentsJson = """{"urls":["https://example.com"]}""",
+                        provider = "OPENAI",
+                        modelType = ModelType.FAST,
+                    ),
+                )
+            }
+            assertTrue(settingsRepository.settingsFlow.first().searchEnabled)
+        }
 
     @Test
     fun `execute delegates to Provided proxy Tavily extract when search is enabled and Tavily is selected`() =

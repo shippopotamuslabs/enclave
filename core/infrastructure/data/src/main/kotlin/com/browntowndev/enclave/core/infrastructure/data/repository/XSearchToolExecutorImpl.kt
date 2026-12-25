@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.auth.AuthManagerPort
+import com.browntowndev.enclave.application.port.auth.isNoAccount
+import com.browntowndev.enclave.application.port.auth.toAccountPresence
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
@@ -21,6 +24,7 @@ open class XSearchToolExecutorImpl
         private val settingsRepository: SettingsPort,
         private val buildXQueryUseCase: BuildXQueryUseCase,
         private val providedSearchRepository: ProvidedSearchRepository? = null,
+        private val authManager: AuthManagerPort,
     ) : ToolExecutorPort {
         companion object {
             private const val TAG = "XSearchToolExecutor"
@@ -37,7 +41,11 @@ open class XSearchToolExecutorImpl
             }
 
             val settings = settingsRepository.settingsFlow.first()
-            if (!settings.xSearchEnabled) {
+            val isNoAccount =
+                authManager.authState.value
+                    .toAccountPresence(settings.accountPresenceChoice)
+                    .isNoAccount
+            if (!settings.xSearchEnabled || isNoAccount) {
                 loggingPort.warning(TAG, "X Search tool invoked but X search is disabled in settings")
                 throw IllegalStateException("X Search is disabled in settings")
             }

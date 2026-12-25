@@ -7,9 +7,8 @@ import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPor
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.domain.model.auth.AccountPresence
-import com.browntowndev.enclave.domain.model.auth.deriveAccountPresence
+import com.browntowndev.enclave.application.port.auth.isNoAccount
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
@@ -41,7 +40,7 @@ open class GetChatCapablePresetsUseCase
         private val observeProvidedRoster: ObserveProvidedRosterUseCase,
         private val byokEnabledModelsPort: ByokEnabledModelsPort,
         private val localEnabledModelsPort: LocalEnabledModelsPort,
-        private val settingsPort: SettingsPort,
+        private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
     ) {
         /** Emits whenever local or API model catalogs change. */
         open operator fun invoke(): Flow<ChatCapablePresets> =
@@ -64,24 +63,14 @@ open class GetChatCapablePresetsUseCase
                     },
                     byokEnabledModelsPort.observeState(),
                     localEnabledModelsPort.observeState(),
-                    settingsPort.settingsFlow,
-                ) { inputs, byokState, localState, settings ->
-                    val presence =
-                        deriveAccountPresence(
-                            authenticated =
-                                when (inputs.authState) {
-                                    is AuthState.Authenticated -> true
-                                    AuthState.Unauthenticated -> false
-                                    else -> null
-                                },
-                            choice = settings.accountPresenceChoice,
-                        )
+                    observeAccountPresenceUseCase(),
+                ) { inputs, byokState, localState, presence ->
                     inputs.copy(
                         localAssets =
                             filterLocalAssets(inputs.localAssets)
                                 .mapNotNull { asset -> asset.withEnabledLocalConfigs(localState) },
                         apiAssets =
-                            if (presence == AccountPresence.NoAccount) {
+                            if (presence.isNoAccount) {
                                 emptyList()
                             } else {
                                 groupApiAssets(inputs.credentials, inputs.apiConfigs)

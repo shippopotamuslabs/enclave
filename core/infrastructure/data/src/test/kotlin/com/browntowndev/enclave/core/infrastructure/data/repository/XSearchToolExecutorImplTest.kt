@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -7,6 +10,7 @@ import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -27,7 +31,24 @@ class XSearchToolExecutorImplTest {
         settingsRepository = FakeSettingsPort(settings),
         buildXQueryUseCase = BuildXQueryUseCase(),
         providedSearchRepository = provided,
+        authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
     )
+
+    @Test
+    fun `no account refuses X search even when enabled in settings`() =
+        runTest {
+            val settingsPort = FakeSettingsPort(SettingsData(xSearchEnabled = true))
+            val executor =
+                XSearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsPort,
+                    buildXQueryUseCase = BuildXQueryUseCase(),
+                    authManager = FakeAuthManager(),
+                )
+
+            assertFailsWith<IllegalStateException> { executor.execute(request()) }
+            assertTrue(settingsPort.settingsFlow.first().xSearchEnabled)
+        }
 
     private fun request() =
         ToolCallRequest(
