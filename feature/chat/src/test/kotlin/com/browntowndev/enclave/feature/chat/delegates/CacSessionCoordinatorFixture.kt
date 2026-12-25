@@ -48,6 +48,7 @@ class CacSessionCoordinatorFixture {
     val starterPort = FakeCacSessionProgressStarterPort()
     val sessionPort = FakeCacSessionPort()
     val environmentPort = FakeCacEnvironmentManagementPort()
+    val loggingPort = FakeLoggingPort()
     val gitHubPort = FakeGitHubConnectionPort().apply {
         seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
     }
@@ -84,7 +85,7 @@ class CacSessionCoordinatorFixture {
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
             activeChatIdOwner = activeChatIdOwner,
             errorHandler = errorHandler,
-            loggingPort = FakeLoggingPort(),
+            loggingPort = loggingPort,
         )
 
     val configuredSettings =

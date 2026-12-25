@@ -650,6 +650,26 @@ class WorkbenchViewModelTest {
             assertEquals("octocat/enclave", review()?.repoSlug)
             assertEquals("./scripts/setup.sh", review()?.setupScript)
         }
+
+    @Test
+    fun `onBrowserOpenFailed surfaces error on setup step and reports expected failure`() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onBrowserOpenFailed(IllegalStateException("no browser"))
+            runCurrent()
+
+            val setup = viewModel.uiState.value.step as WorkbenchStepUi.Setup
+            assertEquals(
+                GitHubRepoPickerUiState.Disconnected(WORKBENCH_GITHUB_CONNECT_FAILED_COPY),
+                setup.repoPicker,
+            )
+            val request = errorHandler.handledRequests.single()
+            assertEquals(WORKBENCH_GITHUB_CONNECT_OPERATION, request.operationName)
+            assertEquals(WORKBENCH_GITHUB_CONNECT_FAILED_COPY, request.userMessage)
+            assertTrue(request.devMessage?.contains("IllegalStateException") == true)
+        }
 }
 
 /** Delegating port that blanks repo/script on approve/publish results (ENC-1132). */

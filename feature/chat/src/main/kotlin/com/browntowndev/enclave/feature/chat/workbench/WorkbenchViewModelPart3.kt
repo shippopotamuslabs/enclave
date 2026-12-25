@@ -31,6 +31,24 @@ internal fun WorkbenchViewModel.setupStepForConnection(
             )
     }
 
+internal const val WORKBENCH_GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
+internal const val WORKBENCH_GITHUB_CONNECT_OPERATION = "chat.workbench.github.connect"
+
+fun WorkbenchViewModel.onBrowserOpenFailed(error: Exception) {
+    errorHandler.handleExpected(
+        operationName = WORKBENCH_GITHUB_CONNECT_OPERATION,
+        userMessage = WORKBENCH_GITHUB_CONNECT_FAILED_COPY,
+        cause = error,
+        devMessage = "Workbench GitHub browser open failed (${error.javaClass.simpleName})",
+    )
+    mutableUiStateFlow().update { state ->
+        val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+        state.copy(
+            step = setup.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(WORKBENCH_GITHUB_CONNECT_FAILED_COPY)),
+        )
+    }
+}
+
 internal fun WorkbenchViewModel.applyConnectionFailure() {
     mutableUiStateFlow().update { state ->
         val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state

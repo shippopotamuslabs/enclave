@@ -29,7 +29,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
-import com.browntowndev.enclave.feature.chat.workbench.WorkbenchStatusText
+import com.browntowndev.enclave.feature.chat.workbench.workbenchStatusText
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker
@@ -80,7 +80,7 @@ internal fun ChooserEnvironmentsGroup(
                         environment = environment,
                         selected = environment.name == chooser.selectedEnvironment,
                         isJustAdded = environment.name == chooser.justAddedEnvironment,
-                        statusText = resources.WorkbenchStatusText(environment.status),
+                        statusText = resources.workbenchStatusText(environment.status),
                         onClick = { onEnvironmentSelected(environment.name) },
                     )
                 }

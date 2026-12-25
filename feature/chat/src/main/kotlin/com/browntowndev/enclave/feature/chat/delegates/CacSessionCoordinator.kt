@@ -109,6 +109,7 @@ class CacSessionCoordinator
         internal var startJob: Job? = null
         internal var bindJob: Job? = null
         internal var repoLoadJob: Job? = null
+        internal var repoConnectJob: Job? = null
         internal var envLoadJob: Job? = null
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
@@ -158,6 +159,8 @@ class CacSessionCoordinator
             envLoadJob = null
             repoLoadJob?.cancel()
             repoLoadJob = null
+            repoConnectJob?.cancel()
+            repoConnectJob = null
             bindJob?.cancel()
             bindJob = null
             _uiState.update { state ->
@@ -254,7 +257,8 @@ class CacSessionCoordinator
                         getGitHubConnectionUseCase().toRepoPickerUiState()
                     } catch (error: CancellationException) {
                         throw error
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        loggingPort.debug(TAG, "CAC repo picker load failed (" + error.javaClass.simpleName + ")")
                         GitHubRepoPickerUiState.Failed()
                     }
                 _uiState.update { state ->
@@ -272,11 +276,14 @@ class CacSessionCoordinator
             loadRepositories(scope, _uiState.value.chooser?.project.orEmpty())
         }
         fun onRepoConnectClick(scope: CoroutineScope, openUrl: (String) -> Unit) {
-            scope.launch {
-                val url = getGitHubConnectUrlUseCase.fetchValidGitHubConnectUrl()
-                if (url != null) openUrl(url) else
-                    onBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
-            }
+            if (repoConnectJob?.isActive == true) return
+            repoConnectJob =
+                scope.launch {
+                    val url = getGitHubConnectUrlUseCase.fetchValidGitHubConnectUrl()
+                    if (_uiState.value.chooser == null) return@launch
+                    if (url != null) openUrl(url) else
+                        onBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
+                }
         }
         fun onBrowserOpenFailed(error: Exception) {
             loggingPort.debug(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
@@ -310,6 +317,8 @@ class CacSessionCoordinator
         }
 
         fun onRepoPickerBack() {
+            repoConnectJob?.cancel()
+            repoConnectJob = null
             bindJob?.cancel()
             bindJob = null
             updateChooser { it.toBrowseStep() }
@@ -339,6 +348,8 @@ class CacSessionCoordinator
         fun dismissChooser() {
             repoLoadJob?.cancel()
             repoLoadJob = null
+            repoConnectJob?.cancel()
+            repoConnectJob = null
             envLoadJob?.cancel()
             envLoadJob = null
             bindJob?.cancel()

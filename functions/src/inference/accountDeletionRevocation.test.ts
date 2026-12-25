@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import 'mocha';
 import { ACCOUNT_DELETION_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import {
+    bearerTokenFromHeaders,
     drainRevocationTombstones,
     handleRevokeKeyForAccountDeletion,
     InferenceKeyProvisioningInFlightError,
@@ -10,6 +11,7 @@ import {
     requestRevocationForAccountDeletion,
     RevocationEndpointError,
     RevokeKeyForAccountDeletionDeps,
+    verifiedEmailFromPayload,
 } from './accountDeletionRevocation';
 import { FakeManagementClient, FakeSecretStore } from './inferenceTestFakes';
 import { CLAIM_TTL_MS, handleEnsureInferenceKey, InMemoryKeyProvisioningRepository, KeyProvisioningDeps } from './keyProvisioning';
@@ -207,5 +209,43 @@ describe('requestRevocationForAccountDeletion client (ENC-1036 slice 9B)', () =>
             });
         } catch (error) { caught = error; }
         expect(caught).to.be.instanceOf(RevocationEndpointError); expect((caught as RevocationEndpointError).status).to.equal(409);
+    });
+
+    it('returns not-provisioned only when HTTP 200 status is explicitly not-provisioned', async () => {
+        const outcome = await requestRevocationForAccountDeletion('uid-key', {
+            url: AUDIENCE,
+            fetchIdToken: async () => 'id-token',
+            fetchFn: (async () => ({ ok: true, status: 200, json: async () => ({ status: 'not-provisioned' }) })) as unknown as typeof fetch,
+        });
+        expect(outcome).to.equal('not-provisioned');
+    });
+
+    it('throws RevocationEndpointError on HTTP 200 with an unexpected or missing status', async () => {
+        for (const payload of [{ status: 'unexpected' }, {}, null]) {
+            let caught: unknown;
+            try {
+                await requestRevocationForAccountDeletion('uid-key', {
+                    url: AUDIENCE,
+                    fetchIdToken: async () => 'id-token',
+                    fetchFn: (async () => ({ ok: true, status: 200, json: async () => payload })) as unknown as typeof fetch,
+                });
+            } catch (error) { caught = error; }
+            expect(caught, JSON.stringify(payload)).to.be.instanceOf(RevocationEndpointError);
+            expect((caught as RevocationEndpointError).status).to.equal(200);
+        }
+    });
+
+    it('reads bearer token from either Authorization or lowercase authorization header', () => {
+        expect(bearerTokenFromHeaders({ Authorization: 'Bearer upper-token' })).to.equal('upper-token');
+        expect(bearerTokenFromHeaders({ authorization: 'Bearer lower-token' })).to.equal('lower-token');
+        expect(() => bearerTokenFromHeaders({})).to.throw('no bearer token');
+        expect(() => bearerTokenFromHeaders({ authorization: 'Basic abc' })).to.throw('no bearer token');
+    });
+
+    it('requires email_verified === true when extracting verified caller email', () => {
+        expect(verifiedEmailFromPayload({ email: SA, email_verified: true })).to.deep.equal({ email: SA });
+        expect(() => verifiedEmailFromPayload({ email: SA, email_verified: false })).to.throw('not verified');
+        expect(() => verifiedEmailFromPayload({ email: SA })).to.throw('not verified');
+        expect(() => verifiedEmailFromPayload(undefined)).to.throw('not verified');
     });
 });
