@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -126,6 +128,44 @@ class SettingsScreenTest {
         composeExtension.onAllNodesWithText("Connect your GitHub account.").assertCountEquals(0)
         composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Connectors"))
         composeExtension.onAllNodesWithText("Connectors")[0].assertExists()
+    }
+
+    // ENC-583: Advanced is the single home of every provider-key (BYOK)
+    // row; Models keeps only the default path (assignments, local models).
+    @Test
+    fun advancedSection_collectsProviderKeyRowsExactlyOnce() {
+        var byokShows = 0
+        var ttsShows = 0
+        composeExtension.setContent {
+            EnclaveTheme {
+                renderSyncTestScreen(
+                    uiState = MockSettingsData.baseUiState,
+                    onRetrySyncClick = {},
+                    onShowByokSheet = { show -> if (show) byokShows++ },
+                    onShowTtsProvidersSheet = { show -> if (show) ttsShows++ },
+                )
+            }
+        }
+
+        // Default path (Models) still owns its rows, exactly once.
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Local Models"))
+        composeExtension.onAllNodesWithText("Local Models", substring = false).assertCountEquals(1)
+        composeExtension.onAllNodesWithText("Model Role Assignments", substring = false).assertCountEquals(1)
+
+        // Advanced collects each provider-key row exactly once, in one place.
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("BYOK", substring = false))
+        composeExtension.onNodeWithTag("advanced_section_header").assertIsDisplayed()
+        composeExtension.onAllNodesWithTag("advanced_section_header").assertCountEquals(1)
+        composeExtension.onAllNodesWithTag("byok_row").assertCountEquals(1)
+        composeExtension.onAllNodesWithTag("tts_providers_row").assertCountEquals(1)
+        composeExtension.onAllNodesWithTag("live_voice_row").assertCountEquals(1)
+        composeExtension.onAllNodesWithTag("media_providers_row").assertCountEquals(1)
+        composeExtension.onAllNodesWithText("BYOK", substring = false).assertCountEquals(1)
+
+        composeExtension.onNodeWithTag("byok_row").performClick()
+        assertEquals(1, byokShows)
+        composeExtension.onNodeWithTag("tts_providers_row").performClick()
+        assertEquals(1, ttsShows)
     }
 
     @Test
@@ -251,6 +291,8 @@ class SettingsScreenTest {
     private fun renderSyncTestScreen(
         uiState: SettingsUiState,
         onRetrySyncClick: () -> Unit,
+        onShowByokSheet: (Boolean) -> Unit = {},
+        onShowTtsProvidersSheet: (Boolean) -> Unit = {},
     ) {
         SettingsScreen(
             uiState = uiState,
@@ -291,7 +333,7 @@ class SettingsScreenTest {
             onNavigateToModelConfigure = {},
             onSetDefaultModel = { _, _ -> },
             onShowLocalModelsSheet = {},
-            onShowByokSheet = {},
+            onShowByokSheet = onShowByokSheet,
             onNavigateToByokConfigure = {},
             onStartCreateApiModelAsset = {},
             onShowSearchSkillSheet = {},
@@ -312,7 +354,7 @@ class SettingsScreenTest {
             onSelectApiModelConfig = {},
             onDeleteApiModelAsset = { _, _ -> },
             onDeleteApiModelConfig = { _, _ -> },
-            onShowTtsProvidersSheet = {},
+            onShowTtsProvidersSheet = onShowTtsProvidersSheet,
             onNavigateToTtsConfigure = {},
             onStartCreateTtsProviderAsset = {},
             onSelectTtsProviderAsset = {},

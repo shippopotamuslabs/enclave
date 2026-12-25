@@ -16,9 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
@@ -156,11 +154,14 @@ fun SettingsScreen(
         SettingsModelsCallbacks(
             onNavigateToModelConfigure,
             onShowLocalModelsSheet,
+            onNavigateToConnectors,
+        )
+    val advancedCallbacks =
+        SettingsAdvancedCallbacks(
             onShowByokSheet,
             onShowTtsProvidersSheet,
             onShowLiveVoiceProvidersSheet,
             onShowMediaProvidersSheet,
-            onNavigateToConnectors,
         )
     val toolsCallbacks = SettingsToolsCallbacks(onShowSearchSkillSheet, onShowVisionSettingsSheet, onNavigateToProfileBuilder)
     val privacyCallbacks = SettingsPrivacyCallbacks(onShowUsageSpendSheet, onShowMemoriesSheet, onShowDataControlsSheet)
@@ -273,6 +274,7 @@ fun SettingsScreen(
             experienceCallbacks,
             dictationCallbacks,
             modelsCallbacks,
+            advancedCallbacks,
             toolsCallbacks,
             privacyCallbacks,
             aboutCallbacks,
@@ -309,7 +311,7 @@ fun SettingsScreen(
     }
 }
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private class SettingsListHolders(
     val account: SettingsAccountCallbacks,
@@ -317,6 +319,7 @@ private class SettingsListHolders(
     val experience: SettingsExperienceCallbacks,
     val dictation: SettingsDictationCallbacks,
     val models: SettingsModelsCallbacks,
+    val advanced: SettingsAdvancedCallbacks,
     val tools: SettingsToolsCallbacks,
     val privacy: SettingsPrivacyCallbacks,
     val about: SettingsAboutCallbacks,
@@ -396,16 +399,17 @@ private class SettingsDictationCallbacks(
     val onDictationStyleChange: (DictationStyleUi) -> Unit,
 )
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 private class SettingsModelsCallbacks(
     val onNavigateToModelConfigure: (ModelTypeUi) -> Unit,
     val onShowLocalModelsSheet: (Boolean) -> Unit,
+    val onNavigateToConnectors: () -> Unit,
+)
+
+internal class SettingsAdvancedCallbacks(
     val onShowByokSheet: (Boolean) -> Unit,
     val onShowTtsProvidersSheet: (Boolean) -> Unit,
     val onShowLiveVoiceProvidersSheet: (Boolean) -> Unit,
     val onShowMediaProvidersSheet: (Boolean) -> Unit,
-    val onNavigateToConnectors: () -> Unit,
 )
 
 internal class SettingsToolsCallbacks(
@@ -516,6 +520,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.SettingsContentList(
         settingsDictationItem(uiState = uiState, dictation = holders.dictation)
         settingsConnectorsItem(models = holders.models)
         settingsModelsItem(models = holders.models)
+        settingsAdvancedItem(advanced = holders.advanced)
         settingsToolsItem(uiState = uiState, tools = holders.tools)
         settingsPrivacyItem(privacy = holders.privacy)
         settingsAboutItem(about = holders.about)
@@ -622,30 +627,6 @@ private fun LazyListScope.settingsModelsItem(models: SettingsModelsCallbacks) {
                 subtitle = "Manage on-device models",
                 icon = Icons.Default.Memory,
                 onClick = { models.onShowLocalModelsSheet(true) },
-            )
-            EnclaveNavRow(
-                title = "BYOK",
-                subtitle = "Manage API keys and presets",
-                icon = Icons.Default.Cloud,
-                onClick = { models.onShowByokSheet(true) },
-            )
-            EnclaveNavRow(
-                title = "Text to Speech Models",
-                subtitle = "Manage TTS voices and API keys",
-                icon = Icons.Default.Vibration,
-                onClick = { models.onShowTtsProvidersSheet(true) },
-            )
-            EnclaveNavRow(
-                title = "Live Voice",
-                subtitle = "Manage realtime speech-to-speech providers",
-                icon = Icons.Default.GraphicEq,
-                onClick = { models.onShowLiveVoiceProvidersSheet(true) },
-            )
-            EnclaveNavRow(
-                title = "Media Generation Models",
-                subtitle = "Manage Image and Video generation APIs",
-                icon = Icons.Default.Palette,
-                onClick = { models.onShowMediaProvidersSheet(true) },
             )
         }
     }
