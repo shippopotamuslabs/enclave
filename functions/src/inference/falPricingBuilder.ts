@@ -498,15 +498,35 @@ export function createFalPricingService(deps: FalPricingServiceDeps): FalPricing
     };
 }
 
+/** Chargeable billing units by entry kind (lowercase spellings). */
+const CHARGEABLE_BILLING_UNITS: Record<FalPricingKind, ReadonlySet<string>> = {
+    image: new Set(['image', 'images', 'units']),
+    video: new Set(['video', 'videos', 'units']),
+};
+
 /**
  * Pure charging rule over one cached entry: the entry kind must
  * match the operation, the currency must be USD (no conversion
  * rates are held, so anything else fails closed), the billing
- * unit must be the mappable unit for that kind (`image` for image
- * models, `video` for video models; per-second, per-megapixel,
- * and GPU/compute units cannot be priced from the request), and
- * the stored price must be a positive integer. Any miss returns
- * undefined; callers must reject with 400 before reserve/upstream.
+ * unit must be chargeable for that kind (see
+ * CHARGEABLE_BILLING_UNITS), and the stored price must be a
+ * positive integer. Any miss returns undefined; callers must
+ * reject with 400 before reserve/upstream.
+ *
+ * Mappable units (case-insensitive) are the per-output spellings
+ * Fal actually returns: `image`, `images`, and `units` for image
+ * models (per image; the caller multiplies by the validated
+ * `num_images`), and `video`, `videos`, and `units` for video
+ * models (per generated video). The first successful Fal pricing
+ * build on 2026-12-25 wrote 1202 entries with billing-unit
+ * histogram image|images 219, image|units 97, video|units 77,
+ * video|videos 33 — and zero literal `image`/`video` units, which
+ * remain accepted for compatibility with existing fixtures.
+ * Everything else fails closed because the request cannot price
+ * it: per-second, per-megapixel, GPU/compute, token, step, and
+ * credit units. `generations` is deliberately not mapped:
+ * per-generation vs per-image billing is ambiguous, so it never
+ * estimates a price either.
  */
 export function unitPriceMicroUsdForEntry(
     entry: FalPricingEntry | undefined,
@@ -518,8 +538,8 @@ export function unitPriceMicroUsdForEntry(
     if (entry.currency.toUpperCase() !== 'USD') {
         return undefined;
     }
-    const expectedUnit = kind === 'image' ? 'image' : 'video';
-    if (entry.billingUnit.toLowerCase() !== expectedUnit) {
+    const normalizedUnit = entry.billingUnit.toLowerCase();
+    if (!CHARGEABLE_BILLING_UNITS[kind].has(normalizedUnit)) {
         return undefined;
     }
     if (!Number.isInteger(entry.unitPriceMicroUsd) || entry.unitPriceMicroUsd <= 0) {

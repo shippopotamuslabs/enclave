@@ -181,6 +181,8 @@ const DEFAULT_PRICING_ENTRIES: FalPricingBlob['entries'] = {
         currency: 'USD',
     },
     'fal-ai/nano-banana-pro': { kind: 'image', unitPriceMicroUsd: 70_000, billingUnit: 'megapixel', currency: 'USD' },
+    // Live-shaped entry (ENC-1101): Fal bills this edit model per image.
+    'fal-ai/nano-banana-pro/edit': { kind: 'image', unitPriceMicroUsd: 150_000, billingUnit: 'images', currency: 'USD' },
     'fal-ai/img-eur': { kind: 'image', unitPriceMicroUsd: 44_000, billingUnit: 'image', currency: 'EUR' },
 };
 
@@ -772,6 +774,31 @@ describe('providedMedia Provided success', () => {
         const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
         expect(summary?.settledComputeMicroUsd).to.equal(
             3 * pricedUnitCostMicroUsd('fal-ai/flux-pro/kontext', 'image'),
+        );
+        expect(summary?.reservedComputeMicroUsd).to.equal(0);
+    });
+
+    it('fal_image charges a live-shaped images-billed entry at unit price x num_images (ENC-1101)', async () => {
+        const deps = await makeDeps();
+        const res = await run(
+            deps,
+            'fal_image',
+            request({
+                model: 'fal-ai/nano-banana-pro/edit',
+                prompt: 'edit two photos',
+                num_images: 2,
+            }),
+        );
+        expect(res.statusCode).to.equal(200);
+        // The charge resolves through the real pricing resolver.
+        expect(deps.resolverCalls).to.deep.equal([['fal-ai/nano-banana-pro/edit', 'image']]);
+        expect(deps.upstreamCalls[0].body).to.deep.equal({
+            prompt: 'edit two photos',
+            num_images: 2,
+        });
+        const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            2 * pricedUnitCostMicroUsd('fal-ai/nano-banana-pro/edit', 'image'),
         );
         expect(summary?.reservedComputeMicroUsd).to.equal(0);
     });

@@ -194,6 +194,39 @@ describe('fal pricing charging rule (ENC-1101)', () => {
             unitPriceMicroUsdForEntry({ ...IMG_ENTRY, billingUnit: 'video' }, 'image'),
         ).to.equal(undefined);
     });
+
+    it('accepts the live Fal per-image and per-video billing units (ENC-1101)', () => {
+        // Live spellings from the 2026-12-25 pricing build; the
+        // legacy singular spellings stay accepted alongside them.
+        expect(unitPriceMicroUsdForEntry({ ...IMG_ENTRY, billingUnit: 'images' }, 'image')).to.equal(40_000);
+        expect(unitPriceMicroUsdForEntry({ ...IMG_ENTRY, billingUnit: 'units' }, 'image')).to.equal(40_000);
+        expect(unitPriceMicroUsdForEntry({ ...IMG_ENTRY, billingUnit: 'Images' }, 'image')).to.equal(40_000);
+        expect(unitPriceMicroUsdForEntry({ ...VID_ENTRY, billingUnit: 'videos' }, 'video')).to.equal(1_200_000);
+        expect(unitPriceMicroUsdForEntry({ ...VID_ENTRY, billingUnit: 'units' }, 'video')).to.equal(1_200_000);
+        expect(unitPriceMicroUsdForEntry({ ...VID_ENTRY, billingUnit: 'VIDEOS' }, 'video')).to.equal(1_200_000);
+    });
+
+    it('rejects unmappable live billing units and cross-kind units fail-closed (ENC-1101)', () => {
+        // `generations` is deliberately unmapped (per-generation vs
+        // per-image ambiguity); credits/seconds/megapixels cannot be
+        // priced from the request. Neither kind accepts them.
+        for (const billingUnit of ['generations', 'credits', 'seconds', 'megapixels']) {
+            expect(
+                unitPriceMicroUsdForEntry({ ...IMG_ENTRY, billingUnit }, 'image'),
+                `image/${billingUnit}`,
+            ).to.equal(undefined);
+            expect(
+                unitPriceMicroUsdForEntry({ ...VID_ENTRY, billingUnit }, 'video'),
+                `video/${billingUnit}`,
+            ).to.equal(undefined);
+        }
+        // Cross-kind stays rejected: entry kind mismatch, and the
+        // other kind's per-output spelling even on a matching kind.
+        expect(unitPriceMicroUsdForEntry({ ...IMG_ENTRY, billingUnit: 'images' }, 'video')).to.equal(undefined);
+        expect(unitPriceMicroUsdForEntry({ ...VID_ENTRY, billingUnit: 'videos' }, 'image')).to.equal(undefined);
+        expect(unitPriceMicroUsdForEntry({ ...VID_ENTRY, billingUnit: 'images' }, 'video')).to.equal(undefined);
+        expect(unitPriceMicroUsdForEntry({ ...IMG_ENTRY, billingUnit: 'videos' }, 'image')).to.equal(undefined);
+    });
 });
 
 describe('buildMergedFalPricing (ENC-1101)', () => {
