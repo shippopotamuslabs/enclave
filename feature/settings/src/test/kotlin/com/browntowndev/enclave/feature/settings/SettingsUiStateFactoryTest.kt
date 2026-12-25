@@ -12,7 +12,11 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
+import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
+import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
@@ -364,12 +368,13 @@ class SettingsUiStateFactoryTest {
         defaultModels: List<DefaultModelAssignment> = emptyList(),
         authState: AuthState = AuthState.Loading,
         entitlementState: EntitlementState = EntitlementState.SignedOut,
+        ttsAssets: List<TtsProviderAsset> = emptyList(),
     ) = create(
         SettingsUiStateCreateArgs(
             persistedSettings = defaults.persistedSettings,
             localAssets = localAssets,
             apiAssets = emptyList(),
-            ttsAssets = emptyList(),
+            ttsAssets = ttsAssets,
             mediaAssets = emptyList(),
             defaultModels = defaultModels,
             authState = authState,
@@ -453,6 +458,51 @@ class SettingsUiStateFactoryTest {
 
         assertEquals(SubscriptionUiState.Error, state.home.subscription)
     }
+
+    @Test
+    fun `signed in tts picker includes Enclave Cloud and manage sheet keeps BYOK only`() {
+        val state =
+            factory.create(
+                localAssets = emptyList(),
+                defaults = defaultFactoryArgs(),
+                authState =
+                    AuthState.Authenticated(
+                        UserProfile(uid = "user-1", displayName = null, email = null, photoUrl = null),
+                    ),
+                ttsAssets = listOf(byokTtsAsset()),
+            )
+
+        assertEquals(
+            listOf("tts-1", ProvidedTtsAsset.ID.value),
+            state.ttsProvidersSheet.pickerAssets.map { it.id },
+        )
+        assertEquals(listOf("tts-1"), state.ttsProvidersSheet.assets.map { it.id })
+    }
+
+    @Test
+    fun `signed out tts picker excludes Enclave Cloud`() {
+        val state =
+            factory.create(
+                localAssets = emptyList(),
+                defaults = defaultFactoryArgs(),
+                authState = AuthState.Unauthenticated,
+                ttsAssets = listOf(byokTtsAsset()),
+            )
+
+        assertEquals(listOf("tts-1"), state.ttsProvidersSheet.pickerAssets.map { it.id })
+        assertEquals(listOf("tts-1"), state.ttsProvidersSheet.assets.map { it.id })
+    }
+
+    private fun byokTtsAsset() =
+        TtsProviderAsset(
+            id = TtsProviderId("tts-1"),
+            displayName = "Default OpenAI TTS",
+            provider = ApiProvider.OPENAI,
+            voiceName = "alloy",
+            modelName = null,
+            baseUrl = null,
+            credentialAlias = "alias-1",
+        )
 
     @Test
     fun `signed out maps to hidden subscription`() {
