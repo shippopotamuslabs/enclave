@@ -5,6 +5,7 @@ import {
     createFalPricingResolver,
     createFalPricingService,
     FalPricingPopulationEntry,
+    PRICING_BUILD_DEADLINE_MS,
     PricingBuildResult,
     unitPriceMicroUsdForEntry,
 } from './falPricingBuilder';
@@ -469,8 +470,8 @@ describe('buildMergedFalPricing (ENC-1101)', () => {
         expect(result.kind).to.equal('error');
         if (result.kind !== 'error') return;
         expect(result.reason).to.equal('partial_fanout_failure');
-        // Fetch layer default: 1 initial attempt + 2 retries.
-        expect(calls).to.equal(3);
+        // Fetch layer default: 1 initial attempt + 4 retries.
+        expect(calls).to.equal(5);
     });
 
     it('large maxRetries follows the fetch-layer capped attempt count', async () => {
@@ -494,6 +495,41 @@ describe('buildMergedFalPricing (ENC-1101)', () => {
         expect(result.reason).to.equal('partial_fanout_failure');
         // Fetch layer cap: 1 initial attempt + 5 retries.
         expect(calls).to.equal(6);
+    });
+
+    it('bounds cumulative retry sleeps by the build deadline across sequential batches (ENC-1101)', async () => {
+        // 200 endpoints = 4 batches of 50. Every batch always
+        // answers 429 Retry-After: 60. Without a deadline the
+        // fake clock would advance 4 batches worth of max-retry
+        // sleeps (well past the 480s budget); the deadline must
+        // stop the build as partial_fanout_failure first.
+        const population: FalPricingPopulationEntry[] = Array.from({ length: 200 }, (_, i) => ({
+            endpointId: `vendor/model-${i}`,
+            kind: 'image',
+        }));
+        let fakeNow = NOW;
+        const sleeps: number[] = [];
+        const result = await buildMergedFalPricing({
+            nowMs: () => fakeNow,
+            sleep: async (ms: number) => {
+                sleeps.push(ms);
+                fakeNow += ms;
+            },
+            getApiKey: () => API_KEY,
+            listPopulation: async () => ({ kind: 'ok', population }),
+            upstreamFetch: (async () =>
+                new Response('slow down', { status: 429, headers: { 'Retry-After': '60' } })) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('partial_fanout_failure');
+        expect(result.stats?.failedBatches).to.be.at.least(1);
+        // Elapsed fake time stays inside the deadline budget:
+        // every sleep that ran fit before the deadline, and
+        // the stop happened without sleeping past it.
+        expect(fakeNow - NOW).to.be.at.most(PRICING_BUILD_DEADLINE_MS);
+        expect(sleeps.every((ms) => ms === 60_000)).to.equal(true);
+        expect(sleeps.reduce((sum, ms) => sum + ms, 0)).to.equal(fakeNow - NOW);
     });
 });
 

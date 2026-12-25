@@ -15,17 +15,26 @@ import { readBoundedErrorSnippet } from './falMediaShared';
 
 export const FAL_PRICING_API_URL = 'https://api.fal.ai/v1/models/pricing';
 export const FAL_PRICING_BATCH_SIZE = 50;
-export const PRICING_DEFAULT_CONCURRENCY = 6;
-export const PRICING_DEFAULT_MAX_RETRIES = 2;
+// ENC-1101 live evidence 2026-12-25: Fal returned 429
+// {"error":"Too Many Requests","message":"Rate limit exceeded"}
+// on consecutive retriggers, even after a 150s cooldown, at
+// concurrency 6. Lower the fan-out to 2 parallel batch workers
+// and allow more retries; see PRICING_RETRY_MAX_MS below.
+export const PRICING_DEFAULT_CONCURRENCY = 2;
+export const PRICING_DEFAULT_MAX_RETRIES = 4;
 const PRICING_UPSTREAM_TIMEOUT_MS = 30_000;
 const PRICING_RETRY_BASE_MS = 250;
-const PRICING_RETRY_MAX_MS = 5_000;
+// Honor the server Retry-After up to 60s. The old 5s cap made the
+// client retry inside Fal's rate-limit window and re-arm the 429s
+// seen live on 2026-12-25. Headerless retries keep the base-250ms
+// exponential doubling, now also capped at this ceiling.
+const PRICING_RETRY_MAX_MS = 60_000;
 const PRICING_MAX_RETRIES_CAP = 5;
 const PRICING_ERROR_BODY_SNIPPET_MAX_CHARS = 1_000;
 
 /**
  * Sanitizes a retry count so the retry loop always terminates:
- * NaN, non-finite, and negative values take the default (2);
+ * NaN, non-finite, and negative values take the default (4);
  * fractional values floor; large finite values cap at 5 (mirrors
  * the slice-2 catalog cap). The result is always >= 0, so the
  * loop attempts at least once.
@@ -257,10 +266,32 @@ export async function fetchPricingBatchWithRetry(
     apiKey: string,
     maxRetries: number,
     sleep: (ms: number) => Promise<void>,
+    options?: { deadlineMs?: number; nowMs?: () => number },
 ): Promise<FalPricingBatchOutcome> {
     const retries = sanitizePricingMaxRetries(maxRetries);
     const url = pricingBatchUrl(endpointIds);
     const headers = { Accept: 'application/json', ...byokMediaAuthHeader('fal', apiKey) };
+
+    // ENC-1101: overall build deadline. Cumulative retry sleeps
+    // (up to 4 retries x 60s Retry-After per batch, sequential
+    // batches per worker) must not outrun the 540s function
+    // timeout and get the instance force-killed mid-build; the
+    // builder passes a deadline ~60s inside that timeout so the
+    // build fails gracefully and releases its lock instead.
+    // Undefined deadline = pre-deadline behavior (always sleep).
+    const deadlineMs = options?.deadlineMs;
+    const nowMs = options?.nowMs ?? Date.now;
+    const sleepWouldExceedDeadline = (delayMs: number): boolean =>
+        deadlineMs !== undefined && nowMs() + delayMs > deadlineMs;
+
+    if (deadlineMs !== undefined && nowMs() >= deadlineMs) {
+        const cause: FalPricingUpstreamCause = {
+            status: 502,
+            body: undefined,
+            endpointIdCount: endpointIds.length,
+        };
+        return { kind: 'error', status: 502, cause };
+    }
 
     for (let attempt = 0; attempt <= retries; attempt++) {
         let upstream: Response;
@@ -275,7 +306,11 @@ export async function fetchPricingBatchWithRetry(
             // Retry any rejection (including DOMException timeouts
             // from AbortSignal.timeout) while attempts remain.
             if (attempt < retries) {
-                await sleep(retryDelayMs(attempt, null));
+                const delayMs = retryDelayMs(attempt, null);
+                if (sleepWouldExceedDeadline(delayMs)) {
+                    return { kind: 'error', status: 502, cause: error };
+                }
+                await sleep(delayMs);
                 continue;
             }
             return { kind: 'error', status: 502, cause: error };
@@ -284,9 +319,14 @@ export async function fetchPricingBatchWithRetry(
         if (upstream.status === 429 || upstream.status >= 500) {
             const retryAfter = upstream.headers.get('retry-after');
             if (attempt < retries) {
-                await cancelBodySafely(upstream);
-                await sleep(retryDelayMs(attempt, retryAfter));
-                continue;
+                const delayMs = retryDelayMs(attempt, retryAfter);
+                if (!sleepWouldExceedDeadline(delayMs)) {
+                    await cancelBodySafely(upstream);
+                    await sleep(delayMs);
+                    continue;
+                }
+                // Deadline: fall through to the shared terminal
+                // upstream-error return below without sleeping.
             }
             // Retries exhausted: fall through to the shared terminal
             // upstream-error return below (429/5xx are also >= 300).
@@ -308,7 +348,11 @@ export async function fetchPricingBatchWithRetry(
         } catch (error) {
             // Retry any json() rejection while attempts remain.
             if (attempt < retries) {
-                await sleep(retryDelayMs(attempt, null));
+                const delayMs = retryDelayMs(attempt, null);
+                if (sleepWouldExceedDeadline(delayMs)) {
+                    return { kind: 'error', status: 502, cause: error };
+                }
+                await sleep(delayMs);
                 continue;
             }
             return { kind: 'error', status: 502, cause: error };

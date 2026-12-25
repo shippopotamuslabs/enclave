@@ -40,6 +40,17 @@ import {
 
 const PRICING_ERROR_MESSAGE = 'Upstream provider error.';
 
+/**
+ * ENC-1101: overall build deadline budget, measured from build
+ * entry. Cumulative per-batch retry sleeps (up to 4 retries x
+ * 60s Retry-After each, sequential batches on 2 workers) can
+ * exceed the 540s function timeout and get the instance
+ * force-killed mid-build. 480s reserves ~60s of that timeout
+ * for commit/lock release; the population crawl runs inside
+ * this budget too.
+ */
+export const PRICING_BUILD_DEADLINE_MS = 480_000;
+
 export interface FalPricingPopulationEntry {
     endpointId: string;
     kind: FalPricingKind;
@@ -79,7 +90,8 @@ export interface FalPricingBuilderDeps {
     /** Server-held Fal key accessor; empty means pricing is not configured. */
     getApiKey: () => string | undefined;
     listPopulation: () => Promise<FalPopulationResult>;
-    nowMs: () => number;
+    /** Clock for stats and the build deadline; defaults to Date.now. */
+    nowMs?: () => number;
     sleep?: (ms: number) => Promise<void>;
     concurrency?: number;
     maxRetries?: number;
@@ -133,7 +145,9 @@ function dedupePopulation(population: FalPricingPopulationEntry[]): FalPricingPo
  * stay unpriced; the resolver fails closed for them per request.
  */
 export async function buildMergedFalPricing(deps: FalPricingBuilderDeps): Promise<PricingBuildResult> {
-    const startMs = deps.nowMs();
+    const nowMs = deps.nowMs ?? Date.now;
+    const startMs = nowMs();
+    const deadlineMs = startMs + PRICING_BUILD_DEADLINE_MS;
     const concurrency = Math.max(
         1,
         Math.floor(nonNegativeFiniteNumber(deps.concurrency) ?? PRICING_DEFAULT_CONCURRENCY),
@@ -150,7 +164,7 @@ export async function buildMergedFalPricing(deps: FalPricingBuilderDeps): Promis
 
     const apiKey = deps.getApiKey()?.trim();
     const statsThrough = (priced: number, skippedUnpriced: number, failedBatches: number): FalPricingBuildStats => {
-        const builtAt = deps.nowMs();
+        const builtAt = nowMs();
         return {
             totalPopulation: population.length,
             priced,
@@ -187,7 +201,10 @@ export async function buildMergedFalPricing(deps: FalPricingBuilderDeps): Promis
             if (idx >= batches.length) {
                 return;
             }
-            const outcome = await fetchPricingBatchWithRetry(batches[idx], deps, apiKey, maxRetries, sleep);
+            const outcome = await fetchPricingBatchWithRetry(batches[idx], deps, apiKey, maxRetries, sleep, {
+                deadlineMs,
+                nowMs,
+            });
             if (outcome.kind === 'ok') {
                 for (const [endpointId, parsed] of outcome.entries) {
                     if (!parsedByEndpoint.has(endpointId)) {

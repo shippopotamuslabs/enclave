@@ -11,6 +11,8 @@ import {
     pricingPopulationFromDescriptors,
     PRICING_REFRESH_RATE_LIMIT,
     ProvidedFalPricingDeps,
+    rebuildFalPricingOptions,
+    refreshFalPricingOptions,
 } from './providedFalPricing';
 
 const VALID_TOKEN = 'valid-' + 'token';
@@ -297,5 +299,12 @@ describe('handleRebuildFalPricing (ENC-1101)', () => {
         }
         expect(caught).to.be.instanceOf(Error);
         expect((caught as Error & { cause?: unknown }).cause).to.equal(rootCause);
+    });
+});
+
+describe('fal pricing endpoint timeouts (ENC-1101)', () => {
+    it('gives refresh and rebuild 540s for rate-limit backoff headroom', () => {
+        expect(refreshFalPricingOptions.timeoutSeconds).to.equal(540);
+        expect(rebuildFalPricingOptions.timeoutSeconds).to.equal(540);
     });
 });
