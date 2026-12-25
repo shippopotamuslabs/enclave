@@ -87,6 +87,54 @@ class ApiKeyManagerTest {
     }
 
     @Test
+    fun `ENC-557 enrolled search marker save does not queue api_keys sync`() =
+        runTest {
+            apiKeyManager.save(
+                ApiKeyManager.TAVILY_SEARCH_ALIAS,
+                com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker.aliasFor("cred-tavily-1"),
+            )
+            apiKeyManager.claimPending()
+
+            assertEquals(
+                "vaulted:cred-tavily-1",
+                apiKeyManager.get(ApiKeyManager.TAVILY_SEARCH_ALIAS),
+            )
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+        }
+
+    @Test
+    fun `ENC-557 legacy raw search key save does not queue api_keys sync`() =
+        runTest {
+            apiKeyManager.save(ApiKeyManager.EXA_SEARCH_ALIAS, "exa-legacy-raw")
+            apiKeyManager.save(ApiKeyManager.X_SEARCH_ALIAS, "x-legacy-raw")
+            apiKeyManager.claimPending()
+
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+            assertEquals("exa-legacy-raw", apiKeyManager.get(ApiKeyManager.EXA_SEARCH_ALIAS))
+        }
+
+    @Test
+    fun `ENC-557 vault marker alias and marker value saves do not queue sync`() =
+        runTest {
+            apiKeyManager.save("vaulted:cred-media-1", "any-value")
+            apiKeyManager.save("media-main", "vaulted:cred-media-2")
+            apiKeyManager.claimPending()
+
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+        }
+
+    @Test
+    fun `ENC-557 CAC password save still queues sync`() =
+        runTest {
+            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
+            apiKeyManager.claimPending()
+
+            assertTrue(
+                apiKeyManager.getClaimedSyncAliases().contains(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS),
+            )
+        }
+
+    @Test
     fun `save blank key clears stored alias`() {
         apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, "tavily-secret")
         apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, "   ")

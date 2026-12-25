@@ -6,6 +6,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.datastore.preferences.core.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -78,6 +79,13 @@ open class ApiKeyManager
                 return
             }
             prefs.edit().putString(normalizedAlias, normalizedKey).commit()
+            if (isEnrolledApiKeySyncExempt(normalizedAlias, normalizedKey)) {
+                // ENC-557: enrolled values (search aliases, vault-marker aliases,
+                // and marker values) are local presence/identity only; they must
+                // never enter the api_keys sync queue.
+                clearPendingSync(normalizedAlias)
+                return
+            }
             markPendingSync(normalizedAlias)
         }
 
@@ -110,6 +118,18 @@ open class ApiKeyManager
                     if (originUid != null) {
                         preferences[ORIGIN_UID_KEY] = originUid
                     }
+                }
+            }
+        }
+
+        private fun clearPendingSync(alias: String) {
+            syncScope.launch {
+                dataStore.edit { preferences ->
+                    val pendingSync = preferences[PENDING_SYNC_KEY] ?: emptySet()
+                    preferences[PENDING_SYNC_KEY] = pendingSync - alias
+                    val claimedSync = preferences[CLAIMED_SYNC_KEY] ?: emptySet()
+                    preferences[CLAIMED_SYNC_KEY] = claimedSync - alias
+                    clearOriginUidIfEmpty(preferences)
                 }
             }
         }
@@ -219,3 +239,32 @@ open class ApiKeyManager
             prefs.edit().remove(normalizedAlias).commit()
         }
     }
+
+/**
+ * ENC-557: an alias/value pair is exempt from `api_keys` sync when it can
+ * only carry enrolled presence/identity, never a device key to upload:
+ * the three search aliases (proxy-only since ENC-1165; the stored value
+ * is a `vaulted:<id>` marker or a dead legacy raw key with no reader),
+ * a vault-marker alias itself (`vaulted:<vaultCredentialId>`), or a
+ * vault-marker stored value under any alias. Device-key aliases for
+ * media/TTS/live-voice assets and the CAC password alias are not exempt.
+ */
+internal fun isEnrolledApiKeySyncExempt(
+    credentialAlias: String,
+    storedValue: String?,
+): Boolean {
+    val normalizedAlias = credentialAlias.trim()
+    if (
+        normalizedAlias == ApiKeyManager.TAVILY_SEARCH_ALIAS ||
+        normalizedAlias == ApiKeyManager.EXA_SEARCH_ALIAS ||
+        normalizedAlias == ApiKeyManager.X_SEARCH_ALIAS
+    ) {
+        return true
+    }
+    if (ByokVaultCredentialMarker.vaultCredentialIdFromAlias(normalizedAlias) != null) {
+        return true
+    }
+    val normalizedValue = storedValue?.trim().orEmpty()
+    return normalizedValue.isNotEmpty() &&
+        ByokVaultCredentialMarker.vaultCredentialIdFromAlias(normalizedValue) != null
+}
