@@ -287,6 +287,64 @@ class SettingsScreenTest {
         composeExtension.onAllNodesWithText("Retry", substring = false).assertCountEquals(0)
     }
 
+    @Test
+    fun noAccountSettings_hidesCloudSurfacesAndKeepsSignInEntry() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                renderSyncTestScreen(
+                    uiState =
+                        MockSettingsData.baseUiState.copy(
+                            home =
+                                MockSettingsData.baseUiState.home.copy(
+                                    auth = AuthStateUi.Unauthenticated,
+                                    accountPresence = AccountPresenceUi.NO_ACCOUNT,
+                                    transcriptionMode = TranscriptionModeUi.LOCAL,
+                                ),
+                        ),
+                    onRetrySyncClick = {},
+                )
+            }
+        }
+        composeExtension.onNodeWithText("Sign in with Google").assertIsDisplayed()
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Local Models"))
+        composeExtension.onNodeWithText("Local Models").assertIsDisplayed()
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Licenses & Attributions"))
+        composeExtension.onAllNodesWithText("Advanced").assertCountEquals(0)
+        composeExtension.onAllNodesWithText("BYOK").assertCountEquals(0)
+        composeExtension.onAllNodesWithText("Usage & Spend").assertCountEquals(0)
+        composeExtension.onAllNodesWithText("Search Skills").assertCountEquals(0)
+        composeExtension.onNodeWithTag("connectors_row", useUnmergedTree = true).assertDoesNotExist()
+        composeExtension.onNodeWithTag("usage_spend_row", useUnmergedTree = true).assertDoesNotExist()
+        composeExtension.onNodeWithTag("byok_row", useUnmergedTree = true).assertDoesNotExist()
+        composeExtension.onNodeWithTag("advanced_section_header", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun signedInSettings_keepsCloudSurfaces() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                renderSyncTestScreen(
+                    uiState =
+                        MockSettingsData.baseUiState.copy(
+                            home =
+                                MockSettingsData.baseUiState.home.copy(
+                                    accountPresence = AccountPresenceUi.SIGNED_IN,
+                                ),
+                        ),
+                    onRetrySyncClick = {},
+                )
+            }
+        }
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Connectors"))
+        composeExtension.onNodeWithTag("connectors_row", useUnmergedTree = true).assertExists()
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("BYOK"))
+        composeExtension.onNodeWithText("BYOK").assertIsDisplayed()
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Search Skills"))
+        composeExtension.onNodeWithText("Search Skills").assertIsDisplayed()
+        composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Usage & Spend"))
+        composeExtension.onNodeWithTag("usage_spend_row", useUnmergedTree = true).assertExists()
+    }
+
     @androidx.compose.runtime.Composable
     private fun renderSyncTestScreen(
         uiState: SettingsUiState,

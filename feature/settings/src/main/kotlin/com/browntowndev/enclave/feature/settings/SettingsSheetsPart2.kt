@@ -72,8 +72,7 @@ private fun AuthStateUi.toVaultAuthUiState(): VaultAuthUiState =
 
 @Composable
 internal fun SettingsToolsSection(
-    searchSkillEnabled: Boolean,
-    xSearchEnabled: Boolean,
+    searchSkillsSubtitle: String,
     showSearchSkills: Boolean = true,
     onShowSearchSkillSheet: (Boolean) -> Unit,
     onShowVisionSettingsSheet: (Boolean) -> Unit,
@@ -84,15 +83,7 @@ internal fun SettingsToolsSection(
         if (showSearchSkills) {
             EnclaveNavRow(
                 title = "Search Skills",
-            subtitle =
-                buildString {
-                    when {
-                        searchSkillEnabled && xSearchEnabled -> append("Web & X Enabled")
-                        searchSkillEnabled -> append("Web Enabled")
-                        xSearchEnabled -> append("X Enabled")
-                        else -> append("Disabled")
-                    }
-                },
+            subtitle = searchSkillsSubtitle,
             icon = Icons.Default.Public,
             onClick = { onShowSearchSkillSheet(true) },
             )

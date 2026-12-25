@@ -25,8 +25,13 @@ internal fun LazyListScope.settingsToolsItem(
 ) {
     item {
         SettingsToolsSection(
-            searchSkillEnabled = uiState.searchSkillEditor.enabled,
-            xSearchEnabled = uiState.xSearchEditor.enabled,
+            searchSkillsSubtitle =
+                when {
+                    uiState.searchSkillEditor.enabled && uiState.xSearchEditor.enabled -> "Web & X Enabled"
+                    uiState.searchSkillEditor.enabled -> "Web Enabled"
+                    uiState.xSearchEditor.enabled -> "X Enabled"
+                    else -> "Disabled"
+                },
             showSearchSkills = uiState.home.accountPresence == AccountPresenceUi.SIGNED_IN,
             onShowSearchSkillSheet = tools.onShowSearchSkillSheet,
             onShowVisionSettingsSheet = tools.onShowVisionSettingsSheet,

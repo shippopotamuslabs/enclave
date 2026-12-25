@@ -95,6 +95,7 @@ import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -2088,6 +2089,33 @@ class OnboardingViewModelTest {
             assertNull(state.signInError)
             assertEquals(2, state.currentStep)
             assertEquals(1, fakeAuthManager.signInCallCount)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice.SignedIn,
+                fakeSettingsRepository.settingsFlow.first().accountPresenceChoice,
+            )
+        }
+
+    @Test
+    @DisplayName("ENC507-01 — Continue without an account records the choice and lands on completion")
+    fun `ENC507-01 continue without account records choice and skips plan and media`() =
+        runTest {
+            advanceUntilIdle()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.currentStep)
+
+            viewModel.onContinueWithoutAccount()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(OnboardingViewModel.COMPLETION_STEP, state.currentStep)
+            assertEquals(OnboardingSignInUi.SIGNED_OUT, state.signInState)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice.NoAccount,
+                fakeSettingsRepository.settingsFlow.first().accountPresenceChoice,
+            )
         }
 
     @Test
