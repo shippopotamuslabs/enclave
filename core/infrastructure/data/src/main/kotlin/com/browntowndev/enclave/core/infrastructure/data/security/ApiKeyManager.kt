@@ -40,9 +40,11 @@ open class ApiKeyManager
             private val PENDING_DELETE_KEY =
                 androidx.datastore.preferences.core
                     .stringSetPreferencesKey("byok_api_keys_pending_delete")
+            internal const val CLAIMED_SYNC_KEY_NAME = "byok_api_keys_claimed_sync"
+
             private val CLAIMED_SYNC_KEY =
                 androidx.datastore.preferences.core
-                    .stringSetPreferencesKey("byok_api_keys_claimed_sync")
+                    .stringSetPreferencesKey(CLAIMED_SYNC_KEY_NAME)
             private val CLAIMED_DELETE_KEY =
                 androidx.datastore.preferences.core
                     .stringSetPreferencesKey("byok_api_keys_claimed_delete")
@@ -83,9 +85,6 @@ open class ApiKeyManager
             }
             prefs.edit().putString(normalizedAlias, normalizedKey).commit()
             if (isEnrolledApiKeySyncExempt(normalizedAlias, normalizedKey)) {
-                // ENC-557: enrolled values (search aliases, vault-marker aliases,
-                // and marker values) are local presence/identity only; they must
-                // never enter the api_keys sync queue.
                 clearPendingSync(normalizedAlias)
                 return
             }
@@ -275,28 +274,27 @@ open class ApiKeyManager
         }
     }
 
-/**
- * ENC-557: an alias/value pair is exempt from `api_keys` sync when it can
- * only carry enrolled presence/identity, never a device key to upload:
- * the three search aliases (proxy-only since ENC-1165; the stored value
- * is a `vaulted:<id>` marker or a dead legacy raw key with no reader),
- * a vault-marker alias itself (`vaulted:<vaultCredentialId>`), or a
- * vault-marker stored value under any alias. Device-key aliases for
- * media/TTS/live-voice assets and the CAC password alias are not exempt.
- */
+private val SYNC_EXEMPT_LOCAL_ALIASES =
+    setOf(
+        ApiKeyManager.TAVILY_SEARCH_ALIAS,
+        ApiKeyManager.EXA_SEARCH_ALIAS,
+        ApiKeyManager.X_SEARCH_ALIAS,
+        ApiKeyManager.CAC_MCP_PASSWORD_ALIAS,
+    )
+
+/** True when the alias alone marks the entry sync-exempt. */
+internal fun isSyncExemptAlias(credentialAlias: String): Boolean {
+    val normalizedAlias = credentialAlias.trim()
+    return normalizedAlias in SYNC_EXEMPT_LOCAL_ALIASES ||
+        ByokVaultCredentialMarker.vaultCredentialIdFromAlias(normalizedAlias) != null
+}
+
+/** True when the alias/value pair must never enter `api_keys` sync. */
 internal fun isEnrolledApiKeySyncExempt(
     credentialAlias: String,
     storedValue: String?,
 ): Boolean {
-    val normalizedAlias = credentialAlias.trim()
-    if (
-        normalizedAlias == ApiKeyManager.TAVILY_SEARCH_ALIAS ||
-        normalizedAlias == ApiKeyManager.EXA_SEARCH_ALIAS ||
-        normalizedAlias == ApiKeyManager.X_SEARCH_ALIAS
-    ) {
-        return true
-    }
-    if (ByokVaultCredentialMarker.vaultCredentialIdFromAlias(normalizedAlias) != null) {
+    if (isSyncExemptAlias(credentialAlias)) {
         return true
     }
     val normalizedValue = storedValue?.trim().orEmpty()

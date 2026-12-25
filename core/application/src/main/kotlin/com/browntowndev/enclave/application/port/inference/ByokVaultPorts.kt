@@ -9,6 +9,18 @@ const val BYOK_CREDENTIAL_ENROLL_FUNCTION = "byokCredentialEnroll"
 /** Gen 2 function name for BYOK vault delete (ENC-1159). */
 const val BYOK_CREDENTIAL_DELETE_FUNCTION = "byokCredentialDelete"
 
+/** Gen 2 function name for the CAC backup restore read. */
+const val BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION = "byokCacCredentialRestore"
+
+/** Backup-only vault kind for the CAC password; no upstream API. */
+const val BYOK_CAC_BACKUP_PROVIDER_ID = "cac"
+
+/** A fetched CAC backup: vault credential id plus restored password. */
+data class CacBackupCredential(
+    val id: String,
+    val password: String,
+)
+
 /** Gen 2 function name for BYOK live model discovery via the proxy (ENC-1035). */
 const val BYOK_MODEL_DISCOVERY_FUNCTION = "byokModelDiscovery"
 
@@ -41,4 +53,16 @@ interface ByokVaultPort {
     ): String
 
     suspend fun delete(vaultCredentialId: String)
+
+    /**
+     * Caller's newest CAC backup, or null when none exists (404).
+     * The only vault read returning secret material; CAC kind only.
+     */
+    suspend fun fetchCacBackup(): CacBackupCredential?
+
+    /**
+     * Deletes every CAC backup of the caller except
+     * [exceptCredentialId] when given. Absence is success.
+     */
+    suspend fun deleteAllCacBackups(exceptCredentialId: String? = null)
 }

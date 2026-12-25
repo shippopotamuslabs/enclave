@@ -55,11 +55,7 @@ const VAULT_GATE_MESSAGES = {
     rateLimited: 'BYOK vault rate limit exceeded. Please try again later.',
 };
 
-/**
- * Shared vault handler skeleton (ENC-1100): POST check, then the
- * 401/403/429 gate, then the handler body. A failure inside the body
- * logs with the handler's label and answers 500 internal.
- */
+/** POST check + gate + labeled 500 on body failure, shared by all vault handlers. */
 async function runByokVaultHandler(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
@@ -127,7 +123,11 @@ export async function handleByokCredentialEnroll(
     );
 }
 
-/** POST {credentialId} → deletes the caller's own credential; 404 when absent. */
+/**
+ * POST {credentialId} deletes one credential by id; POST
+ * {provider: 'cac', exceptCredentialId?} deletes every `cac` record
+ * except the named one. 404 when nothing was deleted.
+ */
 export async function handleByokCredentialDelete(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
@@ -139,31 +139,56 @@ export async function handleByokCredentialDelete(
         deps,
         'byok vault: delete failed',
         async (uid) => {
-            const credentialId = parseRequestJson(req)?.credentialId;
-            if (!isValidCredentialId(credentialId)) {
-                sendError(res, 400, 'invalid_request', 'Invalid BYOK credential delete request.');
+            const body = parseRequestJson(req);
+            const credentialId = body?.credentialId;
+            const provider = body?.provider;
+            const exceptCredentialId = body?.exceptCredentialId;
+            if (credentialId !== undefined && credentialId !== null) {
+                if (!isValidCredentialId(credentialId)) {
+                    sendError(res, 400, 'invalid_request', 'Invalid BYOK credential delete request.');
+                    return;
+                }
+                const deleted = await deps.store.delete(uid, credentialId);
+                if (!deleted) {
+                    sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
+                    return;
+                }
+                res.status(200).json({ deleted: true, id: credentialId });
                 return;
             }
-            const deleted = await deps.store.delete(uid, credentialId);
-            if (!deleted) {
-                sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
+            if (provider === BYOK_CAC_BACKUP_PROVIDER_ID) {
+                if (
+                    exceptCredentialId !== undefined &&
+                    exceptCredentialId !== null &&
+                    !isValidCredentialId(exceptCredentialId)
+                ) {
+                    sendError(res, 400, 'invalid_request', 'Invalid BYOK credential delete request.');
+                    return;
+                }
+                const deletedCount = await deps.store.deleteCacBackups(
+                    uid,
+                    typeof exceptCredentialId === 'string' ? exceptCredentialId : undefined,
+                );
+                if (deletedCount === 0) {
+                    sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
+                    return;
+                }
+                res.status(200).json({
+                    deleted: true,
+                    provider: BYOK_CAC_BACKUP_PROVIDER_ID,
+                    deletedCount,
+                });
                 return;
             }
-            res.status(200).json({ deleted: true, id: credentialId });
+            sendError(res, 400, 'invalid_request', 'Invalid BYOK credential delete request.');
         },
     );
 }
 
 /**
- * POST {} → the caller's newest CAC backup password (ENC-1100).
- *
- * This is the one vault read that returns secret material, and it is
- * fenced to the CAC backup kind: the lookup is scoped to that kind,
- * the record's provider is re-checked before decryption, and any
- * other kind (chat/search/media) can never be read back through this
- * endpoint. The client calls it once on a fresh install to restore
- * the device-local CAC copy; it is never a per-session fetch. The
- * password is never logged.
+ * POST {} → the caller's newest CAC backup password. The only vault
+ * read returning secret material; scoped to the `cac` kind, with the
+ * provider re-checked before decryption.
  */
 export async function handleByokCacCredentialRestore(
     req: HttpProxyRequestLike,
@@ -219,10 +244,7 @@ const VAULT_FUNCTION_OPTIONS = {
     serviceAccount: LEDGER_API_SERVICE_ACCOUNT,
 };
 
-/**
- * Wiring shared by all vault functions (ENC-1100): fixed options and
- * fresh default deps constructed per request.
- */
+/** Fixed options, fresh default deps per request. */
 function byokVaultFunction(
     handler: (
         req: HttpProxyRequestLike,

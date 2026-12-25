@@ -13,7 +13,16 @@ class FakeCacCredentialPort : CacCredentialPort {
     var clearCallCount: Int = 0
         private set
 
-    override suspend fun getCacMcpPassword(): String? = storedPassword?.takeIf { it.isNotBlank() }
+    var wipeCallCount: Int = 0
+        private set
+
+    var getCallCount: Int = 0
+        private set
+
+    override suspend fun getCacMcpPassword(): String? {
+        getCallCount++
+        return storedPassword?.takeIf { it.isNotBlank() }
+    }
 
     override suspend fun saveCacMcpPassword(password: String) {
         saveCallCount++
@@ -22,6 +31,11 @@ class FakeCacCredentialPort : CacCredentialPort {
 
     override suspend fun clearCacMcpPassword() {
         clearCallCount++
+        storedPassword = null
+    }
+
+    override suspend fun wipeCacMcpPassword() {
+        wipeCallCount++
         storedPassword = null
     }
 }

@@ -24,6 +24,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.PendingWork
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -63,6 +64,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var studioRepository: FakeStudioPort
     private lateinit var cleanupRepository: CleanupRepositoryImpl
     private lateinit var embeddingCoordinator: EmbeddingRegenerationCoordinator
+    private lateinit var cacCredentialPort: FakeCacCredentialPort
 
     @BeforeEach
     fun setup() {
@@ -76,6 +78,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         searchToolSettingsSyncQueue = SearchToolSettingsSyncQueue(preferencesDataStore, CoroutineScope(Dispatchers.Unconfined))
         studioRepository = FakeStudioPort()
         embeddingCoordinator = testEmbeddingRegenerationCoordinator()
+        cacCredentialPort = FakeCacCredentialPort()
         cleanupRepository =
             CleanupRepositoryImpl(
                 context = context,
@@ -86,6 +89,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                 studioRepository = studioRepository,
                 embeddingRegenerationCoordinator = embeddingCoordinator,
+                cacCredentialPort = cacCredentialPort,
             )
     }
 
@@ -248,12 +252,13 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             seedSearchKeys()
             seedNonSearchByokKeys()
             seedExtendedTables()
+            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
+            cacCredentialPort.saveCacMcpPassword("cac-secret")
             val mediaFiles = seedLocalMediaFiles()
             searchToolSettingsSyncQueue.markPendingSync()
             val syncStateStore = FirestoreSyncStateStore(preferencesDataStore)
             syncStateStore.setActiveOwnerUid("user-1")
             syncStateStore.setLastAppliedSequence("user-1", 42L)
-            // ENC-557: enrolled search saves never enter the sync queue.
             assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
 
             cleanupRepository.clearAllData()
@@ -279,7 +284,9 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertNull(apiKeyManager.get("tts-1"))
             assertNull(apiKeyManager.get("media-1"))
             assertNull(apiKeyManager.get("live_voice-1"))
-            // clearAllPending ran: no claimed sync/delete aliases remain.
+            assertNull(apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+            assertEquals(1, cacCredentialPort.wipeCallCount)
+            assertNull(cacCredentialPort.storedPassword)
             assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
             assertTrue(apiKeyManager.getClaimedDeleteAliases().isEmpty())
             assertFalse(searchToolSettingsSyncQueue.hasInFlightLocalEdit())

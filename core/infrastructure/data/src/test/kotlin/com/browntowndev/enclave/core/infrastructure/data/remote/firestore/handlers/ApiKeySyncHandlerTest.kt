@@ -5,6 +5,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FakePreferencesDataStore
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
@@ -28,8 +29,6 @@ class ApiKeySyncHandlerTest {
     fun `ENC-557 claimed vault-marker value is dropped from api_keys sync`() =
         runTest {
             val apiKeyManager = testApiKeyManager(scope = this)
-            // Claim a normal device key first, then simulate the stored value
-            // becoming an enrolled marker before the claimed sync runs.
             apiKeyManager.save("media-main", "media-secret")
             apiKeyManager.save("tts-main", "tts-secret")
             testScheduler.advanceUntilIdle()
@@ -50,12 +49,20 @@ class ApiKeySyncHandlerTest {
         }
 
     @Test
-    fun `ENC-557 CAC password alias still syncs`() =
+    fun `ENC-1100 CAC password alias is dropped from api_keys sync`() =
         runTest {
-            val apiKeyManager = testApiKeyManager(scope = this)
-            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
-            testScheduler.advanceUntilIdle()
-            apiKeyManager.claimPending()
+            val claimedSyncKey =
+                androidx.datastore.preferences.core
+                    .stringSetPreferencesKey(ApiKeyManager.CLAIMED_SYNC_KEY_NAME)
+            val dataStore =
+                FakePreferencesDataStore(
+                    androidx.datastore.preferences.core.preferencesOf(
+                        claimedSyncKey to setOf(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "media-main"),
+                    ),
+                )
+            val apiKeyManager = testApiKeyManager(dataStore = dataStore, scope = this)
+            apiKeyManager.saveFromRemote(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
+            apiKeyManager.saveFromRemote("media-main", "media-secret")
             val handler =
                 ApiKeySyncHandler(
                     testSyncContext(
@@ -66,7 +73,61 @@ class ApiKeySyncHandlerTest {
 
             val claimed = handler.getClaimedForSync()
 
-            assertEquals(listOf(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS to "cac-secret"), claimed)
+            assertEquals(listOf("media-main" to "media-secret"), claimed)
+            assertEquals(setOf("media-main"), apiKeyManager.getClaimedSyncAliases())
+            assertEquals("cac-secret", apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+        }
+
+    @Test
+    fun `ENC-1100 legacy CAC doc decodes but upsertLocal skips without saving`() =
+        runTest {
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    decryptResult = Result.success("cac-secret")
+                }
+            val apiKeyManager = testApiKeyManager(scope = this)
+            val handler =
+                ApiKeySyncHandler(
+                    testSyncContext(
+                        apiKeyManager = apiKeyManager,
+                        cryptoManager = cryptoManager,
+                    ),
+                )
+            val doc = mockApiKeyDocument(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
+
+            val decoded = handler.fromFirestore(doc)
+            assertEquals(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS to "cac-secret", decoded)
+
+            val outcome = handler.upsertLocal(decoded!!, doc, overwrite = false)
+
+            assertTrue(outcome is UpsertLocalOutcome.Skipped)
+            assertEquals(null, apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+        }
+
+    @Test
+    fun `ENC-1100 remote CAC delete echo does not wipe the local copy`() =
+        runTest {
+            val apiKeyManager = testApiKeyManager(scope = this)
+            apiKeyManager.saveFromRemote(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
+            val handler =
+                ApiKeySyncHandler(
+                    testSyncContext(
+                        apiKeyManager = apiKeyManager,
+                        cryptoManager = FakeCryptoManagerPort(),
+                    ),
+                )
+
+            handler.deleteLocal(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
+
+            assertEquals("cac-secret", apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+
+            apiKeyManager.saveFromRemote("media-main", "media-secret")
+            handler.deleteLocal("media-main")
+            assertEquals(null, apiKeyManager.get("media-main"))
+
+            apiKeyManager.saveFromRemote(ApiKeyManager.TAVILY_SEARCH_ALIAS, "vaulted:cred-1")
+            handler.deleteLocal(ApiKeyManager.TAVILY_SEARCH_ALIAS)
+            assertEquals(null, apiKeyManager.get(ApiKeyManager.TAVILY_SEARCH_ALIAS))
         }
 
     @Test
@@ -86,8 +147,6 @@ class ApiKeySyncHandlerTest {
                 )
             val doc = mockApiKeyDocument(ApiKeyManager.TAVILY_SEARCH_ALIAS)
 
-            // Chomp fix: decode must succeed (a null here wedges the store
-            // applier); the skip happens in upsertLocal as a typed outcome.
             val decoded = handler.fromFirestore(doc)
             assertEquals(ApiKeyManager.TAVILY_SEARCH_ALIAS to "vaulted:cred-tavily-1", decoded)
 

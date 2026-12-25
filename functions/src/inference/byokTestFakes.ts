@@ -3,7 +3,7 @@ import { GCM_NONCE_BYTES, GCM_TAG_BYTES, KmsEnvelopeClient } from './byokKms';
 import { BYOK_CAC_BACKUP_PROVIDER_ID } from './byokProviderMatrix';
 import { ByokVaultCredentialRecord, ByokVaultStore } from './byokVaultStore';
 
-/** Test-only BYOK fakes (ENC-1159): in-memory store + fake KMS envelope. */
+/** Test-only BYOK fakes: in-memory store + fake KMS envelope. */
 
 export class InMemoryByokVaultStore implements ByokVaultStore {
     private readonly byTenant = new Map<string, Map<string, ByokVaultCredentialRecord>>();
@@ -29,10 +29,7 @@ export class InMemoryByokVaultStore implements ByokVaultStore {
     async getNewestCacBackup(
         uid: string,
     ): Promise<ByokVaultCredentialRecord | undefined> {
-        // Deleted entries are removed from the tenant map, so they
-        // are never considered here. Strict `>` keeps the first
-        // record at the maximum timestamp; per the port tie contract,
-        // any record at the maximum satisfies the read.
+        // Ties keep the first maximum; any maximum satisfies the port contract.
         let newest: ByokVaultCredentialRecord | undefined;
         for (const record of this.byTenant.get(uid)?.values() ?? []) {
             if (record.provider !== BYOK_CAC_BACKUP_PROVIDER_ID) {
@@ -48,14 +45,30 @@ export class InMemoryByokVaultStore implements ByokVaultStore {
     async delete(uid: string, id: string): Promise<boolean> {
         return this.byTenant.get(uid)?.delete(id) ?? false;
     }
+
+    async deleteCacBackups(
+        uid: string,
+        exceptCredentialId?: string,
+    ): Promise<number> {
+        const tenant = this.byTenant.get(uid);
+        if (!tenant) {
+            return 0;
+        }
+        let deletedCount = 0;
+        for (const [id, record] of [...tenant]) {
+            if (
+                record.provider === BYOK_CAC_BACKUP_PROVIDER_ID &&
+                id !== exceptCredentialId
+            ) {
+                tenant.delete(id);
+                deletedCount += 1;
+            }
+        }
+        return deletedCount;
+    }
 }
 
-/**
- * Delegating partial store (ENC-1100): forwards every
- * [ByokVaultStore] method to `inner` unless the caller overrides it
- * (for example a counting `get`). Test wrappers use this one helper
- * instead of hand-writing a full object literal per site.
- */
+/** Forwards every store method to `inner` unless overridden. */
 export function delegatingByokVaultStore(
     inner: ByokVaultStore,
     overrides: Partial<ByokVaultStore> = {},
@@ -66,6 +79,9 @@ export function delegatingByokVaultStore(
         getNewestCacBackup:
             overrides.getNewestCacBackup ?? ((uid) => inner.getNewestCacBackup(uid)),
         delete: overrides.delete ?? ((uid, id) => inner.delete(uid, id)),
+        deleteCacBackups:
+            overrides.deleteCacBackups ??
+            ((uid, exceptCredentialId) => inner.deleteCacBackups(uid, exceptCredentialId)),
     };
 }
 

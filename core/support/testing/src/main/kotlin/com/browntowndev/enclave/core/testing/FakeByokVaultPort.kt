@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.inference.ByokVaultPort
+import com.browntowndev.enclave.application.port.inference.CacBackupCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
@@ -20,6 +21,13 @@ class FakeByokVaultPort(
     val deleteCalls = mutableListOf<String>()
     var enrollFailure: Throwable? = null
     var deleteFailure: Throwable? = null
+    var cacBackup: CacBackupCredential? = null
+    var fetchCacBackupFailure: Throwable? = null
+    var fetchCacBackupCallCount: Int = 0
+        private set
+    val deleteAllCacCalls = mutableListOf<String?>()
+    var deleteAllCacFailure: Throwable? = null
+    var fetchCacBackupHook: (suspend () -> Unit)? = null
 
     override suspend fun enroll(
         provider: ApiProvider,
@@ -44,5 +52,17 @@ class FakeByokVaultPort(
     override suspend fun delete(vaultCredentialId: String) {
         deleteCalls += vaultCredentialId
         deleteFailure?.let { throw it }
+    }
+
+    override suspend fun fetchCacBackup(): CacBackupCredential? {
+        fetchCacBackupCallCount++
+        fetchCacBackupHook?.invoke()
+        fetchCacBackupFailure?.let { throw it }
+        return cacBackup
+    }
+
+    override suspend fun deleteAllCacBackups(exceptCredentialId: String?) {
+        deleteAllCacCalls += exceptCredentialId
+        deleteAllCacFailure?.let { throw it }
     }
 }
