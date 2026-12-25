@@ -60,38 +60,14 @@ class EnclaveDatabaseMigrationTest {
         assertEquals(0, cursor.getInt(0))
         cursor.close()
 
-        val credentialsColumns = sqliteDb.query("PRAGMA table_info('api_credentials')")
-        val credentialColumnNames =
-            buildList {
-                credentialsColumns.use {
-                    while (it.moveToNext()) {
-                        add(it.getString(it.getColumnIndexOrThrow("name")))
-                    }
-                }
-            }
+        val credentialColumnNames = columnNames(sqliteDb, "api_credentials")
         assertFalse(credentialColumnNames.contains("api_key_signature"))
 
-        val indexCursor = sqliteDb.query("PRAGMA index_list('api_credentials')")
-        val indexNames =
-            buildList {
-                indexCursor.use {
-                    while (it.moveToNext()) {
-                        add(it.getString(it.getColumnIndexOrThrow("name")))
-                    }
-                }
-            }
+        val indexNames = indexNames(sqliteDb, "api_credentials")
         assertFalse(indexNames.contains("index_api_credentials_api_key_signature"))
         assertTrue(indexNames.contains("index_api_credentials_credential_alias"))
 
-        val localModelsColumns = sqliteDb.query("PRAGMA table_info('local_models')")
-        val localModelColumnNames =
-            buildList {
-                localModelsColumns.use {
-                    while (it.moveToNext()) {
-                        add(it.getString(it.getColumnIndexOrThrow("name")))
-                    }
-                }
-            }
+        val localModelColumnNames = columnNames(sqliteDb, "local_models")
         assertTrue(localModelColumnNames.contains("display_name"))
 
         val localConfigColumns = sqliteDb.query("PRAGMA table_info('local_model_configurations')")
@@ -880,39 +856,31 @@ class EnclaveDatabaseMigrationTest {
 
         assertEquals(12, migratedDb.version)
 
-        val columnNames =
-            buildList {
-                val cursor = migratedDb.query("PRAGMA table_info('api_credentials')")
-                cursor.use {
-                    while (it.moveToNext()) {
-                        add(it.getString(it.getColumnIndexOrThrow("name")))
-                    }
-                }
-            }
-        assertFalse(columnNames.contains("api_key_signature"))
-        assertTrue(columnNames.contains("credential_alias"))
-        assertTrue(columnNames.contains("encrypted_api_key"))
+        val migratedColumnNames = columnNames(migratedDb, "api_credentials")
+        assertFalse(migratedColumnNames.contains("api_key_signature"))
+        assertTrue(migratedColumnNames.contains("credential_alias"))
+        assertTrue(migratedColumnNames.contains("encrypted_api_key"))
 
-        val indexNames =
-            buildList {
-                val cursor = migratedDb.query("PRAGMA index_list('api_credentials')")
-                cursor.use {
-                    while (it.moveToNext()) {
-                        add(it.getString(it.getColumnIndexOrThrow("name")))
-                    }
-                }
-            }
-        assertFalse(indexNames.contains("index_api_credentials_api_key_signature"))
-        assertTrue(indexNames.contains("index_api_credentials_credential_alias"))
+        val migratedIndexNames = indexNames(migratedDb, "api_credentials")
+        assertFalse(migratedIndexNames.contains("index_api_credentials_api_key_signature"))
+        assertTrue(migratedIndexNames.contains("index_api_credentials_credential_alias"))
 
         var alias: String? = null
-        val credCursor = migratedDb.query("SELECT credential_alias FROM api_credentials WHERE id='cred-1'")
+        var pendingSync = -1
+        val credCursor =
+            migratedDb.query(
+                "SELECT credential_alias, pending_sync FROM api_credentials WHERE id='cred-1'",
+            )
         credCursor.use {
             if (it.moveToFirst()) {
                 alias = it.getString(0)
+                pendingSync = it.getInt(1)
             }
         }
         assertEquals("vaulted:cred-9", alias)
+        // Seeded pending_sync=0; the migration marks every row pending so
+        // already-synced docs re-push once and shed the retired field.
+        assertEquals(1, pendingSync)
 
         var configCount = -1
         val configCursor =
@@ -987,6 +955,33 @@ class EnclaveDatabaseMigrationTest {
     // upgrades cleanly to current (5). Version 1 is exercised since
     // ENC-649 added MIGRATION_1_2 and removed the production destructive
     // fallback, so v1 now has a preserved-data path like the rest.
+    // ENC-557/Chomp: shared PRAGMA readers so schema asserts stay one-liners.
+    private fun columnNames(
+        db: androidx.sqlite.db.SupportSQLiteDatabase,
+        table: String,
+    ): List<String> =
+        buildList {
+            val cursor = db.query("PRAGMA table_info('$table')")
+            cursor.use {
+                while (it.moveToNext()) {
+                    add(it.getString(it.getColumnIndexOrThrow("name")))
+                }
+            }
+        }
+
+    private fun indexNames(
+        db: androidx.sqlite.db.SupportSQLiteDatabase,
+        table: String,
+    ): List<String> =
+        buildList {
+            val cursor = db.query("PRAGMA index_list('$table')")
+            cursor.use {
+                while (it.moveToNext()) {
+                    add(it.getString(it.getColumnIndexOrThrow("name")))
+                }
+            }
+        }
+
     private fun runMigrationPath(
         dbName: String,
         startVersion: Int,
