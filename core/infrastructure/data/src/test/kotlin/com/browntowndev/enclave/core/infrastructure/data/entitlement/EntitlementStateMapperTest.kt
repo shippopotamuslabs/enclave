@@ -142,11 +142,47 @@ class EntitlementStateMapperTest {
     }
 
     @Test
-    fun `non numeric expiry counts as absent`() {
+    fun `non numeric expiry denies entitlement`() {
+        assertEquals(
+            EntitlementState.NotEntitled,
+            mapEntitlementState(
+                stripeData = mapOf("active" to true, "expiryTimeMillis" to "tomorrow"),
+                overrideData = null,
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `non numeric expiry still grants on override freeAccess`() {
         assertEquals(
             EntitlementState.Entitled(expiryTimeMillis = null),
             mapEntitlementState(
                 stripeData = mapOf("active" to true, "expiryTimeMillis" to "tomorrow"),
+                overrideData = mapOf("freeAccess" to true),
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `null expiry field counts as absent`() {
+        assertEquals(
+            EntitlementState.Entitled(expiryTimeMillis = null),
+            mapEntitlementState(
+                stripeData = mapOf<String, Any?>("active" to true, "expiryTimeMillis" to null),
+                overrideData = null,
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `non boolean active denies entitlement`() {
+        assertEquals(
+            EntitlementState.NotEntitled,
+            mapEntitlementState(
+                stripeData = mapOf("active" to "true"),
                 overrideData = null,
                 nowMillis = now,
             ),

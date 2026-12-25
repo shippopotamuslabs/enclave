@@ -27,8 +27,12 @@ internal fun mapEntitlementState(
         )
     }
     if (stripeData?.get(FIELD_ACTIVE) == true) {
-        val expiry = (stripeData[FIELD_EXPIRY_TIME_MILLIS] as? Number)?.toLong()
-        if (expiry == null || expiry > nowMillis) {
+        val rawExpiry = stripeData[FIELD_EXPIRY_TIME_MILLIS]
+        if (rawExpiry == null) {
+            return EntitlementState.Entitled(expiryTimeMillis = null)
+        }
+        val expiry = (rawExpiry as? Number)?.toLong() ?: return EntitlementState.NotEntitled
+        if (expiry > nowMillis) {
             return EntitlementState.Entitled(expiryTimeMillis = expiry)
         }
     }
