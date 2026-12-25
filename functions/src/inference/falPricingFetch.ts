@@ -245,13 +245,8 @@ export async function fetchPricingBatchWithRetry(
                 await sleep(retryDelayMs(attempt, retryAfter));
                 continue;
             }
-            const snippet = await readBoundedErrorSnippet(upstream, PRICING_ERROR_BODY_SNIPPET_MAX_CHARS);
-            const cause: FalPricingUpstreamCause = {
-                status: upstream.status,
-                body: snippet,
-                endpointIdCount: endpointIds.length,
-            };
-            return { kind: 'error', status: upstream.status, cause };
+            // Retries exhausted: fall through to the shared terminal
+            // upstream-error return below (429/5xx are also >= 300).
         }
 
         if (upstream.status < 200 || upstream.status >= 300) {
