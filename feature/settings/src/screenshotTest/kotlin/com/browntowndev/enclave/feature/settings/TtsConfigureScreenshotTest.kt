@@ -13,8 +13,6 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 /**
@@ -29,9 +27,6 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
  *   host, so the header renders solid — hosted vs solid proves the seam.
  * - [TtsProvidersSheetContent] (the extracted sheet body): production
  *   provider rows both families x Light/Dark.
- * - The TTS assignment picker in both account modes: signed-in lists
- *   the Enclave Cloud entry beside the BYOK voice; signed-out lists
- *   the BYOK voice only.
  *
  * Robolectric goldens prove tint/translucency, not a real blur of detailed
  * content; the blur itself is exercised on device.
@@ -165,26 +160,13 @@ private fun TtsConfigureSample() {
 
 @Composable
 private fun TtsPickerSample(signedIn: Boolean) {
-    val mapper = TtsProviderAssetUiMapper()
-    val byok =
-        mapper.map(
-            asset =
-                TtsProviderAsset(
-                    id = TtsProviderId("tts-1"),
-                    displayName = "Default OpenAI TTS",
-                    provider = ApiProvider.OPENAI,
-                    voiceName = "alloy",
-                    modelName = null,
-                    baseUrl = null,
-                    credentialAlias = "alias-1",
-                ),
-            isDefault = true,
-        )
+    val assets =
+        MockSettingsData.baseUiState.ttsProvidersSheet.assets.map { it.copy(useAsDefault = true) }
     val pickerAssets =
-        listOf(byok) +
+        assets +
             listOfNotNull(
                 providedTtsAssetUi(
-                    ttsProviderAssetUiMapper = mapper,
+                    ttsProviderAssetUiMapper = TtsProviderAssetUiMapper(),
                     isSignedIn = signedIn,
                     isDefault = false,
                 ),
