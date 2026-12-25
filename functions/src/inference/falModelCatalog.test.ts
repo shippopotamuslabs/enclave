@@ -9,6 +9,7 @@ import {
     deriveFalModelDescriptor,
     FAL_MODELS_API_URL,
     FalModelCatalogDeps,
+    fetchAllFalModelDescriptors,
     handleFalModelCatalogRequest,
 } from './falModelCatalog';
 
@@ -750,5 +751,93 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         );
         expect(unauthRes.statusCode).to.equal(401);
         expect(fetch.calls).to.have.lengthOf(0);
+    });
+});
+
+describe('fetchAllFalModelDescriptors (ENC-1101)', () => {
+    it('paginates the active catalog with cursors and derives every descriptor', async () => {
+        const urls: string[] = [];
+        let call = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                urls.push(String(url));
+                call += 1;
+                if (call === 1) {
+                    return new Response(
+                        JSON.stringify({
+                            models: [kontextFixture()],
+                            next_cursor: 'cursor-2',
+                            has_more: true,
+                        }),
+                        { status: 200 },
+                    );
+                }
+                return new Response(
+                    JSON.stringify({ models: [klingVideoFixture()], has_more: false }),
+                    { status: 200 },
+                );
+            }) as typeof fetch,
+        });
+
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.descriptors.map((d) => d.id)).to.deep.equal([
+            'fal-ai/flux-pro/kontext',
+            'fal-ai/kling-video/v2.1/master/image-to-video',
+        ]);
+        expect(urls).to.have.lengthOf(2);
+        expect(urls[0]).to.include('expand=openapi-3.0');
+        expect(urls[0]).to.include('status=active');
+        expect(urls[0]).to.include('limit=100');
+        expect(urls[1]).to.include('cursor=cursor-2');
+    });
+
+    it('fails closed when any catalog entry lacks an OpenAPI schema', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(
+                    JSON.stringify({
+                        models: [
+                            kontextFixture(),
+                            { endpoint_id: 'fal-ai/broken-model', metadata: { category: 'text-to-image' } },
+                        ],
+                    }),
+                    { status: 200 },
+                )) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('catalog_missing_schema');
+    });
+
+    it('fails closed on an empty first catalog page', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(JSON.stringify({ models: [] }), { status: 200 })) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('catalog_malformed_payload');
+    });
+
+    it('fails closed without fetching when the api key is unset', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return new Response(JSON.stringify({ models: [] }), { status: 200 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('catalog_not_configured');
+        expect(calls).to.equal(0);
     });
 });
