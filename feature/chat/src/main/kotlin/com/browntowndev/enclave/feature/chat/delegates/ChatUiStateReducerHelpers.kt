@@ -101,7 +101,7 @@ internal fun buildChatUiState(
         messages = chatMessages,
         inputText = params.inputText,
         speechState = params.speechState.toChatSpeechStateUi(),
-        canUndoDictationCleanup = params.canUndoDictationCleanup,
+        dictationNotices = params.dictationNotices,
         selectedImageUris = params.selectedImageUris,
         selectedFileName = params.selectedFileName,
         isPhotoAttachmentEnabled = params.attachmentPolicy.isEnabled,

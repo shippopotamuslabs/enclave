@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
+import com.browntowndev.enclave.feature.chat.delegates.SpeechNoticeState
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
 
@@ -135,7 +136,7 @@ data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val inputText: String = "",
     val speechState: ChatSpeechStateUi = ChatSpeechStateUi.Idle,
-    val canUndoDictationCleanup: Boolean = false,
+    val dictationNotices: SpeechNoticeState = SpeechNoticeState(),
     val selectedImageUris: List<String> = emptyList(),
     val selectedFileName: String? = null,
     val isPhotoAttachmentEnabled: Boolean = false,

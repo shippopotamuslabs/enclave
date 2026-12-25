@@ -20,7 +20,9 @@ fun ChatViewModel.onStopTts() = ttsController.onStopTts()
 fun ChatViewModel.onPauseTts() = ttsController.onPauseTts()
 
 fun ChatViewModel.onMicClick() {
-    speechInputCoordinator.onMicClick(vmScope, chatInputCoordinator.inputText.value)
+    speechInputCoordinator.onMicClick(vmScope, chatInputCoordinator.inputText.value) { text ->
+        chatInputCoordinator.onInputChange(text)
+    }
 }
 
 fun ChatViewModel.onStartLiveVoice() {

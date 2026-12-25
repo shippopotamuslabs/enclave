@@ -36,28 +36,23 @@ class SpeechInputCoordinator
         private var lastRawText: String? = null
         private var lastFinalText: String? = null
 
-        private val _cloudFallbackUsed = MutableStateFlow(false)
+        private val _noticeState = MutableStateFlow(SpeechNoticeState())
 
-        /** True after a cloud failure fell back to local Whisper (visible fallback). */
-        val cloudFallbackUsed: StateFlow<Boolean> = _cloudFallbackUsed.asStateFlow()
-
-        private val _canUndoCleanup = MutableStateFlow(false)
-
-        /** True while the last inserted text carries a cleanup that [undoCleanup] can revert. */
-        val canUndoCleanup: StateFlow<Boolean> = _canUndoCleanup.asStateFlow()
+        /** Dictation chip state: cleanup undo and cloud-fallback notice. */
+        val noticeState: StateFlow<SpeechNoticeState> = _noticeState.asStateFlow()
 
         /**
          * Restores the raw transcript when a cleanup changed the
          * inserted text; returns it for the input to adopt, or null
          * when there is nothing to undo. A successful undo is consumed:
-         * [canUndoCleanup] clears and a second call returns null.
+         * [noticeState] clears and a second call returns null.
          */
         fun undoCleanup(): String? {
             val raw = lastRawText
             val applied = lastFinalText
             return if (raw != null && applied != null && raw != applied) {
                 lastFinalText = raw
-                _canUndoCleanup.value = false
+                _noticeState.value = _noticeState.value.copy(canUndoCleanup = false)
                 raw
             } else {
                 null
@@ -68,7 +63,7 @@ class SpeechInputCoordinator
         fun clearUndoState() {
             lastRawText = null
             lastFinalText = null
-            _canUndoCleanup.value = false
+            _noticeState.value = SpeechNoticeState()
         }
 
         /**
@@ -84,52 +79,62 @@ class SpeechInputCoordinator
             }
         }
 
-        fun observeResults(
-            scope: CoroutineScope,
+        private fun publish(
+            state: SpeechState,
             onFinalText: (String) -> Unit,
         ) {
-            _speechState
-                .onEach { state ->
-                    when (state) {
-                        is SpeechState.FinalText -> {
-                            lastRawText = state.rawText
-                            lastFinalText = state.text
-                            _canUndoCleanup.value = state.rawText != state.text
-                            _cloudFallbackUsed.value = state.usedLocalFallback
-                            onFinalText(state.text)
-                        }
-                        is SpeechState.Error -> {
-                            loggingPort.error(TAG, "Speech recognition error: ${state.message}")
-                            errorHandler.handleError(
-                                ViewModelErrorRequest(
-                                    operationName = "chat.speech.recognition",
-                                    classification = FailureClassification.EXPECTED,
-                                    userMessage = state.message,
-                                    cause = Exception(state.message),
-                                    devMessage = "Speech Recognition Failed",
-                                ),
-                            )
-                        }
-                        else -> Unit
-                    }
-                }.launchIn(scope)
+            _speechState.value = state
+            deliver(state, onFinalText)
+        }
+
+        private fun deliver(
+            state: SpeechState,
+            onFinalText: (String) -> Unit,
+        ) {
+            when (state) {
+                is SpeechState.FinalText -> {
+                    lastRawText = state.rawText
+                    lastFinalText = state.text
+                    _noticeState.value =
+                        SpeechNoticeState(
+                            canUndoCleanup = state.rawText != state.text,
+                            cloudFallbackUsed = state.usedLocalFallback,
+                        )
+                    onFinalText(state.text)
+                }
+                is SpeechState.Error -> {
+                    loggingPort.error(TAG, "Speech recognition error: ${state.message}")
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "chat.speech.recognition",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = state.message,
+                            cause = Exception(state.message),
+                            devMessage = "Speech Recognition Failed",
+                        ),
+                    )
+                }
+                else -> Unit
+            }
         }
 
         fun onMicClick(
             scope: CoroutineScope,
             currentInput: String,
+            onFinalText: (String) -> Unit,
         ) {
             val currentState = _speechState.value
             if (currentState.isActiveCaptureInput) {
                 _stopSpeechSignal.value = true
                 return
             }
-            startListening(scope, currentInput)
+            startListening(scope, currentInput, onFinalText)
         }
 
         fun startListening(
             scope: CoroutineScope,
             currentInput: String,
+            onFinalText: (String) -> Unit,
         ) {
             clearUndoState()
             _stopSpeechSignal.value = false
@@ -137,9 +142,12 @@ class SpeechInputCoordinator
             speechJob =
                 chatUseCases
                     .listenToSpeechUseCase(currentInput, _stopSpeechSignal.asStateFlow())
-                    .onEach { state -> _speechState.value = state }
+                    .onEach { state -> publish(state, onFinalText) }
                     .catch { cause ->
-                        _speechState.value = SpeechState.Error(cause.message ?: "Speech transcription failed.")
+                        publish(
+                            SpeechState.Error(cause.message ?: "Speech transcription failed."),
+                            onFinalText,
+                        )
                     }.launchIn(scope)
         }
 
@@ -154,3 +162,9 @@ class SpeechInputCoordinator
             private const val TAG = "SpeechInputCoordinator"
         }
     }
+
+/** Dictation chip state: cleanup undo and cloud-fallback notice. */
+data class SpeechNoticeState(
+    val canUndoCleanup: Boolean = false,
+    val cloudFallbackUsed: Boolean = false,
+)
