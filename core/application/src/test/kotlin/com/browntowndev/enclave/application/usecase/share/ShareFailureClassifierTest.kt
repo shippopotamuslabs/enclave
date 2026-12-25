@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.share
 
-import com.browntowndev.enclave.domain.exception.SubscriptionRequiredException
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -55,23 +54,6 @@ class ShareFailureClassifierTest {
             )
 
         assertEquals(ShareFailureKind.NETWORK, kind)
-    }
-
-    @Test
-    fun `maps subscription required to subscription kind`() {
-        val kind = ShareFailureClassifier.kindFor(SubscriptionRequiredException())
-
-        assertEquals(ShareFailureKind.SUBSCRIPTION_REQUIRED, kind)
-    }
-
-    @Test
-    fun `maps wrapped subscription required to subscription kind`() {
-        val kind =
-            ShareFailureClassifier.kindFor(
-                RuntimeException("Share failed", SubscriptionRequiredException()),
-            )
-
-        assertEquals(ShareFailureKind.SUBSCRIPTION_REQUIRED, kind)
     }
 
     @Test

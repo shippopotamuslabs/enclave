@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.entitlement
 
 import com.browntowndev.enclave.application.port.billing.CheckoutSessionPort
+import com.browntowndev.enclave.core.infrastructure.data.remote.callablePayloadMap
+import com.browntowndev.enclave.core.infrastructure.data.remote.callableUrl
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.tasks.await
@@ -20,18 +22,15 @@ class FirebaseCheckoutSessionPort
                         .getHttpsCallable(CALLABLE_NAME)
                         .call(emptyMap<String, Any>())
                         .await()
-                val payload =
-                    result.data as? Map<*, *>
-                        ?: throw IllegalStateException("createCheckoutSession returned a malformed response")
-                val url =
-                    payload[RESPONSE_URL] as? String
-                        ?: throw IllegalStateException("createCheckoutSession response is missing 'url'")
-                require(url.isNotBlank()) { "createCheckoutSession response has a blank 'url'" }
+                val payload = callablePayloadMap(result.data, CALLABLE_NAME)
+                val url = callableUrl(payload, CALLABLE_NAME, RESPONSE_URL)
+                require(url.startsWith(HTTPS_PREFIX)) { "createCheckoutSession response url is not https" }
                 url
             }
 
         private companion object {
             const val CALLABLE_NAME = "createCheckoutSession"
             const val RESPONSE_URL = "url"
+            const val HTTPS_PREFIX = "https://"
         }
     }

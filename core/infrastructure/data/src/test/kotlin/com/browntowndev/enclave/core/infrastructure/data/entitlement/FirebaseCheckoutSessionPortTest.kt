@@ -45,6 +45,20 @@ class FirebaseCheckoutSessionPortTest {
         }
 
     @Test
+    fun `createCheckoutUrl fails when the response url is not https`() =
+        runTest {
+            val functions = mockk<FirebaseFunctions>()
+            val callable = mockk<HttpsCallableReference>()
+            every { functions.getHttpsCallable("createCheckoutSession") } returns callable
+            every { callable.call(emptyMap<String, Any>()) } returns
+                Tasks.forResult(callableResult(mapOf("url" to "http://checkout.example/session")))
+
+            val outcome = FirebaseCheckoutSessionPort(functions).createCheckoutUrl()
+
+            assertTrue(outcome.isFailure)
+        }
+
+    @Test
     fun `createCheckoutUrl fails when the callable fails`() =
         runTest {
             val functions = mockk<FirebaseFunctions>()

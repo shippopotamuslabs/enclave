@@ -14,6 +14,5 @@ object ShareErrorCopyMapper {
             ShareFailureKind.NETWORK -> "Check your internet connection and try again."
             ShareFailureKind.MESSAGE_NOT_FOUND ->
                 "That message couldn't be found. Try again from the latest reply."
-            ShareFailureKind.SUBSCRIPTION_REQUIRED -> "Sharing needs an Enclave subscription."
         }
 }

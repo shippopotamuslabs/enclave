@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.usecase.auth.ObserveOnboardingComple
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
+import com.browntowndev.enclave.domain.theme.ThemePreferences
 import com.browntowndev.enclave.domain.model.entitlement.entitlementGateDisposition
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,28 +52,9 @@ class EnclaveAppViewModel
             private const val SUBSCRIBE_TIMEOUT_MS = 5000L
         }
 
-        private val themeUiState: StateFlow<ThemeUiState> =
-            observeThemePreferences()
-                .map { prefs ->
-                    val ui = prefs.toUi()
-                    ThemeUiState(
-                        darkTheme =
-                            when (ui.colorMode) {
-                                com.browntowndev.enclave.core.ui.theme.EnclaveColorMode.System -> null
-                                com.browntowndev.enclave.core.ui.theme.EnclaveColorMode.Light -> false
-                                com.browntowndev.enclave.core.ui.theme.EnclaveColorMode.Dark -> true
-                            },
-                        dynamicColor = false,
-                    )
-                }.stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                    initialValue = ThemeUiState(),
-                )
-
         val uiState: StateFlow<EnclaveAppUiState> =
             combine(
-                themeUiState,
+                observeThemePreferences().map { prefs -> prefs.toThemeUiState() },
                 observeAccountPresenceUseCase(),
                 observeEntitlementStateUseCase(),
                 observeOnboardingCompletedUseCase(),
@@ -96,3 +78,16 @@ class EnclaveAppViewModel
             handledDeepLinkIntent = intent
         }
     }
+
+private fun ThemePreferences.toThemeUiState(): ThemeUiState {
+    val ui = toUi()
+    return ThemeUiState(
+        darkTheme =
+            when (ui.colorMode) {
+                com.browntowndev.enclave.core.ui.theme.EnclaveColorMode.System -> null
+                com.browntowndev.enclave.core.ui.theme.EnclaveColorMode.Light -> false
+                com.browntowndev.enclave.core.ui.theme.EnclaveColorMode.Dark -> true
+            },
+        dynamicColor = false,
+    )
+}

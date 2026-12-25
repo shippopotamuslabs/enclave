@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.presentation
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,10 +32,14 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 fun PaywallRoute(viewModel: PaywallViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LaunchedEffect(uiState.checkoutUrl) {
-        val url = uiState.checkoutUrl ?: return@LaunchedEffect
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-        viewModel.onCheckoutUrlConsumed()
+    LaunchedEffect(viewModel) {
+        viewModel.checkoutUrlEvents.collect { url ->
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+            } catch (_: ActivityNotFoundException) {
+                viewModel.onCheckoutOpenFailed()
+            }
+        }
     }
     PaywallScreen(
         uiState = uiState,
@@ -86,7 +91,7 @@ fun PaywallScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                EnclaveTextButton(text = "Sign out", onClick = onSignOutClick)
+                EnclaveTextButton(text = "Sign out", onClick = onSignOutClick, enabled = !uiState.isStartingCheckout)
             }
         }
     }
