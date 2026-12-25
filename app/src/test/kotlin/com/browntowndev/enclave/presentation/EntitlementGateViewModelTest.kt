@@ -14,7 +14,6 @@ import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.map
@@ -57,7 +56,7 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
-                assertEquals(EntitlementGateDisposition.Paywall, awaitItem())
+                assertEquals(EntitlementGatePresentation.Paywall, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -72,7 +71,7 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
-                assertEquals(EntitlementGateDisposition.Loading, awaitItem())
+                assertEquals(EntitlementGatePresentation.Loading, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -87,7 +86,7 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
-                assertEquals(EntitlementGateDisposition.Bypass, awaitItem())
+                assertEquals(EntitlementGatePresentation.Bypass, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -102,7 +101,7 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = false)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
-                assertEquals(EntitlementGateDisposition.Bypass, awaitItem())
+                assertEquals(EntitlementGatePresentation.Bypass, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -118,9 +117,9 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
-                assertEquals(EntitlementGateDisposition.Paywall, awaitItem())
+                assertEquals(EntitlementGatePresentation.Paywall, awaitItem())
                 entitlementPort.setEntitlementState(EntitlementState.Entitled())
-                assertEquals(EntitlementGateDisposition.Admit, awaitItem())
+                assertEquals(EntitlementGatePresentation.Admit, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -136,9 +135,9 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
-                assertEquals(EntitlementGateDisposition.Paywall, awaitItem())
+                assertEquals(EntitlementGatePresentation.Paywall, awaitItem())
                 authManager.setAuthState(AuthState.Unauthenticated)
-                assertEquals(EntitlementGateDisposition.Bypass, awaitItem())
+                assertEquals(EntitlementGatePresentation.Bypass, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -155,9 +154,9 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
-                assertEquals(EntitlementGateDisposition.Paywall, awaitItem())
+                assertEquals(EntitlementGatePresentation.Paywall, awaitItem())
                 entitlementPort.setEntitlementState(EntitlementState.SignedOut)
-                assertEquals(EntitlementGateDisposition.Loading, awaitItem())
+                assertEquals(EntitlementGatePresentation.Loading, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }

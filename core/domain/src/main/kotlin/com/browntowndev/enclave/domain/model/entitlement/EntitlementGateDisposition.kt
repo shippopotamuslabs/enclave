@@ -9,7 +9,6 @@ enum class EntitlementGateDisposition {
     Admit,
 }
 
-/** Entry gate for the cloud path: no account and unfinished onboarding bypass it. */
 fun entitlementGateDisposition(
     presence: AccountPresence,
     entitlement: EntitlementState,

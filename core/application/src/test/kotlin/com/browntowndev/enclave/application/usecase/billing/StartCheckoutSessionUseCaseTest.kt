@@ -1,23 +1,12 @@
 package com.browntowndev.enclave.application.usecase.billing
 
-import com.browntowndev.enclave.application.port.billing.CheckoutSessionPort
+import com.browntowndev.enclave.core.testing.FakeCheckoutSessionPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class StartCheckoutSessionUseCaseTest {
-    private class FakeCheckoutSessionPort(
-        var result: Result<String>,
-    ) : CheckoutSessionPort {
-        var callCount = 0
-
-        override suspend fun createCheckoutUrl(): Result<String> {
-            callCount++
-            return result
-        }
-    }
-
     @Test
     fun `invoke returns the checkout url from the port`() =
         runTest {

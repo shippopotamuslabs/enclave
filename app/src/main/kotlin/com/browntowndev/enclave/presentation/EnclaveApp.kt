@@ -19,7 +19,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraph
 import com.browntowndev.enclave.presentation.navigation.Routes
@@ -110,60 +109,69 @@ fun EnclaveApp(
         val navController = rememberNavController()
         val scope = rememberCoroutineScope()
 
-        Box(Modifier.fillMaxSize()) {
-            EntitlementGateContent(
-                gate = appUiState.entitlementGate,
-                navController = navController,
-                navigationIntent = navigationIntent,
-                isDeepLinkHandled = viewModel::isDeepLinkHandled,
-                markDeepLinkHandled = viewModel::markDeepLinkHandled,
-                args =
-                    GateNavArgs(
-                        startDestination = initialRoute,
-                        isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(initialRoute),
-                        modelsResult = modelsResult,
-                        errorMessage = errorMessage,
-                        hasProvidedDefault = hasProvidedDefault,
-                        refreshDownloadPlan = refreshDownloadPlan,
-                    ),
-                onShowSnackbar = { message, actionLabel, onActionClick ->
-                    showEnclaveSnackbar(scope, snackbarHostState, message, actionLabel, onActionClick)
-                },
-            )
+        val paywallViewModel: PaywallViewModel = hiltViewModel()
+        val onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit =
+            { message, actionLabel, onActionClick -> showEnclaveSnackbar(scope, snackbarHostState, message, actionLabel, onActionClick) }
 
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding(),
-            )
+        EntitlementGateBox(
+            gate = appUiState.entitlementGate,
+            onSignOutClick = paywallViewModel::onSignOutClick,
+            snackbarHostState = snackbarHostState,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                EnclaveNavGraph(
+                    navController = navController,
+                    startDestination = initialRoute,
+                    isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(initialRoute),
+                    modelsResult = modelsResult,
+                    errorMessage = errorMessage,
+                    hasProvidedDefault = hasProvidedDefault,
+                    refreshDownloadPlan = refreshDownloadPlan,
+                    onShowSnackbar = onShowSnackbar,
+                )
+                SharedChatDeepLinkEffect(
+                    navigationIntent = navigationIntent,
+                    route = initialRoute,
+                    handlers =
+                        DeepLinkHandlers(
+                            onNavigate = { navController.navigate(it) },
+                            onHandleDeepLink = { navController.handleDeepLink(it) },
+                            isHandled = viewModel::isDeepLinkHandled,
+                            markHandled = viewModel::markDeepLinkHandled,
+                        ),
+                )
+            }
         }
     }
 }
 
+private class DeepLinkHandlers(
+    val onNavigate: (String) -> Unit,
+    val onHandleDeepLink: (Intent) -> Unit,
+    val isHandled: (Intent) -> Boolean,
+    val markHandled: (Intent) -> Unit,
+)
+
 @Composable
 private fun SharedChatDeepLinkEffect(
-    navController: androidx.navigation.NavHostController,
     navigationIntent: Intent?,
     route: String,
-    isDeepLinkHandled: (Intent) -> Boolean,
-    markDeepLinkHandled: (Intent) -> Unit,
+    handlers: DeepLinkHandlers,
 ) {
-    LaunchedEffect(navController, navigationIntent, route) {
+    LaunchedEffect(navigationIntent, route) {
         val intent = navigationIntent ?: return@LaunchedEffect
         if (intent.action != Intent.ACTION_VIEW) return@LaunchedEffect
         val intentData = intent.data ?: return@LaunchedEffect
-        if (isDeepLinkHandled(intent)) return@LaunchedEffect
+        if (handlers.isHandled(intent)) return@LaunchedEffect
         val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
         if (sharedRoute != null) {
             if (Routes.isSharedChatDeepLinkAllowed(route)) {
-                markDeepLinkHandled(intent)
-                navController.navigate(sharedRoute)
+                handlers.markHandled(intent)
+                handlers.onNavigate(sharedRoute)
             }
         } else {
-            markDeepLinkHandled(intent)
-            navController.handleDeepLink(intent)
+            handlers.markHandled(intent)
+            handlers.onHandleDeepLink(intent)
         }
     }
 }
@@ -180,53 +188,27 @@ private fun ErrorSnackbarEffect(
     }
 }
 
-private class GateNavArgs(
-    val startDestination: String,
-    val isSharedChatImportAllowed: Boolean,
-    val modelsResult: DownloadModelsResult?,
-    val errorMessage: String?,
-    val hasProvidedDefault: Boolean,
-    val refreshDownloadPlan: DownloadPlanRefresher?,
-)
-
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
-private fun EntitlementGateContent(
-    gate: EntitlementGateDisposition,
-    navController: androidx.navigation.NavHostController,
-    navigationIntent: Intent?,
-    isDeepLinkHandled: (Intent) -> Boolean,
-    markDeepLinkHandled: (Intent) -> Unit,
-    args: GateNavArgs,
-    onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
+private fun EntitlementGateBox(
+    gate: EntitlementGatePresentation,
+    onSignOutClick: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    navGraphContent: @Composable () -> Unit,
 ) {
-    when (gate) {
-        EntitlementGateDisposition.Loading -> {
-            val paywallViewModel: PaywallViewModel = hiltViewModel()
-            EntitlementLoadingScreen(onSignOutClick = paywallViewModel::onSignOutClick)
+    Box(Modifier.fillMaxSize()) {
+        when (gate) {
+            EntitlementGatePresentation.Loading -> EntitlementLoadingScreen(onSignOutClick = onSignOutClick)
+            EntitlementGatePresentation.Paywall -> PaywallRoute()
+            EntitlementGatePresentation.Bypass,
+            EntitlementGatePresentation.Admit,
+            -> navGraphContent()
         }
-        EntitlementGateDisposition.Paywall -> PaywallRoute()
-        EntitlementGateDisposition.Bypass,
-        EntitlementGateDisposition.Admit,
-        -> Box(Modifier.fillMaxSize()) {
-            EnclaveNavGraph(
-                navController = navController,
-                startDestination = args.startDestination,
-                isSharedChatImportAllowed = args.isSharedChatImportAllowed,
-                modelsResult = args.modelsResult,
-                errorMessage = args.errorMessage,
-                hasProvidedDefault = args.hasProvidedDefault,
-                refreshDownloadPlan = args.refreshDownloadPlan,
-                onShowSnackbar = onShowSnackbar,
-            )
-            SharedChatDeepLinkEffect(
-                navController = navController,
-                navigationIntent = navigationIntent,
-                route = args.startDestination,
-                isDeepLinkHandled = isDeepLinkHandled,
-                markDeepLinkHandled = markDeepLinkHandled,
-            )
-        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding(),
+        )
     }
 }

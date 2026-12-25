@@ -1,16 +1,46 @@
-@file:Suppress("ForbiddenMockKInTests") // LogoutUseCase is a concrete 13-collaborator use case with no lightweight fake; MockK records its invoke only.
-
 package com.browntowndev.enclave.presentation
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.application.port.billing.CheckoutSessionPort
 import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
 import com.browntowndev.enclave.application.usecase.billing.StartCheckoutSessionUseCase
+import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard
+import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeBiometricPort
+import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeCheckoutSessionPort
+import com.browntowndev.enclave.core.testing.FakeCleanupRepository
+import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
+import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
+import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
+import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import io.mockk.coEvery
-import io.mockk.mockk
+import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
+import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -21,6 +51,21 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
 
+private class FakeAutoAssignLocalModelsUseCase :
+    AutoAssignLocalModelsUseCase(
+        getLocalModelAssetsUseCase = GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),
+        getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(FakeDefaultModelPort()),
+        setDefaultModelUseCase = FakeSetDefaultModelUseCase(),
+        getApiModelAssetsUseCase = GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
+        getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderPort()),
+        getMediaProvidersUseCase = GetMediaProvidersUseCase(FakeMediaProviderPort()),
+        capabilityPort = FakeLocalImageGenerationCapability(),
+        observeProvidedRoster =
+            ObserveProvidedRosterUseCase(FakeProvidedCatalogPort(), FakeLiveProvidedCatalogPort()),
+    ) {
+        override suspend fun invoke() = Unit
+    }
+
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class PaywallViewModelTest {
@@ -28,47 +73,48 @@ class PaywallViewModelTest {
     @RegisterExtension
     val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
 
-    private class FakeCheckoutSessionPort(
-        var result: Result<String>,
-    ) : CheckoutSessionPort {
-        var gate: CompletableDeferred<Unit>? = null
+    private val authManager = FakeAuthManager()
+    private val settingsPort = FakeSettingsPort()
 
-        override suspend fun createCheckoutUrl(): Result<String> {
-            gate?.await()
-            return result
-        }
-    }
-
-    private var logoutCallCount = 0
-
-    private fun viewModel(
-        checkoutPort: FakeCheckoutSessionPort,
-        logoutResult: Result<Unit> = Result.success(Unit),
-    ): PaywallViewModel {
-        logoutCallCount = 0
-        val logoutUseCase = mockk<LogoutUseCase>()
-        coEvery { logoutUseCase() } answers {
-            logoutCallCount++
-            logoutResult
-        }
-        return PaywallViewModel(
-            startCheckoutSessionUseCase = StartCheckoutSessionUseCase(checkoutPort),
-            logoutUseCase = logoutUseCase,
+    private fun logoutUseCase(): LogoutUseCase =
+        LogoutUseCase(
+            authManager,
+            FakeCleanupRepository(),
+            FakeCloudSyncPort(),
+            FakeAutoAssignLocalModelsUseCase(),
+            FakeCryptoManagerPort(),
+            FakeBiometricPort(),
+            FakeVaultMetadataPort(),
+            EnabledModelsGuard(
+                FakeEnabledModelsPort(EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)),
+            ),
+            FakeLiveProvidedCatalogPort(),
+            ByokEnabledModelsGuard(
+                FakeByokEnabledModelsPort(ByokEnabledModelsState(enabledConfigIds = setOf("cfg-or-1"), isSeeded = true)),
+            ),
+            LocalEnabledModelsGuard(
+                FakeLocalEnabledModelsPort(
+                    LocalEnabledModelsState(enabledConfigIds = setOf("cfg-loc-1"), isSeeded = true),
+                ),
+            ),
+            settingsPort,
         )
-    }
 
     private fun viewModel(
-        checkoutResult: Result<String>,
-        logoutResult: Result<Unit> = Result.success(Unit),
-    ): PaywallViewModel = viewModel(FakeCheckoutSessionPort(checkoutResult), logoutResult)
+        checkoutPort: FakeCheckoutSessionPort = FakeCheckoutSessionPort(),
+    ): PaywallViewModel =
+        PaywallViewModel(
+            startCheckoutSessionUseCase = StartCheckoutSessionUseCase(checkoutPort),
+            logoutUseCase = logoutUseCase(),
+        )
 
     @Test
     fun `subscribe success emits the checkout url as an event`() =
         runTest {
-            val viewModel = viewModel(Result.success("https://checkout.example/session"))
+            val viewModel = viewModel()
             viewModel.checkoutUrlEvents.test {
                 viewModel.onSubscribeClick()
-                assertEquals("https://checkout.example/session", awaitItem())
+                assertEquals(FakeCheckoutSessionPort.DEFAULT_CHECKOUT_URL, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
             assertFalse(viewModel.uiState.value.isStartingCheckout)
@@ -78,20 +124,24 @@ class PaywallViewModelTest {
     @Test
     fun `subscribe failure shows an error and stays on the paywall`() =
         runTest {
-            val viewModel = viewModel(Result.failure(RuntimeException("boom")))
+            val port = FakeCheckoutSessionPort().apply { shouldFail = true }
+            val viewModel = viewModel(port)
             viewModel.checkoutUrlEvents.test {
                 viewModel.onSubscribeClick()
                 expectNoEvents()
                 cancelAndIgnoreRemainingEvents()
             }
             assertFalse(viewModel.uiState.value.isStartingCheckout)
-            assertEquals("Could not start checkout. Please try again.", viewModel.uiState.value.errorMessage)
+            assertEquals(
+                "Could not start checkout. No charge was made. Please try again.",
+                viewModel.uiState.value.errorMessage,
+            )
         }
 
     @Test
     fun `checkout open failure shows its error`() =
         runTest {
-            val viewModel = viewModel(Result.success("https://checkout.example/session"))
+            val viewModel = viewModel()
             viewModel.onSubscribeClick()
             advanceUntilIdle()
             viewModel.onCheckoutOpenFailed()
@@ -105,7 +155,8 @@ class PaywallViewModelTest {
     fun `sign out during checkout drops the stale success`() =
         runTest {
             val gate = CompletableDeferred<Unit>()
-            val port = FakeCheckoutSessionPort(Result.success("https://checkout.example/session")).apply { this.gate = gate }
+            authManager.signOutResult = Result.success(Unit)
+            val port = FakeCheckoutSessionPort().apply { this.gate = gate }
             val viewModel = viewModel(port)
             viewModel.checkoutUrlEvents.test {
                 viewModel.onSubscribeClick()
@@ -117,16 +168,20 @@ class PaywallViewModelTest {
             }
             assertFalse(viewModel.uiState.value.isStartingCheckout)
             assertNull(viewModel.uiState.value.errorMessage)
-            assertEquals(1, logoutCallCount)
         }
 
     @Test
     fun `sign out clears a prior checkout error`() =
         runTest {
-            val viewModel = viewModel(Result.failure(RuntimeException("boom")))
+            authManager.signOutResult = Result.success(Unit)
+            val port = FakeCheckoutSessionPort().apply { shouldFail = true }
+            val viewModel = viewModel(port)
             viewModel.onSubscribeClick()
             advanceUntilIdle()
-            assertEquals("Could not start checkout. Please try again.", viewModel.uiState.value.errorMessage)
+            assertEquals(
+                "Could not start checkout. No charge was made. Please try again.",
+                viewModel.uiState.value.errorMessage,
+            )
             viewModel.onSignOutClick()
             advanceUntilIdle()
             assertNull(viewModel.uiState.value.errorMessage)
@@ -134,24 +189,29 @@ class PaywallViewModelTest {
         }
 
     @Test
-    fun `sign out invokes logout`() =
+    fun `sign out lands in no-account presence choice`() =
         runTest {
-            val viewModel = viewModel(Result.success("https://checkout.example/session"))
+            authManager.signOutResult = Result.success(Unit)
+            val viewModel = viewModel()
             viewModel.onSignOutClick()
             advanceUntilIdle()
-            assertEquals(1, logoutCallCount)
+            assertNull(viewModel.uiState.value.errorMessage)
+            assertEquals(
+                AccountPresenceChoice.NoAccount,
+                settingsPort.settingsFlow.first().accountPresenceChoice,
+            )
         }
 
     @Test
     fun `sign out failure shows an error`() =
         runTest {
-            val viewModel =
-                viewModel(
-                    checkoutResult = Result.success("https://checkout.example/session"),
-                    logoutResult = Result.failure(RuntimeException("boom")),
-                )
+            authManager.signOutResult = Result.failure(RuntimeException("boom"))
+            val viewModel = viewModel()
             viewModel.onSignOutClick()
             advanceUntilIdle()
-            assertEquals("Could not sign out. Please try again.", viewModel.uiState.value.errorMessage)
+            assertEquals(
+                "Could not sign out. You are still signed in. Please try again.",
+                viewModel.uiState.value.errorMessage,
+            )
         }
 }

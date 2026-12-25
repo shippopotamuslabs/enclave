@@ -29,9 +29,24 @@ data class ThemeUiState(
     val dynamicColor: Boolean = false,
 )
 
+enum class EntitlementGatePresentation {
+    Bypass,
+    Loading,
+    Paywall,
+    Admit,
+}
+
+internal fun EntitlementGateDisposition.toPresentation(): EntitlementGatePresentation =
+    when (this) {
+        EntitlementGateDisposition.Bypass -> EntitlementGatePresentation.Bypass
+        EntitlementGateDisposition.Loading -> EntitlementGatePresentation.Loading
+        EntitlementGateDisposition.Paywall -> EntitlementGatePresentation.Paywall
+        EntitlementGateDisposition.Admit -> EntitlementGatePresentation.Admit
+    }
+
 data class EnclaveAppUiState(
     val theme: ThemeUiState = ThemeUiState(),
-    val entitlementGate: EntitlementGateDisposition = EntitlementGateDisposition.Loading,
+    val entitlementGate: EntitlementGatePresentation = EntitlementGatePresentation.Loading,
 )
 
 /**
@@ -61,7 +76,7 @@ class EnclaveAppViewModel
             ) { theme, presence, entitlement, completed ->
                 EnclaveAppUiState(
                     theme = theme,
-                    entitlementGate = entitlementGateDisposition(presence, entitlement, completed),
+                    entitlementGate = entitlementGateDisposition(presence, entitlement, completed).toPresentation(),
                 )
             }.stateIn(
                 scope = viewModelScope,

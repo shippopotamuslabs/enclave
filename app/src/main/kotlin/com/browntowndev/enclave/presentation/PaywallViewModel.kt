@@ -51,7 +51,7 @@ class PaywallViewModel
                             _uiState.update {
                                 it.copy(
                                     isStartingCheckout = false,
-                                    errorMessage = "Could not start checkout. Please try again.",
+                                    errorMessage = "Could not start checkout. No charge was made. Please try again.",
                                 )
                             }
                         }
@@ -72,7 +72,7 @@ class PaywallViewModel
             viewModelScope.launch {
                 logoutUseCase()
                     .onFailure {
-                        _uiState.update { it.copy(errorMessage = "Could not sign out. Please try again.") }
+                        _uiState.update { it.copy(errorMessage = "Could not sign out. You are still signed in. Please try again.") }
                     }
             }
         }
