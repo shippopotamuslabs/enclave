@@ -85,7 +85,7 @@ internal fun LazyListScope.settingsAboutItem(about: SettingsAboutCallbacks) {
 // exactly one place; Models keeps only the default path (assignments and
 // on-device models). Rows keep their titles, icons, and callbacks — this
 // is regrouping, not a rebuild; delegates and screens are unchanged.
-internal fun LazyListScope.settingsAdvancedItem(models: SettingsModelsCallbacks) {
+internal fun LazyListScope.settingsAdvancedItem(advanced: SettingsAdvancedCallbacks) {
     item {
         EnclaveSectionHeader(
             text = "Advanced",
@@ -96,28 +96,28 @@ internal fun LazyListScope.settingsAdvancedItem(models: SettingsModelsCallbacks)
                 title = "BYOK",
                 subtitle = "Manage API keys and presets",
                 icon = Icons.Default.Cloud,
-                onClick = { models.onShowByokSheet(true) },
+                onClick = { advanced.onShowByokSheet(true) },
                 modifier = Modifier.testTag("byok_row"),
             )
             EnclaveNavRow(
                 title = "Text to Speech Models",
                 subtitle = "Manage TTS voices and API keys",
                 icon = Icons.Default.Vibration,
-                onClick = { models.onShowTtsProvidersSheet(true) },
+                onClick = { advanced.onShowTtsProvidersSheet(true) },
                 modifier = Modifier.testTag("tts_providers_row"),
             )
             EnclaveNavRow(
                 title = "Live Voice",
                 subtitle = "Manage realtime speech-to-speech providers",
                 icon = Icons.Default.GraphicEq,
-                onClick = { models.onShowLiveVoiceProvidersSheet(true) },
+                onClick = { advanced.onShowLiveVoiceProvidersSheet(true) },
                 modifier = Modifier.testTag("live_voice_row"),
             )
             EnclaveNavRow(
                 title = "Media Generation Models",
                 subtitle = "Manage Image and Video generation APIs",
                 icon = Icons.Default.Palette,
-                onClick = { models.onShowMediaProvidersSheet(true) },
+                onClick = { advanced.onShowMediaProvidersSheet(true) },
                 modifier = Modifier.testTag("media_providers_row"),
             )
         }
