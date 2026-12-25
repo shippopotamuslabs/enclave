@@ -36,13 +36,13 @@
 
 export type FalMediaPricingKind = 'image' | 'video';
 
-export interface FalMediaModelPricing {
+interface FalMediaModelPricing {
     kind: FalMediaPricingKind;
     /** Per-unit charge in micro-USD (1 USD = 1_000_000), kind `compute`. */
     unitCostMicroUsd: number;
 }
 
-export const FAL_MEDIA_MODEL_PRICING: Readonly<Record<string, FalMediaModelPricing>> = {
+const FAL_MEDIA_MODEL_PRICING: Readonly<Record<string, FalMediaModelPricing>> = {
     'fal-ai/flux-pro/kontext': { kind: 'image', unitCostMicroUsd: 25_000 },
     'fal-ai/nano-banana/edit': { kind: 'image', unitCostMicroUsd: 25_000 },
     'fal-ai/nano-banana-pro': { kind: 'image', unitCostMicroUsd: 25_000 },
@@ -55,16 +55,18 @@ export const FAL_MEDIA_MODEL_PRICING: Readonly<Record<string, FalMediaModelPrici
 };
 
 /**
- * Resolves the Provided-branch unit price for `model` when the model
- * has a pricing row of the operation's `kind`. Returns `undefined`
- * for unpriced models and for cross-operation mismatches (an image
- * model resolved for `video`, or a video model resolved for `image`);
- * callers must fail closed on `undefined`.
+ * Resolves the Provided-branch per-unit cost (micro-USD) for `model`
+ * when the model has a pricing row of the operation's `kind`.
+ * Returns `undefined` for unpriced models and for cross-operation
+ * mismatches (an image model resolved for `video`, or a video model
+ * resolved for `image`); callers must fail closed on `undefined`.
+ * The pricing table itself stays module-private: only the resolved
+ * unit cost ever leaves this module.
  */
 export function resolveFalMediaPricing(
     model: string,
     kind: FalMediaPricingKind,
-): FalMediaModelPricing | undefined {
+): number | undefined {
     const pricing = FAL_MEDIA_MODEL_PRICING[model];
-    return pricing !== undefined && pricing.kind === kind ? pricing : undefined;
+    return pricing !== undefined && pricing.kind === kind ? pricing.unitCostMicroUsd : undefined;
 }

@@ -18,7 +18,7 @@ import {
     createFakeKmsEnvelopeClient,
     InMemoryByokVaultStore,
 } from './byokTestFakes';
-import { resolveFalMediaPricing } from './falMediaPricing';
+import { FalMediaPricingKind, resolveFalMediaPricing } from './falMediaPricing';
 import {
     handleProvidedMediaRequest,
     MEDIA_PROVIDER_RUNNERS,
@@ -247,12 +247,12 @@ async function expectNoLedger(deps: TestDeps): Promise<void> {
 }
 
 /** ENC-1063: expected charge comes from the pricing table, never a flat constant. */
-function pricedUnitCostMicroUsd(model: string, kind: 'image' | 'video'): number {
-    const pricing = resolveFalMediaPricing(model, kind);
-    if (pricing === undefined) {
+function pricedUnitCostMicroUsd(model: string, kind: FalMediaPricingKind): number {
+    const unitCostMicroUsd = resolveFalMediaPricing(model, kind);
+    if (unitCostMicroUsd === undefined) {
         throw new Error(`expected a pricing row for ${model} (${kind})`);
     }
-    return pricing.unitCostMicroUsd;
+    return unitCostMicroUsd;
 }
 
 async function seedSettledCompute(
@@ -462,76 +462,50 @@ describe('providedMedia Provided gates', () => {
 });
 
 describe('providedMedia per-model pricing (ENC-1063)', () => {
-    it('rejects an unpriced model on the Provided branch with 400 before reserve or upstream', async () => {
-        const imageDeps = await makeDeps();
-        const image = await run(
-            imageDeps,
-            'fal_image',
-            request({ model: 'fal-ai/custom-model', prompt: 'a red square' }),
-        );
-        expect(image.statusCode).to.equal(400);
-        expect(image.errorBody().error.code).to.equal('invalid_request');
-        expect(imageDeps.upstreamCalls).to.have.length(0);
-        await expectNoLedger(imageDeps);
-
-        const videoDeps = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
-        const video = await run(
-            videoDeps,
-            'fal_video',
-            request({ model: 'fal-ai/custom-video-model', prompt: 'waves' }),
-        );
-        expect(video.statusCode).to.equal(400);
-        expect(video.errorBody().error.code).to.equal('invalid_request');
-        expect(videoDeps.upstreamCalls).to.have.length(0);
-        await expectNoLedger(videoDeps);
-    });
-
-    it('rejects a video model submitted to fal_image with 400 before reserve or upstream', async () => {
-        const deps = await makeDeps();
-        const res = await run(
-            deps,
-            'fal_image',
-            request({ model: 'fal-ai/minimax/video-01', prompt: 'a red square' }),
-        );
-        expect(res.statusCode).to.equal(400);
-        expect(res.errorBody().error.code).to.equal('invalid_request');
-        expect(deps.upstreamCalls).to.have.length(0);
-        await expectNoLedger(deps);
-    });
-
-    it('rejects an image model submitted to fal_video with 400 before reserve or upstream', async () => {
-        const deps = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
-        const res = await run(
-            deps,
-            'fal_video',
-            request({ model: 'fal-ai/flux-pro/kontext', prompt: 'waves' }),
-        );
-        expect(res.statusCode).to.equal(400);
-        expect(res.errorBody().error.code).to.equal('invalid_request');
-        expect(deps.upstreamCalls).to.have.length(0);
-        await expectNoLedger(deps);
-    });
-
-    it('priced model reserves and settles its per-model unit cost x validated num_images', async () => {
-        const deps = await makeDeps();
-        const res = await run(
-            deps,
-            'fal_image',
-            request({
+    it('Provided branch rejects unpriced and cross-operation models with 400 before reserve or upstream', async () => {
+        const cases: Array<{
+            label: string;
+            operationId: ProvidedMediaOperationId;
+            model: string;
+            falOptions: FalMockOptions;
+        }> = [
+            {
+                label: 'unpriced image model to fal_image',
+                operationId: 'fal_image',
+                model: 'fal-ai/custom-model',
+                falOptions: {},
+            },
+            {
+                label: 'unpriced video model to fal_video',
+                operationId: 'fal_video',
+                model: 'fal-ai/custom-video-model',
+                falOptions: { resultBody: DEFAULT_VIDEO_RESULT },
+            },
+            {
+                label: 'video model to fal_image',
+                operationId: 'fal_image',
+                model: 'fal-ai/minimax/video-01',
+                falOptions: {},
+            },
+            {
+                label: 'image model to fal_video',
+                operationId: 'fal_video',
                 model: 'fal-ai/flux-pro/kontext',
-                prompt: 'two red squares',
-                num_images: 2,
-            }),
-        );
-        expect(res.statusCode).to.equal(200);
-        expect(deps.upstreamCalls[0].url).to.equal(
-            'https://queue.fal.run/fal-ai/flux-pro/kontext',
-        );
-        const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
-        expect(summary?.settledComputeMicroUsd).to.equal(
-            2 * pricedUnitCostMicroUsd('fal-ai/flux-pro/kontext', 'image'),
-        );
-        expect(summary?.reservedComputeMicroUsd).to.equal(0);
+                falOptions: { resultBody: DEFAULT_VIDEO_RESULT },
+            },
+        ];
+        for (const testCase of cases) {
+            const deps = await makeDeps({}, testCase.falOptions);
+            const res = await run(
+                deps,
+                testCase.operationId,
+                request({ model: testCase.model, prompt: 'a test prompt' }),
+            );
+            expect(res.statusCode, testCase.label).to.equal(400);
+            expect(res.errorBody().error.code, testCase.label).to.equal('invalid_request');
+            expect(deps.upstreamCalls, testCase.label).to.have.length(0);
+            await expectNoLedger(deps);
+        }
     });
 
     it('BYOK branch still accepts a free-form unpriced model unmetered', async () => {

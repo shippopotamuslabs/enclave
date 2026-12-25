@@ -26,7 +26,7 @@ import {
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore, isRecord } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
-import { resolveFalMediaPricing } from './falMediaPricing';
+import { FalMediaPricingKind, resolveFalMediaPricing } from './falMediaPricing';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 import { UsageLedgerRepository } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
@@ -104,7 +104,7 @@ const MAX_DURATION_TOKEN_CHARS = 32;
 const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~/-]*$/;
 
 interface ProvidedMediaOperation {
-    kind: 'image' | 'video';
+    kind: FalMediaPricingKind;
     /** Vault/matrix provider this operation dispatches to. */
     providerId: ByokMediaProviderId;
 }
@@ -260,10 +260,18 @@ function validateMediaParams(
 
     // ENC-1063: on the Provided branch the unit cost comes from the
     // curated per-model pricing table (`falMediaPricing.ts`), never
-    // a flat rate. An unpriced model or a cross-operation mismatch
+    // a flat rate. One lookup by the operation's kind covers both
+    // operations: an unpriced model or a cross-operation mismatch
     // (pricing row kind != operation kind) fails closed here, so the
     // pipeline answers 400 before any reserve or upstream call. The
     // BYOK branch stays free-form and unmetered: no pricing lookup.
+    let unitCostMicroUsd: number | undefined;
+    if (branch === 'provided') {
+        unitCostMicroUsd = resolveFalMediaPricing(model, operation.kind);
+        if (unitCostMicroUsd === undefined) {
+            return undefined;
+        }
+    }
     let costMicroUsd = 0;
     if (operation.kind === 'image') {
         const count = validatedImageCount(body.num_images);
@@ -271,23 +279,15 @@ function validateMediaParams(
             return undefined;
         }
         forwardBody.num_images = count;
-        if (branch === 'provided') {
-            const pricing = resolveFalMediaPricing(model, 'image');
-            if (pricing === undefined) {
-                return undefined;
-            }
-            costMicroUsd = pricing.unitCostMicroUsd * count;
+        if (unitCostMicroUsd !== undefined) {
+            costMicroUsd = unitCostMicroUsd * count;
         }
     } else {
         if (body.duration !== undefined && !isValidDuration(body.duration)) {
             return undefined;
         }
-        if (branch === 'provided') {
-            const pricing = resolveFalMediaPricing(model, 'video');
-            if (pricing === undefined) {
-                return undefined;
-            }
-            costMicroUsd = pricing.unitCostMicroUsd;
+        if (unitCostMicroUsd !== undefined) {
+            costMicroUsd = unitCostMicroUsd;
         }
     }
     return { provider: operation.providerId, model, forwardBody, costMicroUsd };
