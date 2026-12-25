@@ -896,7 +896,7 @@ export async function fetchAllFalModelDescriptors(params: {
         const url = new URL(FAL_MODELS_API_URL);
         url.searchParams.set('expand', 'openapi-3.0');
         url.searchParams.set('status', 'active');
-        url.searchParams.set('limit', String(MAX_LIST_LIMIT));
+        url.searchParams.set('limit', String(DEFAULT_LIST_LIMIT));
         if (cursor !== undefined) {
             url.searchParams.set('cursor', cursor);
         }

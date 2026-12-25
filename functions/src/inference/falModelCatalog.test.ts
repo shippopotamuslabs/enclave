@@ -790,7 +790,8 @@ describe('fetchAllFalModelDescriptors (ENC-1101)', () => {
         expect(urls).to.have.lengthOf(2);
         expect(urls[0]).to.include('expand=openapi-3.0');
         expect(urls[0]).to.include('status=active');
-        expect(urls[0]).to.include('limit=100');
+        expect(urls[0]).to.include('limit=50');
+        expect(urls[1]).to.include('limit=50');
         expect(urls[1]).to.include('cursor=cursor-2');
     });
 
