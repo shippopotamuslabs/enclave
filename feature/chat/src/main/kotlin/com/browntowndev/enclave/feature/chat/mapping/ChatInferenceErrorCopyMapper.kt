@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.mapping
 
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
+import com.browntowndev.enclave.feature.chat.ChatNoticeAction
 
 /**
  * Presentation copy for typed chat inference failures (ENC-275).
@@ -32,10 +33,19 @@ object ChatInferenceErrorCopyMapper {
     private const val ALLOWANCE_EXHAUSTED_HINT =
         "Check your Enclave Cloud plan in Settings, or wait for your monthly allowance to reset, then try again."
 
-    /** Title and hint shown for one failure kind. */
+    private const val PROVIDER_DOWN_SNACKBAR_MESSAGE =
+        "This model's providers are unavailable right now."
+
+    /**
+     * Title and hint shown for one failure kind, plus the ENC-1073 snackbar
+     * override message (provider kinds only) and the notice action the
+     * snackbar offers beside Ok (null = Ok only).
+     */
     data class Copy(
         val title: String,
         val hint: String? = null,
+        val snackbarMessage: String? = null,
+        val noticeAction: ChatNoticeAction? = null,
     )
 
     fun copyFor(
@@ -44,13 +54,13 @@ object ChatInferenceErrorCopyMapper {
     ): Copy {
         val default = copyFor(kind)
         val title = providerDetail?.takeIf { it.isNotBlank() } ?: default.title
-        return Copy(title = title, hint = default.hint)
+        return default.copy(title = title)
     }
 
     private val COPY_BY_KIND: Map<ChatInferenceFailureKind, Copy> =
         mapOf(
             ChatInferenceFailureKind.GENERIC to
-                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT),
+                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT, noticeAction = ChatNoticeAction.RETRY),
             ChatInferenceFailureKind.PROMPT_TOO_LARGE to
                 Copy(
                     title = PROMPT_TOO_LARGE_TITLE,
@@ -61,7 +71,11 @@ object ChatInferenceErrorCopyMapper {
             ChatInferenceFailureKind.DECRYPT_FAILURE to
                 Copy(title = MODEL_SETTINGS_DECRYPT_MESSAGE),
             ChatInferenceFailureKind.RATE_LIMITED to
-                Copy(title = "Rate limit exceeded.", hint = RATE_LIMIT_HINT),
+                Copy(
+                    title = "Rate limit exceeded.",
+                    hint = RATE_LIMIT_HINT,
+                    noticeAction = ChatNoticeAction.RETRY,
+                ),
             ChatInferenceFailureKind.AUTH_FAILURE to
                 Copy(
                     title = "Authentication failed with your model provider.",
@@ -81,16 +95,22 @@ object ChatInferenceErrorCopyMapper {
                 Copy(
                     title = "The model provider is unavailable.",
                     hint = RETRY_EXHAUSTED_FALLBACK_HINT,
+                    snackbarMessage = PROVIDER_DOWN_SNACKBAR_MESSAGE,
+                    noticeAction = ChatNoticeAction.RETRY,
                 ),
             ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED to
                 Copy(
                     title = RETRY_EXHAUSTED_FALLBACK_TITLE,
                     hint = RETRY_EXHAUSTED_FALLBACK_HINT,
+                    snackbarMessage = PROVIDER_DOWN_SNACKBAR_MESSAGE,
+                    noticeAction = ChatNoticeAction.RETRY,
                 ),
             ChatInferenceFailureKind.TRANSPORT_FAILURE to
                 Copy(
                     title = "Your model provider is temporarily unavailable.",
                     hint = "Try again in a few moments.",
+                    snackbarMessage = PROVIDER_DOWN_SNACKBAR_MESSAGE,
+                    noticeAction = ChatNoticeAction.RETRY,
                 ),
             ChatInferenceFailureKind.INVALID_REQUEST to
                 Copy(
@@ -118,22 +138,11 @@ object ChatInferenceErrorCopyMapper {
                 Copy(
                     title = ALLOWANCE_EXHAUSTED_TITLE,
                     hint = ALLOWANCE_EXHAUSTED_HINT,
+                    noticeAction = ChatNoticeAction.UPGRADE,
                 ),
         )
 
     fun copyFor(kind: ChatInferenceFailureKind): Copy = COPY_BY_KIND.getValue(kind)
-
-    /** Renders one failure the way the former accumulated message text read. */
-    fun formatForMessage(
-        kind: ChatInferenceFailureKind,
-        providerDetail: String?,
-    ): String {
-        val copy = copyFor(kind, providerDetail)
-        return listOfNotNull(
-            copy.title.takeIf { it.isNotBlank() },
-            copy.hint?.takeIf { it.isNotBlank() },
-        ).joinToString(separator = "\n\n")
-    }
 
     /** Default kind for a bare category (snapshots recorded before kinds existed). */
     fun kindForCategory(category: ChatInferenceErrorCategory): ChatInferenceFailureKind =

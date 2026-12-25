@@ -406,8 +406,8 @@ class ChatMessageProjectorTest {
         assertEquals("partial answer", result.messages.single().content.text)
         val notices = localProjector.drainNotices()
         assertEquals(1, notices.size)
-        assertEquals(ChatInferenceFailureKind.TRANSPORT_FAILURE, notices.single().kind)
-        assertEquals(ChatNoticeAction.RETRY, notices.single().action)
+        // No user row to resend, so Retry is not offered (ENC-1073 fix 4).
+        assertEquals(null, notices.single().action)
         assertEquals("This model's providers are unavailable right now.", notices.single().message)
         assertTrue(localProjector.drainNotices().isEmpty())
     }
@@ -431,7 +431,6 @@ class ChatMessageProjectorTest {
         // detail reaches neither the transcript nor the notice copy.
         assertTrue(result.messages.isEmpty())
         val notice = localProjector.drainNotices().single()
-        assertEquals(ChatInferenceFailureKind.RATE_LIMITED, notice.kind)
         assertFalse(notice.message.contains("429"))
     }
 
@@ -482,5 +481,91 @@ class ChatMessageProjectorTest {
         val result = localProjector.project(listOf(legacyRow), null, null)
 
         assertEquals(legacyText, result.messages.single().content.text)
+    }
+
+    @Test
+    fun `stateless blank persisted assistant row is excluded without a snapshot`() {
+        val localProjector = ChatMessageProjector()
+        val blankId = MessageId("blank-assistant")
+        val keptId = MessageId("kept-assistant")
+        val blankRow =
+            dbMessage(blankId, state = MessageState.COMPLETE).copy(content = Content(""))
+        val keptRow = dbMessage(keptId, createdAt = 2L, state = MessageState.COMPLETE)
+
+        val result = localProjector.project(listOf(blankRow, keptRow), null, null)
+
+        assertEquals(listOf(keptId), result.messages.map { it.id })
+    }
+
+    @Test
+    fun `two failed snapshots for one user message drain exactly one notice`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user")
+        val firstAssistantId = MessageId("assistant-1")
+        val secondAssistantId = MessageId("assistant-2")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("please help"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val snapshot =
+            AccumulatedMessages(
+                messages =
+                    mapOf(
+                        firstAssistantId to
+                            failedSnapshot(firstAssistantId, "", ChatInferenceFailureKind.TRANSPORT_FAILURE)
+                                .messages.getValue(firstAssistantId),
+                        secondAssistantId to
+                            failedSnapshot(secondAssistantId, "", ChatInferenceFailureKind.RATE_LIMITED)
+                                .messages.getValue(secondAssistantId),
+                    ),
+            )
+
+        localProjector.project(listOf(userRow), snapshot, ActiveChatTurnKey(chatId, firstAssistantId))
+
+        assertEquals(1, localProjector.drainNotices().size)
+    }
+
+    @Test
+    fun `blocked snapshot drains one generic notice and renders no transcript message`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user")
+        val assistantId = MessageId("assistant-blocked")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("please help"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val snapshot =
+            AccumulatedMessages(
+                messages =
+                    mapOf(
+                        assistantId to
+                            MessageSnapshot(
+                                messageId = assistantId,
+                                modelType = ModelType.FAST,
+                                content = "[Blocked: unsafe content]",
+                                thinkingRaw = "",
+                                messageState = MessageState.COMPLETE,
+                            ),
+                    ),
+            )
+
+        val result =
+            localProjector.project(listOf(userRow), snapshot, ActiveChatTurnKey(chatId, assistantId))
+
+        assertTrue(result.messages.none { it.content.text.startsWith("[Blocked:") })
+        val notices = localProjector.drainNotices()
+        assertEquals(1, notices.size)
+        assertTrue(notices.single().message.startsWith("Something went wrong."))
+        assertEquals(ChatNoticeAction.RETRY, notices.single().action)
     }
 }

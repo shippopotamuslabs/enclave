@@ -60,6 +60,16 @@ class ChatNoticeTest {
     fun `retry text is kept blank-free`() {
         val notice = ChatNoticeMapper.noticeFor(7L, ChatInferenceFailureKind.GENERIC, "  ")
         assertNull(notice.retryText)
-        assertEquals(ChatNoticeAction.RETRY, notice.action)
+        assertNull(notice.action)
+    }
+
+    @Test
+    fun `retry kind with null or blank retry text offers Ok only`() {
+        assertNull(ChatNoticeMapper.noticeFor(1L, ChatInferenceFailureKind.TRANSPORT_FAILURE, null).action)
+        assertNull(ChatNoticeMapper.noticeFor(2L, ChatInferenceFailureKind.GENERIC, "  ").action)
+        assertEquals(
+            ChatNoticeAction.RETRY,
+            ChatNoticeMapper.noticeFor(3L, ChatInferenceFailureKind.GENERIC, "try again").action,
+        )
     }
 }

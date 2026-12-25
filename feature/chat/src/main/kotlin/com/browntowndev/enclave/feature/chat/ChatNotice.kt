@@ -5,13 +5,12 @@ import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMappe
 
 /**
  * Chat-level failure notice (ENC-1073): shown in the screen's snackbar host,
- * never in the transcript. Carries the typed kind for action routing plus the
- * plain-language message and the user text to resend on Retry. Raw provider
+ * never in the transcript. Carries only the plain-language message, the
+ * action beside Ok, and the user text to resend on Retry. Raw provider
  * detail, status codes, and exception text never enter this type.
  */
 data class ChatNotice(
     val id: Long,
-    val kind: ChatInferenceFailureKind,
     val message: String,
     val action: ChatNoticeAction? = null,
     val retryText: String? = null,
@@ -28,48 +27,30 @@ enum class ChatNoticeAction {
  * Provider detail is deliberately not passed in: it stays in logs only.
  */
 object ChatNoticeMapper {
-    private const val PROVIDER_DOWN_MESSAGE = "This model's providers are unavailable right now."
-
-    private val RETRY_KINDS =
-        setOf(
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
-            ChatInferenceFailureKind.TRANSPORT_FAILURE,
-            ChatInferenceFailureKind.RATE_LIMITED,
-            ChatInferenceFailureKind.GENERIC,
-        )
-
-    fun messageFor(kind: ChatInferenceFailureKind): String =
-        when (kind) {
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
-            ChatInferenceFailureKind.TRANSPORT_FAILURE,
-            -> PROVIDER_DOWN_MESSAGE
-            else -> {
-                val copy = ChatInferenceErrorCopyMapper.copyFor(kind)
-                listOfNotNull(copy.title, copy.hint).joinToString(separator = " ")
-            }
-        }
+    fun messageFor(kind: ChatInferenceFailureKind): String {
+        val copy = ChatInferenceErrorCopyMapper.copyFor(kind)
+        return copy.snackbarMessage
+            ?: listOfNotNull(copy.title, copy.hint).joinToString(separator = " ")
+    }
 
     fun actionFor(kind: ChatInferenceFailureKind): ChatNoticeAction? =
-        when (kind) {
-            ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED -> ChatNoticeAction.UPGRADE
-            in RETRY_KINDS -> ChatNoticeAction.RETRY
-            else -> null
-        }
+        ChatInferenceErrorCopyMapper.copyFor(kind).noticeAction
 
     fun noticeFor(
         id: Long,
         kind: ChatInferenceFailureKind,
         retryText: String?,
-    ): ChatNotice =
-        ChatNotice(
+    ): ChatNotice {
+        val normalizedRetryText = retryText?.takeIf { it.isNotBlank() }
+        val mappedAction = actionFor(kind)
+        return ChatNotice(
             id = id,
-            kind = kind,
             message = messageFor(kind),
-            action = actionFor(kind),
-            retryText = retryText?.takeIf { it.isNotBlank() },
+            // A Retry with nothing to resend is a dead action: offer Ok only.
+            action = if (mappedAction == ChatNoticeAction.RETRY && normalizedRetryText == null) null else mappedAction,
+            retryText = normalizedRetryText,
         )
+    }
 }
 
 /** FIFO queue ops for [ChatNotice] lists (arrival order, deduped by id). */

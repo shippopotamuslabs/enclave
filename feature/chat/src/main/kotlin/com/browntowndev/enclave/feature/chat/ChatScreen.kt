@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -75,6 +76,10 @@ fun ChatScreen(
     onNoticeRetry: (noticeId: Long) -> Unit = {},
     onNoticeUpgrade: (noticeId: Long) -> Unit = {},
     onNoticeDismiss: (noticeId: Long) -> Unit = {},
+    // Preview/screenshot-only seam (ENC-1073): when set, the snackbar host
+    // slot renders the notice directly with this fake data. Production
+    // routes pass nothing and use the single SnackbarHost owner below.
+    previewNoticeSnackbarData: SnackbarData? = null,
     optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
     cacSessionActions: CacSessionActions = CacSessionActions(),
 ) {
@@ -96,6 +101,7 @@ fun ChatScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val showingNotice = uiState.pendingNotices.firstOrNull()
     LaunchedEffect(showingNotice?.id) {
+        if (previewNoticeSnackbarData != null) return@LaunchedEffect
         val notice = showingNotice ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message = notice.message, duration = SnackbarDuration.Long)
         onNoticeDismiss(notice.id)
@@ -104,11 +110,18 @@ fun ChatScreen(
     val scaffoldArgs =
         ChatScreenArgs(
             launchers = launchers,
-            snackbarHostState = snackbarHostState,
-            showingNotice = showingNotice,
-            onNoticeRetry = onNoticeRetry,
-            onNoticeUpgrade = onNoticeUpgrade,
-            onNoticeDismiss = onNoticeDismiss,
+            noticeHolder =
+                ChatNoticeSnackbarHolder(
+                    hostState = snackbarHostState,
+                    showingNotice = showingNotice,
+                    callbacks =
+                        ChatNoticeCallbacks(
+                            onRetry = onNoticeRetry,
+                            onUpgrade = onNoticeUpgrade,
+                            onDismiss = onNoticeDismiss,
+                        ),
+                    previewSnackbarData = previewNoticeSnackbarData,
+                ),
             messageCallbacks =
                 ChatMessageCallbacks(
                     onEditMessage = onEditMessage, onPlayAudio = onPlayAudio,
@@ -165,11 +178,7 @@ fun ChatScreen(
 @Suppress("LongParameterList")
 internal class ChatScreenArgs(
     val launchers: ChatLaunchers,
-    val snackbarHostState: SnackbarHostState,
-    val showingNotice: ChatNotice?,
-    val onNoticeRetry: (Long) -> Unit,
-    val onNoticeUpgrade: (Long) -> Unit,
-    val onNoticeDismiss: (Long) -> Unit,
+    val noticeHolder: ChatNoticeSnackbarHolder,
     val messageCallbacks: ChatMessageCallbacks,
     val topBarCallbacks: ChatTopBarCallbacks,
     val cacSessionActions: CacSessionActions,

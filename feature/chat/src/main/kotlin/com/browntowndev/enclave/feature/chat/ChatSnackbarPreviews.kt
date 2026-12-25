@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.chat
 
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -54,10 +57,34 @@ private fun usageExhaustedPreviewNotice(): ChatNotice =
         retryText = null,
     )
 
+/**
+ * Fake [SnackbarData] for previews/screenshots (ENC-1073): lets the frozen
+ * first frame render the notice through the preview seam on [ChatScreen]
+ * without the production host's enter animation.
+ */
+internal fun previewNoticeSnackbarData(
+    notice: ChatNotice,
+    onDismiss: () -> Unit = {},
+): SnackbarData =
+    object : SnackbarData {
+        override val visuals: SnackbarVisuals =
+            object : SnackbarVisuals {
+                override val message: String = notice.message
+                override val actionLabel: String? = null
+                override val withDismissAction: Boolean = false
+                override val duration: SnackbarDuration = SnackbarDuration.Long
+            }
+
+        override fun dismiss() = onDismiss()
+
+        override fun performAction() = Unit
+    }
+
 @Composable
 private fun ChatSnackbarPreview(notice: ChatNotice) {
     ChatScreen(
         uiState = chatSnackbarPreviewState(notice),
+        previewNoticeSnackbarData = previewNoticeSnackbarData(notice),
         onNavigateToHistory = {},
         onNewChat = {},
         onSendMessage = {},

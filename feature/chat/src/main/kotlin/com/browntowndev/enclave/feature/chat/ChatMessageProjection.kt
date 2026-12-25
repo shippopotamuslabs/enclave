@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -42,6 +43,7 @@ internal class ChatMessageProjector {
     // text. Ids already notified, plus blank failed rows to drop from the
     // transcript (a failed send with no partial text leaves no bubble).
     private val notifiedFailureIds = mutableSetOf<MessageId>()
+    private val notifiedTurnKeys = mutableSetOf<MessageId>()
     private val failedBlankMessageIds = mutableSetOf<MessageId>()
     private val pendingNotices = mutableListOf<ChatNotice>()
     private var nextNoticeId = 1L
@@ -61,9 +63,12 @@ internal class ChatMessageProjector {
     fun clear() {
         messageCache.clear()
         notifiedFailureIds.clear()
+        notifiedTurnKeys.clear()
         failedBlankMessageIds.clear()
         pendingNotices.clear()
-        nextNoticeId = 1L
+        // nextNoticeId intentionally not reset: notice ids stay monotonic
+        // for the projector lifetime so a fresh notice never reuses an id
+        // the ViewModel queue may still hold.
         memoDbMessages = null
         memoSnapshot = null
         memoKey = null
@@ -134,7 +139,7 @@ internal class ChatMessageProjector {
 
         val sorted =
             projectedMap.values
-                .filterNot { it.id in failedBlankMessageIds && it.content.text.isBlank() }
+                .filterNot { message -> isDroppedFromTranscript(message, activeMessagesMap) }
                 .sortedBy { it.createdAt ?: Long.MAX_VALUE }
 
         return ChatMessageProjectionResult(
@@ -142,6 +147,23 @@ internal class ChatMessageProjector {
             handoffReady = computeHandoffReady(dbMessages, activeSnapshot, activeKey),
         )
     }
+
+    private fun isDroppedFromTranscript(
+        message: Message,
+        activeMessagesMap: Map<MessageId, MessageSnapshot>,
+    ): Boolean =
+        // Session set: blank failed rows seen live this session.
+        (message.id in failedBlankMessageIds && message.content.text.isBlank()) ||
+            // Stateless blank rows: a persisted COMPLETE non-user row with no
+            // text and no transcript content, absent from the live snapshot
+            // map. PROCESSING/THINKING placeholders are blank too but stay.
+            (message.role != Role.USER &&
+                message.messageState == MessageState.COMPLETE &&
+                message.id !in activeMessagesMap &&
+                message.content.text.isBlank() &&
+                message.transcriptSegments.all { it.isBlankText() }) ||
+            // Safety-blocked rows never render in the transcript.
+            (message.role != Role.USER && message.content.text.startsWith("[Blocked:"))
 
     private fun computeHandoffReady(
         dbMessages: List<Message>,
@@ -182,18 +204,34 @@ internal class ChatMessageProjector {
         val kind =
             snapshot.failureKind
                 ?: snapshot.failureErrorCategory?.let(ChatInferenceErrorCopyMapper::kindForCategory)
+                // Safety-blocked turns carry no failure kind; surface the
+                // plain GENERIC copy instead of the raw blocked text.
+                ?: ChatInferenceFailureKind.GENERIC.takeIf { snapshot.content.startsWith("[Blocked:") }
                 ?: return
         if (snapshot.content.isBlank() && snapshot.thinkingRaw.isBlank()) {
             failedBlankMessageIds.add(messageId)
         }
-        if (!notifiedFailureIds.add(messageId)) return
-        val retryText =
+        // One notice per turn: council seats can fail several snapshots for
+        // the same user message. Fall back to per-message dedupe when no
+        // user row exists.
+        val latestUserMessage =
             dbMessages
                 .filter { it.role == Role.USER }
                 .maxByOrNull { it.createdAt ?: Long.MIN_VALUE }
-                ?.content
-                ?.text
-        pendingNotices.add(ChatNoticeMapper.noticeFor(nextNoticeId++, kind, retryText))
+        val alreadyNotified =
+            if (latestUserMessage != null) {
+                !notifiedTurnKeys.add(latestUserMessage.id)
+            } else {
+                !notifiedFailureIds.add(messageId)
+            }
+        if (alreadyNotified) return
+        pendingNotices.add(
+            ChatNoticeMapper.noticeFor(
+                id = nextNoticeId++,
+                kind = kind,
+                retryText = latestUserMessage?.content?.text,
+            ),
+        )
     }
 
     /** Notices detected since the last drain, in arrival order. */
@@ -204,6 +242,12 @@ internal class ChatMessageProjector {
         return drained
     }
 }
+
+private fun MessageTranscriptSegment.isBlankText(): Boolean =
+    when (this) {
+        is MessageTranscriptSegment.Thinking -> text.isBlank()
+        is MessageTranscriptSegment.AssistantText -> text.isBlank()
+    }
 
 private fun Message.mergeWebSearchSourcesFrom(snapshot: MessageSnapshot?): Message {
     if (snapshot == null || snapshot.webSearchSources.isEmpty() || webSearchSources.isNotEmpty()) {
