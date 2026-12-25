@@ -968,9 +968,13 @@ async function fetchFalCatalogPage(
  * ENC-1101: fetches the full active Fal catalog (paginated
  * `GET /v1/models?expand=openapi-3.0&status=active`) and derives
  * one descriptor per model, reusing the exact fetch path of
- * `handleFalModelCatalogRequest`. Fails closed when any entry
- * lacks a usable OpenAPI schema, mirroring the handler's list
- * behavior. Never logs returned errors; callers log once.
+ * `handleFalModelCatalogRequest`. An entry without a derivable
+ * OpenAPI schema is skipped (counted, logged once at crawl end):
+ * it stays absent from the pricing blob and fails closed at media
+ * request time. Only a crawl with zero derivable descriptors
+ * total fails closed with `catalog_missing_schema`. Never logs
+ * returned errors; callers log once. The skip warn is the one
+ * exception: it reports non-fatal skips, not errors.
  */
 export async function fetchAllFalModelDescriptors(params: {
     upstreamFetch: typeof fetch;
@@ -984,6 +988,7 @@ export async function fetchAllFalModelDescriptors(params: {
     }
     const sleep = params.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     const descriptors: FalModelDescriptor[] = [];
+    let skippedCount = 0;
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
 
@@ -1006,13 +1011,20 @@ export async function fetchAllFalModelDescriptors(params: {
         for (const entry of models) {
             const descriptor = deriveFalModelDescriptor(entry);
             if (!descriptor) {
-                return { kind: 'error', ...falCatalogError(502, 'catalog_missing_schema') };
+                skippedCount += 1;
+                continue;
             }
             descriptors.push(descriptor);
         }
         const nextCursor = nonEmptyString(outcome.payload.next_cursor);
         const hasMore = outcome.payload.has_more === true || nextCursor !== undefined;
         if (!hasMore) {
+            if (skippedCount > 0) {
+                logger.warn('fal catalog population: skipped entries without derivable descriptors', { skippedCount });
+            }
+            if (descriptors.length === 0) {
+                return { kind: 'error', ...falCatalogError(502, 'catalog_missing_schema') };
+            }
             return { kind: 'ok', descriptors };
         }
         if (!nextCursor || seenCursors.has(nextCursor)) {
