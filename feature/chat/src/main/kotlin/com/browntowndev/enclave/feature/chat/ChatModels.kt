@@ -181,6 +181,8 @@ data class ChatUiState(
     val councilSeatPicker: CouncilSeatPickerUi? = null,
     val pendingSeatDefaultPrompt: CouncilSeatDefaultPromptUi? = null,
     val pendingSwapDefaultPrompt: ChatSwapDefaultPromptUi? = null,
+    /** ENC-1073: queued chat-level failure notices for the snackbar host, in arrival order. */
+    val pendingNotices: List<ChatNotice> = emptyList(),
 ) {
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() = if (isReadOnly) null else cacSession.codingEnvironmentMenu

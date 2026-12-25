@@ -6,7 +6,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.feature.chat.components.StreamingResponseHapticEffect
@@ -68,6 +73,13 @@ fun ChatScreen(
     onViewChatStatsClick: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
     onNavigateToWorkbench: () -> Unit = {},
+    onNoticeRetry: (noticeId: Long) -> Unit = {},
+    onNoticeUpgrade: (noticeId: Long) -> Unit = {},
+    onNoticeDismiss: (noticeId: Long) -> Unit = {},
+    // Preview/screenshot-only seam (ENC-1073): when set, the snackbar host
+    // slot renders the notice directly with this fake data. Production
+    // routes pass nothing and use the single SnackbarHost owner below.
+    previewNoticeSnackbarData: SnackbarData? = null,
     optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
     cacSessionActions: CacSessionActions = CacSessionActions(),
 ) {
@@ -83,9 +95,33 @@ fun ChatScreen(
             onImagesSelected = onImagesSelected,
             onFileSelected = onFileSelected,
         )
+    // ENC-1073: one native snackbar host owned by this screen. Queued
+    // notices show one at a time in arrival order; each is consumed when
+    // its snackbar dismisses (Ok, Retry, Upgrade, timeout, or swipe).
+    val snackbarHostState = remember { SnackbarHostState() }
+    val showingNotice = uiState.pendingNotices.firstOrNull()
+    LaunchedEffect(showingNotice?.id) {
+        if (previewNoticeSnackbarData != null) return@LaunchedEffect
+        val notice = showingNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message = notice.message, duration = SnackbarDuration.Long)
+        onNoticeDismiss(notice.id)
+    }
+
     val scaffoldArgs =
         ChatScreenArgs(
             launchers = launchers,
+            noticeHolder =
+                ChatNoticeSnackbarHolder(
+                    hostState = snackbarHostState,
+                    showingNotice = showingNotice,
+                    callbacks =
+                        ChatNoticeCallbacks(
+                            onRetry = onNoticeRetry,
+                            onUpgrade = onNoticeUpgrade,
+                            onDismiss = onNoticeDismiss,
+                        ),
+                    previewSnackbarData = previewNoticeSnackbarData,
+                ),
             messageCallbacks =
                 ChatMessageCallbacks(
                     onEditMessage = onEditMessage, onPlayAudio = onPlayAudio,
@@ -137,8 +173,12 @@ fun ChatScreen(
     }
 }
 
+// ENC-943 (LongParameterList, 11 params): Compose hoisting holder; the ENC-1073
+// snackbar host fields ride along so scaffold params stay bounded.
+@Suppress("LongParameterList")
 internal class ChatScreenArgs(
     val launchers: ChatLaunchers,
+    val noticeHolder: ChatNoticeSnackbarHolder,
     val messageCallbacks: ChatMessageCallbacks,
     val topBarCallbacks: ChatTopBarCallbacks,
     val cacSessionActions: CacSessionActions,

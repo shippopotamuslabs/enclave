@@ -16,15 +16,6 @@ import org.junit.jupiter.params.provider.MethodSource
  * relocation only, no rewording.
  */
 class ChatInferenceErrorCopyMapperTest {
-    @ParameterizedTest
-    @MethodSource("defaultFormats")
-    fun `formats each kind with its former verbatim copy`(
-        kind: ChatInferenceFailureKind,
-        expectedFormat: String,
-    ) {
-        assertEquals(expectedFormat, ChatInferenceErrorCopyMapper.formatForMessage(kind, null))
-    }
-
     @Test
     fun `provider detail becomes the title with the kind hint retained`() {
         val copy =
@@ -35,13 +26,6 @@ class ChatInferenceErrorCopyMapperTest {
 
         assertEquals("Unauthorized", copy.title)
         assertEquals("Check your API key in Settings and try again.", copy.hint)
-        assertEquals(
-            "Unauthorized\n\nCheck your API key in Settings and try again.",
-            ChatInferenceErrorCopyMapper.formatForMessage(
-                ChatInferenceFailureKind.AUTH_FAILURE,
-                "Unauthorized",
-            ),
-        )
     }
 
     @Test
@@ -109,93 +93,6 @@ class ChatInferenceErrorCopyMapperTest {
     companion object {
         private const val GENERIC_HINT =
             "Please try again. If you use a cloud provider, check your API key and settings."
-        private const val RATE_LIMIT_HINT =
-            "If you are on a subscription plan, your usage limits may have been exceeded, " +
-                "or the provider is rejecting too many requests. Wait for your limit to reset or check your account."
-        private const val RETRY_HINT =
-            "Check your API key, base URL, and account credits in Settings, then try again."
-        private const val ALLOWANCE_HINT =
-            "Check your Enclave Cloud plan in Settings, or wait for your monthly allowance to reset, then try again."
-
-        @JvmStatic
-        fun defaultFormats(): List<Arguments> =
-            listOf(
-                Arguments.of(
-                    ChatInferenceFailureKind.GENERIC,
-                    "Something went wrong.\n\n$GENERIC_HINT",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.PROMPT_TOO_LARGE,
-                    "Your prompt is too large for this model.\n\n" +
-                        "Shorten your message or start a new chat, then try again.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.BUSY,
-                    "Another message is in progress. Please wait until it completes.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.DECRYPT_FAILURE,
-                    "Could not read your model settings. Unlock your vault with your password and try again.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.RATE_LIMITED,
-                    "Rate limit exceeded.\n\n$RATE_LIMIT_HINT",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.AUTH_FAILURE,
-                    "Authentication failed with your model provider.\n\n" +
-                        "Check your API key in Settings and try again.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.ACCESS_DENIED,
-                    "Access denied by your model provider.\n\n" +
-                        "Your API key may not have permission for this model.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.ENDPOINT_NOT_FOUND,
-                    "The model endpoint was not found.\n\n" +
-                        "Check the Base URL in your provider settings.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
-                    "The model provider is unavailable.\n\n$RETRY_HINT",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
-                    "The model provider failed after several retry attempts.\n\n$RETRY_HINT",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.TRANSPORT_FAILURE,
-                    "Your model provider is temporarily unavailable.\n\nTry again in a few moments.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.INVALID_REQUEST,
-                    "The model provider rejected this request.\n\n" +
-                        "Check the model name and your recent conversation, then try again.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.AGENT_LIMIT,
-                    "This task ran longer than the agent can handle in one turn.\n\n" +
-                        "Try breaking the request into smaller steps.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.TOKEN_LIMIT,
-                    "The response hit the model token limit.\n\n" +
-                        "Shorten your prompt or start a new message and try again.",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.AGENT_INTERNAL,
-                    "Something went wrong.\n\n$GENERIC_HINT",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.MODEL_STOPPED,
-                    "The model stopped before finishing its response.\n\n$GENERIC_HINT",
-                ),
-                Arguments.of(
-                    ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
-                    "Monthly inference allowance exhausted.\n\n$ALLOWANCE_HINT",
-                ),
-            )
 
         @JvmStatic
         fun categoryKinds(): List<Arguments> =

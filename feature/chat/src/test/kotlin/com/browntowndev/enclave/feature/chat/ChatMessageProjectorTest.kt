@@ -358,7 +358,7 @@ class ChatMessageProjectorTest {
     }
 
     // ---------------------------------------------------------------------------
-    // Failed-turn copy renders at the display boundary (ENC-275)
+    // Failed turns raise snackbar notices; the transcript keeps partial text only (ENC-1073, supersedes ENC-275 copy rendering)
     // ---------------------------------------------------------------------------
 
     private fun failedSnapshot(
@@ -386,7 +386,7 @@ class ChatMessageProjectorTest {
         )
 
     @Test
-    fun `failed live snapshot renders copy below partial streamed text`() {
+    fun `failed live snapshot keeps partial text only and drains one notice`() {
         val localProjector = ChatMessageProjector()
         val assistantId = MessageId("assistant")
         val key = ActiveChatTurnKey(chatId, assistantId)
@@ -401,14 +401,19 @@ class ChatMessageProjectorTest {
 
         val result = localProjector.project(dbMessages, snapshot, key)
 
-        assertEquals(
-            "partial answer\n\nYour model provider is temporarily unavailable.\n\nTry again in a few moments.",
-            result.messages.single().content.text,
-        )
+        // ENC-1073: no error text in the transcript; the failure surfaces as
+        // a single drained snackbar notice instead.
+        assertEquals("partial answer", result.messages.single().content.text)
+        val notices = localProjector.drainNotices()
+        assertEquals(1, notices.size)
+        // No user row to resend, so Retry is not offered (ENC-1073 fix 4).
+        assertEquals(null, notices.single().action)
+        assertEquals("This model's providers are unavailable right now.", notices.single().message)
+        assertTrue(localProjector.drainNotices().isEmpty())
     }
 
     @Test
-    fun `failed snapshot with provider detail renders detail as title`() {
+    fun `failed snapshot with provider detail never renders detail anywhere`() {
         val localProjector = ChatMessageProjector()
         val assistantId = MessageId("assistant")
         val key = ActiveChatTurnKey(chatId, assistantId)
@@ -422,12 +427,15 @@ class ChatMessageProjectorTest {
 
         val result = localProjector.project(emptyList(), snapshot, key)
 
-        val text = result.messages.single().content.text
-        assertTrue(text.startsWith("429: Weekly/Monthly Limit Exhausted.\n\nIf you are on a subscription plan"))
+        // Blank failed turn: no assistant bubble at all, and the raw provider
+        // detail reaches neither the transcript nor the notice copy.
+        assertTrue(result.messages.isEmpty())
+        val notice = localProjector.drainNotices().single()
+        assertFalse(notice.message.contains("429"))
     }
 
     @Test
-    fun `failure copy survives snapshot hand-off to the persisted row`() {
+    fun `failure notice fires once and partial text survives hand-off`() {
         val localProjector = ChatMessageProjector()
         val assistantId = MessageId("assistant")
         val key = ActiveChatTurnKey(chatId, assistantId)
@@ -439,16 +447,16 @@ class ChatMessageProjectorTest {
             )
         val persisted =
             dbMessage(assistantId, state = MessageState.COMPLETE).copy(content = Content("partial answer"))
-        val expected =
-            "partial answer\n\nYour model provider is temporarily unavailable.\n\nTry again in a few moments."
 
         val handedOff = localProjector.project(listOf(persisted), snapshot, key)
-        assertEquals(expected, handedOff.messages.single().content.text)
+        assertEquals("partial answer", handedOff.messages.single().content.text)
+        assertEquals(1, localProjector.drainNotices().size)
 
-        // After acknowledgement the snapshot is dropped; the remembered copy
-        // must still render on the persisted row in this session.
+        // After acknowledgement the snapshot is dropped; no second notice and
+        // still no error text on the persisted row.
         val afterAck = localProjector.project(listOf(persisted), null, null)
-        assertEquals(expected, afterAck.messages.single().content.text)
+        assertEquals("partial answer", afterAck.messages.single().content.text)
+        assertTrue(localProjector.drainNotices().isEmpty())
     }
 
     @Test
@@ -473,5 +481,91 @@ class ChatMessageProjectorTest {
         val result = localProjector.project(listOf(legacyRow), null, null)
 
         assertEquals(legacyText, result.messages.single().content.text)
+    }
+
+    @Test
+    fun `stateless blank persisted assistant row is excluded without a snapshot`() {
+        val localProjector = ChatMessageProjector()
+        val blankId = MessageId("blank-assistant")
+        val keptId = MessageId("kept-assistant")
+        val blankRow =
+            dbMessage(blankId, state = MessageState.COMPLETE).copy(content = Content(""))
+        val keptRow = dbMessage(keptId, createdAt = 2L, state = MessageState.COMPLETE)
+
+        val result = localProjector.project(listOf(blankRow, keptRow), null, null)
+
+        assertEquals(listOf(keptId), result.messages.map { it.id })
+    }
+
+    @Test
+    fun `two failed snapshots for one user message drain exactly one notice`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user")
+        val firstAssistantId = MessageId("assistant-1")
+        val secondAssistantId = MessageId("assistant-2")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("please help"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val snapshot =
+            AccumulatedMessages(
+                messages =
+                    mapOf(
+                        firstAssistantId to
+                            failedSnapshot(firstAssistantId, "", ChatInferenceFailureKind.TRANSPORT_FAILURE)
+                                .messages.getValue(firstAssistantId),
+                        secondAssistantId to
+                            failedSnapshot(secondAssistantId, "", ChatInferenceFailureKind.RATE_LIMITED)
+                                .messages.getValue(secondAssistantId),
+                    ),
+            )
+
+        localProjector.project(listOf(userRow), snapshot, ActiveChatTurnKey(chatId, firstAssistantId))
+
+        assertEquals(1, localProjector.drainNotices().size)
+    }
+
+    @Test
+    fun `blocked snapshot drains one generic notice and renders no transcript message`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user")
+        val assistantId = MessageId("assistant-blocked")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("please help"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val snapshot =
+            AccumulatedMessages(
+                messages =
+                    mapOf(
+                        assistantId to
+                            MessageSnapshot(
+                                messageId = assistantId,
+                                modelType = ModelType.FAST,
+                                content = "[Blocked: unsafe content]",
+                                thinkingRaw = "",
+                                messageState = MessageState.COMPLETE,
+                            ),
+                    ),
+            )
+
+        val result =
+            localProjector.project(listOf(userRow), snapshot, ActiveChatTurnKey(chatId, assistantId))
+
+        assertTrue(result.messages.none { it.content.text.startsWith("[Blocked:") })
+        val notices = localProjector.drainNotices()
+        assertEquals(1, notices.size)
+        assertTrue(notices.single().message.startsWith("Something went wrong."))
+        assertEquals(ChatNoticeAction.RETRY, notices.single().action)
     }
 }

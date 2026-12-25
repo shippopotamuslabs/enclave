@@ -53,6 +53,8 @@ fun ChatViewModel.onNavigationChatIdChanged(chatId: ChatId?) {
     if (chatId != null && previousChatId != chatId) {
         chatInputCoordinator.clearCouncilSeatOverrides()
         chatInputCoordinator.clearPendingSwapDefault()
+        // ENC-1073: notices belong to the chat that raised them.
+        mutableNoticeQueueFlow().value = emptyList()
     }
 }
 
@@ -67,6 +69,8 @@ fun ChatViewModel.createNewChat() {
         }
     }
     inferenceOrchestrator.createNewChat()
+    // ENC-1073: a new chat must not inherit the previous chat's notices.
+    mutableNoticeQueueFlow().value = emptyList()
     chatInputCoordinator.clearInput()
     chatInputCoordinator.clearModelOverride()
     chatInputCoordinator.clearCouncilSeatOverrides()
@@ -133,6 +137,34 @@ fun ChatViewModel.onSendMessage() {
         )
     }
 }
+
+/** ENC-1073: drop one queued notice (Ok / dismiss / after Upgrade navigation). */
+fun ChatViewModel.dismissChatNotice(noticeId: Long) {
+    mutableNoticeQueueFlow().value = ChatNoticeQueue.remove(noticeQueue, noticeId)
+}
+
+/**
+ * ENC-1073: resend the failed user text through the normal send path.
+ * The send path appends a fresh user bubble, same as a manual resend.
+ */
+fun ChatViewModel.retryChatNotice(noticeId: Long) {
+    val notice = noticeQueue.firstOrNull { it.id == noticeId } ?: return
+    dismissChatNotice(noticeId)
+    val retryText = notice.retryText
+    // Never clobber an in-progress draft, staged attachments, or a running
+    // generation: the notice dismisses and nothing sends (ENC-1073).
+    if (retryText == null || !canRetryNotice()) return
+    chatInputCoordinator.onInputChange(retryText)
+    onSendMessage()
+}
+
+/** Retry sends only into an idle, empty input with nothing staged (ENC-1073). */
+private fun ChatViewModel.canRetryNotice(): Boolean =
+    !uiState.value.isGenerating &&
+        chatInputCoordinator.inputText.value.isBlank() &&
+        chatInputCoordinator.selectedImageUris.value.isEmpty() &&
+        chatInputCoordinator.selectedFileText.value == null &&
+        chatInputCoordinator.selectedFileName.value == null
 
 internal fun ChatViewModel.councilSeatOverridesBySlot():
     Map<ModelType, ChatModelOverride> =

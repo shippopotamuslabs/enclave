@@ -172,8 +172,7 @@ private fun ChatScreenRouteContent(
             onStopGenerating = viewModel::stopGeneration, onModeChange = viewModel::onModeChange,
             onOtherClick = viewModel::onOtherClick, onDismissModelOverrideSheet = viewModel::onDismissModelOverrideSheet,
             onModelOverrideSelected = viewModel::onModelOverrideSelected, onInputChange = viewModel::onInputChange,
-            onCouncilSeatClick = viewModel::onCouncilSeatClick,
-            onDismissCouncilSeatPicker = viewModel::onDismissCouncilSeatPicker,
+            onCouncilSeatClick = viewModel::onCouncilSeatClick, onDismissCouncilSeatPicker = viewModel::onDismissCouncilSeatPicker,
             onCouncilSeatSelected = viewModel::onCouncilSeatSelected,
             onConfirmSeatDefault = viewModel::onConfirmSeatDefault,
             onDismissSeatDefault = viewModel::onDismissSeatDefault,
@@ -194,9 +193,10 @@ private fun ChatScreenRouteContent(
             onNavigateToStudio = nav.onNavigateToStudio,
             onShareClick = { viewModel.onShareClick(MessageId(it)) },
             onShareTurn = viewModel::onShareTurn, onShareFullChat = viewModel::onShareFullChat,
-            onDismissShareSheet = viewModel::onDismissShareSheet,
-            onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
+            onDismissShareSheet = viewModel::onDismissShareSheet, onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick, onNavigateToSettings = nav.onNavigateToSettings,
+            onNoticeRetry = viewModel::retryChatNotice, onNoticeDismiss = viewModel::dismissChatNotice, // ENC-1073
+            onNoticeUpgrade = { noticeId -> viewModel.dismissChatNotice(noticeId); nav.onNavigateToSettings() },
             onNavigateToWorkbench = { viewModel.onCacWorkbenchClick(nav.onNavigateToWorkbench) },
             optionalPackActions =
                 InFeatureOptionalPackActions(

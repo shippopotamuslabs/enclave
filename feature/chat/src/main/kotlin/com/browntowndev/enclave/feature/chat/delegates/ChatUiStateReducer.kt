@@ -71,6 +71,8 @@ class ChatUiStateReducer
             val uiState: ChatUiState,
             val acknowledgedTurnKey: ActiveChatTurnKey?,
             val hapticState: HapticReducerState,
+            /** ENC-1073: failure notices newly detected by this reduction. */
+            val newNotices: List<com.browntowndev.enclave.feature.chat.ChatNotice> = emptyList(),
         )
 
         fun reduce(params: ReduceParams): ReduceResult {
@@ -101,6 +103,7 @@ class ChatUiStateReducer
                 uiState = buildChatUiState(params, chatMessages, tracking, hapticResolution),
                 acknowledgedTurnKey = acknowledgedTurnKey,
                 hapticState = hapticResolution.updatedState,
+                newNotices = chatMessageProjector.drainNotices(),
             )
         }
 

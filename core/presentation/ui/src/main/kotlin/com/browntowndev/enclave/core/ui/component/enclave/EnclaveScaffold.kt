@@ -23,6 +23,10 @@ import com.browntowndev.enclave.core.ui.theme.GlassChromePadding
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import dev.chrisbanes.haze.hazeSource
 
+/** Default snackbar host shared by both scaffold wrappers below. */
+private val DefaultSnackbarHost: @Composable (SnackbarHostState) -> Unit =
+    { SnackbarHost(hostState = it) }
+
 /**
  * Material3 [Scaffold] wrapper (ENC-421): the container comes from the spec
  * (`EnclaveThemeAccessor.colors.surfaceBase`), never from MaterialTheme, so
@@ -37,6 +41,7 @@ fun EnclaveScaffold(
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
+    snackbarHost: @Composable (SnackbarHostState) -> Unit = DefaultSnackbarHost,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     containerColor: Color = EnclaveThemeAccessor.colors.surfaceBase,
     modifier: Modifier = Modifier,
@@ -50,7 +55,7 @@ fun EnclaveScaffold(
         bottomBar = bottomBar,
         snackbarHost = {
             if (snackbarHostState != null) {
-                SnackbarHost(hostState = snackbarHostState)
+                snackbarHost(snackbarHostState)
             }
         },
         contentWindowInsets = contentWindowInsets,
@@ -101,6 +106,7 @@ fun EnclaveTabScaffold(
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
+    snackbarHost: @Composable (SnackbarHostState) -> Unit = DefaultSnackbarHost,
     horizontalPadding: Dp = 12.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
@@ -118,6 +124,7 @@ fun EnclaveTabScaffold(
         topBar = topBar,
         bottomBar = bottomBar,
         snackbarHostState = snackbarHostState,
+        snackbarHost = snackbarHost,
         contentWindowInsets = WindowInsets(0),
         containerColor = if (overlayStates.sourceState != null) Color.Transparent else contentBackgroundColor,
     ) { paddingValues ->
