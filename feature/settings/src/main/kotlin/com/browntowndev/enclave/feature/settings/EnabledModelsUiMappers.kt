@@ -1,3 +1,6 @@
+// ENC-943 (TooManyFunctions, 11 functions): Enabled Models UI mappers surface; grouping rejected: extracting would scatter this cohesive mapper surface across files callers must reach through.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsPolicy
@@ -26,6 +29,19 @@ internal fun formatContextLabel(contextLength: Int): String {
     if (contextLength <= 0) return ""
     val grouped = String.format(Locale.US, "%,d", contextLength)
     return "$grouped context"
+}
+
+/** "Last fetched" line for the Enabled Models header (ENC-1075); Locale.US like the other labels here. */
+internal fun formatEnabledModelsLastFetched(
+    builtAtMillis: Long,
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): String {
+    val dateTime = java.time.Instant.ofEpochMilli(builtAtMillis).atZone(zone)
+    val formatted =
+        java.time.format.DateTimeFormatter
+            .ofPattern("MMM dd, yyyy, h:mm a", java.util.Locale.US)
+            .format(dateTime)
+    return "Last fetched $formatted"
 }
 
 /**
@@ -105,11 +121,20 @@ internal fun buildEnabledModelsUiState(
     // prefixes of Provided model ids, while BYOK rows carry their model id
     // and Local rows carry their asset name in the same field. Filtering
     // those subsections by a Provided lab would hide rows the user can
-    // still search for by name/id. Search and sort apply to all three
-    // subsections (ENC-1045 R1).
+    // still search for by name/id. The available-only filter is
+    // Provided-scoped the same way (ENC-1075): usable-provider state comes
+    // from the live catalog endpoints, which only Provided rows carry, so
+    // BYOK/Local rows stay visible under it. Search and sort apply to all
+    // three subsections (ENC-1045 R1).
+    // Effective labs (ENC-1075): null transient means all providers;
+    // a non-null set intersects the current roster, pruning stale labs.
+    // An explicit empty set hides every Provided row.
+    val labs = rows.map { it.ui.lab }.distinct().sorted()
+    val effectiveLabs = transient.selectedLabs?.intersect(labs.toSet()) ?: labs.toSet()
     val filtered =
         rows.filter { row ->
-            (transient.selectedLab == null || row.ui.lab == transient.selectedLab) &&
+            row.ui.lab in effectiveLabs &&
+                (!transient.availableOnly || row.hasUsableProvider) &&
                 rowMatchesQuery(row.ui, query)
         }
     val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
@@ -127,10 +152,11 @@ internal fun buildEnabledModelsUiState(
             },
         builtAtMillis = (catalogState as? ProvidedCatalogLoadState.Loaded)?.builtAtMillis,
         searchQuery = transient.searchQuery,
-        selectedLab = transient.selectedLab,
-        labs = rows.map { it.ui.lab }.distinct().sorted(),
-        sort = transient.sort,
-        models = filtered.sortedByEnabledModelsSort(transient.sort).map { it.ui },
+        selectedLabs = effectiveLabs,
+        labs = labs,
+        availableOnly = transient.availableOnly,
+        sortOption = transient.sortOption,
+        models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
         // Headline counts span all three subsections (unfiltered), so the
         // headline moves with BYOK/Local toggles as well as Provided ones.
         enabledCount = rows.count { it.ui.isEnabled } + byokEnabledCount + localEnabledCount,
@@ -139,12 +165,12 @@ internal fun buildEnabledModelsUiState(
         byokModels =
             byokSortableRows
                 .filter { rowMatchesQuery(it.ui, query) }
-                .sortedByEnabledModelsSort(transient.sort)
+                .sortedByEnabledModelsSort(transient.sortOption)
                 .map { it.ui },
         localModels =
             localSortableRows
                 .filter { rowMatchesQuery(it.ui, query) }
-                .sortedByEnabledModelsSort(transient.sort)
+                .sortedByEnabledModelsSort(transient.sortOption)
                 .map { it.ui },
         byokEnabledCount = byokEnabledCount,
         byokTotalCount = byokSortableRows.size,
@@ -188,6 +214,10 @@ private fun providedSortableRows(
                 ),
             priceSortKey = model.promptUsdPerMillion + model.completionUsdPerMillion,
             contextSortKey = model.contextLength,
+            // Usable only with at least one endpoint and not every endpoint
+            // down (ENC-1075); the parser leaves allProvidersDown false for
+            // a zero-endpoint model, so both halves must be checked.
+            hasUsableProvider = model.endpoints.isNotEmpty() && !model.allProvidersDown,
         )
     }
 }
@@ -272,16 +302,25 @@ private fun rowMatchesQuery(
         row.id.lowercase(Locale.US).contains(query) ||
         row.lab.lowercase(Locale.US).contains(query)
 
-/** Applies the transient sort to any subsection's rows (ENC-1045 R1). */
-private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(sort: EnabledModelsSortUi): List<SortableEnabledModelRow> =
-    when (sort) {
-        EnabledModelsSortUi.NAME -> sortedBy { it.ui.displayName.lowercase(Locale.US) }
-        EnabledModelsSortUi.PRICE -> sortedBy { it.priceSortKey }
-        EnabledModelsSortUi.CONTEXT -> sortedByDescending { it.contextSortKey }
+/** Applies the transient sort option to any subsection's rows (ENC-1045 R1, ENC-1075). */
+private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(option: EnabledModelsSortOptionUi): List<SortableEnabledModelRow> {
+    val comparator: Comparator<SortableEnabledModelRow> =
+        when (option.sort) {
+            EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
+            EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
+            EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
+        }
+    return if (option.direction == EnabledModelsSortDirectionUi.ASCENDING) {
+        sortedWith(comparator)
+    } else {
+        sortedWith(comparator.reversed())
     }
+}
 
 private data class SortableEnabledModelRow(
     val ui: EnabledModelUi,
     val priceSortKey: Double,
     val contextSortKey: Int,
+    /** Provided: has a usable endpoint; BYOK/Local rows always carry true (ENC-1075). */
+    val hasUsableProvider: Boolean = true,
 )

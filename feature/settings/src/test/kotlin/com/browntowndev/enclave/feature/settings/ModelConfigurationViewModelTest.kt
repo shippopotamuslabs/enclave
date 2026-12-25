@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -123,6 +124,7 @@ class ModelConfigurationViewModelTest {
     private lateinit var assignmentsDelegate: SettingsAssignmentsDelegate
     private lateinit var byokState: ByokConfigureStateHolder
     private lateinit var assignmentHolder: AssignmentStateHolder
+    private lateinit var liveCatalogPort: FakeLiveProvidedCatalogPort
     private lateinit var viewModel: ModelConfigurationViewModel
     private lateinit var apiAssetsFlow: MutableStateFlow<List<ApiModelAsset>>
     private var subscriptionScope: TestScope? = null
@@ -166,6 +168,10 @@ class ModelConfigurationViewModelTest {
         val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
         val dataControlsUseCases = FakeSettingsDataControlsUseCases()
         val enabledModelsPair = enabledModelsTestPair(enabledModelsPort, enabledModelsDefaultPort)
+        liveCatalogPort =
+            FakeLiveProvidedCatalogPort(
+                initialCatalog = fakeProvidedCatalogPort().snapshot.value.roster,
+            )
 
         settingsUseCases =
             SettingsUseCasesImpl(
@@ -237,9 +243,7 @@ class ModelConfigurationViewModelTest {
                         observeProvidedRoster =
                             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                                 fakeProvidedCatalogPort(),
-                                com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(
-                                    initialCatalog = fakeProvidedCatalogPort().snapshot.value.roster,
-                                ),
+                                liveCatalogPort,
                             ),
                     ),
                 deletion =
@@ -373,7 +377,7 @@ class ModelConfigurationViewModelTest {
     @Test
     fun `toggling a model off seeds the baseline and updates enabled count`() =
         runTest {
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+            viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
@@ -400,7 +404,7 @@ class ModelConfigurationViewModelTest {
         runTest {
             enabledModelsPort.failure = RuntimeException("storage boom")
 
-            viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+            viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
             advanceUntilIdle()
 
             val request = errorHandler.handledRequests.single()
@@ -429,7 +433,7 @@ class ModelConfigurationViewModelTest {
             ),
         )
         advanceUntilIdle()
-        viewModel.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+        viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
     }
@@ -439,7 +443,7 @@ class ModelConfigurationViewModelTest {
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.onModelConfigurationTabChange(ModelConfigurationTabUi.MODEL_ROLES)
+            viewModel.enabledModelsHandlers.onModelConfigurationTabChange(ModelConfigurationTabUi.MODEL_ROLES)
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
@@ -450,7 +454,7 @@ class ModelConfigurationViewModelTest {
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.onToggleEnabledModel(modelId = "anthropic/claude-sonnet-4.5", enabled = true)
+            viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "anthropic/claude-sonnet-4.5", enabled = true)
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
@@ -463,7 +467,7 @@ class ModelConfigurationViewModelTest {
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.onEnabledModelsSearchQueryChange(query = "deepseek")
+            viewModel.enabledModelsHandlers.onEnabledModelsSearchQueryChange(query = "deepseek")
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
@@ -474,27 +478,101 @@ class ModelConfigurationViewModelTest {
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.onEnabledModelsLabChange(lab = "openai")
+            val labs = viewModel.uiState.value.enabledModels.labs
+            viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(labs = labs, lab = "openai")
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
         }
 
     @Test
-    fun `blocked message clears on sort change`() =
+    fun `lab toggle from null selects all except the toggled lab`() =
+        runTest {
+            val labs = viewModel.uiState.value.enabledModels.labs
+            assertTrue(labs.isNotEmpty())
+            assertEquals(labs.toSet(), viewModel.uiState.value.enabledModels.selectedLabs)
+
+            viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(labs = labs, lab = labs.first())
+            advanceUntilIdle()
+
+            assertEquals(labs.toSet() - labs.first(), viewModel.uiState.value.enabledModels.selectedLabs)
+        }
+
+    @Test
+    fun `select all labs sets full set and clears to empty`() =
+        runTest {
+            val labs = viewModel.uiState.value.enabledModels.labs
+
+            viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(labs = labs, selectAll = false)
+            advanceUntilIdle()
+            assertEquals(emptySet<String>(), viewModel.uiState.value.enabledModels.selectedLabs)
+            assertTrue(viewModel.uiState.value.enabledModels.models.isEmpty())
+
+            viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(labs = labs, selectAll = true)
+            advanceUntilIdle()
+            assertEquals(labs.toSet(), viewModel.uiState.value.enabledModels.selectedLabs)
+        }
+
+    @Test
+    fun `blocked message clears on sort selection`() =
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.onEnabledModelsSortChange(sort = EnabledModelsSortUi.PRICE)
+            viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
+                EnabledModelsSortOptionUi.PRICE_ASCENDING,
+            )
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
+        }
+
+    @Test
+    fun `sort selection sets the option`() =
+        runTest {
+            viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
+                EnabledModelsSortOptionUi.CONTEXT_DESCENDING,
+            )
+            advanceUntilIdle()
+
+            val section = viewModel.uiState.value.enabledModels
+            assertEquals(EnabledModelsSortOptionUi.CONTEXT_DESCENDING, section.sortOption)
+        }
+
+    @Test
+    fun `sort selection replaces the previous option`() =
+        runTest {
+            viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
+                EnabledModelsSortOptionUi.NAME_DESCENDING,
+            )
+            advanceUntilIdle()
+            assertEquals(
+                EnabledModelsSortOptionUi.NAME_DESCENDING,
+                viewModel.uiState.value.enabledModels.sortOption,
+            )
+
+            viewModel.enabledModelsHandlers.onEnabledModelsSortSelection(
+                EnabledModelsSortOptionUi.PRICE_ASCENDING,
+            )
+            advanceUntilIdle()
+            assertEquals(
+                EnabledModelsSortOptionUi.PRICE_ASCENDING,
+                viewModel.uiState.value.enabledModels.sortOption,
+            )
+        }
+
+    @Test
+    fun `available only change updates ui state`() =
+        runTest {
+            viewModel.enabledModelsHandlers.onEnabledModelsAvailableOnlyChange(true)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.enabledModels.availableOnly)
         }
 
     @Test
     fun `blank model id toggle shows invalid model message`() =
         runTest {
-            viewModel.onToggleEnabledModel(modelId = "", enabled = true)
+            viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "", enabled = true)
             advanceUntilIdle()
 
             assertEquals(
@@ -506,7 +584,7 @@ class ModelConfigurationViewModelTest {
     @Test
     fun `search query filters enabled models by name`() =
         runTest {
-            viewModel.onEnabledModelsSearchQueryChange(query = "deepseek")
+            viewModel.enabledModelsHandlers.onEnabledModelsSearchQueryChange(query = "deepseek")
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
@@ -514,6 +592,36 @@ class ModelConfigurationViewModelTest {
             assertEquals(7, section.enabledCount)
         }
 
+    @Test
+    fun `refresh catalog handler force-refreshes the live catalog`() =
+        runTest {
+            val refreshCallsBefore = liveCatalogPort.refreshCalls
+
+            viewModel.enabledModelsHandlers.onRefreshEnabledModelsCatalog()
+            advanceUntilIdle()
+
+            assertEquals(refreshCallsBefore + 1, liveCatalogPort.refreshCalls)
+            assertTrue(liveCatalogPort.lastForceRefresh)
+            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
+            assertTrue(errorHandler.handledRequests.isEmpty())
+        }
+
+    @Test
+    fun `failed refresh outcome shows the refresh failure message`() =
+        runTest {
+            // Production never throws on a transport failure; it returns a
+            // failure outcome and keeps the Loaded catalog (ENC-1075 R2-7).
+            liveCatalogPort.nextRefreshSucceeds = false
+
+            viewModel.enabledModelsHandlers.onRefreshEnabledModelsCatalog()
+            advanceUntilIdle()
+
+            assertEquals(
+                "Could not refresh models. Check your connection and try again.",
+                viewModel.uiState.value.enabledModels.blockedMessage,
+            )
+            assertTrue(errorHandler.handledRequests.isEmpty())
+        }
 
     private fun liteRtAsset(): LocalModelAsset =
         LocalModelAsset(

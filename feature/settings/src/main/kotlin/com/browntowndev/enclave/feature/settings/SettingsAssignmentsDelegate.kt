@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// ENC-943 (TooManyFunctions, 13 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 internal class SettingsAssignmentsDelegate
     @Inject
     constructor(
@@ -53,44 +55,103 @@ internal class SettingsAssignmentsDelegate
             }
         }
 
+        /** Applies [transform] and clears any blocked message in one atomic update (ENC-1075 R2-6). */
+        private fun updateEnabledModelsTransient(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            transform: (EnabledModelsTransientState) -> EnabledModelsTransientState,
+        ) {
+            enabledModelsTransient.update { transform(it).copy(blockedMessage = null) }
+        }
+
         fun onModelConfigurationTabChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             tab: ModelConfigurationTabUi,
-        ) {
-            enabledModelsTransient.update { it.copy(tab = tab, blockedMessage = null) }
-        }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(tab = tab) }
 
         fun onEnabledModelsSearchQueryChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             query: String,
-        ) {
-            enabledModelsTransient.update { it.copy(searchQuery = query, blockedMessage = null) }
-        }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(searchQuery = query) }
 
-        fun onEnabledModelsLabChange(
+        fun onEnabledModelsLabToggle(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-            lab: String?,
-        ) {
-            enabledModelsTransient.update { it.copy(selectedLab = lab, blockedMessage = null) }
+            labs: List<String>,
+            lab: String,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { transient ->
+            val base = (transient.selectedLabs ?: labs.toSet()).intersect(labs.toSet())
+            val toggled = if (lab in base) base - lab else base + lab
+            transient.copy(selectedLabs = toggled)
         }
 
-        fun onEnabledModelsSortChange(
+        fun onEnabledModelsSelectAllLabs(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-            sort: EnabledModelsSortUi,
-        ) {
-            enabledModelsTransient.update { it.copy(sort = sort, blockedMessage = null) }
+            labs: List<String>,
+            selectAll: Boolean,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { transient ->
+            transient.copy(selectedLabs = if (selectAll) labs.toSet() else emptySet())
         }
 
-        fun onRetryEnabledModelsCatalog(scope: CoroutineScope) {
+        fun onEnabledModelsAvailableOnlyChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            availableOnly: Boolean,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(availableOnly = availableOnly) }
+
+        /** Sets the Enabled Models sort option from the sort sheet (ENC-1075). */
+        fun onEnabledModelsSortSelection(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            option: EnabledModelsSortOptionUi,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(sortOption = option) }
+
+        fun onRetryEnabledModelsCatalog(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+        ) {
+            refreshEnabledModelsCatalog(
+                scope,
+                enabledModelsTransient,
+                forceRefresh = false,
+                handlerTag = "settings.enabledModels.retryCatalog",
+            )
+        }
+
+        /** Force-refreshes the live catalog behind the Last fetched line (ENC-1075). */
+        fun onRefreshEnabledModelsCatalog(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+        ) {
+            refreshEnabledModelsCatalog(
+                scope,
+                enabledModelsTransient,
+                forceRefresh = true,
+                handlerTag = "settings.enabledModels.refreshCatalog",
+            )
+        }
+
+        private fun refreshEnabledModelsCatalog(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            forceRefresh: Boolean,
+            handlerTag: String,
+        ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "settings.enabledModels.retryCatalog",
+                    handlerTag,
                     "Failed to load models",
                     "Couldn't reload the model catalog.",
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                assignmentUseCases.observeProvidedRoster.refresh()
+                val refreshed =
+                    assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
+                // The port never throws on a transport failure and keeps the
+                // Loaded catalog, so a forced refresh must surface its
+                // outcome here (ENC-1075 R2-7). Retry from Failed keeps its
+                // existing behavior: the failed card already explains it.
+                if (forceRefresh && !refreshed) {
+                    enabledModelsTransient.update {
+                        it.copy(blockedMessage = ENABLED_MODELS_REFRESH_FAILED_MESSAGE)
+                    }
+                }
             }
         }
 

@@ -7,6 +7,8 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -98,50 +100,84 @@ internal class ModelConfigurationViewModel
             modelType: ModelType?,
         ) = assignmentsDelegate.onShowAssignmentDialog(assignmentHolder.assignmentsState, show, modelType)
 
-        // --- Enabled Models (ENC-644) ---
-
-        fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) =
-            assignmentsDelegate.onModelConfigurationTabChange(assignmentHolder.enabledModelsTransient, tab)
-
-        fun onEnabledModelsSearchQueryChange(query: String) =
-            assignmentsDelegate.onEnabledModelsSearchQueryChange(assignmentHolder.enabledModelsTransient, query)
-
-        fun onEnabledModelsLabChange(lab: String?) =
-            assignmentsDelegate.onEnabledModelsLabChange(assignmentHolder.enabledModelsTransient, lab)
-
-        fun onEnabledModelsSortChange(sort: EnabledModelsSortUi) =
-            assignmentsDelegate.onEnabledModelsSortChange(assignmentHolder.enabledModelsTransient, sort)
-
-        fun onToggleEnabledModel(
-            modelId: String,
-            enabled: Boolean,
-        ) = assignmentsDelegate.onToggleEnabledModel(
-            viewModelScope,
-            assignmentHolder.enabledModelsTransient,
-            modelId,
-            enabled,
-        )
-
-        fun onToggleByokModelEnabled(
-            configId: String,
-            enabled: Boolean,
-        ) = assignmentsDelegate.onToggleByokModelEnabled(
-            viewModelScope,
-            assignmentHolder.enabledModelsTransient,
-            configId,
-            enabled,
-        )
-
-        fun onToggleLocalModelEnabled(
-            configId: String,
-            enabled: Boolean,
-        ) = assignmentsDelegate.onToggleLocalModelEnabled(
-            viewModelScope,
-            assignmentHolder.enabledModelsTransient,
-            configId,
-            enabled,
-        )
-
-        fun onRetryEnabledModelsCatalog() =
-            assignmentsDelegate.onRetryEnabledModelsCatalog(viewModelScope)
+        // Enabled Models handlers (ENC-644) live on [EnabledModelsHandlers]
+        // so this ViewModel keeps only the assignment-dialog handlers.
+        val enabledModelsHandlers =
+            EnabledModelsHandlers(
+                scope = viewModelScope,
+                enabledModelsTransient = assignmentHolder.enabledModelsTransient,
+                assignmentsDelegate = assignmentsDelegate,
+            )
     }
+
+/**
+ * Enabled Models tab handlers (ENC-644, ENC-1075): thin forwards to
+ * [SettingsAssignmentsDelegate] over the shared transient flow, kept
+ * off [ModelConfigurationViewModel] so the ViewModel stays under the
+ * TooManyFunctions threshold with plain functions only.
+ */
+// ENC-943 (TooManyFunctions, 11 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
+internal class EnabledModelsHandlers(
+    private val scope: CoroutineScope,
+    private val enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+    private val assignmentsDelegate: SettingsAssignmentsDelegate,
+) {
+    fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) =
+        assignmentsDelegate.onModelConfigurationTabChange(enabledModelsTransient, tab)
+
+    fun onEnabledModelsSearchQueryChange(query: String) =
+        assignmentsDelegate.onEnabledModelsSearchQueryChange(enabledModelsTransient, query)
+
+    fun onEnabledModelsLabToggle(
+        labs: List<String>,
+        lab: String,
+    ) = assignmentsDelegate.onEnabledModelsLabToggle(enabledModelsTransient, labs, lab)
+
+    fun onEnabledModelsSelectAllLabs(
+        labs: List<String>,
+        selectAll: Boolean,
+    ) = assignmentsDelegate.onEnabledModelsSelectAllLabs(enabledModelsTransient, labs, selectAll)
+
+    fun onEnabledModelsSortSelection(option: EnabledModelsSortOptionUi) =
+        assignmentsDelegate.onEnabledModelsSortSelection(enabledModelsTransient, option)
+
+    fun onEnabledModelsAvailableOnlyChange(availableOnly: Boolean) =
+        assignmentsDelegate.onEnabledModelsAvailableOnlyChange(enabledModelsTransient, availableOnly)
+
+    fun onToggleEnabledModel(
+        modelId: String,
+        enabled: Boolean,
+    ) = assignmentsDelegate.onToggleEnabledModel(
+        scope,
+        enabledModelsTransient,
+        modelId,
+        enabled,
+    )
+
+    fun onToggleByokModelEnabled(
+        configId: String,
+        enabled: Boolean,
+    ) = assignmentsDelegate.onToggleByokModelEnabled(
+        scope,
+        enabledModelsTransient,
+        configId,
+        enabled,
+    )
+
+    fun onToggleLocalModelEnabled(
+        configId: String,
+        enabled: Boolean,
+    ) = assignmentsDelegate.onToggleLocalModelEnabled(
+        scope,
+        enabledModelsTransient,
+        configId,
+        enabled,
+    )
+
+    fun onRetryEnabledModelsCatalog() =
+        assignmentsDelegate.onRetryEnabledModelsCatalog(scope, enabledModelsTransient)
+
+    fun onRefreshEnabledModelsCatalog() =
+        assignmentsDelegate.onRefreshEnabledModelsCatalog(scope, enabledModelsTransient)
+}

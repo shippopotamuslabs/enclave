@@ -358,6 +358,27 @@ class ObserveProvidedRosterUseCaseTest {
         }
 
     @Test
+    fun `refresh returns the live fetch outcome`() =
+        runTest {
+            val roster = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))
+            val live = FakeLiveProvidedCatalogPort(initialCatalog = listOf(model("openai/gpt-5")))
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
+
+            assertTrue(useCase.refresh(forceRefresh = true))
+
+            live.nextRefreshSucceeds = false
+            assertEquals(false, useCase.refresh(forceRefresh = true))
+            // A failed forced refresh keeps the Loaded catalog visible.
+            assertEquals(
+                ProvidedCatalogLoadState.Loaded(listOf(model("openai/gpt-5"))),
+                useCase.current().catalogState,
+            )
+
+            // The failure knob is consumed once; the next refresh succeeds.
+            assertTrue(useCase.refresh(forceRefresh = true))
+        }
+
+    @Test
     fun `live refresh throwing a non-exception error never substitutes Remote Config roster`() =
         runTest {
             val roster = FakeProvidedCatalogPort(initialRoster = listOf(model("openai/gpt-5")))

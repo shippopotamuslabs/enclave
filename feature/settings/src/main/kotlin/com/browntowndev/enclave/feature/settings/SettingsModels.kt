@@ -373,10 +373,60 @@ enum class ModelConfigurationTabUi {
 
 /** Sort choices for the Enabled Models list (ENC-644). */
 @Immutable
-enum class EnabledModelsSortUi {
-    NAME,
-    PRICE,
-    CONTEXT,
+enum class EnabledModelsSortUi(
+    /** Direction a field starts in when newly picked from the sort sheet (ENC-1075). */
+    val defaultDirection: EnabledModelsSortDirectionUi,
+) {
+    NAME(EnabledModelsSortDirectionUi.ASCENDING),
+    PRICE(EnabledModelsSortDirectionUi.ASCENDING),
+    CONTEXT(EnabledModelsSortDirectionUi.DESCENDING),
+    ;
+
+    /** The option this field selects at its [defaultDirection]. */
+    val defaultOption: EnabledModelsSortOptionUi
+        get() =
+            EnabledModelsSortOptionUi.entries.first { option ->
+                option.sort == this && option.direction == defaultDirection
+            }
+}
+
+/** Sort direction for the Enabled Models list (ENC-1075). */
+@Immutable
+enum class EnabledModelsSortDirectionUi {
+    ASCENDING,
+    DESCENDING,
+}
+
+/**
+ * One sort choice for the Enabled Models list (ENC-1075): field and
+ * direction travel together, modeled on `ProviderSortOption`. [label] is
+ * the sort-sheet row text; [fieldLabel] is the chip text ("Sort: Name").
+ */
+@Immutable
+enum class EnabledModelsSortOptionUi(
+    val sort: EnabledModelsSortUi,
+    val direction: EnabledModelsSortDirectionUi,
+    val label: String,
+) {
+    NAME_ASCENDING(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.ASCENDING, "Name ascending"),
+    NAME_DESCENDING(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.DESCENDING, "Name descending"),
+    PRICE_ASCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.ASCENDING, "Price ascending"),
+    PRICE_DESCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.DESCENDING, "Price descending"),
+    CONTEXT_ASCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.ASCENDING, "Context ascending"),
+    CONTEXT_DESCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.DESCENDING, "Context descending"),
+    ;
+
+    val fieldLabel: String
+        get() =
+            when (sort) {
+                EnabledModelsSortUi.NAME -> "Name"
+                EnabledModelsSortUi.PRICE -> "Price"
+                EnabledModelsSortUi.CONTEXT -> "Context"
+            }
+
+    /** Same field, opposite direction (the sort sheet's tap-to-flip, ENC-1075). */
+    val flipped: EnabledModelsSortOptionUi
+        get() = entries.first { it.sort == sort && it.direction != direction }
 }
 
 /** One row in the Enabled Models section. Presentation strings only (ENC-644). */
@@ -410,9 +460,11 @@ data class EnabledModelsUiState(
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val builtAtMillis: Long? = null,
     val searchQuery: String = "",
-    val selectedLab: String? = null,
+    val selectedLabs: Set<String> = emptySet(),
     val labs: List<String> = emptyList(),
-    val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
+    /** True hides Provided models with no usable provider (ENC-1075). */
+    val availableOnly: Boolean = false,
+    val sortOption: EnabledModelsSortOptionUi = EnabledModelsSortOptionUi.NAME_ASCENDING,
     val models: List<EnabledModelUi> = emptyList(),
     val enabledCount: Int = 0,
     val totalCount: Int = 0,

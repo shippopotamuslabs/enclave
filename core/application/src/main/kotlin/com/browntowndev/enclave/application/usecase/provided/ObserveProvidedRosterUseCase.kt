@@ -56,9 +56,11 @@ class ObserveProvidedRosterUseCase
         /**
          * Refreshes Remote Config defaults once and the live catalog on every call.
          * When [forceRefresh] is true, asks the server to rebuild subject to its
-         * freshness floor (ENC-1082).
+         * freshness floor (ENC-1082). Returns the live fetch outcome
+         * (ENC-1075 R2-7); background paths ([start], [refreshLiveQuietly],
+         * [invoke]) ignore it and stay silent.
          */
-        suspend fun refresh(forceRefresh: Boolean = false) {
+        suspend fun refresh(forceRefresh: Boolean = false): Boolean {
             if (refreshClaimed.compareAndSet(false, true)) {
                 try {
                     providedCatalogPort.refresh()
@@ -69,7 +71,7 @@ class ObserveProvidedRosterUseCase
                     refreshClaimed.set(false)
                 }
             }
-            liveCatalogPort.refresh(forceRefresh = forceRefresh)
+            return liveCatalogPort.refresh(forceRefresh = forceRefresh)
         }
 
         /** Startup trigger: launches [refresh] in [scope]. */

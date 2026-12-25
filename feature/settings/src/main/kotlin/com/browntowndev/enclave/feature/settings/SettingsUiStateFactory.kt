@@ -176,8 +176,9 @@ internal data class AssignmentDialogTransientState(
 internal data class EnabledModelsTransientState(
     val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
     val searchQuery: String = "",
-    val selectedLab: String? = null,
-    val sort: EnabledModelsSortUi = EnabledModelsSortUi.NAME,
+    val selectedLabs: Set<String>? = null,
+    val availableOnly: Boolean = false,
+    val sortOption: EnabledModelsSortOptionUi = EnabledModelsSortOptionUi.NAME_ASCENDING,
     val blockedMessage: String? = null,
 )
 

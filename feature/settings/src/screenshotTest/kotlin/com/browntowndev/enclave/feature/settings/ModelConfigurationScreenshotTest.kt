@@ -106,6 +106,208 @@ fun EnabledModelsTonalDarkPreview() {
 }
 
 
+@PreviewTest
+@Preview(name = "EnabledModels Picker Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsPickerTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsPickerSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Sort Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsSortSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Sort Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsSortSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Picker Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsPickerTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsPickerSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels AvailableOnly Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsAvailableOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewAvailableOnlyModelsState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels AvailableOnly Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsAvailableOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewAvailableOnlyModelsState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortNameAscending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortNameAscendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortNameAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortNameAscending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortNameAscendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortNameAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortNameDescending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortNameDescendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortNameDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortNameDescending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortNameDescendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortNameDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortPriceDescending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortPriceDescendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortPriceDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortPriceDescending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortPriceDescendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortPriceDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortContextAscending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortContextAscendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortContextAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortContextAscending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortContextAscendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortContextAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortPriceAscending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortPriceAscendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortPriceAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortPriceAscending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortPriceAscendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortPriceAscendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortContextDescending Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsSortContextDescendingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortContextDescendingState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels SortContextDescending Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsSortContextDescendingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewSortContextDescendingState) }
+    }
+}
+
+@Composable
+private fun EnabledModelsVariantSample(state: EnabledModelsUiState) {
+    CompositionLocalProvider(
+        LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
+    ) {
+        ModelConfigurationScreen(
+            uiState = MockSettingsData.baseUiState.copy(enabledModels = state),
+            onNavigateBack = {},
+            onSetDefaultModel = { _, _ -> },
+            onShowAssignmentDialog = { _, _ -> },
+        )
+    }
+}
+
+@Composable
+private fun EnabledModelsSortSample() {
+    EnclaveStagedSheet {
+        EnabledModelsSortContent(
+            sortOption = previewSortNameDescendingState.sortOption,
+            onSelect = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Composable
+private fun EnabledModelsPickerSample() {
+    // Picker body staged via the shared harness: a live modal sheet
+    // records blank in the harness (see EnclaveStagedSheet).
+    EnclaveStagedSheet {
+        EnabledProviderPickerContent(
+            labs = previewPickerModelsState.labs,
+            selectedLabs = previewPickerModelsState.selectedLabs,
+            onToggleLab = {},
+            onSelectAllLabs = {},
+            onDismiss = {},
+        )
+    }
+}
+
 @Composable
 private fun ModelConfigurationSample() {
     // LocalContentColor mirrors the app root; previews have no enclosing
