@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -205,6 +206,11 @@ class ChatViewModel
 
         private val _isModelOverrideSheetVisible = MutableStateFlow(false)
 
+        // ENC-1073: FIFO queue of chat-level failure notices drained by the
+        // snackbar host one at a time, in arrival order.
+        private val _noticeQueue = MutableStateFlow<List<ChatNotice>>(emptyList())
+        internal val noticeQueue: List<ChatNotice> get() = _noticeQueue.value
+
         private val modelOverrideSheetAssetsFlow =
             chatUseCases
                 .getChatCapablePresetsUseCase()
@@ -310,6 +316,11 @@ class ChatViewModel
                                 hapticState = accumulator.hapticState,
                             ),
                         )
+                    // ENC-1073: enrol freshly detected failure notices into
+                    // the FIFO queue the snackbar host drains.
+                    if (reduceResult.newNotices.isNotEmpty()) {
+                        _noticeQueue.value = ChatNoticeQueue.enqueue(_noticeQueue.value, reduceResult.newNotices)
+                    }
                     ReduceAccumulator(
                         hapticState = reduceResult.hapticState,
                         reduceResult = reduceResult,
@@ -340,6 +351,8 @@ class ChatViewModel
                     cacSession = cacSession.copy(providerAuthCard = providerAuthCard),
                     optionalPackPrompt = packPrompt,
                 )
+            }.combine(_noticeQueue) { state, notices ->
+                state.copy(pendingNotices = notices)
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
@@ -350,6 +363,8 @@ class ChatViewModel
 
         internal fun mutableModelOverrideSheetVisibleFlow(): MutableStateFlow<Boolean> =
             _isModelOverrideSheetVisible
+
+        internal fun mutableNoticeQueueFlow(): MutableStateFlow<List<ChatNotice>> = _noticeQueue
 
         internal fun modelOverrideSheetAssetsStateFlow(): StateFlow<ModelOverrideSheetAssets> =
             modelOverrideSheetAssetsFlow

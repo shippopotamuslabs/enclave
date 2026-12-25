@@ -75,6 +75,8 @@ internal fun ChatScreenScaffold(
         },
         overlayTopBar = true,
         horizontalPadding = 0.dp,
+        snackbarHostState = args.snackbarHostState,
+        snackbarHost = chatNoticeSnackbarHostSlot(args),
     ) { chrome ->
         ChatMessageArea(
             uiState = uiState,

@@ -38,10 +38,13 @@ internal class ChatMessageProjector {
 
     private val messageCache = HashMap<MessageId, Pair<MessageInputKey, Message>>()
 
-    // Last rendered failure copy per message, remembered from live snapshots so
-    // the copy stays visible after the snapshot hands off to the persisted row
-    // (persisted content no longer carries error text, ENC-275).
-    private val failureCopyCache = HashMap<MessageId, String>()
+    // ENC-1073: failed turns raise a snackbar notice instead of transcript
+    // text. Ids already notified, plus blank failed rows to drop from the
+    // transcript (a failed send with no partial text leaves no bubble).
+    private val notifiedFailureIds = mutableSetOf<MessageId>()
+    private val failedBlankMessageIds = mutableSetOf<MessageId>()
+    private val pendingNotices = mutableListOf<ChatNotice>()
+    private var nextNoticeId = 1L
 
     private var memoDbMessages: List<Message>? = null
     private var memoSnapshot: AccumulatedMessages? = null
@@ -57,7 +60,10 @@ internal class ChatMessageProjector {
 
     fun clear() {
         messageCache.clear()
-        failureCopyCache.clear()
+        notifiedFailureIds.clear()
+        failedBlankMessageIds.clear()
+        pendingNotices.clear()
+        nextNoticeId = 1L
         memoDbMessages = null
         memoSnapshot = null
         memoKey = null
@@ -99,7 +105,7 @@ internal class ChatMessageProjector {
     ): ChatMessageProjectionResult {
         val activeMessagesMap: Map<MessageId, MessageSnapshot> = activeSnapshot?.messages.orEmpty()
         activeMessagesMap.forEach { (messageId, snapshot) ->
-            snapshot.failureCopyText()?.let { failureCopyCache[messageId] = it }
+            collectFailureNotice(messageId, snapshot, dbMessages)
         }
         val chatId: ChatId? = activeKey?.chatId ?: dbMessages.firstOrNull()?.chatId
         val dbMessagesMap: Map<MessageId, Message> = dbMessages.associateBy { it.id }
@@ -126,7 +132,10 @@ internal class ChatMessageProjector {
             }
         }
 
-        val sorted = projectedMap.values.sortedBy { it.createdAt ?: Long.MAX_VALUE }
+        val sorted =
+            projectedMap.values
+                .filterNot { it.id in failedBlankMessageIds && it.content.text.isBlank() }
+                .sortedBy { it.createdAt ?: Long.MAX_VALUE }
 
         return ChatMessageProjectionResult(
             messages = sorted,
@@ -157,19 +166,42 @@ internal class ChatMessageProjector {
                 snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
             snapshot != null && dbMessage.messageState != MessageState.COMPLETE ->
                 snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
-            else -> withCachedFailureCopy(dbMessage, snapshot).mergeWebSearchSourcesFrom(snapshot)
+            else -> dbMessage.mergeWebSearchSourcesFrom(snapshot)
         }
 
     /**
-     * Re-renders remembered failure copy onto a persisted row once the live
-     * snapshot has handed off (or been dropped after acknowledgement).
+     * ENC-1073: a newly failed snapshot enqueues one snackbar notice (drained
+     * by the reducer into the ViewModel queue). The transcript keeps only any
+     * partial streamed text; no error copy is appended anywhere.
      */
-    private fun withCachedFailureCopy(
-        message: Message,
-        snapshot: MessageSnapshot?,
-    ): Message {
-        val copy = failureCopyCache[message.id] ?: snapshot?.failureCopyText() ?: return message
-        return message.appendFailureCopy(copy)
+    private fun collectFailureNotice(
+        messageId: MessageId,
+        snapshot: MessageSnapshot,
+        dbMessages: List<Message>,
+    ) {
+        val kind =
+            snapshot.failureKind
+                ?: snapshot.failureErrorCategory?.let(ChatInferenceErrorCopyMapper::kindForCategory)
+                ?: return
+        if (snapshot.content.isBlank() && snapshot.thinkingRaw.isBlank()) {
+            failedBlankMessageIds.add(messageId)
+        }
+        if (!notifiedFailureIds.add(messageId)) return
+        val retryText =
+            dbMessages
+                .filter { it.role == Role.USER }
+                .maxByOrNull { it.createdAt ?: Long.MIN_VALUE }
+                ?.content
+                ?.text
+        pendingNotices.add(ChatNoticeMapper.noticeFor(nextNoticeId++, kind, retryText))
+    }
+
+    /** Notices detected since the last drain, in arrival order. */
+    fun drainNotices(): List<ChatNotice> {
+        if (pendingNotices.isEmpty()) return emptyList()
+        val drained = pendingNotices.toList()
+        pendingNotices.clear()
+        return drained
     }
 }
 
@@ -210,15 +242,6 @@ private fun MessageSnapshot.toOrphanLiveMessage(chatId: ChatId?): Message {
     }
 }
 
-/** Rendered failure copy for this snapshot, or null when the turn did not fail. */
-private fun MessageSnapshot.failureCopyText(): String? {
-    val kind =
-        failureKind
-            ?: failureErrorCategory?.let(ChatInferenceErrorCopyMapper::kindForCategory)
-            ?: return null
-    return ChatInferenceErrorCopyMapper.formatForMessage(kind, failureProviderDetail)
-}
-
 private fun MessageSnapshot.toMessage(
     chatId: ChatId?,
     createdAt: Long? = null,
@@ -242,39 +265,6 @@ private fun MessageSnapshot.toMessage(
         modelType = modelType,
         webSearchSources = webSearchSources,
         transcriptSegments = transcriptSegments,
-    ).let { message ->
-        // Display boundary (ENC-275): failed-turn copy renders here from the
-        // typed classification, below any partial streamed text.
-        failureCopyText()?.let { message.appendFailureCopy(it) } ?: message
-    }
-
-/**
- * Appends rendered failure [copy] below the message text and into the trailing
- * assistant transcript segment, mirroring how the former accumulator baked the
- * error into content. No-ops when the copy is already the trailing text (rows
- * persisted by older builds carried the baked copy in their content).
- */
-private fun Message.appendFailureCopy(copy: String): Message {
-    if (content.text.endsWith(copy)) return this
-    val chunk = if (content.text.isBlank()) copy else "\n\n$copy"
-    val segments = transcriptSegments.toMutableList()
-    val lastAssistantIndex =
-        segments.indexOfLast { it is MessageTranscriptSegment.AssistantText }
-    if (lastAssistantIndex == segments.lastIndex && lastAssistantIndex >= 0) {
-        val segment = segments[lastAssistantIndex] as MessageTranscriptSegment.AssistantText
-        segments[lastAssistantIndex] = segment.copy(text = segment.text + chunk)
-    } else {
-        segments.add(
-            MessageTranscriptSegment.AssistantText(
-                ordinal = segments.size,
-                text = chunk,
-            ),
-        )
-    }
-    return copy(
-        content = content.copy(text = content.text + chunk),
-        transcriptSegments = segments,
     )
-}
 
 

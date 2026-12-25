@@ -134,6 +134,23 @@ fun ChatViewModel.onSendMessage() {
     }
 }
 
+/** ENC-1073: drop one queued notice (Ok / dismiss / after Upgrade navigation). */
+fun ChatViewModel.dismissChatNotice(noticeId: Long) {
+    mutableNoticeQueueFlow().value = ChatNoticeQueue.remove(noticeQueue, noticeId)
+}
+
+/**
+ * ENC-1073: resend the failed user text through the normal send path.
+ * The send path appends a fresh user bubble, same as a manual resend.
+ */
+fun ChatViewModel.retryChatNotice(noticeId: Long) {
+    val notice = noticeQueue.firstOrNull { it.id == noticeId } ?: return
+    dismissChatNotice(noticeId)
+    val retryText = notice.retryText ?: return
+    chatInputCoordinator.onInputChange(retryText)
+    onSendMessage()
+}
+
 internal fun ChatViewModel.councilSeatOverridesBySlot():
     Map<ModelType, ChatModelOverride> =
     chatInputCoordinator.councilSeatOverrides.value.mapKeys { (seat, _) -> seat.toModelType() }
