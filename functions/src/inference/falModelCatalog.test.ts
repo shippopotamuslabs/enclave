@@ -8,7 +8,9 @@ import { handleByokCredentialEnroll } from './byokVault';
 import {
     deriveFalModelDescriptor,
     FAL_MODELS_API_URL,
+    FalCatalogUpstreamCause,
     FalModelCatalogDeps,
+    fetchAllFalModelDescriptors,
     handleFalModelCatalogRequest,
 } from './falModelCatalog';
 
@@ -591,6 +593,45 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         expect(fetch.calls[0].url).to.include('category=text-to-image');
     });
 
+    it('requests limit=10 upstream by default for a list request with an empty body (ENC-1101)', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ models: [kontextFixture()], has_more: false }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: {} }), res, deps);
+
+        expect(res.statusCode).to.equal(200);
+        expect(fetch.calls).to.have.lengthOf(1);
+        expect(fetch.calls[0].url).to.include('expand=openapi-3.0');
+        expect(fetch.calls[0].url).to.include('status=active');
+        expect(fetch.calls[0].url).to.include('limit=10');
+    });
+
+    it('rejects limit=11 with 400 invalid_request and never fetches upstream (ENC-1101)', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: { limit: 11 } }), res, deps);
+
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('forwards an explicit limit=10 upstream (ENC-1101)', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ models: [kontextFixture()], has_more: false }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: { limit: 10 } }), res, deps);
+
+        expect(res.statusCode).to.equal(200);
+        expect(fetch.calls).to.have.lengthOf(1);
+        expect(fetch.calls[0].url).to.include('limit=10');
+    });
+
     it('does not cache across requests (each call fetches live from fal)', async () => {
         const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
         fetch.responseFactory = () =>
@@ -750,5 +791,376 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         );
         expect(unauthRes.statusCode).to.equal(401);
         expect(fetch.calls).to.have.lengthOf(0);
+    });
+});
+
+describe('fetchAllFalModelDescriptors (ENC-1101)', () => {
+    it('paginates the active catalog with cursors and derives every descriptor', async () => {
+        const urls: string[] = [];
+        let call = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                urls.push(String(url));
+                call += 1;
+                if (call === 1) {
+                    return new Response(
+                        JSON.stringify({
+                            models: [kontextFixture()],
+                            next_cursor: 'cursor-2',
+                            has_more: true,
+                        }),
+                        { status: 200 },
+                    );
+                }
+                return new Response(
+                    JSON.stringify({ models: [klingVideoFixture()], has_more: false }),
+                    { status: 200 },
+                );
+            }) as typeof fetch,
+        });
+
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.descriptors.map((d) => d.id)).to.deep.equal([
+            'fal-ai/flux-pro/kontext',
+            'fal-ai/kling-video/v2.1/master/image-to-video',
+        ]);
+        expect(urls).to.have.lengthOf(2);
+        expect(urls[0]).to.include('expand=openapi-3.0');
+        expect(urls[0]).to.include('status=active');
+        expect(urls[0]).to.include('limit=10');
+        expect(urls[1]).to.include('limit=10');
+        expect(urls[1]).to.include('cursor=cursor-2');
+    });
+
+    it('skips entries without a derivable schema and continues pagination', async () => {
+        const urls: string[] = [];
+        let call = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                urls.push(String(url));
+                call += 1;
+                if (call === 1) {
+                    return new Response(
+                        JSON.stringify({
+                            models: [
+                                kontextFixture(),
+                                { endpoint_id: 'fal-ai/broken-model', metadata: { category: 'text-to-image' } },
+                            ],
+                            next_cursor: 'cursor-2',
+                            has_more: true,
+                        }),
+                        { status: 200 },
+                    );
+                }
+                return new Response(
+                    JSON.stringify({ models: [klingVideoFixture()], has_more: false }),
+                    { status: 200 },
+                );
+            }) as typeof fetch,
+        });
+
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.descriptors.map((d) => d.id)).to.deep.equal([
+            'fal-ai/flux-pro/kontext',
+            'fal-ai/kling-video/v2.1/master/image-to-video',
+        ]);
+        expect(urls).to.have.lengthOf(2);
+        expect(urls[1]).to.include('cursor=cursor-2');
+    });
+
+    it('fails with catalog_missing_schema when no entry is derivable', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(
+                    JSON.stringify({
+                        models: [
+                            { endpoint_id: 'fal-ai/broken-one', metadata: { category: 'text-to-image' } },
+                            { endpoint_id: 'fal-ai/broken-two', metadata: { category: 'text-to-image' } },
+                        ],
+                        has_more: false,
+                    }),
+                    { status: 200 },
+                )) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(502);
+        expect(result.reason).to.equal('catalog_missing_schema');
+    });
+
+    it('returns the skipped count for entries without a derivable schema', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(
+                    JSON.stringify({
+                        models: [
+                            kontextFixture(),
+                            { endpoint_id: 'fal-ai/broken-model', metadata: { category: 'text-to-image' } },
+                            klingVideoFixture(),
+                        ],
+                        has_more: false,
+                    }),
+                    { status: 200 },
+                )) as typeof fetch,
+        });
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.skippedCount).to.equal(1);
+        expect(result.descriptors).to.have.lengthOf(2);
+        expect(result.descriptors.map((d) => d.id)).to.deep.equal([
+            'fal-ai/flux-pro/kontext',
+            'fal-ai/kling-video/v2.1/master/image-to-video',
+        ]);
+    });
+
+    it('returns a skipped count of zero for a clean crawl', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(
+                    JSON.stringify({ models: [kontextFixture()], has_more: false }),
+                    { status: 200 },
+                )) as typeof fetch,
+        });
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.skippedCount).to.equal(0);
+        expect(result.descriptors).to.have.lengthOf(1);
+    });
+
+    it('fails closed on an empty first catalog page', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(JSON.stringify({ models: [] }), { status: 200 })) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('catalog_malformed_payload');
+    });
+
+    it('fails closed without fetching when the api key is unset', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return new Response(JSON.stringify({ models: [] }), { status: 200 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('catalog_not_configured');
+        expect(calls).to.equal(0);
+    });
+
+    it('sanitizes NaN and Infinity maxRetries to the finite default so the retry loop terminates', async () => {
+        for (const maxRetries of [NaN, Infinity]) {
+            let calls = 0;
+            const result = await fetchAllFalModelDescriptors({
+                apiKey: FAL_SERVER_KEY,
+                maxRetries,
+                sleep: async () => undefined,
+                upstreamFetch: (async () => {
+                    calls += 1;
+                    return new Response('boom', { status: 503 });
+                }) as typeof fetch,
+            });
+            expect(result.kind, String(maxRetries)).to.equal('error');
+            if (result.kind !== 'error') return;
+            expect(result.reason, String(maxRetries)).to.equal('catalog_upstream_error');
+            // Default is 2 retries: 1 initial attempt + 2 retries.
+            expect(calls, String(maxRetries)).to.equal(3);
+        }
+    });
+
+    it('caps large maxRetries at a small finite maximum', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 999,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return new Response('boom', { status: 503 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        // Capped at 5 retries: 1 initial attempt + 5 retries.
+        expect(calls).to.equal(6);
+    });
+
+    it('retries any upstream.json() rejection, not only SyntaxError', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 2,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                if (calls === 1) {
+                    return {
+                        status: 200,
+                        headers: new Headers(),
+                        body: null,
+                        json: async () => {
+                            throw new TypeError('stream exploded');
+                        },
+                    } as unknown as Response;
+                }
+                return new Response(
+                    JSON.stringify({ models: [kontextFixture()], has_more: false }),
+                    { status: 200 },
+                );
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.descriptors.map((d) => d.id)).to.deep.equal(['fal-ai/flux-pro/kontext']);
+        expect(calls).to.equal(2);
+    });
+
+    it('maps persistent json() rejections to catalog_invalid_json after retries', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 1,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return {
+                    status: 200,
+                    headers: new Headers(),
+                    body: null,
+                    json: async () => {
+                        throw new TypeError('stream exploded');
+                    },
+                } as unknown as Response;
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.reason).to.equal('catalog_invalid_json');
+        expect(calls).to.equal(2);
+    });
+
+    it('attaches a bounded upstream body snippet to the cause on an immediate 400', async () => {
+        const detail = 'cursor=cursor-2 is not valid for this listing';
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                new Response(JSON.stringify({ detail }), { status: 400 })) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(400);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        const cause = result.cause as FalCatalogUpstreamCause;
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.be.a('string').and.include(detail);
+    });
+
+    it('attaches the final attempt body snippet after retries are exhausted', async () => {
+        let calls = 0;
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            maxRetries: 1,
+            sleep: async () => undefined,
+            upstreamFetch: (async () => {
+                calls += 1;
+                return new Response(`transient-${calls}`, { status: 503 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(503);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        expect(calls).to.equal(2);
+        const cause = result.cause as FalCatalogUpstreamCause;
+        expect(cause.status).to.equal(503);
+        expect(cause.body).to.equal('transient-2');
+    });
+
+    it('still returns a clean upstream error when the error body cannot be read', async () => {
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                ({
+                    status: 400,
+                    headers: new Headers(),
+                    body: {
+                        getReader: () => ({
+                            read: async () => {
+                                throw new TypeError('stream exploded');
+                            },
+                            cancel: async () => undefined,
+                            releaseLock: () => undefined,
+                        }),
+                    },
+                }) as unknown as Response) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(400);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        const cause = result.cause as FalCatalogUpstreamCause;
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.equal(undefined);
+    });
+
+    it('bounds the snippet read itself and stops before draining a large error body', async () => {
+        const totalChunks = 100;
+        const chunkChars = 100;
+        let pulls = 0;
+        let cancelled = false;
+        const encoder = new TextEncoder();
+        const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                pulls += 1;
+                if (pulls <= totalChunks) {
+                    controller.enqueue(encoder.encode('a'.repeat(chunkChars)));
+                } else {
+                    controller.close();
+                }
+            },
+            cancel() {
+                cancelled = true;
+            },
+        });
+        const result = await fetchAllFalModelDescriptors({
+            apiKey: FAL_SERVER_KEY,
+            sleep: async () => undefined,
+            upstreamFetch: (async () =>
+                ({ status: 400, headers: new Headers(), body }) as unknown as Response) as typeof fetch,
+        });
+        expect(result.kind).to.equal('error');
+        if (result.kind !== 'error') return;
+        expect(result.status).to.equal(400);
+        expect(result.reason).to.equal('catalog_upstream_error');
+        const cause = result.cause as FalCatalogUpstreamCause;
+        expect(cause.status).to.equal(400);
+        expect(cause.body).to.be.a('string');
+        expect((cause.body as string).length).to.equal(1_000);
+        expect(cause.body).to.match(/^a{1000}$/);
+        // The cap is 1000 chars at 100 chars per chunk, so at most a
+        // few chunks past 10 may be pulled; the stream must not be
+        // drained (100 chunks available).
+        expect(pulls).to.be.lessThan(totalChunks);
+        expect(pulls).to.be.lessThanOrEqual(12);
+        expect(cancelled).to.equal(true);
     });
 });

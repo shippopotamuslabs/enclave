@@ -18,7 +18,12 @@ import {
     createFakeKmsEnvelopeClient,
     InMemoryByokVaultStore,
 } from './byokTestFakes';
-import { FalMediaPricingKind, resolveFalMediaPricing } from './falMediaPricing';
+import {
+    createFalPricingResolver,
+    FalMediaPricingResolver,
+    unitPriceMicroUsdForEntry,
+} from './falPricingBuilder';
+import { FalPricingBlob, FalPricingKind } from './falPricingStore';
 import {
     handleProvidedMediaRequest,
     MEDIA_PROVIDER_RUNNERS,
@@ -160,11 +165,59 @@ function makeFalFetch(calls: RecordedUpstreamCall[], options: FalMockOptions): t
     return fetchImpl;
 }
 
+/**
+ * ENC-1101 mock pricing-blob entries (micro-USD). Prices differ
+ * per model on purpose so tests prove per-model resolution; none
+ * of these values is a production price source.
+ */
+const DEFAULT_PRICING_ENTRIES: FalPricingBlob['entries'] = {
+    'fal-ai/flux-pro/kontext': { kind: 'image', unitPriceMicroUsd: 40_000, billingUnit: 'image', currency: 'USD' },
+    'fal-ai/recraft/v3': { kind: 'image', unitPriceMicroUsd: 61_000, billingUnit: 'image', currency: 'USD' },
+    'fal-ai/minimax/video-01': { kind: 'video', unitPriceMicroUsd: 1_200_000, billingUnit: 'video', currency: 'USD' },
+    'fal-ai/kling-video/v2.1/master/image-to-video': {
+        kind: 'video',
+        unitPriceMicroUsd: 850_000,
+        billingUnit: 'video_second',
+        currency: 'USD',
+    },
+    'fal-ai/nano-banana-pro': { kind: 'image', unitPriceMicroUsd: 70_000, billingUnit: 'megapixel', currency: 'USD' },
+    // Live-shaped entry (ENC-1101): Fal bills this edit model per image.
+    'fal-ai/nano-banana-pro/edit': { kind: 'image', unitPriceMicroUsd: 150_000, billingUnit: 'images', currency: 'USD' },
+    'fal-ai/img-eur': { kind: 'image', unitPriceMicroUsd: 44_000, billingUnit: 'image', currency: 'EUR' },
+};
+
+/** Real resolver over a fake cache reader, recording every consultation. */
+function fakePricingResolver(
+    resolverCalls: Array<[string, FalPricingKind]>,
+    entries: FalPricingBlob['entries'] | null = DEFAULT_PRICING_ENTRIES,
+): FalMediaPricingResolver {
+    const real = createFalPricingResolver({
+        async getPricing() {
+            if (entries === null) {
+                return { kind: 'error', status: 503, message: 'unavailable', reason: 'cache_unavailable' };
+            }
+            const pricing: FalPricingBlob = {
+                builtAt: NOW,
+                modelCount: Object.keys(entries).length,
+                entries,
+            };
+            return { kind: 'ok', pricing, builtAt: NOW, rebuilt: false, fromMemory: true };
+        },
+    });
+    return {
+        resolveUnitPriceMicroUsd: async (model, kind) => {
+            resolverCalls.push([model, kind]);
+            return real.resolveUnitPriceMicroUsd(model, kind);
+        },
+    };
+}
+
 interface TestDeps extends ProvidedMediaDeps {
     repo: UsageLedgerRepository;
     upstreamCalls: RecordedUpstreamCall[];
     store: InMemoryByokVaultStore;
     sleepCalls: number[];
+    resolverCalls: Array<[string, FalPricingKind]>;
 }
 
 async function enroll(
@@ -191,12 +244,14 @@ async function makeDeps(
     const repo = createInMemoryUsageLedgerRepository();
     const upstreamCalls: RecordedUpstreamCall[] = [];
     const sleepCalls: number[] = [];
+    const resolverCalls: Array<[string, FalPricingKind]> = [];
     const store = new InMemoryByokVaultStore();
     const kms = createFakeKmsEnvelopeClient(randomBytes(32));
     await enroll(store, kms, vaultProvider);
     let reservationCounter = 0;
     return {
         verifyIdToken: async () => ({ uid: 'alice' }),
+        pricingResolver: fakePricingResolver(resolverCalls),
         assertEntitled: async () => {},
         rateLimiter: { assertAndRecord: async () => {} },
         getEntitlementDocs: async () => ({ override: { freeAccess: true } }),
@@ -217,6 +272,7 @@ async function makeDeps(
         upstreamCalls,
         store,
         sleepCalls,
+        resolverCalls,
     };
 }
 
@@ -246,11 +302,19 @@ async function expectNoLedger(deps: TestDeps): Promise<void> {
     expect(await deps.repo.getSummary('alice', PERIOD_KEY)).to.equal(undefined);
 }
 
-/** ENC-1063: expected charge comes from the pricing table, never a flat constant. */
-function pricedUnitCostMicroUsd(model: string, kind: FalMediaPricingKind): number {
-    const unitCostMicroUsd = resolveFalMediaPricing(model, kind);
+/** ENC-1101 slice 6: shared 400/no-meter shape for Provided pricing rejections. */
+async function expectInvalidRequestNoMeter(deps: TestDeps, res: FakeResponse): Promise<void> {
+    expect(res.statusCode).to.equal(400);
+    expect(res.errorBody().error.code).to.equal('invalid_request');
+    expect(deps.upstreamCalls).to.have.length(0);
+    await expectNoLedger(deps);
+}
+
+/** ENC-1101: expected charge comes from the mock pricing blob, never a flat constant. */
+function pricedUnitCostMicroUsd(model: string, kind: FalPricingKind): number {
+    const unitCostMicroUsd = unitPriceMicroUsdForEntry(DEFAULT_PRICING_ENTRIES[model], kind);
     if (unitCostMicroUsd === undefined) {
-        throw new Error(`expected a pricing row for ${model} (${kind})`);
+        throw new Error(`expected a mock pricing entry for ${model} (${kind})`);
     }
     return unitCostMicroUsd;
 }
@@ -435,6 +499,8 @@ describe('providedMedia Provided gates', () => {
         }
         expect(deps.upstreamCalls).to.have.length(0);
         await expectNoLedger(deps);
+        // Count/duration validation runs before price resolution.
+        expect(deps.resolverCalls).to.have.length(0);
     });
 
     it('503 media_not_configured when the fal secret is unset or empty', async () => {
@@ -461,7 +527,7 @@ describe('providedMedia Provided gates', () => {
     });
 });
 
-describe('providedMedia per-model pricing (ENC-1063)', () => {
+describe('providedMedia per-model pricing (ENC-1101)', () => {
     it('Provided branch rejects unpriced and cross-operation models with 400 before reserve or upstream', async () => {
         const cases: Array<{
             label: string;
@@ -501,10 +567,7 @@ describe('providedMedia per-model pricing (ENC-1063)', () => {
                 testCase.operationId,
                 request({ model: testCase.model, prompt: 'a test prompt' }),
             );
-            expect(res.statusCode, testCase.label).to.equal(400);
-            expect(res.errorBody().error.code, testCase.label).to.equal('invalid_request');
-            expect(deps.upstreamCalls, testCase.label).to.have.length(0);
-            await expectNoLedger(deps);
+            await expectInvalidRequestNoMeter(deps, res);
         }
     });
 
@@ -524,6 +587,88 @@ describe('providedMedia per-model pricing (ENC-1063)', () => {
             'https://queue.fal.run/fal-ai/custom-model',
         );
         expect(deps.upstreamCalls[0].headers.Authorization).to.equal(`Key ${VAULT_KEY}`);
+        await expectNoLedger(deps);
+    });
+
+    it('charges distinct per-model prices for two priced image models', async () => {
+        const kontextDeps = await makeDeps();
+        const kontext = await run(
+            kontextDeps,
+            'fal_image',
+            request({ model: 'fal-ai/flux-pro/kontext', prompt: 'a red square' }),
+        );
+        expect(kontext.statusCode).to.equal(200);
+        expect(kontextDeps.resolverCalls).to.deep.equal([['fal-ai/flux-pro/kontext', 'image']]);
+        const kontextSummary = await kontextDeps.repo.getSummary('alice', PERIOD_KEY);
+        expect(kontextSummary?.settledComputeMicroUsd).to.equal(40_000);
+
+        const recraftDeps = await makeDeps();
+        const recraft = await run(
+            recraftDeps,
+            'fal_image',
+            request({ model: 'fal-ai/recraft/v3', prompt: 'a red square' }),
+        );
+        expect(recraft.statusCode).to.equal(200);
+        const recraftSummary = await recraftDeps.repo.getSummary('alice', PERIOD_KEY);
+        expect(recraftSummary?.settledComputeMicroUsd).to.equal(61_000);
+    });
+
+    it('400 before reserve or upstream for unpriceable billing units', async () => {
+        const cases: Array<{ operationId: ProvidedMediaOperationId; model: string; falOptions: FalMockOptions }> = [
+            {
+                operationId: 'fal_video',
+                model: 'fal-ai/kling-video/v2.1/master/image-to-video',
+                falOptions: { resultBody: DEFAULT_VIDEO_RESULT },
+            },
+            { operationId: 'fal_image', model: 'fal-ai/nano-banana-pro', falOptions: {} },
+        ];
+        for (const testCase of cases) {
+            const deps = await makeDeps({}, testCase.falOptions);
+            const res = await run(
+                deps,
+                testCase.operationId,
+                request({ model: testCase.model, prompt: 'a test prompt' }),
+            );
+            await expectInvalidRequestNoMeter(deps, res);
+        }
+    });
+
+    it('400 before reserve or upstream for a non-USD priced model', async () => {
+        const deps = await makeDeps();
+        const res = await run(
+            deps,
+            'fal_image',
+            request({ model: 'fal-ai/img-eur', prompt: 'a red square' }),
+        );
+        await expectInvalidRequestNoMeter(deps, res);
+    });
+
+    it('400 before reserve or upstream when no pricing blob exists (cold start)', async () => {
+        const resolverCalls: Array<[string, FalPricingKind]> = [];
+        const deps = await makeDeps({
+            pricingResolver: fakePricingResolver(resolverCalls, null),
+        });
+        const res = await run(
+            deps,
+            'fal_image',
+            request({ model: 'fal-ai/flux-pro/kontext', prompt: 'a red square' }),
+        );
+        await expectInvalidRequestNoMeter(deps, res);
+    });
+
+    it('BYOK branch never consults the pricing resolver', async () => {
+        const deps = await makeDeps({}, { resultBody: DEFAULT_VIDEO_RESULT });
+        const res = await run(
+            deps,
+            'fal_video',
+            request({
+                model: 'bytedance/seedance-2.0',
+                prompt: 'waves crashing',
+                credentialId: 'cred-1',
+            }),
+        );
+        expect(res.statusCode).to.equal(200);
+        expect(deps.resolverCalls).to.have.length(0);
         await expectNoLedger(deps);
     });
 });
@@ -629,6 +774,31 @@ describe('providedMedia Provided success', () => {
         const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
         expect(summary?.settledComputeMicroUsd).to.equal(
             3 * pricedUnitCostMicroUsd('fal-ai/flux-pro/kontext', 'image'),
+        );
+        expect(summary?.reservedComputeMicroUsd).to.equal(0);
+    });
+
+    it('fal_image charges a live-shaped images-billed entry at unit price x num_images (ENC-1101)', async () => {
+        const deps = await makeDeps();
+        const res = await run(
+            deps,
+            'fal_image',
+            request({
+                model: 'fal-ai/nano-banana-pro/edit',
+                prompt: 'edit two photos',
+                num_images: 2,
+            }),
+        );
+        expect(res.statusCode).to.equal(200);
+        // The charge resolves through the real pricing resolver.
+        expect(deps.resolverCalls).to.deep.equal([['fal-ai/nano-banana-pro/edit', 'image']]);
+        expect(deps.upstreamCalls[0].body).to.deep.equal({
+            prompt: 'edit two photos',
+            num_images: 2,
+        });
+        const summary = await deps.repo.getSummary('alice', PERIOD_KEY);
+        expect(summary?.settledComputeMicroUsd).to.equal(
+            2 * pricedUnitCostMicroUsd('fal-ai/nano-banana-pro/edit', 'image'),
         );
         expect(summary?.reservedComputeMicroUsd).to.equal(0);
     });

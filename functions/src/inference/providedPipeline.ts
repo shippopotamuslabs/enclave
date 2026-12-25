@@ -69,8 +69,11 @@ export interface ProvidedPipelineConfig<D extends ProvidedPipelineDeps, V> {
     notConfiguredCode: string;
     notConfiguredMessage: string;
     getSecret: (deps: D) => string | undefined;
-    validateProvided: (body: Record<string, unknown> | undefined) => V | undefined;
-    validateByok: (body: Record<string, unknown> | undefined) => V | undefined;
+    // Validators are async (ENC-1101 media pricing resolves
+    // against the cached pricing blob); sync validators wrap in
+    // async arrows at the config sites.
+    validateProvided: (body: Record<string, unknown> | undefined) => Promise<V | undefined>;
+    validateByok: (body: Record<string, unknown> | undefined) => Promise<V | undefined>;
     chargeMicroUsd: (validated: V) => number;
     /** Vault provider id the BYOK branch must match for this request. */
     byokProviderIdFor: (validated: V) => string;
@@ -154,7 +157,7 @@ export async function handleProvidedRequest<D extends ProvidedPipelineDeps, V>(
             sendError(res, 400, 'invalid_request', 'Invalid request.');
             return;
         }
-        const validated = config.validateByok(body);
+        const validated = await config.validateByok(body);
         if (validated === undefined) {
             sendError(res, 400, 'invalid_request', 'Invalid request.');
             return;
@@ -184,7 +187,7 @@ export async function handleProvidedRequest<D extends ProvidedPipelineDeps, V>(
         return;
     }
 
-    const validated = config.validateProvided(body);
+    const validated = await config.validateProvided(body);
     if (validated === undefined) {
         sendError(res, 400, 'invalid_request', 'Invalid request.');
         return;
