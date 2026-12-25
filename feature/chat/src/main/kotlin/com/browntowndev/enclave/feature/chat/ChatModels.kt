@@ -136,6 +136,7 @@ data class ChatUiState(
     val inputText: String = "",
     val speechState: ChatSpeechStateUi = ChatSpeechStateUi.Idle,
     val canUndoDictationCleanup: Boolean = false,
+    val cloudFallbackUsed: Boolean = false,
     val selectedImageUris: List<String> = emptyList(),
     val selectedFileName: String? = null,
     val isPhotoAttachmentEnabled: Boolean = false,

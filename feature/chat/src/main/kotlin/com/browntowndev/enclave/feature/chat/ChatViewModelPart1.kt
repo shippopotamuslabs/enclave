@@ -38,6 +38,7 @@ internal fun ChatViewModel.buildUiInputsFlow(): Flow<UiInputs> {
         chatInputCoordinator.selectedFileName,
         speechInputCoordinator.speechState,
         speechInputCoordinator.canUndoCleanup,
+        speechInputCoordinator.cloudFallbackUsed,
     ) { args: Array<Any?> ->
         UiInputs(
             settings = args[0] as SettingsData,
@@ -48,6 +49,7 @@ internal fun ChatViewModel.buildUiInputsFlow(): Flow<UiInputs> {
             selectedFileName = args[5] as String?,
             speechState = args[6] as SpeechState,
             canUndoDictationCleanup = args[7] as Boolean,
+            cloudFallbackUsed = args[8] as Boolean,
         )
     }
 }
@@ -269,7 +271,7 @@ internal fun ChatViewModel.observeTurnAndToolEvents() {
         }
     }.launchIn(vmScope)
 
-    speechInputCoordinator.observeResults(vmScope) { text ->
+    speechInputCoordinator.observeResults { text ->
         chatInputCoordinator.onInputChange(text)
     }
 

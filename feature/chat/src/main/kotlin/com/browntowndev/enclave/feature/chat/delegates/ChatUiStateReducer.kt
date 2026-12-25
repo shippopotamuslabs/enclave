@@ -62,6 +62,7 @@ class ChatUiStateReducer
             val hasConfiguredChatModel: Boolean = true,
             val liveVoiceState: LiveVoiceUiState = LiveVoiceUiState.Idle,
             val canUndoDictationCleanup: Boolean = false,
+            val cloudFallbackUsed: Boolean = false,
             val hasLiveVoiceProviderAssigned: Boolean = false,
             val hapticState: HapticReducerState = HapticReducerState(),
             val selectedModelOverride: ChatModelOverride? = null,

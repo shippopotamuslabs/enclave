@@ -453,6 +453,7 @@ private fun buildReduceParams(
         hasConfiguredChatModel = inputs.hasConfiguredChatModel,
         liveVoiceState = inputs.liveVoiceState,
         canUndoDictationCleanup = uiInputs.canUndoDictationCleanup,
+        cloudFallbackUsed = uiInputs.cloudFallbackUsed,
         hasLiveVoiceProviderAssigned = inputs.hasLiveVoiceProviderAssigned,
         hapticState = hapticState,
     )
@@ -467,6 +468,7 @@ internal data class UiInputs(
     val selectedFileName: String?,
     val speechState: SpeechState,
     val canUndoDictationCleanup: Boolean = false,
+    val cloudFallbackUsed: Boolean = false,
 )
 
 internal data class ModelOverrideSheetAssets(

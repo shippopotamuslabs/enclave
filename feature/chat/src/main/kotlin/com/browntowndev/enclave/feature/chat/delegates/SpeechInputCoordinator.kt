@@ -30,6 +30,7 @@ class SpeechInputCoordinator
 
         private val _stopSpeechSignal = MutableStateFlow(false)
         private var speechJob: Job? = null
+        private var onFinalText: ((String) -> Unit)? = null
 
         // ENC-1157: last raw transcript + the text actually inserted, so
         // a prompt-mode cleanup can be undone in one tap back to raw.
@@ -84,35 +85,33 @@ class SpeechInputCoordinator
             }
         }
 
-        fun observeResults(
-            scope: CoroutineScope,
-            onFinalText: (String) -> Unit,
-        ) {
-            _speechState
-                .onEach { state ->
-                    when (state) {
-                        is SpeechState.FinalText -> {
-                            lastRawText = state.rawText
-                            lastFinalText = state.text
-                            _canUndoCleanup.value = state.rawText != state.text
-                            _cloudFallbackUsed.value = state.usedLocalFallback
-                            onFinalText(state.text)
-                        }
-                        is SpeechState.Error -> {
-                            loggingPort.error(TAG, "Speech recognition error: ${state.message}")
-                            errorHandler.handleError(
-                                ViewModelErrorRequest(
-                                    operationName = "chat.speech.recognition",
-                                    classification = FailureClassification.EXPECTED,
-                                    userMessage = state.message,
-                                    cause = Exception(state.message),
-                                    devMessage = "Speech Recognition Failed",
-                                ),
-                            )
-                        }
-                        else -> Unit
-                    }
-                }.launchIn(scope)
+        fun observeResults(onFinalText: (String) -> Unit) {
+            this.onFinalText = onFinalText
+        }
+
+        private fun deliver(state: SpeechState) {
+            when (state) {
+                is SpeechState.FinalText -> {
+                    lastRawText = state.rawText
+                    lastFinalText = state.text
+                    _canUndoCleanup.value = state.rawText != state.text
+                    _cloudFallbackUsed.value = state.usedLocalFallback
+                    onFinalText?.invoke(state.text)
+                }
+                is SpeechState.Error -> {
+                    loggingPort.error(TAG, "Speech recognition error: ${state.message}")
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "chat.speech.recognition",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = state.message,
+                            cause = Exception(state.message),
+                            devMessage = "Speech Recognition Failed",
+                        ),
+                    )
+                }
+                else -> Unit
+            }
         }
 
         fun onMicClick(
@@ -132,14 +131,19 @@ class SpeechInputCoordinator
             currentInput: String,
         ) {
             clearUndoState()
+            _cloudFallbackUsed.value = false
             _stopSpeechSignal.value = false
             speechJob?.cancel()
             speechJob =
                 chatUseCases
                     .listenToSpeechUseCase(currentInput, _stopSpeechSignal.asStateFlow())
-                    .onEach { state -> _speechState.value = state }
-                    .catch { cause ->
-                        _speechState.value = SpeechState.Error(cause.message ?: "Speech transcription failed.")
+                    .onEach { state ->
+                        _speechState.value = state
+                        deliver(state)
+                    }.catch { cause ->
+                        val error = SpeechState.Error(cause.message ?: "Speech transcription failed.")
+                        _speechState.value = error
+                        deliver(error)
                     }.launchIn(scope)
         }
 

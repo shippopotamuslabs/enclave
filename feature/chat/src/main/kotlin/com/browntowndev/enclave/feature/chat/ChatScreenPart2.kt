@@ -205,6 +205,7 @@ internal fun ChatInputDock(
             inputText = chatInputDockArgs.uiState.inputText,
             speechState = chatInputDockArgs.uiState.speechState,
             showUndoDictationCleanup = chatInputDockArgs.uiState.canUndoDictationCleanup,
+            showCloudFallbackNotice = chatInputDockArgs.uiState.cloudFallbackUsed,
             onUndoDictationCleanup = chatInputDockArgs.onUndoDictationCleanup,
             selectedImageUris = chatInputDockArgs.uiState.selectedImageUris,
             selectedFileName = chatInputDockArgs.uiState.selectedFileName,

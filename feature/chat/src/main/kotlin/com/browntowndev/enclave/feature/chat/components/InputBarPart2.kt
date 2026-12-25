@@ -147,6 +147,7 @@ internal fun AttachmentSheetContent(
 internal data class InputBarAttachmentContentArgs(
     val isSpeechIdle: Boolean,
     val showUndoDictationCleanup: Boolean,
+    val showCloudFallbackNotice: Boolean = false,
     val selectedImageUris: List<String>,
     val selectedFileName: String?,
     val onUndoDictationCleanup: () -> Unit,
@@ -161,6 +162,9 @@ internal fun InputBarAttachmentContent(
     UndoDictationChip(
         visible = inputBarAttachmentContentArgs.showUndoDictationCleanup && inputBarAttachmentContentArgs.isSpeechIdle,
         onUndoDictationCleanup = inputBarAttachmentContentArgs.onUndoDictationCleanup,
+    )
+    CloudFallbackNoticeChip(
+        visible = inputBarAttachmentContentArgs.showCloudFallbackNotice && inputBarAttachmentContentArgs.isSpeechIdle,
     )
     SelectedImagesRow(
         visible = inputBarAttachmentContentArgs.selectedImageUris.isNotEmpty() && inputBarAttachmentContentArgs.isSpeechIdle,
@@ -209,6 +213,33 @@ internal fun UndoDictationChip(
                     Modifier
                         .testTag("undo_dictation_cleanup")
                         .clickable { onUndoDictationCleanup() },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CloudFallbackNoticeChip(
+    visible: Boolean,
+) {
+    AnimatedVisibility(visible = visible) {
+        Row(
+            modifier =
+                Modifier
+                    .padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
+                    .testTag("cloud_fallback_notice")
+                    .enclaveSurface(
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                        borderColor = enclaveBorderColor(),
+                        withShadow = false,
+                        shape = EnclaveThemeAccessor.shapes.panel,
+                    ).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Cloud unavailable — transcribed on device",
+                style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }

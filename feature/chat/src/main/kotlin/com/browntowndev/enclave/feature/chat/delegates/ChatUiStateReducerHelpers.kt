@@ -102,6 +102,7 @@ internal fun buildChatUiState(
         inputText = params.inputText,
         speechState = params.speechState.toChatSpeechStateUi(),
         canUndoDictationCleanup = params.canUndoDictationCleanup,
+        cloudFallbackUsed = params.cloudFallbackUsed,
         selectedImageUris = params.selectedImageUris,
         selectedFileName = params.selectedFileName,
         isPhotoAttachmentEnabled = params.attachmentPolicy.isEnabled,

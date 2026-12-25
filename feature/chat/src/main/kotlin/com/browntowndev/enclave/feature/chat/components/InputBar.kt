@@ -32,6 +32,7 @@ fun InputBar(
     inputText: String,
     speechState: ChatSpeechStateUi,
     showUndoDictationCleanup: Boolean = false,
+    showCloudFallbackNotice: Boolean = false,
     onUndoDictationCleanup: () -> Unit = {},
     selectedImageUris: List<String>,
     selectedFileName: String?,
@@ -89,7 +90,8 @@ fun InputBar(
             fieldState = InputBarFieldState(
                 inputText = inputText, speechState = speechState,
                 selectedImageUris = selectedImageUris, selectedFileName = selectedFileName,
-                showUndoDictationCleanup = showUndoDictationCleanup, isSpeechIdle = isSpeechIdle,
+                showUndoDictationCleanup = showUndoDictationCleanup,
+                showCloudFallbackNotice = showCloudFallbackNotice, isSpeechIdle = isSpeechIdle,
             ),
             controlState = InputBarControlState(
                 isExpanded = isExpanded, isGenerating = isGenerating,
@@ -116,6 +118,7 @@ private data class InputBarFieldState(
     val selectedImageUris: List<String>,
     val selectedFileName: String?,
     val showUndoDictationCleanup: Boolean,
+    val showCloudFallbackNotice: Boolean,
     val isSpeechIdle: Boolean,
 )
 
@@ -169,6 +172,7 @@ private fun InputBarUniversal(
                 inputBarAttachmentContentArgs = InputBarAttachmentContentArgs(
                     isSpeechIdle = inputBarUniversalArgs.fieldState.isSpeechIdle,
                     showUndoDictationCleanup = inputBarUniversalArgs.fieldState.showUndoDictationCleanup,
+                    showCloudFallbackNotice = inputBarUniversalArgs.fieldState.showCloudFallbackNotice,
                     selectedImageUris = inputBarUniversalArgs.fieldState.selectedImageUris,
                     selectedFileName = inputBarUniversalArgs.fieldState.selectedFileName,
                     onUndoDictationCleanup = inputBarUniversalArgs.callbacks.onUndoDictationCleanup,

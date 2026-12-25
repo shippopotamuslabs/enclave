@@ -488,7 +488,7 @@ class FakeProcessFileAttachmentUseCase :
 }
 
 /** Recording [ListenToSpeechUseCase] fake (ENC-28), mirroring the studio fake. */
-class FakeListenToSpeechUseCase :
+open class FakeListenToSpeechUseCase :
     ListenToSpeechUseCase(
         FakeAudioCapture(),
         FakeWhisperInference(),
