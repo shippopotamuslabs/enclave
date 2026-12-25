@@ -1,0 +1,265 @@
+import { isRecord, nonNegativeFiniteNumber } from './byokShared';
+import { byokMediaAuthHeader } from './byokProviderMatrix';
+
+/**
+ * ENC-1101: Fal pricing API fetch and payload parsing.
+ *
+ * Split out of `falPricingBuilder.ts` (stack restructure): this
+ * module owns only the pricing-call mechanics — batch URL
+ * building, bounded-retry batch fetch, `unit_price` conversion,
+ * and payload normalization. Population merge, the single-flight
+ * service, and the resolver stay in `falPricingBuilder.ts`.
+ * Pricing calls happen only inside builds, never per user request.
+ */
+
+export const FAL_PRICING_API_URL = 'https://api.fal.ai/v1/models/pricing';
+export const FAL_PRICING_BATCH_SIZE = 50;
+export const PRICING_DEFAULT_CONCURRENCY = 6;
+export const PRICING_DEFAULT_MAX_RETRIES = 2;
+const PRICING_UPSTREAM_TIMEOUT_MS = 30_000;
+const PRICING_RETRY_BASE_MS = 250;
+const PRICING_RETRY_MAX_MS = 5_000;
+const PRICING_MAX_RETRIES_CAP = 5;
+
+/**
+ * Sanitizes a retry count so the retry loop always terminates:
+ * NaN, non-finite, and negative values take the default (2);
+ * fractional values floor; large finite values cap at 5 (mirrors
+ * the slice-2 catalog cap). The result is always >= 0, so the
+ * loop attempts at least once.
+ */
+function sanitizePricingMaxRetries(value: unknown): number {
+    const parsed = nonNegativeFiniteNumber(value);
+    const retries = parsed === undefined ? PRICING_DEFAULT_MAX_RETRIES : Math.floor(parsed);
+    return Math.min(retries, PRICING_MAX_RETRIES_CAP);
+}
+export function defaultSleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+async function cancelBodySafely(response: Response): Promise<void> {
+    try {
+        await response.body?.cancel();
+    } catch {
+        // Response body cancellation is best-effort connection cleanup.
+    }
+}
+
+function retryDelayMs(attempt: number, retryAfterHeader: string | null): number {
+    if (retryAfterHeader) {
+        const seconds = Number.parseFloat(retryAfterHeader);
+        if (Number.isFinite(seconds) && seconds > 0) {
+            return Math.min(Math.round(seconds * 1000), PRICING_RETRY_MAX_MS);
+        }
+    }
+    return Math.min(PRICING_RETRY_BASE_MS * Math.pow(2, attempt), PRICING_RETRY_MAX_MS);
+}
+
+const NUMERIC_STRING_PATTERN = /^[0-9]*(\.[0-9]+)?([eE][+-]?[0-9]+)?$/;
+
+/**
+ * Converts a Fal `unit_price` (USD per billing unit) to integer
+ * micro-USD with `Math.round(price * 1_000_000)`. Accepts a finite
+ * positive number, or a plain decimal numeric string. Anything else
+ * (non-positive, non-finite, unparseable, or a conversion that is
+ * not a safe positive integer) fails closed as undefined.
+ */
+export function parseUnitPriceMicroUsd(value: unknown): number | undefined {
+    let price: number;
+    if (typeof value === 'number') {
+        price = value;
+    } else if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed || !NUMERIC_STRING_PATTERN.test(trimmed) || !/[0-9]/.test(trimmed)) {
+            return undefined;
+        }
+        price = Number(trimmed);
+    } else {
+        return undefined;
+    }
+    if (!Number.isFinite(price) || price <= 0) {
+        return undefined;
+    }
+    const microUsd = Math.round(price * 1_000_000);
+    return Number.isSafeInteger(microUsd) && microUsd > 0 ? microUsd : undefined;
+}
+
+export interface ParsedFalPricingEntry {
+    endpointId: string;
+    unitPriceMicroUsd: number;
+    billingUnit: string;
+    currency: string;
+}
+
+function firstStringField(row: Record<string, unknown>, keys: string[]): string | undefined {
+    for (const key of keys) {
+        const value = nonEmptyString(row[key]);
+        if (value) {
+            return value;
+        }
+    }
+    return undefined;
+}
+
+function parsePricingRow(
+    row: unknown,
+    fallbackEndpointId: string | undefined,
+): ParsedFalPricingEntry | undefined {
+    if (!isRecord(row)) {
+        return undefined;
+    }
+    const endpointId =
+        firstStringField(row, ['endpoint_id', 'endpointId', 'id']) ?? fallbackEndpointId;
+    if (!endpointId) {
+        return undefined;
+    }
+    let unitPriceMicroUsd: number | undefined;
+    for (const key of ['unit_price', 'unitPrice']) {
+        unitPriceMicroUsd = parseUnitPriceMicroUsd(row[key]);
+        if (unitPriceMicroUsd !== undefined) {
+            break;
+        }
+    }
+    if (unitPriceMicroUsd === undefined) {
+        return undefined;
+    }
+    const billingUnit = firstStringField(row, ['unit', 'billing_unit', 'billingUnit']);
+    const currency = firstStringField(row, ['currency']);
+    if (!billingUnit || !currency) {
+        return undefined;
+    }
+    return {
+        endpointId,
+        unitPriceMicroUsd,
+        billingUnit: billingUnit.toLowerCase(),
+        currency: currency.toUpperCase(),
+    };
+}
+
+const PRICING_ARRAY_KEYS = ['pricing', 'models', 'data', 'items', 'results'] as const;
+
+/**
+ * Normalizes one Fal pricing response payload into per-endpoint
+ * entries. Returns undefined when the payload shape is not
+ * recognizable at all (callers fail the batch, hence the build);
+ * unparseable individual rows are skipped and their models stay
+ * unpriced. Accepted shapes: a bare array; an object holding an
+ * array under `pricing`/`models`/`data`/`items`/`results`; or an
+ * object mapping endpoint IDs to row objects.
+ */
+export function normalizeFalPricingPayload(payload: unknown): Map<string, ParsedFalPricingEntry> | undefined {
+    const byEndpoint = new Map<string, ParsedFalPricingEntry>();
+    const addRow = (row: unknown, fallbackEndpointId?: string): void => {
+        const parsed = parsePricingRow(row, fallbackEndpointId);
+        if (parsed && !byEndpoint.has(parsed.endpointId)) {
+            byEndpoint.set(parsed.endpointId, parsed);
+        }
+    };
+    if (Array.isArray(payload)) {
+        for (const row of payload) {
+            addRow(row);
+        }
+        return byEndpoint;
+    }
+    if (!isRecord(payload)) {
+        return undefined;
+    }
+    for (const key of PRICING_ARRAY_KEYS) {
+        const rows = payload[key];
+        if (Array.isArray(rows)) {
+            for (const row of rows) {
+                addRow(row);
+            }
+            return byEndpoint;
+        }
+    }
+    const values = Object.values(payload);
+    if (values.length > 0 && values.every((value) => isRecord(value))) {
+        for (const [endpointId, row] of Object.entries(payload)) {
+            addRow(row, endpointId);
+        }
+        return byEndpoint;
+    }
+    return undefined;
+}
+
+export type FalPricingBatchOutcome =
+    | { kind: 'ok'; entries: Map<string, ParsedFalPricingEntry> }
+    | { kind: 'error'; status: number; cause?: unknown };
+
+function pricingBatchUrl(endpointIds: string[]): string {
+    const params = new URLSearchParams();
+    for (const endpointId of endpointIds) {
+        params.append('endpoint_id', endpointId);
+    }
+    return `${FAL_PRICING_API_URL}?${params.toString()}`;
+}
+
+export async function fetchPricingBatchWithRetry(
+    endpointIds: string[],
+    deps: { upstreamFetch: typeof fetch },
+    apiKey: string,
+    maxRetries: number,
+    sleep: (ms: number) => Promise<void>,
+): Promise<FalPricingBatchOutcome> {
+    const retries = sanitizePricingMaxRetries(maxRetries);
+    const url = pricingBatchUrl(endpointIds);
+    const headers = { Accept: 'application/json', ...byokMediaAuthHeader('fal', apiKey) };
+
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        let upstream: Response;
+        try {
+            upstream = await deps.upstreamFetch(url, {
+                method: 'GET',
+                headers,
+                redirect: 'manual',
+                signal: AbortSignal.timeout(PRICING_UPSTREAM_TIMEOUT_MS),
+            });
+        } catch (error) {
+            // Retry any rejection (including DOMException timeouts
+            // from AbortSignal.timeout) while attempts remain.
+            if (attempt < retries) {
+                await sleep(retryDelayMs(attempt, null));
+                continue;
+            }
+            return { kind: 'error', status: 502, cause: error };
+        }
+
+        if (upstream.status === 429 || upstream.status >= 500) {
+            const retryAfter = upstream.headers.get('retry-after');
+            await cancelBodySafely(upstream);
+            if (attempt < retries) {
+                await sleep(retryDelayMs(attempt, retryAfter));
+                continue;
+            }
+            return { kind: 'error', status: upstream.status };
+        }
+
+        if (upstream.status < 200 || upstream.status >= 300) {
+            await cancelBodySafely(upstream);
+            return { kind: 'error', status: upstream.status };
+        }
+
+        let payload: unknown;
+        try {
+            payload = await upstream.json();
+        } catch (error) {
+            // Retry any json() rejection while attempts remain.
+            if (attempt < retries) {
+                await sleep(retryDelayMs(attempt, null));
+                continue;
+            }
+            return { kind: 'error', status: 502, cause: error };
+        }
+        const entries = normalizeFalPricingPayload(payload);
+        if (entries === undefined) {
+            return { kind: 'error', status: 502 };
+        }
+        return { kind: 'ok', entries };
+    }
+    return { kind: 'error', status: 502 };
+}
