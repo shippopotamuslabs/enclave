@@ -50,10 +50,11 @@ import { secretValue } from './providedPipeline';
  *
  * This module imports `providedMedia.ts` (for the shared
  * `FAL_API_KEY` secret) and `falModelCatalog.ts` (for the catalog
- * fetch path). `providedMedia.ts` must therefore not import this
- * module at module init — `falModelCatalog.ts` already imports
- * `providedMedia.ts`, so the media endpoint loads the default
- * resolver from here lazily instead.
+ * fetch path). Because `falModelCatalog.ts` already imports
+ * `providedMedia.ts`, the media endpoint (wired by the media
+ * slice of this stack) loads the default resolver from here
+ * lazily instead of importing this module at module init, which
+ * would cycle.
  */
 
 export const PRICING_REFRESH_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
@@ -75,33 +76,22 @@ export interface ProvidedFalPricingDeps {
 
 /**
  * Maps catalog descriptors to the priced population. Kind comes
- * from the descriptor capability flags: image-only models price
- * as `image`, video-capable models (including the rare
- * both-capable case, counted separately) price as `video`, and
- * models that are neither (audio/TTS and similar) are excluded —
- * they have no Provided-media operation to charge.
+ * from the descriptor capability flags: video-capable models
+ * (including the rare both-capable case) price as `video`,
+ * image-only models price as `image`, and models that are
+ * neither (audio/TTS and similar) are excluded — they have no
+ * Provided-media operation to charge.
  */
-export function pricingPopulationFromDescriptors(descriptors: FalModelDescriptor[]): {
-    population: FalPricingPopulationEntry[];
-    nonMediaCount: number;
-    bothCapableCount: number;
-} {
+export function pricingPopulationFromDescriptors(descriptors: FalModelDescriptor[]): FalPricingPopulationEntry[] {
     const population: FalPricingPopulationEntry[] = [];
-    let nonMediaCount = 0;
-    let bothCapableCount = 0;
     for (const descriptor of descriptors) {
-        if (descriptor.isVideoGenerationCapable && descriptor.isImageGenerationCapable) {
-            bothCapableCount += 1;
-            population.push({ endpointId: descriptor.id, kind: 'video' });
-        } else if (descriptor.isVideoGenerationCapable) {
+        if (descriptor.isVideoGenerationCapable) {
             population.push({ endpointId: descriptor.id, kind: 'video' });
         } else if (descriptor.isImageGenerationCapable) {
             population.push({ endpointId: descriptor.id, kind: 'image' });
-        } else {
-            nonMediaCount += 1;
         }
     }
-    return { population, nonMediaCount, bothCapableCount };
+    return population;
 }
 
 function mapPricingErrorCode(reason: string): string {
@@ -223,7 +213,7 @@ async function listLiveFalPopulation(): Promise<FalPopulationResult> {
     if (fetched.kind === 'error') {
         return fetched;
     }
-    const { population } = pricingPopulationFromDescriptors(fetched.descriptors);
+    const population = pricingPopulationFromDescriptors(fetched.descriptors);
     return { kind: 'ok', population };
 }
 
