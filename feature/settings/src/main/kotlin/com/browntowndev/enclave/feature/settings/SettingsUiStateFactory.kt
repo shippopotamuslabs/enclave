@@ -175,6 +175,7 @@ internal data class AssignmentDialogTransientState(
 /** UI-only state for the Enabled Models section (ENC-644); durable facts stay in the allowlist store. */
 internal data class EnabledModelsTransientState(
     val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
+    val sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
     val searchQuery: String = "",
     val selectedLabs: Set<String>? = null,
     val availableOnly: Boolean = false,

@@ -461,11 +461,22 @@ enum class EnabledModelsCatalogStatusUi {
     FAILED,
 }
 
+/** Source filter tab inside Enabled Models (ENC-1157), matching the model picker order. */
+@Immutable
+enum class EnabledModelsSourceTabUi(
+    val label: String,
+) {
+    ENCLAVE_CLOUD("Enclave Cloud"),
+    BYOK("BYOK"),
+    LOCAL("Local"),
+}
+
 /** Enabled Models section state (ENC-644, ENC-1081). [models] is already filtered and sorted. */
 @Immutable
 data class EnabledModelsUiState(
     val accountPresence: AccountPresenceUi = AccountPresenceUi.NO_ACCOUNT,
     val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
+    val sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val builtAtMillis: Long? = null,
     val searchQuery: String = "",
@@ -477,6 +488,8 @@ data class EnabledModelsUiState(
     val models: List<EnabledModelUi> = emptyList(),
     val enabledCount: Int = 0,
     val totalCount: Int = 0,
+    val providedEnabledCount: Int = 0,
+    val providedTotalCount: Int = 0,
     val blockedMessage: String? = null,
     /** OpenRouter BYOK subsection rows (ENC-1045); [EnabledModelUi.id] is the API configuration id. */
     val byokModels: List<EnabledModelUi> = emptyList(),

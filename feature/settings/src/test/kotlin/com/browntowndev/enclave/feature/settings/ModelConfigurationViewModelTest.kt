@@ -453,6 +453,15 @@ class ModelConfigurationViewModelTest {
         }
 
     @Test
+    fun `source tab change updates enabled models source tab`() =
+        runTest {
+            viewModel.enabledModelsHandlers.onEnabledModelsSourceTabChange(EnabledModelsSourceTabUi.BYOK)
+            advanceUntilIdle()
+
+            assertEquals(EnabledModelsSourceTabUi.BYOK, viewModel.uiState.value.enabledModels.sourceTab)
+        }
+
+    @Test
     fun `blocked message clears on successful toggle`() =
         runTest {
             seedBlockedGpt5Assignment()

@@ -126,6 +126,9 @@ internal class EnabledModelsHandlers(
     fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) =
         assignmentsDelegate.onModelConfigurationTabChange(enabledModelsTransient, tab)
 
+    fun onEnabledModelsSourceTabChange(sourceTab: EnabledModelsSourceTabUi) =
+        assignmentsDelegate.onEnabledModelsSourceTabChange(enabledModelsTransient, sourceTab)
+
     fun onEnabledModelsSearchQueryChange(query: String) =
         assignmentsDelegate.onEnabledModelsSearchQueryChange(enabledModelsTransient, query)
 

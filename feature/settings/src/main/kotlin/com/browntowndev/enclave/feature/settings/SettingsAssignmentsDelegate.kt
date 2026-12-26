@@ -68,6 +68,11 @@ internal class SettingsAssignmentsDelegate
             tab: ModelConfigurationTabUi,
         ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(tab = tab) }
 
+        fun onEnabledModelsSourceTabChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            sourceTab: EnabledModelsSourceTabUi,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(sourceTab = sourceTab) }
+
         fun onEnabledModelsSearchQueryChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             query: String,

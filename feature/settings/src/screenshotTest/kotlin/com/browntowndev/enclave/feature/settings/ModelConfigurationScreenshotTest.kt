@@ -105,6 +105,42 @@ fun EnabledModelsTonalDarkPreview() {
     }
 }
 
+@PreviewTest
+@Preview(name = "EnabledModels ByokTab Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsByokTabTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsSample(sourceTab = EnabledModelsSourceTabUi.BYOK) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels ByokTab Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsByokTabTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsSample(sourceTab = EnabledModelsSourceTabUi.BYOK) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels LocalTab Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsLocalTabTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsSample(sourceTab = EnabledModelsSourceTabUi.LOCAL) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels LocalTab Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsLocalTabTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsSample(sourceTab = EnabledModelsSourceTabUi.LOCAL) }
+    }
+}
+
 
 @PreviewTest
 @Preview(name = "EnabledModels Picker Tonal Light", showBackground = true)
@@ -325,7 +361,9 @@ private fun ModelConfigurationSample() {
 }
 
 @Composable
-private fun EnabledModelsSample() {
+private fun EnabledModelsSample(
+    sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+) {
     CompositionLocalProvider(
         LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
     ) {
@@ -338,7 +376,10 @@ private fun EnabledModelsSample() {
                         isSeeded = true,
                     ),
                 transient =
-                    EnabledModelsTransientState(tab = ModelConfigurationTabUi.ENABLED_MODELS),
+                    EnabledModelsTransientState(
+                        tab = ModelConfigurationTabUi.ENABLED_MODELS,
+                        sourceTab = sourceTab,
+                    ),
                 defaultModels = emptyList(),
                 catalog =
                     listOf(

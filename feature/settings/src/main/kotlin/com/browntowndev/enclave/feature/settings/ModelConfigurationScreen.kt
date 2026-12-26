@@ -45,6 +45,7 @@ internal fun ModelConfigurationRoute(
         },
         onShowAssignmentDialog = { show, slot -> viewModel.onShowAssignmentDialog(show, slot?.toDomain()) },
         onModelConfigurationTabChange = viewModel.enabledModelsHandlers::onModelConfigurationTabChange,
+        onEnabledModelsSourceTabChange = viewModel.enabledModelsHandlers::onEnabledModelsSourceTabChange,
         onEnabledModelsSearchQueryChange = viewModel.enabledModelsHandlers::onEnabledModelsSearchQueryChange,
         onEnabledModelsLabToggle = { lab ->
             viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(uiState.enabledModels.labs, lab)
@@ -77,6 +78,7 @@ fun ModelConfigurationScreen(
     ) -> Unit,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
     onModelConfigurationTabChange: (ModelConfigurationTabUi) -> Unit = {},
+    onEnabledModelsSourceTabChange: (EnabledModelsSourceTabUi) -> Unit = {},
     onEnabledModelsSearchQueryChange: (String) -> Unit = {},
     onEnabledModelsLabToggle: (String) -> Unit = {},
     onEnabledModelsSelectAllLabs: (Boolean) -> Unit = {},
@@ -131,6 +133,7 @@ fun ModelConfigurationScreen(
         if (enabledState.tab == ModelConfigurationTabUi.ENABLED_MODELS) {
             EnabledModelsList(
                 state = enabledState,
+                onSourceTabChange = onEnabledModelsSourceTabChange,
                 onSearchQueryChange = onEnabledModelsSearchQueryChange,
                 onLabToggle = onEnabledModelsLabToggle,
                 onSelectAllLabs = onEnabledModelsSelectAllLabs,
