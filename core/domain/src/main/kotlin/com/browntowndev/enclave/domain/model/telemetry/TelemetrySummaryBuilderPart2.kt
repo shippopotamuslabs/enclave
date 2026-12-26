@@ -80,6 +80,10 @@ internal fun providerBreakdown(rows: List<TurnTelemetry>): List<ProviderTelemetr
                         .takeIf { providerRows.any { it.costUsd != null } },
                 turnCount = providerRows.map { it.messageId }.distinct().size,
                 requestCount = providerRows.size,
+                totalTokens =
+                    providerRows.sumOf {
+                        (TelemetrySummaryBuilder.normalizedInputTokens(it) ?: 0) + (it.outputTokens ?: 0)
+                    },
             )
         }
 

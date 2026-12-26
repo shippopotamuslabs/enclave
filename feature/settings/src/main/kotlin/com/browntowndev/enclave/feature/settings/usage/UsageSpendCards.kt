@@ -41,6 +41,7 @@ private fun CardChip(text: String, testTag: String) {
         .testTag(testTag)
     Text(text, style = EnclaveThemeAccessor.spec.typography.labelLarge, color = colors.textMuted, modifier = chipMod)
 }
+
 @Composable
 internal fun IncludedUsageCard(meter: ProvidedUsageSectionUi.ProvidedUsageMeterUi) {
     val colors = EnclaveThemeAccessor.colors
@@ -101,6 +102,7 @@ internal fun IncludedUsageCard(meter: ProvidedUsageSectionUi.ProvidedUsageMeterU
         }
     }
 }
+
 @Composable
 private fun SplitRow(icon: ImageVector, label: String, value: String, tagSuffix: String) {
     val colors = EnclaveThemeAccessor.colors
@@ -115,6 +117,7 @@ private fun SplitRow(icon: ImageVector, label: String, value: String, tagSuffix:
             textAlign = TextAlign.End, modifier = Modifier.testTag("telemetry_metric_$tagSuffix"))
     }
 }
+
 @Composable
 internal fun YourKeysCard(rows: List<UsageSpendProviderRowUi>) {
     val colors = EnclaveThemeAccessor.colors
@@ -138,8 +141,7 @@ internal fun YourKeysCard(rows: List<UsageSpendProviderRowUi>) {
                     Text(row.providerLabel, style = type.bodyMedium, fontWeight = FontWeight.SemiBold,
                         color = colors.textPrimary, modifier = Modifier.weight(1f))
                     val actStyle = type.bodyMedium.copy(fontFeatureSettings = "tnum")
-                    val actText = row.activityLabel.ifEmpty { "${row.costLabel} · ${row.turnCount} turns" }
-                    Text(actText, style = actStyle, color = colors.textMuted, textAlign = TextAlign.End)
+                    Text(row.activityLabel, style = actStyle, color = colors.textMuted, textAlign = TextAlign.End)
                 }
             }
             EnclaveGroupDivider()

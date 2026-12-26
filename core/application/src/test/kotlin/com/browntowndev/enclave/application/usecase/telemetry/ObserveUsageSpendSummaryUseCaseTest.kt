@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.telemetry
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import kotlinx.coroutines.test.runTest
@@ -29,9 +30,9 @@ class ObserveUsageSpendSummaryUseCaseTest {
                                     missingCostTurnCount = 1,
                                     providerBreakdown =
                                         listOf(
-                                            ProviderUsageSpendRow("OpenAI", BigDecimal("0.002500"), 1),
-                                            ProviderUsageSpendRow("Anthropic", BigDecimal("0.003000"), 1),
-                                            ProviderUsageSpendRow("LiteRT", null, 1),
+                                            ProviderUsageSpendRow("OpenAI", BigDecimal("0.002500"), 1, 0, 0, TelemetrySourceKind.REMOTE),
+                                            ProviderUsageSpendRow("Anthropic", BigDecimal("0.003000"), 1, 0, 0, TelemetrySourceKind.REMOTE),
+                                            ProviderUsageSpendRow("LiteRT", null, 1, 0, 0, TelemetrySourceKind.LOCAL),
                                         ),
                                 ),
                         ),

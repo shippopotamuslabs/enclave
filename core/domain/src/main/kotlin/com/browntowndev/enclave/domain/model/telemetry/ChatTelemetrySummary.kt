@@ -8,6 +8,7 @@ data class ProviderTelemetryBreakdown(
     val totalCostUsd: BigDecimal?,
     val turnCount: Int,
     val requestCount: Int,
+    val totalTokens: Int,
 )
 
 data class ModelTelemetryBreakdown(

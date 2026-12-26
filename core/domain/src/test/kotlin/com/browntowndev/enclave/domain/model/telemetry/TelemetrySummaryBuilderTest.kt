@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.Instant
+import java.time.ZoneId
 
 class TelemetrySummaryBuilderTest {
     @Test
@@ -546,5 +548,61 @@ class TelemetrySummaryBuilderTest {
 
         assertEquals(null, summary.totalInputTokens)
         assertEquals(null, summary.totalInputTokensNormalized)
+    }
+
+    private fun usageSpend(rows: List<TurnTelemetry>) =
+        TelemetrySummaryBuilder.buildUsageSpendSummary(
+            period = UsagePeriod.LIFETIME,
+            rows = rows,
+            now = Instant.parse("2026-05-25T12:00:00Z"),
+            zoneId = ZoneId.of("UTC"),
+        )
+
+    @Test
+    fun `buildUsageSpendSummary sums request counts and tokens per provider`() {
+        val byLabel = usageSpend(TelemetryTestFixtures.lifetimeRows).providerBreakdown.associateBy { it.providerLabel }
+
+        assertEquals(1, byLabel.getValue("OpenAI").requestCount)
+        assertEquals(1200, byLabel.getValue("OpenAI").totalTokens)
+        assertEquals(1, byLabel.getValue("Anthropic").requestCount)
+        assertEquals(1200, byLabel.getValue("Anthropic").totalTokens)
+        assertEquals(60, byLabel.getValue("LiteRT").totalTokens)
+        assertEquals(580, byLabel.getValue("OpenRouter").totalTokens)
+    }
+
+    @Test
+    fun `buildUsageSpendSummary includes Anthropic cache tokens in totalTokens`() {
+        val row =
+            TelemetryTestFixtures.telAnthropic1.copy(
+                inputTokens = 800,
+                cacheReadInputTokens = 16_000,
+                cacheCreationInputTokens = 3_000,
+                outputTokens = 100,
+            )
+
+        val summary = usageSpend(listOf(row))
+
+        assertEquals(19_900, summary.providerBreakdown.single().totalTokens)
+    }
+
+    @Test
+    fun `buildUsageSpendSummary counts a null-token row as zero tokens`() {
+        val row = TelemetryTestFixtures.telAgent1.copy(inputTokens = null, outputTokens = null)
+
+        val summary = usageSpend(listOf(row))
+
+        assertEquals(1, summary.providerBreakdown.single().requestCount)
+        assertEquals(0, summary.providerBreakdown.single().totalTokens)
+    }
+
+    @Test
+    fun `buildUsageSpendSummary marks local providers LOCAL and remote providers REMOTE`() {
+        val byLabel =
+            usageSpend(listOf(TelemetryTestFixtures.telLitert1, TelemetryTestFixtures.telOpenAi1))
+                .providerBreakdown
+                .associateBy { it.providerLabel }
+
+        assertEquals(TelemetrySourceKind.LOCAL, byLabel.getValue("LiteRT").sourceKind)
+        assertEquals(TelemetrySourceKind.REMOTE, byLabel.getValue("OpenAI").sourceKind)
     }
 }

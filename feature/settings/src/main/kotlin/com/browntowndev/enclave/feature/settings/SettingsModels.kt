@@ -74,7 +74,7 @@ data class SettingsUiState(
     val dataControls: DataControlsUiState = DataControlsUiState(),
     val memories: MemoriesUiState = MemoriesUiState(),
     val feedback: FeedbackUiState = FeedbackUiState(),
-    val usageSpend: UsageSpendSheetUiState = UsageSpendSheetUiState(),
+    val usageSpend: UsageSpendSheetUiState = UsageSpendSheetUiState(yourKeysRows = emptyList()),
     val localModelsSheet: LocalModelsSheetUiState = LocalModelsSheetUiState(),
     val localModelEditor: LocalModelEditorUiState = LocalModelEditorUiState(),
     val apiProvidersSheet: ApiProvidersSheetUiState = ApiProvidersSheetUiState(),
@@ -897,7 +897,8 @@ data class UsageSpendProviderRowUi(
     val providerLabel: String,
     val costLabel: String,
     val turnCount: Int,
-    val activityLabel: String = "",
+    val activityLabel: String,
+    val secondaryLabel: String,
 )
 
 @Immutable
@@ -906,6 +907,7 @@ data class UsageSpendSheetUiState(
     val selectedPeriod: UsagePeriodUi = UsagePeriodUi.LIFETIME,
     val totalCostLabel: String = "",
     val providerRows: List<UsageSpendProviderRowUi> = emptyList(),
+    val yourKeysRows: List<UsageSpendProviderRowUi>,
     val emptyMessage: String? = null,
     val missingCostTurnsLabel: String? = null,
     val providedUsage: ProvidedUsageSectionUi = ProvidedUsageSectionUi.Hidden,

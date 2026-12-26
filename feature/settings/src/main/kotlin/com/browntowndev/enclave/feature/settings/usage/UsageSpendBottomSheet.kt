@@ -1,16 +1,11 @@
 package com.browntowndev.enclave.feature.settings.usage
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryBreakdownRow
@@ -20,7 +15,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetrySectio
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryStatsSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.feature.settings.ProvidedUsageMeterStateUi
 import com.browntowndev.enclave.feature.settings.ProvidedUsageSectionUi
 import com.browntowndev.enclave.feature.settings.UsagePeriodUi
 import com.browntowndev.enclave.feature.settings.UsageSpendSheetUiState
@@ -55,19 +49,23 @@ internal fun ColumnScope.UsageSpendSheetContent(
     onPeriodChange: (UsagePeriodUi) -> Unit = {},
 ) {
     UsagePeriodSection(selectedPeriod = state.selectedPeriod, onPeriodChange = onPeriodChange)
-    val meter = (state.providedUsage as? ProvidedUsageSectionUi.Success)?.meter
-    val isCurrentMonth = state.selectedPeriod == UsagePeriodUi.CURRENT_MONTH
-    if (isCurrentMonth && meter != null) {
-        IncludedUsageCard(meter = meter)
-    } else {
-        ProvidedUsageSection(section = state.providedUsage)
-    }
-    if (isCurrentMonth) {
-        YourKeysCard(rows = state.providerRows)
-    }
-    UsageSpendTotalsSection(state = state)
-    if (!isCurrentMonth) {
-        UsageProviderRows(rows = state.providerRows)
+    when (state.selectedPeriod) {
+        UsagePeriodUi.CURRENT_MONTH -> {
+            val meter = (state.providedUsage as? ProvidedUsageSectionUi.Success)?.meter
+            if (meter != null) {
+                IncludedUsageCard(meter = meter)
+            } else {
+                ProvidedUsageSection(section = state.providedUsage)
+            }
+            YourKeysCard(rows = state.yourKeysRows)
+            UsageSpendTotalsSection(state = state)
+        }
+
+        UsagePeriodUi.LIFETIME -> {
+            ProvidedUsageSection(section = state.providedUsage)
+            UsageSpendTotalsSection(state = state)
+            UsageProviderRows(rows = state.providerRows)
+        }
     }
     UsageMissingCostPanel(state = state)
 }
@@ -160,7 +158,7 @@ private fun UsageProviderRows(rows: List<com.browntowndev.enclave.feature.settin
                 EnclaveTelemetryBreakdownRow(
                     primaryLabel = row.providerLabel,
                     costLabel = row.costLabel,
-                    secondaryLabel = "${row.turnCount} turn${if (row.turnCount == 1) "" else "s"}",
+                    secondaryLabel = row.secondaryLabel,
                     testTagSuffix = row.providerLabel,
                 )
                 if (row != rows.last()) {

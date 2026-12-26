@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
 import com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendSheetContent
@@ -42,8 +43,8 @@ private fun MappedSample(state: UsageSpendSheetUiState) {
 }
 
 private val defaultProviders = listOf(
-    ProviderUsageSpendRow("OpenAI", BigDecimal("0.002500"), 640, 1284, 2_100_000),
-    ProviderUsageSpendRow("Anthropic", BigDecimal("0.003000"), 320, 640, 1_050_000),
+    ProviderUsageSpendRow("OpenAI", BigDecimal("0.002500"), 640, 1284, 2_100_000, TelemetrySourceKind.REMOTE),
+    ProviderUsageSpendRow("Anthropic", BigDecimal("0.003000"), 320, 640, 1_050_000, TelemetrySourceKind.REMOTE),
 )
 
 @Composable
@@ -54,7 +55,7 @@ private fun UsageSpendByokPopulatedSample() =
     MappedSample(
         mappedState(
             9_100_000, 3_300_000, 3_000_000,
-            listOf(ProviderUsageSpendRow("OpenAI", BigDecimal("0.042100"), 1284, 1284, 2_100_000)),
+            listOf(ProviderUsageSpendRow("OpenAI", BigDecimal("0.042100"), 1284, 1284, 2_100_000, TelemetrySourceKind.REMOTE)),
         ),
     )
 @Composable
@@ -100,28 +101,20 @@ private fun UsageSpendProvidedSample(
     providedUsage: ProvidedUsageSectionUi,
     providerRows: List<UsageSpendProviderRowUi> =
         listOf(
-            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1),
-            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1),
+            UsageSpendProviderRowUi("OpenAI", "$0.002500", 1, "$0.002500 · 1 turn", "1 turn"),
+            UsageSpendProviderRowUi("Anthropic", "$0.003000", 1, "$0.003000 · 1 turn", "1 turn"),
         ),
-) {
-    EnclaveStagedSheet {
-        EnclaveSheetHeader(
-            title = "Usage & spend",
-            subtitle = "API inference costs across providers",
-            onDismiss = {},
-        )
-        UsageSpendSheetContent(
-            state =
-                UsageSpendSheetUiState(
-                    isVisible = true,
-                    selectedPeriod = selectedPeriod,
-                    totalCostLabel = "$0.006700",
-                    providerRows = providerRows,
-                    providedUsage = providedUsage,
-                ),
-        )
-    }
-}
+) =
+    MappedSample(
+        UsageSpendSheetUiState(
+            isVisible = true,
+            selectedPeriod = selectedPeriod,
+            totalCostLabel = "$0.006700",
+            providerRows = providerRows,
+            yourKeysRows = providerRows,
+            providedUsage = providedUsage,
+        ),
+    )
 
 // Lifetime carries no meter, mirroring the mapper contract.
 @Composable

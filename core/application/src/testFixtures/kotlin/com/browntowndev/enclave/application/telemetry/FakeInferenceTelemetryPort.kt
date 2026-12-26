@@ -79,6 +79,10 @@ class FakeInferenceTelemetryPort(
                             totalCostUsd = rows.mapNotNull { it.costUsd }.fold(java.math.BigDecimal.ZERO) { a, b -> a + b },
                             turnCount = rows.map { it.messageId }.distinct().size,
                             requestCount = rows.size,
+                            totalTokens =
+                                rows.sumOf {
+                                    (TelemetrySummaryBuilder.normalizedInputTokens(it) ?: 0) + (it.outputTokens ?: 0)
+                                },
                         ),
                     ),
             )

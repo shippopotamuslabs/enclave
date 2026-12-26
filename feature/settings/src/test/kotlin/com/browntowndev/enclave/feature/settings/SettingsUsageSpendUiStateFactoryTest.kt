@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
@@ -148,7 +149,7 @@ class SettingsUsageSpendUiStateFactoryTest {
     }
 
     @Test
-    fun `ENC-578 freeAccess labels calendar reset and Stripe labels renewal`() {
+    fun `ENC-578 freeAccess and standard plans label the short reset date`() {
         assertEquals("Resets Jan 1", requireNotNull(providedSuccess().meter).resetLabel)
         assertEquals(
             "Resets Jan 15",
@@ -272,7 +273,7 @@ class SettingsUsageSpendUiStateFactoryTest {
         assertEquals("Includes $3.00 held by a running session", normal.legendLabel)
         assertEquals("$9.10", normal.tokensLabel)
         assertEquals("$3.30", normal.computeLabel)
-        val row = com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow("OpenAI", BigDecimal("0.01"), 1, 1284, 2_100_000)
+        val row = com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow("OpenAI", BigDecimal("0.01"), 1, 1284, 2_100_000, TelemetrySourceKind.REMOTE)
         val state = mapper.mapUsageSpend(UsageSpendSummary(UsagePeriod.CURRENT_MONTH, null, null, BigDecimal.ZERO, 1, 0, listOf(row)), isVisible = true)
         assertEquals("1,284 req · 2.1M tok", state.providerRows.single().activityLabel)
     }
@@ -281,5 +282,77 @@ class SettingsUsageSpendUiStateFactoryTest {
     fun `ENC-578 lifetime mapping carries no meter`() {
         assertNull(providedSuccess(period = UsagePeriod.LIFETIME).meter)
         assertTrue(providedSuccess(period = UsagePeriod.CURRENT_MONTH).meter != null)
+    }
+
+    @Test
+    fun `ENC-512 activity label promotes rounded K values and falls back at zero tokens`() {
+        fun activityLabel(totalTokens: Int, requestCount: Int = 1284, turnCount: Int = 3) =
+            mapper
+                .mapUsageSpend(
+                    UsageSpendSummary(
+                        UsagePeriod.CURRENT_MONTH,
+                        null,
+                        null,
+                        BigDecimal.ZERO,
+                        turnCount,
+                        0,
+                        listOf(
+                            com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow(
+                                "OpenAI",
+                                BigDecimal("0.01"),
+                                turnCount,
+                                requestCount,
+                                totalTokens,
+                                TelemetrySourceKind.REMOTE,
+                            ),
+                        ),
+                    ),
+                    isVisible = true,
+                ).providerRows
+                .single()
+                .activityLabel
+
+        assertEquals("1,284 req · 1M tok", activityLabel(999_950))
+        assertEquals("1,284 req · 1M tok", activityLabel(999_999))
+        assertEquals("1,284 req · 2.2M tok", activityLabel(2_150_000))
+        assertEquals("1,284 req · 2.1M tok", activityLabel(2_100_000))
+        assertEquals("$0.010000 · 3 turns", activityLabel(0))
+    }
+
+    @Test
+    fun `ENC-512 local rows stay out of your keys`() {
+        val local =
+            com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow(
+                "LiteRT",
+                null,
+                2,
+                2,
+                60,
+                TelemetrySourceKind.LOCAL,
+            )
+        val remote =
+            com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow(
+                "OpenAI",
+                BigDecimal("0.01"),
+                1,
+                1,
+                1200,
+                TelemetrySourceKind.REMOTE,
+            )
+        val state =
+            mapper.mapUsageSpend(
+                UsageSpendSummary(UsagePeriod.CURRENT_MONTH, null, null, BigDecimal("0.01"), 3, 0, listOf(local, remote)),
+                isVisible = true,
+            )
+        assertEquals(listOf("LiteRT", "OpenAI"), state.providerRows.map { it.providerLabel })
+        assertEquals(listOf("OpenAI"), state.yourKeysRows.map { it.providerLabel })
+
+        val onlyLocal =
+            mapper.mapUsageSpend(
+                UsageSpendSummary(UsagePeriod.CURRENT_MONTH, null, null, BigDecimal.ZERO, 2, 0, listOf(local)),
+                isVisible = true,
+            )
+        assertTrue(onlyLocal.yourKeysRows.isEmpty())
+        assertEquals(listOf("LiteRT"), onlyLocal.providerRows.map { it.providerLabel })
     }
 }

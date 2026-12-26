@@ -6,8 +6,9 @@ data class ProviderUsageSpendRow(
     val providerLabel: String,
     val totalCostUsd: BigDecimal?,
     val turnCount: Int,
-    val requestCount: Int = 0,
-    val totalTokens: Int = 0,
+    val requestCount: Int,
+    val totalTokens: Int,
+    val sourceKind: TelemetrySourceKind,
 )
 
 data class UsageSpendSummary(
