@@ -79,6 +79,8 @@ export const MAX_TTS_TEXT_CHARS = 4096;
 export const MAX_VOICE_CHARS = 64;
 /** Catalog model id cap for optional TTS model selection. */
 export const MAX_MODEL_CHARS = 128;
+/** Model id charset: rejects control chars, whitespace, query/fragment, and traversal. */
+export const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 /** ID tokens are JWTs; this bounds a start frame without accepting junk. */
 export const MAX_ID_TOKEN_CHARS = 8192;
 /** Vault credential ids are Firestore doc ids minted by the vault. */
@@ -228,7 +230,12 @@ export function parseClientFrame(text: string): ClientFrame | null {
       }
       let model: string | undefined;
       if (frame.model !== undefined) {
-        if (!isBoundedNonEmptyString(frame.model, MAX_MODEL_CHARS) || frame.model.trim() !== frame.model) {
+        if (
+          !isBoundedNonEmptyString(frame.model, MAX_MODEL_CHARS) ||
+          frame.model.trim() !== frame.model ||
+          !MODEL_ID_PATTERN.test(frame.model) ||
+          frame.model.includes("..")
+        ) {
           return null;
         }
         model = frame.model;

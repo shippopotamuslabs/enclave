@@ -122,9 +122,11 @@ function main() {
         getProvidedApiKey: (kind) =>
           kind === "stt" ? process.env.META_API_KEY : process.env.SPACEXAI_API_KEY,
         metaFactory: createMetaSession,
-        xaiFactory: createXaiSession,
-        openaiTtsFactory: createOpenAiTtsSession,
-        googleTtsFactory: createGoogleTtsSession,
+        ttsFactories: {
+          xai: createXaiSession,
+          openai: createOpenAiTtsSession,
+          google: createGoogleTtsSession,
+        },
         defaultTtsVoice,
         log,
       });

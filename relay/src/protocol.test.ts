@@ -82,6 +82,18 @@ test("start frame rejects bad kind, blank token, extra keys, stt voice, stt mode
   );
   assert.equal(
     parseClientFrame(
+      JSON.stringify({ type: "start", kind: "tts", idToken: "tok", model: "../secret" }),
+    ),
+    null,
+  );
+  assert.equal(
+    parseClientFrame(
+      JSON.stringify({ type: "start", kind: "tts", idToken: "tok", model: "tts-1?x=1" }),
+    ),
+    null,
+  );
+  assert.equal(
+    parseClientFrame(
       JSON.stringify({ type: "start", kind: "tts", idToken: "tok", keywords: ["x"] }),
     ),
     null,

@@ -1,4 +1,6 @@
-export type TtsProvider = "xai" | "openai" | "google";
+export const TTS_PROVIDERS = ["xai", "openai", "google"] as const;
+
+export type TtsProvider = (typeof TTS_PROVIDERS)[number];
 
 export type TtsAudioFormat = "mp3" | "pcm16_24k";
 

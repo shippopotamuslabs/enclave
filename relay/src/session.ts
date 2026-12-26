@@ -50,7 +50,7 @@ import {
   type SpeechKind,
 } from "./protocol";
 import type { TtsProvider, TtsSession, TtsSessionFactory } from "./ttsTypes";
-import type { LoadVaultCredential, LoadVaultKey } from "./vault";
+import type { LoadVaultCredential } from "./vault";
 
 /** The client must send `start` within this window after connecting. */
 const START_FRAME_TIMEOUT_MS = 10_000;
@@ -77,16 +77,11 @@ export type SessionDeps = {
   assertEntitled: (uid: string) => Promise<void>;
   /** Throws a resource-exhausted-coded error at the shared bucket cap. */
   rateLimiter: { assertAndRecord: (uid: string, nowMs: number) => Promise<void> };
-  /** Preferred provider-resolving vault loader. */
-  loadVaultCredential?: LoadVaultCredential;
-  /** Legacy key-only loader seam retained for STT/xAI test callers. */
-  loadVaultKey?: LoadVaultKey;
+  loadVaultCredential: LoadVaultCredential;
   meter: RelayMeter;
   getProvidedApiKey: (kind: SpeechKind) => string | undefined;
   metaFactory: MetaSessionFactory;
-  xaiFactory: TtsSessionFactory;
-  openaiTtsFactory?: TtsSessionFactory;
-  googleTtsFactory?: TtsSessionFactory;
+  ttsFactories: Record<TtsProvider, TtsSessionFactory>;
   /** TTS voice when neither frame names one (env STT_VOICE_MODEL ?? "eve"). */
   defaultTtsVoice: string;
   log: SessionLog;
@@ -355,34 +350,22 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
     if (frame.credentialId !== undefined) {
       branch = "byok";
       try {
-        if (deps.loadVaultCredential) {
-          const result = await deps.loadVaultCredential(uid, frame.credentialId, frame.kind);
-          if (!result.ok) {
-            const closeCode =
-              result.reason === "unsupported_provider"
-                ? CloseCode.BAD_REQUEST
-                : CloseCode.CREDENTIAL_NOT_FOUND;
-            fail(result.reason, closeCode);
-            return;
-          }
-          apiKey = result.apiKey;
-          if (frame.kind === "tts") {
-            if (result.provider === "meta") {
-              fail("unsupported_provider", CloseCode.BAD_REQUEST);
-              return;
-            }
-            resolvedTtsProvider = result.provider;
-          }
-        } else if (deps.loadVaultKey) {
-          apiKey = await deps.loadVaultKey(uid, frame.credentialId, frame.kind);
-          if (!apiKey) {
-            fail("credential_not_found", CloseCode.CREDENTIAL_NOT_FOUND);
-            return;
-          }
-          resolvedTtsProvider = "xai";
-        } else {
+        const result = await deps.loadVaultCredential(uid, frame.credentialId, frame.kind);
+        if (!result.ok) {
+          const closeCode =
+            result.reason === "unsupported_provider"
+              ? CloseCode.BAD_REQUEST
+              : CloseCode.CREDENTIAL_NOT_FOUND;
+          fail(result.reason, closeCode);
+          return;
+        }
+        if (result.kind !== frame.kind) {
           fail("credential_not_found", CloseCode.CREDENTIAL_NOT_FOUND);
           return;
+        }
+        apiKey = result.apiKey;
+        if (result.kind === "tts") {
+          resolvedTtsProvider = result.provider;
         }
       } catch {
         fail("internal", CloseCode.INTERNAL);
@@ -484,33 +467,22 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
     tts.sendText(text);
   }
 
-  function ttsFactoryFor(provider: TtsProvider): TtsSessionFactory | undefined {
-    switch (provider) {
-      case "xai":
-        return deps.xaiFactory;
-      case "openai":
-        return deps.openaiTtsFactory;
-      case "google":
-        return deps.googleTtsFactory;
-    }
-  }
-
   function openTts(
     provider: TtsProvider,
     apiKey: string,
     startVoice: string | undefined,
     model: string | undefined,
   ) {
-    const factory = ttsFactoryFor(provider);
-    if (!factory) {
-      fail("unsupported_provider", CloseCode.BAD_REQUEST);
+    if (provider !== "xai" && startVoice === undefined) {
+      // Never fall back to xAI's default voice slug ("eve") for non-xAI providers.
+      fail("protocol", CloseCode.BAD_REQUEST);
       return;
     }
     // The upstream fixes the voice at open; a later text frame may
     // repeat it but cannot change it (checked in the message handler).
     const voice = startVoice ?? deps.defaultTtsVoice;
     openedTtsVoice = voice;
-    const tts = factory(
+    const tts = deps.ttsFactories[provider](
       { apiKey, voice, model },
       {
         onReady: (format = "mp3") => {
