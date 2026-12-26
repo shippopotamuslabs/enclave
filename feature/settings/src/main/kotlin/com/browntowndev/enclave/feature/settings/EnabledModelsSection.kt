@@ -78,17 +78,19 @@ private enum class EnabledModelsActiveSheet {
 internal fun enabledModelsEmptyText(state: EnabledModelsUiState): String {
     val hasSearch = state.searchQuery.isNotBlank()
     val hasAvailableOnly = state.availableOnly
+    val hasEnabledOnly = state.enabledOnly
     val hasLab =
         if (state.labs.isEmpty()) {
             state.selectedLabs.isNotEmpty()
         } else {
             state.selectedLabs.size != state.labs.size
         }
-    val activeFilterCount = listOf(hasSearch, hasAvailableOnly, hasLab).count { it }
+    val activeFilterCount = listOf(hasSearch, hasAvailableOnly, hasEnabledOnly, hasLab).count { it }
     return when {
         activeFilterCount >= 2 -> "No models match your filters."
         hasSearch -> "No models match your search."
         hasAvailableOnly -> "No available models. Turn off Available only to see every model."
+        hasEnabledOnly -> "No enabled models. Turn off Enabled only to see every model."
         hasLab && state.selectedLabs.isEmpty() -> "No providers selected."
         hasLab && state.selectedLabs.size == 1 -> "No models from ${state.selectedLabs.single()}."
         hasLab -> "No models from selected providers."
@@ -113,6 +115,7 @@ internal fun EnabledModelsList(
     onOpenProvidedModel: (String) -> Unit = {},
     onRetryCatalog: () -> Unit = {},
     onAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
+    onEnabledOnlyChange: (Boolean) -> Unit = { _ -> },
     onRefreshCatalog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -120,6 +123,7 @@ internal fun EnabledModelsList(
         EnabledModelsLocalOnlyList(
             state = state,
             onToggleLocalModelEnabled = onToggleLocalModelEnabled,
+            onEnabledOnlyChange = onEnabledOnlyChange,
             modifier = modifier,
         )
         return
@@ -151,6 +155,7 @@ internal fun EnabledModelsList(
                     onProviderChipClick = { activeSheet = EnabledModelsActiveSheet.PROVIDER },
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
                     onAvailableOnlyChange = onAvailableOnlyChange,
+                    onEnabledOnlyChange = onEnabledOnlyChange,
                     onToggleEnabledModel = onToggleEnabledModel,
                     onOpenProvidedModel = onOpenProvidedModel,
                     onRetryCatalog = onRetryCatalog,
@@ -160,6 +165,7 @@ internal fun EnabledModelsList(
             EnabledModelsSourceTabUi.BYOK ->
                 SourceModelsTab(
                     state = state,
+                    onEnabledOnlyChange = onEnabledOnlyChange,
                     models = state.byokModels,
                     enabledCount = state.byokEnabledCount,
                     totalCount = state.byokTotalCount,
@@ -173,6 +179,7 @@ internal fun EnabledModelsList(
             EnabledModelsSourceTabUi.LOCAL ->
                 SourceModelsTab(
                     state = state,
+                    onEnabledOnlyChange = onEnabledOnlyChange,
                     models = state.localModels,
                     enabledCount = state.localEnabledCount,
                     totalCount = state.localTotalCount,
@@ -195,6 +202,7 @@ private fun EnclaveCloudModelsTab(
     onProviderChipClick: () -> Unit,
     onSortChipClick: () -> Unit,
     onAvailableOnlyChange: (Boolean) -> Unit,
+    onEnabledOnlyChange: (Boolean) -> Unit,
     onToggleEnabledModel: (String, Boolean) -> Unit,
     onOpenProvidedModel: (String) -> Unit,
     onRetryCatalog: () -> Unit,
@@ -220,6 +228,7 @@ private fun EnclaveCloudModelsTab(
             onProviderChipClick = onProviderChipClick,
             onSortChipClick = onSortChipClick,
             onAvailableOnlyChange = onAvailableOnlyChange,
+            onEnabledOnlyChange = onEnabledOnlyChange,
             onRefreshCatalog = onRefreshCatalog,
         )
         if (state.models.isEmpty()) {
@@ -243,9 +252,11 @@ private fun EnclaveCloudModelsTab(
 }
 
 @Suppress("LongParameterList")
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SourceModelsTab(
     state: EnabledModelsUiState,
+    onEnabledOnlyChange: (Boolean) -> Unit,
     models: List<EnabledModelUi>,
     enabledCount: Int,
     totalCount: Int,
@@ -269,10 +280,13 @@ private fun SourceModelsTab(
             )
         }
         item(key = "${keyPrefix}sort") {
-            EnabledModelsSortChip(
-                sortOption = state.sortOption,
-                onClick = onSortChipClick,
-            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8)) {
+                EnabledModelsSortChip(
+                    sortOption = state.sortOption,
+                    onClick = onSortChipClick,
+                )
+                EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
+            }
         }
         item(key = "${keyPrefix}count") {
             Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
@@ -317,8 +331,21 @@ private fun sourceTabEmptyText(
     when {
         totalCount == 0 -> noModelsText
         state.searchQuery.isNotBlank() -> "No models match your search."
+        state.enabledOnly -> "No enabled models. Turn off Enabled only to see every model."
         else -> "No models available."
     }
+
+@Composable
+private fun EnabledOnlyChip(
+    enabledOnly: Boolean,
+    onEnabledOnlyChange: (Boolean) -> Unit,
+) {
+    EnclaveFilterChip(
+        label = "Enabled only",
+        selected = enabledOnly,
+        onClick = { onEnabledOnlyChange(!enabledOnly) },
+    )
+}
 
 @Composable
 private fun EnabledModelsSortChip(
@@ -345,6 +372,7 @@ private fun EnabledModelsSortChip(
 private fun EnabledModelsLocalOnlyList(
     state: EnabledModelsUiState,
     onToggleLocalModelEnabled: (String, Boolean) -> Unit,
+    onEnabledOnlyChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -352,10 +380,20 @@ private fun EnabledModelsLocalOnlyList(
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
+        item(key = "enabled-models-enabled-only") {
+            EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
+        }
         if (state.localModels.isEmpty()) {
             item(key = "enabled-models-empty") {
                 Text(
-                    text = enabledModelsEmptyText(state),
+                    // Same total-zero guard as sourceTabEmptyText (ENC-1159):
+                    // nothing configured is not a filter result.
+                    text =
+                        if (state.localTotalCount == 0) {
+                            "No local models configured."
+                        } else {
+                            enabledModelsEmptyText(state)
+                        },
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
@@ -460,6 +498,7 @@ private fun LazyListScope.enabledModelsHeaderItems(
     onProviderChipClick: () -> Unit,
     onSortChipClick: () -> Unit,
     onAvailableOnlyChange: (Boolean) -> Unit,
+    onEnabledOnlyChange: (Boolean) -> Unit,
     onRefreshCatalog: () -> Unit,
 ) {
     item(key = "enabled-models-search") {
@@ -505,6 +544,7 @@ private fun LazyListScope.enabledModelsHeaderItems(
                 selected = state.availableOnly,
                 onClick = { onAvailableOnlyChange(!state.availableOnly) },
             )
+            EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
         }
     }
     enabledModelsCountItem(state = state, onRefreshCatalog = onRefreshCatalog)

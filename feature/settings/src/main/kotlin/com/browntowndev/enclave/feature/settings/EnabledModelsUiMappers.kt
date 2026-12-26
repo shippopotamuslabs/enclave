@@ -126,18 +126,20 @@ internal fun buildEnabledModelsUiState(
     // Provided-scoped the same way (ENC-1075): usable-provider state comes
     // from the live catalog endpoints, which only Provided rows carry, so
     // BYOK/Local rows stay visible under it. Search and sort apply to all
-    // three subsections (ENC-1045 R1).
+    // three subsections (ENC-1045 R1). Enabled-only (ENC-1159) differs:
+    // every subsection carries an enabled flag, so it filters all three.
     // Effective labs (ENC-1075): null transient means all providers;
     // a non-null set intersects the current roster, pruning stale labs.
     // An explicit empty set hides every Provided row.
     val labs = rows.map { it.ui.lab }.distinct().sorted()
     val effectiveLabs = transient.selectedLabs?.intersect(labs.toSet()) ?: labs.toSet()
     val filtered =
-        rows.filter { row ->
-            row.ui.lab in effectiveLabs &&
-                (!transient.availableOnly || row.hasUsableProvider) &&
-                rowMatchesQuery(row.ui, query)
-        }
+        rows
+            .filter { row ->
+                row.ui.lab in effectiveLabs &&
+                    (!transient.availableOnly || row.hasUsableProvider) &&
+                    rowMatchesQuery(row.ui, query)
+            }.enabledOnlyFiltered(transient.enabledOnly)
     val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
     val localSortableRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
     val providedEnabledCount = rows.count { it.ui.isEnabled }
@@ -159,6 +161,7 @@ internal fun buildEnabledModelsUiState(
         selectedLabs = effectiveLabs,
         labs = labs,
         availableOnly = transient.availableOnly,
+        enabledOnly = transient.enabledOnly,
         sortOption = transient.sortOption,
         models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
         // Headline counts span all three subsections (unfiltered), so the
@@ -170,11 +173,13 @@ internal fun buildEnabledModelsUiState(
         blockedMessage = transient.blockedMessage,
         byokModels =
             byokSortableRows
+                .enabledOnlyFiltered(transient.enabledOnly)
                 .filter { rowMatchesQuery(it.ui, query) }
                 .sortedByEnabledModelsSort(transient.sortOption)
                 .map { it.ui },
         localModels =
             localSortableRows
+                .enabledOnlyFiltered(transient.enabledOnly)
                 .filter { rowMatchesQuery(it.ui, query) }
                 .sortedByEnabledModelsSort(transient.sortOption)
                 .map { it.ui },
@@ -307,6 +312,10 @@ private fun rowMatchesQuery(
         row.displayName.lowercase(Locale.US).contains(query) ||
         row.id.lowercase(Locale.US).contains(query) ||
         row.lab.lowercase(Locale.US).contains(query)
+
+/** Enabled-only filter shared by all three subsections (ENC-1159); off keeps every row. */
+private fun List<SortableEnabledModelRow>.enabledOnlyFiltered(enabledOnly: Boolean): List<SortableEnabledModelRow> =
+    if (enabledOnly) filter { it.ui.isEnabled } else this
 
 /** Applies the transient sort option to any subsection's rows (ENC-1045 R1, ENC-1075). */
 private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(option: EnabledModelsSortOptionUi): List<SortableEnabledModelRow> {

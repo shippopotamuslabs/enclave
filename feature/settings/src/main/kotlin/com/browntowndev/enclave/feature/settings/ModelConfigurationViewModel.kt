@@ -116,7 +116,7 @@ internal class ModelConfigurationViewModel
  * off [ModelConfigurationViewModel] so the ViewModel stays under the
  * TooManyFunctions threshold with plain functions only.
  */
-// ENC-943 (TooManyFunctions, 11 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 13 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 internal class EnabledModelsHandlers(
     private val scope: CoroutineScope,
@@ -147,6 +147,9 @@ internal class EnabledModelsHandlers(
 
     fun onEnabledModelsAvailableOnlyChange(availableOnly: Boolean) =
         assignmentsDelegate.onEnabledModelsAvailableOnlyChange(enabledModelsTransient, availableOnly)
+
+    fun onEnabledModelsEnabledOnlyChange(enabledOnly: Boolean) =
+        assignmentsDelegate.onEnabledModelsEnabledOnlyChange(enabledModelsTransient, enabledOnly)
 
     fun onToggleEnabledModel(
         modelId: String,

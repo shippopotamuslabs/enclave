@@ -832,6 +832,113 @@ class EnabledModelsUiStateTest {
     }
 
     @Test
+    fun `enabled only hides disabled models in every subsection`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                transient = EnabledModelsTransientState(enabledOnly = true),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokState =
+                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-or-1"),
+                        isSeeded = true,
+                    ),
+                byokCatalog = byokCatalog,
+                localState =
+                    com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
+                        enabledConfigIds = setOf("loc-1"),
+                        isSeeded = true,
+                    ),
+                localCatalog = localCatalogEntries,
+            )
+
+        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+        assertEquals(listOf("cfg-or-1"), state.byokModels.map { it.id })
+        assertEquals(listOf("loc-1"), state.localModels.map { it.id })
+        assertTrue(state.enabledOnly)
+        // Headline counts stay unfiltered (ENC-1159).
+        assertEquals(3, state.enabledCount)
+        assertEquals(7, state.totalCount)
+    }
+
+    @Test
+    fun `enabled only off keeps every model`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                transient = EnabledModelsTransientState(enabledOnly = false),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+
+        assertEquals(3, state.models.size)
+        assertEquals(2, state.byokModels.size)
+        assertEquals(2, state.localModels.size)
+    }
+
+    @Test
+    fun `enabled only composes with search sort and source tab`() {
+        val seeded = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)
+        val bySearch =
+            buildEnabledModelsUiState(
+                enabledState = seeded,
+                transient = EnabledModelsTransientState(searchQuery = "gemini", enabledOnly = true),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+        assertTrue(bySearch.models.isEmpty())
+
+        val bySort =
+            buildEnabledModelsUiState(
+                enabledState =
+                    EnabledModelsState(
+                        enabledModelIds = setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
+                        isSeeded = true,
+                    ),
+                transient =
+                    EnabledModelsTransientState(
+                        enabledOnly = true,
+                        sortOption = EnabledModelsSortOptionUi.PRICE_DESCENDING,
+                    ),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+        assertEquals(
+            listOf("openai/gpt-5", "google/gemini-3-flash-preview"),
+            bySort.models.map { it.id },
+        )
+
+        val bySourceTab =
+            buildEnabledModelsUiState(
+                enabledState = seeded,
+                transient =
+                    EnabledModelsTransientState(
+                        enabledOnly = true,
+                        sourceTab = EnabledModelsSourceTabUi.BYOK,
+                    ),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokState =
+                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-or-1"),
+                        isSeeded = true,
+                    ),
+                byokCatalog = byokCatalog,
+            )
+        assertEquals(EnabledModelsSourceTabUi.BYOK, bySourceTab.sourceTab)
+        assertEquals(listOf("openai/gpt-5"), bySourceTab.models.map { it.id })
+        assertEquals(listOf("cfg-or-1"), bySourceTab.byokModels.map { it.id })
+    }
+
+    @Test
     fun `sort directions apply per field`() {
         fun sortedIds(option: EnabledModelsSortOptionUi): List<String> =
             buildEnabledModelsUiState(
@@ -895,6 +1002,14 @@ class EnabledModelsUiStateTest {
         assertEquals(
             "No available models. Turn off Available only to see every model.",
             enabledModelsEmptyText(EnabledModelsUiState(availableOnly = true)),
+        )
+        assertEquals(
+            "No enabled models. Turn off Enabled only to see every model.",
+            enabledModelsEmptyText(EnabledModelsUiState(enabledOnly = true)),
+        )
+        assertEquals(
+            "No models match your filters.",
+            enabledModelsEmptyText(EnabledModelsUiState(enabledOnly = true, availableOnly = true)),
         )
         assertEquals(
             "No models from openai.",

@@ -197,6 +197,24 @@ fun EnabledModelsAvailableOnlyTonalDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "EnabledModels EnabledOnly Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsEnabledOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewEnabledOnlyModelsState) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels EnabledOnly Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsEnabledOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsVariantSample(previewEnabledOnlyModelsState) }
+    }
+}
+
+@PreviewTest
 @Preview(name = "EnabledModels SortNameAscending Tonal Light", showBackground = true)
 @Composable
 fun EnabledModelsSortNameAscendingTonalLightPreview() {
