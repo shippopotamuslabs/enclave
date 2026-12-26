@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.media.ImageInputRequirement
@@ -27,7 +28,10 @@ import kotlinx.serialization.json.jsonPrimitive
 internal fun parseFalCatalogModels(text: String): List<DiscoveredApiModel> {
     val root =
         runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
-            ?: throw IllegalStateException("Malformed fal model catalog response.")
+            ?: throw ApiModelCatalogException(
+                code = "malformed_response",
+                message = "Malformed fal model catalog response.",
+            )
     val rows = root["models"]?.jsonArray ?: return emptyList()
     return rows.mapNotNull { element ->
         val row = element as? JsonObject ?: return@mapNotNull null

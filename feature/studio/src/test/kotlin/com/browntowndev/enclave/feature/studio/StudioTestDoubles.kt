@@ -53,14 +53,19 @@ class FakeResolveMediaProviderCapabilitiesUseCase(
     /** When set, invoke suspends until the gate completes (loading-state tests). */
     var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    override suspend fun resolve(
+        mediaProvider: MediaProviderAsset?,
+        mediaCapability: MediaCapability,
+    ): com.browntowndev.enclave.application.usecase.media.CapabilitiesResolution {
+        calls += mediaProvider to mediaCapability
+        gate?.await()
+        return com.browntowndev.enclave.application.usecase.media.CapabilitiesResolution(capabilities = result)
+    }
+
     override suspend fun invoke(
         mediaProvider: MediaProviderAsset?,
         mediaCapability: MediaCapability,
-    ): ProviderCapabilities {
-        calls += mediaProvider to mediaCapability
-        gate?.await()
-        return result
-    }
+    ): ProviderCapabilities = resolve(mediaProvider, mediaCapability).capabilities
 }
 
 class FakeListenToSpeechUseCase : ListenToSpeechUseCase(

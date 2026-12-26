@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.BYOK_MODEL_DISCOVERY_
 import com.browntowndev.enclave.application.port.inference.PROVIDED_FAL_MODEL_CATALOG_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
@@ -96,7 +97,10 @@ class ApiModelCatalogRepositoryImpl
             val token = requiredToken()
             val endpoint =
                 endpointsPort.url(PROVIDED_FAL_MODEL_CATALOG_FUNCTION)?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException("fal model catalog endpoint is not configured.")
+                    ?: throw ApiModelCatalogException(
+                        code = "catalog_not_configured",
+                        message = "fal model catalog endpoint is not configured.",
+                    )
             val vaultCredentialId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credential)
             val body =
                 buildJsonObject {
@@ -117,9 +121,12 @@ class ApiModelCatalogRepositoryImpl
             val (statusCode, text) = executeTextOrThrow(request)
             if (statusCode !in SUCCESS_RANGE) {
                 val info = ProvidedHttpSupport.parseErrorInfo(statusCode, text, loggingPort, TAG)
-                throw IllegalStateException(
-                    "fal model catalog failed (${info.code.ifBlank { "http_$statusCode" }}): " +
-                        (info.message.ifBlank { "request failed with HTTP $statusCode" }),
+                val code = info.code.ifBlank { "http_$statusCode" }
+                throw ApiModelCatalogException(
+                    code = code,
+                    message =
+                        "fal model catalog failed ($code): " +
+                            (info.message.ifBlank { "request failed with HTTP $statusCode" }),
                 )
             }
             return parseFalCatalogModels(text)
@@ -127,17 +134,24 @@ class ApiModelCatalogRepositoryImpl
 
         private suspend fun requiredToken(): String =
             tokenPort.idToken()?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException(
-                    "Model discovery runs through Enclave functions and requires sign-in.",
+                ?: throw ApiModelCatalogException(
+                    code = "unauthenticated",
+                    message = "Model discovery runs through Enclave functions and requires sign-in.",
                 )
 
         private fun requiredEndpoint(): String =
             endpointsPort.url(BYOK_MODEL_DISCOVERY_FUNCTION)?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("Model discovery endpoint is not configured.")
+                ?: throw ApiModelCatalogException(
+                    code = "catalog_not_configured",
+                    message = "Model discovery endpoint is not configured.",
+                )
 
         private fun serverProviderId(provider: ApiProvider): String =
             provider.byokVaultProviderId
-                ?: throw IllegalStateException("Model discovery is not supported for provider $provider.")
+                ?: throw ApiModelCatalogException(
+                    code = "unsupported_provider",
+                    message = "Model discovery is not supported for provider $provider.",
+                )
 
         private suspend fun discover(
             provider: ApiProvider,
@@ -167,9 +181,12 @@ class ApiModelCatalogRepositoryImpl
             val (statusCode, text) = executeTextOrThrow(request)
             if (statusCode !in SUCCESS_RANGE) {
                 val info = ProvidedHttpSupport.parseErrorInfo(statusCode, text, loggingPort, TAG)
-                throw IllegalStateException(
-                    "Model discovery failed (${info.code.ifBlank { "http_$statusCode" }}): " +
-                        (info.message.ifBlank { "request failed with HTTP $statusCode" }),
+                val code = info.code.ifBlank { "http_$statusCode" }
+                throw ApiModelCatalogException(
+                    code = code,
+                    message =
+                        "Model discovery failed ($code): " +
+                            (info.message.ifBlank { "request failed with HTTP $statusCode" }),
                 )
             }
             return parseModels(text)
@@ -182,13 +199,20 @@ class ApiModelCatalogRepositoryImpl
                 throw e
             } catch (e: IOException) {
                 loggingPort.warning(TAG, "Model discovery request failed error=${e.message}")
-                throw IllegalStateException("Model discovery request failed: ${e.message}", e)
+                throw ApiModelCatalogException(
+                    code = "network_error",
+                    message = "Model discovery request failed: ${e.message}",
+                    cause = e,
+                )
             }
 
         private fun parseModels(text: String): List<DiscoveredApiModel> {
             val root =
                 runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
-                    ?: throw IllegalStateException("Malformed model discovery response.")
+                    ?: throw ApiModelCatalogException(
+                        code = "malformed_response",
+                        message = "Malformed model discovery response.",
+                    )
             val rows = root["models"]?.jsonArray ?: return emptyList()
             return rows.mapNotNull { element ->
                 val row = element as? JsonObject ?: return@mapNotNull null

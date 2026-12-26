@@ -165,4 +165,31 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
             assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
             assertEquals(listOf("1K", "4K"), capabilities.supportedImageResolutions)
         }
+
+    @Test
+    fun resolve_falCatalogFailure_degradesToFallbackWithTypedError() =
+        runTest {
+            val provider =
+                MediaProviderAsset(
+                    id = MediaProviderId("fal-401"),
+                    displayName = "fal",
+                    provider = ApiProvider.FAL,
+                    capability = MediaCapability.VIDEO,
+                    credentialAlias = "vaulted:cred-bad",
+                    modelName = "fal-ai/grok-imagine-ttv",
+                )
+            apiModelCatalog.failure =
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogException(
+                    code = "upstream_error",
+                    message = "fal model catalog failed (upstream_error): Upstream provider error.",
+                )
+
+            val resolution = useCase.resolve(mediaProvider = provider, mediaCapability = MediaCapability.VIDEO)
+
+            assertEquals("upstream_error", resolution.catalogError?.code)
+            assertEquals(
+                getProviderCapabilitiesUseCase("fal"),
+                resolution.capabilities,
+            )
+        }
 }

@@ -1,10 +1,6 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -15,7 +11,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import javax.inject.Inject
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
+import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioRemoteCapabilitiesCoordinator
@@ -23,12 +24,15 @@ class StudioRemoteCapabilitiesCoordinator
     constructor(
         private val resolveMediaProviderCapabilitiesUseCase: ResolveMediaProviderCapabilitiesUseCase,
     ) {
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for attaching capabilities observation.
+        @Suppress("LongParameterList")
         fun attach(
             scope: CoroutineScope,
             activeProviderFlow: Flow<MediaProviderAsset?>,
             mediaType: Flow<MediaCapability>,
             capabilities: MutableStateFlow<ProviderCapabilities?>,
             isCapabilitiesLoading: MutableStateFlow<Boolean>,
+            onCatalogError: (ApiModelCatalogException) -> Unit = {},
         ) {
             combine(activeProviderFlow, mediaType) { provider, mediaCapability ->
                 provider to mediaCapability
@@ -50,28 +54,30 @@ class StudioRemoteCapabilitiesCoordinator
                             ),
                         )
                         val resolved =
-                            resolveMediaProviderCapabilitiesUseCase(
+                            resolveMediaProviderCapabilitiesUseCase.resolve(
                                 mediaProvider = provider,
                                 mediaCapability = mediaCapability,
                             )
                         emit(
                             CapabilitiesLoadSnapshot(
                                 isLoading = false,
-                                capabilities = resolved,
+                                capabilities = resolved.capabilities,
+                                catalogError = resolved.catalogError,
                             ),
                         )
                     }
                 } else {
                     flow {
                         val resolved =
-                            resolveMediaProviderCapabilitiesUseCase(
+                            resolveMediaProviderCapabilitiesUseCase.resolve(
                                 mediaProvider = provider,
                                 mediaCapability = mediaCapability,
                             )
                         emit(
                             CapabilitiesLoadSnapshot(
                                 isLoading = false,
-                                capabilities = resolved,
+                                capabilities = resolved.capabilities,
+                                catalogError = resolved.catalogError,
                             ),
                         )
                     }
@@ -79,6 +85,7 @@ class StudioRemoteCapabilitiesCoordinator
             }.onEach { snapshot ->
                 isCapabilitiesLoading.value = snapshot.isLoading
                 capabilities.value = snapshot.capabilities
+                snapshot.catalogError?.let(onCatalogError)
             }.launchIn(scope)
         }
 
@@ -87,6 +94,7 @@ class StudioRemoteCapabilitiesCoordinator
         private data class CapabilitiesLoadSnapshot(
             val isLoading: Boolean,
             val capabilities: ProviderCapabilities?,
+            val catalogError: ApiModelCatalogException? = null,
         )
 
         private fun requiresRemoteCapabilities(provider: MediaProviderAsset?): Boolean {

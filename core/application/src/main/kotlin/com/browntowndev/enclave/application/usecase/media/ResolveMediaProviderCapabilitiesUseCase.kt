@@ -1,12 +1,19 @@
 package com.browntowndev.enclave.application.usecase.media
 
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.media.ModelGenerationInputSchema
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.toProviderCapabilities
+
+data class CapabilitiesResolution(
+    val capabilities: ProviderCapabilities,
+    val catalogError: ApiModelCatalogException? = null,
+)
 
 open class ResolveMediaProviderCapabilitiesUseCase
     @Inject
@@ -17,13 +24,36 @@ open class ResolveMediaProviderCapabilitiesUseCase
         open suspend operator fun invoke(
             mediaProvider: MediaProviderAsset?,
             mediaCapability: MediaCapability,
-        ): ProviderCapabilities {
+        ): ProviderCapabilities = resolve(mediaProvider, mediaCapability).capabilities
+
+        open suspend fun resolve(
+            mediaProvider: MediaProviderAsset?,
+            mediaCapability: MediaCapability,
+        ): CapabilitiesResolution {
             val fallback =
                 getProviderCapabilitiesUseCase(
                     mediaProvider?.provider?.name?.lowercase(),
                 )
-            val schema = loadFalInputSchema(mediaProvider)
-            return schema?.toProviderCapabilities(mediaCapability, fallback) ?: fallback
+            return try {
+                val schema = loadFalInputSchema(mediaProvider)
+                CapabilitiesResolution(
+                    capabilities = schema?.toProviderCapabilities(mediaCapability, fallback) ?: fallback,
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: ApiModelCatalogException) {
+                CapabilitiesResolution(capabilities = fallback, catalogError = error)
+            } catch (error: IllegalArgumentException) {
+                CapabilitiesResolution(
+                    capabilities = fallback,
+                    catalogError =
+                        ApiModelCatalogException(
+                            code = "invalid_credential",
+                            message = error.message ?: "Invalid catalog credential.",
+                            cause = error,
+                        ),
+                )
+            }
         }
 
         private suspend fun loadFalInputSchema(mediaProvider: MediaProviderAsset?): ModelGenerationInputSchema? {

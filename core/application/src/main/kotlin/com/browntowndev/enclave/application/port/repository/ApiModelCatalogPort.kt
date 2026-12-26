@@ -9,6 +9,13 @@ data class ApiModelCatalogResult(
     val isTruncated: Boolean = false,
 )
 
+/** Typed failure raised by [ApiModelCatalogPort] implementations across network, auth, upstream, and parse errors. */
+class ApiModelCatalogException(
+    val code: String,
+    override val message: String,
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
+
 /**
  * Live BYOK model discovery: [credential] is either a just-typed
  * key, a vault marker alias (`vaulted:<credentialId>`), or blank when a

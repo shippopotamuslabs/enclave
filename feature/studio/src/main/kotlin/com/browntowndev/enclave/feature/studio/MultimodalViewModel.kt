@@ -91,6 +91,13 @@ class MultimodalViewModel
                 capabilitiesCoordinator = capabilitiesCoordinator,
                 mediaActionsCoordinator = mediaActionsCoordinator,
                 scope = viewModelScope,
+                onCatalogError = { error ->
+                    errorHandler.handleExpected(
+                        operationName = "studio.capabilities.load",
+                        userMessage = "Failed to load model capabilities. Using defaults.",
+                        cause = error,
+                    )
+                },
             )
         val uiState = session.uiState
         internal val optionalPackActions =

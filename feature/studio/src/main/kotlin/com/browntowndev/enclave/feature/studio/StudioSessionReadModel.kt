@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.stateIn
  * combine pyramid. The inputs are feature UI state, so this type stays in the
  * feature module.
  */
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class StudioSessionReadModel(
@@ -55,6 +55,7 @@ internal class StudioSessionReadModel(
     capabilitiesCoordinator: StudioCapabilitiesCoordinator,
     mediaActionsCoordinator: StudioMediaActionsCoordinator,
     scope: CoroutineScope,
+    onCatalogError: (com.browntowndev.enclave.application.port.repository.ApiModelCatalogException) -> Unit = {},
 ) {
     private val sessionMedia = albumSelectionCoordinator.sessionMediaFlow(scope)
 
@@ -255,6 +256,7 @@ internal class StudioSessionReadModel(
             mediaType = promptCoordinator.mediaType,
             capabilities = capabilities,
             isCapabilitiesLoading = isCapabilitiesLoading,
+            onCatalogError = onCatalogError,
         )
         mediaActionsCoordinator.attach(
             scope = scope,
