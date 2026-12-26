@@ -46,9 +46,21 @@ internal interface EntitySyncAdapter<RoomT> {
 }
 
 /**
- * Typed outcome of a single [EntitySyncAdapter.upsertLocal], surfaced unchanged
- * through the local-store boundary so every caller counts a doc the same way:
- * a handler-level skip and a store-level skip are one counted outcome with one
+ * Optional capability for adapters whose null [EntitySyncAdapter.fromFirestore]
+ * result can represent an expected schema/lifecycle skip (for example a retired
+ * utility type or unknown future model id) rather than an unexpected decode failure.
+ * Callers report expected skips as warnings, never as exceptional Crashlytics failures.
+ */
+internal interface ExpectedSkipSyncAdapter {
+    fun isExpectedSkip(doc: DocumentSnapshot): Boolean
+}
+
+/**
+ * Typed outcome of decoding and locally applying a single remote document
+ * (across both [EntitySyncAdapter.fromFirestore] in `RoomFirestoreSyncLocalStore`
+ * and [EntitySyncAdapter.upsertLocal]), surfaced unchanged through the
+ * local-store boundary so every caller counts a doc the same way: a
+ * handler-level skip and a store-level skip are one counted outcome with one
  * log shape, never an applied upsert that silently wrote nothing.
  */
 internal sealed interface UpsertLocalOutcome {
@@ -57,6 +69,11 @@ internal sealed interface UpsertLocalOutcome {
 
     /** The doc was not written and cannot be written as-is; [reason] names why it was skipped. */
     data class Skipped(
+        val reason: String,
+    ) : UpsertLocalOutcome
+
+    /** Decoding returned null unexpectedly; outer callers record one exceptional failure and skip. */
+    data class DecodeFailed(
         val reason: String,
     ) : UpsertLocalOutcome
 }
